@@ -13,7 +13,7 @@
 namespace baander::playback {
 
 /**
- * Keeps an account's music queue and player preferences on this device, in one private file per
+ * Keeps an account's music queue and player settings on this device, in one private file per
  * account. The queue comes back at the track it was at, without playing.
  */
 class MusicQueueStore : public QObject
@@ -27,10 +27,11 @@ public:
     /** For tests; the default is a directory of the application's data location. */
     void setDirectory(const QString &directory) { directory_ = directory; }
     void setQueue(core::PlaybackQueue *queue);
-    void setPreferences(std::function<QJsonObject()> preferences) { preferences_ = std::move(preferences); }
+    /** What to store beside the queue. */
+    void setSettings(std::function<QJsonObject()> settings) { settings_ = std::move(settings); }
 
     /**
-     * Writes the previous account's state and reads the new one's. Returns the stored preferences and
+     * Writes the previous account's state and reads the new one's. Returns the stored settings and
      * replaces the queue, with an empty one when nothing is stored. An empty account stores nothing.
      */
     QJsonObject open(const QString &account);
@@ -44,7 +45,7 @@ private:
     QString directory_;
     QString account_;
     QPointer<core::PlaybackQueue> queue_;
-    std::function<QJsonObject()> preferences_;
+    std::function<QJsonObject()> settings_;
     QTimer timer_;
 };
 

@@ -99,16 +99,28 @@ coefficients, loudness contour applies the web low-volume gain from the current 
 worker thread, caches the result in
 `~/.local/share/baander/loudness-cache.json`, and applies target minus measured gain (clamped like the web player)
 through the live volume filter, ending in `alimiter` at -1 dBFS; unmeasured tracks play at 0 dB until the
-measurement finishes. When only one leading gain filter is present, its value is updated live through
-`af-command`; other stage changes replace mpv's `af` property. With crossfade on, a
+measurement finishes. A change of gain, band, filter or compressor values goes to the running filters through
+`af-command`, without the click of a new filter graph; another number or order of stages, a channel matrix and the
+limiter replace mpv's `af` property. mpv builds its graph anew from `af` on a seek and for the next track:
+`MusicEngine` writes the current values there before a seek, and sends them to the next track's graph once that track
+has started. With crossfade on, a
 second mpv handle starts the next track `crossfadeDuration` before the end and both volumes ramp down and up over the
 fade. With every processing stage, normalisation and crossfade off, `MusicEngine` removes the audio filters and sets
 `audio-exclusive=yes` on the configured output; `outputMode` reports `bit-perfect` only while mpv's
 `audio-params` equal its `audio-out-params`, the device reports the source rate, and mpv's volume is 100 with mute and
 replaygain off. `MusicEngine` links `packages/baander-audio-core` as a static subproject with its exact-arithmetic
 flags (`-ffp-contract=off`, no associative-math options) and measures through the same exported FFmpeg libraries
-built from `docker/ffmpeg`; the live `af-command` gain path and PipeWire exclusive output on the owner's desktop
-remain box-spike items.
+built from `docker/ffmpeg`; PipeWire exclusive output on the owner's desktop remains a box-spike item.
+
+`MusicEngine::audioSettings` holds the three layers that can be heard: the saved preferences, the EQ profile in use
+over them, and an unsaved draft over both, so a reload of the saved preferences never replaces edits in progress.
+`MusicEngine::audioAnalysis` measures the decoded signal while a display has called `watch()`: a side branch in mpv's
+`af` splits off a copy, and its filters send the peak level of 31 third-octave bands, the RMS levels of left, right,
+mid and side, and EBU R128 momentary loudness to a UDP socket on 127.0.0.1. The branch leaves the played samples as
+they are, and the bit-perfect path has no analysis. `MusicEngine::audioOutputs` lists mpv's PipeWire devices, remembers
+the chosen one per account, uses the system default while it is missing, and applies the profile that the account
+assigned to that output of this device.
+
 `MusicEngine::volume` and `VideoPlaybackEngine::volume` carry the box volume from 0 to 1, mapped to mpv's 0 to 100
 volume scale; the server's `volume` control and the Now Playing and player controls all set the same engine seam.
 The level persists across tracks, episodes and idle playback, and a level below 100 keeps the music engine off the
@@ -834,17 +846,19 @@ separate popup surface over the fullscreen shell.
 `/api/user/audio-preferences/` (204 means defaults), `/api/user/eq-profiles/`, `/api/user/eq-output-assignments/` and
 `/api/devices`. Its `EqualizerModel` validates the audio-preference payload and drives the graphic ten-band and
 parametric EQ controls, preamp, preset bands, A/B local snapshots, profile create/save/edit/delete/activate, and
-Bånder JSON or Equalizer APO import/export text. Preference saves send `{payload, version}` and resolve a 409 by
-reloading the server version or overwriting it. The page calls `MusicEngine::refreshPreferences()` after an
-account-preference save and `MusicEngine::applyAudioPreferencesPayload()` to apply a named profile or the remembered
-account payload locally, so profile activation and "Use account settings" do not overwrite the server's account
-preferences. The page edits every processing stage (compressor parameters, stereo width and mode, crossfeed preset,
-loudness contour and stage order) and the shared `MusicEngine` renders the custom chain in that order; output
-assignments remain account records rather than a device switch.
+Bånder JSON or Equalizer APO import and export as files or text. Every edit goes to `MusicEngine::audioSettings` as a
+draft and is heard at once. Save sends `{payload, version}` for the account preferences, or stores the profile in use;
+Discard returns to what was saved. The draft stays when the page closes. A 409, or settings saved elsewhere while there
+are edits, asks which version to keep. Using a named profile and "Use account settings" change only what this computer
+plays. In parametric mode the points of `EqualizerCurve` move with the mouse and the arrow keys. The page edits every
+processing stage (compressor parameters, stereo width and mode, crossfeed preset, loudness contour and stage order) and
+the shared `MusicEngine` renders the custom chain in that order. It also chooses this computer's output and assigns a
+profile to an output; assigning adds this computer to the account's devices when it is not there yet.
 
-`DesktopVisualizer` offers the seven web visualizer modes as QML Canvas scenery driven by playback and equalizer
-state; the shared engine reports no FFT or output-level samples, so the visualizer marks those modes as previews
-without live analysis. `DesktopLyricsOverlay` opens from the context panel's Lyrics tab Fullscreen button or
+`DesktopVisualizer` draws the seven web visualizer modes from `MusicEngine::audioAnalysis` and watches it only while it
+is on screen. While nothing is measured, because playback is paused or bit-perfect, the bar modes show the configured
+EQ response and a line of text says why.
+`DesktopLyricsOverlay` opens from the context panel's Lyrics tab Fullscreen button or
 `Ctrl+Shift+L` and shows synced or plain lyrics, seek and transport, the visualizer background, and
 loading/empty/instrumental/error/retry states. The fullscreen overlay's visualizer mode is local to the overlay.
 
@@ -984,7 +998,7 @@ server refuses with 409 opens the dialog with the server's reason. `DesktopVideo
 
 `MpvPlayer::publishPosition()` coalesces libmpv's observed `time-pos` property changes into at most one `positionChanged` emission every 100 ms for QML bindings; `position()` still reads mpv's current property directly, and load, seek and stop discard any pending value so a jump is shown immediately. `tst_mpv` verifies the emission spacing and count.
 
-`DesktopArtwork` requests `Image.sourceSize` from its laid-out width and height times the window's pixel ratio and enables Qt image caching, so grids and rows decode display-sized textures instead of full-resolution covers for every tile. It draws the image as the fill of a rounded shape, because `clip` cuts to a rectangle; the software renderer shows square corners. `DesktopImageProvider` scales a decoded image to the requested size before inserting it in its source-and-size cache. `DesktopVisualizer` runs its 50 ms animation timer only while it is visible, active, playing and in particle mode; `DesktopLyricsOverlay` marks its background visualizer inactive while hidden, and response-based modes repaint on model or playback changes instead. `LyricsModel` skips the active-line search for empty synced lyrics and returns early for unchanged positions/states. `tst_qml` covers the visualizer's hidden and particle timer states and the artwork source size/cache binding.
+`DesktopArtwork` requests `Image.sourceSize` from its laid-out width and height times the window's pixel ratio and enables Qt image caching, so grids and rows decode display-sized textures instead of full-resolution covers for every tile. It draws the image as the fill of a rounded shape, because `clip` cuts to a rectangle; the software renderer shows square corners. `DesktopImageProvider` scales a decoded image to the requested size before inserting it in its source-and-size cache. `DesktopVisualizer` runs its 50 ms animation timer only while it is visible, active, playing and in particle mode; `DesktopLyricsOverlay` marks its background visualizer inactive while hidden, and the other modes redraw with each frame of the analysis, 25 times a second. `LyricsModel` skips the active-line search for empty synced lyrics and returns early for unchanged positions/states. `tst_qml` covers the visualizer's hidden and particle timer states and the artwork source size/cache binding.
 
 ### Live updates
 
@@ -1035,9 +1049,9 @@ lyrics, panel size and recent items), `tst_desktop_title_bar.qml` (frameless tit
 controls, maximize toggle and resize grips), `tst_typography.qml` (role metadata, script rules, input rules, mono
 tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings mode action),
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`; `tst_desktop_api` covers the authenticated API
-bridge, native QML arrays and image URL rewriting. `tst_music_engine` covers
-`applyAudioPreferencesPayload()` applying settings locally without an HTTP preference request; `tst_fonts` checks
-the bundled font resources and variable weights from C++.
+bridge, native QML arrays and image URL rewriting. `tst_music_engine` covers a draft that is heard without an HTTP
+request and outlasts a reload of the saved preferences; `tst_equalizer_integration` runs the page against the real
+engine; `tst_fonts` checks the bundled font resources and variable weights from C++.
 `ui/design-tokens` adds `desktop-theme.test.mjs` beside the existing token tests.
 
 ## Sends and the TV prompt

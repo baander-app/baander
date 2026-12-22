@@ -195,7 +195,7 @@ private slots:
         bool loudnessCommand = false;
         for (const QStringList &command : fixture.mainBackend->afCommands()) {
             if (command.size() >= 5 && command.at(2) == u"volume"_s
-                && command.at(4) == u"volume"_s
+                && command.at(4) == u"Parsed_volume_0"_s
                 && std::abs(command.at(3).toDouble() - 1.3) < 1e-6) {
                 loudnessCommand = true;
             }
@@ -305,7 +305,7 @@ private slots:
 
         bool volumeCommand = false;
         for (const QStringList &command : fixture.mainBackend->afCommands()) {
-            if (command.size() >= 5 && command.at(2) == u"volume"_s && command.at(4) == u"volume"_s) {
+            if (command.size() >= 5 && command.at(2) == u"volume"_s && command.at(4) == u"Parsed_volume_0"_s) {
                 QVERIFY(std::abs(command.at(3).toDouble() - std::pow(10.0, -6.0 / 20.0)) < 0.001);
                 volumeCommand = true;
             }
@@ -430,7 +430,7 @@ private slots:
         fixture.engine.stop();
     }
 
-    void applyAudioPreferencesPayloadUpdatesEngineLocallyWithoutHttp()
+    void aDraftIsHeardWithoutARequest()
     {
         MusicFixture fixture;
         QTRY_VERIFY(fixture.server.http.requests().size() >= 2);
@@ -462,9 +462,8 @@ private slots:
             return count;
         };
         const int audioRequestsBefore = audioPreferenceRequests();
-        QVERIFY(fixture.engine.metaObject()->indexOfMethod("applyAudioPreferencesPayload(QVariantMap)") >= 0);
         QSignalSpy changedSpy(&fixture.engine, &MusicEngine::preferencesChanged);
-        QVERIFY(fixture.engine.applyAudioPreferencesPayload(map));
+        fixture.engine.audioSettings()->setDraft(map, 0);
         QCOMPARE(changedSpy.count(), 1);
         QVERIFY(fixture.engine.audioPreferences().eqEnabled);
         QCOMPARE(fixture.engine.audioPreferences().bands.first().gain, 4.0);
@@ -475,10 +474,140 @@ private slots:
         QVERIFY(!fixture.engine.bitPerfect());
         QCOMPARE(audioPreferenceRequests(), audioRequestsBefore);
 
-        QVERIFY(!fixture.engine.applyAudioPreferencesPayload({}));
+        fixture.engine.audioSettings()->setDraft({}, 0);
         QCOMPARE(fixture.engine.audioPreferences().bands.first().gain, 4.0);
         QCOMPARE(fixture.engine.audioPreferences().targetLufs, -16.0);
         QCOMPARE(audioPreferenceRequests(), audioRequestsBefore);
+        fixture.engine.stop();
+    }
+
+    void anEditedBandReachesTheRunningFilterAsCommands()
+    {
+        MusicFixture fixture;
+        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
+        fixture.engine.setAudioPreferences(preferences);
+        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        const qsizetype commandsBefore = fixture.mainBackend->afCommands().size();
+        fixture.mainBackend->propertyWrites.clear();
+
+        preferences.bands[5].gain = 6;
+        fixture.engine.setAudioPreferences(preferences);
+
+        // The preamp is stage 0, so band 5 is stage 6.
+        const QList<QStringList> commands = fixture.mainBackend->afCommands().mid(commandsBefore);
+        QVERIFY(!commands.isEmpty());
+        QStringList keys;
+        for (const QStringList &command : commands) {
+            QCOMPARE(command.at(1), u"baander"_s);
+            QCOMPARE(command.at(4), u"Parsed_biquad_6"_s);
+            keys.append(command.at(2));
+        }
+        QVERIFY(keys.contains(u"b0"_s));
+        QCOMPARE(QSet<QString>(keys.cbegin(), keys.cend()).size(), keys.size());
+        QVERIFY(std::ranges::none_of(fixture.mainBackend->propertyWrites,
+                                     [](const auto &write) { return write.first == u"af"_s; }));
+
+        // mpv builds a new graph from the property for a seek.
+        fixture.engine.seek(12);
+        const auto held = [&fixture] { return fixture.mainBackend->properties.value(u"af"_s).toString(); };
+        const auto wanted = [&fixture] { return u"@baander:lavfi=[%1]"_s.arg(fixture.engine.filterGraph()); };
+        QCOMPARE(held(), wanted());
+        preferences.bands[5].gain = 3;
+        fixture.engine.setAudioPreferences(preferences);
+        QVERIFY(held() != wanted());
+
+        // It also does for the next track, which has started by then: commands bring it up to date.
+        const qsizetype edits = fixture.mainBackend->afCommands().size();
+        const QList<QStringList> lastEdit = fixture.mainBackend->afCommands().sliced(commandsBefore + commands.size());
+        fixture.mainBackend->propertyWrites.clear();
+        fixture.mainBackend->emitAdvance(180);
+        QCOMPARE(fixture.engine.currentIndex(), 1);
+        QCOMPARE(fixture.mainBackend->afCommands().sliced(edits), lastEdit);
+        QVERIFY(std::ranges::none_of(fixture.mainBackend->propertyWrites,
+                                     [](const auto &write) { return write.first == u"af"_s; }));
+        fixture.engine.stop();
+    }
+
+    void anEditTheRunningFilterRefusesReplacesIt()
+    {
+        MusicFixture fixture;
+        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
+        fixture.engine.setAudioPreferences(preferences);
+        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+
+        fixture.mainBackend->commandsSucceed = false;
+        preferences.bands[5].gain = 6;
+        fixture.engine.setAudioPreferences(preferences);
+        QCOMPARE(fixture.mainBackend->properties.value(u"af"_s).toString(),
+                 u"@baander:lavfi=[%1]"_s.arg(fixture.engine.filterGraph()));
+        fixture.engine.stop();
+    }
+
+    void aDraftOutlastsAReloadOfTheSavedPreferences()
+    {
+        MusicFixture fixture;
+        double savedGain = -1;
+        int savedVersion = 5;
+        fixture.server.http.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path != "/api/user/audio-preferences/") return noContent();
+            MusicAudioPreferences saved = transparentPreferences();
+            saved.masterGain = savedGain;
+            return jsonResponse(200, {{u"data"_s, QJsonObject{{u"payload"_s, saved.toPayload()}, {u"version"_s, savedVersion}}}});
+        });
+        AudioSettings &settings = *fixture.engine.audioSettings();
+        QSignalSpy loaded(&fixture.engine, &MusicEngine::preferencesLoaded);
+        QTRY_VERIFY(loaded.count() >= 1);
+        fixture.engine.refreshPreferences();
+        QTRY_COMPARE(settings.savedVersion(), 5);
+        QCOMPARE(fixture.engine.audioPreferences().masterGain, -1.0);
+
+        QVariantMap edited = settings.saved();
+        edited.insert(u"masterGain"_s, -7);
+        settings.setDraft(edited, settings.savedVersion());
+        QCOMPARE(fixture.engine.audioPreferences().masterGain, -7.0);
+
+        savedGain = 3;
+        savedVersion = 6;
+        fixture.engine.refreshPreferences();
+        QTRY_COMPARE(settings.savedVersion(), 6);
+        QCOMPARE(fixture.engine.audioPreferences().masterGain, -7.0);
+        QCOMPARE(settings.draftVersion(), 5);
+
+        settings.discardDraft();
+        QCOMPARE(fixture.engine.audioPreferences().masterGain, 3.0);
+    }
+
+    void theAnalysisJoinsAndLeavesTheFiltersWithoutTouchingTheEqualizer()
+    {
+        MusicFixture fixture;
+        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
+        fixture.engine.setAudioPreferences(preferences);
+        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        const auto filters = [&fixture] { return fixture.mainBackend->properties.value(u"af"_s).toString(); };
+        const QString equalizer = filters();
+        QVERIFY(!equalizer.contains(u"@analysis"_s));
+        preferences.preampDb = -3;
+        fixture.engine.setAudioPreferences(preferences);
+
+        auto viewer = std::make_unique<QObject>();
+        fixture.engine.audioAnalysis()->watch(viewer.get());
+        QVERIFY(filters().startsWith(u"@analysis:lavfi=["_s));
+        QVERIFY(filters().endsWith(u","_s + equalizer));
+        viewer.reset();
+        QCOMPARE(filters(), equalizer);
+
+        // The bit-perfect path runs no filter, watched or not.
+        QObject other;
+        fixture.engine.audioAnalysis()->watch(&other);
+        fixture.engine.setAudioPreferences(transparentPreferences());
+        QCOMPARE(filters(), QString());
+        QVERIFY(!fixture.engine.audioAnalysis()->isAvailable());
+        fixture.engine.setAudioPreferences(preferences);
+        QVERIFY(fixture.engine.audioAnalysis()->isAvailable());
+        QVERIFY(filters().startsWith(u"@analysis:"_s));
         fixture.engine.stop();
     }
 

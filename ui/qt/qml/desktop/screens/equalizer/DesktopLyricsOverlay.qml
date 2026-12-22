@@ -5,8 +5,7 @@ import Baander.Desktop.Components
 /**
  * Fullscreen lyrics and visualizer overlay opened from the desktop shell. Synced lines
  * highlight and center on the shared lyrics model; clicking a timed line seeks the music
- * engine. The background visualizer reports the Qt engine's missing FFT analysis instead of
- * inventing spectrum data.
+ * engine. The visualizer in the background follows the measured signal.
  */
 FocusScope {
     id: root

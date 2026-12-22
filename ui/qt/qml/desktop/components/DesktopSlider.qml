@@ -72,7 +72,7 @@ Item {
                     : parent.width
                 height: control.orientation === Qt.Horizontal
                     ? parent.height
-                    : control.visualPosition * parent.height
+                    : control.position * parent.height
                 y: control.orientation === Qt.Horizontal ? 0 : parent.height - height
                 radius: 2
                 color: DesktopTheme.color.accentText
@@ -85,7 +85,7 @@ Item {
                 : control.leftPadding + control.availableWidth / 2 - width / 2
             y: control.orientation === Qt.Horizontal
                 ? control.topPadding + control.availableHeight / 2 - height / 2
-                : control.topPadding + (1.0 - control.visualPosition) * (control.availableHeight - height)
+                : control.topPadding + control.visualPosition * (control.availableHeight - height)
             width: 12
             height: 12
             radius: 6

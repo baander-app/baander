@@ -1,4 +1,6 @@
+import QtCore
 import QtQuick
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
@@ -6,9 +8,9 @@ import Baander.Desktop.Components
 /**
  * Desktop equalizer and audio-processing page. Loads and saves the member's audio
  * preferences, edits the graphic and parametric EQ, manages named EQ profiles and output
- * assignments, shows the shared MusicEngine's processing state, and hosts the desktop
- * visualizer. Supported settings apply to playback through `MusicEngine::refreshPreferences`;
- * settings without a lavfi stage in the engine stay visible but are disabled and labelled.
+ * assignments, chooses this computer's output, shows the shared MusicEngine's processing state,
+ * and hosts the desktop visualizer. Every edit goes to `MusicEngine.audioSettings` as a draft, which
+ * is heard at once and held there until it is saved or discarded, also while this page is closed.
  */
 FocusScope {
     id: root
@@ -22,12 +24,17 @@ FocusScope {
     property string iconName: "equalizer"
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
+    property var files: typeof desktopFiles !== "undefined" ? desktopFiles : null
     property bool autoLoad: true
 
     readonly property var model: equalizerModel
     readonly property var playback: playbackProjection
     readonly property var musicEngine: root.controller && root.controller.musicEngine !== undefined
         ? root.controller.musicEngine : null
+    readonly property var audioSettings: root.musicEngine && root.musicEngine.audioSettings
+        ? root.musicEngine.audioSettings : null
+    readonly property var audioOutputs: root.musicEngine && root.musicEngine.audioOutputs
+        ? root.musicEngine.audioOutputs : null
     readonly property bool hasApi: root.api !== null && root.api !== undefined
 
     // Profile create/edit/delete/import/export form state.
@@ -49,12 +56,24 @@ FocusScope {
     property string importProfileError: ""
     property bool importDialogOpen: false
     property bool importViaDialog: false
+    property string importFileError: ""
     property string exportProfileId: ""
     property string exportFormat: "baander"
     property string exportText: ""
     property string exportError: ""
     property string exportStatus: ""
     property bool exportDialogOpen: false
+
+    /** The device option for this computer before the account knows it. */
+    readonly property string thisDeviceOption: "this-computer"
+    readonly property var thisDevice: {
+        const id = root.audioOutputs ? root.audioOutputs.deviceId : "";
+        const devices = equalizerModel.devices;
+        for (let i = 0; i < devices.length; ++i) {
+            if (id.length > 0 && devices[i].deviceId === id) return devices[i];
+        }
+        return null;
+    }
 
     // Output assignment form state.
     property string outputFormDeviceId: ""
@@ -93,9 +112,25 @@ FocusScope {
             root.targetLufsDraft = String(equalizerModel.targetLufs);
             root.targetLufsError = "";
         }
+        function onEdited() {
+            if (root.audioSettings) {
+                root.audioSettings.setDraft(equalizerModel.capturePayload(), equalizerModel.version,
+                                            equalizerModel.activeProfileId);
+            }
+        }
+    }
+
+    Connections {
+        target: root.audioSettings
+        ignoreUnknownSignals: true
+        function onSavedChanged() { root.followSaved() }
+        function onProfileChanged() { if (equalizerModel.prefsLoaded && !equalizerModel.dirty) root.showHeardSettings() }
     }
 
     Component.onCompleted: {
+        if (root.musicEngine && typeof root.musicEngine.followAudioOutputs === "function") {
+            root.musicEngine.followAudioOutputs();
+        }
         Qt.callLater(function() {
             if (root.autoLoad) root.loadAll();
         });
@@ -182,25 +217,54 @@ FocusScope {
         return body;
     }
 
-    function refreshEngine() {
-        const engine = root.musicEngine;
-        if (engine && typeof engine.refreshPreferences === "function") engine.refreshPreferences();
-    }
+    // ---- What is heard ----
 
-    function applyPreferencesToEngine(payload) {
-        const engine = root.musicEngine;
-        if (engine && typeof engine.applyAudioPreferencesPayload === "function") {
-            return engine.applyAudioPreferencesPayload(payload) !== false;
-        }
-        return false;
-    }
-
-    function applyAccountSettingsLocally() {
-        if (!equalizerModel.restoreAccountSettings()) return false;
-        equalizerModel.dirty = false;
+    /** Fills the editor with the audible settings: a held draft, the profile in use, or the saved ones. */
+    function showHeardSettings() {
+        const settings = root.audioSettings;
+        const held = settings !== null && Object.keys(settings.draft).length > 0;
+        equalizerModel.activeProfileId = settings === null ? "" : held ? settings.draftProfileId : settings.profileId;
+        equalizerModel.applySettings(held ? settings.draft
+            : equalizerModel.activeProfileId.length > 0 ? settings.profile : equalizerModel.accountPayload);
+        equalizerModel.dirty = held;
         equalizerModel.saveError = "";
-        root.applyPreferencesToEngine(equalizerModel.capturePayload());
-        return true;
+        equalizerModel.hasConflict = false;
+        if (held && settings.draftProfileId.length === 0 && settings.draftVersion !== equalizerModel.version) {
+            root.meetConflict(equalizerModel.version);
+            equalizerModel.version = settings.draftVersion;
+        }
+    }
+
+    /** Takes over account settings that this page loaded or stored, or that the engine reloaded. */
+    function adoptSaved(payload, version) {
+        equalizerModel.accountPayload = equalizerModel.normalizePayload(payload, equalizerModel.defaultSettings());
+        equalizerModel.version = version;
+        if (root.audioSettings) root.audioSettings.setSaved(payload, version);
+    }
+
+    function followSaved() {
+        const settings = root.audioSettings;
+        if (!equalizerModel.prefsLoaded || equalizerModel.saving || settings.savedVersion === equalizerModel.version) return;
+        equalizerModel.prefsEmpty = false;
+        root.adoptSaved(settings.saved, settings.savedVersion);
+        root.showHeardSettings();
+    }
+
+    function meetConflict(version) {
+        equalizerModel.conflictVersion = version;
+        equalizerModel.hasConflict = true;
+        equalizerModel.saveError = "Audio preferences changed elsewhere. Choose which version to keep.";
+        equalizerModel.statusMessage = "";
+    }
+
+    function discardEdits() {
+        if (root.audioSettings) root.audioSettings.discardDraft();
+        if (equalizerModel.hasConflict) {
+            root.loadPreferences();
+            return;
+        }
+        root.showHeardSettings();
+        equalizerModel.statusMessage = "Changes discarded.";
     }
 
     // ---- Loading ----
@@ -217,27 +281,23 @@ FocusScope {
         equalizerModel.saveError = "";
         equalizerModel.hasConflict = false;
         if (!root.hasApi) {
-            equalizerModel.applySettings(equalizerModel.defaultSettings());
-            equalizerModel.rememberAccountSettings();
-            equalizerModel.activeProfileId = "";
+            equalizerModel.accountPayload = equalizerModel.defaultSettings();
             equalizerModel.version = 0;
+            root.showHeardSettings();
             equalizerModel.prefsLoading = false;
             equalizerModel.prefsLoaded = true;
             equalizerModel.prefsEmpty = true;
-            equalizerModel.dirty = false;
             equalizerModel.statusMessage = "Connect to load audio preferences.";
             return;
         }
         root.callGet("/api/user/audio-preferences/", function(response) {
             equalizerModel.prefsLoading = false;
             if (response && response.ok && response.status === 204) {
-                equalizerModel.applySettings(equalizerModel.defaultSettings());
-                equalizerModel.rememberAccountSettings();
-                equalizerModel.activeProfileId = "";
+                equalizerModel.accountPayload = equalizerModel.defaultSettings();
                 equalizerModel.version = 0;
+                root.showHeardSettings();
                 equalizerModel.prefsLoaded = true;
                 equalizerModel.prefsEmpty = true;
-                equalizerModel.dirty = false;
                 equalizerModel.statusMessage = "No saved audio preferences yet. Showing defaults.";
                 return;
             }
@@ -251,16 +311,12 @@ FocusScope {
                 return;
             }
             const version = Number(entry.version);
-            equalizerModel.applySettings(entry.payload);
-            equalizerModel.rememberAccountSettings();
-            equalizerModel.activeProfileId = "";
-            equalizerModel.version = isFinite(version) && version >= 0 ? version : 0;
+            root.adoptSaved(entry.payload, isFinite(version) && version >= 0 ? version : 0);
             equalizerModel.prefsLoaded = true;
             equalizerModel.prefsEmpty = false;
-            equalizerModel.dirty = false;
             equalizerModel.prefsError = "";
-            equalizerModel.saveError = "";
             equalizerModel.statusMessage = "Loaded audio preferences (revision " + equalizerModel.version + ").";
+            root.showHeardSettings();
         });
     }
 
@@ -279,13 +335,7 @@ FocusScope {
         }
         root.eqValidationError = "";
         if (equalizerModel.activeProfileId.length > 0) {
-            if (!root.applyPreferencesToEngine(payload)) {
-                equalizerModel.saveError = "The active profile could not be applied to the playback engine.";
-                return;
-            }
-            equalizerModel.dirty = false;
-            equalizerModel.saveError = "";
-            equalizerModel.statusMessage = "Applied locally to the active profile; save the profile to keep the change, or use account settings to edit account preferences.";
+            root.saveCurrentSettingsToProfile(equalizerModel.activeProfileId);
             return;
         }
         root.putPreferences(payload, equalizerModel.version);
@@ -299,32 +349,33 @@ FocusScope {
             equalizerModel.saving = false;
             if (response && response.ok) {
                 const entry = root.unwrapData(response);
-                const nextVersion = entry && isFinite(Number(entry.version)) ? Number(entry.version) : expectedVersion + 1;
-                equalizerModel.version = nextVersion;
-                if (entry && equalizerModel.isObject(entry.payload)) equalizerModel.applySettings(entry.payload);
-                equalizerModel.rememberAccountSettings();
-                equalizerModel.dirty = false;
-                equalizerModel.hasConflict = false;
-                equalizerModel.conflictVersion = 0;
-                equalizerModel.saveError = "";
-                equalizerModel.statusMessage = "Audio preferences saved; playback updated.";
-                root.refreshEngine();
+                root.adoptSaved(entry && equalizerModel.isObject(entry.payload) ? entry.payload : payload,
+                                entry && isFinite(Number(entry.version)) ? Number(entry.version) : expectedVersion + 1);
+                root.settleDraft(payload);
+                equalizerModel.statusMessage = "Audio preferences saved.";
                 return;
             }
             if (response && response.status === 409) {
                 const details = response.data && response.data.error && response.data.error.details
                     ? response.data.error.details : {};
                 const current = Number(details.currentVersion);
-                equalizerModel.conflictVersion = isFinite(current) ? current : 0;
-                equalizerModel.hasConflict = true;
-                equalizerModel.saveError = "Audio preferences changed elsewhere. Choose which version to keep.";
-                equalizerModel.statusMessage = "";
+                root.meetConflict(isFinite(current) ? current : 0);
                 return;
             }
             equalizerModel.saveError = root.describeError(response,
                 "The audio preferences could not be saved. Your changes are kept for retry.");
             equalizerModel.statusMessage = "";
         });
+    }
+
+    /** Drops the draft that `stored` came from, or keeps it when it was edited while the request ran. */
+    function settleDraft(stored) {
+        if (JSON.stringify(equalizerModel.capturePayload()) !== JSON.stringify(stored)) {
+            equalizerModel.edited();
+            return;
+        }
+        if (root.audioSettings) root.audioSettings.discardDraft();
+        root.showHeardSettings();
     }
 
     function overwriteConflict() {
@@ -334,7 +385,7 @@ FocusScope {
     }
 
     function useServerConflict() {
-        equalizerModel.hasConflict = false;
+        if (root.audioSettings) root.audioSettings.discardDraft();
         root.loadPreferences();
     }
 
@@ -466,7 +517,10 @@ FocusScope {
         for (let i = 0; i < equalizerModel.profiles.length; ++i) {
             if (equalizerModel.profiles[i].publicId === id) profile = equalizerModel.profiles[i];
         }
-        if (!profile) return;
+        if (!profile) {
+            equalizerModel.saveError = "This profile is not in your account any more. Create a new one to keep the changes.";
+            return;
+        }
         const payload = equalizerModel.capturePayload();
         const validation = equalizerModel.validatePayload(payload);
         if (validation.length > 0) {
@@ -482,6 +536,7 @@ FocusScope {
             if (!response || !response.ok) {
                 equalizerModel.profilesStatus = root.describeError(response,
                     "The profile could not be saved. Your draft is kept for retry.");
+                if (equalizerModel.activeProfileId === id) equalizerModel.saveError = equalizerModel.profilesStatus;
                 return;
             }
             const updated = root.unwrapData(response);
@@ -495,6 +550,12 @@ FocusScope {
             } else {
                 equalizerModel.profilesStatus = "Profile saved.";
             }
+            if (equalizerModel.activeProfileId === id) {
+                if (root.audioSettings) root.audioSettings.useProfile(id, payload);
+                root.settleDraft(payload);
+                equalizerModel.statusMessage = equalizerModel.profilesStatus;
+            }
+            root.refreshOutputProfiles();
         });
     }
 
@@ -558,32 +619,36 @@ FocusScope {
                 equalizerModel.profilesStatus = root.describeError(response, "The profile could not be activated.");
                 return;
             }
-            const decoded = equalizerModel.decodeProfilePayload(profile.payload, equalizerModel.capturePayload());
+            const decoded = equalizerModel.decodeProfilePayload(profile.payload, equalizerModel.accountPayload);
             if (!decoded) {
                 equalizerModel.profilesStatus = "This profile contains settings this version cannot apply. You can still export it.";
                 return;
             }
-            equalizerModel.applySettings(decoded);
-            equalizerModel.activeProfileId = id;
-            equalizerModel.dirty = false;
-            equalizerModel.saveError = "";
+            if (root.audioSettings) {
+                root.audioSettings.useProfile(id, decoded);
+                root.audioSettings.discardDraft();
+            }
+            root.showHeardSettings();
             equalizerModel.statusMessage = "Profile \"" + String(profile.name)
                 + "\" applied locally; account audio preferences unchanged.";
             equalizerModel.profilesStatus = "Activated \"" + String(profile.name)
                 + "\" and applied it to local playback. Account preferences were not changed.";
-            root.applyPreferencesToEngine(equalizerModel.capturePayload());
         });
     }
 
     function useAccountSettings() {
-        equalizerModel.activeProfileId = "";
-        if (root.applyAccountSettingsLocally()) {
-            equalizerModel.statusMessage = "Account audio preferences applied locally.";
-            equalizerModel.profilesStatus = "Using account audio preferences.";
-        } else {
-            equalizerModel.profilesStatus = "Using account audio preferences.";
-            root.loadPreferences();
+        if (root.audioSettings) {
+            root.audioSettings.useSaved();
+            root.audioSettings.discardDraft();
         }
+        root.showHeardSettings();
+        equalizerModel.statusMessage = "Account audio preferences applied locally.";
+        equalizerModel.profilesStatus = "Using account audio preferences.";
+    }
+
+    /** The engine keeps the profiles assigned to its outputs, so a change here has to reach it. */
+    function refreshOutputProfiles() {
+        if (root.audioOutputs) root.audioOutputs.refresh();
     }
 
     function requestDeleteProfile(id) {
@@ -620,15 +685,12 @@ FocusScope {
                 return item.publicId !== target;
             });
             if (equalizerModel.activeProfileId === target) {
-                equalizerModel.activeProfileId = "";
-                if (root.applyAccountSettingsLocally()) {
-                    equalizerModel.profilesStatus = "Profile deleted. Using account audio preferences.";
-                } else {
-                    equalizerModel.profilesStatus = "Profile deleted.";
-                }
+                root.useAccountSettings();
+                equalizerModel.profilesStatus = "Profile deleted. Using account audio preferences.";
             } else {
                 equalizerModel.profilesStatus = "Profile deleted.";
             }
+            root.refreshOutputProfiles();
             root.deleteProfileDialogOpen = false;
             root.pendingDeleteProfileId = "";
             root.deleteProfileError = "";
@@ -649,31 +711,49 @@ FocusScope {
     }
 
     function importProfile() {
+        const viaDialog = root.importViaDialog;
+        const fail = function(message) {
+            root.importProfileError = message;
+            if (viaDialog) Qt.callLater(function() { root.importDialogOpen = true; });
+        };
+        const fallback = String(root.importProfileName).trim().length > 0 ? root.importProfileName : "Imported profile";
+        root.importProfileError = "";
+        root.storeImportedProfile(root.importProfileText, fallback, fail, function() { root.importDialogOpen = false; });
+    }
+
+    function importProfileFile(file) {
+        const fail = function(message) { root.importFileError = message; };
+        root.importFileError = "";
+        // One byte over the limit is enough to refuse the file.
+        const read = root.files.readText(file, 65537);
+        if (!read.ok) {
+            fail("The profile file could not be read: " + read.error);
+            return;
+        }
+        const name = decodeURIComponent(String(file).split("/").pop()).replace(/\.[^.]+$/, "");
+        root.storeImportedProfile(read.text, name, fail, function() {});
+    }
+
+    function storeImportedProfile(text, fallbackName, fail, done) {
         let parsed = null;
         try {
-            const fallback = String(root.importProfileName).trim().length > 0 ? root.importProfileName : "Imported profile";
-            parsed = equalizerModel.parseImportText(root.importProfileText, fallback);
+            parsed = equalizerModel.parseImportText(text, fallbackName);
         } catch (error) {
-            root.importProfileError = error.message;
-            if (root.importViaDialog) Qt.callLater(function() { root.importDialogOpen = true; });
+            fail(error.message);
             return;
         }
         if (!root.hasApi) {
-            root.importProfileError = "The desktop API bridge is not connected.";
-            if (root.importViaDialog) Qt.callLater(function() { root.importDialogOpen = true; });
+            fail("The desktop API bridge is not connected.");
             return;
         }
-        root.importProfileError = "";
         equalizerModel.profilesBusy = true;
-        root.callPost("/api/user/eq-profiles/", {
-            name: parsed.name,
-            icon: parsed.icon,
-            payload: parsed.payload
-        }, function(response) {
+        const body = { name: parsed.name, icon: parsed.icon };
+        // The server validates only current settings and keeps older ones as they are.
+        body[equalizerModel.hasOwn(parsed.payload, "schemaVersion") ? "payload" : "archivedLegacyPayload"] = parsed.payload;
+        root.callPost("/api/user/eq-profiles/", body, function(response) {
             equalizerModel.profilesBusy = false;
             if (!response || !response.ok) {
-                root.importProfileError = root.describeError(response, "The profile could not be imported.");
-                if (root.importViaDialog) Qt.callLater(function() { root.importDialogOpen = true; });
+                fail(root.describeError(response, "The profile could not be imported."));
                 return;
             }
             const profile = root.unwrapData(response);
@@ -681,7 +761,7 @@ FocusScope {
                 equalizerModel.profiles = equalizerModel.profiles.concat([profile]);
                 equalizerModel.profilesStatus = "Imported \"" + String(profile.name || parsed.name) + "\".";
             }
-            root.importDialogOpen = false;
+            done();
         });
     }
 
@@ -728,12 +808,43 @@ FocusScope {
         root.exportStatus = "";
     }
 
-    function copyExportText() {
-        if (root.exportText.length === 0) return;
-        if (exportTextArea && exportTextArea.area) {
-            exportTextArea.area.selectAll();
-            exportTextArea.area.copy();
-            root.exportStatus = "Copied to clipboard.";
+    function exportFileName() {
+        const profile = root.currentExportProfile();
+        return String(profile ? profile.name : "Profile").replace(/[\\/:*?"<>|\r\n]/g, "_")
+            + (root.exportFormat === "apo" ? ".txt" : ".json");
+    }
+
+    function chooseExportFile() {
+        exportFileDialog.defaultSuffix = root.exportFormat === "apo" ? "txt" : "json";
+        exportFileDialog.selectedFile = exportFileDialog.currentFolder + "/" + encodeURIComponent(root.exportFileName());
+        exportFileDialog.open();
+    }
+
+    function saveExportFile(file) {
+        const written = root.files.writeText(file, root.exportText);
+        root.exportError = written.ok ? "" : "The file could not be saved: " + written.error;
+        root.exportStatus = written.ok ? "Saved " + decodeURIComponent(String(file).split("/").pop()) + "." : "";
+    }
+
+    // ---- Output of this computer ----
+
+    function audioOutputOptions() {
+        const outputs = root.audioOutputs;
+        const options = [{ label: "System default", value: "" }];
+        if (!outputs) return options;
+        for (const output of outputs.available) options.push({ label: output.label, value: output.name });
+        if (outputs.selected.length > 0 && !options.some(function(option) { return option.value === outputs.selected; })) {
+            options.push({ label: outputs.selectedLabel + " (not connected)", value: outputs.selected });
+        }
+        return options;
+    }
+
+    function chooseFormOutput(name) {
+        for (const output of root.audioOutputs.available) {
+            if (output.name !== name) continue;
+            root.outputFormOutputKey = output.name;
+            root.outputFormLabel = output.label;
+            root.outputError = "";
         }
     }
 
@@ -787,7 +898,11 @@ FocusScope {
         const options = [{ label: "Select a registered device", value: "" }];
         for (let i = 0; i < equalizerModel.devices.length; ++i) {
             const device = equalizerModel.devices[i];
-            options.push({ label: String(device.name || device.publicId), value: String(device.publicId) });
+            options.push({ label: String(device.name || device.publicId)
+                + (device === root.thisDevice ? " (this computer)" : ""), value: String(device.publicId) });
+        }
+        if (!root.thisDevice && root.audioOutputs && root.audioOutputs.deviceId.length > 0) {
+            options.push({ label: "This computer", value: root.thisDeviceOption });
         }
         return options;
     }
@@ -822,6 +937,24 @@ FocusScope {
         root.outputError = "";
     }
 
+    /** Adds this computer to the account's devices, and calls back with its public ID. */
+    function registerThisDevice(callback) {
+        const systems = { linux: "Linux", osx: "macOS", windows: "Windows" };
+        const name = "Bånder on " + (systems[Qt.platform.os] || Qt.platform.os);
+        root.callPost("/api/devices", { deviceId: root.audioOutputs.deviceId, name: name }, function(response) {
+            if (!response || !response.ok) {
+                callback("", root.describeError(response, "This computer could not be added to your devices."));
+                return;
+            }
+            root.callGet("/api/devices", function(response) {
+                const list = response && response.ok ? root.unwrapData(response) : null;
+                if (Array.isArray(list)) equalizerModel.devices = list;
+                callback(root.thisDevice ? String(root.thisDevice.publicId) : "",
+                         root.describeError(response, "This computer could not be added to your devices."));
+            });
+        });
+    }
+
     function assignOutput() {
         const deviceId = String(root.outputFormDeviceId || "").trim();
         const outputKey = String(root.outputFormOutputKey || "").trim();
@@ -849,6 +982,18 @@ FocusScope {
         }
         root.outputError = "";
         equalizerModel.outputsBusy = true;
+        if (deviceId === root.thisDeviceOption) {
+            root.registerThisDevice(function(publicId, error) {
+                equalizerModel.outputsBusy = false;
+                if (publicId.length === 0) {
+                    root.outputError = error;
+                    return;
+                }
+                root.outputFormDeviceId = publicId;
+                root.assignOutput();
+            });
+            return;
+        }
         const editingId = root.outputEditingId;
         const finish = function(response) {
             equalizerModel.outputsBusy = false;
@@ -871,6 +1016,7 @@ FocusScope {
             }
             equalizerModel.outputsStatus = "Output assignment saved.";
             root.outputEditingId = "";
+            root.refreshOutputProfiles();
         };
         if (editingId.length > 0) {
             root.callPut("/api/user/eq-output-assignments/" + encodeURIComponent(editingId), {
@@ -906,6 +1052,7 @@ FocusScope {
             });
             if (root.outputEditingId === String(id)) root.outputEditingId = "";
             equalizerModel.outputsStatus = "Output assignment removed.";
+            root.refreshOutputProfiles();
         });
     }
 
@@ -1010,15 +1157,25 @@ FocusScope {
                     }
 
                     DesktopButton {
+                        objectName: "equalizerDiscardButton"
+                        visible: equalizerModel.dirty
+                        text: "Discard"
+                        variant: "outline"
+                        size: "sm"
+                        enabled: !equalizerModel.saving && !equalizerModel.profilesBusy
+                        onClicked: root.discardEdits()
+                    }
+
+                    DesktopButton {
                         id: saveButton
                         objectName: "equalizerSaveButton"
                         text: equalizerModel.saving ? "Saving…"
-                            : (equalizerModel.activeProfileId.length > 0 ? "Apply locally" : "Save changes")
+                            : (equalizerModel.activeProfileId.length > 0 ? "Save to profile" : "Save changes")
                         variant: "primary"
                         size: "sm"
                         iconName: "check"
                         enabled: equalizerModel.prefsLoaded && equalizerModel.dirty
-                            && !equalizerModel.saving && !equalizerModel.hasConflict
+                            && !equalizerModel.saving && !equalizerModel.profilesBusy && !equalizerModel.hasConflict
                         onClicked: root.savePreferences()
                     }
                 }
@@ -1158,6 +1315,7 @@ FocusScope {
 
                 // Visualizer / analyzer card
                 DesktopCard {
+                    id: visualizerCard
                     width: parent.width
                     title: "Input analyzer & visualizer"
 
@@ -1196,7 +1354,9 @@ FocusScope {
                                 anchors.fill: parent
                                 model: equalizerModel
                                 controller: root.controller
-                                active: root.visible
+                                // Scrolled out of sight it needs no analysis.
+                                active: root.visible && contentColumn.y + mainContent.y + visualizerCard.y
+                                    + visualizerCard.height > scrollArea.flickableItem.contentY
                             }
                         }
 
@@ -1246,13 +1406,18 @@ FocusScope {
                             spacing: 10
 
                             DesktopSwitch {
+                                id: equalizerSwitch
                                 objectName: "equalizerEnabledSwitch"
                                 checked: equalizerModel.enabled
                                 text: "EQ enabled"
                                 onToggled: function(checked) { equalizerModel.setEnabled(checked) }
                             }
 
-                            Item { width: Math.max(0, parent.width - 420); height: 1 }
+                            Item {
+                                width: Math.max(0, parent.width - equalizerSwitch.width - graphicModeButton.width
+                                    - parametricModeButton.width - resetEqButton.width - 4 * parent.spacing)
+                                height: 1
+                            }
 
                             DesktopButton {
                                 id: graphicModeButton
@@ -1341,8 +1506,12 @@ FocusScope {
                                 Repeater {
                                     id: bandRepeater
                                     objectName: "equalizerBandRepeater"
-                                    model: equalizerModel.bands
+                                    // The count, because a new array would replace the slider under the mouse.
+                                    model: equalizerModel.bands.length
                                     delegate: Item {
+                                        required property int index
+                                        readonly property real gain: equalizerModel.bands[index]
+                                            ? equalizerModel.bands[index].gain : 0
                                         width: Math.max(34, (graphicRow.width - 36) / 10)
                                         height: 190
 
@@ -1367,19 +1536,19 @@ FocusScope {
                                                 from: -12
                                                 to: 12
                                                 stepSize: 0.5
-                                                value: modelData.gain
+                                                value: gain
                                                 onMoved: function(value) { equalizerModel.setBandGain(index, value) }
                                             }
 
                                             DesktopText {
                                                 objectName: "equalizerBandValue-" + index
                                                 width: parent.width
-                                                text: (modelData.gain >= 0 ? "+" : "") + Number(modelData.gain).toFixed(1)
+                                                text: (gain >= 0 ? "+" : "") + gain.toFixed(1)
                                                 typeRole: DesktopTheme.text.caption
                                                 mono: true
                                                 horizontalAlignment: Text.AlignHCenter
-                                                color: modelData.gain > 0 ? DesktopTheme.color.accentText
-                                                    : (modelData.gain < 0 ? DesktopTheme.color.mutedForeground : DesktopTheme.color.foreground)
+                                                color: gain > 0 ? DesktopTheme.color.accentText
+                                                    : (gain < 0 ? DesktopTheme.color.mutedForeground : DesktopTheme.color.foreground)
                                             }
                                         }
                                     }
@@ -1394,6 +1563,7 @@ FocusScope {
                             spacing: 10
 
                             EqualizerCurve {
+                                id: parametricCurve
                                 objectName: "equalizerParametricCurve"
                                 width: parent.width
                                 height: 190
@@ -1402,11 +1572,22 @@ FocusScope {
 
                             DesktopText {
                                 width: parent.width
-                                text: "Drag points in the web player or edit the filters below. Frequency 20–20000 Hz, gain ±24 dB, Q 0.1–20. Press Enter to apply a value."
+                                text: "Drag points or use arrow keys to adjust gain and frequency, or edit the filters below. Frequency 20–20000 Hz, gain ±24 dB, Q 0.1–20. Press Enter to apply a value."
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 wrapMode: Text.WordWrap
                                 elide: Text.ElideNone
+                            }
+
+                            DesktopText {
+                                objectName: "equalizerPointInfo"
+                                readonly property var filter: parametricCurve.selectedFilter
+                                visible: filter !== null
+                                text: filter === null ? "" : "Filter " + (parametricCurve.selectedIndex + 1) + ": "
+                                    + Math.round(filter.frequency) + " Hz, " + parametricCurve.gainText(filter.gain)
+                                    + ", Q " + Number(filter.q).toFixed(2)
+                                typeRole: DesktopTheme.text.caption
+                                mono: true
                             }
 
                             DesktopText {
@@ -1427,8 +1608,11 @@ FocusScope {
                                 Repeater {
                                     id: filterRepeater
                                     objectName: "equalizerFilterRepeater"
-                                    model: equalizerModel.filters
+                                    model: equalizerModel.filters.length
                                     delegate: Rectangle {
+                                        required property int index
+                                        readonly property var filter: equalizerModel.filters[index]
+                                            || ({ enabled: true, type: "peaking", frequency: 1000, gain: 0, q: 0.7 })
                                         width: filterListColumn.width
                                         height: filterDelegateColumn.implicitHeight + 20
                                         radius: DesktopTheme.radius.md
@@ -1448,13 +1632,19 @@ FocusScope {
                                                 spacing: 8
 
                                                 DesktopCheckBox {
+                                                    id: filterCheckBox
                                                     objectName: "equalizerFilterEnabled-" + index
-                                                    checked: modelData.enabled
+                                                    checked: filter.enabled
                                                     text: "Filter " + (index + 1)
                                                     onToggled: function(checked) { equalizerModel.updateFilter(index, { enabled: checked }) }
                                                 }
-                                                Item { width: Math.max(0, parent.width - 320); height: 1 }
+                                                Item {
+                                                    width: Math.max(0, parent.width - filterCheckBox.width
+                                                        - removeFilterButton.width - 2 * parent.spacing)
+                                                    height: 1
+                                                }
                                                 DesktopButton {
+                                                    id: removeFilterButton
                                                     objectName: "equalizerRemoveFilter-" + index
                                                     text: "Remove"
                                                     size: "sm"
@@ -1477,7 +1667,7 @@ FocusScope {
                                                         { label: "Low shelf", value: "lowshelf" },
                                                         { label: "High shelf", value: "highshelf" }
                                                     ]
-                                                    value: modelData.type
+                                                    value: filter.type
                                                     onOptionSelected: function(value) { equalizerModel.updateFilter(index, { type: value }) }
                                                 }
 
@@ -1486,7 +1676,7 @@ FocusScope {
                                                     objectName: "equalizerFilterFrequency-" + index
                                                     width: 128
                                                     label: "Frequency (Hz)"
-                                                    text: String(Number(modelData.frequency).toFixed(2)).replace(/\.00$/, "")
+                                                    text: String(Number(filter.frequency).toFixed(2)).replace(/\.00$/, "")
                                                     onAccepted: root.applyFilterField(index, "frequency", filterFrequencyField.text)
                                                 }
 
@@ -1495,7 +1685,7 @@ FocusScope {
                                                     objectName: "equalizerFilterGain-" + index
                                                     width: 110
                                                     label: "Gain (dB)"
-                                                    text: String(Number(modelData.gain).toFixed(2)).replace(/\.00$/, "")
+                                                    text: String(Number(filter.gain).toFixed(2)).replace(/\.00$/, "")
                                                     onAccepted: root.applyFilterField(index, "gain", filterGainField.text)
                                                 }
 
@@ -1504,7 +1694,7 @@ FocusScope {
                                                     objectName: "equalizerFilterQ-" + index
                                                     width: 96
                                                     label: "Q"
-                                                    text: String(Number(modelData.q).toFixed(2)).replace(/\.00$/, "")
+                                                    text: String(Number(filter.q).toFixed(2)).replace(/\.00$/, "")
                                                     onAccepted: root.applyFilterField(index, "q", filterQField.text)
                                                 }
                                             }
@@ -2032,7 +2222,7 @@ FocusScope {
 
                         DesktopText {
                             width: parent.width
-                            text: "Capture the current settings into local slots A or B, then switch between them. Applying a slot marks the preferences dirty and saves them when you choose to switch."
+                            text: "Capture the current settings into local slots A or B, then switch between them. Toggling only changes what you hear; applying a slot also saves it."
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                             wrapMode: Text.WordWrap
@@ -2128,7 +2318,7 @@ FocusScope {
                                     size: "sm"
                                     variant: "ghost"
                                     enabled: equalizerModel.slotA !== null && equalizerModel.slotB !== null
-                                    onClicked: { equalizerModel.toggleCompare(); root.savePreferences(); }
+                                    onClicked: equalizerModel.toggleCompare()
                                 }
                                 DesktopButton {
                                     objectName: "equalizerClearCompareButton"
@@ -2172,12 +2362,31 @@ FocusScope {
                                 onClicked: root.toggleCreateProfileForm()
                             }
                             DesktopButton {
+                                objectName: "equalizerImportFileButton"
+                                text: "Import file…"
+                                size: "sm"
+                                variant: "outline"
+                                enabled: !equalizerModel.profilesBusy
+                                onClicked: importFileDialog.open()
+                            }
+                            DesktopButton {
                                 objectName: "equalizerImportProfileButton"
-                                text: "Import profile"
+                                text: "Paste profile…"
                                 size: "sm"
                                 variant: "outline"
                                 onClicked: root.openImportDialog()
                             }
+                        }
+
+                        DesktopText {
+                            objectName: "equalizerImportFileError"
+                            visible: root.importFileError.length > 0
+                            width: parent.width
+                            text: root.importFileError
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.destructive
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
                         }
 
                         Row {
@@ -2446,9 +2655,31 @@ FocusScope {
                         DesktopText {
                             objectName: "equalizerOutputsNote"
                             width: parent.width
-                            text: "Output assignments are stored on your account for clients that route audio outputs. The Qt music engine's audio output device is configured by the playback client; this screen manages the account assignments only."
+                            text: "Choose where this computer plays music. A profile assigned to the output is used with it. While the output is not connected, the system default plays with your account settings."
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
+                        }
+
+                        DesktopComboBox {
+                            objectName: "equalizerAudioOutputBox"
+                            width: Math.min(420, parent.width)
+                            label: "Output of this computer"
+                            enabled: root.audioOutputs !== null
+                            options: root.audioOutputOptions()
+                            value: root.audioOutputs ? root.audioOutputs.selected : ""
+                            onOptionSelected: function(value) { root.audioOutputs.select(value) }
+                        }
+
+                        DesktopText {
+                            objectName: "equalizerAudioOutputStatus"
+                            visible: root.audioOutputs !== null && !root.audioOutputs.connected
+                            width: parent.width
+                            text: root.audioOutputs
+                                ? root.audioOutputs.selectedLabel + " is not connected. Music plays on the system default." : ""
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.warning
                             wrapMode: Text.WordWrap
                             elide: Text.ElideNone
                         }
@@ -2507,7 +2738,7 @@ FocusScope {
                             }
 
                             DesktopText {
-                                visible: equalizerModel.devices.length === 0
+                                visible: root.outputDeviceOptions().length === 1
                                 width: parent.width
                                 text: "No registered devices. Register this client in Devices before assigning outputs."
                                 typeRole: DesktopTheme.text.bodySm
@@ -2527,6 +2758,21 @@ FocusScope {
                                     options: root.outputDeviceOptions()
                                     value: root.outputFormDeviceId
                                     onOptionSelected: function(value) { root.outputFormDeviceId = value }
+                                }
+
+                                DesktopComboBox {
+                                    objectName: "equalizerOutputBox"
+                                    visible: root.outputEditingId.length === 0 && root.audioOutputs !== null
+                                        && (root.outputFormDeviceId === root.thisDeviceOption
+                                            || (root.thisDevice !== null && root.outputFormDeviceId === root.thisDevice.publicId))
+                                    width: 220
+                                    label: "Output"
+                                    options: [{ label: "Select an output", value: "" }].concat(root.audioOutputs
+                                        ? root.audioOutputs.available.map(function(output) {
+                                            return { label: output.label, value: output.name };
+                                        }) : [])
+                                    value: root.outputFormOutputKey
+                                    onOptionSelected: function(value) { root.chooseFormOutput(value) }
                                 }
 
                                 DesktopTextField {
@@ -2631,7 +2877,8 @@ FocusScope {
                                             spacing: 8
 
                                             Column {
-                                                width: Math.max(120, parent.width - 190)
+                                                width: Math.max(120, parent.width - editAssignmentButton.width
+                                                    - removeAssignmentButton.width - 2 * parent.spacing)
                                                 spacing: 2
                                                 DesktopText {
                                                     width: parent.width
@@ -2651,6 +2898,7 @@ FocusScope {
                                             }
 
                                             DesktopButton {
+                                                id: editAssignmentButton
                                                 objectName: "equalizerAssignmentEdit-" + index
                                                 text: "Use"
                                                 size: "sm"
@@ -2659,6 +2907,7 @@ FocusScope {
                                                 onClicked: root.editOutputAssignment(modelData)
                                             }
                                             DesktopButton {
+                                                id: removeAssignmentButton
                                                 objectName: "equalizerAssignmentDelete-" + index
                                                 text: "Remove"
                                                 size: "sm"
@@ -2734,7 +2983,7 @@ FocusScope {
                                 DesktopText {
                                     objectName: "equalizerEngineUnavailable"
                                     width: parent.width
-                                    text: "Live FFT, level meters and stereo phase are not exposed by the Qt music engine; the processing chain stages are."
+                                    text: "Bit-perfect playback runs no audio filter, so it has no equalizer, spectrum, levels or stereo image."
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                     wrapMode: Text.WordWrap
@@ -2806,6 +3055,22 @@ FocusScope {
         onRejected: root.cancelDeleteProfile()
     }
 
+    FileDialog {
+        id: importFileDialog
+        title: "Import EQ profile"
+        nameFilters: ["EQ profiles (*.json *.txt)", "All files (*)"]
+        onAccepted: root.importProfileFile(selectedFile)
+    }
+
+    FileDialog {
+        id: exportFileDialog
+        title: "Save EQ profile"
+        fileMode: FileDialog.SaveFile
+        currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        nameFilters: root.exportFormat === "apo" ? ["Correction text (*.txt)"] : ["Bånder profile (*.json)"]
+        onAccepted: root.saveExportFile(selectedFile)
+    }
+
     DesktopDialog {
         id: importDialog
         objectName: "equalizerImportDialog"
@@ -2875,7 +3140,7 @@ FocusScope {
         id: exportDialog
         objectName: "equalizerExportDialog"
         title: "Export EQ profile"
-        message: "Copy the exported profile text to a file for backup or sharing."
+        message: "Save the profile to a file, or copy its text, for backup or sharing."
         confirmText: "Close"
         showCancel: false
         onAccepted: root.closeExportDialog()
@@ -2917,12 +3182,24 @@ FocusScope {
                 Row {
                     spacing: 8
                     DesktopButton {
+                        objectName: "equalizerSaveExportButton"
+                        text: "Save to file…"
+                        size: "sm"
+                        variant: "outline"
+                        enabled: root.exportText.length > 0
+                        onClicked: root.chooseExportFile()
+                    }
+                    DesktopButton {
                         objectName: "equalizerCopyExportButton"
                         text: "Copy"
                         size: "sm"
                         variant: "outline"
                         enabled: root.exportText.length > 0
-                        onClicked: root.copyExportText()
+                        onClicked: {
+                            exportTextArea.area.selectAll();
+                            exportTextArea.area.copy();
+                            root.exportStatus = "Copied to clipboard.";
+                        }
                     }
                     DesktopText {
                         text: root.exportStatus

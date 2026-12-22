@@ -5,6 +5,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -24,12 +25,12 @@ struct FilterGraph
 {
     QString lavfi;
     QString mpvAudioFilter;
+    /** The filters of `lavfi` in order, each `name=key:value…` as it appears there. */
+    QStringList stages;
     double preampMasterDb = 0;
     double normalizationGainDb = 0;
     double loudnessGainDb = 0;
     double totalGainDb = 0;
-    double volumeLinear = 1;
-    bool liveVolumeControllable = false;
     bool hasEqualizer = false;
     bool hasLimiter = false;
     bool hasCompressor = false;
@@ -38,6 +39,17 @@ struct FilterGraph
     bool hasLoudnessContour = false;
     bool hasMasterGain = false;
     QList<BiquadCoefficients> biquads;
+};
+
+/** One runtime option of a running lavfi filter, for mpv's `af-command`. */
+struct FilterCommand
+{
+    QString key;
+    QString value;
+    /** The filter's instance name in the graph. */
+    QString target;
+
+    bool operator==(const FilterCommand &other) const = default;
 };
 
 /**
@@ -66,6 +78,12 @@ public:
     static FilterGraph build(const MusicAudioPreferences &preferences,
                              const std::optional<LoudnessMeasurement> &measurement,
                              double sampleRate, double playbackVolumePercent = 100.0);
+
+    /**
+     * The options that turn a running graph from one chain of stages into another. Rebuilding the
+     * graph drops the filters' state, which clicks; without a value a rebuild is needed.
+     */
+    static std::optional<QList<FilterCommand>> commandsBetween(const QStringList &from, const QStringList &to);
 
     static QString mpvAudioFilter(const QString &lavfiGraph);
     static QString formatNumber(double value);

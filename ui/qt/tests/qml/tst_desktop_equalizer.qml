@@ -1,6 +1,8 @@
+import QtCore
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -70,21 +72,57 @@ TestCase {
                 property var unavailableSettings: []
                 property bool crossfadeActive: false
                 property real crossfadeProgress: 0
-                property int refreshCount: 0
-                property int applyAudioPreferencesCount: 0
-                property var appliedPayloads: []
+                property AudioSettings audioSettings: AudioSettings {}
+                readonly property real heardMasterGain: {
+                    const settings = audioSettings
+                    const heard = settings.draft.masterGain !== undefined ? settings.draft
+                        : settings.profileId.length > 0 ? settings.profile : settings.saved
+                    return heard.masterGain !== undefined ? heard.masterGain : 0
+                }
+                property QtObject audioAnalysis: QtObject {
+                    property bool available: true
+                    property var frequencies: {
+                        const result = []
+                        for (let i = 0; i < 31; ++i) result.push(1000 * Math.pow(2, (i - 17) / 3))
+                        return result
+                    }
+                    property var bands: frequencies.map(function() { return -120 })
+                    property real leftDb: -120
+                    property real rightDb: -120
+                    property real midDb: -120
+                    property real sideDb: -120
+                    property real correlation: 0
+                    property real momentaryLufs: -120
+                    property var viewers: []
+                    signal updated()
+                    function watch(viewer) { if (viewers.indexOf(viewer) < 0) viewers = viewers.concat([viewer]) }
+                    function unwatch(viewer) { viewers = viewers.filter(function(item) { return item !== viewer }) }
+                }
+                property QtObject audioOutputs: QtObject {
+                    property var available: [{ name: "pipewire/speakers", label: "Speakers" }, { name: "pipewire/usb", label: "Headphones" }]
+                    property string selected: ""
+                    property string selectedLabel: ""
+                    property bool connected: true
+                    property string deviceId: "installation-1"
+                    property int refreshCount: 0
+                    signal lost(string label)
+                    signal returned(string label)
+                    function select(name) {
+                        const output = available.filter(function(item) { return item.name === name })[0]
+                        selected = name
+                        selectedLabel = output ? output.label : ""
+                    }
+                    function refresh() { refreshCount += 1 }
+                }
+                property var trackLoudnessLufs: undefined
+                property int followOutputsCount: 0
                 property int setVolumeCount: 0
                 property int toggleCount: 0
                 property int seekCount: 0
                 property real lastSeek: -1
                 property int previousCount: 0
                 property int nextCount: 0
-                function refreshPreferences() { refreshCount += 1 }
-                function applyAudioPreferencesPayload(payload) {
-                    applyAudioPreferencesCount += 1
-                    appliedPayloads = appliedPayloads.concat([JSON.parse(JSON.stringify(payload || {}))])
-                    return true
-                }
+                function followAudioOutputs() { followOutputsCount += 1 }
                 function setVolume(value) { setVolumeCount += 1; volume = value }
                 function togglePause() { toggleCount += 1; paused = !paused }
                 function seek(seconds) { seekCount += 1; lastSeek = seconds; position = seconds }
@@ -128,6 +166,7 @@ TestCase {
         EqualizerPage {
             anchors.fill: parent
             autoLoad: true
+            files: DesktopFiles {}
         }
     }
 
@@ -219,11 +258,12 @@ TestCase {
         return handlers;
     }
 
-    function createPage(overrides) {
+    function createPage(overrides, sharedController) {
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem, {
             handlers: baseHandlers(overrides)
         });
-        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const controller = sharedController
+            || createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, {
             api: api,
             controller: controller,
@@ -437,8 +477,10 @@ TestCase {
         compare(model.version, 5);
         compare(model.dirty, false);
         compare(model.accountPayload.preset, "ROCK");
-        compare(model.statusMessage.indexOf("playback updated") >= 0, true);
-        compare(f.controller.musicEngine.refreshCount, 1);
+        const settings = f.controller.musicEngine.audioSettings;
+        compare(settings.savedVersion, 5);
+        compare(settings.saved.preset, "ROCK");
+        compare(settings.draft.preset, undefined);
 
         acceptWrite = false;
         model.setMasterGain(2.5);
@@ -461,7 +503,7 @@ TestCase {
         compare(model.dirty, false);
         compare(model.accountPayload.masterGain, 2.5);
         compare(model.accountPayload.preset, "ROCK");
-        compare(f.controller.musicEngine.refreshCount, 2);
+        compare(f.controller.musicEngine.heardMasterGain, 2.5);
     }
 
     function test_parametric_filters_response_and_field_validation() {
@@ -597,7 +639,12 @@ TestCase {
         compare(putBodies[0].payload.masterGain, 3);
         compare(model.activeSlot, "A");
         compare(model.dirty, false);
-        compare(f.controller.musicEngine.refreshCount, 1);
+
+        // Comparing by ear stores nothing.
+        findNamed(page, "equalizerToggleCompareButton").activate();
+        compare(f.controller.musicEngine.heardMasterGain, -4);
+        compare(putBodies.length, 1);
+        compare(model.dirty, true);
         findNamed(page, "equalizerClearCompareButton").activate();
         verify(model.slotA === null);
         verify(model.slotB === null);
@@ -698,9 +745,9 @@ TestCase {
         compare(model.dirty, false);
         compare(putPrefs.length, 0);
         compare(model.accountPayload.masterGain, -1.5);
-        compare(f.controller.musicEngine.applyAudioPreferencesCount, 1);
-        compare(f.controller.musicEngine.appliedPayloads[0].masterGain, 5);
-        compare(f.controller.musicEngine.refreshCount, 0);
+        const settings = f.controller.musicEngine.audioSettings;
+        compare(settings.profileId, "profile-1");
+        compare(f.controller.musicEngine.heardMasterGain, 5);
 
         page.useAccountSettings();
         wait(0);
@@ -709,8 +756,8 @@ TestCase {
         compare(model.dirty, false);
         compare(putPrefs.length, 0);
         compare(model.accountPayload.masterGain, -1.5);
-        compare(f.controller.musicEngine.applyAudioPreferencesCount, 2);
-        compare(f.controller.musicEngine.appliedPayloads[1].masterGain, -1.5);
+        compare(settings.profileId, "");
+        compare(f.controller.musicEngine.heardMasterGain, -1.5);
 
         // Default profile cannot be deleted through the action; plain delete call works for others.
         tryVerify(function() { return findNamed(page, "equalizerProfileDelete-1") !== null; });
@@ -770,7 +817,7 @@ TestCase {
         page.closeExportDialog();
         compare(page.exportDialogOpen, false);
         compare(model.accountPayload.masterGain, -1.5);
-        compare(f.controller.musicEngine.applyAudioPreferencesCount, 2);
+        compare(f.controller.musicEngine.heardMasterGain, -1.5);
         compare(putPrefs.length, 0);
     }
 
@@ -803,6 +850,7 @@ TestCase {
                 return testCase.okResponse(testCase.mergeObjects(profile, {
                     name: body.name !== undefined ? body.name : profile.name,
                     icon: body.icon !== undefined ? body.icon : profile.icon,
+                    payload: body.payload !== undefined ? body.payload : profile.payload,
                     version: 2
                 }));
             },
@@ -829,7 +877,7 @@ TestCase {
         wait(0);
         compare(model.profiles[0].name, "Renamed locally");
         compare(model.accountPayload.masterGain, -2);
-        compare(engine.applyAudioPreferencesCount, 0);
+        compare(engine.heardMasterGain, -2);
         compare(accountPutCount, 0);
 
         page.openImportDialog();
@@ -841,14 +889,14 @@ TestCase {
         wait(0);
         compare(model.profiles.length, 2);
         compare(model.accountPayload.masterGain, -2);
-        compare(engine.applyAudioPreferencesCount, 0);
+        compare(engine.heardMasterGain, -2);
         compare(accountPutCount, 0);
 
         page.openExportDialog("profile-local", "baander");
         verify(page.exportText.indexOf("baander-eq-profile") >= 0);
         page.closeExportDialog();
         compare(model.accountPayload.masterGain, -2);
-        compare(engine.applyAudioPreferencesCount, 0);
+        compare(engine.heardMasterGain, -2);
         compare(accountPutCount, 0);
 
         // Activation validates with the server, applies locally to the editor and engine,
@@ -863,23 +911,23 @@ TestCase {
         compare(model.dirty, false);
         compare(model.accountPayload.masterGain, -2);
         compare(model.accountPayload.preset, "FLAT");
-        compare(engine.applyAudioPreferencesCount, 1);
-        compare(engine.appliedPayloads[0].masterGain, 7);
-        compare(engine.appliedPayloads[0].preset, "BASS");
-        compare(engine.refreshCount, 0);
+        compare(engine.heardMasterGain, 7);
+        compare(engine.audioSettings.profile.preset, "BASS");
 
-        // Editing and applying while a profile is active stays local and never overwrites account preferences.
+        // While a profile is active, Save stores it and never overwrites the account preferences.
         model.setMasterGain(9);
         compare(model.dirty, true);
+        compare(engine.heardMasterGain, 9);
+        compare(engine.audioSettings.profile.masterGain, 7);
         page.savePreferences();
         wait(0);
         compare(accountPutCount, 0);
+        compare(model.profiles[0].payload.masterGain, 9);
         compare(model.activeProfileId, "profile-local");
         compare(model.dirty, false);
         compare(model.accountPayload.masterGain, -2);
-        compare(engine.applyAudioPreferencesCount, 2);
-        compare(engine.appliedPayloads[1].masterGain, 9);
-        compare(engine.refreshCount, 0);
+        compare(engine.audioSettings.profile.masterGain, 9);
+        compare(engine.audioSettings.draft.masterGain, undefined);
 
         model.setMasterGain(10);
         compare(model.dirty, true);
@@ -891,10 +939,8 @@ TestCase {
         compare(model.dirty, false);
         compare(model.accountPayload.masterGain, -2);
         compare(accountPutCount, 0);
-        compare(engine.applyAudioPreferencesCount, 3);
-        compare(engine.appliedPayloads[2].masterGain, -2);
-        compare(engine.appliedPayloads[2].preset, "FLAT");
-        compare(engine.refreshCount, 0);
+        compare(engine.heardMasterGain, -2);
+        compare(engine.audioSettings.profileId, "");
     }
 
     function test_output_assignments_crud_errors_and_empty_states() {
@@ -999,40 +1045,334 @@ TestCase {
         tryVerify(function() { return model.outputsError.length === 0 && model.outputsLoaded; });
     }
 
-    function test_visualizer_modes_and_explicit_no_fft_limitation() {
+    function test_edits_are_heard_before_save_and_discard_restores() {
+        const f = createPage();
+        const page = f.page;
+        const model = page.model;
+        const engine = f.controller.musicEngine;
+        tryVerify(function() { return model.prefsLoaded; });
+        compare(engine.heardMasterGain, -1.5);
+        compare(findNamed(page, "equalizerDiscardButton").visible, false);
+
+        model.setMasterGain(4);
+        model.setBandGain(3, 6);
+        compare(engine.heardMasterGain, 4);
+        compare(engine.audioSettings.draft.bands[3].gain, 6);
+        compare(engine.audioSettings.draftVersion, 4);
+        compare(callsMatching(f.api, "PUT", "/api/user/audio-preferences/"), 0);
+
+        findNamed(page, "equalizerDiscardButton").activate();
+        compare(engine.heardMasterGain, -1.5);
+        compare(model.masterGain, -1.5);
+        compare(model.bands[3].gain, 0);
+        compare(model.dirty, false);
+        compare(engine.audioSettings.draft.bands, undefined);
+    }
+
+    function test_held_edits_come_back_with_the_page_and_meet_a_newer_version() {
+        const f = createPage();
+        tryVerify(function() { return f.page.model.prefsLoaded; });
+        f.page.model.setMasterGain(4);
+        f.page.destroy();
+        wait(0);
+        const settings = f.controller.musicEngine.audioSettings;
+        compare(f.controller.musicEngine.heardMasterGain, 4);
+
+        const page = createPage({}, f.controller).page;
+        const model = page.model;
+        tryVerify(function() { return model.prefsLoaded; });
+        compare(model.masterGain, 4);
+        compare(model.dirty, true);
+        compare(model.hasConflict, false);
+
+        // Another client saved. The edits stay audible, and the page asks which version to keep.
+        settings.setSaved(audioSettings({ masterGain: 8 }), 9);
+        compare(f.controller.musicEngine.heardMasterGain, 4);
+        compare(model.masterGain, 4);
+        compare(model.hasConflict, true);
+        compare(model.conflictVersion, 9);
+        verify(findNamed(page, "equalizerConflictCard").visible);
+    }
+
+    function test_a_clean_page_follows_settings_saved_elsewhere() {
+        const f = createPage();
+        const model = f.page.model;
+        tryVerify(function() { return model.prefsLoaded; });
+        const engine = f.controller.musicEngine;
+        engine.audioSettings.setSaved(audioSettings({ masterGain: 8 }), 9);
+        compare(model.masterGain, 8);
+        compare(model.version, 9);
+        compare(model.dirty, false);
+
+        // The output switched to the profile assigned to it.
+        engine.audioSettings.useProfile("profile-7", audioSettings({ masterGain: 3 }));
+        compare(model.activeProfileId, "profile-7");
+        compare(model.masterGain, 3);
+        engine.audioSettings.useSaved();
+        compare(model.activeProfileId, "");
+        compare(model.masterGain, 8);
+        compare(model.dirty, false);
+    }
+
+    function test_a_band_slider_moves_with_the_mouse() {
         const f = createPage();
         const page = f.page;
         const model = page.model;
         tryVerify(function() { return model.prefsLoaded; });
+        model.resetEq();
+        const slider = findNamed(page, "equalizerBandSlider-5");
+        const flick = findNamed(page, "equalizerScrollArea").contentItem;
+        flick.contentY = slider.mapToItem(flick.contentItem, 0, 0).y - 100;
+        wait(0);
+        const handle = slider.control.handle;
+        fuzzyCompare(handle.y + handle.height / 2, slider.height / 2, 1);
+
+        mousePress(slider, slider.width / 2, slider.height / 2);
+        mouseMove(slider, slider.width / 2, slider.height / 4);
+        const quarter = model.bands[5].gain;
+        verify(quarter > 3);
+        mouseMove(slider, slider.width / 2, 2);
+        mouseRelease(slider, slider.width / 2, 2);
+        compare(model.bands[5].gain, 12);
+        // The handle is where the mouse left it: louder is up.
+        verify(handle.y < slider.height / 4);
+        compare(f.controller.musicEngine.audioSettings.draft.bands[5].gain, 12);
+    }
+
+    function test_graph_points_move_with_arrow_keys_and_the_mouse() {
+        const f = createPage();
+        const page = f.page;
+        const model = page.model;
+        tryVerify(function() { return model.prefsLoaded; });
+        model.setEqMode("parametric");
+        model.updateFilter(0, { frequency: 1000, gain: 0 });
+        model.addFilter();
+        wait(0);
+        const curve = findNamed(page, "equalizerParametricCurve");
+        const flick = findNamed(page, "equalizerScrollArea").contentItem;
+        flick.contentY = curve.mapToItem(flick.contentItem, 0, 0).y - 100;
+        wait(0);
+        let point = findNamed(curve, "equalizerPoint-0");
+        verify(point !== null);
+        verify(findNamed(curve, "equalizerPoint-1") !== null);
+
+        point.forceActiveFocus();
+        keyClick(Qt.Key_Up);
+        compare(model.filters[0].gain, 0.5);
+        keyClick(Qt.Key_Down, Qt.ShiftModifier);
+        compare(model.filters[0].gain, -0.5);
+        keyClick(Qt.Key_Right);
+        fuzzyCompare(model.filters[0].frequency, 1050, 0.001);
+        keyClick(Qt.Key_Left);
+        fuzzyCompare(model.filters[0].frequency, 1000, 0.001);
+        verify(findNamed(page, "equalizerPointInfo").text.indexOf("-0.5 dB") >= 0);
+        compare(model.filters[1].gain, 0);
+
+        // Dragging half a graph up is 12 dB of the 24 above the middle, and a decade is a third of the width.
+        model.updateFilter(0, { frequency: 1000, gain: 0 });
+        model.removeFilter(1);
+        wait(0);
+        point = findNamed(curve, "equalizerPoint-0");
+        const x = point.width / 2;
+        const y = point.height / 2;
+        mousePress(point, x, y);
+        mouseMove(curve, curve.width * 0.9, curve.height * 0.4);
+        mouseMove(curve, curve.width * 0.9, curve.height * 0.25);
+        mouseRelease(curve, curve.width * 0.9, curve.height * 0.25);
+        fuzzyCompare(model.filters[0].gain, 12, 0.6);
+        fuzzyCompare(model.filters[0].frequency, 10000, 400);
+        compare(f.controller.musicEngine.audioSettings.draft.filters[0].gain, model.filters[0].gain);
+    }
+
+    function test_a_profile_file_exports_and_imports_unchanged() {
+        const settings = audioSettings({ eqMode: "parametric", masterGain: 2.5 });
+        const profile = {
+            publicId: "profile-1", name: "Desk / evening", icon: "monitor", deviceId: null, payload: settings,
+            isDefault: false, sortOrder: 0, version: 2, createdAt: "", updatedAt: ""
+        };
+        const posts = [];
+        const f = createPage({
+            "GET /api/user/eq-profiles/": function() { return testCase.okResponse({ profiles: [profile] }); },
+            "POST /api/user/eq-profiles/": function(path, body) {
+                posts.push(body);
+                return testCase.okResponse(testCase.mergeObjects(body, { publicId: "created-" + posts.length, version: 1 }), 201);
+            }
+        });
+        const page = f.page;
+        tryVerify(function() { return page.model.profilesLoaded; });
+        const folder = StandardPaths.writableLocation(StandardPaths.TempLocation) + "/";
+        page.openExportDialog("profile-1", "baander");
+        compare(page.exportFileName(), "Desk _ evening.json");
+        const file = folder + Date.now() + "-" + encodeURIComponent(page.exportFileName());
+        page.saveExportFile(file);
+        compare(page.exportError, "");
+        verify(page.exportStatus.indexOf("evening.json") >= 0);
+        const copy = findNamed(testCase.Window.window.contentItem, "equalizerCopyExportButton");
+        verify(copy !== null);
+        copy.activate();
+        compare(page.exportStatus, "Copied to clipboard.");
+        page.closeExportDialog();
+
+        page.importProfileFile(file);
+        compare(page.importFileError, "");
+        compare(posts.length, 1);
+        compare(posts[0].name, "Desk / evening");
+        compare(posts[0].icon, "monitor");
+        compare(JSON.stringify(posts[0].payload), JSON.stringify(settings));
+
+        // A correction file has no name of its own.
+        const correction = folder + Date.now() + "-correction.txt";
+        verify(page.files.writeText(correction, "Preamp: -3 dB\nFilter 1: ON PK Fc 1000 Hz Gain 4 dB Q 1.2\n").ok);
+        page.importProfileFile(correction);
+        compare(posts.length, 2);
+        verify(posts[1].name.endsWith("-correction"));
+        compare(posts[1].payload.filters.length, 1);
+
+        // Settings from before the current schema go to the server as an archive.
+        const archived = folder + Date.now() + "-archived.json";
+        verify(page.files.writeText(archived, JSON.stringify({
+            format: "baander-eq-profile", schemaVersion: 1, name: "Old", icon: "custom", settings: { masterGain: 3 }
+        })).ok);
+        page.importProfileFile(archived);
+        compare(posts.length, 3);
+        compare(posts[2].archivedLegacyPayload.masterGain, 3);
+        compare(posts[2].payload, undefined);
+
+        const invalid = folder + Date.now() + "-invalid.txt";
+        verify(page.files.writeText(invalid, "Preamp: -3 dB\nReverb: ON\n").ok);
+        page.importProfileFile(invalid);
+        verify(page.importFileError.indexOf("Line 2") >= 0);
+        verify(findNamed(page, "equalizerImportFileError").visible);
+        page.importProfileFile(folder + "does-not-exist.json");
+        verify(page.importFileError.length > 0);
+        verify(page.files.writeText(invalid, "x".repeat(70000)).ok);
+        page.importProfileFile(invalid);
+        verify(page.importFileError.indexOf("64 KiB") >= 0);
+        compare(posts.length, 3);
+    }
+
+    function test_outputs_of_this_computer_are_chosen_and_assigned() {
+        let registered = [];
+        const posts = [];
+        const f = createPage({
+            "GET /api/devices": function() { return testCase.okResponse(registered); },
+            "POST /api/devices": function(path, body) {
+                registered = [{ publicId: "device-9", deviceId: body.deviceId, name: body.name, lastUsedAt: null }];
+                return testCase.okResponse({ message: "Device registered." });
+            },
+            "GET /api/user/eq-profiles/": function() {
+                return testCase.okResponse({ profiles: [{
+                    publicId: "profile-1", name: "Closed back", icon: "headphones", payload: testCase.audioSettings(), version: 1
+                }] });
+            },
+            "POST /api/user/eq-output-assignments/": function(path, body) {
+                posts.push(body);
+                return testCase.okResponse(testCase.mergeObjects(body, { publicId: "assign-1" }), 201);
+            }
+        });
+        const page = f.page;
+        const outputs = f.controller.musicEngine.audioOutputs;
+        tryVerify(function() { return page.model.outputsLoaded && page.model.profilesLoaded; });
+        compare(f.controller.musicEngine.followOutputsCount, 1);
+        const choice = findNamed(page, "equalizerAudioOutputBox");
+        compare(choice.options.map(function(item) { return item.label; }), ["System default", "Speakers", "Headphones"]);
+        choice.optionSelected("pipewire/usb");
+        compare(outputs.selected, "pipewire/usb");
+        compare(choice.value, "pipewire/usb");
+
+        // A missing output stays in the list as the choice.
+        outputs.available = [{ name: "pipewire/speakers", label: "Speakers" }];
+        outputs.connected = false;
+        compare(choice.options[2].value, "pipewire/usb");
+        verify(findNamed(page, "equalizerAudioOutputStatus").text.indexOf("Headphones") >= 0);
+
+        page.outputFormDeviceId = page.thisDeviceOption;
+        const outputBox = findNamed(page, "equalizerOutputBox");
+        verify(outputBox.visible);
+        outputBox.optionSelected("pipewire/speakers");
+        compare(page.outputFormOutputKey, "pipewire/speakers");
+        compare(page.outputFormLabel, "Speakers");
+        page.outputFormProfileId = "profile-1";
+        page.assignOutput();
+        compare(posts.length, 1);
+        compare(posts[0].devicePublicId, "device-9");
+        compare(posts[0].outputKey, "pipewire/speakers");
+        compare(outputs.refreshCount, 1);
+        compare(callsMatching(f.api, "POST", "/api/devices"), 1);
+
+        page.assignOutput();
+        compare(callsMatching(f.api, "POST", "/api/devices"), 1);
+        page.deleteOutputAssignment("assign-1");
+        compare(outputs.refreshCount, 3);
+    }
+
+    function test_the_visualizer_shows_the_measured_signal() {
+        const f = createPage();
+        const page = f.page;
+        const model = page.model;
+        const analysis = f.controller.musicEngine.audioAnalysis;
+        tryVerify(function() { return model.prefsLoaded; });
         const visualizer = findNamed(page, "equalizerVisualizer");
-        verify(visualizer !== null);
-        compare(visualizer.liveAudioAnalysisAvailable, false);
+        compare(visualizer.liveAudioAnalysisAvailable, true);
         compare(model.visualizerModes.length, 7);
         compare(visualizer.activeMode, "spectrum");
-        verify(visualizer.limitationText.indexOf("no FFT") >= 0 || visualizer.limitationText.indexOf("FFT") >= 0);
-        verify(visualizer.limitationText.toLowerCase().indexOf("unavailable") >= 0);
+        compare(analysis.viewers.length, 1);
 
-        findNamed(page, "equalizerVisualizerMode-spectrogram").activate();
-        wait(0);
-        compare(model.visualizerMode, "spectrogram");
-        compare(visualizer.activeMode, "spectrogram");
-        verify(visualizer.limitationText.toLowerCase().indexOf("unavailable") >= 0);
-        compare(model.dirty, true);
+        const bands = analysis.bands.slice();
+        bands[17] = -12;
+        bands[18] = -40;
+        analysis.bands = bands;
+        analysis.leftDb = -20;
+        analysis.rightDb = -26;
+        analysis.midDb = -22;
+        analysis.sideDb = -34;
+        analysis.correlation = 0.9;
+        analysis.momentaryLufs = -19.5;
+        analysis.updated();
+        verify(visualizer.modeSummary.indexOf("1 kHz") >= 0);
+        verify(visualizer.modeSummary.indexOf("-12.0 dBFS") >= 0);
+        tryVerify(function() { return findNamed(visualizer, "visualizerBar-17") !== null; });
+        verify(findNamed(visualizer, "visualizerBar-17").height > findNamed(visualizer, "visualizerBar-18").height);
 
+        const modes = { "meters": "-19.5 LUFS", "phase": "+0.90", "enhanced-spectrum": "1 kHz", "circular": "1 kHz",
+                        "spectrogram": "1 kHz", "particles": "1 kHz" };
+        for (const mode in modes) {
+            findNamed(page, "equalizerVisualizerMode-" + mode).activate();
+            wait(0);
+            compare(visualizer.activeMode, mode);
+            analysis.updated();
+            verify(visualizer.modeSummary.indexOf(modes[mode]) >= 0, mode + ": " + visualizer.modeSummary);
+            verify(visualizer.limitationText.toLowerCase().indexOf("unavailable") < 0);
+        }
         findNamed(page, "equalizerVisualizerMode-meters").activate();
         wait(0);
-        compare(visualizer.modeSummary.indexOf("live levels unavailable") >= 0, true);
-        findNamed(page, "equalizerVisualizerMode-phase").activate();
-        wait(0);
-        compare(visualizer.modeSummary.indexOf("Stereo samples unavailable") >= 0, true);
-        findNamed(page, "equalizerVisualizerMode-circular").activate();
-        wait(0);
+        verify(findNamed(visualizer, "visualizerMeterFill-L").width > findNamed(visualizer, "visualizerMeterFill-R").width);
+
+        // Bit-perfect playback has no filter to measure with.
+        analysis.available = false;
+        compare(visualizer.liveAudioAnalysisAvailable, false);
+        verify(visualizer.limitationText.indexOf("Bit-perfect") >= 0);
+        compare(findNamed(page, "equalizerVisualizerLimitation").text, visualizer.limitationText);
+        findNamed(page, "equalizerVisualizerMode-spectrum").activate();
         verify(visualizer.modeSummary.indexOf("Configured response") >= 0);
-        findNamed(page, "equalizerVisualizerMode-particles").activate();
+    }
+
+    function test_the_analysis_runs_only_while_the_visualizer_is_seen() {
+        const f = createPage();
+        const page = f.page;
+        const analysis = f.controller.musicEngine.audioAnalysis;
+        tryVerify(function() { return page.model.prefsLoaded; });
+        compare(analysis.viewers.length, 1);
+        const flick = findNamed(page, "equalizerScrollArea").contentItem;
+        flick.contentY = 600;
         wait(0);
-        verify(visualizer.modeSummary.toLowerCase().indexOf("ambient") >= 0);
-        // The visualizer limitation is rendered as visible text.
-        const limitation = findNamed(page, "equalizerVisualizerLimitation");
-        verify(limitation.text.length > 0);
+        compare(analysis.viewers.length, 0);
+        flick.contentY = 0;
+        wait(0);
+        compare(analysis.viewers.length, 1);
+        page.visible = false;
+        compare(analysis.viewers.length, 0);
+        page.visible = true;
+        compare(analysis.viewers.length, 1);
     }
 }

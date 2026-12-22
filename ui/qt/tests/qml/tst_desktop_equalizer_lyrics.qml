@@ -128,7 +128,7 @@ TestCase {
         overlay.effectivePlayback.seekTo(50);
         compare(controller.musicEngine.lastSeek, 50);
 
-        // Visualizer modes are selectable and report the no-FFT limitation.
+        // Visualizer modes are selectable, also without an analysis.
         compare(overlay.visualizer.liveAudioAnalysisAvailable, false);
         compare(overlay.modeRepeater.count, 7);
         overlay.modeRepeater.itemAt(4).activate();

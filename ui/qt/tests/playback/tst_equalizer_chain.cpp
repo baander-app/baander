@@ -246,7 +246,6 @@ private slots:
         const FilterGraph graph = EqualizerChain::build(preferences, measurement, 48000);
         QCOMPARE(graph.normalizationGainDb, -6.0);
         QCOMPARE(graph.totalGainDb, -6.0);
-        QVERIFY(std::abs(graph.volumeLinear - std::pow(10.0, -6.0 / 20.0)) < 1e-9);
         QVERIFY(graph.lavfi.contains(u"volume="_s));
         QVERIFY(graph.lavfi.contains(u"alimiter="_s));
         QVERIFY(graph.lavfi.contains(u"limit=0.891251"_s));
@@ -366,8 +365,8 @@ private slots:
         QVERIFY(graph.hasLoudnessContour);
         QVERIFY(graph.hasMasterGain);
         QVERIFY(graph.hasLimiter);
-        QVERIFY(!graph.liveVolumeControllable);
-        const QStringList parts = graph.lavfi.split(QLatin1Char(','));
+        QCOMPARE(graph.stages.join(QLatin1Char(',')), graph.lavfi);
+        const QStringList &parts = graph.stages;
         const auto indexOf = [&parts](const QString &prefix) {
             for (qsizetype i = 0; i < parts.size(); ++i) {
                 if (parts.at(i).startsWith(prefix)) return i;
@@ -377,12 +376,12 @@ private slots:
         const qsizetype preamp = indexOf(u"volume="_s);
         const qsizetype stereo = indexOf(u"aformat=channel_layouts=stereo"_s);
         const qsizetype stereoMatrix = indexOf(u"pan=stereo|c0=0.75*c0+0.25*c1|c1=0.75*c1+0.25*c0"_s);
-        const qsizetype master = indexOf(u"volume=1.41253754462"_s);
+        const qsizetype master = indexOf(u"volume=volume=1.41253754462"_s);
         const qsizetype eq = indexOf(u"biquad="_s);
         const qsizetype crossfeed = indexOf(u"pan=stereo|c0=1*c0+0.7*c1|c1=1*c1+0.7*c0"_s);
         const qsizetype compressor = indexOf(u"acompressor=threshold="_s);
-        const qsizetype loudness = indexOf(u"volume=1.3"_s);
-        const qsizetype normalization = indexOf(u"volume=0.501187233627"_s);
+        const qsizetype loudness = indexOf(u"volume=volume=1.3"_s);
+        const qsizetype normalization = indexOf(u"volume=volume=0.501187233627"_s);
         const qsizetype limiter = indexOf(u"alimiter=limit="_s);
         QVERIFY(preamp >= 0);
         QVERIFY(stereo > preamp);
@@ -400,14 +399,38 @@ private slots:
         QVERIFY(parts.at(compressor).contains(u"release=250"_s));
         QVERIFY(std::abs(graph.loudnessGainDb - 20.0 * std::log10(1.3)) < 1e-9);
         QVERIFY(std::abs(graph.totalGainDb - (2.0 + 3.0 - 6.0 + graph.loudnessGainDb)) < 1e-6);
+    }
 
-        // A lone gain stage stays live-controllable; multiple gain stages replace the graph.
-        MusicAudioPreferences single = MusicAudioPreferences::defaults();
-        single.eqEnabled = false;
-        single.normalizationEnabled = true;
-        QVERIFY(EqualizerChain::build(single, measurement, 48000).liveVolumeControllable);
-        single.masterGain = 3.0;
-        QVERIFY(!EqualizerChain::build(single, measurement, 48000).liveVolumeControllable);
+    void settingsOfTheSameStagesBecomeCommands()
+    {
+        MusicAudioPreferences preferences = rockPreferences();
+        preferences.compressionEnabled = true;
+        const QStringList before = EqualizerChain::build(preferences, std::nullopt, 48000).stages;
+        QCOMPARE(EqualizerChain::commandsBetween(before, before), QList<FilterCommand>());
+
+        preferences.preampDb = -6;
+        preferences.compressorRatio = 8;
+        const auto commands = EqualizerChain::commandsBetween(before, EqualizerChain::build(preferences, std::nullopt, 48000).stages);
+        // The preamp is stage 0, the ten bands follow, and the compressor is stage 11.
+        const QList<FilterCommand> expected{{u"volume"_s, u"0.501187233627"_s, u"Parsed_volume_0"_s},
+                                            {u"ratio"_s, u"8"_s, u"Parsed_acompressor_11"_s}};
+        QCOMPARE(commands, expected);
+
+        // Another order, a stage more and a channel matrix need a new graph.
+        const auto needsRebuild = [&before](const MusicAudioPreferences &changed) {
+            return !EqualizerChain::commandsBetween(before, EqualizerChain::build(changed, std::nullopt, 48000).stages);
+        };
+        MusicAudioPreferences reordered = preferences;
+        reordered.chainOrder.move(1, 0);
+        QVERIFY(needsRebuild(reordered));
+        MusicAudioPreferences louder = preferences;
+        louder.masterGain = 3;
+        QVERIFY(needsRebuild(louder));
+        MusicAudioPreferences wide = preferences;
+        wide.stereoEnabled = true;
+        const QStringList narrow = EqualizerChain::build(wide, std::nullopt, 48000).stages;
+        wide.stereoWidth = 2;
+        QVERIFY(!EqualizerChain::commandsBetween(narrow, EqualizerChain::build(wide, std::nullopt, 48000).stages));
     }
 
     void mpvFilterStringCarriesLabelAndGraph()

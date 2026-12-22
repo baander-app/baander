@@ -338,20 +338,14 @@ QtObject {
         };
     }
 
-    function rememberAccountSettings() {
-        root.accountPayload = clone(root.capturePayload());
-    }
-
-    function restoreAccountSettings() {
-        if (root.accountPayload === null || root.accountPayload === undefined) return false;
-        root.applySettings(root.normalizePayload(root.accountPayload, root.defaultSettings()));
-        return true;
-    }
+    /** The settings changed by hand. */
+    signal edited()
 
     function markDirty() {
         root.dirty = true;
         root.saveError = "";
         root.statusMessage = "";
+        root.edited();
     }
 
     /** Returns a readable validation message, or an empty string when valid. */
@@ -900,7 +894,7 @@ QtObject {
         for (let i = 0; i < root.bands.length && i < 10; ++i) {
             result.push({
                 enabled: true,
-                type: "peaking",
+                type: i === 0 ? "lowshelf" : i === 9 ? "highshelf" : "peaking",
                 frequency: root.bandFrequencies[i],
                 gain: root.bands[i].gain,
                 q: root.bands[i].q

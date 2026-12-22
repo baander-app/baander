@@ -6,6 +6,7 @@
 #include "core/box_config.h"
 #include "core/identity.h"
 #include "desktop/desktop_auth_controller.h"
+#include "desktop/desktop_files.h"
 #include "desktop/desktop_api.h"
 #include "desktop/desktop_downloads.h"
 #include "desktop/desktop_live.h"
@@ -125,6 +126,7 @@ int main(int argc, char *argv[])
     baander::desktop::DesktopAuthController authController;
     baander::desktop::DesktopApi desktopApi(&authController);
     baander::desktop::DesktopSettings desktopSettings;
+    baander::desktop::DesktopFiles desktopFiles;
     baander::desktop::ServerDiscovery serverDiscovery;
     const auto deviceCapabilities = [nativeOutput = !useRenderContext] {
         baander::playback::DownloadDisplay display{.nativeOutput = nativeOutput};
@@ -152,6 +154,7 @@ int main(int argc, char *argv[])
     if (!configError.isEmpty()) qWarning().noquote() << configError;
     const baander::app::AppOptions options = baander::app::AppOptions::fromBoxConfig(config);
     baander::app::AppController controller(options);
+    controller.musicEngine().audioOutputs()->setDeviceId(desktopDownloads.deviceId());
     if (useRenderContext) {
         controller.videoEngine().setRenderMode(baander::playback::VideoPlaybackEngine::VideoRenderMode::RenderContext);
     }
@@ -202,6 +205,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopApi"), &desktopApi);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopSettings"), &desktopSettings);
+    engine.rootContext()->setContextProperty(QStringLiteral("desktopFiles"), &desktopFiles);
     engine.rootContext()->setContextProperty(QStringLiteral("serverDiscovery"), &serverDiscovery);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopDownloads"), &desktopDownloads);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopLive"), &desktopLive);

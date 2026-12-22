@@ -26,13 +26,10 @@ constexpr double kEndToleranceSeconds = 3.0;
 constexpr double kRecoveredAfterSeconds = 0.5;
 /** A signed URL is asked for again when it has less than this left. */
 constexpr qint64 kUrlMarginMs = 60'000;
-
-QString topologyKey(const FilterGraph &graph)
-{
-    if (!graph.liveVolumeControllable) return graph.lavfi;
-    const qsizetype comma = graph.lavfi.indexOf(QLatin1Char(','));
-    return QStringLiteral("volume=*") + (comma >= 0 ? graph.lavfi.mid(comma) : QString());
-}
+/** The mpv audio driver, whose devices are the outputs to choose from. */
+const QString kAudioDriver = QStringLiteral("pipewire");
+const QString kAudioDevice = QStringLiteral("audio-device");
+const QString kAudioDeviceList = QStringLiteral("audio-device-list");
 
 QString loadfileOptions(double startSeconds)
 {
@@ -138,7 +135,24 @@ MusicEngine::MusicEngine(QObject *parent)
     connect(&recovery_, &MusicRecovery::gaveUp, this, &MusicEngine::onRecoveryGaveUp);
 
     connect(&preferencesSync_, &PlayerPreferencesSync::loaded, this, &MusicEngine::onPlayerPreferencesLoaded);
-    queueStore_.setPreferences([this] { return playerPreferences_.toPayload(); });
+    queueStore_.setSettings([this] {
+        return QJsonObject{{QStringLiteral("preferences"), playerPreferences_.toPayload()},
+                           {QStringLiteral("audioOutput"), audioOutputs_.state()}};
+    });
+
+    connect(&audioSettings_, &AudioSettings::audibleChanged, this, [this] {
+        setAudioPreferences(MusicAudioPreferences::fromPayload(QJsonObject::fromVariantMap(audioSettings_.audible())));
+    });
+    audioAnalysis_.setPlayhead([this] { return playheadSeconds(); });
+    connect(&audioAnalysis_, &AudioAnalysis::filterChanged, this, [this] { applyProcessingGraph(); });
+    connect(this, &MusicEngine::stateChanged, &audioAnalysis_, [this] {
+        if (state_ != QStringLiteral("playing")) audioAnalysis_.reset();
+    });
+    connect(&audioOutputs_, &AudioOutputs::selectedChanged, this, [this] {
+        applyAudioDevice();
+        queueStore_.saveLater();
+    });
+    connect(this, &MusicEngine::preferencesLoaded, &audioOutputs_, &AudioOutputs::refresh);
 }
 
 MusicEngine::~MusicEngine()
@@ -160,6 +174,8 @@ void MusicEngine::setApiClient(core::ApiClient *api)
     refusedSources_.clear();
     encodedStreams_.setApiClient(api);
     preferencesSync_.setApiClient(api);
+    audioSettings_.reset();
+    audioOutputs_.setApiClient(api);
     if (api_ != nullptr) refreshPreferences();
 }
 
@@ -205,12 +221,6 @@ void MusicEngine::setMpvOptionOverrides(const QMap<QString, QString> &overrides)
     optionOverrides_ = overrides;
 }
 
-void MusicEngine::setAudioOutput(const QString &ao, const QString &device)
-{
-    audioOutputAo_ = ao;
-    audioOutputDevice_ = device;
-}
-
 void MusicEngine::setClock(std::function<QDateTime()> clock)
 {
     clock_ = clock ? std::move(clock) : std::function<QDateTime()>([] { return QDateTime::currentDateTimeUtc(); });
@@ -237,8 +247,12 @@ void MusicEngine::setLocalPlayback(bool local)
 {
     if (localPlayback_ == local) return;
     localPlayback_ = local;
-    if (local) setVolume(playerPreferences_.volume);
-    else setAccount({});
+    if (local) {
+        setVolume(playerPreferences_.volume);
+    } else {
+        setAccount({});
+        audioOutputs_.restore({});
+    }
     reshuffle();
     applyMute();
     emit playbackModesChanged();
@@ -251,10 +265,14 @@ void MusicEngine::setAccount(const QString &account)
     queueStore_.flush();
     stop();
     applyingQueueEdit_ = true;
-    const QJsonObject preferences = queueStore_.open(account);
+    const QJsonObject stored = queueStore_.open(account);
     applyingQueueEdit_ = false;
     reshuffle();
-    if (!account.isEmpty()) setPlayerPreferences(PlayerPreferences::fromPayload(preferences));
+    if (!account.isEmpty()) {
+        setPlayerPreferences(PlayerPreferences::fromPayload(stored.value(QStringLiteral("preferences")).toObject()));
+    }
+    audioOutputs_.restore(stored.value(QStringLiteral("audioOutput")).toObject());
+    if (!audioOutputs_.selected().isEmpty()) followAudioOutputs();
     emit currentTrackChanged();
 }
 
@@ -263,10 +281,7 @@ void MusicEngine::setAudioPreferences(const MusicAudioPreferences &preferences)
     if (audioPreferences_ == preferences) return;
     audioPreferences_ = preferences;
     emit preferencesChanged();
-    applyOutputMode();
-    applyProcessingGraph(false, true);
-    emit normalizationGainChanged();
-    updateBitPerfectState();
+    applyProcessingGraph();
 }
 
 void MusicEngine::setPlayerPreferences(const PlayerPreferences &preferences)
@@ -281,9 +296,7 @@ void MusicEngine::setPlayerPreferences(const PlayerPreferences &preferences)
     emit preferencesChanged();
     emit playbackModesChanged();
     if (!preferences.crossfadeEnabled && previous.crossfadeEnabled) cancelCrossfade();
-    applyOutputMode();
-    applyProcessingGraph(false, true);
-    updateBitPerfectState();
+    applyProcessingGraph();
     if (preferences.crossfadeEnabled != previous.crossfadeEnabled
         || (localPlayback_ && (preferences.shuffle != previous.shuffle || preferences.repeat != previous.repeat))) {
         replanPlaylist();
@@ -362,19 +375,13 @@ void MusicEngine::refreshPreferences()
     preferencesSync_.load();
 }
 
-bool MusicEngine::applyAudioPreferencesPayload(const QVariantMap &payload)
-{
-    if (payload.isEmpty()) return false;
-    setAudioPreferences(MusicAudioPreferences::fromPayload(QJsonObject::fromVariantMap(payload)));
-    return true;
-}
-
 void MusicEngine::onAudioPreferencesResponse(const core::ApiResponse &response)
 {
     audioPreferencesLoaded_ = true;
     if (response.status == 200) {
         const QJsonObject data = response.json.object().value(QStringLiteral("data")).toObject();
-        setAudioPreferences(MusicAudioPreferences::fromPayload(data.value(QStringLiteral("payload")).toObject()));
+        audioSettings_.setSaved(data.value(QStringLiteral("payload")).toObject().toVariantMap(),
+                                data.value(QStringLiteral("version")).toInt());
     }
     if (audioPreferencesLoaded_ && playerPreferencesLoaded_) emit preferencesLoaded();
 }
@@ -481,8 +488,8 @@ QMap<QString, QString> MusicEngine::musicOptions(bool bitPerfect) const
     options.insert(QStringLiteral("replaygain"), QStringLiteral("no"));
     options.insert(QStringLiteral("mute"), muted() ? QStringLiteral("yes") : QStringLiteral("no"));
     options.insert(QStringLiteral("volume"), QString::number(playbackVolumePercent(), 'f', 4));
-    if (!audioOutputAo_.isEmpty()) options.insert(QStringLiteral("ao"), audioOutputAo_);
-    if (!audioOutputDevice_.isEmpty()) options.insert(QStringLiteral("audio-device"), audioOutputDevice_);
+    options.insert(QStringLiteral("ao"), kAudioDriver);
+    if (!audioOutputs_.device().isEmpty()) options.insert(kAudioDevice, audioOutputs_.device());
     if (!bitPerfect) {
         const FilterGraph graph = currentGraph();
         if (!graph.mpvAudioFilter.isEmpty()) options.insert(QStringLiteral("af"), graph.mpvAudioFilter);
@@ -510,6 +517,7 @@ bool MusicEngine::initializeBackend(MediaBackend *backend, const QMap<QString, Q
         }
         initializedBackends_.insert(backend);
         connectBackend(backend);
+        if (followingOutputs_) backend->observeProperty(kAudioDeviceList);
     }
     if (error != nullptr) error->clear();
     return true;
@@ -524,20 +532,15 @@ bool MusicEngine::ensureMainBackend(QString *error)
         if (error != nullptr) *error = QStringLiteral("No playback backend is available.");
         return false;
     }
-    const bool bitPerfect = !processingRequested();
-    if (!initializeBackend(mainBackend_.get(), musicOptions(bitPerfect), error)) return false;
-    setBackendVolume(mainBackend_.get(), playbackVolumePercent());
-    const FilterGraph graph = currentGraph();
-    if (bitPerfect) {
-        appliedMpvFilter_.clear();
-        appliedTopology_ = QString();
-        appliedVolume_ = 1;
-    } else {
-        appliedMpvFilter_ = graph.mpvAudioFilter;
-        appliedTopology_ = topologyKey(graph);
-        appliedVolume_ = graph.volumeLinear;
+    if (!initializedBackends_.contains(mainBackend_.get())) {
+        const bool bitPerfect = !processingRequested();
+        if (!initializeBackend(mainBackend_.get(), musicOptions(bitPerfect), error)) return false;
+        const FilterGraph graph = currentGraph();
+        equalizer_ = bitPerfect ? EqualizerState() : EqualizerState(graph);
+        audioFilter_ = equalizer_.filter;
+        audioExclusiveApplied_ = bitPerfect;
     }
-    audioExclusiveApplied_ = bitPerfect;
+    setBackendVolume(mainBackend_.get(), playbackVolumePercent());
     return true;
 }
 
@@ -655,62 +658,94 @@ void MusicEngine::applyOutputMode()
     updateBitPerfectState();
 }
 
-void MusicEngine::applyProcessingGraph(bool forceProperty, bool allowCommand)
+void MusicEngine::applyProcessingGraph(bool rebuild)
 {
     const FilterGraph graph = currentGraph();
     normalizationGainDb_ = graph.normalizationGainDb;
     filterGraph_ = processingRequested() ? graph.lavfi : QString();
     emit audioProcessingChanged();
     emit normalizationGainChanged();
+    audioAnalysis_.setAvailable(processingRequested());
+    applyOutputMode();
+    if (!mainBackend_ || !initializedBackends_.contains(mainBackend_.get())) return;
+    if (processingRequested()) updateFilters(graph, rebuild);
+    else clearFilters();
+}
 
-    if (!mainBackend_ || !initializedBackends_.contains(mainBackend_.get())) {
-        updateBitPerfectState();
+void MusicEngine::updateFilters(const FilterGraph &graph, bool rebuild)
+{
+    const auto commands = rebuild || equalizer_.filter.isEmpty()
+        ? std::nullopt : EqualizerChain::commandsBetween(equalizer_.running, graph.stages);
+    const bool sent = commands && std::ranges::all_of(*commands, [this](const FilterCommand &command) {
+        return mainBackend_->command({QStringLiteral("af-command"), QStringLiteral("baander"), command.key,
+                                      command.value, command.target});
+    });
+    if (sent) equalizer_.running = graph.stages;
+    else equalizer_ = EqualizerState(graph);
+    // mpv keeps the running filter for an entry whose text is the same, so the analysis can come and
+    // go without a rebuild of the equalizer.
+    QStringList filters{audioAnalysis_.mpvAudioFilter(), equalizer_.filter};
+    filters.removeAll(QString());
+    const QString property = filters.join(QLatin1Char(','));
+    if (!rebuild && property == audioFilter_) return;
+    audioFilter_ = property;
+    mainBackend_->setPropertyString(QStringLiteral("af"), property);
+}
+
+void MusicEngine::renewFilters()
+{
+    if (equalizer_.running != equalizer_.built) applyProcessingGraph(true);
+}
+
+void MusicEngine::clearFilters()
+{
+    equalizer_ = {};
+    if (audioFilter_.isEmpty()) return;
+    audioFilter_.clear();
+    mainBackend_->setPropertyString(QStringLiteral("af"), QString());
+}
+
+double MusicEngine::playheadSeconds() const
+{
+    return state_ == QStringLiteral("playing") && positionAge_.isValid()
+        ? position_ + static_cast<double>(positionAge_.elapsed()) / 1000.0 : position_;
+}
+
+QVariant MusicEngine::trackLoudnessLufs() const
+{
+    const auto measurement = loudnessCache_.measurement(currentTrackId());
+    return measurement ? QVariant(measurement->integratedLufs) : QVariant();
+}
+
+void MusicEngine::followAudioOutputs()
+{
+    if (!localPlayback_) return;
+    if (followingOutputs_) {
+        // The list has not changed for mpv, but another account's choice waits for it.
+        readAudioDevices();
         return;
     }
+    followingOutputs_ = true;
+    for (MediaBackend *backend : std::as_const(initializedBackends_)) backend->observeProperty(kAudioDeviceList);
+    if (mainBackend_ == nullptr || !initializedBackends_.contains(mainBackend_.get())) ensureMainBackend();
+}
 
-    if (processingRequested()) {
-        if (audioExclusiveApplied_) {
-            mainBackend_->setPropertyString(QStringLiteral("audio-exclusive"), QStringLiteral("no"));
-            mainBackend_->setPropertyString(QStringLiteral("gapless-audio"), QStringLiteral("yes"));
-            audioExclusiveApplied_ = false;
-        }
-        const QString topology = topologyKey(graph);
-        const bool sameTopology = !appliedMpvFilter_.isEmpty() && topology == appliedTopology_;
-        if (!forceProperty && sameTopology && allowCommand && graph.liveVolumeControllable
-            && std::abs(graph.volumeLinear - appliedVolume_) > 1e-9) {
-            const bool updated = mainBackend_->command({
-                QStringLiteral("af-command"), QStringLiteral("baander"), QStringLiteral("volume"),
-                EqualizerChain::formatNumber(graph.volumeLinear), QStringLiteral("volume"),
-            });
-            if (updated) {
-                appliedVolume_ = graph.volumeLinear;
-                appliedMpvFilter_ = graph.mpvAudioFilter;
-            } else {
-                mainBackend_->setPropertyString(QStringLiteral("af"), graph.mpvAudioFilter);
-                appliedMpvFilter_ = graph.mpvAudioFilter;
-                appliedTopology_ = topology;
-                appliedVolume_ = graph.volumeLinear;
-            }
-        } else if (forceProperty || graph.mpvAudioFilter != appliedMpvFilter_) {
-            mainBackend_->setPropertyString(QStringLiteral("af"), graph.mpvAudioFilter);
-            appliedMpvFilter_ = graph.mpvAudioFilter;
-            appliedTopology_ = topology;
-            appliedVolume_ = graph.volumeLinear;
-        }
-    } else {
-        if (!audioExclusiveApplied_) {
-            mainBackend_->setPropertyString(QStringLiteral("audio-exclusive"), QStringLiteral("yes"));
-            mainBackend_->setPropertyString(QStringLiteral("gapless-audio"), QStringLiteral("weak"));
-            audioExclusiveApplied_ = true;
-        }
-        if (!appliedMpvFilter_.isEmpty()) {
-            mainBackend_->setPropertyString(QStringLiteral("af"), QString());
-            appliedMpvFilter_.clear();
-            appliedTopology_.clear();
-            appliedVolume_ = 1.0;
-        }
+void MusicEngine::readAudioDevices()
+{
+    // The list arrives with the first event at the latest, but a track must not start on the wrong output.
+    if (!followingOutputs_ || audioOutputs_.isKnown() || !initializedBackends_.contains(mainBackend_.get())) return;
+    const QVariant devices = mainBackend_->property(kAudioDeviceList);
+    if (devices.isValid()) audioOutputs_.setDevices(devices.toList(), kAudioDriver);
+}
+
+void MusicEngine::applyAudioDevice()
+{
+    const QString device = audioOutputs_.device();
+    for (MediaBackend *backend : {mainBackend_.get(), secondaryBackend_.get()}) {
+        if (!initializedBackends_.contains(backend)) continue;
+        backend->setPropertyString(kAudioDevice, device.isEmpty() ? QStringLiteral("auto") : device);
     }
-    updateBitPerfectState();
+    renewFilters();
 }
 
 void MusicEngine::syncQueueIndex(int index)
@@ -892,12 +927,8 @@ void MusicEngine::onMeasurementFinished(const QString &trackId, const QString &u
     loudnessCache_.store(trackId, measurement);
     emit loudnessMeasured(trackId, measurement.integratedLufs);
     if (trackId != currentTrackId()) return;
-    if (measurement.sampleRate > 0 && measurement.sampleRate != sampleRate_) {
-        sampleRate_ = measurement.sampleRate;
-        applyProcessingGraph(false, true);
-    } else {
-        applyProcessingGraph(false, true);
-    }
+    if (measurement.sampleRate > 0) sampleRate_ = measurement.sampleRate;
+    applyProcessingGraph();
 }
 
 void MusicEngine::leaveRadio()
@@ -977,8 +1008,8 @@ void MusicEngine::loadResolvedTrack(const QString &trackId, const QString &url, 
     if (const auto measurement = loudnessCache_.measurement(trackId); measurement && measurement->sampleRate > 0) {
         sampleRate_ = measurement->sampleRate;
     }
-    applyOutputMode();
-    applyProcessingGraph(true, false);
+    readAudioDevices();
+    applyProcessingGraph(true);
     QString source = url;
     if (EncodedTrackStreams::handles(url)) {
         if (encodedStreams_.failure(trackId)) encodedStreams_.forget(trackId);
@@ -1071,7 +1102,9 @@ void MusicEngine::adoptEntry(qint64 entryId)
     emit durationChanged();
     const auto measurement = loudnessCache_.measurement(currentTrackId());
     if (measurement && measurement->sampleRate > 0) sampleRate_ = measurement->sampleRate;
-    applyProcessingGraph(false, true);
+    // mpv built the graph of this track from the property.
+    equalizer_.running = equalizer_.built;
+    applyProcessingGraph();
 }
 
 void MusicEngine::continueAfterCurrentTrack()
@@ -1176,6 +1209,7 @@ void MusicEngine::onBackendPosition(MediaBackend *backend, double position)
     // Until mpv opens the current track, its positions are the previous one's.
     if (!radioActive_ && !currentEntryLoaded_) return;
     position_ = std::max(0.0, position);
+    positionAge_.start();
     emit positionChanged();
     if (recovery_.isActive() && position_ > recovery_.position() + kRecoveredAfterSeconds) recovery_.cancel();
     maybeStartCrossfade();
@@ -1267,6 +1301,10 @@ void MusicEngine::onBackendEndFile(MediaBackend *backend, const QString &reason,
 void MusicEngine::onBackendProperty(MediaBackend *backend, const QString &name, const QVariant &value)
 {
     if (backend != mainBackend_.get()) return;
+    if (name == kAudioDeviceList) {
+        if (value.isValid()) audioOutputs_.setDevices(value.toList(), kAudioDriver);
+        return;
+    }
     propertyCache_.insert(name, value);
     if (name == QStringLiteral("audio-params")) {
         const QVariantMap map = mapValue(value);
@@ -1274,7 +1312,7 @@ void MusicEngine::onBackendProperty(MediaBackend *backend, const QString &name, 
         if (rate >= 8000 && rate <= 384000 && std::abs(rate - sampleRate_) > 0.5
             && !loudnessCache_.measurement(currentTrackId())) {
             sampleRate_ = rate;
-            if (processingRequested()) applyProcessingGraph(false, true);
+            if (processingRequested()) applyProcessingGraph();
         }
     }
     if (name == QStringLiteral("paused-for-cache")) updateStallTimer();
@@ -1318,11 +1356,9 @@ void MusicEngine::startCrossfade(int nextIndex, const QString &url)
         return;
     }
     const FilterGraph targetGraph = graphForTrack(nextIndex, sampleRate_);
-    const QString targetTopology = topologyKey(targetGraph);
-    const QString targetFilter = targetGraph.mpvAudioFilter;
     QMap<QString, QString> options = musicOptions(false);
     options.insert(QStringLiteral("audio-exclusive"), QStringLiteral("no"));
-    options.insert(QStringLiteral("af"), targetFilter);
+    options.insert(QStringLiteral("af"), targetGraph.mpvAudioFilter);
     if (!initializedBackends_.contains(secondaryBackend_.get())) {
         if (!initializeBackend(secondaryBackend_.get(), options, &errorMessage_)) {
             crossfadeStartedForTrack_ = false;
@@ -1331,7 +1367,7 @@ void MusicEngine::startCrossfade(int nextIndex, const QString &url)
     }
     secondaryBackend_->setPropertyString(QStringLiteral("mute"), muted() ? QStringLiteral("yes") : QStringLiteral("no"));
     secondaryBackend_->setPropertyString(QStringLiteral("audio-exclusive"), QStringLiteral("no"));
-    secondaryBackend_->setPropertyString(QStringLiteral("af"), targetFilter);
+    secondaryBackend_->setPropertyString(QStringLiteral("af"), targetGraph.mpvAudioFilter);
     setBackendVolume(secondaryBackend_.get(), 0);
     if (!secondaryBackend_->load(url, 0, false)) {
         crossfadeStartedForTrack_ = false;
@@ -1345,9 +1381,7 @@ void MusicEngine::startCrossfade(int nextIndex, const QString &url)
                                      duration_ > 0 ? duration_ : playerPreferences_.crossfadeDuration);
     if (crossfadeFadeSeconds_ <= 0) crossfadeFadeSeconds_ = 0.001;
     crossfadeProgress_ = 0;
-    crossfadeTargetTopology_ = targetTopology;
-    crossfadeTargetFilter_ = targetFilter;
-    crossfadeTargetVolume_ = targetGraph.volumeLinear;
+    crossfadeEqualizer_ = EqualizerState(targetGraph);
     emit crossfadeActiveChanged();
     emit crossfadeProgressChanged();
     crossfadeTimer_.start();
@@ -1400,9 +1434,8 @@ void MusicEngine::finishCrossfade()
     duration_ = mainBackend_->duration() > 0 ? mainBackend_->duration() : queuedDuration(activeQueueIndex_);
     paused_ = false;
     state_ = QStringLiteral("playing");
-    appliedTopology_ = crossfadeTargetTopology_;
-    appliedMpvFilter_ = crossfadeTargetFilter_;
-    appliedVolume_ = crossfadeTargetVolume_;
+    equalizer_ = crossfadeEqualizer_;
+    audioFilter_ = equalizer_.filter;
     audioExclusiveApplied_ = false;
     syncQueueIndex(activeQueueIndex_);
     emit currentTrackChanged();
@@ -1412,7 +1445,7 @@ void MusicEngine::finishCrossfade()
     emit stateChanged();
     emit crossfadeActiveChanged();
     emit crossfadeProgressChanged();
-    applyProcessingGraph(false, true);
+    applyProcessingGraph();
     recordPlay();
     requestMeasurementFor(activeQueueIndex_);
     measureAhead();
@@ -1454,7 +1487,7 @@ void MusicEngine::setVolume(double volume)
     if (crossfadeActive_) applyCrossfadeVolumes(crossfadeProgress_);
     else if (mainBackend_) setBackendVolume(mainBackend_.get(), playbackVolumePercent());
     emit volumeChanged();
-    if (audioPreferences_.loudnessContourEnabled) applyProcessingGraph(false, true);
+    if (audioPreferences_.loudnessContourEnabled) applyProcessingGraph();
     updateBitPerfectState();
 }
 
@@ -1677,8 +1710,8 @@ bool MusicEngine::playRadioStream(const QString &url, const QString &title, cons
         return false;
     }
     if (generation != playGeneration_) return false;
-    applyOutputMode();
-    applyProcessingGraph(true, false);
+    readAudioDevices();
+    applyProcessingGraph(true);
     if (generation != playGeneration_) return false;
     if (!mainBackend_->load(url, 0, false)) {
         fail(QStringLiteral("The radio stream could not be played."));
@@ -1796,8 +1829,12 @@ void MusicEngine::seek(double seconds)
     const QString trackId = currentTrackId();
     const bool encoded = EncodedTrackStreams::handles(urlStates_.value(trackId).url);
     // mpv finds a position in an encoded track only once the whole of it has arrived.
-    if (!currentEntryLoaded_ || (encoded && !encodedStreams_.isComplete(trackId))) loadCurrentTrack(target);
-    else mainBackend_->seek(target);
+    if (!currentEntryLoaded_ || (encoded && !encodedStreams_.isComplete(trackId))) {
+        loadCurrentTrack(target);
+    } else {
+        renewFilters();
+        mainBackend_->seek(target);
+    }
 }
 
 } // namespace baander::playback

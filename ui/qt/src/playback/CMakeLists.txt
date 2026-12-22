@@ -18,6 +18,9 @@ qt_add_library(playback STATIC
     music_preferences.cpp music_preferences.h
     equalizer_chain.cpp equalizer_chain.h
     loudness_measure.cpp loudness_measure.h
+    audio_settings.cpp audio_settings.h
+    audio_outputs.cpp audio_outputs.h
+    audio_analysis.cpp audio_analysis.h
     encoded_track_streams.cpp encoded_track_streams.h
     queue_navigation.cpp queue_navigation.h
     music_recovery.cpp music_recovery.h
@@ -26,7 +29,7 @@ qt_add_library(playback STATIC
     music_engine.cpp music_engine.h
 )
 target_include_directories(playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(playback PUBLIC core Qt6::Core PRIVATE baander-audio-core)
+target_link_libraries(playback PUBLIC core Qt6::Core Qt6::Network PRIVATE baander-audio-core)
 if(APPLE)
     target_sources(playback PRIVATE display_mode_controller_mac.cpp)
     target_link_libraries(playback PRIVATE "-framework CoreGraphics" "-framework CoreFoundation" "-framework CoreVideo")

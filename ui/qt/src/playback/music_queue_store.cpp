@@ -64,7 +64,7 @@ QJsonObject MusicQueueStore::open(const QString &account)
                     stored.value(QStringLiteral("queue")).toArray().toVariantList(),
                     stored.value(QStringLiteral("currentIndex")).toInt());
     timer_.stop();
-    return stored.value(QStringLiteral("preferences")).toObject();
+    return stored;
 }
 
 void MusicQueueStore::saveLater()
@@ -76,13 +76,14 @@ void MusicQueueStore::flush()
 {
     timer_.stop();
     if (account_.isEmpty() || !queue_) return;
-    const QJsonObject stored{
+    QJsonObject stored = settings_ ? settings_() : QJsonObject{};
+    const QJsonObject queue{
         {QStringLiteral("queue"), QJsonArray::fromVariantList(queue_->queue())},
         {QStringLiteral("currentIndex"), queue_->currentIndex()},
         {QStringLiteral("source"), QJsonObject{{QStringLiteral("id"), queue_->sourceId()},
                                                {QStringLiteral("title"), queue_->sourceTitle()}}},
-        {QStringLiteral("preferences"), preferences_ ? preferences_() : QJsonObject{}},
     };
+    for (auto it = queue.begin(); it != queue.end(); ++it) stored.insert(it.key(), it.value());
     QString error;
     if (!core::writePrivateFile(filePath(), QJsonDocument(stored).toJson(QJsonDocument::Compact), true, &error)) {
         qWarning().noquote() << "The music queue could not be saved:" << error;

@@ -179,6 +179,28 @@ QString EqualizerChain::formatNumber(double value)
     return QString::number(value, 'g', 12);
 }
 
+std::optional<QList<FilterCommand>> EqualizerChain::commandsBetween(const QStringList &from, const QStringList &to)
+{
+    static const QStringList adjustable{QStringLiteral("volume"), QStringLiteral("biquad"),
+                                        QStringLiteral("acompressor")};
+    if (from.size() != to.size()) return std::nullopt;
+    QList<FilterCommand> commands;
+    for (qsizetype index = 0; index < to.size(); ++index) {
+        if (from.at(index) == to.at(index)) continue;
+        const QString name = to.at(index).section(QLatin1Char('='), 0, 0);
+        if (name != from.at(index).section(QLatin1Char('='), 0, 0) || !adjustable.contains(name)) return std::nullopt;
+        const QStringList before = from.at(index).section(QLatin1Char('='), 1).split(QLatin1Char(':'));
+        const QStringList after = to.at(index).section(QLatin1Char('='), 1).split(QLatin1Char(':'));
+        for (qsizetype option = 0; option < after.size(); ++option) {
+            if (before.value(option) == after.at(option)) continue;
+            commands.append({.key = after.at(option).section(QLatin1Char('='), 0, 0),
+                             .value = after.at(option).section(QLatin1Char('='), 1),
+                             .target = QStringLiteral("Parsed_%1_%2").arg(name).arg(index)});
+        }
+    }
+    return commands;
+}
+
 QString EqualizerChain::mpvAudioFilter(const QString &lavfiGraph)
 {
     if (lavfiGraph.isEmpty()) return {};
@@ -201,17 +223,14 @@ FilterGraph EqualizerChain::build(const MusicAudioPreferences &preferences,
     }
     graph.loudnessGainDb = 20.0 * std::log10(loudnessLinear);
     graph.totalGainDb = graph.preampMasterDb + graph.normalizationGainDb + graph.loudnessGainDb;
-    graph.volumeLinear = std::pow(10.0, graph.totalGainDb / 20.0);
 
     const QList<EqualizerFilter> filters = activeFilters(preferences);
     graph.hasEqualizer = preferences.eqEnabled;
     graph.hasLimiter = preferences.normalizationEnabled;
 
     QStringList parts;
-    int volumeFilters = 0;
-    const auto appendVolume = [&](double linear) {
-        parts.append(QStringLiteral("volume=%1").arg(formatNumber(linear)));
-        ++volumeFilters;
+    const auto appendVolume = [&parts](double linear) {
+        parts.append(QStringLiteral("volume=volume=%1").arg(formatNumber(linear)));
     };
     // The preamp precedes the reorderable stages in the web processor.
     if (preferences.eqEnabled) appendVolume(std::pow(10.0, preferences.preampDb / 20.0));
@@ -285,8 +304,7 @@ FilterGraph EqualizerChain::build(const MusicAudioPreferences &preferences,
 
     graph.lavfi = parts.join(QLatin1Char(','));
     graph.mpvAudioFilter = mpvAudioFilter(graph.lavfi);
-    graph.liveVolumeControllable = volumeFilters == 1 && !parts.isEmpty()
-        && parts.first().startsWith(QStringLiteral("volume="));
+    graph.stages = parts;
     return graph;
 }
 

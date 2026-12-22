@@ -1,11 +1,13 @@
 import QtQuick
 import Baander.DesktopTheme
+import Baander.Desktop.Components
 
 /**
  * Desktop preference bootstrap mirroring the web preference session: loads the saved theme
  * mood/accent, player preferences and layout preferences. Layout changes are saved with the
  * web's `{payload, version}` shape, one save at a time so that two quick changes never meet each
  * other's version; the shared MusicEngine refreshes from its own API client.
+ * It also tells the user when the chosen audio output goes away and comes back.
  */
 QtObject {
     id: root
@@ -24,6 +26,14 @@ QtObject {
     property int serial: 0
 
     signal layoutLoadedSignal(var payload)
+
+    property Connections audioOutputNotices: Connections {
+        target: root.controller && root.controller.musicEngine && root.controller.musicEngine.audioOutputs
+            ? root.controller.musicEngine.audioOutputs : null
+        ignoreUnknownSignals: true
+        function onLost(label) { DesktopToasts.show(label + " is not connected. Music plays on the system default.", "info") }
+        function onReturned(label) { DesktopToasts.show("Music plays on " + label + " again.", "info") }
+    }
 
     function hasApi() {
         return root.api !== null && root.api !== undefined && typeof root.api.get === "function"

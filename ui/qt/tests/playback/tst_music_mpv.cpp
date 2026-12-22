@@ -510,39 +510,104 @@ private slots:
         engine.stop();
     }
 
-    void afCommandUpdatesVolumeFilterInMpv()
+    void theNextEntryStartsFromTheFilterPropertyAndFollowsAChangeAsItLoads()
     {
         if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        const Tone tone = sineWav(0.25, 997.0, 3.0);
+        const Tone tone = sineWav(0.1, 1000.0, 1.5);
         MediaHttpServer media(tone.wav);
         MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
-        preferences.eqEnabled = false;
-        const FilterGraph graph = EqualizerChain::build(preferences, std::nullopt, 48000);
-        QMap<QString, QString> options;
-        options.insert(QStringLiteral("config"), QStringLiteral("no"));
-        options.insert(QStringLiteral("vo"), QStringLiteral("null"));
-        options.insert(QStringLiteral("vid"), QStringLiteral("no"));
-        options.insert(QStringLiteral("idle"), QStringLiteral("yes"));
-        options.insert(QStringLiteral("ao"), QStringLiteral("null"));
-        options.insert(QStringLiteral("af"), graph.mpvAudioFilter);
-        auto player = std::make_unique<MpvPlayer>();
+        const FilterGraph from = EqualizerChain::build(preferences, std::nullopt, 48000);
+        preferences.bands[5].gain = 9;
+        const FilterGraph to = EqualizerChain::build(preferences, std::nullopt, 48000);
+        const auto commands = EqualizerChain::commandsBetween(from.stages, to.stages);
+        QVERIFY(commands.has_value());
+        const auto metered = [](const FilterGraph &graph) {
+            return graph.mpvAudioFilter
+                + u",@meter:lavfi=[astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level]"_s;
+        };
+
+        MpvPlayer player;
         QString error;
-        QVERIFY2(player->initialize(options, &error), qPrintable(error));
-        bool loaded = false;
-        QObject::connect(player.get(), &MediaBackend::fileLoaded, player.get(), [&loaded] { loaded = true; });
-        QVERIFY(player->load(media.url(), 0, false));
-        QTRY_VERIFY_WITH_TIMEOUT(loaded, 5000);
-        QTest::qWait(50);
-        QCoreApplication::processEvents();
-        QString commandError;
-        QVERIFY2(player->command({QStringLiteral("af-command"), QStringLiteral("baander"),
-                                  QStringLiteral("volume"), QStringLiteral("0.5"),
-                                  QStringLiteral("volume")}, &commandError),
-                 qPrintable(commandError));
-        player->stop();
-        player.reset();
+        QVERIFY2(player.initialize({{u"config"_s, u"no"_s}, {u"vo"_s, u"null"_s}, {u"vid"_s, u"no"_s},
+                                    {u"idle"_s, u"yes"_s}, {u"ao"_s, u"null"_s}, {u"gapless-audio"_s, u"yes"_s},
+                                    {u"af"_s, metered(from)}}, &error), qPrintable(error));
+        const double input = 20.0 * std::log10(tone.inputRms);
+        const auto gain = [&player, input] {
+            return player.property(u"af-metadata/meter"_s).toMap().value(u"lavfi.astats.Overall.RMS_level"_s).toDouble() - input;
+        };
+        const auto send = [&player, &commands] {
+            return std::ranges::all_of(*commands, [&player](const FilterCommand &command) {
+                return player.command({u"af-command"_s, u"baander"_s, command.key, command.value, command.target});
+            });
+        };
+        int loaded = 0;
+        connect(&player, &MediaBackend::fileLoaded, &player, [&] {
+            // mpv may refuse commands until the first audio arrives; the engine then sets the property.
+            if (++loaded == 3 && !send()) player.setPropertyString(u"af"_s, metered(to));
+        });
+        QVERIFY(player.load(media.url(), 0, false));
+        QVERIFY(player.command({u"loadfile"_s, media.url(), u"append"_s}));
+        QVERIFY(player.command({u"loadfile"_s, media.url(), u"append"_s}));
+        QTRY_VERIFY(std::abs(gain()) < 0.2);
+        QVERIFY(send());
+        QTRY_VERIFY(std::abs(gain() - 9) < 0.2);
+        QTRY_COMPARE(loaded, 2);
+        QTest::qWait(500);
+        QVERIFY2(std::abs(gain()) < 0.2, qPrintable(QString::number(gain())));
+        QTRY_COMPARE(loaded, 3);
+        QTest::qWait(500);
+        QVERIFY2(std::abs(gain() - 9) < 0.2, qPrintable(QString::number(gain())));
+        player.stop();
+    }
+
+    void commandsToTheRunningFiltersSoundLikeANewGraph()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        const Tone tone = sineWav(0.25, 1000.0, 20.0);
+        MediaHttpServer media(tone.wav);
+        const auto metered = [](const FilterGraph &graph) {
+            return graph.mpvAudioFilter
+                + u",@meter:lavfi=[astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level]"_s;
+        };
+        MusicAudioPreferences before = MusicAudioPreferences::defaults();
+        before.eqEnabled = true;
+        before.eqMode = u"graphic"_s;
+        before.compressionEnabled = true;
+        before.compressorThreshold = 0;
+        MusicAudioPreferences after = before;
+        after.preampDb = -3;
+        after.bands[5].gain = 9;
+        after.compressorThreshold = -30;
+        after.compressorRatio = 6;
+        const FilterGraph from = EqualizerChain::build(before, std::nullopt, 48000);
+        const FilterGraph to = EqualizerChain::build(after, std::nullopt, 48000);
+
+        MpvPlayer player;
+        QString error;
+        QVERIFY2(player.initialize({{u"config"_s, u"no"_s}, {u"vo"_s, u"null"_s}, {u"vid"_s, u"no"_s},
+                                    {u"idle"_s, u"yes"_s}, {u"ao"_s, u"null"_s}, {u"af"_s, metered(from)}}, &error),
+                 qPrintable(error));
+        const auto level = [&player] {
+            return player.property(u"af-metadata/meter"_s).toMap().value(u"lavfi.astats.Overall.RMS_level"_s).toDouble();
+        };
+        const double input = 20.0 * std::log10(tone.inputRms);
+        QVERIFY(player.load(media.url(), 0, false));
+        QTRY_VERIFY2(std::abs(level() - input) < 0.1, qPrintable(QString::number(level())));
+
+        const auto commands = EqualizerChain::commandsBetween(from.stages, to.stages);
+        QVERIFY(commands.has_value());
+        for (const FilterCommand &command : *commands) {
+            QVERIFY2(player.command({u"af-command"_s, u"baander"_s, command.key, command.value, command.target}, &error),
+                     qPrintable(command.key + u' ' + error));
+        }
+        // The compressor settles within its release time.
+        QTRY_VERIFY(std::abs(level() - input) > 3);
+        QTest::qWait(1000);
+        const double commanded = level();
+        QVERIFY(player.setPropertyString(u"af"_s, metered(to)));
+        QTest::qWait(1500);
+        QVERIFY2(std::abs(level() - commanded) < 0.1, qPrintable(u"%1 against %2"_s.arg(commanded).arg(level())));
+        player.stop();
     }
 };
 

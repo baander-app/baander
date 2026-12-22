@@ -1,7 +1,10 @@
+#include "desktop/desktop_files.h"
+#include "playback/audio_settings.h"
 #include "typography/fonts.h"
 
 #include <QQmlEngineExtensionPlugin>
 #include <QtQuickTest>
+#include <qqml.h>
 
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
 Q_IMPORT_QML_PLUGIN(Baander_TypographyPlugin)
@@ -23,6 +26,9 @@ public slots:
         if (!baander::typography::registerBundledFonts(&error)) {
             qWarning().noquote() << error;
         }
+        // Pages get these from context properties; tests put the real ones into their fakes.
+        qmlRegisterType<baander::playback::AudioSettings>("Baander.Test", 1, 0, "AudioSettings");
+        qmlRegisterType<baander::desktop::DesktopFiles>("Baander.Test", 1, 0, "DesktopFiles");
     }
 };
 

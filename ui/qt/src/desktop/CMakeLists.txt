@@ -11,6 +11,7 @@ qt_add_library(desktop STATIC
     desktop_live.cpp desktop_live.h
     desktop_image_source.cpp desktop_image_source.h
     file_manager.cpp file_manager.h
+    desktop_files.cpp desktop_files.h
 )
 target_include_directories(desktop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(desktop PUBLIC core downloads Qt6::Core Qt6::Network Qt6::Qml PRIVATE Qt6::Gui)

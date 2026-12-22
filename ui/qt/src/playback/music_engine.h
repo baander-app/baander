@@ -2,6 +2,9 @@
 
 #include "core/api_client.h"
 #include "core/playback_queue.h"
+#include "playback/audio_analysis.h"
+#include "playback/audio_outputs.h"
+#include "playback/audio_settings.h"
 #include "playback/encoded_track_streams.h"
 #include "playback/equalizer_chain.h"
 #include "playback/loudness_measure.h"
@@ -13,6 +16,7 @@
 #include "playback/queue_navigation.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QMap>
 #include <QObject>
@@ -45,7 +49,8 @@ class LoudnessWorker;
  * the member's play history.
  *
  * With local playback, which the desktop uses, the engine also owns volume, mute, shuffle and
- * repeat as saved preferences, keeps the queue on the device and reconnects an interrupted track.
+ * repeat as saved preferences, keeps the queue on the device, reconnects an interrupted track and
+ * plays on the output chosen in `audioOutputs`.
  */
 class MusicEngine : public QObject
 {
@@ -73,6 +78,11 @@ class MusicEngine : public QObject
     Q_PROPERTY(double crossfadeProgress READ crossfadeProgress NOTIFY crossfadeProgressChanged)
     Q_PROPERTY(bool radioActive READ isRadioActive NOTIFY currentTrackChanged)
     Q_PROPERTY(QString radioStationId READ radioStationId NOTIFY currentTrackChanged)
+    /** The current track's integrated loudness by Bånder Audio Core; undefined until it is measured. */
+    Q_PROPERTY(QVariant trackLoudnessLufs READ trackLoudnessLufs NOTIFY normalizationGainChanged)
+    Q_PROPERTY(baander::playback::AudioSettings *audioSettings READ audioSettings CONSTANT)
+    Q_PROPERTY(baander::playback::AudioAnalysis *audioAnalysis READ audioAnalysis CONSTANT)
+    Q_PROPERTY(baander::playback::AudioOutputs *audioOutputs READ audioOutputs CONSTANT)
 
 public:
     explicit MusicEngine(QObject *parent = nullptr);
@@ -87,7 +97,6 @@ public:
     void setBackend(std::unique_ptr<MediaBackend> backend);
     void setCrossfadeBackend(std::unique_ptr<MediaBackend> backend);
     void setMpvOptionOverrides(const QMap<QString, QString> &overrides);
-    void setAudioOutput(const QString &ao, const QString &device = {});
     void setClock(std::function<QDateTime()> clock);
     void setLoudnessMeasurer(std::shared_ptr<LoudnessMeasurer> measurer);
     void setLoudnessCachePath(const QString &path);
@@ -98,13 +107,17 @@ public:
     /** The account whose queue and preferences this device keeps; an empty one keeps nothing. */
     void setAccount(const QString &account);
     LoudnessCache &loudnessCache() { return loudnessCache_; }
+    AudioSettings *audioSettings() { return &audioSettings_; }
+    AudioAnalysis *audioAnalysis() { return &audioAnalysis_; }
+    AudioOutputs *audioOutputs() { return &audioOutputs_; }
+    /** Keeps `audioOutputs.available` up to date from now on, also before anything has played. */
+    Q_INVOKABLE void followAudioOutputs();
 
     void setAudioPreferences(const MusicAudioPreferences &preferences);
     MusicAudioPreferences audioPreferences() const { return audioPreferences_; }
     void setPlayerPreferences(const PlayerPreferences &preferences);
     PlayerPreferences playerPreferences() const { return playerPreferences_; }
     Q_INVOKABLE void refreshPreferences();
-    Q_INVOKABLE bool applyAudioPreferencesPayload(const QVariantMap &payload);
 
     QString state() const { return state_; }
     QString errorMessage() const { return errorMessage_; }
@@ -128,8 +141,8 @@ public:
     QString outputMode() const { return bitPerfect() ? QStringLiteral("bit-perfect") : QStringLiteral("processed"); }
     bool bitPerfect() const;
     QString filterGraph() const { return filterGraph_; }
-    QString mpvAudioFilter() const { return appliedMpvFilter_; }
     double normalizationGainDb() const { return normalizationGainDb_; }
+    QVariant trackLoudnessLufs() const;
     QStringList unavailableSettings() const { return audioPreferences_.unavailableSettings(); }
     bool crossfadeActive() const { return crossfadeActive_; }
     double crossfadeProgress() const { return crossfadeProgress_; }
@@ -205,6 +218,21 @@ private:
         QList<std::function<void(const ResolvedUrl &)>> waiters;
     };
 
+    /** The equalizer chain of one mpv handle. */
+    struct EqualizerState
+    {
+        EqualizerState() = default;
+        explicit EqualizerState(const FilterGraph &graph)
+            : filter(graph.mpvAudioFilter), built(graph.stages), running(graph.stages) {}
+
+        /** Its part of the `af` property. */
+        QString filter;
+        /** The stages in `filter`, which mpv builds a new graph from. */
+        QStringList built;
+        /** The stages of the running graph, which commands have changed since. */
+        QStringList running;
+    };
+
     void connectBackend(MediaBackend *backend);
     bool ensureMainBackend(QString *error = nullptr);
     bool ensureSecondaryBackend(QString *error = nullptr);
@@ -213,7 +241,18 @@ private:
     FilterGraph currentGraph() const;
     FilterGraph graphForTrack(int index, double sampleRate) const;
     QString currentTrackId() const;
-    void applyProcessingGraph(bool forceProperty, bool allowCommand);
+    /**
+     * Sends the current settings to mpv: as commands to the running filters where possible, and as a
+     * new graph for `rebuild` and for a chain with other stages.
+     */
+    void applyProcessingGraph(bool rebuild = false);
+    void updateFilters(const FilterGraph &graph, bool rebuild);
+    void clearFilters();
+    /** Writes the values that commands have set into the property, before mpv builds a new graph from it. */
+    void renewFilters();
+    void applyAudioDevice();
+    void readAudioDevices();
+    double playheadSeconds() const;
     void applyOutputMode();
     void updateBitPerfectState();
     bool processingRequested() const;
@@ -292,9 +331,12 @@ private:
     QSet<MediaBackend *> connectedBackends_;
     QSet<MediaBackend *> initializedBackends_;
     QMap<QString, QString> optionOverrides_;
-    QString audioOutputAo_ = QStringLiteral("pipewire");
-    QString audioOutputDevice_;
     std::function<QDateTime()> clock_;
+
+    AudioSettings audioSettings_;
+    AudioAnalysis audioAnalysis_;
+    AudioOutputs audioOutputs_{&audioSettings_};
+    bool followingOutputs_ = false;
 
     MusicAudioPreferences audioPreferences_;
     PlayerPreferences playerPreferences_;
@@ -304,6 +346,8 @@ private:
     QString state_ = QStringLiteral("idle");
     QString errorMessage_;
     double position_ = 0;
+    /** Runs since mpv last reported `position_`. */
+    QElapsedTimer positionAge_;
     double duration_ = 0;
     bool paused_ = false;
     int activeQueueIndex_ = -1;
@@ -319,9 +363,9 @@ private:
     QMap<QString, QVariant> propertyCache_;
 
     QString filterGraph_;
-    QString appliedMpvFilter_;
-    QString appliedTopology_;
-    double appliedVolume_ = 1.0;
+    EqualizerState equalizer_;
+    /** The `af` property of the main handle. */
+    QString audioFilter_;
     double normalizationGainDb_ = 0;
     double sampleRate_ = 48000;
     bool audioExclusiveApplied_ = false;
@@ -368,9 +412,7 @@ private:
     QDateTime crossfadeStart_;
     double crossfadeFadeSeconds_ = 5.0;
     double crossfadeProgress_ = 0;
-    QString crossfadeTargetTopology_;
-    QString crossfadeTargetFilter_;
-    double crossfadeTargetVolume_ = 1.0;
+    EqualizerState crossfadeEqualizer_;
     QTimer crossfadeTimer_;
 };
 
