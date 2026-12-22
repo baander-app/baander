@@ -141,13 +141,23 @@ ApiClient::ApiClient(QObject *parent)
 
 ApiClient::ApiClient(QNetworkAccessManager *manager, QObject *parent)
     : QObject(parent)
-    , http_(manager != nullptr ? manager : new QNetworkAccessManager(this))
-    , client_(appLoop(), http_)
+    , http_(std::make_unique<QtHttp>(manager != nullptr ? manager : new QNetworkAccessManager(this)))
+    , own_(std::make_unique<client::ApiClient>(appLoop(), *http_))
+    , client_(*own_)
 {
-    scope_.connect(client_.tokensChanged, [this] {
-        tokens_ = tokensToQt(client_.tokens());
-        emit tokensChanged();
-    });
+    connectSignals();
+}
+
+ApiClient::ApiClient(client::ApiClient &client, QObject *parent)
+    : QObject(parent)
+    , client_(client)
+{
+    connectSignals();
+}
+
+void ApiClient::connectSignals()
+{
+    scope_.connect(client_.tokensChanged, [this] { emit tokensChanged(); });
     scope_.connect(client_.refreshRejected, [this](const std::string &error, const std::string &description) {
         emit refreshRejected(toQt(error), toQt(description));
     });
@@ -155,8 +165,12 @@ ApiClient::ApiClient(QNetworkAccessManager *manager, QObject *parent)
 
 void ApiClient::setBaseUrl(const QUrl &baseUrl)
 {
-    baseUrl_ = baseUrl;
     client_.setServer(urlToCore(baseUrl).value_or(client::Url()));
+}
+
+QUrl ApiClient::baseUrl() const
+{
+    return urlToQt(client_.server());
 }
 
 void ApiClient::setClientId(const QString &clientId)
@@ -171,7 +185,6 @@ void ApiClient::setDpopKey(std::shared_ptr<DpopKey> key)
 
 void ApiClient::setTokens(const TokenPair &tokens)
 {
-    tokens_ = tokens;
     client_.setTokens(tokensToCore(tokens));
 }
 

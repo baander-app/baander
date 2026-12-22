@@ -34,6 +34,8 @@ public:
         std::string summary;
         /** A better store should work here and does not. */
         bool faulty = false;
+
+        friend bool operator==(const Status &, const Status &) = default;
     };
     /** Asks the stores again. */
     const Status &probe();

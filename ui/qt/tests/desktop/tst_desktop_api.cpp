@@ -398,10 +398,10 @@ private slots:
         QCOMPARE(QString::fromUtf8(retried.headers.value("authorization")), u"DPoP access-new"_s);
         QCOMPARE(proofClaims(retried).value(u"nonce"_s).toString(), u"refresh-nonce"_s);
 
-        DesktopPersistedSession saved;
-        QVERIFY(controller->authStore().load(saved));
-        QCOMPARE(saved.tokens.accessToken, u"access-new"_s);
-        QCOMPARE(saved.tokens.refreshToken, u"refresh-new"_s);
+        const auto saved = fixture.storedSession();
+        QVERIFY(saved);
+        QCOMPARE(saved->tokens.accessToken, "access-new");
+        QCOMPARE(saved->tokens.refreshToken, "refresh-new");
 
         QSignalSpy ops(controller.get(), &DesktopAuthController::operationFinished);
         const int opStart = ops.count();

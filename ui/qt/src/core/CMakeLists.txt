@@ -18,8 +18,6 @@ qt_add_library(core STATIC
     dpop_proof.cpp dpop_proof.h
     api_client.cpp api_client.h
     box_config.cpp box_config.h
-    qr_code.cpp qr_code.h
-    qrcodegen/qrcodegen.cpp qrcodegen/qrcodegen.hpp
     member_store.cpp member_store.h
     member_manager.cpp member_manager.h
     pin_store.cpp pin_store.h
@@ -29,6 +27,7 @@ qt_add_library(core STATIC
     member_settings_model.cpp member_settings_model.h
     member_api.cpp member_api.h
     device_flow.cpp device_flow.h
+    tv_client.h
     playback_adapter.cpp playback_adapter.h
     live_socket.cpp live_socket.h
     offline_report_queue.cpp offline_report_queue.h

@@ -60,7 +60,7 @@ install -Dpm0644 %{_baander_packaging_dir}/../fonts/licenses/Geist-OFL.txt %{bui
 install -Dpm0644 %{_baander_packaging_dir}/../fonts/licenses/Noto-OFL.txt %{buildroot}%{_datadir}/licenses/baander-tv/Noto-OFL.txt
 install -Dpm0644 %{_baander_packaging_dir}/../icons/Lucide-LICENSE.txt %{buildroot}%{_datadir}/licenses/baander-tv/Lucide-LICENSE.txt
 install -Dpm0644 %{_baander_packaging_dir}/../../../packages/baander-client-core/third_party/nlohmann/LICENSE.MIT %{buildroot}%{_datadir}/licenses/baander-tv/nlohmann-json-LICENSE.txt
-install -Dpm0644 %{_baander_packaging_dir}/../src/core/qrcodegen/NOTICE.md %{buildroot}%{_datadir}/licenses/baander-tv/qrcodegen-NOTICE.md
+install -Dpm0644 %{_baander_packaging_dir}/../../../packages/baander-client-core/third_party/qrcodegen/NOTICE.md %{buildroot}%{_datadir}/licenses/baander-tv/qrcodegen-NOTICE.md
 
 install -Dpm0644 %{_baander_packaging_dir}/app.baander.desktop %{buildroot}%{_datadir}/applications/app.baander.desktop
 install -Dpm0644 %{_baander_packaging_dir}/icons/app.baander.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/app.baander.svg

@@ -1,7 +1,7 @@
 #include "core/member_manager.h"
 
-#include "core/device_flow.h"
 #include "core/pin_store.h"
+#include "core/tv_client.h"
 
 #include <QJsonObject>
 #include <QPointer>

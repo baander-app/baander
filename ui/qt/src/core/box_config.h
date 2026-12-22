@@ -39,10 +39,7 @@ public:
     /** Writes this configuration atomically, preserving comments and unrelated keys. */
     bool save(QString *error = nullptr) const;
 
-    /**
-     * Validates an http/https origin with no path, query, credentials or fragment and returns
-     * it normalized, or an empty string with `error` set. Accepts an empty result as failure.
-     */
+    /** The client core's serverAddress(): the origin, or an empty string with `error` set. */
     static QString normalizeServerUrl(const QString &text, QString *error = nullptr);
 
     /**

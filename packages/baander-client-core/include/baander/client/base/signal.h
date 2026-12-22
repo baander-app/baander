@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -73,5 +74,14 @@ private:
     std::shared_ptr<std::vector<std::shared_ptr<Listener>>> listeners_ =
         std::make_shared<std::vector<std::shared_ptr<Listener>>>();
 };
+
+/** Sets a field and tells of it when the value is another one. */
+template<class Value>
+void change(Value &field, const std::type_identity_t<Value> &value, const Signal<> &changed)
+{
+    if (field == value) return;
+    field = value;
+    changed();
+}
 
 } // namespace baander::client

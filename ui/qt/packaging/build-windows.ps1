@@ -143,7 +143,7 @@ $licenseFiles = @(
     @{ Source = (Join-Path $repoRoot "ui\qt\fonts\licenses\Noto-OFL.txt"); Name = "Noto-OFL.txt" },
     @{ Source = (Join-Path $repoRoot "ui\qt\icons\Lucide-LICENSE.txt"); Name = "Lucide-LICENSE.txt" },
     @{ Source = (Join-Path $repoRoot "packages\baander-client-core\third_party\nlohmann\LICENSE.MIT"); Name = "nlohmann-json-LICENSE.txt" },
-    @{ Source = (Join-Path $repoRoot "ui\qt\src\core\qrcodegen\NOTICE.md"); Name = "qrcodegen-NOTICE.md" },
+    @{ Source = (Join-Path $repoRoot "packages\baander-client-core\third_party\qrcodegen\NOTICE.md"); Name = "qrcodegen-NOTICE.md" },
     @{ Source = $provenance; Name = "qt-media-provenance.txt" }
 )
 foreach ($item in $licenseFiles) {

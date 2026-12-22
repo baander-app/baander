@@ -2,6 +2,7 @@
 #include "preview_server_fixture.h"
 
 #include "core/active_member.h"
+#include "core/bridge/convert.h"
 #include "core/catalog_detail_model.h"
 #include "core/catalog_grid_model.h"
 #include "core/catalog_home_model.h"
@@ -533,7 +534,7 @@ void PreviewIntegrationTest::deviceFlowApprovalAddsMemberAndListsSignedInDevice(
     QCOMPARE(QUrlQuery(verificationUriComplete).queryItemValue(u"user_code"_s, QUrl::FullyDecoded),
              result.userCode);
     QVERIFY(!result.qrMatrix.isEmpty());
-    QCOMPARE(result.qrMatrix, QrCode::encodeText(result.verificationUriComplete).toVariantList());
+    QCOMPARE(result.qrMatrix, qrRows(baander::client::qrCode(toCore(result.verificationUriComplete)).value()));
 
     QCOMPARE(result.pendingClientId, QString::fromLatin1(kTvDeviceClientId));
     QCOMPARE(result.pendingClientName, u"Bånder TV"_s);

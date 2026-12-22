@@ -36,6 +36,8 @@ public:
     /** The directory is the `members` folder of the client's data; by default that of this user. */
     explicit MemberStore(const QString &directory = {}, QObject *parent = nullptr);
 
+    client::MemberStore &core() { return store_; }
+
     QString directory() const;
     QString membersFilePath() const;
     QString tokenFilePath(const QString &memberId) const;

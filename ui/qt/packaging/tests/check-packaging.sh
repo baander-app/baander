@@ -48,7 +48,7 @@ require_file "$packaging_dir/../src/app/input.conf"
 require_file "$packaging_dir/../fonts/licenses/Geist-OFL.txt"
 require_file "$packaging_dir/../fonts/licenses/Noto-OFL.txt"
 require_file "$packaging_dir/../icons/Lucide-LICENSE.txt"
-require_file "$packaging_dir/../src/core/qrcodegen/NOTICE.md"
+require_file "$packaging_dir/../../../packages/baander-client-core/third_party/qrcodegen/NOTICE.md"
 require_file "$packaging_dir/../../../packages/baander-client-core/third_party/nlohmann/LICENSE.MIT"
 
 bash -n "$packaging_dir/build-rpm.sh" || fail "build-rpm.sh syntax"

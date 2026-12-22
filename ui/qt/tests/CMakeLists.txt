@@ -34,10 +34,6 @@ qt_add_executable(tst_box_config core/tst_box_config.cpp)
 target_link_libraries(tst_box_config PRIVATE core Qt6::Test)
 add_test(NAME tst_box_config COMMAND tst_box_config)
 
-qt_add_executable(tst_qr_code core/tst_qr_code.cpp)
-target_link_libraries(tst_qr_code PRIVATE core Qt6::Test)
-add_test(NAME tst_qr_code COMMAND tst_qr_code)
-
 qt_add_executable(tst_device_flow core/tst_device_flow.cpp)
 target_link_libraries(tst_device_flow PRIVATE core Qt6::Test)
 add_test(NAME tst_device_flow COMMAND tst_device_flow)
@@ -410,7 +406,7 @@ if(BAANDER_NODE_EXECUTABLE)
         COMMAND "${BAANDER_NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/check-layout-colors.test.mjs")
 endif()
 
-set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
+set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client tst_playback_queue tst_song_lookup tst_party_client
     tst_watch_together tst_playback_overlay tst_desktop_image_provider tst_input_mapping tst_input_manager
     tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_engine_playback_adapter tst_ui_mode_store tst_desktop_integration tst_catalog_models

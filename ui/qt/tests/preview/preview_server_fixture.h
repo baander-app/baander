@@ -6,7 +6,6 @@
 #include "core/key_storage.h"
 #include "core/member_store.h"
 #include "core/pin_store.h"
-#include "core/qr_code.h"
 #include "core/tpm_key_store.h"
 
 #include <QDateTime>

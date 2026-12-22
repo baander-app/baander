@@ -103,9 +103,11 @@ public:
 
     explicit ApiClient(QObject *parent = nullptr);
     explicit ApiClient(QNetworkAccessManager *manager, QObject *parent = nullptr);
+    /** Sends through a client that another object of the core owns and that outlives this one. */
+    explicit ApiClient(client::ApiClient &client, QObject *parent = nullptr);
 
     void setBaseUrl(const QUrl &baseUrl);
-    QUrl baseUrl() const { return baseUrl_; }
+    QUrl baseUrl() const;
 
     void setClientId(const QString &clientId);
 
@@ -114,7 +116,7 @@ public:
     std::shared_ptr<DpopKey> dpopKey() const { return client_.key(); }
 
     void setTokens(const TokenPair &tokens);
-    const TokenPair &tokens() const { return tokens_; }
+    TokenPair tokens() const { return tokensToQt(client_.tokens()); }
 
     /** Refreshes through the first-party /api/auth/refresh endpoint instead of the OAuth grant. */
     void setFirstPartyRefresh(bool enabled);
@@ -143,10 +145,12 @@ signals:
     void refreshRejected(const QString &error, const QString &description);
 
 private:
-    QtHttp http_;
-    QUrl baseUrl_;
-    TokenPair tokens_;
-    client::ApiClient client_;
+    void connectSignals();
+
+    /** Only for a client of its own. */
+    std::unique_ptr<QtHttp> http_;
+    std::unique_ptr<client::ApiClient> own_;
+    client::ApiClient &client_;
     client::Scope scope_;
 };
 

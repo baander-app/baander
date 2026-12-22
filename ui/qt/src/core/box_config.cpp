@@ -1,5 +1,9 @@
 #include "core/box_config.h"
 
+#include "core/bridge/convert.h"
+
+#include "baander/client/auth/server_address.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -191,60 +195,6 @@ QString unquote(QString value)
     return value;
 }
 
-QUrl parseServerUrl(const QString &text)
-{
-    const QUrl url(text, QUrl::StrictMode);
-    if (!url.isValid() || url.isEmpty()) return {};
-    if (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https")) return {};
-    if (url.host().isEmpty()) return {};
-    if (url.hasQuery() || url.hasFragment() || !url.userName().isEmpty() || !url.password().isEmpty()) return {};
-    if (!url.path().isEmpty() && url.path() != QStringLiteral("/")) return {};
-    return url;
-}
-
-QString normalizedServerUrl(const QString &text, QString *error)
-{
-    const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty()) {
-        setError(error, QStringLiteral("Enter the server address."));
-        return {};
-    }
-    const QUrl url(trimmed, QUrl::StrictMode);
-    if (!url.isValid() || url.isEmpty()) {
-        setError(error, QStringLiteral("Enter a valid server address."));
-        return {};
-    }
-    const QString scheme = url.scheme().toLower();
-    if (scheme != QStringLiteral("http") && scheme != QStringLiteral("https")) {
-        setError(error, QStringLiteral("The server address must use http or https."));
-        return {};
-    }
-    if (url.host().isEmpty()) {
-        setError(error, QStringLiteral("The server address needs a host name."));
-        return {};
-    }
-    if (url.hasQuery() || url.hasFragment() || !url.userName().isEmpty() || !url.password().isEmpty()) {
-        setError(error, QStringLiteral("The server address cannot carry a query, fragment or credentials."));
-        return {};
-    }
-    if (!url.path().isEmpty() && url.path() != QStringLiteral("/")) {
-        setError(error, QStringLiteral("The server address cannot carry a path."));
-        return {};
-    }
-    QUrl normalized(url);
-    normalized.setScheme(scheme);
-    normalized.setPath(QString());
-    normalized.setQuery(QString());
-    normalized.setFragment(QString());
-    const QString result = normalized.toString(QUrl::FullyEncoded);
-    if (result.isEmpty()) {
-        setError(error, QStringLiteral("Enter a valid server address."));
-        return {};
-    }
-    setError(error, {});
-    return result;
-}
-
 bool validCecPhysicalAddress(const QString &text)
 {
     const QStringList parts = text.trimmed().split(QLatin1Char('.'));
@@ -308,7 +258,7 @@ BoxConfig BoxConfig::load(const QString &path, QString *error)
         setError(error, message);
         return config;
     }
-    const QUrl server = parseServerUrl(serverText);
+    const QUrl server(normalizeServerUrl(serverText));
     if (server.isEmpty()) {
         const QString message = QStringLiteral("The box configuration %1 has an invalid server_url: %2")
                                     .arg(path, serverText);
@@ -368,12 +318,16 @@ BoxConfig BoxConfig::load(const QString &path, QString *error)
 
 QString BoxConfig::normalizeServerUrl(const QString &text, QString *error)
 {
-    return normalizedServerUrl(text, error);
+    // Qt has the tables that turn an international host name into its ASCII form.
+    const QUrl url(text.trimmed(), QUrl::StrictMode);
+    const auto address = client::serverAddress(toCore(url.isValid() ? url.toString(QUrl::FullyEncoded) : text));
+    setError(error, address ? QString() : toQt(address.error()));
+    return address ? toQt(address->text()) : QString();
 }
 
 bool BoxConfig::persistServerUrl(const QString &path, const QUrl &serverBaseUrl, QString *error)
 {
-    const QString normalized = normalizedServerUrl(serverBaseUrl.toString(), error);
+    const QString normalized = normalizeServerUrl(serverBaseUrl.toString(), error);
     if (normalized.isEmpty()) return false;
     QString text;
     if (!readConfigText(path, &text, error)) return false;

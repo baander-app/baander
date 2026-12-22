@@ -47,6 +47,27 @@ address, because a redirect would carry the token or the password there.
 gave one, else a sentence about what happened, with a code such as `server_unreachable`.
 Every client shows that message.
 
+## Signing in
+
+`AccountSession` is the account of a client that one person uses, such as the desktop app. It
+restores the stored session, signs in with a password and a second factor, registers an
+account, resets a password, verifies an email address, sets up a guest, approves devices and
+other apps, and signs out. Its commands take plain values and return nothing. The state
+changes, a signal tells which part, and `finished` reports how an operation ended.
+
+A sign-in uses a key and an API client of its own until the server accepts it. The running
+session goes on when the server refuses. When it accepts, the new account takes the place of
+the old one, and the old session ends like a logout.
+
+`DeviceFlow` signs in a member of a shared device, such as a television. It shows a code and
+its QR code, polls at the interval the server asks for, and stores the member who approves.
+It replaces a code that expires, waits while the server cannot be reached, and does not poll
+while the app has set it inactive.
+
+`PendingKey` removes the key of a sign-in that did not succeed. `serverAddress` checks the
+address a person enters. The app stores the address and turns an international host name into
+its ASCII form first.
+
 ## Stored sign-ins
 
 `KeyStorage` gets the app's key stores in the order they are preferred. A new key goes to the

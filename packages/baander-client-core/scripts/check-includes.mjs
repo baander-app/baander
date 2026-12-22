@@ -14,6 +14,7 @@ const THIRD_PARTY = {
     'src/base/json.cpp': ['nlohmann/json.hpp'],
     // The loudness meter of packages/baander-audio-core.
     'src/media/loudness.cpp': ['aac.h'],
+    'src/base/qr_code.cpp': ['qrcodegen/qrcodegen.hpp'],
 };
 
 const FORBIDDEN_HEADERS = new Map([

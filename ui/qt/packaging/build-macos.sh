@@ -277,7 +277,7 @@ cp "$repo_root/ui/qt/fonts/licenses/Geist-OFL.txt" "$licenses_dir/Geist-OFL.txt"
 cp "$repo_root/ui/qt/fonts/licenses/Noto-OFL.txt" "$licenses_dir/Noto-OFL.txt"
 cp "$repo_root/ui/qt/icons/Lucide-LICENSE.txt" "$licenses_dir/Lucide-LICENSE.txt"
 cp "$repo_root/packages/baander-client-core/third_party/nlohmann/LICENSE.MIT" "$licenses_dir/nlohmann-json-LICENSE.txt"
-cp "$repo_root/ui/qt/src/core/qrcodegen/NOTICE.md" "$licenses_dir/qrcodegen-NOTICE.md"
+cp "$repo_root/packages/baander-client-core/third_party/qrcodegen/NOTICE.md" "$licenses_dir/qrcodegen-NOTICE.md"
 cp "$provenance" "$licenses_dir/qt-media-provenance.txt"
 
 if [ -n "$sign_identity" ]; then

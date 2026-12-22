@@ -132,10 +132,8 @@ private slots:
         QCOMPARE(BoxConfig::normalizeServerUrl(u" HTTPS://baander.app/ "_s, &error),
                  u"https://baander.app"_s);
         QVERIFY(error.isEmpty());
-        QCOMPARE(BoxConfig::normalizeServerUrl(u"http://[::1]:8080"_s, &error),
-                 u"http://[::1]:8080"_s);
-        QVERIFY(BoxConfig::normalizeServerUrl(u"ftp://baander.app"_s, &error).isEmpty());
-        QVERIFY(!error.isEmpty());
+        QCOMPARE(BoxConfig::normalizeServerUrl(u"https://b\u00e5nder.baander.app"_s, &error),
+                 u"https://xn--bnder-mra.baander.app"_s);
         QVERIFY(BoxConfig::normalizeServerUrl(u"https://baander.app/path"_s, &error).isEmpty());
         QVERIFY(!error.isEmpty());
 

@@ -11,16 +11,21 @@ add_library(baander-client STATIC
     src/api/failure.cpp
     src/api/query.cpp
     src/api/tokens.cpp
+    src/auth/account_session.cpp
+    src/auth/device_flow.cpp
     src/auth/device_identity.cpp
     src/auth/dpop_proof.cpp
     src/auth/key_storage.cpp
     src/auth/member_store.cpp
+    src/auth/pending_key.cpp
     src/auth/pending_logouts.cpp
+    src/auth/server_address.cpp
     src/auth/session_store.cpp
     src/auth/signature_format.cpp
     src/base/encoding.cpp
     src/base/json.cpp
     src/base/loop.cpp
+    src/base/qr_code.cpp
     src/base/sha256.cpp
     src/base/text.cpp
     src/base/time.cpp
@@ -60,6 +65,7 @@ add_library(baander-client STATIC
     src/playback/playback_queue.cpp
     src/playback/song_lookup.cpp
     src/playback/video_title.cpp
+    third_party/qrcodegen/qrcodegen.cpp
 )
 add_library(baander::client ALIAS baander-client)
 target_compile_features(baander-client PUBLIC cxx_std_23)
@@ -84,6 +90,8 @@ if(NOT TARGET baander-audio-core)
     add_subdirectory(../baander-audio-core baander-audio-core EXCLUDE_FROM_ALL)
 endif()
 target_link_libraries(baander-client PRIVATE baander-audio-core)
+# Its warnings are its authors' to judge.
+set_source_files_properties(third_party/qrcodegen/qrcodegen.cpp PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w>")
 
 if(BAANDER_CLIENT_SANITIZE)
     target_compile_options(baander-client PUBLIC -fsanitize=address,undefined -fno-sanitize-recover=all)

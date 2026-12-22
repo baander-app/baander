@@ -16,19 +16,4 @@ DesktopApiError parseDesktopApiError(const baander::core::ApiResponse &response,
     };
 }
 
-QString normalizeDeviceUserCode(const QString &text)
-{
-    QString normalized;
-    normalized.reserve(8);
-    for (const QChar character : text) {
-        const QChar upper = character.toUpper();
-        if ((upper >= QLatin1Char('A') && upper <= QLatin1Char('Z'))
-            || (upper >= QLatin1Char('0') && upper <= QLatin1Char('9'))) {
-            normalized.append(upper);
-            if (normalized.size() == 8) break;
-        }
-    }
-    return normalized;
-}
-
 } // namespace baander::desktop

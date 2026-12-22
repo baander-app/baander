@@ -4,16 +4,20 @@ add_executable(baander_client_tests
     api/failure_test.cpp
     api/query_test.cpp
     api/tokens_test.cpp
+    auth/account_session_test.cpp
+    auth/device_flow_test.cpp
     auth/device_identity_test.cpp
     auth/dpop_proof_test.cpp
     auth/key_storage_test.cpp
     auth/member_store_test.cpp
     auth/pending_logouts_test.cpp
+    auth/server_address_test.cpp
     auth/session_store_test.cpp
     auth/signature_format_test.cpp
     base/base_test.cpp
     base/json_test.cpp
     base/loop_test.cpp
+    base/qr_code_test.cpp
     base/url_test.cpp
     live/families_test.cpp
     live/live_message_test.cpp

@@ -337,12 +337,14 @@ permissions, not by an OS keychain; the TPM protects only a TPM-backed DPoP key,
 for the tokens of a queued logout. A server that is unreachable at logout keeps the session until the client runs
 again and reaches it, or until the session is revoked elsewhere or expires.
 
-`tst_desktop_server_config`, `tst_desktop_auth`, `tst_desktop_api` and `tst_desktop_auth_qml` cover the server URL
-defaults and persistence, password/TOTP/nonce login, refresh rotation and 401 retry, rejected refresh, logout,
-registration/reset/verification/guest/device/OAuth endpoints with request shapes and errors, the QML bridge's
-methods and callbacks, and the auth screens' state transitions using a local HTTP server and a QML auth stub.
-`tst_desktop_pending_logouts` covers the queued logouts: the refresh before a logout, kept and removed entries,
-the fixed address and the file permissions.
+The rules of signing in are in the [client core](../../packages/baander-client-core/README.md), whose own tests
+cover them. The Qt tests cover what the client adds, with a local HTTP server and a QML auth stub:
+
+- `tst_desktop_server_config`: the server URL's defaults and persistence.
+- `tst_desktop_auth`: the controller's property, state and operation names, the private files and a restored session.
+- `tst_desktop_api`: the QML bridge's methods and callbacks, with a token refresh after a 401.
+- `tst_desktop_auth_qml`: the state transitions of the auth screens.
+- `tst_desktop_pending_logouts`: a logout without a network, the address it is sent to and the file permissions.
 
 ## Build and test
 

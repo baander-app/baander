@@ -1,10 +1,13 @@
 #pragma once
 
 #include "core/api_client.h"
+#include "core/bridge/qt_storage.h"
 #include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_api.h"
 
 #include "../core/local_http_server.h"
+
+#include "baander/client/auth/session_store.h"
 
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -19,6 +22,7 @@
 #include <QTest>
 
 #include <memory>
+#include <optional>
 
 namespace desktop_test {
 
@@ -166,7 +170,15 @@ struct Fixture {
 
     bool sessionFileExists() const
     {
-        return QFileInfo::exists(QDir(dataDirectory).filePath(QStringLiteral("session.json")));
+        return QFileInfo::exists(sessionFile());
+    }
+
+    QString sessionFile() const { return QDir(dataDirectory).filePath(QStringLiteral("session.json")); }
+
+    std::optional<baander::client::StoredSession> storedSession() const
+    {
+        baander::core::QtPrivateStorage storage(dataDirectory);
+        return baander::client::SessionStore(storage).load({}).value_or(std::nullopt);
     }
 };
 
