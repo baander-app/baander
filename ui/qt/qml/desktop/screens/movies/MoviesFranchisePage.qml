@@ -162,6 +162,14 @@ FocusScope {
                 onRetryRequested: pageRead.load()
             }
 
+            DesktopText {
+                objectName: "franchiseMoviesTitle"
+                visible: !root.loading && root.movies.length > 0
+                text: "Movies in release order"
+                typeRole: DesktopTheme.text.subtitle
+                color: DesktopTheme.color.foreground
+            }
+
             Flow {
                 width: parent.width
                 spacing: 16

@@ -37,13 +37,12 @@ Column {
         }
     }
 
-    DesktopButton {
+    DesktopTextLink {
         id: toggle
         objectName: "movieDetailsToggle"
         text: "Details"
         iconName: root.expanded ? "chevron-up" : "chevron-down"
-        variant: "ghost"
-        size: "sm"
+        foregroundOverride: hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
         onClicked: root.expanded = !root.expanded
     }
 

@@ -155,7 +155,7 @@ FocusScope {
 
             Flow {
                 width: parent.width
-                spacing: 10
+                spacing: 20
 
                 DesktopBackLink {
                     objectName: "directorBackLink"
@@ -164,13 +164,11 @@ FocusScope {
                     path: "/movies/directors"
                 }
 
-                DesktopButton {
+                DesktopTextLink {
                     id: profileLinkItem
                     objectName: "directorProfileLink"
                     visible: root.director !== null && !root.notFound
                     text: "Full profile and credits"
-                    variant: "link"
-                    size: "sm"
                     onClicked: root.navigate("/people/" + root.encode(root.directorId))
                 }
             }

@@ -120,4 +120,17 @@ TestCase {
         verify(router.back());
         compare(router.back(), false);
     }
+
+    function test_back_can_skip_entries_and_keeps_them_for_forward() {
+        const router = createTemporaryObject(routerComponent, testCase);
+        router.navigate("/people");
+        router.navigate("/people/person-1");
+        router.navigate("/people/person-1?kind=series");
+        verify(!router.back(4));
+        compare(router.route, "/people/person-1?kind=series");
+        verify(router.back(2));
+        compare(router.route, "/people");
+        verify(router.forward());
+        compare(router.route, "/people/person-1");
+    }
 }

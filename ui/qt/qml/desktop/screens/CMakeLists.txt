@@ -33,9 +33,11 @@ qt_add_qml_module(desktop_screens
         media/DesktopLiveRead.qml
         media/DesktopRowModel.qml
         media/DesktopTile.qml
+        media/DesktopTextLink.qml
         media/DesktopBackLink.qml
         media/DesktopMovieGroupTile.qml
         media/DesktopAddToCollectionDialog.qml
+        media/DesktopSelectionMark.qml
         media/DesktopMovieCard.qml
         media/DesktopMovieRow.qml
         media/DesktopVideoMenu.qml

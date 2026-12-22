@@ -33,6 +33,8 @@ Item {
     property bool favorite: false
     property bool favoriteKnown: false
     property bool favoriteUnavailable: false
+    /** Counts the saved changes of the favorite, which outdate the answers of reads begun before them. */
+    property int favoriteWrites: 0
     property var watchedOverride: null
     property bool busy: false
 
@@ -135,14 +137,19 @@ Item {
         menuPopup.showAt(point.x, point.y);
     }
 
-    function loadFavorite() {
+    /** Reads whether the movie is a favorite. With `done(ok)`, a failed read keeps what is shown. */
+    function loadFavorite(done) {
         const id = root.titleId;
+        const writes = root.favoriteWrites;
         helper.get("/api/user/movies/loved/state", { movieIds: id }, function(response) {
-            if (id !== root.titleId) return;
-            root.favoriteUnavailable = !helper.ok(response);
-            if (root.favoriteUnavailable) return;
-            root.favorite = (helper.payload(response) || {})[id] === true;
-            root.favoriteKnown = true;
+            const current = id === root.titleId && writes === root.favoriteWrites;
+            const ok = helper.ok(response);
+            if (current && ok) {
+                root.favorite = (helper.payload(response) || {})[id] === true;
+                root.favoriteKnown = true;
+            }
+            if (current && (ok || !done)) root.favoriteUnavailable = !ok;
+            if (done) done(current && ok);
         });
     }
 
@@ -206,8 +213,10 @@ Item {
             if (favorite) helper.put(path, {}, done);
             else helper.remove(path, done);
         }, "Could not update Favorites. Try again.", function() {
+            ++root.favoriteWrites;
             root.favorite = favorite;
             root.favoriteKnown = true;
+            root.favoriteUnavailable = false;
         });
     }
 

@@ -139,7 +139,8 @@ TestCase {
         }
         if (path === "/api/tv/series/series-1") {
             return ok({ publicId: "series-1", name: "Series 1", unseasonedCount: 0,
-                        seasons: [{ publicId: "season-1", number: 1, ownedCount: 30, totalCount: 30 }] });
+                        seasons: [{ publicId: "season-1", number: 1, ownedCount: 30, totalCount: 30 },
+                                  { publicId: "season-2", number: 2, ownedCount: 60, totalCount: 60 }] });
         }
         if (path === "/api/tv/series/series-1/episodes") {
             const episodes = [];
@@ -148,7 +149,7 @@ TestCase {
                 episodes.push({ publicId: "episode-" + i, name: "Episode " + i, watched: false,
                                 videos: [{ publicId: "video-" + i, positionSeconds: ++reads }] });
             }
-            return ok(episodes, { last_page: 1 });
+            return ok(episodes, { last_page: query.season === "season-2" ? 2 : 1 });
         }
         if (path === "/api/people/person-1") return ok({ publicId: "person-1", name: "Person 1", movieCount: 60 });
         if (path === "/api/people/person-1/credits") {
@@ -263,6 +264,7 @@ TestCase {
     function test_a_tile_opens_with_the_keyboard_data() {
         return [
             { tag: "genre", route: "/movies/genres", key: "genre-50", opens: "/movies/browse?genre=genre-50" },
+            { tag: "home genre", route: "/movies", key: "genre:genre-5", opens: "/movies/browse?genre=genre-5" },
             { tag: "home franchise", route: "/movies", key: "franchise:2", opens: "/movies/franchises/2" },
             { tag: "home collection", route: "/movies", key: "collection:collection-2",
               opens: "/movies/collections/collection-2" },
@@ -334,24 +336,56 @@ TestCase {
 
     function test_the_back_link_returns_to_the_searched_list_data() {
         return [
-            { tag: "people", list: "/people?q=person", title: "/people/person-1", link: "personBackButton" },
-            { tag: "directors", list: "/movies/directors?q=person", title: "/movies/directors/person-1",
-              link: "directorBackLink" }
+            { tag: "people", list: "/people?q=person", titles: ["/people/person-1"], link: "personBackButton",
+              text: "Back to People", elsewhere: "/people" },
+            { tag: "a page of a person's credits", list: "/people?q=person",
+              titles: ["/people/person-1", "/people/person-1?kind=series", "/people/person-1?kind=series&page=2"],
+              link: "personBackButton", text: "Back to People", elsewhere: "/people" },
+            { tag: "directors", list: "/movies/directors?q=person", titles: ["/movies/directors/person-1"],
+              link: "directorBackLink", text: "Back to Directors", elsewhere: "/movies/directors" },
+            { tag: "a page of a director's movies", list: "/movies/directors?q=person",
+              titles: ["/movies/directors/person-1", "/movies/directors/person-1?page=2"],
+              link: "directorBackLink", text: "Back to Directors", elsewhere: "/movies/directors" },
+            { tag: "a director's profile", list: "/movies/directors?q=person",
+              titles: ["/movies/directors/person-1", "/people/person-1", "/people/person-1?kind=series"],
+              link: "personBackButton", text: "Back to Directors", elsewhere: "/people" }
         ];
     }
 
     function test_the_back_link_returns_to_the_searched_list(row) {
         const shell = makeShell(row.list);
-        shell.router.navigate(row.title);
-        tryVerify(function() { return findChild(shell.routeView.currentScreen, row.link) !== null; });
-        findChild(shell.routeView.currentScreen, row.link).activate();
+        const last = row.titles[row.titles.length - 1];
+        const link = function() {
+            tryVerify(function() {
+                const screen = shell.routeView.currentScreen;
+                return screen !== null && screen.route === last && findChild(screen, row.link) !== null;
+            });
+            return findChild(shell.routeView.currentScreen, row.link);
+        };
+        for (const title of row.titles) shell.router.navigate(title);
+        compare(link().text, row.text);
+        link().activate();
         compare(shell.router.route, row.list);
+        verify(shell.router.forward(), "the pages of the title stay in the history");
+        compare(shell.router.route, row.titles[0]);
 
         shell.router.navigate("/movies/browse");
-        shell.router.navigate(row.title);
-        tryVerify(function() { return findChild(shell.routeView.currentScreen, row.link) !== null; });
-        findChild(shell.routeView.currentScreen, row.link).activate();
-        compare(shell.router.route, row.list.split("?")[0]);
+        shell.router.navigate(last);
+        link().activate();
+        compare(shell.router.route, row.elsewhere);
+    }
+
+    function test_back_returns_to_the_credits_a_person_showed_before() {
+        const shell = makeShell("/people/person-1");
+        tryVerify(function() { return shell.routeView.currentScreen.creditsKind === "movie"; });
+        shell.routeView.currentScreen.kindTabsControl.tabSelected("series");
+        compare(shell.router.route, "/people/person-1?kind=series");
+        verify(shell.router.back());
+        compare(shell.router.route, "/people/person-1");
+        tryVerify(function() {
+            const screen = shell.routeView.currentScreen;
+            return screen !== null && screen.creditsKind === "movie";
+        });
     }
 
     function test_details_opened_from_the_menu_return_to_the_card() {
@@ -395,6 +429,51 @@ TestCase {
         verify(shell.router.back());
         verifyRestored(shell, "Continue Watching:episode-35", y);
         compare(shell.routeView.currentScreen.browser.continueRow.items.length, 40);
+    }
+
+    function test_a_sorted_list_keeps_the_filters_that_are_not_applied_yet() {
+        const shell = makeShell("/movies/browse");
+        const y = focusCard(shell, "movie-40");
+        const page = shell.routeView.currentScreen;
+        page.yearField.text = "1999";
+        page.watchedDraft = "unwatched";
+        page.changeSort("year_desc");
+        compare(shell.router.route, "/movies/browse?sort=year_desc");
+        compare(page.route, "/movies/browse?sort=year_desc");
+        compare(shell.routeView.currentScreen, page);
+        compare(page.yearField.text, "1999");
+        compare(page.watchedDraft, "unwatched");
+        tryVerify(function() { return flickable(shell).contentY === 0; }, 2000, "the sorted list starts at the top");
+
+        verify(shell.router.back());
+        compare(page.sort, "title_asc");
+        verifyRestored(shell, "movie-40", y);
+
+        page.toggleView();
+        compare(page.viewMode, "list");
+        tryVerify(function() { return flickable(shell).contentY === 0; }, 2000, "the other view starts at the top");
+    }
+
+    function test_back_returns_to_the_season_and_page_before() {
+        const shell = makeShell("/tv/series/series-1");
+        const page = shell.routeView.currentScreen;
+        const listed = function(season, number) {
+            tryVerify(function() {
+                const reads = shell.api.requests.filter(request => request.path === "/api/tv/series/series-1/episodes");
+                const last = reads[reads.length - 1].query;
+                return last.season === season && last.page === number && page.selectedSeasonId === season;
+            });
+        };
+        listed("season-1", 1);
+        page.selectSeason("season-2");
+        listed("season-2", 1);
+        page.setEpisodesPage(2);
+        listed("season-2", 2);
+        verify(shell.router.back());
+        listed("season-2", 1);
+        verify(shell.router.back());
+        listed("season-1", 1);
+        compare(shell.routeView.currentScreen, page);
     }
 
     function test_a_change_that_reloads_the_page_keeps_the_position() {

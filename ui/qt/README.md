@@ -733,9 +733,11 @@ entries and moves one by dragging its handle, or with Up and Down while the hand
 plain text or synced lines). Clicking a synced line seeks to it, and the active line stays centred until the user
 scrolls, for four seconds after the last scroll. `DesktopDetailsView` shows the album, artist, song or movie that was
 selected last, and the playing track while nothing is selected. `DesktopSelection.select(kind, publicId)` selects one
-and opens the tab, as the "Get Info" menu entry does; `DesktopSelection.follow(kind, publicId)` leaves the panel as it
-is, as opening an item's page and clicking a song in the column browser do. An administrator edits an album, artist or
-song in the same tab; see [Metadata editing](#metadata-editing).
+and opens the tab, as the "Get Info" menu entry and a click on a movie's poster do; `DesktopSelection.follow(kind,
+publicId)` leaves the panel as it is, as opening an item's page and clicking a song in the column browser do.
+`DesktopSelection.shows(kind, publicId)` tells whether the tab holds an item. The movie cards and list rows mark that
+movie with an accent on their left edge; their title, or Return or Space, opens the movie's page. An administrator
+edits an album, artist or song in the same tab; see [Metadata editing](#metadata-editing).
 Dragging the panel's left edge sets its width between 240 and 600 px, which `DesktopSettings` keeps. In a window
 narrower than 1100 px the panel closes, and opening it there lays it over the page without changing the saved layout.
 Escape closes the panel while it has focus or covers the page.
@@ -770,7 +772,8 @@ Movie cards and list rows, Continue Watching and Up Next cards, the featured mov
 episode pages open `DesktopVideoMenu` on right-click as well as the More button. That menu serves one movie or
 episode (`kind`, `item`, and `videoId` for a chosen version): play or resume, details, party entries, watched,
 downloads, the owner's `extraEntries`, and for a movie Favorites and collections. An owner places it once and calls
-`openAt(source, x, y)`; its `isWatched`, `favorite` and `busy` also drive the buttons of the detail pages. The party entries come
+`openAt(source, x, y)`; its `isWatched`, `favorite` and `busy` also drive the buttons of the detail pages, and
+`loadFavorite(done)` lets a live read keep the shown favorite when it fails. The party entries come
 from `DesktopPartyActions`: Start a jam/watch party, room submenu and Add to party when following a matching
 party; a guest gets Add to party only. `MusicListHeader` drives the browse list columns with sortable headers and a right-click
 column visibility checklist rendered by `MusicListRow`. `DesktopWatchedMenu` opens on right-click for the
@@ -783,11 +786,14 @@ secondary labels, a draggable splitter above the songs section, and the fixed So
 `history`/`historyIndex`, `canGoBack`/`canGoForward`, `mediaMode`, and `navigate()`, `replace()`, `back()`,
 `forward()`, `switchMedia()` and `searchPath()`. `mediaMode` follows the first path segment when it is a media
 type and otherwise keeps its value, matching the web shell. The router starts at `/music`.
-A route change replaces the page, so a page keeps what Back and Forward should find again with its history entry:
+A new path replaces the page, so a page keeps what Back and Forward should find again with its history entry:
 `remember(name, value)` stores a value, `recall(name)` reads it, and `leaving` is emitted before the route changes,
 while the page still has its items. `DesktopPageScrollArea` uses them to restore the scroll position and the focused
 card of the movie, TV and search pages once `ready` says their data is loaded; a card takes part by naming itself in
 `positionKey`. It also scrolls a card into view when Tab moves the focus to one outside it.
+`DesktopBackLink` leads from a title to the list at its `path`. When the title was opened from that list, also by way of
+the list's other pages, it returns to the list with its search and page through `back(steps)`, which leaves the title in
+the history for Forward; a director's profile leads back to the directors.
 
 Routes and screens meet in `DesktopRouteView` (`qml/desktop/screens/DesktopRouteView.qml`). Its `routes` list maps
 patterns such as `/music`, `/music/albums`, `/music/albums/:publicId`, `/music/artists`, `/movies`,
@@ -798,7 +804,9 @@ patterns such as `/music`, `/music/albums`, `/music/albums/:publicId`, `/music/a
 `DesktopPlaceholderPage` that shows the page title, route and parameters, with a button back to `/music`. A
 feature replaces a placeholder file with the real screen, keeping the screen contract: a root
 `Item`/`FocusScope` with `controller`, `params`, `route` properties (the shell also passes `router`), and an
-optional `focusInitial()` function. All placeholder route entries load through `DesktopRouteView`.
+optional `focusInitial()` function. A screen that also has a `selfNavigating` property follows `router.query` itself: it
+stays loaded while only the query changes, so sorting a list keeps the filters the member has not applied yet. All
+placeholder route entries load through `DesktopRouteView`.
 
 ### Auth seam
 
@@ -842,7 +850,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
 | `DesktopTooltip` | `text`, `shown`, `target`, rendered in `DesktopTooltipLayer` |
-| `DesktopSelection` | singleton with `select(kind, publicId)` and `follow(kind, publicId)` for the album, artist, song or movie in the context panel, `edit(kind, publicId)` for its metadata form and the signal `saved(kind, item)` |
+| `DesktopSelection` | singleton with `select(kind, publicId)`, `follow(kind, publicId)` and `shows(kind, publicId)` for the album, artist, song or movie in the context panel, `edit(kind, publicId)` for its metadata form and the signal `saved(kind, item)` |
 | `DesktopFact` | a `label` above its `value`, or a dash when it has none |
 | `DesktopToasts` | singleton with `failure(response, fallback)`, `success(text)`, `error(text)`, `show(text, kind)` |
 | `DesktopUuid` | singleton with `create()`, a version 4 UUID for request IDs |
@@ -1001,7 +1009,8 @@ they take the keyboard focus with the ring the cards have, and Return or Space o
 
 A song found by the search plays with every available song result as its queue, and one that is unavailable opens
 its page. `DesktopMetadataAttribution` shows the credit TMDB or TheTVDB requires on the movie, series and episode
-pages, chosen by the title's `metadataSource`.
+pages, chosen by the title's `metadataSource`. A link that starts a line of text on these pages is a `DesktopTextLink`, whose
+label sits on the edge of the text column.
 The web has no TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback
 requests one.
 

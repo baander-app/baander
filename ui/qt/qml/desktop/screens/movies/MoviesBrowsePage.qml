@@ -34,6 +34,9 @@ FocusScope {
     property string sort: "title_asc"
     property string viewMode: "grid"
     property alias page: moviesRead.page
+    /** The choices in the filter row, which count once they are applied. */
+    property string genreDraft: ""
+    property string watchedDraft: "all"
 
     readonly property bool hasFilters: root.queryText.length > 0 || root.selectedGenre.length > 0
         || root.yearText.length > 0 || root.watched !== "all"
@@ -93,17 +96,29 @@ FocusScope {
         return isFinite(number) && number > 0 && Math.floor(number) === number ? number : fallback;
     }
 
+    function validYear(value) {
+        const year = root.positiveInt(value, 0);
+        return year > 0 && year <= 9999 ? String(year) : "";
+    }
+
     function readQuery() {
         root.queryText = root.queryParam("q", "");
         root.selectedGenre = root.queryParam("genre", "");
-        root.yearText = root.queryParam("year", "");
+        root.yearText = root.validYear(root.queryParam("year", ""));
         const watchedValue = root.queryParam("watched", "all");
         root.watched = watchedValue === "watched" || watchedValue === "unwatched" ? watchedValue : "all";
         root.sort = root.validSort(root.queryParam("sort", "title_asc"));
         root.viewMode = root.queryParam("view", "grid") === "list" ? "list" : "grid";
         root.page = root.positiveInt(root.queryParam("page", "1"), 1);
-        if (root.searchField) root.searchField.text = root.queryText;
-        if (root.yearField) root.yearField.text = root.yearText;
+        root.showApplied();
+    }
+
+    /** Puts the applied filters into the filter row. */
+    function showApplied() {
+        root.searchField.text = root.queryText;
+        root.genreDraft = root.selectedGenre;
+        root.yearField.text = root.yearText;
+        root.watchedDraft = root.watched;
     }
 
     function buildPath(targetPage) {
@@ -131,8 +146,7 @@ FocusScope {
         const query = { watched: root.watched, sort: root.sort };
         if (root.queryText.length > 0) query.q = root.queryText;
         if (root.selectedGenre.length > 0) query.genre = root.selectedGenre;
-        const year = Math.floor(Number(root.yearText));
-        if (year > 0 && year <= 9999) query.year = year;
+        if (root.yearText.length > 0) query.year = Number(root.yearText);
         moviesRead.query = query;
         moviesRead.load();
     }
@@ -182,20 +196,23 @@ FocusScope {
         }
         let known = false;
         for (let i = 0; i < root.genres.length; ++i) {
-            if (root.genres[i] && String(root.genres[i].slug) === root.selectedGenre) {
+            if (root.genres[i] && String(root.genres[i].slug) === root.genreDraft) {
                 known = true;
                 break;
             }
         }
-        if (root.selectedGenre.length > 0 && !known) {
-            options.push({ label: root.selectedGenre, value: root.selectedGenre });
+        if (root.genreDraft.length > 0 && !known) {
+            options.push({ label: root.genreDraft, value: root.genreDraft });
         }
         return options;
     }
 
     function applyFilters() {
         root.queryText = root.searchField.text.trim();
-        root.yearText = root.yearField.text.trim();
+        root.selectedGenre = root.genreDraft;
+        root.yearText = root.validYear(root.yearField.text.trim());
+        root.watched = root.watchedDraft;
+        root.showApplied();
         root.page = 1;
         root.navigate(root.buildPath(1));
         root.loadMovies();
@@ -206,9 +223,8 @@ FocusScope {
         root.selectedGenre = "";
         root.yearText = "";
         root.watched = "all";
+        root.showApplied();
         root.page = 1;
-        if (root.searchField) root.searchField.text = "";
-        if (root.yearField) root.yearField.text = "";
         root.navigate(root.buildPath(1));
         root.loadMovies();
     }
@@ -377,8 +393,8 @@ FocusScope {
                     width: 200
                     label: "Genre"
                     options: root.genreOptions
-                    value: root.selectedGenre
-                    onOptionSelected: function(value) { root.selectedGenre = value; }
+                    value: root.genreDraft
+                    onOptionSelected: function(value) { root.genreDraft = value; }
                 }
 
                 DesktopTextField {
@@ -400,8 +416,8 @@ FocusScope {
                         { label: "Watched", value: "watched" },
                         { label: "Unwatched", value: "unwatched" }
                     ]
-                    value: root.watched
-                    onOptionSelected: function(value) { root.watched = value; }
+                    value: root.watchedDraft
+                    onOptionSelected: function(value) { root.watchedDraft = value; }
                 }
 
                 DesktopButton {

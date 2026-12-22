@@ -534,6 +534,18 @@ TestCase {
         compare(f.shell.router.path, "/movies/movie-1");
     }
 
+    function test_the_selection_tells_which_item_the_details_show() {
+        const f = createShell();
+        verify(!DesktopSelection.shows("movie", "movie-1"));
+        verify(!DesktopSelection.shows("", ""));
+        DesktopSelection.follow("movie", "movie-1");
+        verify(DesktopSelection.shows("movie", "movie-1"));
+        verify(!DesktopSelection.shows("movie", "movie-2"));
+        verify(!DesktopSelection.shows("album", "movie-1"));
+        f.shell.contextPanel.details.clear();
+        verify(!DesktopSelection.shows("movie", "movie-1"));
+    }
+
     function test_a_visited_page_is_selected_and_a_late_answer_is_dropped() {
         const f = createShell({ routes: { "GET /api/albums/album-8": ok({ data: { publicId: "album-8", title: "Ring Ring", songs: [] } }) } });
         const panel = f.shell.contextPanel;

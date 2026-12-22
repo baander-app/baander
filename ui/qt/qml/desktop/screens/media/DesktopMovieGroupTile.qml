@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Tile of a movie collection or franchise: its artwork, name and number of movies. */
+/** Tile of a movie collection, franchise or genre: its artwork, name and number of movies. */
 DesktopTile {
     id: root
     property var group: ({})
@@ -12,6 +12,7 @@ DesktopTile {
 
     width: 260
     height: 76
+    hoveredSurface: DesktopTheme.color.highlight
 
     Row {
         anchors.fill: parent

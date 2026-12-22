@@ -143,6 +143,24 @@ TestCase {
     Component { id: favoritesComponent; MoviesFavoritesPage { anchors.fill: parent } }
     Component { id: recentComponent; MoviesRecentlyWatchedPage { anchors.fill: parent } }
     Component { id: cardComponent; DesktopMovieCard { width: 168; height: 336 } }
+    Component { id: rowComponent; DesktopMovieRow { width: 600 } }
+    Component {
+        id: selectionHostComponent
+        QtObject {
+            property var selected: []
+            property QtObject contextPanel: QtObject {
+                property QtObject details: QtObject {
+                    property string kind: ""
+                    property string publicId: ""
+                }
+            }
+            function selectItem(kind, publicId) {
+                selected = selected.concat([kind + ":" + publicId]);
+                contextPanel.details.kind = kind;
+                contextPanel.details.publicId = publicId;
+            }
+        }
+    }
     Component { id: viewingCardComponent; DesktopViewingCard { width: 144 } }
     Component { id: narrowHostComponent; Item { width: 616; height: 626 } }
     Component {
@@ -219,7 +237,7 @@ TestCase {
                 return respondOk({ data: {
                     featured: movie,
                     recentlyAdded: [movie],
-                    genres: [{ slug: "scifi", name: "Science Fiction", count: 2 }],
+                    genres: [{ slug: "scifi", name: "Science Fiction", count: 3, posterUrl: "/api/images/scifi" }],
                     franchises: [{ collectionId: 42, name: "Night Saga", count: 2 }]
                 } });
             }
@@ -266,10 +284,59 @@ TestCase {
         compare(controller.playViewingCalls[1].videoId, movie.videos[0].publicId);
         compare(controller.playViewingCalls[1].positionSeconds, movie.videos[0].positionSeconds || 0);
 
-        page.genreRepeater.itemAt(0).activate();
+        const genre = page.genreRepeater.itemAt(0);
+        compare(genre.group.posterUrl, "/api/images/scifi");
+        compare(genre.movieCount, 3);
+        genre.activated();
         compare(router.navigated[router.navigated.length - 1], "/movies/browse?genre=scifi");
         page.navigate("/movies/collections/col-1");
         compare(router.navigated[router.navigated.length - 1], "/movies/collections/col-1");
+    }
+
+    function test_the_poster_previews_the_movie_and_the_title_opens_it_data() {
+        return [{ tag: "card", component: cardComponent }, { tag: "list row", component: rowComponent }];
+    }
+
+    function test_the_poster_previews_the_movie_and_the_title_opens_it(row) {
+        const host = createTemporaryObject(selectionHostComponent, testCase);
+        DesktopSelection.host = host;
+        const window = testCase.Window.window.contentItem;
+        const router = makeRouter(window, "/movies", "movies");
+        const item = createTemporaryObject(row.component, window, { movie: sampleMovie("movie-1"), router: router });
+        const other = createTemporaryObject(row.component, window, { y: 400, movie: sampleMovie("movie-2"), router: router });
+        waitForRendering(item);
+        const mark = findChild(item, "selectionMark");
+        verify(!mark.visible);
+
+        mouseClick(item.poster);
+        compare(host.selected, ["movie:movie-1"]);
+        compare(router.navigated, []);
+        verify(item.activeFocus);
+        verify(mark.visible);
+        verify(!findChild(other, "selectionMark").visible);
+
+        // The space beside the title belongs to neither.
+        mouseClick(item, item.width / 2, item.height - 2);
+        compare(host.selected.length, 1);
+        compare(router.navigated, []);
+
+        mouseClick(item.titleText, 4, 4);
+        compare(router.navigated, ["/movies/movie-1"]);
+        for (const key of [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space]) {
+            router.navigated = [];
+            item.forceActiveFocus();
+            keyClick(key);
+            compare(router.navigated, ["/movies/movie-1"]);
+        }
+        compare(host.selected.length, 1);
+
+        host.selectItem("album", "movie-1");
+        verify(!mark.visible);
+        host.selectItem("movie", "movie-2");
+        verify(!mark.visible);
+        verify(findChild(other, "selectionMark").visible);
+        DesktopSelection.host = null;
+        verify(!findChild(other, "selectionMark").visible);
     }
 
     function test_movie_and_viewing_cards_fit_long_text_without_overflow() {
@@ -475,7 +542,7 @@ TestCase {
         tryCompare(row.menu.menu, "opened", true);
         compare(router.navigated, []);
         row.menu.menu.close();
-        mouseClick(row, 80, 20);
+        mouseClick(row.titleText, 4, 4);
         compare(router.navigated, ["/movies/movie-1"]);
     }
 
@@ -495,6 +562,58 @@ TestCase {
         }, properties || {}));
         waitForRendering(page);
         return page;
+    }
+
+    function linkItems(item, use) {
+        if (item.url !== undefined && item.label !== undefined || item.genre !== undefined) use(item);
+        for (let i = 0; i < item.children.length; ++i) linkItems(item.children[i], use);
+    }
+
+    function test_text_links_start_at_the_text_column() {
+        const movie = Object.assign(sampleMovie("movie-1", "Arrival"), {
+            collectionName: "War", tmdbId: 329865, imdbId: "tt2543164",
+            genres: [{ slug: "war", name: "War" }, { name: "No page" }, { slug: "drama", name: "Drama" }]
+        });
+        const page = openMovie(movie);
+        const left = item => item.mapToItem(page, 0, 0).x;
+        const franchise = findChild(page, "movieFranchiseLink");
+        const column = left(franchise.parent);
+        compare(left(franchise.label), column);
+        compare(left(findChild(page, "movieAttribution")), column);
+        compare(left(findChild(page, "tmdbLogo")), column);
+
+        const genres = [];
+        linkItems(page, item => { if (item.genre !== undefined) genres.push(item); });
+        compare(genres.map(item => item.text), ["War", "Drama"]);
+        compare(left(genres[0].label) - (left(franchise.label) + franchise.label.width), 16);
+
+        for (const name of ["movieTmdbLink", "movieImdbLink"]) {
+            const link = findChild(page, name);
+            compare(left(link.icon), left(link.parent), name);
+        }
+        compare(left(findChild(page, "movieDetailsToggle").icon), left(page.details));
+    }
+
+    function test_the_favorites_button_shows_the_answer_that_follows_the_movie() {
+        const window = testCase.Window.window.contentItem;
+        const api = makeApi(window);
+        api.responder = function(method, path, body, query) {
+            if (path === "/api/movies/movie-1") return respondOk({ data: sampleMovie("movie-1") });
+            if (path === "/api/user/movies/loved/state") return respondOk({ data: { "movie-1": query.movieIds === "movie-1" } });
+            return respondOk({ data: [], meta: {} });
+        };
+        api.holding = true;
+        const page = createTemporaryObject(detailComponent, window, {
+            api: api, router: makeRouter(window, "/movies/movie-1", "movies"), params: { publicId: "movie-1" }
+        });
+        while (api.held.length > 0) {
+            const answers = api.held;
+            api.held = [];
+            for (const answer of answers) answer();
+        }
+        verify(page.favoriteKnown);
+        compare(page.favorite, true);
+        compare(requestsFor(api, "GET", "/api/user/movies/loved/state").length, 1);
     }
 
     function test_metadata_provider_is_credited_as_it_requires_data() {
@@ -935,7 +1054,7 @@ TestCase {
 
         page.searchField.text = "arrival";
         page.yearField.text = "2016";
-        page.watched = "watched";
+        page.watchedCombo.optionSelected("watched");
         page.applyFilters();
         wait(0);
         const filteredRequest = requestsFor(api, "GET", "/api/movies/")[1];
@@ -960,6 +1079,45 @@ TestCase {
         wait(0);
         compare(page.watched, "all");
         compare(page.searchField.text, "");
+    }
+
+    function test_a_chosen_filter_applies_with_the_apply_button() {
+        const window = testCase.Window.window.contentItem;
+        const api = makeApi(window);
+        const router = makeRouter(window, "/movies/browse", "movies");
+        api.responder = function(method, path) {
+            if (path === "/api/movies/genres") return respondOk({ data: [{ slug: "scifi", name: "Science Fiction", count: 3 }] });
+            return respondOk({ data: [], meta: { current_page: 1, last_page: 3 } });
+        };
+        const page = createTemporaryObject(browseComponent, window, { api: api, router: router });
+        waitForRendering(page);
+        page.genreCombo.optionSelected("scifi");
+        page.watchedCombo.optionSelected("unwatched");
+        compare(page.genreCombo.value, "scifi");
+        compare(page.watchedCombo.value, "unwatched");
+        verify(!findChild(page, "moviesClearFilters").visible);
+        compare(page.emptyText, "Your movie library is empty.");
+
+        page.changeSort("rating_desc");
+        compare(router.route, "/movies/browse?sort=rating_desc");
+        page.toggleView();
+        compare(router.route, "/movies/browse?sort=rating_desc&view=list");
+        const sorted = requestsFor(api, "GET", "/api/movies/").pop().query;
+        compare(sorted.genre, undefined);
+        compare(sorted.watched, "all");
+        compare(page.genreCombo.value, "scifi");
+
+        page.yearField.text = "20266";
+        page.applyFilters();
+        compare(router.route, "/movies/browse?genre=scifi&watched=unwatched&sort=rating_desc&view=list");
+        compare(page.yearField.text, "");
+        const applied = requestsFor(api, "GET", "/api/movies/").pop().query;
+        compare(applied.genre, "scifi");
+        compare(applied.watched, "unwatched");
+        verify(findChild(page, "moviesClearFilters").visible);
+        page.clearFilters();
+        compare(page.genreCombo.value, "");
+        compare(page.watchedCombo.value, "all");
     }
 
     function test_movie_genres_people_directors_franchise_favorites_and_recent() {
@@ -1035,6 +1193,7 @@ TestCase {
         compare(franchise.displayTitle, "Night Saga");
         compare(franchise.movies.length, 1);
         verify(franchise.gridRepeater.count === 1);
+        verify(findChild(franchise, "franchiseMoviesTitle").visible);
 
         const favorites = createTemporaryObject(favoritesComponent, testCase.Window.window.contentItem, {
             api: api, controller: controller, router: router

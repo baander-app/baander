@@ -5,6 +5,8 @@ import Baander.DesktopTheme
  * Resolves the desktop router path against the route table and loads the matching screen file
  * from Baander.Desktop.Screens. Screen contract: a root Item/FocusScope with `controller`,
  * `params`, `route` (and optionally `router`) properties and an optional `focusInitial()`.
+ * A screen with a `selfNavigating` property reads the router's query itself: it stays loaded, with its
+ * unsaved input, while only the query changes. The property is true while the screen itself navigates.
  * Later feature workers replace the placeholder files in this module.
  */
 FocusScope {
@@ -137,7 +139,14 @@ FocusScope {
             else if (typeof root.router.navigate === "function") root.router.navigate(fallback);
             return;
         }
+        const page = root.currentScreen;
+        const stays = page && page.selfNavigating !== undefined && root.currentMatch.name === match.name
+            && JSON.stringify(root.currentMatch.params) === JSON.stringify(match.params);
         root.currentMatch = match;
+        if (stays) {
+            page.route = root.router.route;
+            return;
+        }
         routeLoader.setSource(Qt.resolvedUrl(match.source), {
             controller: root.controller,
             router: root.router,

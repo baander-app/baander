@@ -429,13 +429,16 @@ TestCase {
         const live = makeLive()
         const shell = open("/movies/browse?genre=genre-2", {}, live)
         shell.page.genreCombo.optionSelected("genre-4")
+        shell.page.watchedCombo.optionSelected("watched")
         shell.page.searchField.text = "half typed"
         live.changed(["catalog"])
         tryVerify(() => shell.api.count("/api/movies/") === 1)
         const query = shell.api.requests.find(request => request.path === "/api/movies/").query
         compare(query.genre, "genre-2")
         compare(query.q, undefined)
-        compare(shell.page.selectedGenre, "genre-4")
+        compare(query.watched, "all")
+        compare(shell.page.genreCombo.value, "genre-4")
+        compare(shell.page.watchedCombo.value, "watched")
         compare(shell.page.searchField.text, "half typed")
     }
 
@@ -453,12 +456,29 @@ TestCase {
         compare(shell.page.nameField.text, "Half typed")
     }
 
+    function test_a_failed_read_of_the_favorite_state_is_repeated() {
+        const live = makeLive()
+        const shell = open("/movies/movie-1", { "/api/user/movies/loved/state": { "movie-1": true } }, live)
+        const entry = () => shell.page.menu.entries.find(item => item.icon === "favorites")
+        compare(entry().label, "Remove from Favorites")
+        shell.api.routes["/api/user/movies/loved/state"] = refusal(503, "The server is busy.")
+        live.changed(["activity"])
+        tryVerify(() => shell.api.count("/api/user/movies/loved/state") === 1)
+        compare(entry().label, "Remove from Favorites")
+        verify(entry().enabled)
+        shell.api.routes["/api/user/movies/loved/state"] = { "movie-1": false }
+        tryVerify(() => shell.api.count("/api/user/movies/loved/state") === 2, 3000)
+        compare(entry().label, "Add to Favorites")
+    }
+
     function test_a_read_from_before_a_change_does_not_undo_it_data() {
         return [
             { tag: "collection order", route: "/movies/collections/group-1", path: "/api/movies/collections/group-1",
               change: page => page.moveMovie(1, -1), shown: page => page.movies[0].publicId, wanted: "movie-1" },
             { tag: "watched movie", route: "/movies/movie-1", path: "/api/movies/movie-1",
-              change: page => page.toggleWatched(), shown: page => page.isWatched, wanted: true }
+              change: page => page.toggleWatched(), shown: page => page.isWatched, wanted: true },
+            { tag: "favorite movie", route: "/movies/movie-1", path: "/api/user/movies/loved/state",
+              change: page => page.toggleFavorite(), shown: page => page.favorite, wanted: true }
         ]
     }
 
@@ -476,8 +496,12 @@ TestCase {
             routes["/api/movies/movie-1"].watched = body.watched
             return { watched: body.watched }
         }
+        routes["PUT /api/user/movies/loved/movie-1"] = () => {
+            routes["/api/user/movies/loved/state"] = { "movie-1": true }
+            return { favorited: true }
+        }
         shell.api.hold = true
-        live.changed(["catalog"])
+        live.changed(["catalog", "activity"])
         tryVerify(() => shell.api.count(row.path) === 1)
         const early = shell.api.held
         shell.api.held = []

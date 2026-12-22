@@ -327,14 +327,15 @@ FocusScope {
         enabled: root.router !== null
         ignoreUnknownSignals: true
         function onRouteChanged() {
-            if (root.selfNavigating) return;
-            if (!root.series) return;
-            const requested = root.queryParam("season", "");
-            if (requested.length > 0 && requested !== root.selectedSeasonId
-                    && (requested === "unseasoned" || root.findSeason(requested))) {
-                root.episodesPage = Math.max(1, Number(root.queryParam("page", "1")) || 1);
-                root.selectedSeasonId = requested;
-            }
+            if (root.selfNavigating || !root.series) return;
+            if (root.router.path !== "/tv/series/" + root.encode(root.seriesId)) return;
+            const season = root.determineDefaultSeason();
+            const page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
+            const sameSeason = season === root.selectedSeasonId;
+            if (sameSeason && page === root.episodesPage) return;
+            root.episodesPage = page;
+            root.selectedSeasonId = season;
+            if (sameSeason) episodesRead.load();
         }
     }
 
@@ -354,12 +355,10 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 18
 
-            DesktopButton {
+            DesktopTextLink {
                 objectName: "seriesBackButton"
                 text: "Back to TV shows"
                 iconName: "chevron-left"
-                variant: "link"
-                size: "sm"
                 onClicked: root.backToShows()
             }
 
@@ -680,13 +679,13 @@ FocusScope {
                                     spacing: 12
 
                                     Rectangle {
+                                        objectName: "seriesEpisodeStill-" + index
                                         Layout.preferredWidth: Math.min(112, Math.max(72, episodeLayout.width * 0.18))
                                         Layout.preferredHeight: Math.round(Layout.preferredWidth * 74 / 112)
                                         Layout.alignment: Qt.AlignTop
                                         radius: DesktopTheme.radius.sm
                                         color: DesktopTheme.color.muted
                                         clip: true
-                                        visible: width > 0
 
                                         DesktopArtwork {
                                             anchors.fill: parent
@@ -703,14 +702,12 @@ FocusScope {
                                         Layout.alignment: Qt.AlignVCenter
                                         spacing: 3
 
-                                        DesktopButton {
+                                        DesktopTextLink {
                                             id: titleButton
+                                            objectName: "seriesEpisodeTitle-" + index
                                             focus: true
-                                            width: parent.width
+                                            width: Math.min(implicitWidth, parent.width)
                                             text: root.episodeTitle(episodeRow.episode)
-                                            variant: "link"
-                                            size: "sm"
-                                            alignment: Text.AlignLeft
                                             onClicked: root.openEpisode(episodeRow.episode)
                                         }
 

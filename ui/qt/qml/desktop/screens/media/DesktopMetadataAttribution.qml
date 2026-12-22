@@ -12,17 +12,18 @@ Flow {
     readonly property Item link: root.provider === "tvdb" ? tvdbLink : tmdbLink
 
     visible: root.provider === "tmdb" || root.provider === "tvdb"
-    spacing: 4
+    spacing: 8
 
     DesktopExternalLink {
         id: tmdbLink
         objectName: "tmdbLink"
         visible: root.provider === "tmdb"
-        width: 96
+        width: 80
         url: "https://www.themoviedb.org"
 
         Image {
-            anchors.centerIn: parent
+            objectName: "tmdbLogo"
+            anchors.verticalCenter: parent.verticalCenter
             width: 80
             height: 11
             sourceSize: Qt.size(160, 22)

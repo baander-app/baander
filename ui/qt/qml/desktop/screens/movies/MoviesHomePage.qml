@@ -509,18 +509,16 @@ FocusScope {
 
                 Flow {
                     width: parent.width
-                    spacing: 10
+                    spacing: 12
 
                     Repeater {
                         id: genreRepeaterItem
                         model: DesktopRowModel { items: root.genres; keyField: "slug" }
-                        delegate: DesktopButton {
-                            readonly property var genre: JSON.parse(model.json)
-                            readonly property string positionKey: "genre:" + genre.slug
-                            text: genre.name + (genre.count !== undefined ? " (" + genre.count + ")" : "")
-                            variant: "secondary"
-                            size: "sm"
-                            onClicked: root.navigate("/movies/browse?genre=" + root.encode(genre.slug))
+                        delegate: DesktopMovieGroupTile {
+                            width: 230
+                            group: JSON.parse(model.json)
+                            positionKey: "genre:" + group.slug
+                            onActivated: root.navigate("/movies/browse?genre=" + root.encode(group.slug))
                         }
                     }
                 }

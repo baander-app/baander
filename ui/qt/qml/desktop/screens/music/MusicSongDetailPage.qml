@@ -311,12 +311,10 @@ FocusScope {
                     elide: Text.ElideRight
                 }
 
-                DesktopButton {
+                DesktopTextLink {
                     visible: page.albumName.length > 0
                     text: page.albumName.length > 0 ? page.albumName : "View album"
                     iconName: "albums"
-                    size: "sm"
-                    variant: "link"
                     onClicked: page.openAlbum()
                 }
 

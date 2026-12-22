@@ -14,6 +14,12 @@ QtObject {
 
     signal saved(string kind, var item)
 
+    /** Whether the Details tab holds the item, for a card or row to mark itself as selected. */
+    function shows(kind, publicId) {
+        const details = root.host && root.host.contextPanel ? root.host.contextPanel.details : null;
+        return details !== null && publicId.length > 0 && details.kind === kind && details.publicId === publicId;
+    }
+
     /** Opens the panel on the item, for an action that asks for its details. */
     function select(kind, publicId) {
         if (root.host) root.host.selectItem(kind, publicId);

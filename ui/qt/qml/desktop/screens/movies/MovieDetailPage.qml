@@ -61,7 +61,8 @@ FocusScope {
     readonly property string overviewText: root.hasMovie
         ? String(root.movie.overview || root.movie.summary || "") : ""
     readonly property string genresText: root.buildGenres()
-    readonly property var movieGenres: root.movie && root.movie.genres ? root.movie.genres : []
+    /** The genres with a page to link to. */
+    readonly property var movieGenres: (root.movie && root.movie.genres || []).filter(genre => genre && genre.slug && genre.name)
     readonly property var extras: root.movie && root.movie.extras ? root.movie.extras : []
     readonly property real progressFraction: root.hasMovie && root.movie.progress
         ? Math.max(0, Math.min(1, Number(root.movie.progress))) : 0
@@ -288,10 +289,7 @@ FocusScope {
     DesktopLiveReload {
         families: ["activity"]
         held: videoMenu.busy
-        reload: done => {
-            videoMenu.loadFavorite();
-            done(true);
-        }
+        reload: done => videoMenu.loadFavorite(done)
     }
 
     Rectangle {
@@ -606,24 +604,21 @@ FocusScope {
 
                             Flow {
                                 width: parent.width
-                                spacing: 8
+                                spacing: 16
 
-                                DesktopButton {
+                                DesktopTextLink {
+                                    objectName: "movieFranchiseLink"
                                     visible: root.tmdbCollectionId > 0
                                     text: root.movie && root.movie.collectionName
                                         ? String(root.movie.collectionName) : "View franchise"
-                                    variant: "link"
-                                    size: "sm"
                                     onClicked: root.openFranchise()
                                 }
 
                                 Repeater {
                                     model: DesktopRowModel { items: root.movieGenres; keyField: "slug" }
-                                    delegate: DesktopButton {
+                                    delegate: DesktopTextLink {
                                         readonly property var genre: JSON.parse(model.json)
-                                        text: String(genre.name || genre.slug)
-                                        variant: "link"
-                                        size: "sm"
+                                        text: String(genre.name)
                                         onClicked: root.openGenre(genre)
                                     }
                                 }
@@ -681,7 +676,8 @@ FocusScope {
         controller: root.controller
         router: root.router
         auth: root.auth
-        item: root.movie
+        // The id is known before the movie, and the favorite state is read by it.
+        item: root.movie || ({ publicId: root.movieId })
         videoId: root.selectedVideoId
         showOpenDetails: false
         onChanged: movieRead.refresh()

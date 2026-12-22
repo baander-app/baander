@@ -12,6 +12,7 @@ FocusScope {
     property string routeName: "tv.browse"
     property string title: "Browse TV"
     readonly property alias browser: browserItem
+    readonly property alias selfNavigating: browserItem.selfNavigating
 
     focus: false
     activeFocusOnTab: true

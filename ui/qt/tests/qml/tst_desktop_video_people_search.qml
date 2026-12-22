@@ -234,6 +234,8 @@ TestCase {
         compare(page.facts.length, 6);
         compare(page.biographyText.text, "A director and actor.");
         compare(requestsFor(api, "GET", "/api/people/person-1/credits")[0].query.kind, "movie");
+        const creditTitle = findChild(page.creditsRepeater.itemAt(0), "personCreditTitle");
+        compare(creditTitle.label.mapToItem(creditTitle.parent, 0, 0).x, 0, "the title starts at the text column");
 
         page.selectKind("series");
         wait(0);

@@ -193,12 +193,10 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 18
 
-            DesktopButton {
+            DesktopTextLink {
                 objectName: "episodeBackButton"
                 text: root.hasEpisode ? root.seriesName : "TV shows"
                 iconName: "chevron-left"
-                variant: "link"
-                size: "sm"
                 onClicked: root.backToSeries()
             }
 

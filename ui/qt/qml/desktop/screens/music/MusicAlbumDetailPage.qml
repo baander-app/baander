@@ -392,11 +392,9 @@ FocusScope {
                             elide: Text.ElideRight
                         }
 
-                        DesktopButton {
+                        DesktopTextLink {
                             visible: page.firstArtistId.length > 0
                             text: "View artist"
-                            size: "sm"
-                            variant: "link"
                             onClicked: page.openArtist()
                         }
                     }

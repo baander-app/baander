@@ -15,6 +15,7 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property string routeName: "people.person"
+    property bool selfNavigating: false
     property string title: root.displayTitle
 
     readonly property alias person: personRead.value
@@ -82,10 +83,10 @@ FocusScope {
         return fallback;
     }
 
-    function navigate(path, replace) {
-        if (!root.router) return;
-        if (replace === true && typeof root.router.replace === "function") root.router.replace(path);
-        else if (typeof root.router.navigate === "function") root.router.navigate(path);
+    function navigate(path) {
+        if (!root.router || typeof root.router.navigate !== "function") return;
+        root.selfNavigating = true;
+        try { root.router.navigate(path); } finally { root.selfNavigating = false; }
     }
 
     function kindKnown(kind) {
@@ -124,7 +125,7 @@ FocusScope {
 
     function load() {
         const kind = root.queryParam("kind", "");
-        if (root.kindKnown(kind)) root.creditsKind = kind;
+        root.creditsKind = root.kindKnown(kind) ? kind : root.person ? root.defaultKindFor(root.person) : "";
         root.queryText = root.queryParam("q", "");
         root.creditsPage = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
@@ -140,14 +141,14 @@ FocusScope {
         if (!root.kindKnown(kind) || kind === root.creditsKind) return;
         root.creditsKind = kind;
         root.creditsPage = 1;
-        root.navigate(root.buildPath(), true);
+        root.navigate(root.buildPath());
         creditsRead.load();
     }
 
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.creditsPage = 1;
-        root.navigate(root.buildPath(), true);
+        root.navigate(root.buildPath());
         creditsRead.load();
     }
 
@@ -155,7 +156,7 @@ FocusScope {
         const target = Math.max(1, Math.min(root.totalPages, Number(nextPage) || 1));
         if (target === root.currentPage && root.credits.length > 0) return;
         root.creditsPage = target;
-        root.navigate(root.buildPath(), true);
+        root.navigate(root.buildPath());
         creditsRead.load();
     }
 
@@ -213,6 +214,13 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
+    Connections {
+        target: root.router
+        enabled: root.router !== null
+        ignoreUnknownSignals: true
+        function onRouteChanged() { if (root.selfNavigating) return; root.load(); }
+    }
+
     DesktopLiveRead {
         id: personRead
         api: root.api
@@ -255,10 +263,11 @@ FocusScope {
             spacing: 18
 
             DesktopBackLink {
+                readonly property bool fromDirectors: openedFrom("/movies/directors") >= 0
                 objectName: "personBackButton"
-                text: "Back to People"
+                text: fromDirectors ? "Back to Directors" : "Back to People"
                 router: root.router
-                path: "/people"
+                path: fromDirectors ? "/movies/directors" : "/people"
             }
 
             Row {
@@ -430,13 +439,12 @@ FocusScope {
                                 width: parent.width - 28
                                 spacing: 3
 
-                                DesktopButton {
+                                DesktopTextLink {
                                     /** Names the credit to `DesktopPageScrollArea`. */
                                     property string positionKey: String(workRow.work.publicId)
+                                    objectName: "personCreditTitle"
+                                    width: Math.min(implicitWidth, parent.width)
                                     text: workRow.work.title ? String(workRow.work.title) : "Untitled"
-                                    variant: "link"
-                                    size: "sm"
-                                    alignment: Text.AlignLeft
                                     onClicked: root.openWork(workRow.work)
                                 }
 

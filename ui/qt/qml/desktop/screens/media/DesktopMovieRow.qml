@@ -2,7 +2,10 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Movie list row that opens the movie, with its action menu on right-click and the More button. */
+/**
+ * Movie list row: a click on the poster shows the movie in the context panel, and the title or
+ * Return, Enter or Space opens it. Right-click and the More button open its action menu.
+ */
 FocusScope {
     id: root
     property var movie: ({})
@@ -13,6 +16,10 @@ FocusScope {
     /** Names the row to `DesktopPageScrollArea`. */
     property string positionKey: videoMenu.titleId
 
+    readonly property bool selected: DesktopSelection.shows("movie", videoMenu.titleId)
+
+    readonly property alias poster: posterBox
+    readonly property alias titleText: titleLabel
     readonly property alias menu: videoMenu
     readonly property alias menuButton: menuButtonItem
 
@@ -28,20 +35,23 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         radius: DesktopTheme.radius.md
-        color: pointer.containsMouse ? DesktopTheme.color.secondary : "transparent"
+        color: pointer.hovered ? DesktopTheme.color.secondary : "transparent"
     }
 
+    HoverHandler { id: pointer }
+
     MouseArea {
-        id: pointer
         anchors.fill: parent
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        cursorShape: Qt.PointingHandCursor
+        acceptedButtons: Qt.RightButton
         onPressed: function(mouse) {
             root.forceActiveFocus();
-            if (mouse.button === Qt.RightButton) videoMenu.openAt(root, mouse.x, mouse.y);
+            videoMenu.openAt(root, mouse.x, mouse.y);
         }
-        onClicked: function(mouse) { if (mouse.button === Qt.LeftButton) root.activate(); }
+    }
+
+    DesktopSelectionMark {
+        visible: root.selected
+        radius: DesktopTheme.radius.md
     }
 
     Rectangle {
@@ -60,6 +70,15 @@ FocusScope {
             iconName: "movies"
             iconSize: 16
         }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                root.forceActiveFocus();
+                DesktopSelection.select("movie", videoMenu.titleId);
+            }
+        }
     }
 
     Column {
@@ -71,12 +90,25 @@ FocusScope {
         spacing: 2
 
         DesktopText {
-            width: parent.width
+            id: titleLabel
+            width: Math.min(implicitWidth, parent.width)
             text: videoMenu.title
             typeRole: DesktopTheme.text.bodySm
             fontWeight: 500
+            font.underline: titlePointer.containsMouse
             color: DesktopTheme.color.foreground
             elide: Text.ElideRight
+
+            MouseArea {
+                id: titlePointer
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    root.forceActiveFocus();
+                    root.activate();
+                }
+            }
         }
 
         DesktopText {

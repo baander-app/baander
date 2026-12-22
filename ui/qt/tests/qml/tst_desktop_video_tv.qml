@@ -298,6 +298,11 @@ TestCase {
         compare(page.episodeRepeater.count, 1);
 
         const episodeRow = page.episodeRepeater.itemAt(0);
+        const still = findChild(episodeRow, "seriesEpisodeStill-0");
+        verify(still.visible);
+        tryVerify(() => still.width >= 72);
+        const episodeTitle = findChild(episodeRow, "seriesEpisodeTitle-0");
+        compare(episodeTitle.label.mapToItem(episodeTitle.parent, 0, 0).x, 0, "the title starts at the text column");
         findChild(episodeRow, "seriesEpisodePlay-0").activate();
         compare(controller.playViewingCalls.length, 1);
         compare(controller.playViewingCalls[0].titleKind, "episode");

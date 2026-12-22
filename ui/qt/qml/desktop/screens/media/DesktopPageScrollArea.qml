@@ -5,8 +5,9 @@ import Baander.Desktop.Components
 
 /**
  * Scroll area of a page that keeps its scroll position and focused card across Back, Forward and a
- * reload of its data. A route change replaces the page, so the position is stored with the router's
- * history entry and applied once `ready`. A card takes part by naming itself in `positionKey`.
+ * reload of its data. The position is stored with the router's history entry and applied once `ready`;
+ * a new entry starts at the top, also when the page stays loaded because only its query changed. A card
+ * takes part by naming itself in `positionKey`.
  */
 DesktopScrollArea {
     id: root
@@ -90,6 +91,11 @@ DesktopScrollArea {
             ignoreUnknownSignals: true
             function onLeaving() {
                 root.router.remember("position", root.pending !== null ? root.pending : root.position());
+            }
+            function onRouteChanged() {
+                if (typeof root.router.recall !== "function") return;
+                root.pending = root.router.recall("position") || { y: 0, key: "" };
+                root.settled = false;
             }
         },
         Connections {

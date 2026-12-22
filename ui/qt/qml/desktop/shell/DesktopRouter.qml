@@ -140,10 +140,11 @@ QtObject {
         root.navigate(value, true);
     }
 
-    function back() {
-        if (!root.canGoBack) return false;
+    /** Goes back one entry, or `steps` entries when a page knows the one it was opened from. */
+    function back(steps = 1) {
+        if (steps < 1 || root.historyIndex < steps) return false;
         root.leaving();
-        root.historyIndex -= 1;
+        root.historyIndex -= steps;
         root.route = root.entries[root.historyIndex];
         return true;
     }
