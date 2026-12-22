@@ -1,5 +1,6 @@
 qt_add_library(core STATIC
     identity.cpp identity.h
+    device_identity.cpp device_identity.h
     base64url.cpp base64url.h
     secure_file.cpp secure_file.h
     key_store.cpp key_store.h

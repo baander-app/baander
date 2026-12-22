@@ -28,8 +28,9 @@ set(BAC_AAC_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../packages/baander-audio-core"
     "${CMAKE_BINARY_DIR}/baander-audio-core" EXCLUDE_FROM_ALL)
 
-# core and playback stay free of QML so that their Qt Tests run without a scene graph.
+# core, downloads and playback stay free of QML so that their Qt Tests run without a scene graph.
 add_subdirectory(src/core)
+add_subdirectory(src/downloads)
 add_subdirectory(src/playback)
 add_subdirectory(src/typography)
 if(TARGET mpv::libmpv)

@@ -7,6 +7,7 @@
 #include "core/identity.h"
 #include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_api.h"
+#include "desktop/desktop_downloads.h"
 #include "desktop/desktop_settings.h"
 #include "desktop/server_discovery.h"
 #include "playback/video_playback_engine.h"
@@ -122,6 +123,7 @@ int main(int argc, char *argv[])
     baander::desktop::DesktopApi desktopApi(&authController);
     baander::desktop::DesktopSettings desktopSettings;
     baander::desktop::ServerDiscovery serverDiscovery;
+    baander::desktop::DesktopDownloads desktopDownloads(&authController);
 
     QString modeError;
     const QString cliMode = baander::app::UiModeStore::parseCliMode(application.arguments(), nullptr, &modeError);
@@ -179,6 +181,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("desktopApi"), &desktopApi);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopSettings"), &desktopSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("serverDiscovery"), &serverDiscovery);
+    engine.rootContext()->setContextProperty(QStringLiteral("desktopDownloads"), &desktopDownloads);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &application,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);

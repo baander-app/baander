@@ -5364,7 +5364,10 @@
           "data.reason",
           "data.progressPercent",
           "data.queuePosition",
+          "data.selection.original",
           "data.fileBytes",
+          "data.sha256",
+          "data.transferUrl",
           "data.createdAt",
           "data.readyAt",
           "data.purgeAfter"
@@ -5407,6 +5410,44 @@
       "request": [],
       "responses": {
         "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/downloads/{download}/file",
+      "request": [],
+      "responses": {
+        "200": [],
+        "206": [],
+        "403": [
+          "error"
+        ],
+        "409": [
+          "error"
+        ],
+        "410": [
+          "error"
+        ],
+        "416": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/downloads/{download}/fetched",
+      "request": [
+        "sha256"
+      ],
+      "responses": {
+        "200": [],
+        "409": [
+          "error"
+        ],
+        "410": [
+          "error"
+        ],
+        "422": [
+          "error"
+        ]
       }
     },
     {

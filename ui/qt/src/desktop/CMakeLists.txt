@@ -6,7 +6,16 @@ qt_add_library(desktop STATIC
     desktop_auth_store.cpp desktop_auth_store.h
     desktop_auth_controller.cpp desktop_auth_controller.h
     desktop_api.cpp desktop_api.h
+    desktop_downloads.cpp desktop_downloads.h
     desktop_image_source.cpp desktop_image_source.h
+    file_manager.cpp file_manager.h
 )
 target_include_directories(desktop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(desktop PUBLIC core Qt6::Core Qt6::Network Qt6::Qml)
+target_link_libraries(desktop PUBLIC core downloads Qt6::Core Qt6::Network Qt6::Qml PRIVATE Qt6::Gui)
+if(UNIX AND NOT APPLE)
+    find_package(Qt6 QUIET OPTIONAL_COMPONENTS DBus)
+    if(TARGET Qt6::DBus)
+        target_compile_definitions(desktop PRIVATE BAANDER_QT_HAVE_DBUS=1)
+        target_link_libraries(desktop PRIVATE Qt6::DBus)
+    endif()
+endif()

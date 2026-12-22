@@ -75,6 +75,8 @@ public:
     QByteArray encodedBody = QByteArrayLiteral("encoded");
     QJsonObject preferences;
     int preferencesVersion = 0;
+    /** When the next answered URL expires, in Unix seconds. */
+    qint64 urlExpires = 4102444800;
 
     QList<QJsonObject> deliveries;
     QList<QJsonObject> plays;
@@ -107,7 +109,7 @@ private:
         }
         return jsonResponse(200, {
             {QStringLiteral("kind"), QStringLiteral("original")},
-            {QStringLiteral("url"), QStringLiteral("https://media.baander.app/api/stream/original/track?id=%1&exp=4102444800&sig=test").arg(id)},
+            {QStringLiteral("url"), QStringLiteral("https://media.baander.app/api/stream/original/track?id=%1&exp=%2&sig=test").arg(id).arg(urlExpires)},
             {QStringLiteral("requestId"), QJsonValue::Null},
         });
     }

@@ -238,10 +238,12 @@ private slots:
         QDateTime now = QDateTime::currentDateTimeUtc();
         fixture.engine.setClock([&now] { return now; });
         fixture.engine.setLocalPlayback(true);
+        fixture.server.urlExpires = now.addSecs(3600).toSecsSinceEpoch();
         QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, {musicTrack(u"song-1"_s, u"One"_s, 200)}));
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         fixture.mainBackend->emitPosition(60);
-        now = now.addYears(200);
+        now = now.addSecs(7200);
+        fixture.server.urlExpires = now.addSecs(3600).toSecsSinceEpoch();
         fixture.mainBackend->emitFinished(u"error"_s);
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         QCOMPARE(fixture.server.deliveries.size(), 2);

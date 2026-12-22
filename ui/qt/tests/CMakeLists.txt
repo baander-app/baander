@@ -2,6 +2,10 @@ qt_add_executable(tst_identity core/tst_identity.cpp)
 target_link_libraries(tst_identity PRIVATE core Qt6::Test)
 add_test(NAME tst_identity COMMAND tst_identity)
 
+qt_add_executable(tst_device_identity core/tst_device_identity.cpp)
+target_link_libraries(tst_device_identity PRIVATE core Qt6::Test)
+add_test(NAME tst_device_identity COMMAND tst_device_identity)
+
 qt_add_executable(tst_dpop_proof core/tst_dpop_proof.cpp)
 target_link_libraries(tst_dpop_proof PRIVATE core Qt6::Test OpenSSL::Crypto)
 add_test(NAME tst_dpop_proof COMMAND tst_dpop_proof)
@@ -155,6 +159,34 @@ qt_add_executable(tst_desktop_api desktop/tst_desktop_api.cpp desktop/desktop_te
 target_link_libraries(tst_desktop_api PRIVATE desktop core Qt6::Test Qt6::Qml)
 add_test(NAME tst_desktop_api COMMAND tst_desktop_api)
 
+qt_add_executable(tst_download_manifest downloads/tst_download_manifest.cpp)
+target_link_libraries(tst_download_manifest PRIVATE downloads core Qt6::Test)
+add_test(NAME tst_download_manifest COMMAND tst_download_manifest)
+
+qt_add_executable(tst_transfer_engine downloads/tst_transfer_engine.cpp downloads/transfer_server.h)
+target_link_libraries(tst_transfer_engine PRIVATE downloads core Qt6::Test)
+add_test(NAME tst_transfer_engine COMMAND tst_transfer_engine)
+
+qt_add_executable(tst_desktop_downloads desktop/tst_desktop_downloads.cpp desktop/desktop_test_helpers.h
+    downloads/transfer_server.h)
+target_link_libraries(tst_desktop_downloads PRIVATE desktop downloads core Qt6::Test Qt6::Qml)
+add_test(NAME tst_desktop_downloads COMMAND tst_desktop_downloads)
+
+find_program(BAANDER_DBUS_RUN_SESSION NAMES dbus-run-session)
+if(TARGET Qt6::DBus AND BAANDER_DBUS_RUN_SESSION)
+    # dbus-daemon refuses a user without a passwd entry, as in a container started with a bare uid.
+    execute_process(COMMAND "${BAANDER_DBUS_RUN_SESSION}" -- "${CMAKE_COMMAND}" -E true
+        RESULT_VARIABLE BAANDER_DBUS_SESSION_RESULT OUTPUT_QUIET ERROR_QUIET)
+    qt_add_executable(tst_file_manager desktop/tst_file_manager.cpp)
+    target_link_libraries(tst_file_manager PRIVATE desktop Qt6::DBus Qt6::Gui Qt6::Test)
+    if(BAANDER_DBUS_SESSION_RESULT EQUAL 0)
+        add_test(NAME tst_file_manager COMMAND "${BAANDER_DBUS_RUN_SESSION}" -- $<TARGET_FILE:tst_file_manager>)
+        set_tests_properties(tst_file_manager PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    else()
+        message(STATUS "baander-qt tests: no D-Bus session can start; tst_file_manager is built but not registered")
+    endif()
+endif()
+
 qt_add_executable(tst_desktop_auth_qml desktop/tst_desktop_auth_qml.cpp)
 target_link_libraries(tst_desktop_auth_qml
     PRIVATE desktop core themeplugin desktop_themeplugin desktop_componentsplugin typographyplugin desktopauthplugin Qt6::Quick Qt6::QuickTest Qt6::Qml)
@@ -278,6 +310,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_local_playback tst_music_mpv
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration
     tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_api tst_desktop_auth_qml tst_fonts
+    tst_device_identity tst_download_manifest tst_transfer_engine tst_desktop_downloads
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 if(TARGET tst_sdl3_gamepad)
     set_tests_properties(tst_sdl3_gamepad PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
