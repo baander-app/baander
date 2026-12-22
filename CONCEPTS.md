@@ -904,6 +904,16 @@ The last recorded source-time cursor retained for interrupted playback, bound to
 
 ## Native clients
 
+### Client core
+
+The library that holds the rules Bånder's native clients share: sessions and tokens, what is asked of the server and how its answers are read, the states of playback, queues, parties, downloads and household members, what a member may do, and the facts and sentences a screen shows. It contains no Qt and draws nothing. The Qt client calls its C++ classes; clients in other languages use its C interface.
+
+A client reaches the network, its keys, its files and its player only through its own **platform services**, which the client core calls.
+
+### Platform services
+
+What a native client supplies to the **client core**: HTTP, WebSocket, DPoP keys, storage, clocks, the player and, where files last, a place for downloads. A client whose platform lacks a service or an ability of the player goes without the features that need it.
+
 ### 10-foot mode
 
 The TV mode of the native Linux client in the [10-foot mode plan](docs/plans/2026-12-17-1919-feat-qt-client-10-foot-mode-plan.md): full screen, driven by a TV remote, a media remote, a gamepad or a keyboard and mouse, with couch-first navigation of homes made of rows and A–Z library grids.

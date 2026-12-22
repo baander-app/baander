@@ -151,7 +151,7 @@ flowchart LR
 
 ### Sequencing
 
-Phase 1 (U1 to U3) fixes defects and adds the shared helpers. Phase 2 (U4 to U7) delivers offline downloads. Phase 3 (U8 to U11) adds live updates, destinations and parties. Phase 4 (U12, U13) is desktop integration. Phase 5 (U14 to U21) covers the remaining surfaces and can run in parallel where files do not overlap. U22 closes the plan. The lead owns `AppController`, `main.cpp`, `api-routes.json` and the CMake lists while units run in parallel.
+Phase 1 (U1 to U3) fixes defects and adds the shared helpers. Phase 2 (U4 to U7) delivers offline downloads. Phase 3 (U8 to U11) adds live updates, destinations and parties. Phase 4 (U12, U13) is desktop integration. Phase 5 (U14 to U21) covers the remaining surfaces and can run in parallel where files do not overlap. U22 closes the plan. U1 to U10 and U12 to U21 have landed. U24 starts after phase 2 of the [client core plan](2026-12-22-2250-feat-shared-client-core-plan.md) and U11 after that plan's U25, so that neither is written twice. The lead owns `AppController`, `main.cpp`, `api-routes.json` and the CMake lists while units run in parallel.
 
 ---
 
@@ -181,6 +181,7 @@ Phase 1 (U1 to U3) fixes defects and adds the shared helpers. Phase 2 (U4 to U7)
 | U20 | Settings, account and notifications | `screens/settings`, `qml/desktop/auth` | U8 |
 | U21 | Remaining admin controls | `screens/admin` | U8, U15 |
 | U22 | Documentation and close-out | `ui/qt/README.md`, `ROADMAP.md`, `STRATEGY.md` | all |
+| U24 | Film player inside the window | `src/playback`, `src/app`, player QML | U17 |
 
 Paths below are relative to `ui/qt` unless they start with another top-level directory. Tests go under `tests/<area>` for C++ and `tests/qml` for QML.
 
@@ -421,7 +422,7 @@ Paths below are relative to `ui/qt` unless they start with another top-level dir
 
 **Requirements:** R17.
 
-**Dependencies:** U3, U8, U10.
+**Dependencies:** U3, U8, U10, and U25 of the client core plan, whose named operations the dialogs use.
 
 **Files:** `qml/desktop/screens/party`, `DesktopNowPlayingBar.qml`, `DesktopShell.qml`, `DesktopNotificationsPanel.qml`, detail pages, `api-routes.json`, `tests/qml`.
 
@@ -433,6 +434,7 @@ Paths below are relative to `ui/qt` unless they start with another top-level dir
 - Joining while in another party asks, leaves, then joins.
 - An ended party opens its recap with the reason.
 - End party does nothing until confirmed.
+- A start that a party holds opens a dialog with leave, add and cancel, in place of the present toast.
 
 **Verification:** the scenarios pass.
 
@@ -658,6 +660,25 @@ Paths below are relative to `ui/qt` unless they start with another top-level dir
 **Test expectation:** none -- documentation only.
 
 **Verification:** links resolve, and no document claims a gap this plan closed.
+
+### U24. Film player inside the window
+
+**Goal:** a film can play inside the client's window on KDE and other Wayland desktops, and fill the screen on request.
+
+**Requirements:** R23.
+
+**Dependencies:** U17.
+
+**Files:** `src/playback`, `src/app/main.cpp`, `DesktopVideoPlayerOverlay.qml`, `ui/qt/README.md`, `tests/playback`, `tests/qml`.
+
+**Approach:** the window draws the film through mpv's render context (`MpvVideoSurface`). Full screen keeps mpv's own window with HDR output. The engine changes between them at the current position. The overlay loses its `windowable` restriction. `SIGTERM` ends the client through `QCoreApplication::quit()`, so that a running session is released.
+
+**Test scenarios:**
+- Changing between window and full screen keeps the position, the tracks and the pause state.
+- A film started in the window leaves full screen by Escape without ending.
+- `SIGTERM` during a film releases its encoded session.
+
+**Verification:** a film changes both ways on a Plasma session, with screenshots.
 
 ---
 

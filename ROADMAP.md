@@ -14,16 +14,21 @@ verification.
 
 In this order (2026-12-22):
 
-1. Get [master CI](#master-ci) passing again. Its `build` job has failed since
+1. The [shared client core](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md):
+   a C++ library without Qt that holds the domain rules of the Qt client, so that a
+   SwiftUI app for Apple TV and later native clients use the same ones (owner,
+   2026-12-22). The Qt client's party dialogs and windowed film player follow on top
+   of it.
+2. Get [master CI](#master-ci) passing again. Its `build` job has failed since
    `46f822ab3`, so no backend, browser or drill job has run on GitHub since then.
-2. Offline downloads with quality control
+3. Offline downloads with quality control
    ([plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)): U20, the
    calibration and measurements, then U21, the docs. Open beside them: the stored
    encoder pin leaves out the tone-map path (a deviation from KTD21); the operator guide
    does not describe the Vulkan devices downloads use; the desktop smoke run (`yarn
    test:smoke`) and a browser run have not covered the download service, page and
    offline player (U17 to U19).
-3. U11 of the [test runner
+4. U11 of the [test runner
    consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
    job selection in `ci.yaml`. It waits for a passing scheduled full run and for a third
    replay (`php scripts/test.php select --replay 50`) once the newest 50 push runs all
@@ -806,10 +811,17 @@ stays open for its hardware checks, and the
 [desktop parity plan](docs/plans/2026-12-22-1725-feat-qt-desktop-parity-plan.md) for the
 features the Electron desktop app has and the Qt client lacks. Open:
 
-- Desktop parity: playback defects, offline downloads, live updates, playback on other
-  devices, parties, system media controls, and the remaining player, catalog, settings
-  and admin controls (U1 to U22 of the parity plan). Until they land, Electron stays the
-  desktop app for these features.
+- Client core: every client rule is still written against Qt, in 45,000 lines of C++ and
+  in 118 QML files that name server routes. The
+  [client core plan](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md) moves
+  them, area by area (U1 to U25).
+- Apple TV app: planned in Swift and SwiftUI on the client core, with its own adapters
+  for networking, Keychain and `AVPlayer`. It has no plan yet; its player adapter comes
+  first, because the core's player interface has only met libmpv.
+- Desktop parity: the party dialogs (U11 of the parity plan), a film player that draws
+  inside the window on KDE (U24), and the close-out with its reviews and documentation
+  (U22). Until the party dialogs land, Electron stays the desktop app for running a
+  party.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
   attached, as the [TV box guide](docs-book/part-1-operator-guide/tv-box/README.md)
   describes. HDR output, hardware decoding, passthrough, bit-perfect audio, CEC,
