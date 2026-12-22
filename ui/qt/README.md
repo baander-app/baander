@@ -697,14 +697,15 @@ Lyrics and Get Info; album entries cover Play All, Shuffle All, Play Next/Last, 
 submenu, Favorites and Get Info; artist entries cover Play/Shuffle All Songs, Favorites and Get Info.
 `MusicLyricsDialog` reads cached lyrics, renders synced or plain lines and offers admins a LRCLIB fetch;
 `MusicEngine::insertAfterCurrent()` and `addToQueue()` update the live queue without restarting playback.
-Movie cards open `DesktopVideoMenu` on right-click as well as the More button. That menu serves one movie or
-episode (`kind`, `item`): play or resume, details, party entries, watched, the owner's `extraEntries`, and for a
-movie Favorites and collections. An owner places it once and calls `openAt(source, x, y)`. The party entries come
+Movie cards and list rows, Continue Watching and Up Next cards, the featured movie, episode rows and the movie and
+episode pages open `DesktopVideoMenu` on right-click as well as the More button. That menu serves one movie or
+episode (`kind`, `item`, and `videoId` for a chosen version): play or resume, details, party entries, watched, the
+owner's `extraEntries`, and for a movie Favorites and collections. An owner places it once and calls
+`openAt(source, x, y)`; its `isWatched`, `favorite` and `busy` also drive the buttons of the detail pages. The party entries come
 from `DesktopPartyActions`: Start a jam/watch party, room submenu and Add to party when following a matching
 party; a guest gets Add to party only. `MusicListHeader` drives the browse list columns with sortable headers and a right-click
 column visibility checklist rendered by `MusicListRow`. `DesktopWatchedMenu` opens on right-click for the
-series header, season tabs, episode rows and episode detail header, and `DesktopTabs` forwards per-tab
-right-clicks through `tabContextRequested`. `MusicColumnBrowser` follows the web ColumnBrowserView: three
+series header and season tabs, and `DesktopTabs` forwards per-tab right-clicks through `tabContextRequested`. `MusicColumnBrowser` follows the web ColumnBrowserView: three
 equal columns with an All row at the top of each, 32 px rows, album cover thumbnails and right-aligned
 secondary labels, a draggable splitter above the songs section, and the fixed Songs header with the web
 # / Title / Artist / Album / Time table columns.
@@ -713,6 +714,11 @@ secondary labels, a draggable splitter above the songs section, and the fixed So
 `history`/`historyIndex`, `canGoBack`/`canGoForward`, `mediaMode`, and `navigate()`, `replace()`, `back()`,
 `forward()`, `switchMedia()` and `searchPath()`. `mediaMode` follows the first path segment when it is a media
 type and otherwise keeps its value, matching the web shell. The router starts at `/music`.
+A route change replaces the page, so a page keeps what Back and Forward should find again with its history entry:
+`remember(name, value)` stores a value, `recall(name)` reads it, and `leaving` is emitted before the route changes,
+while the page still has its items. `DesktopPageScrollArea` uses them to restore the scroll position and the focused
+card of the movie, TV and search pages once `ready` says their data is loaded; a card takes part by naming itself in
+`positionKey`.
 
 Routes and screens meet in `DesktopRouteView` (`qml/desktop/screens/DesktopRouteView.qml`). Its `routes` list maps
 patterns such as `/music`, `/music/albums`, `/music/albums/:publicId`, `/music/artists`, `/movies`,
@@ -862,8 +868,12 @@ transport controls, audio and subtitle selectors, volume and full-screen toggle,
 notice cards above it. While video plays, the chrome hides after three seconds without pointer or keyboard
 activity; pointer movement or a forwarded key shows it again. Paused playback keeps it visible, while loading,
 error and disc-menu states replace it.
-The web has no TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback requests one;
-search song results navigate to song detail rather than enqueueing.
+`DesktopViewingRow` pages Continue Watching and Up Next 20 titles at a time and reads them again when the player
+closes. A song found by the search plays with every available song result as its queue, and one that is unavailable
+opens its page. `DesktopMetadataAttribution` shows the credit TMDB or TheTVDB requires on the movie, series and
+episode pages, chosen by the title's `metadataSource`.
+The web has no TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback
+requests one.
 
 ### Radio, party, media homes and downloads
 

@@ -251,9 +251,11 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
-    DesktopScrollArea {
+    DesktopPageScrollArea {
         id: scrollAreaItem
         anchors.fill: parent
+        router: root.router
+        ready: !root.collectionsLoading && !root.franchisesLoading
 
         Column {
             id: contentColumn

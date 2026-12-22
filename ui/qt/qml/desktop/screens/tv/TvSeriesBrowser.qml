@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -26,22 +25,7 @@ FocusScope {
     property string queryText: ""
     property string library: ""
     property var libraries: []
-    property bool viewingLoading: false
-    property string viewingError: ""
-    property var localContinueWatching: []
-    property var localUpNext: []
-    property int viewingPending: 0
 
-    readonly property var continueItems: {
-        const fromController = root.controller && Array.isArray(root.controller.tvContinueWatching)
-            ? root.controller.tvContinueWatching : [];
-        return fromController.length > 0 ? fromController : root.localContinueWatching;
-    }
-    readonly property var upNextItems: {
-        const fromController = root.controller && Array.isArray(root.controller.upNext)
-            ? root.controller.upNext : [];
-        return fromController.length > 0 ? fromController : root.localUpNext;
-    }
     readonly property int totalPages: Math.max(1, Number(root.meta && root.meta.last_page) || 1)
     readonly property int currentPage: Number(root.meta && root.meta.current_page) || root.page
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.series.length === 0
@@ -61,8 +45,8 @@ FocusScope {
     readonly property alias searchField: searchFieldItem
     readonly property alias libraryCombo: libraryComboItem
     readonly property alias gridRepeater: gridRepeaterItem
-    readonly property alias continueRepeater: continueRepeaterItem
-    readonly property alias upNextRepeater: upNextRepeaterItem
+    readonly property alias continueRow: continueRowItem
+    readonly property alias upNextRow: upNextRowItem
     readonly property alias previousButton: previousButtonItem
     readonly property alias nextButton: nextButtonItem
 
@@ -107,11 +91,9 @@ FocusScope {
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
         root.loadSeries();
-        root.loadViewing();
+        continueRowItem.load();
+        upNextRowItem.load();
         root.loadLibraries();
-        if (root.controller && typeof root.controller.refreshTvHome === "function") {
-            root.controller.refreshTvHome();
-        }
     }
 
     function loadSeries() {
@@ -154,39 +136,6 @@ FocusScope {
         });
     }
 
-    function loadViewing() {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.viewingLoading = false;
-            root.viewingError = "";
-            return;
-        }
-        root.viewingPending = 2;
-        root.viewingLoading = true;
-        root.viewingError = "";
-        root.api.getWithQuery("/api/user/continue-watching", { kind: "episode", offset: 0, limit: 20 }, function(response) {
-            root.viewingPending -= 1;
-            if (response && response.ok === true) {
-                const body = response.data || {};
-                root.localContinueWatching = Array.isArray(body.data && body.data.items) ? body.data.items : [];
-            } else if (root.viewingError.length === 0) {
-                root.viewingError = response && response.error ? String(response.error)
-                    : "Unable to load Continue Watching.";
-            }
-            if (root.viewingPending <= 0) root.viewingLoading = false;
-        });
-        root.api.getWithQuery("/api/user/up-next", { offset: 0, limit: 20 }, function(response) {
-            root.viewingPending -= 1;
-            if (response && response.ok === true) {
-                const body = response.data || {};
-                root.localUpNext = Array.isArray(body.data && body.data.items) ? body.data.items : [];
-            } else if (root.viewingError.length === 0) {
-                root.viewingError = response && response.error ? String(response.error)
-                    : "Unable to load Up Next.";
-            }
-            if (root.viewingPending <= 0) root.viewingLoading = false;
-        });
-    }
-
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.page = 1;
@@ -209,22 +158,6 @@ FocusScope {
         root.loadSeries();
     }
 
-    function playViewingItem(item) {
-        if (!item) return;
-        if (root.controller && typeof root.controller.playViewingItem === "function") {
-            root.controller.playViewingItem(item);
-            return;
-        }
-        root.openViewingDetails(item);
-    }
-
-    function openViewingDetails(item) {
-        if (!item) return;
-        const kind = String(item.titleKind || "");
-        const id = encode(item.titleId);
-        root.navigate(kind === "movie" ? "/movies/" + id : "/tv/episodes/" + id);
-    }
-
     function openSeries(entry) {
         if (!entry || !entry.publicId) return;
         root.navigate("/tv/series/" + root.encode(entry.publicId));
@@ -244,8 +177,10 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
-    DesktopScrollArea {
+    DesktopPageScrollArea {
         anchors.fill: parent
+        router: root.router
+        ready: !root.loading && !continueRowItem.loading && !upNextRowItem.loading
 
         Column {
             x: 28
@@ -292,123 +227,23 @@ FocusScope {
                 }
             }
 
-            Column {
+            DesktopViewingRow {
+                id: continueRowItem
                 width: parent.width
-                spacing: 10
-                visible: root.continueItems.length > 0 || root.viewingLoading || root.viewingError.length > 0
-
-                DesktopText {
-                    text: "Continue Watching"
-                    typeRole: DesktopTheme.text.subtitle
-                    color: DesktopTheme.color.foreground
-                }
-
-                Row {
-                    spacing: 8
-                    visible: root.viewingLoading
-
-                    DesktopSpinner { width: 18; height: 18; running: root.viewingLoading }
-                    DesktopText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Loading Continue Watching…"
-                        typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
-                    }
-                }
-
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    visible: root.viewingError.length > 0 && root.continueItems.length === 0
-
-                    DesktopText {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "Unable to load Continue Watching. " + root.viewingError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
-                    }
-
-                    DesktopButton {
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "Retry Continue Watching"
-                        size: "sm"
-                        variant: "ghost"
-                        onClicked: root.loadViewing()
-                    }
-                }
-
-                Flow {
-                    width: parent.width
-                    spacing: 14
-
-                    Repeater {
-                        id: continueRepeaterItem
-                        model: root.continueItems
-                        delegate: DesktopViewingCard {
-                            item: modelData
-                            resume: true
-                            onPlayRequested: function(item) { root.playViewingItem(item); }
-                            onDetailsRequested: function(item) { root.openViewingDetails(item); }
-                        }
-                    }
-                }
+                api: root.api
+                controller: root.controller
+                auth: root.auth
+                router: root.router
             }
 
-            Column {
+            DesktopViewingRow {
+                id: upNextRowItem
                 width: parent.width
-                spacing: 10
-                visible: root.upNextItems.length > 0 || (root.viewingError.length > 0 && !root.viewingLoading)
-
-                DesktopText {
-                    text: "Up Next"
-                    typeRole: DesktopTheme.text.subtitle
-                    color: DesktopTheme.color.foreground
-                }
-
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    visible: root.viewingError.length > 0 && root.upNextItems.length === 0
-
-                    DesktopText {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "Unable to load Up Next. " + root.viewingError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
-                    }
-
-                    DesktopButton {
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "Retry Up Next"
-                        size: "sm"
-                        variant: "ghost"
-                        onClicked: root.loadViewing()
-                    }
-                }
-
-                Flow {
-                    width: parent.width
-                    spacing: 14
-
-                    Repeater {
-                        id: upNextRepeaterItem
-                        model: root.upNextItems
-                        delegate: DesktopViewingCard {
-                            item: modelData
-                            resume: false
-                            onPlayRequested: function(item) { root.playViewingItem(item); }
-                            onDetailsRequested: function(item) { root.openViewingDetails(item); }
-                        }
-                    }
-                }
+                upNext: true
+                api: root.api
+                controller: root.controller
+                auth: root.auth
+                router: root.router
             }
 
             MediaStateView {

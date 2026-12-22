@@ -21,17 +21,23 @@ qt_add_qml_module(desktop_screens
         common/ExtrasPageHeader.qml
         common/ExtrasRecentHomePage.qml
         media/MediaStateView.qml
+        media/DesktopPageScrollArea.qml
         media/DesktopAddToCollectionDialog.qml
         media/DesktopMovieCard.qml
+        media/DesktopMovieRow.qml
         media/DesktopVideoMenu.qml
         media/DesktopSeriesCard.qml
         media/DesktopPersonCard.qml
         media/DesktopViewingCard.qml
+        media/DesktopViewingRow.qml
         media/DesktopExtrasRow.qml
         media/DesktopCreditsList.qml
         media/DesktopWatchedMenu.qml
+        media/DesktopExternalLink.qml
+        media/DesktopMetadataAttribution.qml
         player/DesktopDiscMenuOverlay.qml
         movies/DesktopMovieEditDialog.qml
+        movies/MovieDetailsSection.qml
         player/DesktopVideoPlayerOverlay.qml
         music/MusicHomePage.qml
         music/MusicAlbumsPage.qml
@@ -154,5 +160,7 @@ qt_add_qml_module(desktop_screens
         admin/AdminLogsPage.qml
         admin/AdminSpansPage.qml
         admin/AdminPartiesPage.qml
+    RESOURCES
+        media/tmdb-logo.svg
 )
 target_link_libraries(desktop_screens PUBLIC desktop_componentsplugin desktop_themeplugin screensplugin Qt6::Quick)

@@ -58,10 +58,11 @@ TestCase {
             }
             function navigate(value) {
                 navigated = navigated.concat([String(value)]);
-                route = String(value);
-                const question = route.indexOf("?");
-                path = question >= 0 ? route.slice(0, question) : route;
-                query = parse(question >= 0 ? route.slice(question + 1) : "");
+                const next = String(value);
+                const question = next.indexOf("?");
+                path = question >= 0 ? next.slice(0, question) : next;
+                query = parse(question >= 0 ? next.slice(question + 1) : "");
+                route = next;
             }
             function replace(value) { navigate(value); }
         }
@@ -72,8 +73,56 @@ TestCase {
         QtObject {
             property bool playerOpen: false
             property var calls: []
+            property var playlists: []
+            property int playedIndex: 0
+            property QtObject playbackQueue: QtObject {
+                function startPlaylist(id, name, tracks, startIndex) {
+                    playlists = playlists.concat([{ id: id, name: name, tracks: tracks }]);
+                    playedIndex = startIndex || 0;
+                }
+            }
             function playViewingItem(item) { calls = calls.concat([item]); }
         }
+    }
+
+    Component {
+        id: toastHostComponent
+        QtObject {
+            property var messages: []
+            function notify(text, kind) { messages = messages.concat([{ text: text, kind: kind }]); }
+        }
+    }
+
+    function musicResponder(songs) {
+        return function(method, path) {
+            if (path === "/api/albums/") {
+                return respondOk({ data: [{ publicId: "album-1", title: "Night Album",
+                    coverImage: { url: "" }, artists: [{ name: "Night Artist" }] }] });
+            }
+            if (path === "/api/artists/") {
+                return respondOk({ data: [{ publicId: "artist-1", name: "Night Artist" }] });
+            }
+            if (path === "/api/songs/") return respondOk({ data: songs });
+            return respondOk({ data: [] });
+        };
+    }
+
+    function searchedSongs() {
+        const songs = [];
+        for (let i = 1; i <= 5; ++i) {
+            songs.push({ publicId: "song-" + i, title: "Night Song " + i, artistName: "Night Artist",
+                         albumName: "Night Album", albumId: "album-1", length: 200, available: i !== 2 });
+        }
+        return songs;
+    }
+
+    function openSearch(api, controller, router) {
+        const page = createTemporaryObject(searchComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router
+        });
+        tryVerify(function() { return page.songRepeater.count > 0; });
+        waitForRendering(page);
+        return page;
     }
 
     Component { id: peopleComponent; PeoplePage { anchors.fill: parent } }
@@ -298,14 +347,16 @@ TestCase {
         compare(requestsFor(api, "GET", "/api/songs/").length, 0);
         verify(page.scopeButton.text.indexOf("Switch to all") >= 0);
 
-        page.openPerson(page.movieResults.people[0]);
+        page.peopleRepeater.itemAt(0).activate();
         compare(router.navigated[router.navigated.length - 1], "/people/person-1");
+        router.navigate("/search?q=night&scope=movies");
         page.openFranchise(page.movieResults.franchises[0]);
         compare(router.navigated[router.navigated.length - 1], "/movies/franchises/41");
         page.openCollection(page.movieResults.collections[0]);
         compare(router.navigated[router.navigated.length - 1], "/movies/collections/col-1");
-        page.openMovie(page.movieResults.movies[0]);
+        page.movieRepeater.itemAt(0).activate();
         compare(router.navigated[router.navigated.length - 1], "/movies/movie-1");
+        router.navigate("/search?q=night&scope=movies");
 
         page.toggleScope();
         wait(0);
@@ -331,8 +382,94 @@ TestCase {
         compare(router.navigated[router.navigated.length - 1], "/music/albums/album-1");
         page.openArtist(page.musicArtists[0]);
         compare(router.navigated[router.navigated.length - 1], "/music/artists/artist-1");
-        page.openSong(page.musicSongs[0]);
-        compare(router.navigated[router.navigated.length - 1], "/music/songs/song-1");
+    }
+
+    function test_clicking_the_third_song_plays_it_with_all_results_queued() {
+        const window = testCase.Window.window.contentItem;
+        const api = makeApi(window);
+        api.responder = musicResponder(searchedSongs());
+        const router = makeRouter(window, "/search?q=night&scope=music", "music");
+        const controller = createTemporaryObject(fakeControllerComponent, window);
+        const page = openSearch(api, controller, router);
+
+        mouseClick(page.songRepeater.itemAt(2));
+        compare(controller.playlists.length, 1);
+        // The second result is unavailable, so the queue goes on without it.
+        compare(controller.playlists[0].tracks.map(function(track) { return track.publicId; }),
+                ["song-1", "song-3", "song-4", "song-5"]);
+        compare(controller.playedIndex, 1);
+        compare(router.navigated, []);
+    }
+
+    function test_an_unavailable_song_result_opens_its_page_instead_of_playing() {
+        const window = testCase.Window.window.contentItem;
+        const api = makeApi(window);
+        api.responder = musicResponder(searchedSongs());
+        const router = makeRouter(window, "/search?q=night&scope=music", "music");
+        const controller = createTemporaryObject(fakeControllerComponent, window);
+        const page = openSearch(api, controller, router);
+
+        mouseClick(page.songRepeater.itemAt(1));
+        compare(controller.playlists.length, 0);
+        compare(router.navigated, ["/music/songs/song-2"]);
+    }
+
+    function test_a_song_that_cannot_start_shows_a_message() {
+        const window = testCase.Window.window.contentItem;
+        const api = makeApi(window);
+        api.responder = musicResponder(searchedSongs());
+        const host = createTemporaryObject(toastHostComponent, testCase);
+        DesktopToasts.host = host;
+        const page = openSearch(api, null, makeRouter(window, "/search?q=night&scope=music", "music"));
+        mouseClick(page.songRepeater.itemAt(0));
+        compare(host.messages, [{ text: "Playback is not available.", kind: "error" }]);
+        DesktopToasts.host = null;
+    }
+
+    function test_music_results_open_their_item_menus_data() {
+        return [
+            { tag: "song", repeater: "songRepeater", kind: "song", id: "song-1" },
+            { tag: "album", repeater: "albumRepeater", kind: "album", id: "album-1" },
+            { tag: "artist", repeater: "artistRepeater", kind: "artist", id: "artist-1" }
+        ];
+    }
+
+    function test_music_results_open_their_item_menus(row) {
+        const window = testCase.Window.window.contentItem;
+        const api = makeApi(window);
+        api.responder = musicResponder(searchedSongs());
+        const controller = createTemporaryObject(fakeControllerComponent, window);
+        const page = openSearch(api, controller, makeRouter(window, "/search?q=night&scope=music", "music"));
+        const item = page[row.repeater].itemAt(0);
+        mouseClick(item, 30, 20, Qt.RightButton);
+        tryCompare(item.contextMenu.menu, "opened", true);
+        compare(item.contextMenu.kind, row.kind);
+        compare(item.contextMenu.contextItem.publicId, row.id);
+        item.contextMenu.menu.close();
+    }
+
+    function test_search_result_headings_fit_a_narrow_window() {
+        const host = createTemporaryObject(searchHostComponent, testCase.Window.window.contentItem, { width: 364 });
+        const api = makeApi(host);
+        api.responder = function(method, path) {
+            return respondOk({ data: {
+                movies: [{ publicId: "movie-1", title: "Night Signal", videos: [], watched: false }],
+                people: [{ publicId: "person-1", name: "Mira Jensen", movieCount: 2 }],
+                franchises: [{ collectionId: 41, name: "Night Signal series", count: 2 }],
+                collections: [{ publicId: "col-1", name: "Friday Picks", count: 3 }]
+            } });
+        };
+        const page = createTemporaryObject(searchComponent, host, {
+            api: api, controller: null, router: makeRouter(host, "/search?q=night&scope=movies", "movies")
+        });
+        waitForRendering(page);
+        const links = ["searchAllMoviesLink", "searchAllPeopleLink", "searchAllFranchisesLink", "searchAllCollectionsLink"];
+        for (const name of links) {
+            const link = findChild(page, name);
+            verify(link !== null && link.visible, name);
+            const right = link.mapToItem(host, link.width, 0).x;
+            verify(right <= host.width - 28 + 0.5, name + " ends at " + right);
+        }
     }
 
     function test_search_page_empty_prompt_error_retry_and_scope_submit() {

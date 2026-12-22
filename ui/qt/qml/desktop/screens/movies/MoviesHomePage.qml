@@ -27,22 +27,7 @@ FocusScope {
     property bool recentLoading: false
     property string recentError: ""
     property var recentlyWatched: []
-    property bool viewingLoading: false
-    property string viewingError: ""
-    property var localContinueWatching: []
-    property var localUpNext: []
-    property var localHistory: []
 
-    readonly property var movieContinueWatching: {
-        const fromController = root.controller && Array.isArray(root.controller.movieContinueWatching)
-            ? root.controller.movieContinueWatching : [];
-        return fromController.length > 0 ? fromController : root.localContinueWatching;
-    }
-    readonly property var upNextItems: {
-        const fromController = root.controller && Array.isArray(root.controller.upNext)
-            ? root.controller.upNext : [];
-        return fromController.length > 0 ? fromController : root.localUpNext;
-    }
     readonly property var featured: root.discovery && root.discovery.featured ? root.discovery.featured : null
     readonly property var recentlyAdded: root.discovery && root.discovery.recentlyAdded
         ? root.discovery.recentlyAdded : []
@@ -54,17 +39,14 @@ FocusScope {
 
     readonly property alias stateView: stateViewItem
     readonly property alias featuredCard: featuredCardItem
-    readonly property alias continueRepeater: continueRepeaterItem
-    readonly property alias upNextRepeater: upNextRepeaterItem
+    readonly property alias continueRow: continueRowItem
+    readonly property alias upNextRow: upNextRowItem
     readonly property alias recentlyAddedRepeater: recentlyAddedRepeaterItem
     readonly property alias recentRepeater: recentRepeaterItem
     readonly property alias genreRepeater: genreRepeaterItem
     readonly property alias franchiseRepeater: franchiseRepeaterItem
     readonly property alias collectionRepeater: collectionRepeaterItem
     readonly property alias addDialog: addDialogItem
-
-    property int pendingRequests: 0
-    property int viewingPending: 0
 
     focus: false
     activeFocusOnTab: true
@@ -89,10 +71,8 @@ FocusScope {
         root.loadDiscovery();
         root.loadCollections();
         root.loadRecent();
-        root.loadViewing();
-        if (root.controller && typeof root.controller.refreshMoviesHome === "function") {
-            root.controller.refreshMoviesHome();
-        }
+        continueRowItem.load();
+        upNextRowItem.load();
     }
 
     function load() { root.reload(); }
@@ -166,58 +146,6 @@ FocusScope {
         });
     }
 
-    function loadViewing() {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.viewingLoading = false;
-            root.viewingError = "";
-            return;
-        }
-        root.viewingPending = 2;
-        root.viewingLoading = true;
-        root.viewingError = "";
-        root.api.getWithQuery("/api/user/continue-watching", { kind: "movie", offset: 0, limit: 20 }, function(response) {
-            root.viewingPending -= 1;
-            if (response && response.ok === true) {
-                const body = response.data || {};
-                root.localContinueWatching = Array.isArray(body.data && body.data.items) ? body.data.items : [];
-            } else if (root.viewingError.length === 0) {
-                root.viewingError = response && response.error ? String(response.error)
-                    : "Could not load Continue Watching.";
-            }
-            if (root.viewingPending <= 0) root.viewingLoading = false;
-        });
-        root.api.getWithQuery("/api/user/up-next", { offset: 0, limit: 20 }, function(response) {
-            root.viewingPending -= 1;
-            if (response && response.ok === true) {
-                const body = response.data || {};
-                root.localUpNext = Array.isArray(body.data && body.data.items) ? body.data.items : [];
-            } else if (root.viewingError.length === 0) {
-                root.viewingError = response && response.error ? String(response.error)
-                    : "Could not load Up Next.";
-            }
-            if (root.viewingPending <= 0) root.viewingLoading = false;
-        });
-    }
-
-    function playViewingItem(item) {
-        if (!item) return;
-        if (root.controller && typeof root.controller.playViewingItem === "function") {
-            root.controller.playViewingItem(item);
-            return;
-        }
-        const kind = String(item.titleKind || "");
-        const path = kind === "movie" ? "/movies/" + root.encode(item.titleId)
-            : "/tv/episodes/" + root.encode(item.titleId);
-        root.navigate(path);
-    }
-
-    function openViewingDetails(item) {
-        if (!item) return;
-        const kind = String(item.titleKind || "");
-        root.navigate(kind === "movie" ? "/movies/" + root.encode(item.titleId)
-            : "/tv/episodes/" + root.encode(item.titleId));
-    }
-
     Component.onCompleted: root.reload()
 
     Rectangle {
@@ -225,9 +153,11 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
-    DesktopScrollArea {
-        id: scroll
+    DesktopPageScrollArea {
         anchors.fill: parent
+        router: root.router
+        ready: !root.loading && !root.collectionsLoading && !root.recentLoading
+            && !continueRowItem.loading && !upNextRowItem.loading
 
         Column {
             x: 28
@@ -310,6 +240,9 @@ FocusScope {
                 width: parent.width
                 loading: root.loading
                 errorMessage: root.errorMessage
+                empty: root.discoveryEmpty
+                emptyTitle: "Your movie library is empty."
+                emptyDescription: "Movies will appear here after a library scan."
                 loadingText: "Loading movies…"
                 onRetryRequested: root.reload()
             }
@@ -319,218 +252,138 @@ FocusScope {
                 objectName: "moviesFeaturedCard"
                 visible: root.featured !== null && !root.loading && root.errorMessage.length === 0
                 width: parent.width
-                height: 300
+                height: stacked ? featuredArtwork.height + featuredCopy.implicitHeight + 48
+                                : Math.max(300, featuredCopy.implicitHeight + 48)
                 radius: DesktopTheme.radius.lg
                 color: DesktopTheme.color.card
                 border.color: DesktopTheme.color.border
                 border.width: 1
                 clip: true
 
-                readonly property var movie: root.featured
+                /** The artwork stands above the copy where both side by side leave too little width. */
+                readonly property bool stacked: width < 700
 
-                Row {
+                MouseArea {
                     anchors.fill: parent
-                    spacing: 0
+                    acceptedButtons: Qt.RightButton
+                    onPressed: function(mouse) { featuredMenu.openAt(featuredCardItem, mouse.x, mouse.y); }
+                }
 
-                    DesktopArtwork {
-                        id: featuredArtwork
-                        width: Math.min(parent.width * 0.55, parent.height * 1.4)
-                        height: parent.height
-                        source: root.featured && (root.featured.backdropUrl || root.featured.posterUrl)
-                            ? String(root.featured.backdropUrl || root.featured.posterUrl) : ""
-                        iconName: "movies"
-                        iconSize: 36
+                DesktopArtwork {
+                    id: featuredArtwork
+                    width: featuredCardItem.stacked ? parent.width : Math.min(parent.width * 0.55, parent.height * 1.4)
+                    height: featuredCardItem.stacked ? 200 : parent.height
+                    source: root.featured && (root.featured.backdropUrl || root.featured.posterUrl)
+                        ? String(root.featured.backdropUrl || root.featured.posterUrl) : ""
+                    iconName: "movies"
+                    iconSize: 36
+                }
+
+                Column {
+                    id: featuredCopy
+                    x: (featuredCardItem.stacked ? 0 : featuredArtwork.width) + 24
+                    y: featuredCardItem.stacked ? featuredArtwork.height + 24 : (parent.height - height) / 2
+                    width: Math.max(0, parent.width - x - 24)
+                    spacing: 10
+
+                    DesktopText {
+                        width: parent.width
+                        text: root.featured && root.featured.title ? String(root.featured.title) : "Featured movie"
+                        typeRole: DesktopTheme.text.title
+                        color: DesktopTheme.color.foreground
+                        fit: "wrap"
+                        maxLines: 3
                     }
 
-                    Column {
-                        width: Math.max(0, parent.width - featuredArtwork.width)
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 10
+                    DesktopText {
+                        width: parent.width
+                        visible: text.length > 0
+                        text: root.featuredMeta(root.featured)
+                        typeRole: DesktopTheme.text.bodySm
+                        color: DesktopTheme.color.mutedForeground
+                        elide: Text.ElideRight
+                    }
 
-                        Item { width: 1; height: 4 }
+                    DesktopText {
+                        width: parent.width
+                        visible: text.length > 0
+                        text: root.featured
+                            ? String(root.featured.overview || root.featured.summary || "") : ""
+                        typeRole: DesktopTheme.text.bodySm
+                        color: DesktopTheme.color.mutedForeground
+                        fit: "wrap"
+                        maxLines: 4
+                    }
 
-                        DesktopText {
-                            x: 24
-                            width: parent.width - 48
-                            text: root.featured && root.featured.title ? String(root.featured.title) : "Featured movie"
-                            typeRole: DesktopTheme.text.title
-                            color: DesktopTheme.color.foreground
-                            elide: Text.ElideRight
+                    Flow {
+                        width: parent.width
+                        spacing: 8
+
+                        DesktopButton {
+                            objectName: "moviesFeaturedView"
+                            text: "View movie"
+                            variant: "primary"
+                            size: "sm"
+                            onClicked: featuredMenu.openDetails()
                         }
 
-                        DesktopText {
-                            x: 24
-                            width: parent.width - 48
-                            visible: text.length > 0
-                            text: root.featuredMeta(root.featured)
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.mutedForeground
-                            elide: Text.ElideRight
+                        DesktopButton {
+                            objectName: "moviesFeaturedPlay"
+                            text: featuredMenu.resumable ? "Resume" : "Play"
+                            iconName: "play"
+                            variant: "secondary"
+                            size: "sm"
+                            enabled: featuredMenu.playable
+                            onClicked: featuredMenu.play()
                         }
 
-                        DesktopText {
-                            x: 24
-                            width: parent.width - 48
-                            visible: text.length > 0
-                            text: root.featured
-                                ? String(root.featured.overview || root.featured.summary || "") : ""
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.mutedForeground
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                            maximumLineCount: 4
-                        }
-
-                        Flow {
-                            x: 24
-                            width: parent.width - 48
-                            spacing: 8
-
-                            DesktopButton {
-                                objectName: "moviesFeaturedView"
-                                text: "View movie"
-                                variant: "primary"
-                                size: "sm"
-                                onClicked: root.navigate("/movies/" + root.encode(root.featured && root.featured.publicId))
-                            }
-
-                            DesktopButton {
-                                objectName: "moviesFeaturedPlay"
-                                text: root.featured && root.featured.progress ? "Resume" : "Play"
-                                iconName: "play"
-                                variant: "secondary"
-                                size: "sm"
-                                onClicked: root.playFeatured()
-                            }
+                        DesktopIconButton {
+                            id: featuredMenuButton
+                            objectName: "moviesFeaturedMore"
+                            iconName: "more"
+                            tooltip: "Options for " + featuredMenu.title
+                            size: "iconSm"
+                            variant: "ghost"
+                            enabled: !featuredMenu.busy
+                            onClicked: featuredMenu.openAt(featuredMenuButton, 0, featuredMenuButton.height + 4)
                         }
                     }
+                }
+
+                DesktopVideoMenu {
+                    id: featuredMenu
+                    objectName: "moviesFeaturedMenu"
+                    api: root.api
+                    controller: root.controller
+                    router: root.router
+                    auth: root.auth
+                    item: root.featured
+                    onChanged: root.loadDiscovery()
+                    onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }
                 }
             }
 
-            Column {
+            DesktopViewingRow {
+                id: continueRowItem
                 width: parent.width
-                spacing: 10
-                visible: root.movieContinueWatching.length > 0 || root.viewingError.length > 0
-
-                DesktopText {
-                    text: "Continue Watching"
-                    typeRole: DesktopTheme.text.subtitle
-                    color: DesktopTheme.color.foreground
-                }
-
-                Row {
-                    spacing: 8
-                    visible: root.viewingLoading && root.movieContinueWatching.length === 0
-
-                    DesktopSpinner { width: 20; height: 20; running: root.viewingLoading }
-                    DesktopText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Loading Continue Watching…"
-                        typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
-                    }
-                }
-
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    visible: root.viewingError.length > 0 && root.movieContinueWatching.length === 0
-
-                    DesktopText {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "Unable to load Continue Watching. " + root.viewingError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
-                    }
-
-                    DesktopButton {
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "Retry Continue Watching"
-                        size: "sm"
-                        variant: "ghost"
-                        onClicked: root.loadViewing()
-                    }
-                }
-
-                Flow {
-                    width: parent.width
-                    spacing: 14
-
-                    Repeater {
-                        id: continueRepeaterItem
-                        model: root.movieContinueWatching
-                        delegate: DesktopViewingCard {
-                            item: modelData
-                            resume: true
-                            onPlayRequested: function(item) { root.playViewingItem(item); }
-                            onDetailsRequested: function(item) { root.openViewingDetails(item); }
-                        }
-                    }
-                }
+                kind: "movie"
+                api: root.api
+                controller: root.controller
+                auth: root.auth
+                router: root.router
+                onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }
             }
 
-            Column {
+            DesktopViewingRow {
+                id: upNextRowItem
                 width: parent.width
-                spacing: 10
-                visible: root.upNextItems.length > 0 || (root.viewingError.length > 0 && !root.viewingLoading)
-
-                DesktopText {
-                    text: "Up Next"
-                    typeRole: DesktopTheme.text.subtitle
-                    color: DesktopTheme.color.foreground
-                }
-
-                DesktopText {
-                    visible: root.upNextItems.length === 0 && root.viewingError.length === 0
-                    text: "No episodes up next."
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.mutedForeground
-                }
-
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    visible: root.viewingError.length > 0 && root.upNextItems.length === 0
-
-                    DesktopText {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "Unable to load Up Next. " + root.viewingError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
-                    }
-
-                    DesktopButton {
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "Retry Up Next"
-                        size: "sm"
-                        variant: "ghost"
-                        onClicked: root.loadViewing()
-                    }
-                }
-
-                Flow {
-                    width: parent.width
-                    spacing: 14
-
-                    Repeater {
-                        id: upNextRepeaterItem
-                        model: root.upNextItems
-                        delegate: DesktopViewingCard {
-                            item: modelData
-                            resume: false
-                            onPlayRequested: function(item) { root.playViewingItem(item); }
-                            onDetailsRequested: function(item) { root.openViewingDetails(item); }
-                        }
-                    }
-                }
+                upNext: true
+                // The movie library lists episodes only when there are some to go on with.
+                visible: items.length > 0 || failed
+                api: root.api
+                controller: root.controller
+                auth: root.auth
+                router: root.router
             }
 
             Column {
@@ -574,10 +427,10 @@ FocusScope {
                             api: root.api
                             controller: root.controller
                             router: root.router
+                            auth: root.auth
+                            positionKey: "recentlyAdded:" + movieId
                             onChanged: root.loadDiscovery()
-                            onAddToCollectionRequested: function(movie) {
-                                addDialog.openFor(movie.publicId, movie.title);
-                            }
+                            onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }
                         }
                     }
                 }
@@ -662,10 +515,10 @@ FocusScope {
                             api: root.api
                             controller: root.controller
                             router: root.router
+                            auth: root.auth
+                            positionKey: "recentlyWatched:" + movieId
                             onChanged: root.loadRecent()
-                            onAddToCollectionRequested: function(movie) {
-                                addDialog.openFor(movie.publicId, movie.title);
-                            }
+                            onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }
                         }
                     }
                 }
@@ -964,25 +817,5 @@ FocusScope {
         return parts.join(" · ");
     }
 
-    function playFeatured() {
-        const movie = root.featured;
-        if (!movie) return;
-        const videoList = movie.videos ? movie.videos : [];
-        let video = null;
-        for (let i = 0; i < videoList.length; ++i) {
-            if (String(videoList[i].publicId) === String(movie.defaultVideoPublicId)) video = videoList[i];
-        }
-        if (!video && videoList.length > 0) video = videoList[0];
-        if (!video) {
-            root.navigate("/movies/" + root.encode(movie.publicId));
-            return;
-        }
-        root.playViewingItem({
-            titleKind: "movie",
-            titleId: String(movie.publicId),
-            videoId: String(video.publicId),
-            title: String(movie.title || ""),
-            positionSeconds: Math.max(0, Number(video.positionSeconds) || 0)
-        });
-    }
+    function addToCollection(movie) { addDialogItem.openFor(movie.publicId, movie.title); }
 }

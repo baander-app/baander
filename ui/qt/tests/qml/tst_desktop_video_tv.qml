@@ -80,13 +80,11 @@ TestCase {
             property var openSeriesCalls: []
             property var playEpisodeCalls: []
             property var playViewingCalls: []
-            property int refreshTvHomeCalls: 0
             function openSeriesDetail(id) { openSeriesCalls = openSeriesCalls.concat([String(id)]); }
             function playEpisodeVideo(videoId, startSeconds) {
                 playEpisodeCalls = playEpisodeCalls.concat([{ videoId: String(videoId), startSeconds: Number(startSeconds) }]);
             }
             function playViewingItem(item) { playViewingCalls = playViewingCalls.concat([item]); }
-            function refreshTvHome() { refreshTvHomeCalls += 1; }
             function requestLeavePlayer() {}
         }
     }
@@ -185,15 +183,14 @@ TestCase {
         wait(0);
         compare(home.routeName, "tv.home");
         compare(home.browser.series.length, 1);
-        compare(home.browser.continueItems.length, 1);
-        compare(home.browser.upNextItems.length, 1);
+        compare(home.browser.continueRow.items.length, 1);
+        compare(home.browser.upNextRow.items.length, 1);
         compare(home.browser.libraryOptions.length, 2);
         compare(home.browser.totalPages, 2);
-        compare(controller.refreshTvHomeCalls, 1);
         compare(requestsFor(api, "GET", "/api/tv/series")[0].query.limit, 50);
         compare(requestsFor(api, "GET", "/api/user/continue-watching")[0].query.kind, "episode");
 
-        home.browser.continueRepeater.itemAt(0).activate();
+        home.browser.continueRow.repeater.itemAt(0).activate();
         compare(controller.playViewingCalls.length, 1);
         compare(controller.playViewingCalls[0].titleId, "episode-1");
 
@@ -300,7 +297,8 @@ TestCase {
         compare(page.seasonTabsControl.count, 2);
         compare(page.episodeRepeater.count, 1);
 
-        page.playEpisode(page.episodes[0]);
+        const episodeRow = page.episodeRepeater.itemAt(0);
+        findChild(episodeRow, "seriesEpisodePlay-0").activate();
         compare(controller.playViewingCalls.length, 1);
         compare(controller.playViewingCalls[0].titleKind, "episode");
         compare(controller.playViewingCalls[0].titleId, "episode-1");
@@ -327,29 +325,20 @@ TestCase {
         wait(0);
         compare(requestsFor(api, "PUT", "/api/activity/watched/season/season-1").length, 1);
 
-        const episodeRow = page.episodeRepeater.itemAt(0);
-        verify(episodeRow !== null);
         mouseClick(episodeRow, 20, 20, Qt.RightButton);
-        wait(0);
-        const episodeMenu = findChild(episodeRow, "watchedMenu");
-        verify(episodeMenu !== null);
-        verify(episodeMenu.opened);
-        episodeMenu.triggerIndex(0);
-        wait(0);
-        compare(requestsFor(api, "PUT", "/api/activity/watched/episode/episode-1").length, 1);
-
-        page.markWatched("episode", "episode-1", true);
-        wait(0);
-        verify(page.episodeWatched(page.episodes[0]));
+        tryCompare(episodeRow.menu.menu, "opened", true);
+        compare(episodeRow.menu.entries[0].label, "Resume");
+        episodeRow.menu.menu.close();
+        episodeRow.menu.trigger("watched");
         compare(requestsFor(api, "PUT", "/api/activity/watched/episode/episode-1")[0].body.watched, true);
 
-        page.playNextEpisode();
+        page.nextEpisodePlayButton.activate();
         compare(controller.playViewingCalls.length, 1);
         compare(controller.playViewingCalls[0].titleId, "episode-2");
-        page.openNextEpisodeDetails();
+        findChild(page, "seriesNextEpisodeMenu").openDetails();
         compare(router.navigated[router.navigated.length - 1], "/tv/episodes/episode-2");
 
-        page.playExtra(page.extras[0]);
+        findChild(page.extrasRow, "extraPlayButton").activate();
         compare(controller.playViewingCalls.length, 2);
         compare(controller.playViewingCalls[1].titleKind, "extra");
         compare(controller.playViewingCalls[1].titleId, "extra-1");
@@ -358,15 +347,101 @@ TestCase {
         wait(0);
         compare(page.selectedSeasonId, "season-2");
         compare(page.episodes[0].publicId, "episode-2");
-        compare(requestsFor(api, "GET", "/api/tv/series/series-1/episodes")[1].query.season, "season-2");
+        const episodeRequests = requestsFor(api, "GET", "/api/tv/series/series-1/episodes");
+        compare(episodeRequests[episodeRequests.length - 1].query.season, "season-2");
         verify(router.navigated[router.navigated.length - 1].indexOf("season=season-2") >= 0);
-
-        page.markWatched("season", "season-2", true);
-        wait(0);
-        verify(page.episodeWatched(page.episodes[0]));
 
         page.openPerson("person-1");
         compare(router.navigated[router.navigated.length - 1], "/people/person-1");
+    }
+
+    Component {
+        id: toastHostComponent
+        QtObject {
+            property var messages: []
+            function notify(text, kind) { messages = messages.concat([{ text: text, kind: kind }]); }
+        }
+    }
+
+    /** Opens the series with one episode whose watched state and position `state` holds. */
+    function openSeries(state) {
+        const window = testCase.Window.window.contentItem;
+        const api = makeApi(window);
+        api.responder = function(method, path, body) {
+            if (path === "/api/tv/series/series-1") return respondOk({ data: sampleSeries() });
+            if (path === "/api/tv/series/series-1/episodes") {
+                return respondOk({ data: [Object.assign(sampleEpisode("episode-1", 1, "Good News", state.position),
+                                                        { watched: state.watched, progress: state.position / 3000 })],
+                                   meta: {} });
+            }
+            if (method === "PUT") {
+                if (state.refused) return respondError(503, "The server is busy.");
+                state.watched = body.watched;
+                return respondOk({ data: { watched: body.watched } });
+            }
+            return respondOk({ data: [], meta: {} });
+        };
+        const page = createTemporaryObject(seriesComponent, window, {
+            api: api, controller: createTemporaryObject(fakeControllerComponent, window),
+            router: makeRouter(window, "/tv/series/series-1"), params: { publicId: "series-1" }
+        });
+        waitForRendering(page);
+        return page;
+    }
+
+    function test_marking_the_season_or_series_updates_the_episode_rows_data() {
+        return [{ tag: "season", menu: "seasonWatchMenu" }, { tag: "series", menu: "seriesWatchMenu" }];
+    }
+
+    function test_marking_the_season_or_series_updates_the_episode_rows(row) {
+        const page = openSeries({ watched: false, position: 0 });
+        verify(!page.episodeRepeater.itemAt(0).menu.isWatched);
+        page[row.menu].markWatched();
+        verify(page.episodeRepeater.itemAt(0).menu.isWatched);
+    }
+
+    function test_a_refused_season_change_shows_a_message() {
+        const host = createTemporaryObject(toastHostComponent, testCase);
+        DesktopToasts.host = host;
+        const page = openSeries({ watched: false, position: 0, refused: true });
+        page.seasonWatchMenu.markWatched();
+        compare(host.messages, [{ text: "The server is busy.", kind: "error" }]);
+        DesktopToasts.host = null;
+    }
+
+    function test_closing_the_player_refreshes_the_episode_rows() {
+        const state = { watched: false, position: 0 };
+        const page = openSeries(state);
+        const play = findChild(page.episodeRepeater.itemAt(0), "seriesEpisodePlay-0");
+        compare(play.text, "Play");
+        page.controller.playerOpen = true;
+        state.position = 600;
+        page.controller.playerOpen = false;
+        compare(findChild(page.episodeRepeater.itemAt(0), "seriesEpisodePlay-0").text, "Resume");
+    }
+
+    function test_metadata_provider_is_credited_on_series_and_episodes() {
+        const series = openSeries({ watched: false, position: 0 });
+        const notice = "This product uses the TMDB API but is not endorsed or certified by TMDB.";
+        const seriesCredit = findChild(series, "seriesAttribution");
+        verify(seriesCredit.visible);
+        compare(seriesCredit.noticeText.text, notice);
+
+        const window = testCase.Window.window.contentItem;
+        const api = makeApi(window);
+        api.responder = function(method, path) {
+            if (path !== "/api/tv/episodes/episode-1") return respondOk({ data: [], meta: {} });
+            return respondOk({ data: Object.assign(sampleEpisode("episode-1", 1, "Good News", 0),
+                                                   { metadataSource: "tvdb" }) });
+        };
+        const episode = createTemporaryObject(episodeComponent, window, {
+            api: api, params: { publicId: "episode-1" }
+        });
+        waitForRendering(episode);
+        const credit = findChild(episode, "episodeAttribution");
+        compare(credit.noticeText.text, "Metadata provided by");
+        compare(credit.link.text, "TheTVDB.com");
+        compare(credit.link.url, "https://thetvdb.com");
     }
 
     function test_series_detail_not_found_and_episode_retry() {
@@ -456,12 +531,12 @@ TestCase {
         verify(headerArea !== null);
         mouseClick(headerArea, 40, 40, Qt.RightButton);
         wait(0);
-        const headerWatchMenu = findChild(page, "episodeHeaderWatchMenu");
-        verify(headerWatchMenu !== null);
-        compare(headerWatchMenu.menu.opened, true);
-        headerWatchMenu.menu.triggerIndex(0);
-        wait(0);
+        tryCompare(page.menu.menu, "opened", true);
+        verify(!page.menu.entries.some(function(entry) { return entry.id === "open"; }));
+        page.menu.menu.close();
+        page.menu.trigger("unwatched");
         compare(requestsFor(api, "PUT", "/api/activity/watched/episode/episode-1").length, 2);
-        compare(page.isWatched, true);
+        compare(page.isWatched, false);
+        compare(page.watchedButton.text, "Mark as watched");
     }
 }

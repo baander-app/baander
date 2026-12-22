@@ -289,8 +289,10 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
-    DesktopScrollArea {
+    DesktopPageScrollArea {
         anchors.fill: parent
+        router: root.router
+        ready: !root.profileLoading && !root.creditsLoading
 
         Column {
             x: 28
@@ -411,13 +413,14 @@ FocusScope {
                     DesktopTextField {
                         id: searchFieldItem
                         objectName: "personCreditsSearch"
-                        width: 320
+                        width: Math.min(320, parent.width - searchButtonItem.width - parent.spacing)
                         label: "Search this person’s credits"
                         placeholderText: "Title"
                         onAccepted: root.applySearch()
                     }
 
                     DesktopButton {
+                        id: searchButtonItem
                         objectName: "personCreditsSearchButton"
                         anchors.bottom: parent.bottom
                         text: "Search"
@@ -473,6 +476,8 @@ FocusScope {
                                 spacing: 3
 
                                 DesktopButton {
+                                    /** Names the credit to `DesktopPageScrollArea`. */
+                                    property string positionKey: String(modelData.publicId)
                                     text: modelData && modelData.title
                                         ? String(modelData.title) : "Untitled"
                                     variant: "link"

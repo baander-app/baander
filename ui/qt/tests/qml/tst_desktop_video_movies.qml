@@ -109,8 +109,6 @@ TestCase {
             property var openSeriesCalls: []
             property int leaveCalls: 0
             property int retryCalls: 0
-            property int refreshMoviesHomeCalls: 0
-            property int refreshTvHomeCalls: 0
             function openMovieDetail(id) {
                 openMovieCalls = openMovieCalls.concat([String(id)]);
                 movieDetail = { publicId: String(id) };
@@ -129,8 +127,6 @@ TestCase {
             }
             function requestLeavePlayer() { leaveCalls += 1; }
             function retryVideoPlayback() { retryCalls += 1; }
-            function refreshMoviesHome() { refreshMoviesHomeCalls += 1; }
-            function refreshTvHome() { refreshTvHomeCalls += 1; }
         }
     }
 
@@ -253,19 +249,18 @@ TestCase {
         compare(page.discovery.recentlyAdded.length, 1);
         compare(page.collections.length, 1);
         compare(page.recentlyWatched.length, 1);
-        compare(page.movieContinueWatching.length, 1);
-        compare(page.upNextItems.length, 1);
+        compare(page.continueRow.items.length, 1);
+        compare(page.upNextRow.items.length, 1);
         verify(page.featuredCard.visible);
         compare(page.recentlyAddedRepeater.count, 1);
         compare(page.collectionRepeater.count, 1);
-        compare(controller.refreshMoviesHomeCalls, 1);
         compare(requestsFor(api, "GET", "/api/movies/collections")[0].query.limit, 6);
         compare(requestsFor(api, "GET", "/api/user/continue-watching")[0].query.kind, "movie");
 
-        page.continueRepeater.itemAt(0).activate();
+        page.continueRow.repeater.itemAt(0).activate();
         compare(controller.playViewingCalls.length, 1);
         compare(controller.playViewingCalls[0].titleId, "movie-1");
-        page.playFeatured();
+        findChild(page, "moviesFeaturedPlay").activate();
         compare(controller.playViewingCalls.length, 2);
         compare(controller.playViewingCalls[1].title, "Night Signal");
         compare(controller.playViewingCalls[1].videoId, movie.videos[0].publicId);
@@ -327,6 +322,270 @@ TestCase {
         wait(0);
         compare(page.errorMessage, "");
         compare(page.recentlyAdded.length, 1);
+    }
+
+    /** Answers a paged viewing list of `total` titles, 20 at a time, and everything else with nothing. */
+    function viewingResponder(total) {
+        return function(method, path, body, query) {
+            if (path === "/api/user/continue-watching" || path === "/api/user/up-next") {
+                const kind = path === "/api/user/up-next" ? "episode" : query.kind;
+                const items = [];
+                for (let i = query.offset; i < Math.min(total, query.offset + query.limit); ++i) {
+                    items.push(sampleViewing(kind, kind + "-" + i, "Title " + i));
+                }
+                const next = query.offset + query.limit;
+                return respondOk({ data: { items: items, nextOffset: next < total ? next : null } });
+            }
+            if (path === "/api/movies/discovery") {
+                return respondOk({ data: { featured: sampleMovie("movie-1"), recentlyAdded: [], genres: [], franchises: [] } });
+            }
+            return respondOk({ data: [], meta: { current_page: 1, last_page: 1 } });
+        };
+    }
+
+    function makeHome(api, controller, router) {
+        const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router || null
+        });
+        waitForRendering(page);
+        return page;
+    }
+
+    function test_show_more_continue_watching_reads_the_next_titles_and_appends_them() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        api.responder = viewingResponder(25);
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const row = makeHome(api, controller).continueRow;
+        compare(row.repeater.count, 20);
+        compare(row.showMoreButton.text, "Show more Continue Watching");
+
+        row.showMoreButton.activate();
+        const requests = requestsFor(api, "GET", "/api/user/continue-watching");
+        compare(requests.length, 2);
+        compare(requests[1].query, { offset: 20, limit: 20, kind: "movie" });
+        compare(row.items.map(function(item) { return item.title; }).slice(18), ["Title 18", "Title 19", "Title 20",
+                "Title 21", "Title 22", "Title 23", "Title 24"]);
+        compare(row.repeater.count, 25);
+        verify(!row.showMoreButton.visible);
+    }
+
+    function test_closing_the_player_reads_the_titles_on_show_again() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        api.responder = viewingResponder(45);
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const row = makeHome(api, controller).continueRow;
+        row.showMoreButton.activate();
+        api.requests = [];
+        controller.playerOpen = true;
+        compare(api.requests.length, 0);
+        controller.playerOpen = false;
+        compare(requestsFor(api, "GET", "/api/user/continue-watching").map(function(request) {
+            return request.query.offset;
+        }), [0, 20]);
+        compare(row.repeater.count, 40);
+    }
+
+    function test_viewing_card_shows_a_resume_position_past_an_hour_in_full() {
+        const card = createTemporaryObject(viewingCardComponent, testCase.Window.window.contentItem, {
+            item: { titleKind: "movie", titleId: "movie-1", videoId: "video-1", title: "Portrait of a Lady on Fire",
+                    posterUrl: "", positionSeconds: 5999 }
+        });
+        const resume = findChild(card, "viewingCardResume");
+        verify(resume !== null);
+        compare(resume.text, "Resume at 1:39:59");
+        verify(!resume.truncated);
+    }
+
+    function test_viewing_rows_fail_and_recover_on_their_own() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const answer = viewingResponder(25);
+        let failing = "/api/user/continue-watching";
+        api.responder = function(method, path, body, query) {
+            return path === failing ? respondError(503, "The server is busy.") : answer(method, path, body, query);
+        };
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const page = makeHome(api, controller);
+        compare(page.continueRow.messageText.text, "Unable to load Continue Watching. The server is busy.");
+        verify(page.upNextRow.repeater.count > 0);
+        compare(page.upNextRow.messageText.text, "");
+
+        failing = "";
+        page.continueRow.retryButton.activate();
+        compare(page.continueRow.messageText.text, "");
+        compare(page.continueRow.repeater.count, 20);
+
+        failing = "/api/user/continue-watching";
+        page.continueRow.showMoreButton.activate();
+        compare(page.continueRow.repeater.count, 20);
+        compare(page.continueRow.messageText.text, "Unable to refresh Continue Watching. The server is busy.");
+
+        api.responder = viewingResponder(0);
+        page.load();
+        compare(page.continueRow.messageText.text, "Nothing to continue yet.");
+        verify(!page.upNextRow.visible);
+    }
+
+    function test_viewing_cards_and_the_featured_movie_open_the_shared_menu() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        api.responder = viewingResponder(1);
+        const router = makeRouter(testCase.Window.window.contentItem, "/movies", "movies");
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const page = makeHome(api, controller, router);
+
+        const card = page.continueRow.repeater.itemAt(0);
+        mouseClick(card, 40, 40, Qt.RightButton);
+        compare(controller.playViewingCalls.length, 0);
+        tryCompare(card.menu.menu, "opened", true);
+        compare(card.menu.entries[0].label, "Resume");
+        card.menu.menu.close();
+        card.menuButton.activate();
+        tryCompare(card.menu.menu, "opened", true);
+        card.menu.trigger("open");
+        compare(router.navigated, ["/movies/movie-0"]);
+        card.menu.menu.close();
+
+        const next = page.upNextRow.repeater.itemAt(0);
+        compare(next.menu.kind, "episode");
+        next.menu.trigger("open");
+        compare(router.navigated[1], "/tv/episodes/episode-0");
+
+        mouseClick(page.featuredCard, 20, 20, Qt.RightButton);
+        const menu = findChild(page, "moviesFeaturedMenu");
+        tryCompare(menu.menu, "opened", true);
+        menu.trigger("addToCollection");
+        compare(page.addDialog.movieId, "movie-1");
+        page.addDialog.close();
+        menu.menu.close();
+    }
+
+    function test_browse_list_rows_open_the_shared_menu() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        api.responder = function(method, path) {
+            if (path === "/api/movies/") return respondOk({ data: [sampleMovie("movie-1", "Arrival")], meta: {} });
+            return respondOk({ data: [], meta: {} });
+        };
+        const router = makeRouter(testCase.Window.window.contentItem, "/movies/browse?view=list", "movies");
+        const page = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
+            api: api, controller: createTemporaryObject(fakeControllerComponent, testCase), router: router
+        });
+        waitForRendering(page);
+        const row = page.listRepeater.itemAt(0);
+        compare(findChild(row, "movieRowMeta").text, "2024 · 7.5 · In progress");
+        mouseClick(row, 80, 20, Qt.RightButton);
+        tryCompare(row.menu.menu, "opened", true);
+        compare(router.navigated, []);
+        row.menu.menu.close();
+        mouseClick(row, 80, 20);
+        compare(router.navigated, ["/movies/movie-1"]);
+    }
+
+    function openMovie(movie, properties) {
+        const api = makeApi(testCase.Window.window.contentItem);
+        api.responder = function(method, path, body) {
+            if (path === "/api/movies/" + movie.publicId) return respondOk({ data: Object.assign({}, movie) });
+            if (path === "/api/user/movies/loved/state") return respondOk({ data: {} });
+            if (method === "PUT") return respondOk({ data: { watched: body.watched === true } });
+            return respondOk({ data: [], meta: {} });
+        };
+        const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, Object.assign({
+            api: api, controller: createTemporaryObject(fakeControllerComponent, testCase),
+            router: makeRouter(testCase.Window.window.contentItem, "/movies/" + movie.publicId, "movies"),
+            params: { publicId: movie.publicId }
+        }, properties || {}));
+        waitForRendering(page);
+        return page;
+    }
+
+    function test_metadata_provider_is_credited_as_it_requires_data() {
+        return [
+            { tag: "tmdb", notice: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+              url: "https://www.themoviedb.org" },
+            { tag: "tvdb", notice: "Metadata provided by", url: "https://thetvdb.com" },
+            { tag: "local", notice: "", url: "" }
+        ];
+    }
+
+    function test_metadata_provider_is_credited_as_it_requires(row) {
+        const page = openMovie(Object.assign(sampleMovie("movie-1"), { metadataSource: row.tag }));
+        const credit = findChild(page, "movieAttribution");
+        compare(credit.visible, row.notice.length > 0);
+        if (row.notice.length === 0) return;
+        compare(credit.noticeText.text, row.notice);
+        verify(credit.link.visible);
+        compare(credit.link.url, row.url);
+    }
+
+    function test_movie_detail_shows_tagline_language_versions_and_provider_pages() {
+        const movie = Object.assign(sampleMovie("movie-1", "Arrival"), {
+            tagline: "Why are they here?", originalLanguage: "en", tmdbId: 329865, imdbId: "tt2543164"
+        });
+        movie.videos = [
+            { publicId: "video-movie-1", width: 1920, height: 1080, duration: 6960, positionSeconds: 0 },
+            { publicId: "video-2", width: null, height: null, duration: 125, positionSeconds: 0,
+              source: { kind: "disc", format: "bluray", menu: true, playable: true } }
+        ];
+        const page = openMovie(movie);
+        compare(findChild(page, "movieTagline").text, "“Why are they here?”");
+        compare(page.metadataText, "2024 · 1h 50m · 7.5 rating");
+        compare(findChild(page, "movieLanguage").value, "EN");
+        compare(findChild(page, "movieRuntime").value, "1h 50m");
+        compare(findChild(page, "movieTmdbLink").url, "https://www.themoviedb.org/movie/329865");
+        compare(findChild(page, "movieImdbLink").url, "https://www.imdb.com/title/tt2543164");
+        const versions = page.details.versionRepeater;
+        compare(versions.count, 2);
+        compare(versions.itemAt(0).labelText.text, "Version 1 · 1920 × 1080");
+        compare(versions.itemAt(0).durationText.text, "1:56:00");
+        compare(versions.itemAt(1).labelText.text, "Version 2 · Blu-ray");
+        compare(versions.itemAt(1).durationText.text, "2:05");
+
+        page.details.toggleButton.activate();
+        verify(!versions.itemAt(0).visible);
+
+        const plain = openMovie(sampleMovie("movie-2"));
+        verify(!findChild(plain, "movieTagline").visible);
+        verify(!findChild(plain, "movieLanguage").visible);
+        verify(!findChild(plain, "movieTmdbLink").visible);
+        verify(!plain.details.versionRepeater.itemAt(0).visible);
+    }
+
+    function test_movie_detail_menu_plays_the_chosen_version_and_shares_the_page_state() {
+        const movie = sampleMovie("movie-1", "Arrival");
+        movie.videos.push({ publicId: "video-2", duration: 6600, positionSeconds: 30 });
+        const page = openMovie(movie);
+        page.selectedVideoId = "video-2";
+        mouseClick(findChild(page, "movieHeaderArea"), 20, 20, Qt.RightButton);
+        tryCompare(page.menu.menu, "opened", true);
+        verify(!page.menu.entries.some(function(entry) { return entry.id === "open"; }));
+        page.menu.trigger("play");
+        compare(page.controller.playViewingCalls[0].videoId, "video-2");
+        compare(page.controller.playViewingCalls[0].positionSeconds, 30);
+        page.menu.trigger("watched");
+        compare(page.isWatched, true);
+        compare(page.watchedButton.text, "Mark as unwatched");
+        page.menu.trigger("favorite");
+        compare(page.favoriteButton.text, "Remove from Favorites");
+        page.menu.menu.close();
+    }
+
+    function test_an_extra_plays_from_its_card() {
+        const movie = sampleMovie("movie-1", "Arrival");
+        movie.extras = [{ placementPublicId: "extra-1", videoPublicId: "extra-video-1", kind: "trailer",
+                          duration: 60, positionSeconds: 5, disc: null }];
+        const page = openMovie(movie);
+        findChild(page.extrasRow, "extraPlayButton").activate();
+        compare(page.controller.playViewingCalls, [{ titleKind: "extra", titleId: "extra-1",
+                videoId: "extra-video-1", title: "Trailer", positionSeconds: 5 }]);
+    }
+
+    function test_closing_the_player_refreshes_the_resume_position() {
+        const movie = sampleMovie("movie-1", "Arrival");
+        const page = openMovie(movie);
+        compare(page.resumeSeconds, 120);
+        page.controller.playerOpen = true;
+        movie.videos = [Object.assign({}, movie.videos[0], { positionSeconds: 3000 })];
+        page.controller.playerOpen = false;
+        compare(page.resumeSeconds, 3000);
+        verify(page.hasMovie);
     }
 
     function test_movie_detail_actions_play_watched_favorite_extras_credits_and_links() {
@@ -420,13 +679,6 @@ TestCase {
         wait(0);
         compare(page.favorite, true);
         compare(requestsFor(api, "PUT", "/api/user/movies/loved/movie-1").length, 1);
-
-        page.playExtra(page.extras[0]);
-        compare(controller.playViewingCalls.length, 1);
-        compare(controller.playViewingCalls[0].titleKind, "extra");
-        compare(controller.playViewingCalls[0].titleId, "extra-1");
-        compare(controller.playViewingCalls[0].videoId, "extra-video-1");
-        compare(controller.playViewingCalls[0].positionSeconds, 5);
 
         page.openPerson("person-1");
         compare(router.navigated[router.navigated.length - 1], "/people/person-1");

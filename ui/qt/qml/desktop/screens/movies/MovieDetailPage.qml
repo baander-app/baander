@@ -5,7 +5,8 @@ import Baander.Desktop.Components
 
 /**
  * Movie detail: metadata, versions, play/resume/start over, disc menu, watched and favorite
- * actions, add to collection, genres/franchise links, extras, credits and viewing progress.
+ * actions, add to collection, genres/franchise links, extras, credits and viewing progress. The
+ * watched and Favorites buttons and the action menu share the state of one `DesktopVideoMenu`.
  */
 FocusScope {
     id: root
@@ -22,13 +23,7 @@ FocusScope {
     property bool loading: false
     property string errorMessage: ""
     property bool notFound: false
-    property bool favorite: false
-    property bool favoriteKnown: false
-    property bool favoriteBusy: false
-    property var watchedOverride: null
-    property bool watchedBusy: false
     property string selectedVideoId: ""
-    property string actionError: ""
     property var credits: []
     property var creditsMeta: ({})
     property bool creditsLoading: false
@@ -40,8 +35,7 @@ FocusScope {
     readonly property var selectedVideo: root.resolveSelectedVideo()
     readonly property var selectedSource: root.selectedVideo && root.selectedVideo.source
         ? root.selectedVideo.source : ({})
-    readonly property bool unplayable: root.selectedVideo !== null
-        && root.selectedVideo.source && root.selectedVideo.source.playable === false
+    readonly property bool unplayable: root.selectedSource.playable === false
     readonly property string unplayableReason: {
         if (!root.unplayable) return "";
         const reason = root.selectedVideo.source.unavailableReason
@@ -59,11 +53,14 @@ FocusScope {
     }
     readonly property string resumeNotice: root.resumable
         ? "Resume from " + root.formatTime(root.resumeSeconds) : ""
-    readonly property bool isWatched: root.watchedOverride !== null
-        ? root.watchedOverride === true : (root.movie && root.movie.watched === true)
+    readonly property bool favorite: videoMenu.favorite
+    readonly property bool favoriteKnown: videoMenu.favoriteKnown
+    readonly property bool isWatched: videoMenu.isWatched
     readonly property bool hasMovie: root.movie !== null && root.movie !== undefined
     readonly property string displayTitle: root.hasMovie && root.movie.title
         ? String(root.movie.title) : (root.notFound ? "Movie unavailable" : "Movie")
+    readonly property string runtimeText: root.hasMovie && root.movie.runtime
+        ? Math.floor(root.movie.runtime / 60) + "h " + root.movie.runtime % 60 + "m" : ""
     readonly property string metadataText: root.buildMetadata()
     readonly property string overviewText: root.hasMovie
         ? String(root.movie.overview || root.movie.summary || "") : ""
@@ -101,7 +98,8 @@ FocusScope {
     readonly property alias editButton: editButtonItem
     readonly property alias editDialog: editDialogItem
     readonly property alias versionCombo: versionComboItem
-    readonly property alias actionErrorText: actionErrorLabel
+    readonly property alias menu: videoMenu
+    readonly property alias details: detailsSection
     readonly property alias extrasRow: extrasRowItem
     readonly property alias creditsList: creditsListControl
     readonly property alias addDialog: addDialogItem
@@ -156,7 +154,7 @@ FocusScope {
         if (!root.hasMovie) return "";
         const parts = [];
         if (root.movie.year !== undefined && root.movie.year !== null) parts.push(String(root.movie.year));
-        if (root.movie.runtime !== undefined && root.movie.runtime !== null) parts.push(root.movie.runtime + " min");
+        if (root.runtimeText.length > 0) parts.push(root.runtimeText);
         if (typeof root.movie.rating === "number") parts.push(root.movie.rating.toFixed(1) + " rating");
         return parts.join(" · ");
     }
@@ -174,10 +172,6 @@ FocusScope {
         root.credits = [];
         root.creditsMeta = {};
         root.creditsError = "";
-        root.actionError = "";
-        root.watchedOverride = null;
-        root.favorite = false;
-        root.favoriteKnown = false;
         root.movie = null;
         root.notFound = false;
         root.errorMessage = "";
@@ -187,32 +181,30 @@ FocusScope {
             return;
         }
         root.loading = true;
-        root.api.get("/api/movies/" + root.encode(root.movieId), function(response) {
+        root.readMovie(function(response) {
+            if (root.hasMovie) {
+                root.loadCredits(1);
+                videoMenu.loadFavorite();
+            } else if (response && response.status === 404) {
+                root.notFound = true;
+            } else {
+                root.errorMessage = response && response.error ? String(response.error) : "Failed to load movie.";
+            }
             root.loading = false;
-            if (!response || response.ok !== true) {
-                if (response && response.status === 404) {
-                    root.notFound = true;
-                    root.movie = null;
-                    return;
+        });
+    }
+
+    /** Takes over the movie of an answer that carries one; the page keeps the one it has otherwise. */
+    function readMovie(done) {
+        root.api.get("/api/movies/" + root.encode(root.movieId), function(response) {
+            const data = response && response.ok === true && response.data ? response.data.data : null;
+            if (data && typeof data === "object") {
+                root.movie = data;
+                if (!root.videos.some(video => String(video.publicId) === root.selectedVideoId)) {
+                    root.selectedVideoId = root.selectedVideo ? String(root.selectedVideo.publicId) : "";
                 }
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Failed to load movie.";
-                root.movie = null;
-                return;
             }
-            const data = response.data && response.data.data ? response.data.data : null;
-            if (!data || typeof data !== "object") {
-                root.errorMessage = "Failed to load movie.";
-                root.movie = null;
-                return;
-            }
-            root.movie = data;
-            root.selectedVideoId = data.defaultVideoPublicId ? String(data.defaultVideoPublicId)
-                : (data.videos && data.videos.length > 0 && data.videos[0].publicId
-                    ? String(data.videos[0].publicId) : "");
-            root.errorMessage = "";
-            root.loadCredits(1);
-            root.loadFavoriteState();
+            done(response);
         });
     }
 
@@ -245,128 +237,34 @@ FocusScope {
         });
     }
 
-    function loadFavoriteState() {
-        if (!root.api || typeof root.api.getWithQuery !== "function" || root.movieId.length === 0) return;
-        const id = root.movieId;
-        root.api.getWithQuery("/api/user/movies/loved/state", { movieIds: id }, function(response) {
-            if (!response || response.ok !== true) return;
-            const data = response.data && response.data.data !== undefined ? response.data.data : response.data;
-            const state = data && typeof data === "object" ? data : {};
-            root.favorite = state[id] === true;
-            root.favoriteKnown = true;
-        });
-    }
+    function playSelected() { videoMenu.play(); }
 
-    function viewingRequest(videoId, startSeconds) {
-        const start = Number(startSeconds);
-        return {
-            titleKind: "movie",
-            titleId: root.movieId,
-            videoId: String(videoId),
-            title: root.displayTitle,
-            positionSeconds: isFinite(start) && start > 0 ? start : 0
-        };
-    }
-
-    function playVideo(videoId, startSeconds) {
-        if (!videoId) {
-            root.actionError = "This movie is unavailable for playback.";
-            return;
-        }
-        if (!root.controller || typeof root.controller.playViewingItem !== "function") {
-            root.actionError = "Playback is unavailable.";
-            return;
-        }
-        root.actionError = "";
-        root.controller.playViewingItem(root.viewingRequest(videoId, startSeconds));
-    }
-
-    function playSelected() {
-        const video = root.selectedVideo;
-        if (!video) {
-            root.actionError = "This movie is unavailable for playback.";
-            return;
-        }
-        if (root.unplayable) {
-            root.actionError = root.unplayableReason;
-            return;
-        }
-        root.playVideo(String(video.publicId), root.resumable ? root.resumeSeconds : 0);
-    }
-
-    function startOver() {
-        const video = root.selectedVideo;
-        if (!video || root.unplayable) return;
-        root.playVideo(String(video.publicId), 0);
-    }
+    function startOver() { videoMenu.playFrom(0); }
 
     function openDiscMenu() {
         const video = root.selectedVideo;
         if (!video || !root.hasDiscMenu) return;
         if (!root.controller || typeof root.controller.openDiscMenu !== "function") {
-            root.actionError = "Playback is unavailable.";
+            DesktopToasts.error("Playback is unavailable.");
             return;
         }
-        root.actionError = "";
-        const request = root.viewingRequest(video.publicId, root.resumeSeconds);
-        request.format = root.selectedSource.format ? String(root.selectedSource.format) : "";
-        // The menu can start a title the movie lists as an extra, which has its own progress.
-        request.extras = root.extras
-            .filter(extra => extra && extra.videoPublicId && extra.placementPublicId)
-            .map(extra => ({ videoId: String(extra.videoPublicId), titleId: String(extra.placementPublicId) }));
-        root.controller.openDiscMenu(request);
-    }
-
-    function markWatched(watched) {
-        if (root.watchedBusy || root.movieId.length === 0) return;
-        if (!root.api || typeof root.api.put !== "function") {
-            root.actionError = "Could not update the watched state. Try again.";
-            return;
-        }
-        root.watchedBusy = true;
-        root.actionError = "";
-        const id = root.movieId;
-        root.api.put("/api/activity/watched/movie/" + root.encode(id), { watched: watched }, function(response) {
-            root.watchedBusy = false;
-            if (!response || response.ok !== true) {
-                root.actionError = response && response.error ? String(response.error)
-                    : "Could not update the watched state. Try again.";
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : response.data;
-            root.watchedOverride = data && data.watched !== undefined ? data.watched === true : watched;
+        root.controller.openDiscMenu({
+            titleKind: "movie",
+            titleId: root.movieId,
+            videoId: String(video.publicId),
+            title: root.displayTitle,
+            positionSeconds: root.resumeSeconds,
+            format: root.selectedSource.format ? String(root.selectedSource.format) : "",
+            // The menu can start a title the movie lists as an extra, which has its own progress.
+            extras: root.extras
+                .filter(extra => extra && extra.videoPublicId && extra.placementPublicId)
+                .map(extra => ({ videoId: String(extra.videoPublicId), titleId: String(extra.placementPublicId) }))
         });
     }
 
-    function toggleWatched() { root.markWatched(!root.isWatched); }
+    function toggleWatched() { videoMenu.markWatched(!root.isWatched); }
 
-    function toggleFavorite() {
-        if (root.favoriteBusy || root.movieId.length === 0) return;
-        if (!root.favoriteKnown) root.loadFavoriteState();
-        if (!root.api) return;
-        const removing = root.favoriteKnown && root.favorite;
-        const path = "/api/user/movies/loved/" + root.encode(root.movieId);
-        root.favoriteBusy = true;
-        root.actionError = "";
-        const done = function(response) {
-            root.favoriteBusy = false;
-            if (!response || response.ok !== true) {
-                root.actionError = response && response.error ? String(response.error)
-                    : "Could not update Favorites. Try again.";
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : response.data;
-            root.favorite = data && data.favorited !== undefined ? data.favorited === true : !removing;
-            root.favoriteKnown = true;
-        };
-        if (removing && typeof root.api.remove === "function") {
-            root.api.remove(path, {}, done);
-        } else if (typeof root.api.put === "function") {
-            root.api.put(path, {}, done);
-        } else {
-            root.favoriteBusy = false;
-        }
-    }
+    function toggleFavorite() { videoMenu.setFavorite(!root.favorite); }
 
     function openAddDialog() {
         if (!root.hasMovie) return;
@@ -381,26 +279,7 @@ FocusScope {
     function applyEditedMovie(updated) {
         if (!updated || typeof updated !== "object") return;
         const base = root.movie && typeof root.movie === "object" ? root.movie : {};
-        root.movie = Object.assign({}, base, updated);
-        root.actionError = "";
-    }
-
-    function playExtra(extra) {
-        if (!extra) return;
-        if (!root.controller || typeof root.controller.playViewingItem !== "function") {
-            root.actionError = "Playback is unavailable.";
-            return;
-        }
-        const position = Number(extra.positionSeconds) > 0 ? Number(extra.positionSeconds) : 0;
-        const label = extra.disc ? "Title " + String(extra.disc.title)
-            : String(extra.kind || "extra").replace(/_/g, " ");
-        root.controller.playViewingItem({
-            titleKind: "extra",
-            titleId: extra.placementPublicId ? String(extra.placementPublicId) : String(extra.publicId || ""),
-            videoId: extra.videoPublicId ? String(extra.videoPublicId) : String(extra.publicId || ""),
-            title: label,
-            positionSeconds: position
-        });
+        root.movie = Object.assign({}, base, updated, { watched: root.isWatched });
     }
 
     function openGenre(genre) {
@@ -441,13 +320,24 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
+    // Closing the player leaves a new position behind.
+    Connections {
+        target: root.controller
+        ignoreUnknownSignals: true
+        function onPlayerOpenChanged() {
+            if (root.controller.playerOpen !== true && root.hasMovie) root.readMovie(function() {});
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         color: DesktopTheme.color.background
     }
 
-    DesktopScrollArea {
+    DesktopPageScrollArea {
         anchors.fill: parent
+        router: root.router
+        ready: !root.loading && !root.creditsLoading
 
         Column {
             x: 28
@@ -512,7 +402,7 @@ FocusScope {
                         iconName: "play"
                         variant: "primary"
                         size: "md"
-                        enabled: root.selectedVideo !== null && !root.unplayable
+                        enabled: videoMenu.playable
                         onClicked: root.playSelected()
                     }
 
@@ -523,7 +413,7 @@ FocusScope {
                         variant: "secondary"
                         size: "md"
                         visible: root.resumable
-                        enabled: root.selectedVideo !== null && !root.unplayable
+                        enabled: videoMenu.playable
                         onClicked: root.startOver()
                     }
 
@@ -555,18 +445,18 @@ FocusScope {
                         iconName: root.isWatched ? "close" : "check"
                         variant: "secondary"
                         size: "md"
-                        enabled: !root.watchedBusy
+                        enabled: !videoMenu.busy
                         onClicked: root.toggleWatched()
                     }
 
                     DesktopButton {
                         id: favoriteButtonItem
                         objectName: "movieFavoriteButton"
-                        text: root.favoriteKnown && root.favorite ? "Remove from Favorites" : "Add to Favorites"
+                        text: root.favorite ? "Remove from Favorites" : "Add to Favorites"
                         iconName: "favorites"
                         variant: "secondary"
                         size: "md"
-                        enabled: !root.favoriteBusy
+                        enabled: !videoMenu.busy
                         onClicked: root.toggleFavorite()
                     }
 
@@ -590,18 +480,16 @@ FocusScope {
                         size: "md"
                         onClicked: root.openEditDialog()
                     }
-                }
 
-                DesktopText {
-                    id: actionErrorLabel
-                    objectName: "movieActionError"
-                    width: parent.width
-                    visible: text.length > 0
-                    text: root.actionError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
+                    DesktopIconButton {
+                        id: menuButtonItem
+                        objectName: "movieMenuButton"
+                        iconName: "more"
+                        tooltip: "Options for " + root.displayTitle
+                        variant: "ghost"
+                        enabled: !videoMenu.busy
+                        onClicked: videoMenu.openAt(menuButtonItem, 0, menuButtonItem.height + 4)
+                    }
                 }
 
                 Rectangle {
@@ -620,146 +508,175 @@ FocusScope {
                     }
                 }
 
-                RowLayout {
-                    id: movieInfoRow
+                Item {
+                    id: movieHeaderArea
+                    objectName: "movieHeaderArea"
                     width: parent.width
-                    spacing: 22
+                    height: movieInfoRow.height
 
-                    readonly property real posterWidth: Math.min(200, Math.max(120, width * 0.3))
-
-                    Rectangle {
-                        Layout.preferredWidth: movieInfoRow.posterWidth
-                        Layout.preferredHeight: movieInfoRow.posterWidth * 1.5
-                        Layout.alignment: Qt.AlignTop
-                        radius: DesktopTheme.radius.lg
-                        color: DesktopTheme.color.muted
-                        clip: true
-
-                        DesktopArtwork {
-                            anchors.fill: parent
-                            source: root.movie && root.movie.posterUrl ? String(root.movie.posterUrl) : ""
-                            iconName: "movies"
-                            iconSize: 38
-                        }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onPressed: function(mouse) { videoMenu.openAt(movieHeaderArea, mouse.x, mouse.y); }
                     }
 
-                    Column {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.alignment: Qt.AlignTop
-                        spacing: 10
+                    RowLayout {
+                        id: movieInfoRow
+                        width: parent.width
+                        spacing: 22
 
-                        DesktopText {
-                            width: parent.width
-                            text: root.displayTitle
-                            typeRole: DesktopTheme.text.title
-                            color: DesktopTheme.color.foreground
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
-
-                        DesktopText {
-                            width: parent.width
-                            visible: text.length > 0
-                            text: root.metadataText
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.mutedForeground
-                            elide: Text.ElideRight
-                        }
-
-                        DesktopText {
-                            width: parent.width
-                            visible: root.isWatched
-                            text: "Watched"
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.success
-                        }
+                        readonly property real posterWidth: Math.min(200, Math.max(120, width * 0.3))
 
                         Rectangle {
-                            width: Math.min(320, parent.width)
-                            height: 6
-                            radius: 3
-                            visible: !root.isWatched && root.progressFraction > 0
+                            Layout.preferredWidth: movieInfoRow.posterWidth
+                            Layout.preferredHeight: movieInfoRow.posterWidth * 1.5
+                            Layout.alignment: Qt.AlignTop
+                            radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.muted
+                            clip: true
+
+                            DesktopArtwork {
+                                anchors.fill: parent
+                                source: root.movie && root.movie.posterUrl ? String(root.movie.posterUrl) : ""
+                                iconName: "movies"
+                                iconSize: 38
+                            }
+                        }
+
+                        Column {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.alignment: Qt.AlignTop
+                            spacing: 10
+
+                            DesktopText {
+                                width: parent.width
+                                text: root.displayTitle
+                                typeRole: DesktopTheme.text.title
+                                color: DesktopTheme.color.foreground
+                                wrapMode: Text.WordWrap
+                                elide: Text.ElideNone
+                            }
+
+                            DesktopText {
+                                width: parent.width
+                                visible: text.length > 0
+                                text: root.metadataText
+                                typeRole: DesktopTheme.text.bodySm
+                                color: DesktopTheme.color.mutedForeground
+                                elide: Text.ElideRight
+                            }
+
+                            DesktopText {
+                                objectName: "movieTagline"
+                                width: parent.width
+                                visible: root.hasMovie && !!root.movie.tagline
+                                text: visible ? "“" + root.movie.tagline + "”" : ""
+                                typeRole: DesktopTheme.text.body
+                                font.italic: true
+                                color: DesktopTheme.color.mutedForeground
+                                fit: "wrap"
+                            }
+
+                            DesktopText {
+                                width: parent.width
+                                visible: root.isWatched
+                                text: "Watched"
+                                typeRole: DesktopTheme.text.caption
+                                color: DesktopTheme.color.success
+                            }
 
                             Rectangle {
-                                width: parent.width * root.progressFraction
-                                height: parent.height
+                                width: Math.min(320, parent.width)
+                                height: 6
                                 radius: 3
-                                color: DesktopTheme.color.primary
-                            }
-                        }
+                                visible: !root.isWatched && root.progressFraction > 0
+                                color: DesktopTheme.color.muted
 
-                        DesktopText {
-                            width: parent.width
-                            visible: root.resumeNotice.length > 0
-                            text: root.resumeNotice
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
-                        }
-
-                        DesktopText {
-                            width: parent.width
-                            visible: root.unplayable
-                            text: root.unplayableReason
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.warning
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
-
-                        DesktopText {
-                            width: parent.width
-                            text: root.overviewText
-                            visible: text.length > 0
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.cardForeground
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
-
-                        Flow {
-                            width: parent.width
-                            spacing: 8
-
-                            DesktopButton {
-                                visible: root.tmdbCollectionId > 0
-                                text: root.movie && root.movie.collectionName
-                                    ? String(root.movie.collectionName) : "View franchise"
-                                variant: "link"
-                                size: "sm"
-                                onClicked: root.openFranchise()
-                            }
-
-                            Repeater {
-                                model: root.movieGenres
-                                delegate: DesktopButton {
-                                    text: modelData && modelData.name ? String(modelData.name) : String(modelData && modelData.slug || "Genre")
-                                    variant: "link"
-                                    size: "sm"
-                                    onClicked: root.openGenre(modelData)
+                                Rectangle {
+                                    width: parent.width * root.progressFraction
+                                    height: parent.height
+                                    radius: 3
+                                    color: DesktopTheme.color.primary
                                 }
                             }
-                        }
 
-                        DesktopText {
-                            width: parent.width
-                            visible: root.movie && root.movie.metadataSource
-                                && String(root.movie.metadataSource).length > 0
-                            text: root.movie && root.movie.metadataSource
-                                ? "Metadata: " + String(root.movie.metadataSource) : ""
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
-                            elide: Text.ElideRight
+                            DesktopText {
+                                width: parent.width
+                                visible: root.resumeNotice.length > 0
+                                text: root.resumeNotice
+                                typeRole: DesktopTheme.text.caption
+                                color: DesktopTheme.color.mutedForeground
+                            }
+
+                            DesktopText {
+                                width: parent.width
+                                visible: root.unplayable
+                                text: root.unplayableReason
+                                typeRole: DesktopTheme.text.bodySm
+                                color: DesktopTheme.color.warning
+                                wrapMode: Text.WordWrap
+                                elide: Text.ElideNone
+                            }
+
+                            DesktopText {
+                                width: parent.width
+                                text: root.overviewText
+                                visible: text.length > 0
+                                typeRole: DesktopTheme.text.bodySm
+                                color: DesktopTheme.color.cardForeground
+                                wrapMode: Text.WordWrap
+                                elide: Text.ElideNone
+                            }
+
+                            Flow {
+                                width: parent.width
+                                spacing: 8
+
+                                DesktopButton {
+                                    visible: root.tmdbCollectionId > 0
+                                    text: root.movie && root.movie.collectionName
+                                        ? String(root.movie.collectionName) : "View franchise"
+                                    variant: "link"
+                                    size: "sm"
+                                    onClicked: root.openFranchise()
+                                }
+
+                                Repeater {
+                                    model: root.movieGenres
+                                    delegate: DesktopButton {
+                                        text: modelData && modelData.name ? String(modelData.name) : String(modelData && modelData.slug || "Genre")
+                                        variant: "link"
+                                        size: "sm"
+                                        onClicked: root.openGenre(modelData)
+                                    }
+                                }
+                            }
+
+                            DesktopMetadataAttribution {
+                                objectName: "movieAttribution"
+                                width: parent.width
+                                provider: root.hasMovie ? String(root.movie.metadataSource || "") : ""
+                            }
                         }
                     }
+                }
+
+                MovieDetailsSection {
+                    id: detailsSection
+                    width: parent.width
+                    movie: root.movie
+                    runtimeText: root.runtimeText
+                    versions: root.videos.map((video, index) => ({
+                        label: root.versionLabel(video, index), durationText: root.formatTime(video.duration)
+                    }))
                 }
 
                 DesktopExtrasRow {
                     id: extrasRowItem
                     width: parent.width
                     extras: root.extras
-                    onPlayRequested: function(extra) { root.playExtra(extra); }
+                    onPlayRequested: function(extra) { root.controller.playViewingItem(extra); }
                 }
 
                 DesktopCreditsList {
@@ -778,6 +695,18 @@ FocusScope {
 
             Item { width: 1; height: 24 }
         }
+    }
+
+    DesktopVideoMenu {
+        id: videoMenu
+        api: root.api
+        controller: root.controller
+        router: root.router
+        auth: root.auth
+        item: root.movie
+        videoId: root.selectedVideoId
+        showOpenDetails: false
+        onAddToCollectionRequested: root.openAddDialog()
     }
 
     DesktopAddToCollectionDialog {

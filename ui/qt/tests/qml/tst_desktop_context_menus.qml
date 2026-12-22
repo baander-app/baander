@@ -675,6 +675,15 @@ TestCase {
         }
     }
 
+    Component { id: signalSpyComponent; SignalSpy {} }
+
+    function test_a_double_click_starts_a_track_once() {
+        const host = createTemporaryObject(rowHostComponent, testCase.Window.window.contentItem, { api: createApi({}) });
+        const activated = createTemporaryObject(signalSpyComponent, testCase, { target: host.row, signalName: "activated" });
+        mouseDoubleClickSequence(host.row, host.row.width / 2, 20);
+        compare(activated.count, 1);
+    }
+
     function test_track_row_and_cover_card_open_menus_on_right_click() {
         const api = createApi({
             "GET /api/user/songs/loved/state": ok(envelope({ song1: false })),

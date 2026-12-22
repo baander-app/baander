@@ -9,6 +9,8 @@ FocusScope {
     property var router: null
     property string routePrefix: "/people/"
     property string subtitle: ""
+    /** Names the card to `DesktopPageScrollArea`. */
+    property string positionKey: root.personId
 
     readonly property string personId: root.person && root.person.publicId ? String(root.person.publicId) : ""
     readonly property string personName: root.person && root.person.name ? String(root.person.name) : "Unknown"

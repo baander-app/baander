@@ -7,6 +7,8 @@ FocusScope {
     id: root
     property var series: ({})
     property var router: null
+    /** Names the card to `DesktopPageScrollArea`. */
+    property string positionKey: root.seriesId
 
     readonly property string seriesId: root.series && root.series.publicId ? String(root.series.publicId) : ""
     readonly property string seriesName: root.series && root.series.name ? String(root.series.name) : "Untitled"

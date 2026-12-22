@@ -1,0 +1,87 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Baander.Desktop.Components
+
+/**
+ * Scroll area of a page that keeps its scroll position and focused card across Back, Forward and a
+ * reload of its data. A route change replaces the page, so the position is stored with the router's
+ * history entry and applied once `ready`. A card takes part by naming itself in `positionKey`.
+ */
+DesktopScrollArea {
+    id: root
+    property var router: null
+    /** Whether the data that gives the page its height is loaded. */
+    property bool ready: true
+    /** The position still to be restored, as `position()` returns it. */
+    property var pending: null
+    /** Whether the loaded page is laid out, so that `position()` describes it. */
+    property bool settled: false
+
+    function position() {
+        let item = root.Window.activeFocusItem;
+        while (item && item !== root && !item.positionKey) item = item.parent;
+        return { y: root.flickableItem.contentY, key: item && item !== root ? String(item.positionKey) : "" };
+    }
+
+    function findCard(item, key) {
+        if (!item.visible) return null;
+        if (item.positionKey === key) return item;
+        for (let i = 0; i < item.children.length; ++i) {
+            const found = root.findCard(item.children[i], key);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function restore() {
+        if (root.pending === null || !root.ready) return;
+        const flickable = root.flickableItem;
+        flickable.contentY = Math.max(0, Math.min(root.pending.y, flickable.contentHeight - flickable.height));
+        const card = root.pending.key.length > 0 ? root.findCard(flickable.contentItem, root.pending.key) : null;
+        if (card === null) return;
+        // Focus inside the page's scopes only, so a field in use elsewhere keeps the keyboard.
+        card.focus = true;
+        root.focus = true;
+    }
+
+    onReadyChanged: {
+        if (root.ready || !root.settled) return;
+        root.pending = root.position();
+        root.settled = false;
+    }
+
+    Component.onCompleted: {
+        if (!root.router || typeof root.router.recall !== "function") return;
+        root.pending = root.router.recall("position") || null;
+    }
+
+    resources: [
+        Connections {
+            target: root.router
+            ignoreUnknownSignals: true
+            function onLeaving() {
+                root.router.remember("position", root.pending !== null ? root.pending : root.position());
+            }
+        },
+        Connections {
+            target: root.flickableItem
+            function onContentHeightChanged() { root.restore(); }
+            function onMovementStarted() { root.pending = null; }
+        },
+        Connections {
+            target: root.ScrollBar.vertical
+            function onPressedChanged() { root.pending = null; }
+        },
+        FrameAnimation {
+            running: root.ready && !root.settled
+            onRunningChanged: if (running) reset()
+            onTriggered: {
+                root.restore();
+                // The first frame lays out the loaded content, so its height is final by the second.
+                if (currentFrame < 2) return;
+                root.pending = null;
+                root.settled = true;
+            }
+        }
+    ]
+}

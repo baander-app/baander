@@ -57,6 +57,36 @@ TestCase {
         compare(router.historyLength, 5);
     }
 
+    function test_each_history_entry_keeps_what_its_page_remembered() {
+        const router = createTemporaryObject(routerComponent, testCase.Window.window.contentItem);
+        let left = [];
+        router.leaving.connect(function() {
+            left.push(router.route);
+            router.remember("position", router.route);
+        });
+
+        router.navigate("/movies/browse");
+        router.navigate("/movies/one");
+        compare(router.recall("position"), undefined);
+        router.navigate("/movies/one");
+        compare(left, ["/music", "/movies/browse"]);
+
+        verify(router.back());
+        compare(router.recall("position"), "/movies/browse");
+        verify(router.forward());
+        compare(router.recall("position"), "/movies/one");
+
+        // A new branch and a replaced entry start without memories.
+        verify(router.back());
+        router.navigate("/movies/two");
+        compare(router.recall("position"), undefined);
+        verify(router.back());
+        router.replace("/movies/genres");
+        compare(router.recall("position"), undefined);
+        verify(router.back());
+        compare(router.recall("position"), "/music");
+    }
+
     function test_switch_media_navigates_to_root_and_query_helpers() {
         const router = createTemporaryObject(routerComponent, testCase.Window.window.contentItem);
         verify(router.switchMedia("music"));

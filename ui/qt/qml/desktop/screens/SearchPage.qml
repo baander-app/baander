@@ -5,7 +5,8 @@ import Baander.Desktop.Components
 
 /**
  * Global search page with movie/people/franchise/collection results (`GET /api/movies/search`)
- * and music results (`GET /api/albums/`, `/api/artists/`, `/api/songs/`) by query and scope.
+ * and music results (`GET /api/albums/`, `/api/artists/`, `/api/songs/`) by query and scope. A song
+ * result plays with the other song results queued behind it.
  */
 FocusScope {
     id: root
@@ -226,16 +227,6 @@ FocusScope {
     function retryMovies() { root.loadMovies(); }
     function retryMusic() { root.loadMusic(); }
 
-    function openMovie(movie) {
-        if (!movie) return;
-        root.navigate("/movies/" + root.encode(movie.publicId));
-    }
-
-    function openPerson(person) {
-        if (!person) return;
-        root.navigate("/people/" + root.encode(person.publicId));
-    }
-
     function openFranchise(franchise) {
         if (!franchise) return;
         root.navigate("/movies/franchises/" + root.encode(franchise.collectionId));
@@ -256,9 +247,15 @@ FocusScope {
         root.navigate("/music/artists/" + root.encode(artist.publicId));
     }
 
-    function openSong(song) {
-        if (!song) return;
-        root.navigate("/music/songs/" + root.encode(song.publicId));
+    /** Plays the song with every available result as its queue; an unavailable one opens its page. */
+    function playSong(index) {
+        const song = root.musicSongs[index];
+        if (song.available === false) {
+            root.navigate("/music/songs/" + root.encode(song.publicId));
+        } else if (!player.playSongFromList("search:" + root.queryText, "Search: " + root.queryText,
+                                            root.musicSongs, index, {})) {
+            DesktopToasts.error(player.lastError);
+        }
     }
 
     function albumArtist(album) {
@@ -266,14 +263,8 @@ FocusScope {
         return album.artists[0] && album.artists[0].name ? String(album.artists[0].name) : "";
     }
 
-    function albumCover(album) {
-        if (!album || !album.coverImage || !album.coverImage.url) return "";
-        return String(album.coverImage.url);
-    }
-
-    function artistInitial(artist) {
-        if (!artist || !artist.name) return "?";
-        return String(artist.name).charAt(0).toUpperCase();
+    function coverOf(item) {
+        return item.coverImage && item.coverImage.url ? String(item.coverImage.url) : "";
     }
 
     function formatDuration(seconds) {
@@ -299,13 +290,21 @@ FocusScope {
         function onRouteChanged() { if (root.selfNavigating) return; root.load(); }
     }
 
+    MusicPlayer {
+        id: player
+        controller: root.controller
+        api: root.api
+    }
+
     Rectangle {
         anchors.fill: parent
         color: DesktopTheme.color.background
     }
 
-    DesktopScrollArea {
+    DesktopPageScrollArea {
         anchors.fill: parent
+        router: root.router
+        ready: !root.moviesLoading && !root.musicLoading
 
         Column {
             x: 28
@@ -401,17 +400,16 @@ FocusScope {
                     visible: !root.moviesLoading && root.moviesError.length === 0
                         && root.movieResults.movies && root.movieResults.movies.length > 0
 
-                    Row {
+                    RowLayout {
                         width: parent.width
                         spacing: 8
 
                         DesktopText {
+                            Layout.fillWidth: true
                             text: "Movies"
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.foreground
                         }
-
-                        Item { width: Math.max(0, parent.width - 180); height: 1 }
 
                         DesktopButton {
                             objectName: "searchAllMoviesLink"
@@ -430,10 +428,12 @@ FocusScope {
                             id: movieRepeaterItem
                             model: root.movieResults.movies || []
                             delegate: DesktopMovieCard {
+                                positionKey: "movie:" + movieId
                                 movie: modelData
                                 api: root.api
                                 controller: root.controller
                                 router: root.router
+                                auth: root.auth
                                 onChanged: root.loadMovies()
                                 onAddToCollectionRequested: function(movie) {
                                     addDialog.openFor(movie.publicId, movie.title);
@@ -449,17 +449,16 @@ FocusScope {
                     visible: !root.moviesLoading && root.moviesError.length === 0
                         && root.movieResults.people && root.movieResults.people.length > 0
 
-                    Row {
+                    RowLayout {
                         width: parent.width
                         spacing: 8
 
                         DesktopText {
+                            Layout.fillWidth: true
                             text: "People"
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.foreground
                         }
-
-                        Item { width: Math.max(0, parent.width - 200); height: 1 }
 
                         DesktopButton {
                             objectName: "searchAllPeopleLink"
@@ -478,11 +477,11 @@ FocusScope {
                             id: peopleRepeaterItem
                             model: root.movieResults.people || []
                             delegate: DesktopPersonCard {
+                                positionKey: "person:" + personId
                                 person: modelData
                                 router: root.router
                                 routePrefix: "/people/"
                                 subtitle: root.movieCountText(modelData)
-                                onOpenRequested: root.openPerson(modelData)
                             }
                         }
                     }
@@ -494,17 +493,16 @@ FocusScope {
                     visible: !root.moviesLoading && root.moviesError.length === 0
                         && root.movieResults.franchises && root.movieResults.franchises.length > 0
 
-                    Row {
+                    RowLayout {
                         width: parent.width
                         spacing: 8
 
                         DesktopText {
+                            Layout.fillWidth: true
                             text: "Franchises"
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.foreground
                         }
-
-                        Item { width: Math.max(0, parent.width - 250); height: 1 }
 
                         DesktopButton {
                             objectName: "searchAllFranchisesLink"
@@ -540,17 +538,16 @@ FocusScope {
                     visible: !root.moviesLoading && root.moviesError.length === 0
                         && root.movieResults.collections && root.movieResults.collections.length > 0
 
-                    Row {
+                    RowLayout {
                         width: parent.width
                         spacing: 8
 
                         DesktopText {
+                            Layout.fillWidth: true
                             text: "Your collections"
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.foreground
                         }
-
-                        Item { width: Math.max(0, parent.width - 250); height: 1 }
 
                         DesktopButton {
                             objectName: "searchAllCollectionsLink"
@@ -610,56 +607,25 @@ FocusScope {
 
                     Flow {
                         width: parent.width
-                        spacing: 12
+                        spacing: 16
 
                         Repeater {
                             id: artistRepeaterItem
                             model: root.musicArtists
-                            delegate: Rectangle {
+                            delegate: MusicCoverCard {
+                                property string positionKey: "artist:" + String(modelData.publicId)
                                 width: 140
-                                height: 128
-                                radius: DesktopTheme.radius.lg
-                                color: DesktopTheme.color.card
-                                border.color: DesktopTheme.color.border
-                                border.width: 1
-
-                                Column {
-                                    anchors.centerIn: parent
-                                    spacing: 8
-                                    width: parent.width - 16
-
-                                    Rectangle {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 64
-                                        height: 64
-                                        radius: 32
-                                        color: DesktopTheme.color.secondary
-
-                                        DesktopText {
-                                            anchors.centerIn: parent
-                                            text: root.artistInitial(modelData)
-                                            typeRole: DesktopTheme.text.title
-                                            color: DesktopTheme.color.foreground
-                                        }
-                                    }
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: modelData && modelData.name ? String(modelData.name) : "Artist"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        fontWeight: 500
-                                        color: DesktopTheme.color.foreground
-                                        horizontalAlignment: Text.AlignHCenter
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.openArtist(modelData)
-                                }
+                                height: implicitHeight
+                                contextKind: "artist"
+                                contextItem: modelData
+                                api: root.api
+                                controller: root.controller
+                                router: root.router
+                                auth: root.auth
+                                title: String(modelData.name || "Unknown artist")
+                                artworkSource: root.coverOf(modelData)
+                                iconName: "artists"
+                                onActivated: root.openArtist(modelData)
                             }
                         }
                     }
@@ -678,64 +644,26 @@ FocusScope {
 
                     Flow {
                         width: parent.width
-                        spacing: 14
+                        spacing: 16
 
                         Repeater {
                             id: albumRepeaterItem
                             model: root.musicAlbums
-                            delegate: Rectangle {
-                                width: 164
-                                height: 232
-                                radius: DesktopTheme.radius.lg
-                                color: DesktopTheme.color.card
-                                border.color: DesktopTheme.color.border
-                                border.width: 1
-
-                                Column {
-                                    anchors.fill: parent
-                                    anchors.margins: 10
-                                    spacing: 6
-
-                                    Rectangle {
-                                        width: parent.width
-                                        height: 150
-                                        radius: DesktopTheme.radius.md
-                                        color: DesktopTheme.color.muted
-                                        clip: true
-
-                                        DesktopArtwork {
-                                            anchors.fill: parent
-                                            source: root.albumCover(modelData)
-                                            iconName: "albums"
-                                            iconSize: 28
-                                        }
-                                    }
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: modelData && modelData.title
-                                            ? String(modelData.title) : "Untitled"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        fontWeight: 500
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: root.albumArtist(modelData)
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.openAlbum(modelData)
-                                }
+                            delegate: MusicCoverCard {
+                                property string positionKey: "album:" + String(modelData.publicId)
+                                width: 168
+                                height: implicitHeight
+                                contextKind: "album"
+                                contextItem: modelData
+                                api: root.api
+                                controller: root.controller
+                                router: root.router
+                                auth: root.auth
+                                title: String(modelData.title || "Untitled")
+                                subtitle: root.albumArtist(modelData)
+                                artworkSource: root.coverOf(modelData)
+                                iconName: "albums"
+                                onActivated: root.openAlbum(modelData)
                             }
                         }
                     }
@@ -759,17 +687,21 @@ FocusScope {
                         Repeater {
                             id: songRepeaterItem
                             model: root.musicSongs
-                            delegate: DesktopListRow {
+                            delegate: MusicTrackRow {
+                                property string positionKey: "song:" + String(modelData.publicId)
                                 width: parent.width
-                                height: 50
-                                iconName: "songs"
-                                title: modelData && modelData.title
-                                    ? String(modelData.title) : "Untitled"
-                                subtitle: modelData && (modelData.artistName || modelData.albumName)
-                                    ? String(modelData.artistName || modelData.albumName) : ""
-                                trailingText: modelData && modelData.available === false
-                                    ? "Unavailable" : root.formatDuration(modelData && modelData.length)
-                                onClicked: root.openSong(modelData)
+                                title: String(modelData.title || "Untitled")
+                                subtitle: String(modelData.artistName || modelData.albumName || "")
+                                artworkSource: String(modelData.artworkUrl || "")
+                                durationText: root.formatDuration(modelData.length)
+                                badgeText: modelData.available === false ? "Unavailable" : ""
+                                available: modelData.available !== false
+                                songData: modelData
+                                api: root.api
+                                controller: root.controller
+                                router: root.router
+                                auth: root.auth
+                                onActivated: root.playSong(index)
                             }
                         }
                     }

@@ -20,6 +20,8 @@ Item {
     /** The collection the owner lists the movie in, which adds the entry that removes it from there. */
     property string collectionId: ""
     property bool showOpenDetails: true
+    /** The version Play starts; empty for the title's default one. */
+    property string videoId: ""
     /**
      * Entries of the owner in `DesktopMenu`'s format; choosing one emits `extraTriggered(id)`.
      * They carry no icon: the menu already has the three the design language allows.
@@ -37,8 +39,10 @@ Item {
     /** The file a party plays; empty when the title has no default one. */
     readonly property string defaultVideoId: String((root.item && (root.item.videoId || root.item.defaultVideoPublicId)) || "")
     readonly property var video: root.findVideo()
+    readonly property bool playable: root.video !== null
+        && !(root.video.source && root.video.source.playable === false)
     readonly property bool resumable: root.video !== null
-        && (Number(root.video.positionSeconds) > 0 || Number(root.item.progress) > 0)
+        && (Number(root.video.positionSeconds) > 0 || (root.videoId === "" && Number(root.item.progress) > 0))
     readonly property bool watchedKnown: root.watchedOverride !== null
         || (!!root.item && root.item.watched !== undefined && root.item.watched !== null)
     readonly property bool isWatched: root.watchedOverride !== null
@@ -53,8 +57,9 @@ Item {
     signal addToCollectionRequested(var movie)
     signal extraTriggered(string id)
 
-    onItemChanged: {
-        root.watchedOverride = null;
+    onItemChanged: root.watchedOverride = null
+    // Titles carry no favorite state, so it outlives a refresh of the same title.
+    onTitleIdChanged: {
         root.favorite = false;
         root.favoriteKnown = false;
         root.favoriteUnavailable = false;
@@ -66,8 +71,9 @@ Item {
             return { publicId: root.defaultVideoId, positionSeconds: root.item.positionSeconds };
         }
         const videos = root.item.videos || [];
+        const wanted = root.videoId || root.defaultVideoId;
         for (let i = 0; i < videos.length; ++i) {
-            if (videos[i] && String(videos[i].publicId) === root.defaultVideoId) return videos[i];
+            if (videos[i] && String(videos[i].publicId) === wanted) return videos[i];
         }
         return videos.length > 0 ? videos[0] : null;
     }
@@ -75,7 +81,7 @@ Item {
     function buildEntries() {
         const writable = root.titleId.length > 0 && !root.busy;
         const list = [{ id: "play", label: root.resumable ? "Resume" : "Play", icon: "play",
-                        enabled: root.video !== null }];
+                        enabled: root.playable }];
         if (root.showOpenDetails) list.push({ id: "open", label: "Open details" });
         list.push(...partyHelper.menuEntries());
         if (!root.watchedKnown || !root.isWatched) {
@@ -134,8 +140,10 @@ Item {
         root.detailsOpened();
     }
 
-    function play() {
-        if (root.video === null) {
+    function play() { root.playFrom(root.video ? root.video.positionSeconds : 0); }
+
+    function playFrom(seconds) {
+        if (!root.playable) {
             DesktopToasts.error("This " + root.kind + " is unavailable for playback.");
             return;
         }
@@ -148,7 +156,7 @@ Item {
             titleId: root.titleId,
             videoId: String(root.video.publicId),
             title: root.title,
-            positionSeconds: Math.max(0, Number(root.video.positionSeconds) || 0)
+            positionSeconds: Math.max(0, Number(seconds) || 0)
         });
     }
 

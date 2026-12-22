@@ -4,7 +4,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * TV series detail: seasons tabs, episode list with play/resume/watched actions, series and
+ * TV series detail: seasons tabs, episode list with play/resume and an action menu, series and
  * season watched actions, next episode, extras, credits and paging.
  */
 FocusScope {
@@ -29,15 +29,13 @@ FocusScope {
     property bool episodesLoading: false
     property string episodesError: ""
     property int episodesPage: 1
+    property bool refreshing: false
     property var credits: []
     property var creditsMeta: ({})
     property bool creditsLoading: false
     property string creditsError: ""
     property int creditsPage: 1
     property var nextEpisode: null
-    property var watchedOverrides: ({})
-    property string contextSeasonId: ""
-    property string actionError: ""
 
     readonly property string seriesId: root.param("publicId")
     readonly property string displayTitle: root.notFound ? "Series unavailable"
@@ -82,7 +80,6 @@ FocusScope {
     readonly property alias nextEpisodePlayButton: nextEpisodePlayButtonItem
     readonly property alias extrasRow: extrasRowItem
     readonly property alias creditsList: creditsListControl
-    readonly property alias actionErrorText: actionErrorLabel
 
     focus: false
     activeFocusOnTab: true
@@ -181,8 +178,6 @@ FocusScope {
     }
 
     function load() {
-        root.actionError = "";
-        root.watchedOverrides = {};
         root.credits = [];
         root.creditsMeta = {};
         root.nextEpisode = null;
@@ -199,8 +194,8 @@ FocusScope {
         }
         root.loading = true;
         root.api.get("/api/tv/series/" + root.encode(root.seriesId), function(response) {
-            root.loading = false;
             if (!response || response.ok !== true) {
+                root.loading = false;
                 if (response && response.status === 404) {
                     root.notFound = true;
                     root.series = null;
@@ -213,6 +208,7 @@ FocusScope {
             }
             const data = response.data && response.data.data ? response.data.data : null;
             if (!data || typeof data !== "object") {
+                root.loading = false;
                 root.errorMessage = "Failed to load series.";
                 root.series = null;
                 return;
@@ -224,6 +220,7 @@ FocusScope {
             root.loadEpisodes();
             root.loadCredits(1);
             root.loadNext();
+            root.loading = false;
         });
     }
 
@@ -243,6 +240,17 @@ FocusScope {
         }
         root.episodesLoading = true;
         root.episodesError = "";
+        root.readEpisodes(function(response) {
+            root.episodesLoading = false;
+            if (response && response.ok === true) return;
+            root.episodesError = response && response.error ? String(response.error)
+                : "Unable to load results. Try again.";
+            root.episodes = [];
+        });
+    }
+
+    /** Takes over the episodes of an answer that carries them; the page keeps those it has otherwise. */
+    function readEpisodes(done) {
         const query = { page: root.episodesPage, limit: 50 };
         if (root.selectedSeasonId === "unseasoned") query.unseasoned = true;
         else query.season = root.selectedSeasonId;
@@ -251,18 +259,26 @@ FocusScope {
         root.api.getWithQuery("/api/tv/series/" + root.encode(root.seriesId) + "/episodes", query,
                               function(response) {
             if (root.selectedSeasonId !== requestedSeason || root.episodesPage !== requestedPage) return;
-            root.episodesLoading = false;
-            if (!response || response.ok !== true) {
-                root.episodesError = response && response.error ? String(response.error)
-                    : "Unable to load results. Try again.";
-                root.episodes = [];
-                return;
+            if (response && response.ok === true) {
+                const body = response.data || {};
+                root.episodes = Array.isArray(body.data) ? body.data : [];
+                root.episodesMeta = body.meta && typeof body.meta === "object" ? body.meta : {};
             }
-            const body = response.data || {};
-            root.episodes = Array.isArray(body.data) ? body.data : [];
-            root.episodesMeta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            root.episodesError = "";
+            done(response);
         });
+    }
+
+    /** Reads what playing or marking an episode, season or series changes. */
+    function refreshProgress() {
+        if (!root.series || root.episodesLoading || root.selectedOwnedCount <= 0) return;
+        root.refreshing = true;
+        root.readEpisodes(function() { root.refreshing = false; });
+        root.loadNext();
+    }
+
+    function watchedSaved(ok, error) {
+        if (ok) root.refreshProgress();
+        else DesktopToasts.error(error);
     }
 
     function loadNext() {
@@ -272,14 +288,8 @@ FocusScope {
             if (!response || response.ok !== true) return;
             const body = response.data || {};
             const items = Array.isArray(body.data && body.data.items) ? body.data.items : [];
-            for (let i = 0; i < items.length; ++i) {
-                const item = items[i];
-                if (!item || String(item.titleKind) !== "episode") continue;
-                if (seriesName.length > 0 && item.seriesTitle
-                        && String(item.seriesTitle) !== seriesName) continue;
-                root.nextEpisode = item;
-                return;
-            }
+            root.nextEpisode = items.find(item => item && String(item.titleKind) === "episode"
+                && (seriesName.length === 0 || !item.seriesTitle || String(item.seriesTitle) === seriesName)) || null;
         });
     }
 
@@ -329,61 +339,6 @@ FocusScope {
         root.loadEpisodes();
     }
 
-    function watchedKey(kind, publicId) {
-        return String(kind) + ":" + String(publicId);
-    }
-
-    function watchedFor(kind, publicId, fallback) {
-        const key = root.watchedKey(kind, publicId);
-        if (root.watchedOverrides && root.watchedOverrides[key] !== undefined) {
-            return root.watchedOverrides[key] === true;
-        }
-        return fallback === true;
-    }
-
-    function applyWatched(kind, publicId, watched) {
-        const updated = {};
-        const keys = Object.keys(root.watchedOverrides || {});
-        for (let i = 0; i < keys.length; ++i) updated[keys[i]] = root.watchedOverrides[keys[i]];
-        updated[root.watchedKey(kind, publicId)] = watched === true;
-        root.watchedOverrides = updated;
-    }
-
-    function markWatched(kind, publicId, watched) {
-        if (!root.api || typeof root.api.put !== "function" || !publicId) {
-            root.actionError = "Could not update the watched state. Try again.";
-            return;
-        }
-        root.actionError = "";
-        const targetKind = String(kind);
-        const targetId = String(publicId);
-        root.api.put("/api/activity/watched/" + root.encode(targetKind) + "/" + root.encode(targetId),
-                     { watched: watched === true }, function(response) {
-            if (!response || response.ok !== true) {
-                root.actionError = response && response.error ? String(response.error)
-                    : "Could not update the watched state. Try again.";
-                return;
-            }
-            if (targetKind === "episode") root.applyWatched("episode", targetId, watched === true);
-            else if (targetKind === "series") {
-                for (let i = 0; i < root.episodes.length; ++i) {
-                    root.applyWatched("episode", root.episodes[i].publicId, watched === true);
-                }
-            } else if (targetKind === "season") {
-                root.applyWatched("season", targetId, watched === true);
-                for (let i = 0; i < root.episodes.length; ++i) {
-                    if (String(root.episodes[i].seasonPublicId) === targetId) {
-                        root.applyWatched("episode", root.episodes[i].publicId, watched === true);
-                    }
-                }
-            }
-        });
-    }
-
-    function episodeWatched(episode) {
-        return root.watchedFor("episode", episode && episode.publicId, episode && episode.watched === true);
-    }
-
     function episodeTitle(episode) {
         if (!episode) return "Episode";
         if (episode.name) return String(episode.name);
@@ -402,81 +357,9 @@ FocusScope {
         return episode.airDate ? String(episode.airDate) : "";
     }
 
-    function episodeVideo(episode) {
-        if (!episode || !episode.videos || episode.videos.length === 0) return null;
-        const preferred = episode.defaultVideoPublicId ? String(episode.defaultVideoPublicId) : "";
-        for (let i = 0; i < episode.videos.length; ++i) {
-            if (String(episode.videos[i].publicId) === preferred) return episode.videos[i];
-        }
-        return episode.videos[0];
-    }
-
-    function episodePlayable(episode) {
-        return root.episodeVideo(episode) !== null;
-    }
-
-    function episodeResumeSeconds(episode) {
-        const video = root.episodeVideo(episode);
-        const value = video ? Number(video.positionSeconds) : 0;
-        return isFinite(value) && value > 0 ? value : 0;
-    }
-
-    function playEpisode(episode) {
-        if (!episode) return;
-        const video = root.episodeVideo(episode);
-        if (!video) {
-            root.actionError = "This episode is unavailable for playback.";
-            return;
-        }
-        const start = root.episodeResumeSeconds(episode);
-        if (root.controller && typeof root.controller.playViewingItem === "function") {
-            root.controller.playViewingItem({
-                titleKind: "episode",
-                titleId: String(episode.publicId),
-                videoId: String(video.publicId),
-                title: root.episodeTitle(episode),
-                positionSeconds: start
-            });
-            return;
-        }
-        root.actionError = "Playback is unavailable.";
-    }
-
     function openEpisode(episode) {
         if (!episode || !episode.publicId) return;
         root.navigate("/tv/episodes/" + root.encode(episode.publicId));
-    }
-
-    function playExtra(extra) {
-        if (!extra) return;
-        if (!root.controller || typeof root.controller.playViewingItem !== "function") {
-            root.actionError = "Playback is unavailable.";
-            return;
-        }
-        const position = Number(extra.positionSeconds) > 0 ? Number(extra.positionSeconds) : 0;
-        const label = extra.disc ? "Title " + String(extra.disc.title)
-            : String(extra.kind || "extra").replace(/_/g, " ");
-        root.controller.playViewingItem({
-            titleKind: "extra",
-            titleId: extra.placementPublicId ? String(extra.placementPublicId) : String(extra.publicId || ""),
-            videoId: extra.videoPublicId ? String(extra.videoPublicId) : String(extra.publicId || ""),
-            title: label,
-            positionSeconds: position
-        });
-    }
-
-    function playNextEpisode() {
-        if (!root.nextEpisode) return;
-        if (root.controller && typeof root.controller.playViewingItem === "function") {
-            root.controller.playViewingItem(root.nextEpisode);
-        } else {
-            root.openEpisode(root.nextEpisode);
-        }
-    }
-
-    function openNextEpisodeDetails() {
-        if (!root.nextEpisode || !root.nextEpisode.titleId) return;
-        root.navigate("/tv/episodes/" + root.encode(root.nextEpisode.titleId));
     }
 
     function openPerson(publicId) {
@@ -492,6 +375,13 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
+    // Closing the player leaves new positions behind.
+    Connections {
+        target: root.controller
+        ignoreUnknownSignals: true
+        function onPlayerOpenChanged() { if (root.controller.playerOpen !== true) root.refreshProgress(); }
+    }
+
     DesktopWatchedMenu {
         id: seasonContextWatchMenu
         objectName: "seasonContextWatchMenu"
@@ -499,10 +389,7 @@ FocusScope {
         kind: "season"
         publicId: ""
         api: root.api
-        onFinished: function(ok, watched, error) {
-            if (ok) root.applyWatched("season", root.contextSeasonId, watched);
-            else root.actionError = error;
-        }
+        onFinished: function(ok, watched, error) { root.watchedSaved(ok, error); }
     }
 
     Connections {
@@ -527,8 +414,10 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
-    DesktopScrollArea {
+    DesktopPageScrollArea {
         anchors.fill: parent
+        router: root.router
+        ready: !root.loading && !root.episodesLoading && !root.creditsLoading && !root.refreshing
 
         Column {
             x: 28
@@ -616,15 +505,10 @@ FocusScope {
                             elide: Text.ElideNone
                         }
 
-                        DesktopText {
+                        DesktopMetadataAttribution {
+                            objectName: "seriesAttribution"
                             width: parent.width
-                            visible: root.series && root.series.metadataSource
-                                && String(root.series.metadataSource).length > 0
-                            text: root.series && root.series.metadataSource
-                                ? "Metadata: " + String(root.series.metadataSource) : ""
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
-                            elide: Text.ElideRight
+                            provider: root.series ? String(root.series.metadataSource || "") : ""
                         }
 
                         RowLayout {
@@ -637,10 +521,7 @@ FocusScope {
                                 kind: "series"
                                 publicId: root.seriesId
                                 api: root.api
-                                onFinished: function(ok, watched, error) {
-                                    if (ok) root.applyWatched("series", root.seriesId, watched);
-                                    else root.actionError = error;
-                                }
+                                onFinished: function(ok, watched, error) { root.watchedSaved(ok, error); }
                             }
 
                             DesktopText {
@@ -652,17 +533,6 @@ FocusScope {
                                 color: DesktopTheme.color.mutedForeground
                                 elide: Text.ElideRight
                             }
-                        }
-
-                        DesktopText {
-                            id: actionErrorLabel
-                            width: parent.width
-                            visible: text.length > 0
-                            text: root.actionError
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
                     }
                     }
@@ -690,6 +560,26 @@ FocusScope {
                     color: DesktopTheme.color.card
                     border.color: DesktopTheme.color.border
                     border.width: 1
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onPressed: function(mouse) {
+                            nextEpisodeMenu.openAt(nextEpisodeCardItem, mouse.x, mouse.y);
+                        }
+                    }
+
+                    DesktopVideoMenu {
+                        id: nextEpisodeMenu
+                        objectName: "seriesNextEpisodeMenu"
+                        api: root.api
+                        controller: root.controller
+                        router: root.router
+                        auth: root.auth
+                        kind: "episode"
+                        item: root.nextEpisode
+                        onChanged: root.refreshProgress()
+                    }
 
                     RowLayout {
                         id: nextEpisodeRow
@@ -737,7 +627,7 @@ FocusScope {
                             iconName: "play"
                             variant: "primary"
                             size: "sm"
-                            onClicked: root.playNextEpisode()
+                            onClicked: nextEpisodeMenu.play()
                         }
 
                         DesktopButton {
@@ -745,7 +635,7 @@ FocusScope {
                             text: "Details"
                             variant: "ghost"
                             size: "sm"
-                            onClicked: root.openNextEpisodeDetails()
+                            onClicked: nextEpisodeMenu.openDetails()
                         }
                     }
                 }
@@ -765,7 +655,6 @@ FocusScope {
                         onTabSelected: function(key) { root.selectSeason(key); }
                         onTabContextRequested: function(index, key, source, x, y) {
                             if (String(key).length === 0 || String(key) === "unseasoned") return;
-                            root.contextSeasonId = String(key);
                             seasonContextWatchMenu.publicId = String(key);
                             seasonContextWatchMenu.openAt(source, x, y);
                         }
@@ -787,10 +676,7 @@ FocusScope {
                             kind: "season"
                             publicId: root.selectedSeasonId === "unseasoned" ? "" : root.selectedSeasonId
                             api: root.api
-                            onFinished: function(ok, watched, error) {
-                                if (ok) root.applyWatched("season", root.selectedSeasonId, watched);
-                                else root.actionError = error;
-                            }
+                            onFinished: function(ok, watched, error) { root.watchedSaved(ok, error); }
                         }
 
                         DesktopText {
@@ -839,16 +725,22 @@ FocusScope {
                         Repeater {
                             id: episodeRepeaterItem
                             model: root.episodes
-                            delegate: Rectangle {
+                            delegate: FocusScope {
                                 id: episodeRow
                                 readonly property var episode: modelData
-                                readonly property bool watched: root.episodeWatched(root.episodes[index])
+                                readonly property alias menu: episodeMenu
+                                /** Names the row to `DesktopPageScrollArea`. */
+                                property string positionKey: episodeMenu.titleId
                                 width: parent.width
                                 height: episodeLayout.implicitHeight + 20
-                                radius: DesktopTheme.radius.md
-                                color: DesktopTheme.color.card
-                                border.color: DesktopTheme.color.border
-                                border.width: 1
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: DesktopTheme.radius.md
+                                    color: DesktopTheme.color.card
+                                    border.color: DesktopTheme.color.border
+                                    border.width: 1
+                                }
 
                                 RowLayout {
                                     id: episodeLayout
@@ -882,6 +774,8 @@ FocusScope {
                                         spacing: 3
 
                                         DesktopButton {
+                                            id: titleButton
+                                            focus: true
                                             width: parent.width
                                             text: root.episodeTitle(episodeRow.episode)
                                             variant: "link"
@@ -902,13 +796,13 @@ FocusScope {
                                             spacing: 8
 
                                             DesktopBadge {
-                                                visible: episodeRow.watched
+                                                visible: episodeMenu.isWatched
                                                 text: "Watched"
                                                 variant: "success"
                                             }
 
                                             DesktopText {
-                                                visible: !episodeRow.watched
+                                                visible: !episodeMenu.isWatched
                                                     && Number(episodeRow.episode && episodeRow.episode.progress) > 0
                                                 text: "In progress"
                                                 typeRole: DesktopTheme.text.caption
@@ -922,12 +816,12 @@ FocusScope {
 
                                             DesktopButton {
                                                 objectName: "seriesEpisodePlay-" + index
-                                                text: root.episodeResumeSeconds(episodeRow.episode) > 0 ? "Resume" : "Play"
+                                                text: episodeMenu.resumable ? "Resume" : "Play"
                                                 iconName: "play"
                                                 variant: "secondary"
                                                 size: "sm"
-                                                enabled: root.episodePlayable(episodeRow.episode)
-                                                onClicked: root.playEpisode(episodeRow.episode)
+                                                enabled: episodeMenu.playable
+                                                onClicked: episodeMenu.play()
                                             }
 
                                             DesktopButton {
@@ -938,16 +832,16 @@ FocusScope {
                                                 onClicked: root.openEpisode(episodeRow.episode)
                                             }
 
-                                            DesktopWatchedMenu {
-                                                id: episodeWatchMenuItem
-                                                kind: "episode"
-                                                publicId: episodeRow.episode ? String(episodeRow.episode.publicId) : ""
-                                                api: root.api
-                                                onFinished: function(ok, watched, error) {
-                                                    if (ok) root.applyWatched("episode",
-                                                        episodeRow.episode.publicId, watched);
-                                                    else root.actionError = error;
-                                                }
+                                            DesktopIconButton {
+                                                id: episodeMenuButton
+                                                objectName: "seriesEpisodeMenu-" + index
+                                                iconName: "more"
+                                                tooltip: "Options for " + root.episodeTitle(episodeRow.episode)
+                                                size: "iconSm"
+                                                variant: "ghost"
+                                                enabled: !episodeMenu.busy
+                                                onClicked: episodeMenu.openAt(episodeMenuButton, 0,
+                                                                              episodeMenuButton.height + 4)
                                             }
                                         }
                                     }
@@ -958,10 +852,21 @@ FocusScope {
                                     acceptedButtons: Qt.RightButton
                                     z: 100
                                     onPressed: function(mouse) {
-                                        if (mouse.button !== Qt.RightButton) return;
-                                        episodeWatchMenuItem.openAt(episodeRow, mouse.x, mouse.y);
-                                        mouse.accepted = true;
+                                        titleButton.forceActiveFocus();
+                                        episodeMenu.openAt(episodeRow, mouse.x, mouse.y);
                                     }
+                                }
+
+                                DesktopVideoMenu {
+                                    id: episodeMenu
+                                    api: root.api
+                                    controller: root.controller
+                                    router: root.router
+                                    auth: root.auth
+                                    kind: "episode"
+                                    item: Object.assign({}, episodeRow.episode,
+                                                        { title: root.episodeTitle(episodeRow.episode) })
+                                    onChanged: root.refreshProgress()
                                 }
                             }
                         }
@@ -1003,7 +908,7 @@ FocusScope {
                     id: extrasRowItem
                     width: parent.width
                     extras: root.extras
-                    onPlayRequested: function(extra) { root.playExtra(extra); }
+                    onPlayRequested: function(extra) { root.controller.playViewingItem(extra); }
                 }
 
                 DesktopCreditsList {

@@ -105,8 +105,10 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
-    DesktopScrollArea {
+    DesktopPageScrollArea {
         anchors.fill: parent
+        router: root.router
+        ready: !root.loading
 
         Column {
             x: 28
@@ -163,6 +165,7 @@ FocusScope {
                         api: root.api
                         controller: root.controller
                         router: root.router
+                        auth: root.auth
                         onChanged: root.loadPage(root.page)
                         onAddToCollectionRequested: function(movie) {
                             addDialog.openFor(movie.publicId, movie.title);

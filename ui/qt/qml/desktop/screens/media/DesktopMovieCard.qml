@@ -11,6 +11,8 @@ FocusScope {
     property var router: null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string collectionId: ""
+    /** Names the card to `DesktopPageScrollArea`. */
+    property string positionKey: root.movieId
 
     readonly property string movieId: root.movie && root.movie.publicId ? String(root.movie.publicId) : ""
     readonly property string movieTitle: root.movie && root.movie.title ? String(root.movie.title) : "Untitled"
@@ -55,6 +57,7 @@ FocusScope {
         cursorShape: Qt.PointingHandCursor
         onPressed: function(mouse) {
             if (mouse.button !== Qt.RightButton) return;
+            root.forceActiveFocus();
             videoMenu.openAt(root, mouse.x, mouse.y);
             mouse.accepted = true;
         }

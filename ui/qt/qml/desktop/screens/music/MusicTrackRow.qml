@@ -114,7 +114,8 @@ FocusScope {
                 hoverEnabled: true
                 cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: root.activate()
-                onDoubleClicked: root.activated()
+                // Without a handler the second press of a double click counts as another click.
+                onDoubleClicked: {}
             }
 
             Column {

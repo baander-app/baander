@@ -258,11 +258,6 @@ FocusScope {
         root.loadMovies();
     }
 
-    function openMovie(movie) {
-        if (!movie) return;
-        root.navigate("/movies/" + root.encode(movie.publicId));
-    }
-
     Component.onCompleted: root.reload()
 
     Connections {
@@ -281,8 +276,10 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
-    DesktopScrollArea {
+    DesktopPageScrollArea {
         anchors.fill: parent
+        router: root.router
+        ready: !root.loading
 
         Column {
             x: 28
@@ -481,6 +478,7 @@ FocusScope {
                         api: root.api
                         controller: root.controller
                         router: root.router
+                        auth: root.auth
                         onChanged: root.loadMovies()
                         onAddToCollectionRequested: function(movie) {
                             addDialog.openFor(movie.publicId, movie.title);
@@ -497,14 +495,17 @@ FocusScope {
                 Repeater {
                     id: listRepeaterItem
                     model: root.movies
-                    delegate: DesktopListRow {
+                    delegate: DesktopMovieRow {
                         width: parent.width
-                        height: 56
-                        title: modelData && modelData.title ? String(modelData.title) : "Untitled"
-                        subtitle: root.movieSubtitle(modelData)
-                        iconName: "movies"
-                        trailingText: modelData && modelData.progress ? "In progress" : ""
-                        onClicked: root.openMovie(modelData)
+                        movie: modelData
+                        api: root.api
+                        controller: root.controller
+                        router: root.router
+                        auth: root.auth
+                        onChanged: root.loadMovies()
+                        onAddToCollectionRequested: function(movie) {
+                            addDialog.openFor(movie.publicId, movie.title);
+                        }
                     }
                 }
             }
@@ -550,13 +551,5 @@ FocusScope {
         id: addDialogItem
         api: root.api
         onCreateCollectionRequested: root.navigate("/movies/collections")
-    }
-
-    function movieSubtitle(movie) {
-        if (!movie) return "";
-        const parts = [];
-        if (movie.year !== undefined && movie.year !== null) parts.push(String(movie.year));
-        if (typeof movie.rating === "number") parts.push(movie.rating.toFixed(1));
-        return parts.join(" · ");
     }
 }

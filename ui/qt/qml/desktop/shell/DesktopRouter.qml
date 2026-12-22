@@ -10,6 +10,8 @@ QtObject {
     property string mediaMode: "music"
     property var entries: ["/music"]
     property int historyIndex: 0
+    /** Per history entry, what its page remembered; see `remember()`. */
+    property var memories: [({})]
 
     readonly property var mediaTypes: ["music", "movies", "tv", "podcasts", "concerts", "ebooks"]
     readonly property var mediaRoots: ({
@@ -29,6 +31,9 @@ QtObject {
     readonly property bool canGoForward: historyIndex < entries.length - 1
     readonly property int historyLength: entries.length
     readonly property var history: entries
+
+    /** Emitted before the route changes, while the page that is left still has its items. */
+    signal leaving()
 
     onRouteChanged: syncMediaMode()
     Component.onCompleted: syncMediaMode()
@@ -101,20 +106,31 @@ QtObject {
         }
     }
 
+    /** Keeps a value with the current history entry, for the page Back or Forward returns to. */
+    function remember(name, value) {
+        root.memories[root.historyIndex][name] = value;
+    }
+
+    function recall(name) {
+        return root.memories[root.historyIndex][name];
+    }
+
     function navigate(value, replace) {
         const next = normalizePath(value);
+        if (root.route === next) return;
+        root.leaving();
         if (replace === true) {
-            if (root.route === next) return;
             const nextEntries = root.entries.slice();
             if (nextEntries.length === 0) nextEntries.push(next);
             else nextEntries[root.historyIndex] = next;
+            root.memories[root.historyIndex] = {};
             root.entries = nextEntries;
             root.route = next;
             return;
         }
-        if (root.route === next) return;
         const nextEntries = root.entries.slice(0, root.historyIndex + 1);
         nextEntries.push(next);
+        root.memories = root.memories.slice(0, root.historyIndex + 1).concat([({})]);
         root.entries = nextEntries;
         root.historyIndex = nextEntries.length - 1;
         root.route = next;
@@ -126,6 +142,7 @@ QtObject {
 
     function back() {
         if (!root.canGoBack) return false;
+        root.leaving();
         root.historyIndex -= 1;
         root.route = root.entries[root.historyIndex];
         return true;
@@ -133,6 +150,7 @@ QtObject {
 
     function forward() {
         if (!root.canGoForward) return false;
+        root.leaving();
         root.historyIndex += 1;
         root.route = root.entries[root.historyIndex];
         return true;

@@ -28,6 +28,7 @@ FocusScope {
     TvSeriesBrowser {
         id: browserItem
         anchors.fill: parent
+        focus: true
         api: root.api
         controller: root.controller
         auth: root.auth
