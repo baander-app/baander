@@ -4,16 +4,22 @@ qt_add_qml_module(desktop_shell
     VERSION 1.0
     QML_FILES
         DesktopContextPanel.qml
+        DesktopDetailsView.qml
         DesktopLiveOutage.qml
+        DesktopLyricsView.qml
         DesktopNowPlayingBar.qml
         DesktopPlaybackState.qml
+        DesktopQueueView.qml
+        DesktopRecentItems.qml
         DesktopResizeHandles.qml
         DesktopRoot.qml
         DesktopRouter.qml
         DesktopShell.qml
+        DesktopShortcuts.qml
         DesktopShortcutsOverlay.qml
         DesktopSidebar.qml
         DesktopSidebarModel.qml
+        DesktopSpotlight.qml
         DesktopTitleBar.qml
         DesktopTitleBarButton.qml
         DesktopToastOverlay.qml

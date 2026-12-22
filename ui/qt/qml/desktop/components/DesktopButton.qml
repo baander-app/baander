@@ -202,6 +202,8 @@ FocusScope {
         visible: root.activeFocus
     }
 
+    // A button that hides while it has focus, such as Retry, still receives the keys.
+    Keys.enabled: root.visible
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
             root.activate()

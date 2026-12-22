@@ -4,14 +4,15 @@ import Baander.Desktop.Components
 
 /**
  * Web-like left navigation sidebar: logo, notifications bell, global search, media-type
- * switcher, navigation from the default or saved web sidebar schemas per media type, pinned
- * footer links, and an optional collapsed state.
+ * switcher, navigation from the default or saved web sidebar schemas per media type, the items
+ * played last, pinned footer links, and an optional collapsed state.
  */
 Rectangle {
     id: root
     property var router: null
     property var controller: null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var live: null
     property var notificationCenter: null
     property bool collapsed: false
     property bool isAdmin: false
@@ -160,6 +161,8 @@ Rectangle {
             if (key !== String(media)) pending[key] = root.fetchingMedia[key]
         }
         root.fetchingMedia = pending
+        // The request belongs to an account that has signed out since.
+        if (response && response.errorCode === "session_changed") return
         if (!response || !response.ok) {
             const status = response ? Number(response.status || 0) : 0
             if (status === 403 || status === 404) {
@@ -193,6 +196,7 @@ Rectangle {
         pending[target] = true
         root.fetchingMedia = pending
         root.loadingConfig = true
+        root.configError = ""
         root.api.get("/api/user/sidebar-config/" + encodeURIComponent(target), function(response) {
             root.applyConfigResponse(target, response)
         })
@@ -200,6 +204,15 @@ Rectangle {
 
     function reloadConfig(media) {
         root.loadConfig(media, true)
+    }
+
+    /** Drops what the sidebar read for the previous account and reads it for the one signed in. */
+    function restart() {
+        root.fetchedMedia = ({})
+        root.fetchingMedia = ({})
+        for (const media of sidebarModel.mediaTypes) sidebarModel.resetSchema(media)
+        if (root.router) root.loadConfig(root.router.mediaMode, true)
+        recentItems.restart()
     }
 
     Connections {
@@ -449,6 +462,61 @@ Rectangle {
 
             Item { width: 1; height: 2 }
 
+            Item {
+                id: configNotice
+                objectName: "sidebarConfigError"
+                visible: !root.adminMode && root.configError.length > 0
+                width: parent.width
+                height: root.collapsed ? 28 : noticeColumn.implicitHeight + 8
+
+                DesktopIconButton {
+                    visible: root.collapsed
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    iconName: "warning"
+                    tooltip: root.configError
+                    size: "iconSm"
+                    variant: "ghost"
+                    onClicked: root.reloadConfig()
+                }
+
+                DesktopIcon {
+                    visible: !root.collapsed
+                    x: 12
+                    y: 3
+                    name: "warning"
+                    size: 14
+                    tone: "warning"
+                }
+
+                Column {
+                    id: noticeColumn
+                    visible: !root.collapsed
+                    x: 34
+                    width: parent.width - 46
+                    spacing: 4
+
+                    DesktopText {
+                        objectName: "sidebarConfigErrorText"
+                        width: parent.width
+                        text: root.configError
+                        typeRole: DesktopTheme.text.caption
+                        color: DesktopTheme.color.mutedForeground
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
+                    }
+
+                    DesktopButton {
+                        objectName: "sidebarConfigRetry"
+                        visible: !root.configUnavailable
+                        text: "Try again"
+                        size: "sm"
+                        variant: "outline"
+                        typeRoleOverride: DesktopTheme.text.caption
+                        onClicked: root.reloadConfig()
+                    }
+                }
+            }
+
             Repeater {
                 id: sectionsRepeater
                 model: root.sections
@@ -524,6 +592,16 @@ Rectangle {
                         }
                     }
                 }
+            }
+
+            DesktopRecentItems {
+                id: recentItems
+                width: parent.width
+                visible: !root.adminMode && !root.collapsed
+                api: root.api
+                live: root.live
+                media: root.router ? root.router.mediaMode : "music"
+                onOpenRequested: path => root.navigate(path)
             }
 
             Item { width: 1; height: 12 }

@@ -7,8 +7,8 @@ import Baander.Desktop.Screens
 
 /**
  * Desktop shell layout: left sidebar, routed main content, collapsible right context panel,
- * bottom now-playing bar, toast overlay and keyboard shortcut hooks. All playback state comes
- * from the shared AppController; navigation stays in one route/history model.
+ * bottom now-playing bar, toast overlay, quick search and keyboard shortcuts. All playback state
+ * comes from the shared AppController; navigation stays in one route/history model.
  */
 FocusScope {
     id: root
@@ -17,8 +17,14 @@ FocusScope {
     property var auth: null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var live: typeof desktopLive !== "undefined" ? desktopLive : null
+    property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
     property bool isAdmin: false
     property bool contextPanelOpen: true
+    /** The saved layout, `expanded` or `compact`: whether the panel is open in a wide window. */
+    property string layoutMode: "expanded"
+    /** Below this width the page beside the sidebar and the panel gets too small, so the panel covers it. */
+    readonly property int narrowWidth: 1100
+    readonly property bool narrow: root.width > 0 && root.width < root.narrowWidth
     property bool shortcutsOpen: false
     property bool lyricsFullscreenOpen: false
     property bool applyingLayout: false
@@ -37,6 +43,8 @@ FocusScope {
     property alias notificationCenter: notificationCenter
     property alias preferencesSync: preferencesSync
     property alias liveOutage: liveOutage
+    property alias spotlight: spotlight
+    readonly property var playback: nowPlayingBar.playbackState
     readonly property bool isSuperAdmin: {
         const auth = root.auth;
         if (!auth) return false;
@@ -109,14 +117,42 @@ FocusScope {
         z: 2000
     }
 
+    DesktopShortcuts {
+        id: shortcuts
+        shell: root
+    }
+
+    Keys.onPressed: event => {
+        const focused = root.Window.activeFocusItem;
+        if (focused instanceof TextInput || focused instanceof TextEdit) return;
+        event.accepted = shortcuts.handle(event);
+    }
+
+    onNarrowChanged: root.contextPanelOpen = !root.narrow && root.layoutMode === "expanded"
+
+    Connections {
+        target: root.auth
+        ignoreUnknownSignals: true
+        function onAuthenticatedChanged() {
+            contextPanel.details.clear();
+            if (!root.auth.authenticated) return;
+            sidebar.restart();
+            preferencesSync.sync();
+            // The sign-in form had focus. It is gone, and the shell is only shown after this signal.
+            Qt.callLater(root.focusInitial);
+        }
+    }
+
     Component.onCompleted: {
         DesktopTooltipLayer.host = tooltipHost
         DesktopToasts.host = root
+        DesktopSelection.host = root
         root.ready = true
     }
     Component.onDestruction: {
         if (DesktopTooltipLayer.host === tooltipHost) DesktopTooltipLayer.host = null
         if (DesktopToasts.host === root) DesktopToasts.host = null
+        if (DesktopSelection.host === root) DesktopSelection.host = null
     }
 
     function navigate(path) { router.navigate(path); }
@@ -161,9 +197,30 @@ FocusScope {
     }
 
     function toggleContextPanel() {
-        root.contextPanelOpen = !root.contextPanelOpen;
+        root.setContextPanelOpen(!root.contextPanelOpen);
         root.toggleContextPanelRequested();
         root.saveLayoutPreferences();
+    }
+
+    function setContextPanelOpen(open) {
+        const hadFocus = root.panelHasFocus();
+        root.contextPanelOpen = open;
+        if (!root.narrow) root.layoutMode = open ? "expanded" : "compact";
+        if (open && root.narrow) contextPanel.closeButton.forceActiveFocus();
+        else if (!open && hadFocus) root.focusInitial();
+    }
+
+    function panelHasFocus() {
+        for (let item = root.Window.activeFocusItem; item; item = item.parent) {
+            if (item === contextPanel) return true;
+        }
+        return false;
+    }
+
+    /** Escape closes the panel while it has focus or covers the page. */
+    function closeFocusedPanel() {
+        if (!root.contextPanelOpen || !(root.narrow || root.panelHasFocus())) return false;
+        root.toggleContextPanel();
     }
 
     function layoutTabIn(tab) {
@@ -181,23 +238,44 @@ FocusScope {
     function applyLayoutPreferences(payload) {
         if (!payload) return;
         root.applyingLayout = true;
-        if (payload.mode === "compact") root.contextPanelOpen = false;
-        else if (payload.mode === "expanded") root.contextPanelOpen = true;
+        if (payload.mode === "compact" || payload.mode === "expanded") {
+            root.layoutMode = payload.mode;
+            root.contextPanelOpen = !root.narrow && payload.mode === "expanded";
+        }
         if (payload.activeTab !== undefined) contextPanel.activeTab = root.layoutTabIn(String(payload.activeTab));
         root.applyingLayout = false;
     }
 
     function saveLayoutPreferences() {
         if (root.applyingLayout || !root.layoutReady || !preferencesSync) return;
-        preferencesSync.saveLayout(root.contextPanelOpen ? "expanded" : "compact", root.layoutTabOut(contextPanel.activeTab));
+        preferencesSync.saveLayout(root.layoutMode, root.layoutTabOut(contextPanel.activeTab));
     }
 
     function showContextTab(tab) {
         root.applyingLayout = true;
         contextPanel.activeTab = root.layoutTabIn(tab);
-        root.contextPanelOpen = true;
+        root.setContextPanelOpen(true);
         root.applyingLayout = false;
         root.saveLayoutPreferences();
+    }
+
+    /** The host functions of DesktopSelection. */
+    function selectItem(kind, publicId) {
+        if (!publicId) return;
+        root.followItem(kind, publicId);
+        root.showContextTab("details");
+    }
+
+    function followItem(kind, publicId) {
+        if (publicId) contextPanel.details.show(kind, publicId);
+    }
+
+    function selectPlayingAlbum() {
+        const track = root.playback.track || {};
+        const albumId = track.albumPublicId || track.albumId;
+        if (albumId) root.selectItem("album", String(albumId));
+        else if (root.playback.trackId.length > 0) root.selectItem("song", root.playback.trackId);
+        else return false;
     }
 
     function openShortcutsHelp() {
@@ -207,6 +285,57 @@ FocusScope {
 
     function closeShortcutsHelp() {
         root.shortcutsOpen = false;
+        root.focusInitial();
+    }
+
+    function toggleShortcutsHelp() {
+        if (root.shortcutsOpen) root.closeShortcutsHelp();
+        else root.openShortcutsHelp();
+    }
+
+    function toggleSpotlight() {
+        if (spotlight.opened) spotlight.close();
+        else spotlight.open();
+    }
+
+    function seekBy(seconds) {
+        // A radio stream has no duration and cannot seek.
+        if (root.playback.duration <= 0) return false;
+        root.playback.seekTo(root.playback.position + seconds);
+    }
+
+    function changeVolume(step) {
+        root.playback.setVolume(root.playback.volume + step);
+    }
+
+    /** Leaves the arrow keys to a focused control, which the user may expect to react to them. */
+    function changeVolumeFromPage(step) {
+        const focused = root.Window.activeFocusItem;
+        if (focused.visible && focused.activeFocusOnTab && focused !== routeView.currentScreen) return false;
+        root.changeVolume(step);
+    }
+
+    function clearQueue() {
+        if (root.playback.queueCount === 0) return false;
+        root.playback.clearQueue();
+        root.notify("Queue cleared", "info");
+    }
+
+    function openMedia(index) {
+        const media = router.mediaTypes[index];
+        const base = router.routeForMedia(media);
+        if (router.path !== base && router.path.indexOf(base + "/") !== 0) router.switchMedia(media);
+    }
+
+    function showBrowseView(index) {
+        const page = routeView.currentScreen;
+        if (!page || page.routeName !== "music.browse") return false;
+        page.setViewMode(page.modes[index].key);
+    }
+
+    function showLyricsOfTrack() {
+        if (!root.playback.hasTrack && !root.lyricsFullscreenOpen) return false;
+        root.toggleFullscreenLyrics();
     }
 
     function openFullscreenLyrics() {
@@ -239,7 +368,7 @@ FocusScope {
 
     Shortcut {
         sequence: "Ctrl+K"
-        onActivated: root.focusSearch()
+        onActivated: root.toggleSpotlight()
     }
     Shortcut {
         sequence: "Ctrl+F"
@@ -291,6 +420,7 @@ FocusScope {
             router: router
             controller: root.controller
             api: root.api
+            live: root.live
             notificationCenter: notificationCenter
             isAdmin: root.isAdmin
             isSuperAdmin: root.isSuperAdmin
@@ -304,7 +434,7 @@ FocusScope {
             anchors.left: sidebar.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.right: root.contextPanelOpen ? contextPanel.left : parent.right
+            anchors.right: root.contextPanelOpen && !root.narrow ? contextPanel.left : parent.right
 
             DesktopRouteView {
                 id: routeView
@@ -324,8 +454,19 @@ FocusScope {
             visible: root.contextPanelOpen
             enabled: visible
             controller: root.controller
+            api: root.api
+            panelWidth: root.localSettings && root.localSettings.contextPanelWidth > 0
+                ? root.localSettings.contextPanelWidth : DesktopTheme.layout.contextPanelWidth
+            availableWidth: root.width - sidebar.width - DesktopTheme.layout.contextPanelMinWidth
             onCloseRequested: root.toggleContextPanel()
             onFullscreenLyricsRequested: root.openFullscreenLyrics()
+            onNavigateRequested: path => {
+                if (root.narrow) root.setContextPanelOpen(false);
+                root.navigate(path);
+            }
+            onResized: width => {
+                if (root.localSettings) root.localSettings.setContextPanelWidth(width)
+            }
         }
     }
 
@@ -365,6 +506,7 @@ FocusScope {
         objectName: "desktopShortcutsOverlay"
         anchors.fill: parent
         open: root.shortcutsOpen
+        groups: shortcuts.groups
         onCloseRequested: root.closeShortcutsHelp()
     }
 
@@ -373,6 +515,22 @@ FocusScope {
         center: notificationCenter
         panelX: sidebar.width + 12
         onCloseRequested: notificationCenter.closePanel()
+    }
+
+    DesktopSpotlight {
+        id: spotlight
+        objectName: "desktopSpotlight"
+        api: root.api
+        controller: root.controller
+    }
+
+    Connections {
+        target: routeView
+        function onCurrentMatchChanged() {
+            const kinds = { "music.album": "album", "music.artist": "artist", "music.song": "song", "movies.movie": "movie" };
+            const match = routeView.currentMatch;
+            if (kinds[match.name]) root.followItem(kinds[match.name], match.params.publicId);
+        }
     }
 
     Connections {

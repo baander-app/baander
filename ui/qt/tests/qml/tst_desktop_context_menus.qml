@@ -206,6 +206,14 @@ TestCase {
 
     Component { id: menuComponent; DesktopMenu {} }
 
+    Component {
+        id: selectionHostComponent
+        QtObject {
+            property var selected: []
+            function selectItem(kind, publicId) { selected = [kind, publicId]; }
+        }
+    }
+
     function test_desktop_menu_submenu_opens_and_triggers_leaf() {
         const menu = createTemporaryObject(menuComponent, testCase.Window.window.contentItem, {
             model: [
@@ -254,6 +262,37 @@ TestCase {
         verify(menu.listView.height >= menu.listView.contentHeight);
         const bottom = menu.contentItem.mapToItem(testCase.Window.window.contentItem, 0, menu.contentItem.height).y;
         verify(bottom <= testCase.Window.window.contentItem.height);
+        menu.close();
+    }
+
+    function test_desktop_menu_shows_where_more_entries_are() {
+        const entries = [];
+        for (let i = 0; i < 40; ++i) entries.push({ id: "entry" + i, label: "Entry " + i });
+        const menu = createTemporaryObject(menuComponent, testCase.Window.window.contentItem, { model: entries });
+        menu.showAt(20, 20);
+        const window = testCase.Window.window.contentItem;
+        compare(menu.height, window.height - 16);
+        const above = findChild(menu.contentItem, "menuMoreAbove");
+        const below = findChild(menu.contentItem, "menuMoreBelow");
+        tryCompare(below, "visible", true);
+        compare(above.visible, false);
+        verify(!findChild(menu.contentItem, "submenuMoreBelow").visible);
+
+        // The arrow keys never leave the current entry under an arrow.
+        for (let i = 0; i < 30; ++i) menu.moveActive(1);
+        compare(menu.listView.currentIndex, 30);
+        const entry = menu.listView.itemAtIndex(30);
+        verify(entry.mapToItem(menu.contentItem, 0, entry.height).y <= below.y);
+        compare(above.visible, true);
+        menu.moveActive(-1);
+        menu.listView.positionViewAtEnd();
+        compare(below.visible, false);
+        menu.close();
+
+        menu.model = entries.slice(0, 5);
+        menu.showAt(20, 20);
+        compare(menu.height, 5 * 32 + 4 * 2 + 8);
+        compare(above.visible || below.visible, false);
         menu.close();
     }
 
@@ -362,11 +401,11 @@ TestCase {
         compare(menuRoot.lyricsDialog.plainText.text, "Hello\nWorld");
         menuRoot.lyricsDialog.close();
 
+        const shell = createTemporaryObject(selectionHostComponent, testCase);
+        DesktopSelection.host = shell;
         triggerMenuId(menuRoot, "info");
-        wait(0);
-        compare(menuRoot.infoDialog.opened, true);
-        verify(menuRoot.infoMessage.indexOf("Song One") >= 0);
-        menuRoot.infoDialog.reject();
+        DesktopSelection.host = null;
+        compare(shell.selected, ["song", "song1"]);
     }
 
     function test_album_and_artist_context_menu_actions() {

@@ -688,10 +688,22 @@ media type, and a compact caption-link footer with Party rooms, Downloads, Setti
 and the TV mode action; it collapses to a 56 px icon rail. Under `/admin` the sidebar switches to the Admin menu
 (Overview, Library, Security, Media, Radio and Analytics, plus Parties, Logs, Spans and Settings for super admins)
 with a Back to app link back to the active media root; the search field, media switcher and app footer links are
-hidden there. Search and
-`DesktopRouter.searchPath()` navigate to `/search?q=...&scope=<media>`. The context panel has Now Playing, Queue,
-Details and Lyrics tabs; the Queue tab plays entries through the shared queue/engine, and the Lyrics tab uses the
-shared `LyricsModel` (loading, error with retry, empty/instrumental, synced lines with active-line highlight).
+hidden there. Below the sections `DesktopRecentItems` lists the five items of the media type that were played
+last and follows the live `activity` family; the server keeps recents for music and movies only. When the saved
+sidebar configuration cannot be read, a notice above the default sections says why. Search and
+`DesktopRouter.searchPath()` navigate to `/search?q=...&scope=<media>`.
+
+The context panel has Now Playing, Queue, Details and Lyrics tabs. `DesktopQueueView` plays, removes and clears
+entries and moves one by dragging its handle, or with Up and Down while the handle has focus; every edit goes to
+`MusicEngine`. `DesktopLyricsView` uses the shared `LyricsModel` (loading, error with retry, empty/instrumental,
+plain text or synced lines). Clicking a synced line seeks to it, and the active line stays centred until the user
+scrolls, for four seconds after the last scroll. `DesktopDetailsView` shows the album, artist, song or movie that was
+selected last, and the playing track while nothing is selected. `DesktopSelection.select(kind, publicId)` selects one
+and opens the tab, as the "Get Info" menu entry does; `DesktopSelection.follow(kind, publicId)` leaves the panel as it
+is, as opening an item's page and clicking a song in the column browser do.
+Dragging the panel's left edge sets its width between 240 and 600 px, which `DesktopSettings` keeps. In a window
+narrower than 1100 px the panel closes, and opening it there lays it over the page without changing the saved layout.
+Escape closes the panel while it has focus or covers the page.
 The now-playing bar binds artwork, title, artist, transport, shuffle, repeat, progress, volume, mute, queue, lyrics,
 context-panel and fullscreen controls to the shared `AppController` playback objects through `DesktopPlaybackState`.
 It shows "Reconnecting…" in place of the position while the engine recovers a track, and the engine's error in place
@@ -699,9 +711,17 @@ of the artist.
 `DesktopToastOverlay` shows dismissible toasts, each for four seconds. Pages, menus and helpers raise one through the
 `DesktopToasts` singleton, which `DesktopShell` hosts: `failure(response, fallback)` shows the server's message of a
 failed `desktopApi` response, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client.
-`DesktopShortcutsOverlay` lists the keyboard shortcuts: `Ctrl+K`/`Ctrl+F` search, `Ctrl+B` toggle sidebar,
-`Ctrl+J` toggle context panel, `F1` help, `F11` full screen and `Ctrl+Shift+M` switch mode.
-`DesktopMenu` also opens `submenu` entries beside the main list. `DesktopItemContextMenu` is the shared
+
+`DesktopShortcuts` holds the keyboard shortcuts, with the web client's keys, and `DesktopShortcutsOverlay` lists them
+(`?` or `F1`). The shell runs a plain key when nothing with focus has accepted it and no text field has focus, so a
+focused button keeps Space. The chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`, `F1`,
+`F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new shortcut is one entry in
+`DesktopShortcuts.groups`. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs: it reads
+200 ms after the last keystroke and drops the answers of an earlier query. An artist or album opens in the Details
+tab, and a song plays with the other results as the queue.
+
+`DesktopMenu` also opens `submenu` entries beside the main list; a menu taller than the window scrolls and shows an
+arrow where more entries are. `DesktopItemContextMenu` is the shared
 right-click menu for music track rows and album/artist cover cards: song entries cover Play, Play Next,
 Play Last, Go to Album/Artist, the Add to Playlist submenu with Choose Playlist, Add to Queue, Favorites,
 Lyrics and Get Info; album entries cover Play All, Shuffle All, Play Next/Last, Go to Artist, the playlist
@@ -784,6 +804,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
 | `DesktopTooltip` | `text`, `shown`, `target`, rendered in `DesktopTooltipLayer` |
+| `DesktopSelection` | singleton with `select(kind, publicId)` and `follow(kind, publicId)` for the album, artist, song or movie in the context panel |
 | `DesktopToasts` | singleton with `failure(response, fallback)`, `success(text)`, `error(text)`, `show(text, kind)` |
 | `DesktopUuid` | singleton with `create()`, a version 4 UUID for request IDs |
 | `DesktopSkeleton`, `DesktopSpinner` | loading placeholder (`animated`) and rotating indicator (`running`) |
@@ -961,8 +982,9 @@ helper, the pages that use it and the outage notices.
 `Main.qml` with a real `AppController`, switches TV/desktop live and checks member, queue, volume, route and live
 session state plus persisted mode, and checks that closing either window requests one shutdown. `tst_qml` adds
 `tst_desktop_theme.qml`, `tst_desktop_components.qml`, `tst_desktop_router.qml`, `tst_desktop_root.qml`,
-`tst_desktop_shell.qml` (shell layout, media selector, navigation, footer, context panel, now-playing bar, toasts,
-shortcuts and every route manifest entry), `tst_desktop_title_bar.qml` (frameless title-bar dragging, window
+`tst_desktop_shell.qml` (shell layout, media selector, navigation, footer, context panel, now-playing bar, toasts
+and every route manifest entry), `tst_desktop_shell_controls.qml` (shortcuts, quick search, queue edits, details,
+lyrics, panel size and recent items), `tst_desktop_title_bar.qml` (frameless title-bar dragging, window
 controls, maximize toggle and resize grips), `tst_typography.qml` (role metadata, script rules, input rules, mono
 tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings mode action),
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`; `tst_desktop_api` covers the authenticated API

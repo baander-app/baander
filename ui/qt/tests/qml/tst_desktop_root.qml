@@ -30,6 +30,8 @@ TestCase {
         Rectangle {
             objectName: "fakeDesktopAuthScreen"
             color: "black"
+            property alias input: input
+            TextInput { id: input }
         }
     }
 
@@ -119,6 +121,9 @@ TestCase {
         verify(!root.authPlaceholder.visible);
         verify(!root.isAdmin);
         compare(root.shell.isAdmin, false);
+        // The shortcuts work without a click into the shell first.
+        keyClick(Qt.Key_L);
+        compare(root.shell.activeContextTab, "lyrics");
 
         auth.roles = ["ROLE_ADMIN"];
         wait(0);
@@ -134,11 +139,14 @@ TestCase {
         compare(root.authLoader.item.objectName, "fakeDesktopAuthScreen");
         verify(!root.shell.visible);
         verify(!root.authPlaceholder.visible);
+        root.authLoader.item.input.forceActiveFocus();
 
         auth.authenticated = true;
         wait(0);
         verify(root.shell.visible);
         verify(!root.authLoader.active);
+        keyClick(Qt.Key_Q);
+        compare(root.shell.activeContextTab, "queue");
     }
 
     function test_mode_hooks_forward_to_the_mode_controller() {

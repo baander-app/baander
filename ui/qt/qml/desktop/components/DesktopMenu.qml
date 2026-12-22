@@ -7,6 +7,7 @@ import Baander.DesktopTheme
  * Popup menu. `model` holds {id, label, icon, shortcut, enabled, danger, separator, submenu}
  * entries or plain strings; choosing a leaf entry emits `triggered(id)`. An entry with a
  * `submenu` array opens that list beside the main list and emits its leaf id when chosen.
+ * A menu taller than its window scrolls, with an arrow at each edge that hides entries.
  */
 Popup {
     id: root
@@ -25,6 +26,8 @@ Popup {
     property real openedAtX: 0
     property real openedAtY: 0
     property var windowContent: null
+    /** The distance the menu keeps from the edges of its window. */
+    readonly property int windowMargin: 8
 
     readonly property int itemCount: model ? model.length : 0
     readonly property int submenuCount: submenuModel ? submenuModel.length : 0
@@ -125,12 +128,13 @@ Popup {
         for (let i = 0; i < count; ++i) {
             height += root.entry(entries[i]).separator === true ? root.separatorHeight : root.itemHeight;
         }
-        return Math.min(360, Math.max(root.itemHeight + 2 * root.padding, height));
+        const available = root.windowContent ? root.windowContent.height - 2 * root.windowMargin : 360;
+        return Math.min(available, Math.max(root.itemHeight + 2 * root.padding, height));
     }
 
     /** Sizes the menu for its entries and keeps it inside the window. */
     function layOut() {
-        const margin = 8;
+        const margin = root.windowMargin;
         const content = root.windowContent;
         let wx = root.openedAtX;
         let wy = root.openedAtY;
@@ -171,7 +175,7 @@ Popup {
         root.width = size.width;
         root.height = size.height;
         if (root.windowContent) {
-            const margin = 8;
+            const margin = root.windowMargin;
             let wx = root.baseWindowX;
             let wy = root.baseWindowY;
             if (root.submenuOpen) {
@@ -238,10 +242,39 @@ Popup {
             next = (next + delta + count) % count
             if (root.entryEnabled(entries[next])) {
                 target.currentIndex = next
+                // The entry after it too, so the scroll arrow does not cover the current one.
+                target.positionViewAtIndex(Math.max(0, Math.min(count - 1, next + delta)), ListView.Contain)
                 target.positionViewAtIndex(next, ListView.Contain)
                 if (target === submenuList) root.submenuCurrentIndex = next
                 return
             }
+        }
+    }
+
+    component ScrollArrow: Rectangle {
+        id: arrow
+        property ListView view: null
+        property bool up: false
+
+        x: arrow.view ? arrow.view.x : 0
+        y: arrow.up || !arrow.view ? 0 : arrow.view.height - arrow.height
+        width: arrow.view ? arrow.view.width : 0
+        height: 22
+        visible: arrow.view !== null && arrow.view.visible && arrow.view.contentHeight > arrow.view.height
+            && (arrow.up ? !arrow.view.atYBeginning : !arrow.view.atYEnd)
+        gradient: Gradient {
+            GradientStop { position: 0.5; color: DesktopTheme.color.popover }
+            GradientStop {
+                position: arrow.up ? 1 : 0
+                color: Qt.rgba(DesktopTheme.color.popover.r, DesktopTheme.color.popover.g, DesktopTheme.color.popover.b, 0)
+            }
+        }
+
+        DesktopIcon {
+            anchors.centerIn: parent
+            name: arrow.up ? "chevron-up" : "chevron-down"
+            size: 14
+            tone: "muted"
         }
     }
 
@@ -395,6 +428,11 @@ Popup {
                 delegate: entryDelegate
             }
         }
+
+        ScrollArrow { objectName: "menuMoreAbove"; view: list; up: true }
+        ScrollArrow { objectName: "menuMoreBelow"; view: list }
+        ScrollArrow { objectName: "submenuMoreAbove"; view: submenuList; up: true }
+        ScrollArrow { objectName: "submenuMoreBelow"; view: submenuList }
 
         Keys.onPressed: function(event) {
             if (event.key === Qt.Key_Down) {

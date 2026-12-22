@@ -359,6 +359,7 @@
           "data.albumTitle",
           "data.albumPublicId",
           "data.artistName",
+          "data.coverImage",
           "data.lastPlayedAt",
           "data.playCount"
         ]
@@ -414,6 +415,7 @@
           "data.publicId",
           "data.title",
           "data.type",
+          "data.language",
           "data.year",
           "data.label",
           "data.coverImage.url",
@@ -446,6 +448,7 @@
           "data.publicId",
           "data.name",
           "data.type",
+          "data.country",
           "data.disambiguation"
         ]
       }
@@ -505,6 +508,10 @@
           "data.title",
           "data.artistName",
           "data.albumName",
+          "data.year",
+          "data.track",
+          "data.bitrate",
+          "data.explicit",
           "data.length"
         ]
       }

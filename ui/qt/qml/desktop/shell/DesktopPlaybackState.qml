@@ -211,6 +211,11 @@ QtObject {
         return String(line);
     }
 
+    /** Where a synced line starts, in seconds, or -1 for a line without a time. */
+    function lyricLineTimestamp(line) {
+        return line && typeof line.timestamp === "number" ? line.timestamp : -1;
+    }
+
     function togglePlayPause() {
         if (!root.hasTrack) return;
         if (root.videoActive) {
@@ -274,6 +279,18 @@ QtObject {
     function playQueueIndex(index) {
         if (musicEngine && typeof musicEngine.playAt === "function") musicEngine.playAt(index);
         else if (playbackQueue && typeof playbackQueue.playAt === "function") playbackQueue.playAt(index);
+    }
+
+    function removeFromQueue(index) {
+        if (root.musicEngine) root.musicEngine.removeFromQueue(index);
+    }
+
+    function moveInQueue(from, to) {
+        if (root.musicEngine) root.musicEngine.moveInQueue(from, to);
+    }
+
+    function clearQueue() {
+        if (root.musicEngine) root.musicEngine.clearQueue();
     }
 
     function syncLyrics() {

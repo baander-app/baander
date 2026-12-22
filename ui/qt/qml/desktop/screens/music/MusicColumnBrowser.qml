@@ -718,6 +718,7 @@ FocusScope {
                                 root.focusedColumn = "song";
                                 root.focusedSongIndex = songIndex;
                                 root.forceActiveFocus();
+                                DesktopSelection.follow("song", String(modelData.publicId));
                             }
                             onPlayRequested: root.playSong(songIndex)
                         }

@@ -33,7 +33,6 @@ Item {
     property bool playlistsLoading: false
     property string playlistsError: ""
     property int playlistsGeneration: 0
-    property string infoMessage: ""
     property bool addBusy: false
 
     property var menuModel: []
@@ -41,7 +40,6 @@ Item {
     readonly property alias menu: menuPopup
     readonly property alias addDialog: addDialog
     readonly property alias lyricsDialog: lyricsDialog
-    readonly property alias infoDialog: infoDialog
     readonly property alias party: partyHelper
 
     function hostItem() {
@@ -230,7 +228,6 @@ Item {
         root.playlistsLoading = false;
         root.playlistsError = "";
         root.playlistsGeneration += 1;
-        root.infoMessage = "";
         const partyType = root.kind === "song" ? "song" : (root.kind === "album" ? "album" : "");
         let partyId = "";
         let partyUnavailable = false;
@@ -524,35 +521,6 @@ Item {
         if (song.publicId.length > 0) addDialog.openFor(song.publicId, song.title);
     }
 
-    function showInfo() {
-        root.infoMessage = "";
-        if (root.kind === "song") {
-            const song = songData();
-            root.infoMessage = "Title: " + song.title
-                + "\nArtist: " + song.artistName
-                + "\nAlbum: " + song.albumName
-                + "\nDuration: " + player.formatDuration(song.length)
-                + "\nAvailable: " + (song.available ? "Yes" : "No")
-                + "\nSong ID: " + song.publicId;
-        } else if (root.kind === "album") {
-            const album = albumData();
-            root.infoMessage = "Title: " + album.title
-                + "\nArtist: " + album.artistName
-                + "\nYear: " + stringValue(album.year)
-                + "\nType: " + album.type
-                + "\nLanguage: " + album.language
-                + "\nAlbum ID: " + album.publicId;
-        } else {
-            const artist = artistData();
-            root.infoMessage = "Name: " + artist.name
-                + "\nType: " + artist.type
-                + "\nCountry: " + artist.country
-                + "\nDisambiguation: " + artist.disambiguation
-                + "\nArtist ID: " + artist.publicId;
-        }
-        infoDialog.open();
-    }
-
     function trigger(id) {
         if (id === "play") root.playSong();
         else if (id === "playNext") {
@@ -577,7 +545,7 @@ Item {
             if (root.router && artistId.length > 0) root.router.navigate("/music/artists/" + encodeURIComponent(artistId));
         } else if (id === "favorite") root.toggleFavorite();
         else if (id === "lyrics") lyricsDialog.openFor(songData());
-        else if (id === "info") root.showInfo();
+        else if (id === "info") DesktopSelection.select(root.kind, stringValue(root.contextItem.publicId));
         else if (id === "choosePlaylist") root.choosePlaylist();
         else if (id.indexOf("party") === 0) partyHelper.trigger(id);
         else if (id.indexOf("playlist:") === 0) {
@@ -632,14 +600,5 @@ Item {
         api: root.api
         auth: root.auth
         host: root.hostItem()
-    }
-
-    DesktopDialog {
-        id: infoDialog
-        objectName: "itemContextInfoDialog"
-        title: "Info"
-        message: root.infoMessage
-        showCancel: false
-        confirmText: "Close"
     }
 }

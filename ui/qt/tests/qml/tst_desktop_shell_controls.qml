@@ -1,0 +1,751 @@
+import QtQuick
+import QtTest
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+import Baander.Desktop.Shell
+
+/** The shell's shortcuts, quick search, queue, lyrics, details, panel size and recent items. */
+TestCase {
+    id: testCase
+    name: "DesktopShellControls"
+    when: windowShown
+    width: 1440
+    height: 900
+
+    Component {
+        id: controllerComponent
+        QtObject {
+            id: fake
+            property var playbackQueue: QtObject {
+                property var queue: [
+                    { publicId: "song-1", title: "Track One", artistName: "ABBA", albumName: "Gold", albumPublicId: "album-1", length: 200 },
+                    { publicId: "song-2", title: "Track Two", artistName: "ABBA", albumName: "Gold", albumPublicId: "album-1", length: 180 },
+                    { publicId: "song-3", title: "Track Three", artistName: "ABBA", albumName: "Gold", albumPublicId: "album-1", length: 160 }
+                ]
+                property int currentIndex: 0
+                readonly property var currentTrack: queue[currentIndex] || ({})
+                property string sourceTitle: "Gold"
+                property var started: null
+                function startPlaylist(id, name, tracks, index) {
+                    started = { id: id, name: name, tracks: tracks, index: index };
+                    queue = tracks;
+                    currentIndex = index;
+                    return true;
+                }
+            }
+            /** Edits the queue as MusicEngine does; tst_music_local_playback covers the engine itself. */
+            property var musicEngine: QtObject {
+                readonly property var currentTrack: fake.playbackQueue.currentTrack
+                readonly property int currentIndex: fake.playbackQueue.currentIndex
+                property real position: 30
+                property real duration: 200
+                property real volume: 0.5
+                property bool muted: false
+                property bool shuffle: false
+                property string repeat: "off"
+                property string state: "playing"
+                property string outputMode: "processed"
+                property int nextCount: 0
+                property int previousCount: 0
+                function togglePause() { state = state === "playing" ? "paused" : "playing"; }
+                function toggleMute() { muted = !muted; }
+                function toggleShuffle() { shuffle = !shuffle; }
+                function toggleRepeat() { repeat = repeat === "off" ? "all" : (repeat === "all" ? "one" : "off"); }
+                function next() { nextCount += 1; }
+                function previous() { previousCount += 1; }
+                function seek(seconds) { position = seconds; }
+                function setVolume(level) { volume = level; }
+                function removeFromQueue(index) {
+                    const tracks = fake.playbackQueue.queue.slice();
+                    const current = fake.playbackQueue.currentIndex;
+                    tracks.splice(index, 1);
+                    fake.playbackQueue.queue = tracks;
+                    if (index < current) fake.playbackQueue.currentIndex = current - 1;
+                    return true;
+                }
+                function moveInQueue(from, to) {
+                    const tracks = fake.playbackQueue.queue.slice();
+                    const playing = tracks[fake.playbackQueue.currentIndex];
+                    if (to < 0 || to >= tracks.length || from === to) return false;
+                    tracks.splice(to, 0, tracks.splice(from, 1)[0]);
+                    fake.playbackQueue.queue = tracks;
+                    fake.playbackQueue.currentIndex = tracks.indexOf(playing);
+                    return true;
+                }
+                function clearQueue() { fake.playbackQueue.queue = []; fake.playbackQueue.currentIndex = -1; }
+            }
+            property var lyricsModel: QtObject {
+                property string songId: "song-1"
+                property string state: "ready"
+                property var lines: Array.from({ length: 40 }, (_, i) => ({ timestamp: i * 5, content: "Line " + i }))
+                property string plainLyrics: ""
+                property bool instrumental: false
+                property int currentLine: 6
+                function load(id) { songId = id; }
+                function setPosition(value) {}
+            }
+            property bool playerOpen: false
+        }
+    }
+
+    Component {
+        id: apiComponent
+        QtObject {
+            id: api
+            property var routes: ({})
+            property var requests: []
+            /** Paths whose answers wait in `held` until the test calls them. */
+            property var holding: []
+            property var held: []
+
+            function send(method, path, body, query, callback) {
+                api.requests = api.requests.concat([{ method: method, path: path, body: body, query: query }]);
+                const route = api.routes[method + " " + path];
+                const response = typeof route === "function" ? route(query, body)
+                    : (route || testCase.failure(404, "No route for " + path));
+                if (api.holding.indexOf(path) >= 0) api.held = api.held.concat([() => callback(response)]);
+                else callback(response);
+            }
+            function sent(path) { return api.requests.filter(request => request.path === path); }
+            function get(path, callback) { api.send("GET", path, null, {}, callback); }
+            function getWithQuery(path, query, callback) { api.send("GET", path, null, query, callback); }
+            function put(path, body, callback) { api.send("PUT", path, body, {}, callback); }
+        }
+    }
+
+    Component {
+        id: liveComponent
+        QtObject {
+            property bool ready: true
+            property var families: ["activity"]
+            property string state: "current"
+            signal changed(var families)
+            function isFamily(name) { return true; }
+        }
+    }
+
+    Component {
+        id: settingsComponent
+        QtObject {
+            property int contextPanelWidth: 0
+            function setContextPanelWidth(width) { contextPanelWidth = width; return true; }
+        }
+    }
+
+    Component { id: authComponent; QtObject { property bool authenticated: true } }
+    Component { id: hostComponent; Item { width: 1440; height: 900 } }
+    Component { id: shellComponent; DesktopShell {} }
+
+    function ok(data) { return { ok: true, status: 200, data: data, error: "" }; }
+    function failure(status, error) { return { ok: false, status: status, data: null, error: error, errorCode: "" }; }
+
+    readonly property var album: ({
+        publicId: "album-9", title: "Arrival", year: 1976, label: "Polar", artists: [{ publicId: "artist-9", name: "ABBA" }],
+        coverImage: { url: "" }, songs: [
+            { publicId: "song-91", title: "When I Kissed the Teacher", artistName: "ABBA", length: 180, available: true, track: 1 },
+            { publicId: "song-92", title: "Dancing Queen", artistName: "ABBA", length: 230, available: true, track: 2 },
+            { publicId: "song-93", title: "My Love, My Life", artistName: "ABBA", length: 231, available: false, track: 3 }
+        ]
+    })
+
+    function baseRoutes() {
+        return {
+            "GET /api/user/sidebar-config/music": ok({ data: { sections: [] } }),
+            "GET /api/user/sidebar-config/movies": ok({ data: { sections: [] } }),
+            "GET /api/user/recent": ok({ data: [] }),
+            "GET /api/user/movies/recent": ok({ data: [] }),
+            "GET /api/activity/history": ok({ data: [] }),
+            "GET /api/playlists/": ok({ data: [] }),
+            "GET /api/recommendations/for-you": ok({ data: [] }),
+            "GET /api/albums/": ok({ data: [testCase.album] }),
+            "GET /api/albums/album-9": ok({ data: testCase.album })
+        };
+    }
+
+    function createShell(options) {
+        const extra = options || ({});
+        const host = createTemporaryObject(hostComponent, testCase.Window.window.contentItem, {
+            width: extra.width || 1440, height: 900
+        });
+        const controller = createTemporaryObject(controllerComponent, testCase);
+        const api = createTemporaryObject(apiComponent, testCase);
+        api.routes = Object.assign(baseRoutes(), extra.routes || {});
+        const live = createTemporaryObject(liveComponent, testCase);
+        const settings = createTemporaryObject(settingsComponent, testCase);
+        const auth = createTemporaryObject(authComponent, testCase);
+        const shell = createTemporaryObject(shellComponent, host, {
+            controller: controller, api: api, live: live, auth: auth, localSettings: settings
+        });
+        verify(shell !== null);
+        tryVerify(() => shell.routeView.currentScreen !== null);
+        wait(0);
+        // Pages read the application's client. Without one the page shows an error, and focuses its button.
+        shell.routeView.currentScreen.api = api;
+        shell.routeView.currentScreen.load();
+        shell.focusInitial();
+        return { host: host, controller: controller, engine: controller.musicEngine, queue: controller.playbackQueue,
+                 api: api, live: live, settings: settings, auth: auth, shell: shell };
+    }
+
+    function titles(queue) { return queue.queue.map(track => track.title); }
+
+    // ---- shortcuts ----
+
+    function test_space_toggles_playback_and_types_a_space_in_a_search_field() {
+        const f = createShell();
+        keyClick(Qt.Key_Space);
+        compare(f.engine.state, "paused");
+        keyClick(Qt.Key_Space);
+        compare(f.engine.state, "playing");
+
+        f.shell.focusSearch();
+        const input = f.shell.sidebar.searchInput;
+        tryCompare(input.input, "activeFocus", true);
+        keyClick("a");
+        keyClick(Qt.Key_Space);
+        keyClick("s");
+        compare(input.text, "a s");
+        compare(f.engine.state, "playing");
+        compare(f.engine.shuffle, false);
+        keyClick(Qt.Key_Up);
+        compare(f.engine.volume, 0.5);
+    }
+
+    function test_shortcut_keys_data() {
+        return [
+            { tag: "S", key: Qt.Key_S, read: f => f.engine.shuffle, value: true },
+            { tag: "R", key: Qt.Key_R, read: f => f.engine.repeat, value: "all" },
+            { tag: "M", key: Qt.Key_M, read: f => f.engine.muted, value: true },
+            { tag: "Ctrl+Right", key: Qt.Key_Right, modifiers: Qt.ControlModifier, read: f => f.engine.nextCount, value: 1 },
+            { tag: "Ctrl+Left", key: Qt.Key_Left, modifiers: Qt.ControlModifier, read: f => f.engine.previousCount, value: 1 },
+            { tag: "Shift+Right", key: Qt.Key_Right, modifiers: Qt.ShiftModifier, read: f => f.engine.position, value: 40 },
+            { tag: "Shift+Left", key: Qt.Key_Left, modifiers: Qt.ShiftModifier, read: f => f.engine.position, value: 20 },
+            { tag: "Up", key: Qt.Key_Up, read: f => Math.round(f.engine.volume * 100), value: 55 },
+            { tag: "Down", key: Qt.Key_Down, read: f => Math.round(f.engine.volume * 100), value: 45 },
+            { tag: "Shift+Up", key: Qt.Key_Up, modifiers: Qt.ShiftModifier, read: f => Math.round(f.engine.volume * 100), value: 60 },
+            { tag: "Shift+Down", key: Qt.Key_Down, modifiers: Qt.ShiftModifier, read: f => Math.round(f.engine.volume * 100), value: 40 },
+            { tag: "Q", key: Qt.Key_Q, read: f => f.shell.activeContextTab, value: "queue" },
+            { tag: "L", key: Qt.Key_L, read: f => f.shell.activeContextTab, value: "lyrics" },
+            { tag: "I", key: Qt.Key_I, read: f => f.shell.activeContextTab, value: "details" },
+            { tag: "F", key: Qt.Key_F, read: f => f.shell.lyricsFullscreenOpen, value: true },
+            { tag: "?", key: "?", read: f => f.shell.shortcutsOpen, value: true },
+            { tag: "Ctrl+K", key: Qt.Key_K, modifiers: Qt.ControlModifier, read: f => f.shell.spotlight.opened, value: true },
+            { tag: "Ctrl+2", key: Qt.Key_2, modifiers: Qt.ControlModifier, read: f => f.shell.router.path, value: "/movies" }
+        ];
+    }
+
+    function test_shortcut_keys(data) {
+        const f = createShell();
+        keyClick(data.key, data.modifiers || Qt.NoModifier);
+        tryVerify(() => data.read(f) === data.value, 1000, data.tag + " gave " + data.read(f));
+    }
+
+    function test_navigation_and_view_shortcuts() {
+        const f = createShell();
+        f.shell.navigate("/music/browse");
+        tryCompare(f.shell.routeView.currentMatch, "name", "music.browse");
+        tryVerify(() => f.shell.routeView.currentScreen.routeName === "music.browse");
+        f.shell.focusInitial();
+        keyClick(Qt.Key_3);
+        compare(f.shell.routeView.currentScreen.viewMode, "columns");
+        // The current media type keeps its page.
+        keyClick(Qt.Key_1, Qt.ControlModifier);
+        compare(f.shell.router.path, "/music/browse");
+        keyClick(Qt.Key_Backspace);
+        compare(f.shell.router.path, "/music");
+        keyClick(Qt.Key_1);
+        compare(f.shell.router.path, "/music");
+
+        keyClick("/");
+        tryCompare(f.shell.sidebar.searchInput.input, "activeFocus", true);
+    }
+
+    function test_a_focused_button_keeps_space_and_the_arrows() {
+        const f = createShell();
+        const next = f.shell.nowPlayingBar.nextButton;
+        next.forceActiveFocus();
+        keyClick(Qt.Key_Space);
+        compare(f.engine.nextCount, 1);
+        compare(f.engine.state, "playing");
+        keyClick(Qt.Key_Up);
+        compare(f.engine.volume, 0.5);
+
+        // Hidden, it still has focus.
+        next.visible = false;
+        keyClick(Qt.Key_Space);
+        compare(f.engine.nextCount, 1);
+        compare(f.engine.state, "paused");
+        keyClick(Qt.Key_Up);
+        compare(f.engine.volume, 0.55);
+    }
+
+    function test_g_shows_the_album_of_the_playing_track() {
+        const f = createShell({ routes: { "GET /api/albums/album-1": ok({ data: { publicId: "album-1", title: "Gold", songs: [] } }) } });
+        keyClick(Qt.Key_G);
+        compare(f.shell.activeContextTab, "details");
+        tryCompare(findChild(f.shell.contextPanel, "contextSelectionTitle"), "text", "Gold");
+    }
+
+    function test_the_help_lists_every_shortcut_group_and_question_mark_closes_it() {
+        const f = createShell();
+        keyClick("?");
+        compare(f.shell.shortcutsOpen, true);
+        const overlay = f.shell.shortcutsOverlay;
+        tryCompare(overlay, "activeFocus", true);
+        const names = overlay.groups.map(group => group.title);
+        for (const name of ["Transport", "Volume", "Navigation", "Search", "Media type", "View mode", "Queue and panel", "General"]) {
+            verify(names.indexOf(name) >= 0, name);
+        }
+        // The page behind the help does not react.
+        keyClick(Qt.Key_Space);
+        compare(f.engine.state, "playing");
+        keyClick("?");
+        compare(f.shell.shortcutsOpen, false);
+        keyClick(Qt.Key_Space);
+        compare(f.engine.state, "paused");
+    }
+
+    // ---- queue ----
+
+    function openQueue(f) {
+        f.shell.showContextTab("queue");
+        tryVerify(() => findChild(f.shell.contextPanel, "contextQueueRow-0") !== null);
+        return f.shell.contextPanel;
+    }
+
+    function test_removing_the_playing_row_starts_the_next_one() {
+        const f = createShell();
+        const panel = openQueue(f);
+        compare(f.engine.currentTrack.publicId, "song-1");
+        mouseClick(findChild(panel, "contextQueueRemove-0"));
+        compare(titles(f.queue), ["Track Two", "Track Three"]);
+        compare(f.engine.currentTrack.publicId, "song-2");
+        tryVerify(() => findChild(panel, "contextQueueRow-0").title === "Track Two");
+        compare(findChild(panel, "contextQueueRow-0").selected, true);
+    }
+
+    function test_reordering_keeps_the_playing_track() {
+        const f = createShell();
+        const panel = openQueue(f);
+        const handle = findChild(panel, "contextQueueHandle-0");
+        const last = findChild(panel, "contextQueueRow-2");
+        const distance = last.mapToItem(handle, 0, last.height - 4).y;
+        mousePress(handle, handle.width / 2, handle.height / 2);
+        mouseMove(handle, handle.width / 2, distance / 2);
+        mouseMove(handle, handle.width / 2, distance);
+        mouseRelease(handle, handle.width / 2, distance);
+        compare(titles(f.queue), ["Track Two", "Track Three", "Track One"]);
+        compare(f.engine.currentTrack.publicId, "song-1");
+        tryVerify(() => findChild(panel, "contextQueueRow-2").selected);
+
+        // The handle also moves its row with the arrow keys and stays focused on it.
+        const keyboard = findChild(panel, "contextQueueHandle-2");
+        keyboard.forceActiveFocus();
+        keyClick(Qt.Key_Up);
+        compare(titles(f.queue), ["Track Two", "Track One", "Track Three"]);
+        compare(f.engine.currentTrack.publicId, "song-1");
+        tryVerify(() => findChild(panel, "contextQueueHandle-1").activeFocus);
+        keyClick(Qt.Key_Up);
+        compare(titles(f.queue), ["Track One", "Track Two", "Track Three"]);
+        compare(f.engine.volume, 0.5);
+    }
+
+    function test_an_edit_keeps_the_scroll_position() {
+        const f = createShell();
+        f.queue.queue = Array.from({ length: 80 }, (_, i) => ({ publicId: "s" + i, title: "Track " + i, artistName: "ABBA", length: 100 }));
+        const panel = openQueue(f);
+        const list = panel.queueList.listView;
+        list.positionViewAtIndex(40, ListView.Beginning);
+        const before = list.contentY;
+        verify(before > 0);
+        const row = findChild(panel, "contextQueueRemove-42");
+        mouseClick(row);
+        compare(f.queue.queue.length, 79);
+        tryVerify(() => Math.abs(list.contentY - before) < 1);
+    }
+
+    function test_the_queue_clears_from_the_panel_and_with_c() {
+        const f = createShell();
+        const panel = openQueue(f);
+        findChild(panel, "contextQueueClear").activate();
+        compare(f.queue.queue.length, 0);
+        verify(!findChild(panel, "contextQueueClear").visible);
+
+        const g = createShell();
+        keyClick(Qt.Key_C);
+        compare(g.queue.queue.length, 0);
+        compare(g.shell.toasts.toastModel.get(0).toastText, "Queue cleared");
+    }
+
+    // ---- quick search ----
+
+    function searchRoutes(answers) {
+        const none = () => ok({ data: [] });
+        return {
+            "GET /api/albums/": query => ok({ data: (answers[query.q] || {}).albums || [] }),
+            "GET /api/artists/": query => ok({ data: (answers[query.q] || {}).artists || [] }),
+            "GET /api/songs/": query => ok({ data: (answers[query.q] || {}).songs || [] })
+        };
+    }
+
+    function labels(spotlight) { return spotlight.rows.map(row => row.label); }
+
+    function openSpotlight(f) {
+        keyClick(Qt.Key_K, Qt.ControlModifier);
+        tryCompare(f.shell.spotlight, "opened", true);
+        tryCompare(f.shell.spotlight.input.input, "activeFocus", true);
+        return f.shell.spotlight;
+    }
+
+    function type(text) { for (const letter of text) keyClick(letter); }
+
+    function test_quick_search_ignores_an_answer_older_than_the_latest_query() {
+        const f = createShell({ routes: searchRoutes({
+            old: { albums: [{ publicId: "a-old", title: "Old Album" }] },
+            newer: { albums: [{ publicId: "a-new", title: "New Album" }] }
+        }) });
+        const spotlight = openSpotlight(f);
+        f.api.holding = ["/api/albums/"];
+        type("old");
+        tryVerify(() => f.api.held.length === 1);
+        const late = f.api.held[0];
+        spotlight.input.text = "newer";
+        tryVerify(() => f.api.held.length === 2);
+        f.api.held[1]();
+        tryCompare(spotlight, "loading", false);
+        compare(labels(spotlight), ["Albums", "New Album"]);
+        late();
+        compare(labels(spotlight), ["Albums", "New Album"]);
+
+        // Also while the next query is still being typed.
+        spotlight.input.text = "old";
+        tryVerify(() => f.api.held.length === 3);
+        spotlight.input.text = "oldest";
+        f.api.held[2]();
+        compare(labels(spotlight).indexOf("Old Album"), -1);
+    }
+
+    function test_quick_search_plays_a_song_and_selects_an_album() {
+        const f = createShell({ routes: searchRoutes({ abba: {
+            artists: [{ publicId: "artist-9", name: "ABBA" }],
+            albums: [{ publicId: "album-9", title: "Arrival", artists: [{ name: "ABBA" }] }],
+            songs: [{ publicId: "song-91", title: "First", artistName: "ABBA", available: true, length: 60 },
+                    { publicId: "song-93", title: "Gone", artistName: "ABBA", available: false, length: 60 },
+                    { publicId: "song-92", title: "Second", artistName: "ABBA", available: true, length: 60 }]
+        } }) });
+        let spotlight = openSpotlight(f);
+        type("abba");
+        tryVerify(() => spotlight.rows.length > 0);
+        compare(labels(spotlight), ["Artists", "ABBA", "Albums", "Arrival", "Songs", "First", "Gone", "Second"]);
+        compare(f.api.sent("/api/albums/").slice(-1)[0].query, { q: "abba", limit: 8 });
+        compare(f.api.sent("/api/artists/").slice(-1)[0].query, { q: "abba", limit: 5 });
+
+        // From the artist down to the last song: the arrows pass over the headings.
+        for (let i = 0; i < 4; ++i) keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Return);
+        tryCompare(spotlight, "opened", false);
+        compare(f.queue.started.tracks.map(track => track.publicId), ["song-91", "song-92"]);
+        compare(f.queue.started.index, 1);
+
+        spotlight = openSpotlight(f);
+        compare(spotlight.input.text, "");
+        type("abba");
+        tryVerify(() => spotlight.rows.length > 0);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Return);
+        tryCompare(spotlight, "opened", false);
+        compare(f.shell.activeContextTab, "details");
+        tryCompare(findChild(f.shell.contextPanel, "contextSelectionTitle"), "text", "Arrival");
+
+        // The same keys close it.
+        openSpotlight(f);
+        keyClick(Qt.Key_K, Qt.ControlModifier);
+        tryCompare(f.shell.spotlight, "visible", false);
+        keyClick(Qt.Key_S);
+        compare(f.engine.shuffle, true);
+    }
+
+    function test_quick_search_tells_nothing_found_from_a_failed_search() {
+        const f = createShell({ routes: searchRoutes({}) });
+        const spotlight = openSpotlight(f);
+        compare(spotlight.message, "Start typing to search…");
+        type("zzz");
+        tryCompare(spotlight, "message", "No results for “zzz”.");
+        f.api.routes = {
+            "GET /api/albums/": failure(503, "Search is being rebuilt."),
+            "GET /api/artists/": failure(503, "Search is being rebuilt."),
+            "GET /api/songs/": failure(503, "Search is being rebuilt.")
+        };
+        spotlight.input.text = "zz";
+        tryCompare(spotlight, "message", "Search is being rebuilt.");
+    }
+
+    // ---- details and lyrics ----
+
+    function test_selecting_an_album_shows_its_tracks() {
+        const f = createShell({ width: 1440 });
+        const panel = f.shell.contextPanel;
+        DesktopSelection.select("album", "album-9");
+        compare(f.shell.activeContextTab, "details");
+        tryCompare(findChild(panel, "contextSelectionTitle"), "text", "Arrival");
+        compare(findChild(panel, "contextSelectionTrack-0").title, "When I Kissed the Teacher");
+        compare(findChild(panel, "contextSelectionTrack-1").title, "Dancing Queen");
+        compare(panel.detailsTitle.visible, false);
+
+        findChild(panel, "contextSelectionTrack-1").activate();
+        compare(f.queue.started.index, 1);
+        compare(f.queue.started.tracks[1].publicId, "song-92");
+        compare(f.queue.started.tracks[1].albumName, "Arrival");
+
+        // Without a selection the tab describes the playing track.
+        findChild(panel, "contextSelectionClear").activate();
+        compare(panel.detailsTitle.visible, true);
+        compare(panel.detailsTitle.text, "Dancing Queen");
+    }
+
+    function test_details_of_an_artist_a_song_and_a_movie() {
+        const f = createShell({ routes: {
+            "GET /api/artists/artist-9": ok({ data: { publicId: "artist-9", name: "ABBA", disambiguation: "Swedish pop group" } }),
+            "GET /api/albums/": ok({ data: [], meta: { total: 14 } }),
+            "GET /api/songs/": ok({ data: testCase.album.songs, meta: { has_next_page: false } }),
+            "GET /api/songs/song-92": ok({ data: { publicId: "song-92", title: "Dancing Queen", artistName: "ABBA",
+                albumName: "Arrival", albumId: "album-9", length: 230, bitrate: 320000, year: 1976, available: true } }),
+            "GET /api/movies/movie-1": ok({ data: { publicId: "movie-1", title: "Mamma Mia!", year: 2008, runtime: 108, overview: "A wedding on an island." } })
+        } });
+        const panel = f.shell.contextPanel;
+        const title = () => findChild(panel, "contextSelectionTitle").text;
+        DesktopSelection.select("artist", "artist-9");
+        tryVerify(() => title() === "ABBA");
+        tryCompare(findChild(panel, "contextSelectionFact-Albums"), "value", "14");
+        findChild(panel, "contextSelectionPlay").activate();
+        compare(f.queue.started.tracks.length, 2);
+
+        DesktopSelection.select("song", "song-92");
+        tryVerify(() => title() === "Dancing Queen");
+        compare(findChild(panel, "contextSelectionFact-Bitrate").value, "320 kbps");
+        findChild(panel, "contextSelectionOpen").activate();
+        compare(f.shell.router.path, "/music/albums/album-9");
+
+        DesktopSelection.select("movie", "movie-1");
+        tryVerify(() => title() === "Mamma Mia!");
+        compare(findChild(panel, "contextSelectionOverview").text, "A wedding on an island.");
+        verify(!findChild(panel, "contextSelectionPlay").visible);
+        findChild(panel, "contextSelectionOpen").activate();
+        compare(f.shell.router.path, "/movies/movie-1");
+    }
+
+    function test_a_visited_page_is_selected_and_a_late_answer_is_dropped() {
+        const f = createShell({ routes: { "GET /api/albums/album-8": ok({ data: { publicId: "album-8", title: "Ring Ring", songs: [] } }) } });
+        const panel = f.shell.contextPanel;
+        f.shell.showContextTab("lyrics");
+        f.shell.navigate("/music/albums/album-9");
+        tryCompare(f.shell.routeView.currentMatch, "name", "music.album");
+        compare(f.shell.activeContextTab, "lyrics");
+        f.shell.showContextTab("details");
+        tryCompare(findChild(panel, "contextSelectionTitle"), "text", "Arrival");
+        f.shell.toggleContextPanel();
+        DesktopSelection.follow("album", "album-8");
+        compare(f.shell.contextPanelOpen, false);
+        f.shell.toggleContextPanel();
+        tryCompare(findChild(panel, "contextSelectionTitle"), "text", "Ring Ring");
+
+        f.api.holding = ["/api/albums/album-8", "/api/albums/album-9"];
+        f.api.held = [];
+        DesktopSelection.select("album", "album-9");
+        DesktopSelection.select("album", "album-8");
+        compare(f.api.held.length, 2);
+        f.api.held[1]();
+        f.api.held[0]();
+        compare(findChild(panel, "contextSelectionTitle").text, "Ring Ring");
+    }
+
+    function test_failed_details_offer_a_retry() {
+        const f = createShell({ routes: { "GET /api/albums/album-7": failure(500, "The server failed.") } });
+        const panel = f.shell.contextPanel;
+        DesktopSelection.select("album", "album-7");
+        const error = findChild(panel, "contextSelectionError");
+        tryCompare(error, "visible", true);
+        compare(error.message, "The server failed.");
+        f.api.routes = Object.assign({}, f.api.routes, { "GET /api/albums/album-7": ok({ data: { publicId: "album-7", title: "Waterloo", songs: [] } }) });
+        error.retryButton.activate();
+        tryCompare(findChild(panel, "contextSelectionTitle"), "text", "Waterloo");
+    }
+
+    function lineOffset(panel, index) {
+        const line = findChild(panel, "contextLyricLine-" + index);
+        return line.mapToItem(panel.lyricsList, 0, line.height / 2).y - panel.lyricsList.height / 2;
+    }
+
+    function test_clicking_a_lyric_line_seeks_and_the_active_line_is_centred() {
+        const f = createShell();
+        const panel = f.shell.contextPanel;
+        f.shell.showContextTab("lyrics");
+        tryVerify(() => findChild(panel, "contextLyricLine-6") !== null);
+        tryVerify(() => Math.abs(lineOffset(panel, 6)) < 2);
+        mouseClick(findChild(panel, "contextLyricLine-8"));
+        compare(f.engine.position, 40);
+
+        f.controller.lyricsModel.currentLine = 20;
+        tryVerify(() => findChild(panel, "contextLyricLine-20") !== null && Math.abs(lineOffset(panel, 20)) < 2);
+    }
+
+    function test_scrolling_the_lyrics_pauses_the_centring() {
+        const f = createShell();
+        const panel = f.shell.contextPanel;
+        f.shell.showContextTab("lyrics");
+        const list = panel.lyricsList;
+        tryVerify(() => findChild(panel, "contextLyricLine-6") !== null && Math.abs(lineOffset(panel, 6)) < 2);
+        const status = findChild(panel, "contextLyricsStatus");
+        compare(status.text, "40 lines synced");
+        mouseWheel(list, list.width / 2, list.height / 2, 0, -240);
+        tryCompare(status, "text", "Scrolling paused");
+        tryVerify(() => !list.moving);
+        const scrolled = list.contentY;
+        f.controller.lyricsModel.currentLine = 7;
+        wait(50);
+        compare(list.contentY, scrolled);
+        tryVerify(() => status.text === "40 lines synced" && Math.abs(lineOffset(panel, 7)) < 2, 6000);
+    }
+
+    // ---- panel ----
+
+    function test_the_panel_resizes_within_its_limits_and_keeps_its_width() {
+        const f = createShell();
+        const panel = f.shell.contextPanel;
+        const handle = findChild(panel, "contextPanelResize");
+        compare(panel.width, 360);
+        mousePress(handle, 2, 200);
+        mouseMove(handle, -38, 200);
+        mouseRelease(handle, 2, 200);
+        verify(panel.width > 360, "width " + panel.width);
+        compare(f.settings.contextPanelWidth, panel.width);
+        const kept = panel.width;
+
+        mousePress(handle, 2, 200);
+        mouseMove(handle, -900, 200);
+        mouseRelease(handle, 2, 200);
+        compare(panel.width, DesktopTheme.layout.contextPanelMaxWidth);
+        mousePress(handle, 2, 200);
+        mouseMove(handle, 900, 200);
+        mouseRelease(handle, 2, 200);
+        compare(panel.width, DesktopTheme.layout.contextPanelMinWidth);
+
+        f.settings.contextPanelWidth = kept;
+        const next = createTemporaryObject(shellComponent, f.host, { controller: f.controller, api: f.api, localSettings: f.settings });
+        compare(next.contextPanel.width, kept);
+    }
+
+    function test_escape_closes_the_panel_that_has_focus() {
+        const f = createShell();
+        keyClick(Qt.Key_Escape);
+        compare(f.shell.contextPanelOpen, true);
+        f.shell.contextPanel.closeButton.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        compare(f.shell.contextPanelOpen, false);
+        // Focus is back on the page, so the shortcuts go on working.
+        keyClick(Qt.Key_Space);
+        compare(f.engine.state, "paused");
+    }
+
+    function test_a_narrow_window_closes_the_panel_and_shows_it_over_the_page() {
+        const layout = { version: 4, payload: { mode: "expanded", activeTab: "queue" } };
+        const f = createShell({ routes: {
+            "GET /api/user/layout-preferences/": ok({ data: layout }),
+            "PUT /api/user/layout-preferences/": ok({ data: { version: 5 } })
+        } });
+        const shell = f.shell;
+        const page = shell.routeView.parent;
+        compare(shell.contextPanelOpen, true);
+        verify(page.width < shell.width - shell.sidebar.width);
+        f.host.width = 1024;
+        compare(shell.contextPanelOpen, false);
+        compare(page.width, 1024 - shell.sidebar.width);
+
+        shell.nowPlayingBar.contextButton.activate();
+        compare(shell.contextPanelOpen, true);
+        compare(page.width, 1024 - shell.sidebar.width);
+        verify(shell.contextPanel.closeButton.activeFocus);
+        keyClick(Qt.Key_Escape);
+        compare(shell.contextPanelOpen, false);
+        // Opening the item's page shows it, so the panel goes out of the way.
+        DesktopSelection.select("album", "album-9");
+        compare(shell.contextPanelOpen, true);
+        findChild(shell.contextPanel, "contextSelectionOpen").activate();
+        compare(shell.router.path, "/music/albums/album-9");
+        compare(shell.contextPanelOpen, false);
+        // Neither the window's width nor the panel over the page changes the saved layout.
+        verify(f.api.sent("/api/user/layout-preferences/").every(request => request.method === "GET" || request.body.payload.mode === "expanded"));
+
+        f.host.width = 1440;
+        compare(shell.contextPanelOpen, true);
+    }
+
+    // ---- sidebar ----
+
+    function test_the_sidebar_lists_recent_items_per_media_type() {
+        const minutes = count => new Date(Date.now() - count * 60000).toISOString();
+        let songs = [{ publicId: "r1", activityType: "play", songTitle: "Waterloo", songPublicId: "s1", albumPublicId: "album-9",
+                       albumTitle: "Waterloo", artistName: "ABBA", songAvailable: true, lastPlayedAt: minutes(5) }];
+        const f = createShell({ routes: {
+            "GET /api/user/recent": query => ok({ data: query.mediaType === "music" ? songs : [] }),
+            "GET /api/user/movies/recent": ok({ data: [{ publicId: "movie-1", title: "Mamma Mia!", year: 2008 }] })
+        } });
+        const sidebar = f.shell.sidebar;
+        tryVerify(() => findChild(sidebar, "sidebarRecent-0") !== null);
+        const row = findChild(sidebar, "sidebarRecent-0");
+        compare(row.title, "Waterloo");
+        compare(row.subtitle, "ABBA");
+        compare(row.time, "5m ago");
+        compare(f.api.sent("/api/user/recent")[0].query, { limit: 5, mediaType: "music" });
+
+        songs = [{ publicId: "r2", songTitle: "SOS", songPublicId: "s2", albumPublicId: "album-9", artistName: "ABBA", lastPlayedAt: minutes(0) }].concat(songs);
+        f.live.changed(["activity"]);
+        tryVerify(() => findChild(sidebar, "sidebarRecent-0").title === "SOS");
+        compare(findChild(sidebar, "sidebarRecent-1").title, "Waterloo");
+
+        findChild(sidebar, "sidebarRecent-0").activate();
+        compare(f.shell.router.path, "/music/albums/album-9");
+
+        f.shell.router.switchMedia("movies");
+        tryVerify(() => findChild(sidebar, "sidebarRecent-0") !== null && findChild(sidebar, "sidebarRecent-0").title === "Mamma Mia!");
+        findChild(sidebar, "sidebarRecent-0").activate();
+        compare(f.shell.router.path, "/movies/movie-1");
+
+        f.shell.router.switchMedia("podcasts");
+        tryCompare(findChild(sidebar, "sidebarRecentMessage"), "text", "Nothing played yet");
+        sidebar.toggleCollapsed();
+        verify(!findChild(sidebar, "sidebarRecentMessage").visible);
+    }
+
+    function test_the_sidebar_shows_why_its_configuration_did_not_load() {
+        const f = createShell({ routes: { "GET /api/user/sidebar-config/music": failure(500, "The server failed.") } });
+        const notice = findChild(f.shell.sidebar, "sidebarConfigError");
+        tryCompare(notice, "visible", true);
+        compare(findChild(notice, "sidebarConfigErrorText").text, "The server failed.");
+        f.api.routes = Object.assign({}, f.api.routes, baseRoutes());
+        findChild(notice, "sidebarConfigRetry").activate();
+        tryCompare(notice, "visible", false);
+    }
+
+    function test_another_account_gets_its_own_sidebar_and_layout() {
+        const f = createShell({ routes: { "GET /api/user/recent": ok({ data: [{ publicId: "r1", songTitle: "Waterloo", albumPublicId: "a1" }] }) } });
+        const sidebar = f.shell.sidebar;
+        tryVerify(() => findChild(sidebar, "sidebarRecent-0") !== null);
+        const configs = f.api.sent("/api/user/sidebar-config/music").length;
+        compare(f.shell.contextPanelOpen, true);
+        DesktopSelection.follow("album", "album-9");
+        f.auth.authenticated = false;
+        compare(f.shell.contextPanel.details.kind, "");
+        f.api.routes = Object.assign({}, f.api.routes, {
+            "GET /api/user/recent": ok({ data: [{ publicId: "r2", songTitle: "SOS", albumPublicId: "a2" }] }),
+            "GET /api/user/layout-preferences/": ok({ data: { version: 2, payload: { mode: "compact", activeTab: "queue" } } })
+        });
+        f.api.holding = ["/api/user/recent"];
+        f.auth.authenticated = true;
+        verify(findChild(sidebar, "sidebarRecent-0") === null);
+        f.api.held[0]();
+        tryVerify(() => findChild(sidebar, "sidebarRecent-0") !== null && findChild(sidebar, "sidebarRecent-0").title === "SOS");
+        compare(f.api.sent("/api/user/sidebar-config/music").length, configs + 1);
+        compare(f.shell.contextPanelOpen, false);
+    }
+}

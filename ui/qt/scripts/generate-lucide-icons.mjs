@@ -49,6 +49,7 @@ export const ICONS = {
   fullscreen: 'maximize-2',
   genres: 'tag',
   grid: 'layout-grid',
+  grip: 'grip-vertical',
   home: 'house',
   info: 'info',
   layers: 'layers',

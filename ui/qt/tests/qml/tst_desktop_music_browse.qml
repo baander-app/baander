@@ -186,6 +186,12 @@ TestCase {
         compare(browser.genreColumn.listView.count, 3);
         compare(browser.songsList.count, 2);
         compare(browser.genreColumn.rows[0].isAll, true);
+        const shell = createTemporaryObject(selectionHostComponent, testCase);
+        DesktopSelection.host = shell;
+        browser.songsList.itemAtIndex(1).selected();
+        DesktopSelection.host = null;
+        compare(shell.followed, ["song", "song2"]);
+        compare(browser.focusedSongIndex, 1);
         verify(Math.abs(browser.genreColumn.width - browser.width / 3) <= 1);
         verify(browser.topHeight > 0 && browser.topHeight < browser.height);
         compare(browser.songsHeader.height, 32);
@@ -237,6 +243,14 @@ TestCase {
         compare(browser.selectedGenreId, "");
         compare(browser.selectedGenreSlug, "");
         verify(api.lastRequest("GET", "/api/artists/").query.genre === undefined);
+    }
+
+    Component {
+        id: selectionHostComponent
+        QtObject {
+            property var followed: []
+            function followItem(kind, publicId) { followed = [kind, publicId]; }
+        }
     }
 
     function test_songs_column_browser_surfaces_load_errors_and_retry() {

@@ -236,6 +236,21 @@ private slots:
         QVERIFY(!restarted.hardwareDecoding());
     }
 
+    void keepsTheWidthOfTheContextPanel()
+    {
+        QTemporaryDir directory;
+        const QString file = directory.filePath(u"desktop.ini"_s);
+        {
+            DesktopSettings settings(file);
+            QCOMPARE(settings.contextPanelWidth(), 0);
+            QSignalSpy changed(&settings, &DesktopSettings::contextPanelWidthChanged);
+            QVERIFY(settings.setContextPanelWidth(480));
+            QVERIFY(settings.setContextPanelWidth(480));
+            QCOMPARE(changed.size(), 1);
+        }
+        QCOMPARE(DesktopSettings(file).contextPanelWidth(), 480);
+    }
+
     void keepsTheValueWhenItCannotBeSaved()
     {
         QTemporaryDir directory;

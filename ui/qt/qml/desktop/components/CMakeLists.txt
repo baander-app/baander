@@ -1,4 +1,5 @@
 set_source_files_properties(LucideIcons.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(DesktopSelection.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopToasts.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopTooltipLayer.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopUuid.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -26,6 +27,7 @@ qt_add_qml_module(desktop_components
         DesktopMenu.qml
         DesktopPanel.qml
         DesktopScrollArea.qml
+        DesktopSelection.qml
         DesktopSkeleton.qml
         DesktopSlider.qml
         DesktopSpinner.qml
