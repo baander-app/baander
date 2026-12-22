@@ -20,7 +20,14 @@ final class ActivityAnalyticsRepository implements ActivityAnalyticsPortInterfac
             SELECT
                 COALESCE(SUM(m.play_count), 0) AS total_plays,
                 COUNT(DISTINCT m.song_id) AS unique_tracks,
-                COUNT(DISTINCT m.artist_id) AS unique_artists,
+                (
+                    SELECT COUNT(DISTINCT credit.artist_id)
+                    FROM media_activities played
+                    INNER JOIN artist_song credit ON credit.song_id = played.song_id AND credit.role = 'primary'
+                    WHERE played.last_played_at >= :from
+                      AND played.last_played_at < :to
+                      AND played.play_count > 0
+                ) AS unique_artists,
                 COALESCE(SUM(m.play_count * COALESCE(s.length, 0)), 0) AS total_listening_time
             FROM media_activities m
             LEFT JOIN songs s ON s.id = m.song_id
@@ -47,18 +54,22 @@ final class ActivityAnalyticsRepository implements ActivityAnalyticsPortInterfac
         $sql = <<<SQL
             SELECT
                 s.title AS track_name,
-                ar.name AS artist_name,
+                credits.names AS artist_name,
                 al.title AS album_name,
                 SUM(m.play_count) AS play_count
             FROM media_activities m
             INNER JOIN songs s ON s.id = m.song_id
-            LEFT JOIN artists ar ON ar.id = m.artist_id
-            LEFT JOIN albums al ON al.id = m.album_id
+            LEFT JOIN albums al ON al.id = s.album_id
+            LEFT JOIN LATERAL (
+                SELECT string_agg(credit.credited_name, ', ' ORDER BY credit.credited_name, credit.artist_id) AS names
+                FROM artist_song credit
+                WHERE credit.song_id = s.id AND credit.role = 'primary'
+            ) credits ON TRUE
             WHERE m.last_played_at >= :from
               AND m.last_played_at < :to
               AND m.play_count > 0
-            GROUP BY s.title, ar.name, al.title
-            ORDER BY play_count DESC
+            GROUP BY s.id, credits.names, al.title
+            ORDER BY play_count DESC, s.title, s.id
             LIMIT :limit
         SQL;
 
@@ -83,12 +94,13 @@ final class ActivityAnalyticsRepository implements ActivityAnalyticsPortInterfac
                 ar.name AS artist_name,
                 SUM(m.play_count) AS play_count
             FROM media_activities m
-            INNER JOIN artists ar ON ar.id = m.artist_id
+            INNER JOIN artist_song credit ON credit.song_id = m.song_id AND credit.role = 'primary'
+            INNER JOIN artists ar ON ar.id = credit.artist_id
             WHERE m.last_played_at >= :from
               AND m.last_played_at < :to
               AND m.play_count > 0
-            GROUP BY ar.name
-            ORDER BY play_count DESC
+            GROUP BY ar.id
+            ORDER BY play_count DESC, ar.name, ar.id
             LIMIT :limit
         SQL;
 
