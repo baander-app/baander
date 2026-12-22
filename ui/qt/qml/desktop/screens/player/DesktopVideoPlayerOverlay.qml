@@ -28,6 +28,11 @@ FocusScope {
     property bool active: root.controller ? root.controller.playerOpen === true : false
     property bool chromeVisible: true
     property bool fullscreen: false
+    /**
+     * Whether the picture is drawn here and can share the app's window. mpv's own window only fills
+     * the screen: a compositor gives no way to lay these controls over a window beside the app.
+     */
+    readonly property bool windowable: !root.engine || root.engine.usesRenderContext !== false
     /** The open side panel: settings, chapters, or empty for none. */
     property string panel: ""
     /** The look of text subtitles on this device: small, normal or large, and a dark box behind them. */
@@ -622,6 +627,7 @@ FocusScope {
     }
 
     function toggleFullscreen() {
+        if (!root.windowable) return;
         // Main.qml owns the player window geometry and expands the top-layer player window
         // to the active screen; mutating the shell window here would raise the app shell
         // above mpv's fullscreen output and leave the controls at the old window size.
@@ -703,7 +709,7 @@ FocusScope {
             }
             if (settingsItem.closeChoice()) return true;
             if (root.panel.length > 0) root.closePanel();
-            else if (root.fullscreen) root.toggleFullscreen();
+            else if (root.fullscreen && root.windowable) root.toggleFullscreen();
             else root.close();
             return true;
         }
@@ -1171,6 +1177,7 @@ FocusScope {
                         DesktopIconButton {
                             id: fullscreenControl
                             objectName: "desktopPlayerFullscreen"
+                            visible: root.windowable
                             anchors.verticalCenter: parent.verticalCenter
                             iconName: "fullscreen"
                             tooltip: root.fullscreen ? "Exit full screen" : "Full screen"

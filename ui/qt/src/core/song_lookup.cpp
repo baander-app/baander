@@ -86,7 +86,9 @@ void SongLookup::readPage(QStringList missing, std::function<void(bool)> done)
     QPointer<SongLookup> self(this);
     api_->get(QStringLiteral("/api/songs/?limit=%1&publicIds=%2").arg(kPageSize).arg(page.join(u',')),
               [self, generation = generation_, page, missing, done = std::move(done)](const ApiResponse &response) {
-        if (!self || self->generation_ != generation || !response.ok) {
+        // The API client outlives this object, and the callback belongs to an owner that went with it.
+        if (!self) return;
+        if (self->generation_ != generation || !response.ok) {
             done(false);
             return;
         }

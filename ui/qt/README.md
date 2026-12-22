@@ -998,7 +998,8 @@ subtitles keep their own look.
 While the player waits for a picture, `DesktopPlaybackWaiting` shows a spinner after half a second and a line that
 names the wait after three; the controls stay usable. Space or K plays and pauses, Left and Right skip ten seconds,
 Up and Down change the volume, M mutes and F toggles full screen. Escape closes an open panel, then leaves full
-screen, then closes the player. While video plays, the chrome hides after three seconds without pointer or keyboard
+screen, then closes the player. A film in mpv's own window, on Linux with LayerShellQt, always fills the screen: it has
+no full-screen button, and Escape closes the player. While video plays, the chrome hides after three seconds without pointer or keyboard
 activity; pointer movement or a forwarded key shows it again. It stays visible while playback is paused or waiting
 and while a panel is open. Error and disc-menu states replace it.
 

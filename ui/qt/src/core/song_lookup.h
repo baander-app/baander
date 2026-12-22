@@ -28,7 +28,10 @@ public:
     /** Another client means another account, whose library may differ. */
     void setApiClient(ApiClient *api);
     void remember(const QVariantList &tracks);
-    /** Reads the unknown ones of these songs. `done(false)` means the server did not answer. */
+    /**
+     * Reads the unknown ones of these songs. `done(false)` means the server did not answer; a lookup
+     * that is deleted before the answer calls nothing.
+     */
     void resolve(const QStringList &ids, std::function<void(bool ok)> done);
     /** The songs in this order; one the library no longer has is there as unavailable. */
     QVariantList tracks(const QStringList &ids) const;

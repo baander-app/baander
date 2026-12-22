@@ -45,6 +45,7 @@ TestCase {
                     { type: "sub", id: 2, streamIndex: 2, title: "English", selected: false }
                 ]
                 property var waiting: ({})
+                property bool usesRenderContext: true
                 property real bufferedUntil: 0
                 property int subtitleOffsetMs: 0
                 property int audioOffsetMs: 0
@@ -505,6 +506,29 @@ TestCase {
         controller.videoEngine.clientMessage("key", ["escape"]);
         compare(controller.leaveCalls, 1);
     }
+
+    function test_a_picture_in_a_window_of_its_own_has_no_window_mode() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        overlay.fullscreen = true;
+        const toggles = createTemporaryQmlObject(
+            'import QtTest; SignalSpy { signalName: "fullscreenRequested" }', testCase);
+        toggles.target = overlay;
+        verify(overlay.fullscreenButton.visible);
+        controller.videoEngine.clientMessage("key", ["f"]);
+        controller.videoEngine.clientMessage("key", ["escape"]);
+        compare(toggles.count, 2);
+        compare(controller.leaveCalls, 0);
+
+        controller.videoEngine.usesRenderContext = false;
+        verify(!overlay.fullscreenButton.visible);
+        controller.videoEngine.clientMessage("key", ["f"]);
+        compare(toggles.count, 2);
+        controller.videoEngine.clientMessage("key", ["escape"]);
+        compare(toggles.count, 2);
+        compare(controller.leaveCalls, 1);
+    }
+
     function test_chrome_auto_hides_while_playing_and_returns_on_activity() {
         const controller = makeController(testCase.Window.window.contentItem);
         const overlay = makeOverlay(controller);

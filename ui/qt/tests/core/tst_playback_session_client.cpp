@@ -233,6 +233,21 @@ private slots:
         QCOMPARE(program.failures, QStringList{});
     }
 
+    void aLookupThatIsGoneAnswersNobody()
+    {
+        Program program(*server_, directory_->path());
+        auto closed = std::make_unique<SongLookup>();
+        closed->setApiClient(&program.api);
+        bool answered = false;
+        bool answeredLater = false;
+        closed->resolve({u"a"_s}, [&answered](bool) { answered = true; });
+        program.songs.resolve({u"a"_s}, [&answeredLater](bool) { answeredLater = true; });
+        closed.reset();
+        QTRY_VERIFY(answeredLater);
+        QTest::qWait(50);
+        QVERIFY(!answered);
+    }
+
     void stoppedPlaybackHereReleasesTheSession()
     {
         Program program(*server_, directory_->path());

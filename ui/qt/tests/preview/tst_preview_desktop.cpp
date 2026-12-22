@@ -260,7 +260,8 @@ private slots:
         core::PlaybackSessionClient &session = here.controller->playbackSession();
         core::PlaybackSessionClient &other = there.controller->playbackSession();
         QTRY_VERIFY_WITH_TIMEOUT(session.isConnected() && other.isConnected(), kTimeoutMs);
-        // A run that was cut off leaves the session held by a device that is gone.
+        // A client that was cut off keeps the session until the server misses it, and after that as a hold to end.
+        QTRY_VERIFY_WITH_TIMEOUT(!session.isRemote() || session.isUnconfirmed(), 90'000);
         if (session.isUnconfirmed()) session.playHereAnyway();
         QTRY_VERIFY2_WITH_TIMEOUT(!session.isUnconfirmed(), qPrintable(session.message()), kTimeoutMs);
         const auto otherId = [&session] {
@@ -275,7 +276,7 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(here.music().position() > 2,
                                   qPrintable(here.music().errorMessage() + session.message()), 60'000);
         QTRY_VERIFY_WITH_TIMEOUT(other.isRemote() && other.isPlaying(), kTimeoutMs);
-        QCOMPARE(there.controller->playbackQueue().queue().size(), tracks.size());
+        QTRY_COMPARE_WITH_TIMEOUT(there.controller->playbackQueue().queue().size(), tracks.size(), kTimeoutMs);
 
         const double left = here.music().position();
         session.transferTo(otherId());
