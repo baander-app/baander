@@ -197,10 +197,10 @@ final class DownloadTransferTest extends TestCase
         }
 
         self::assertSame([403, 403], [$this->transfer($revokedUrl, ['HTTP_RANGE' => 'bytes=4-'])->getStatusCode(), $this->transfer($deletedUrl, ['HTTP_RANGE' => 'bytes=4-'])->getStatusCode()]);
-        self::assertSame(['ready', 'ready'], [$this->state($revoked), $this->state($deleted)], 'The transfer refuses; the download keeps its file until its release.');
+        self::assertSame(['ready', 'ready'], [$this->state($revoked), $this->state($deleted)], 'The transfer refuses; the download keeps its file until the purge revisits it.');
         self::getContainer()->get(PurgeDownloadsHandler::class)(new PurgeDownloadsCommand());
-        self::assertSame(['ready', 'released'], [$this->state($revoked), $this->state($deleted)], 'The purge releases a file whose video is gone.');
-        self::assertSame([403, 410], [$this->transfer($revokedUrl)->getStatusCode(), $this->transfer($deletedUrl)->getStatusCode()]);
+        self::assertSame(['released', 'released'], [$this->state($revoked), $this->state($deleted)], 'The purge releases a file whose owner lost the library or whose video is gone.');
+        self::assertSame([410, 410], [$this->transfer($revokedUrl)->getStatusCode(), $this->transfer($deletedUrl)->getStatusCode()]);
     }
 
     public function testAnOriginalIsPreparedByItsChecksumAndStreamsTheLibraryFileUntilItChanges(): void

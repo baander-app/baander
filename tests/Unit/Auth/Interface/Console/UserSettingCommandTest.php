@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth\Interface\Console;
 
+use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Auth\Application\Service\AdminUserSettings;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
@@ -48,8 +49,8 @@ final class UserSettingCommandTest extends TestCase
         $reader = new UserSettingsReader($registry, $userStore, new SystemSettings($registry, $this->systemStore()));
         $contract = new UserSettingsContract(
             $reader,
-            new SetUserSettingHandler($reader, new SettingValueParser(), $userStore),
-            new ResetUserSettingHandler($reader, $userStore),
+            new SetUserSettingHandler($reader, new SettingValueParser(), $userStore, new PassThroughTransaction(), []),
+            new ResetUserSettingHandler($reader, $userStore, new PassThroughTransaction(), []),
         );
         $this->logs = new TestHandler();
 

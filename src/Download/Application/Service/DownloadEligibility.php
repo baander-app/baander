@@ -9,6 +9,7 @@ use App\Auth\Application\Port\GuestAccountsInterface;
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Download\Application\DTO\DownloadRefusal;
 use App\Download\Application\Settings\DownloadSettingDefinitions;
+use App\Download\Domain\Model\OfflineDownload;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Shared\Domain\Model\PublicId;
@@ -46,6 +47,19 @@ final readonly class DownloadEligibility
         $publicId = $this->videos->findByUuid($video)?->getPublicId();
 
         return $publicId === null ? DownloadRefusal::MediaUnavailable : $this->refusal($member, $publicId);
+    }
+
+    /**
+     * As refusalForVideoId() for an existing download; a download whose video was deleted is
+     * unavailable to its owner.
+     */
+    public function refusalForDownload(OfflineDownload $download): ?DownloadRefusal
+    {
+        $video = $download->getVideoId();
+
+        return $video === null
+            ? DownloadRefusal::MediaUnavailable
+            : $this->refusalForVideoId($download->getUserId(), $video);
     }
 
     private function permitted(Uuid $member): bool

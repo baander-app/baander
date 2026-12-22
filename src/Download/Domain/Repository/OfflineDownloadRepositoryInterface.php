@@ -152,6 +152,16 @@ interface OfflineDownloadRepositoryInterface
     public function releaseUnfetched(int $days, int $limit): int;
 
     /**
+     * Locks FOR UPDATE SKIP LOCKED up to the limit of the downloads that hold a prepared file
+     * (ready or fetched), with an ID after the given one when present, ordered by ID, and returns
+     * them as locked. The purge re-evaluates their owner's access before releasing them. Requires
+     * an open transaction.
+     *
+     * @return list<OfflineDownload>
+     */
+    public function lockHeldFilesAfter(?Uuid $afterId, int $limit): array;
+
+    /**
      * Locks FOR UPDATE the downloads among these that ended and whose files no holder writes:
      * cancelled, failed, released or expired, with no live lease. Skips the ones another
      * transaction holds, such as a failed download a retry queues again. Requires an open

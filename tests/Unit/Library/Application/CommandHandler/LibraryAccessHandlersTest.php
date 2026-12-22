@@ -20,9 +20,11 @@ use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\LibraryAccessRevocationParticipantInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
+use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Tests\Fixtures\Library\InMemoryLibraryRepository;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -152,6 +154,36 @@ final class LibraryAccessHandlersTest extends TestCase
         self::assertSame([], $this->access->getUserLibraryIds($this->userId));
     }
 
+    public function testRevokingAccessTellsParticipantsAfterTheMembershipIsGone(): void
+    {
+        $this->access->grant($this->userId, $this->music->getId());
+        $calls = [];
+        $access = $this->access;
+        $participant = new class ($calls, $access, $this->userId, $this->music->getId()) implements LibraryAccessRevocationParticipantInterface {
+            /** @param list<array{string, string, bool}> $calls */
+            public function __construct(
+                private array &$calls,
+                private LibraryAccessPortInterface $access,
+                private Uuid $userId,
+                private Uuid $libraryId,
+            ) {
+            }
+
+            public function libraryAccessRevoked(Uuid $userId, Uuid $libraryId): void
+            {
+                $this->calls[] = [
+                    $userId->toString(),
+                    $libraryId->toString(),
+                    $this->access->hasAccess($this->userId, $this->libraryId),
+                ];
+            }
+        };
+
+        $this->revoke($this->userPublicId->toString(), 'music', [$participant]);
+
+        self::assertSame([[$this->userId->toString(), $this->music->getId()->toString(), false]], $calls);
+    }
+
     public function testAnUnknownUserIsNotFoundAndChangesNothing(): void
     {
         foreach ([
@@ -201,8 +233,9 @@ final class LibraryAccessHandlersTest extends TestCase
         return (new GrantLibraryAccessHandler($this->users, new LibraryLookup($this->libraries), $this->access))(new GrantLibraryAccessCommand($user, $library));
     }
 
-    private function revoke(string $user, string $library): LibraryAccess
+    /** @param list<LibraryAccessRevocationParticipantInterface> $participants */
+    private function revoke(string $user, string $library, array $participants = []): LibraryAccess
     {
-        return (new RevokeLibraryAccessHandler($this->users, new LibraryLookup($this->libraries), $this->access))(new RevokeLibraryAccessCommand($user, $library));
+        return (new RevokeLibraryAccessHandler($this->users, new LibraryLookup($this->libraries), $this->access, new PassThroughTransaction(), $participants))(new RevokeLibraryAccessCommand($user, $library));
     }
 }

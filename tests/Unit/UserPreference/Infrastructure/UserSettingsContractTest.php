@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\UserPreference\Infrastructure;
 
+use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Shared\Application\Exception\InvalidSettingValuesException;
 use App\Shared\Application\Exception\UnknownSettingException;
 use App\Shared\Application\Port\SystemSettingStoreInterface;
@@ -38,8 +39,8 @@ final class UserSettingsContractTest extends TestCase
         $reader = new UserSettingsReader($registry, $userStore, new SystemSettings($registry, $this->systemStore()));
         $this->contract = new UserSettingsContract(
             $reader,
-            new SetUserSettingHandler($reader, new SettingValueParser(), $userStore),
-            new ResetUserSettingHandler($reader, $userStore),
+            new SetUserSettingHandler($reader, new SettingValueParser(), $userStore, new PassThroughTransaction(), []),
+            new ResetUserSettingHandler($reader, $userStore, new PassThroughTransaction(), []),
         );
     }
 

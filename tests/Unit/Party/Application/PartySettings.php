@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Party\Application;
 
+use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Auth\Application\Port\GuestAccountsInterface;
 use App\Party\Application\Service\HostingEligibility;
 use App\Party\Application\Service\PartyLimits;
@@ -42,8 +43,8 @@ final class PartySettings
         $reader = new UserSettingsReader($definitions, $userStore, $this->systemSettings);
         $this->userSettings = new UserSettingsContract(
             $reader,
-            new SetUserSettingHandler($reader, new SettingValueParser(), $userStore),
-            new ResetUserSettingHandler($reader, $userStore),
+            new SetUserSettingHandler($reader, new SettingValueParser(), $userStore, new PassThroughTransaction(), []),
+            new ResetUserSettingHandler($reader, $userStore, new PassThroughTransaction(), []),
         );
     }
 

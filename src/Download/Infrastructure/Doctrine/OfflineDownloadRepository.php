@@ -322,6 +322,30 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         );
     }
 
+    public function lockHeldFilesAfter(?Uuid $afterId, int $limit): array
+    {
+        $sql = "SELECT id FROM offline_downloads WHERE state IN ('ready', 'fetched')";
+        $parameters = ['limit' => max(1, $limit)];
+        $types = ['limit' => ParameterType::INTEGER];
+        if ($afterId !== null) {
+            $sql .= ' AND id > CAST(:after AS uuid)';
+            $parameters['after'] = $afterId->toString();
+        }
+        $ids = $this->entityManager->getConnection()->fetchFirstColumn(
+            $sql . ' ORDER BY id LIMIT :limit FOR UPDATE SKIP LOCKED',
+            $parameters,
+            $types,
+        );
+        if ($ids === []) {
+            return [];
+        }
+        $rows = $this->entityManager->createQuery('SELECT d FROM ' . self::ENTITY . ' d WHERE d.id IN (:ids) ORDER BY d.id')
+            ->setParameter('ids', $ids)
+            ->getArrayResult();
+
+        return array_map(self::hydrate(...), $rows);
+    }
+
     public function lockEndedWithFiles(array $publicIds): array
     {
         if ($publicIds === []) {

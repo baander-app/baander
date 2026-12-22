@@ -16,6 +16,7 @@ use App\Download\Domain\Model\RateMode;
 use App\Download\Domain\Model\SourcePin;
 use App\Download\Domain\Repository\DownloadEstimateRepositoryInterface;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
+use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
@@ -84,7 +85,7 @@ final class DownloadPurgeTest extends TestCase
             'A download keeps its directory while it holds its file or a work child holds its lease.',
         );
         self::assertSame([false, true, true], [is_dir($orphan), is_dir($recentOrphan), is_dir($unnamed)], 'A directory without a download goes once nothing changed it for an hour.');
-        self::assertStringStartsWith('Expired 1 and released 2 unfetched or video-less downloads;', $outcome);
+        self::assertStringStartsWith('Expired 1 and released 2 unfetched, video-less or no-longer-eligible downloads;', $outcome);
     }
 
     public function testTheUnfetchedDaysSettingDecidesWhenAPreparedFileIsReleased(): void
@@ -198,7 +199,9 @@ final class DownloadPurgeTest extends TestCase
 
     private function request(User $member, DownloadSelection $selection): PublicId
     {
-        $video = $this->video($this->library());
+        $library = $this->library();
+        self::getContainer()->get(LibraryAccessPortInterface::class)->grant($member->getId(), $library->getId());
+        $video = $this->video($library);
         $device = new PublicId();
         $this->connection->insert('devices', [
             'id' => Uuid::v7()->toString(),

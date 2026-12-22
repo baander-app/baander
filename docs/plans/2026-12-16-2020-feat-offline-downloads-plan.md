@@ -1350,6 +1350,16 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 - `php scripts/test.php run unit tests/Unit/Library/ tests/Unit/UserPreference/`
 - `composer deptrac`
 
+- As landed: Library and UserPreference call tagged `libraryAccessRevoked` and
+  `userSettingChanged` participants inside a `TransactionPortInterface` transaction after
+  their write. Download's participants lock the member's `offline_downloads` rows in ID
+  order and re-run `DownloadEligibility::refusalForDownload()` for rows still in work or
+  holding a file; failing active rows are cancelled with the refusal's reason and held
+  files are released. The purge re-evaluates both `ready` and `fetched` rows in ID-keyed
+  `FOR UPDATE SKIP LOCKED` batches before removing directories, and its `released` count
+  and outcome wording include rows released for lost eligibility. The existing download
+  fixtures grant the member the video's library so their rows remain eligible.
+
 ### U15. Admin surfaces
 
 **Goal:** an administrator sees who holds download storage and in which states. A super admin grants, revokes and caps downloads per user. The screen says that files on devices stay.

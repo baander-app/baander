@@ -6,6 +6,8 @@ namespace App\UserPreference\Application\CommandHandler;
 
 use App\Shared\Application\Exception\InvalidSettingValuesException;
 use App\Shared\Application\Exception\UnknownSettingException;
+use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Port\UserSettingChangeParticipantInterface;
 use App\Shared\Application\Service\SettingValueParser;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\Model\Setting\SettingViolation;
@@ -14,14 +16,19 @@ use App\UserPreference\Application\Settings\VideoSettingDefinitions;
 use App\UserPreference\Application\Command\SetUserSettingCommand;
 use App\UserPreference\Application\Port\UserSettingStoreInterface;
 use App\UserPreference\Application\Service\UserSettingsReader;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 final readonly class SetUserSettingHandler
 {
+    /** @param iterable<UserSettingChangeParticipantInterface> $participants */
     public function __construct(
         private UserSettingsReader $settings,
         private SettingValueParser $parser,
         private UserSettingStoreInterface $store,
+        private TransactionPortInterface $transaction,
+        #[AutowireIterator(UserSettingChangeParticipantInterface::class)]
+        private iterable $participants,
     ) {
     }
 
@@ -46,6 +53,12 @@ final readonly class SetUserSettingHandler
             }
             $value = in_array($value, ['source', 'off'], true) ? $value : SubtitleLanguage::normalize($value);
         }
-        $this->store->save(Uuid::fromString($command->userId), $definition->key, $value);
+        $userId = Uuid::fromString($command->userId);
+        $this->transaction->run(function () use ($userId, $definition, $value): void {
+            $this->store->save($userId, $definition->key, $value);
+            foreach ($this->participants as $participant) {
+                $participant->userSettingChanged($userId, $definition->key, $value);
+            }
+        });
     }
 }

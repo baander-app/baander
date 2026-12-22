@@ -6,6 +6,7 @@ namespace App\Download\Application\CommandHandler;
 
 use App\Download\Application\Command\PurgeDownloadsCommand;
 use App\Download\Application\Port\DownloadFilesInterface;
+use App\Download\Application\Service\DownloadEligibility;
 use App\Download\Application\Service\OriginalChecksums;
 use App\Download\Application\Service\StorageAdmission;
 use App\Download\Application\Settings\DownloadSettingDefinitions;
@@ -50,6 +51,7 @@ final readonly class PurgeDownloadsHandler
         private SystemSettingsPortInterface $settings,
         private StorageAdmission $admission,
         private OriginalChecksums $checksums,
+        private DownloadEligibility $eligibility,
         private TransactionPortInterface $transaction,
         private JobCancellationCheckpointInterface $checkpoint,
     ) {
@@ -66,6 +68,7 @@ final readonly class PurgeDownloadsHandler
         $expired = $this->batched(fn (): int => $this->downloads->expireFetched(self::BATCH));
         $unfetchedDays = (int) $this->settings->get(DownloadSettingDefinitions::UNFETCHED_DAYS);
         $released = $this->batched(fn (): int => $this->downloads->releaseUnfetched($unfetchedDays, self::BATCH));
+        $released += $this->releaseIneligible();
         $removed = $this->removeDownloadDirectories();
         $estimates = $this->removeEstimateDirectories();
         $indexes = $this->files->removeSourceIndexesOlderThan(DownloadEstimate::FRESH_DAYS * 86_400);
@@ -80,7 +83,7 @@ final readonly class PurgeDownloadsHandler
         $this->admission->readmit();
 
         return sprintf(
-            'Expired %d and released %d unfetched or video-less downloads; removed %d download and %d estimate directories and %d source indexes; queued %d Original checksums again.',
+            'Expired %d and released %d unfetched, video-less or no-longer-eligible downloads; removed %d download and %d estimate directories and %d source indexes; queued %d Original checksums again.',
             $expired,
             $released,
             $removed,
@@ -88,6 +91,38 @@ final readonly class PurgeDownloadsHandler
             $indexes,
             $restarted,
         );
+    }
+
+    /**
+     * Re-evaluates the access of downloads that hold a prepared file, in ID-keyed batches, and
+     * releases the files whose owner can no longer fetch them. Each batch is its own transaction
+     * that locks the rows it reads, so an account departure or revocation is not waited for.
+     */
+    private function releaseIneligible(): int
+    {
+        $released = 0;
+        $afterId = null;
+        do {
+            $this->checkpoint->check();
+            $fetched = 0;
+            $released += $this->transaction->run(function () use (&$afterId, &$fetched): int {
+                $changed = 0;
+                $downloads = $this->downloads->lockHeldFilesAfter($afterId, self::BATCH);
+                $fetched = count($downloads);
+                foreach ($downloads as $download) {
+                    $afterId = $download->getId();
+                    $refusal = $this->eligibility->refusalForDownload($download);
+                    if ($refusal !== null && $download->withdraw($refusal->cancellation())
+                            && $this->downloads->save($download)) {
+                        ++$changed;
+                    }
+                }
+
+                return $changed;
+            });
+        } while ($fetched === self::BATCH);
+
+        return $released;
     }
 
     /** @param Closure(): int $batch */

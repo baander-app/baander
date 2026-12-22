@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\UserPreference\Application\CommandHandler;
 
+use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Shared\Application\Exception\InvalidSettingValuesException;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Application\Service\SettingDefinitionRegistry;
@@ -37,6 +38,6 @@ final class SubtitleSettingsTest extends TestCase
     private function handler(UserSettingStoreInterface $store): SetUserSettingHandler
     {
         $reader = new UserSettingsReader(new SettingDefinitionRegistry([new VideoSettingDefinitions()]), $store, $this->createStub(SystemSettingsPortInterface::class));
-        return new SetUserSettingHandler($reader, new SettingValueParser(), $store);
+        return new SetUserSettingHandler($reader, new SettingValueParser(), $store, new PassThroughTransaction(), []);
     }
 }
