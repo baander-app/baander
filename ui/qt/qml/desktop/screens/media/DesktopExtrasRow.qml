@@ -34,9 +34,14 @@ Item {
         return kind.charAt(0).toUpperCase() + kind.slice(1);
     }
 
+    /** The disc of a title, when the extras come from several: their titles share numbers. */
     function extraDiscName(extra) {
-        if (!extra || !extra.disc) return "";
-        return String(extra.disc.name || "");
+        const names = (root.extras || []).filter(entry => entry.disc).map(entry => entry.disc.name);
+        return extra.disc && new Set(names).size > 1 ? String(extra.disc.name) : "";
+    }
+
+    function titleOf(owners, extra) {
+        return owners.concat(root.extraLabel(extra), root.extraDiscName(extra)).filter(part => part.length > 0).join(" · ");
     }
 
     function formatDuration(seconds) {
@@ -58,7 +63,7 @@ Item {
             titleKind: "extra",
             titleId: extra.placementPublicId ? String(extra.placementPublicId) : String(extra.publicId || ""),
             videoId: extra.videoPublicId ? String(extra.videoPublicId) : String(extra.publicId || ""),
-            title: root.extraLabel(extra),
+            title: root.titleOf([], extra),
             positionSeconds: position
         });
     }
@@ -71,17 +76,12 @@ Item {
         extraMenu.showAt(point.x, point.y);
     }
 
-    function downloadTitle(extra) {
-        return [root.ownerTitle, root.extraLabel(extra), root.extraDiscName(extra)]
-            .filter(part => part.length > 0).join(" · ");
-    }
-
     DownloadActions {
         id: downloadHelper
         api: root.api
         downloads: root.downloads
         videoId: root.menuExtra ? String(root.menuExtra.videoPublicId || root.menuExtra.publicId || "") : ""
-        title: root.menuExtra ? root.downloadTitle(root.menuExtra) : ""
+        title: root.menuExtra ? root.titleOf([root.ownerTitle], root.menuExtra) : ""
         titleKind: "extra"
         titleId: root.menuExtra ? String(root.menuExtra.placementPublicId || root.menuExtra.publicId || "") : ""
     }
@@ -111,7 +111,7 @@ Item {
 
             Repeater {
                 id: extrasRepeater
-                model: root.extras || []
+                model: DesktopRowModel { items: root.extras || []; keyField: "placementPublicId" }
                 delegate: Rectangle {
                     id: extraCard
                     width: 196
@@ -121,7 +121,7 @@ Item {
                     border.color: DesktopTheme.color.border
                     border.width: 1
 
-                    readonly property var extra: modelData
+                    readonly property var extra: JSON.parse(model.json)
 
                     MouseArea {
                         anchors.fill: parent

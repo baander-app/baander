@@ -19,16 +19,14 @@ FocusScope {
     property string title: "Collections"
 
     property string queryText: ""
-    property int page: 1
-    property int franchisePage: 1
-    property var collections: []
-    property var collectionsMeta: ({})
-    property bool collectionsLoading: false
-    property string collectionsError: ""
-    property var franchises: []
-    property var franchisesMeta: ({})
-    property bool franchisesLoading: false
-    property string franchisesError: ""
+    property alias page: collectionsRead.page
+    property alias franchisePage: franchisesRead.page
+    readonly property alias collections: collectionsRead.rows
+    readonly property alias collectionsLoading: collectionsRead.loading
+    readonly property alias collectionsError: collectionsRead.errorMessage
+    readonly property alias franchises: franchisesRead.rows
+    readonly property alias franchisesLoading: franchisesRead.loading
+    readonly property alias franchisesError: franchisesRead.errorMessage
     property string createName: ""
     property bool creating: false
     property string createError: ""
@@ -36,10 +34,10 @@ FocusScope {
     property bool showingFranchises: false
     readonly property real franchisesTop: root.scrollTopOfFranchises()
 
-    readonly property int collectionPages: Math.max(1, Number(root.collectionsMeta && root.collectionsMeta.last_page) || 1)
-    readonly property int collectionCurrent: Number(root.collectionsMeta && root.collectionsMeta.current_page) || root.page
-    readonly property int franchisePages: Math.max(1, Number(root.franchisesMeta && root.franchisesMeta.last_page) || 1)
-    readonly property int franchiseCurrent: Number(root.franchisesMeta && root.franchisesMeta.current_page) || root.franchisePage
+    readonly property alias collectionPages: collectionsRead.lastPage
+    readonly property alias collectionCurrent: collectionsRead.currentPage
+    readonly property alias franchisePages: franchisesRead.lastPage
+    readonly property alias franchiseCurrent: franchisesRead.currentPage
     readonly property bool collectionsEmpty: !root.collectionsLoading && root.collectionsError.length === 0
         && root.collections.length === 0
     readonly property string collectionsEmptyText: root.queryText.length > 0
@@ -108,8 +106,7 @@ FocusScope {
         root.franchisePage = Math.max(1, Number(root.queryParam("franchisePage", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
         root.showingFranchises = root.queryParam("section", "") === "franchises";
-        root.loadCollections();
-        root.loadFranchises();
+        root.readBoth();
         root.followFranchises();
     }
 
@@ -134,63 +131,17 @@ FocusScope {
         }
     }
 
-    function loadCollections() {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.collectionsLoading = false;
-            root.collectionsError = "";
-            return;
-        }
-        root.collectionsLoading = true;
-        root.collectionsError = "";
-        const query = { page: root.page, limit: 24 };
-        if (root.queryText.length > 0) query.q = root.queryText;
-        root.api.getWithQuery("/api/movies/collections", query, function(response) {
-            root.collectionsLoading = false;
-            if (!response || response.ok !== true) {
-                root.collectionsError = response && response.error ? String(response.error)
-                    : "Could not load this view. Try again.";
-                root.collections = [];
-                return;
-            }
-            const body = response.data || {};
-            root.collections = Array.isArray(body.data) ? body.data : [];
-            root.collectionsMeta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            root.collectionsError = "";
-        });
-    }
-
-    function loadFranchises() {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.franchisesLoading = false;
-            root.franchisesError = "";
-            return;
-        }
-        root.franchisesLoading = true;
-        root.franchisesError = "";
-        const query = { page: root.franchisePage, limit: 24 };
-        if (root.queryText.length > 0) query.q = root.queryText;
-        root.api.getWithQuery("/api/movies/franchises", query, function(response) {
-            root.franchisesLoading = false;
-            if (!response || response.ok !== true) {
-                root.franchisesError = response && response.error ? String(response.error)
-                    : "Could not load this view. Try again.";
-                root.franchises = [];
-                return;
-            }
-            const body = response.data || {};
-            root.franchises = Array.isArray(body.data) ? body.data : [];
-            root.franchisesMeta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            root.franchisesError = "";
-        });
-    }
-
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.page = 1;
         root.franchisePage = 1;
         root.navigate(root.buildPath());
-        root.loadCollections();
-        root.loadFranchises();
+        root.readBoth();
+    }
+
+    function readBoth() {
+        collectionsRead.load();
+        franchisesRead.load();
     }
 
     function createCollection() {
@@ -214,7 +165,7 @@ FocusScope {
             root.nameField.text = "";
             root.createName = "";
             if (publicId.length > 0) root.navigate("/movies/collections/" + root.encode(publicId));
-            else root.loadCollections();
+            else collectionsRead.load();
         });
     }
 
@@ -222,28 +173,41 @@ FocusScope {
         const target = Math.max(1, Math.min(root.collectionPages, Number(nextPage) || 1));
         root.page = target;
         root.navigate(root.buildPath());
-        root.loadCollections();
+        collectionsRead.load();
     }
 
     function setFranchisePage(nextPage) {
         const target = Math.max(1, Math.min(root.franchisePages, Number(nextPage) || 1));
         root.franchisePage = target;
         root.navigate(root.buildPath());
-        root.loadFranchises();
+        franchisesRead.load();
     }
 
     Component.onCompleted: root.load()
+
+    DesktopLiveRead {
+        id: collectionsRead
+        api: root.api
+        path: "/api/movies/collections"
+        query: ({ q: root.queryText })
+        limit: 24
+        families: ["catalog"]
+    }
+
+    DesktopLiveRead {
+        id: franchisesRead
+        api: root.api
+        path: "/api/movies/franchises"
+        query: ({ q: root.queryText })
+        limit: 24
+        families: ["catalog"]
+    }
 
     Connections {
         target: root.router
         enabled: root.router !== null
         ignoreUnknownSignals: true
         function onRouteChanged() { if (root.selfNavigating) return; root.load(); }
-    }
-
-    function collectionSubtitle(collection) {
-        const count = Number(collection && collection.count) || 0;
-        return count + (count === 1 ? " movie" : " movies");
     }
 
     Rectangle {
@@ -357,7 +321,7 @@ FocusScope {
                 emptyTitle: "No collections"
                 emptyDescription: root.collectionsEmptyText
                 loadingText: "Loading collections…"
-                onRetryRequested: root.loadCollections()
+                onRetryRequested: collectionsRead.load()
             }
 
             Flow {
@@ -367,60 +331,12 @@ FocusScope {
 
                 Repeater {
                     id: collectionRepeaterItem
-                    model: root.collections
-                    delegate: Rectangle {
-                        width: 260
-                        height: 76
-                        radius: DesktopTheme.radius.lg
-                        color: DesktopTheme.color.card
-                        border.color: DesktopTheme.color.border
-                        border.width: 1
-
-                        Row {
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 10
-
-                            DesktopArtwork {
-                                width: 44
-                                height: 54
-                                radius: DesktopTheme.radius.sm
-                                source: modelData && modelData.posterUrl ? String(modelData.posterUrl) : ""
-                                iconName: "playlists"
-                                iconSize: 18
-                            }
-
-                            Column {
-                                width: Math.max(0, parent.width - 54)
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 2
-
-                                DesktopText {
-                                    width: parent.width
-                                    text: modelData && modelData.name ? String(modelData.name) : "Collection"
-                                    typeRole: DesktopTheme.text.bodySm
-                                    fontWeight: 500
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
-                                }
-
-                                DesktopText {
-                                    width: parent.width
-                                    text: root.collectionSubtitle(modelData)
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.navigate("/movies/collections/"
-                                + root.encode(modelData && modelData.publicId))
-                        }
+                    model: DesktopRowModel { items: root.collections }
+                    delegate: DesktopMovieGroupTile {
+                        group: JSON.parse(model.json)
+                        iconName: "playlists"
+                        positionKey: "collection:" + group.publicId
+                        onActivated: root.navigate("/movies/collections/" + root.encode(group.publicId))
                     }
                 }
             }
@@ -478,7 +394,7 @@ FocusScope {
                 emptyTitle: "No franchises"
                 emptyDescription: root.franchisesEmptyText
                 loadingText: "Loading franchises…"
-                onRetryRequested: root.loadFranchises()
+                onRetryRequested: franchisesRead.load()
             }
 
             Flow {
@@ -488,60 +404,11 @@ FocusScope {
 
                 Repeater {
                     id: franchiseRepeaterItem
-                    model: root.franchises
-                    delegate: Rectangle {
-                        width: 260
-                        height: 76
-                        radius: DesktopTheme.radius.lg
-                        color: DesktopTheme.color.card
-                        border.color: DesktopTheme.color.border
-                        border.width: 1
-
-                        Row {
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 10
-
-                            DesktopArtwork {
-                                width: 44
-                                height: 54
-                                radius: DesktopTheme.radius.sm
-                                source: modelData && modelData.posterUrl ? String(modelData.posterUrl) : ""
-                                iconName: "movies"
-                                iconSize: 18
-                            }
-
-                            Column {
-                                width: Math.max(0, parent.width - 54)
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 2
-
-                                DesktopText {
-                                    width: parent.width
-                                    text: modelData && modelData.name ? String(modelData.name) : "Franchise"
-                                    typeRole: DesktopTheme.text.bodySm
-                                    fontWeight: 500
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
-                                }
-
-                                DesktopText {
-                                    width: parent.width
-                                    text: root.collectionSubtitle(modelData)
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.navigate("/movies/franchises/"
-                                + root.encode(modelData && modelData.collectionId))
-                        }
+                    model: DesktopRowModel { items: root.franchises; keyField: "collectionId" }
+                    delegate: DesktopMovieGroupTile {
+                        group: JSON.parse(model.json)
+                        positionKey: "franchise:" + group.collectionId
+                        onActivated: root.navigate("/movies/franchises/" + root.encode(group.collectionId))
                     }
                 }
             }

@@ -16,16 +16,16 @@ FocusScope {
     property bool selfNavigating: false
     property string title: "Franchise"
 
-    property var franchise: null
-    property var movies: []
-    property var meta: ({})
-    property bool loading: false
-    property string errorMessage: ""
-    property int page: 1
+    readonly property alias franchise: pageRead.value
+    readonly property alias movies: pageRead.rows
+    readonly property alias loading: pageRead.loading
+    readonly property alias notFound: pageRead.notFound
+    readonly property string errorMessage: root.notFound ? "" : pageRead.errorMessage
+    property alias page: pageRead.page
 
     readonly property string collectionId: root.param("collectionId")
-    readonly property int totalPages: Math.max(1, Number(root.meta && root.meta.last_page) || 1)
-    readonly property int currentPage: Number(root.meta && root.meta.current_page) || root.page
+    readonly property alias totalPages: pageRead.lastPage
+    readonly property alias currentPage: pageRead.currentPage
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.movies.length === 0
     readonly property string displayTitle: root.franchise && root.franchise.name
         ? String(root.franchise.name) : "Franchise"
@@ -70,35 +70,7 @@ FocusScope {
 
     function load() {
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
-        root.loadPage(root.page);
-    }
-
-    function loadPage(pageNumber) {
-        if (!root.api || typeof root.api.getWithQuery !== "function" || root.collectionId.length === 0) {
-            root.loading = false;
-            root.errorMessage = "";
-            return;
-        }
-        root.loading = true;
-        root.errorMessage = "";
-        root.page = Math.max(1, Number(pageNumber) || 1);
-        const path = "/api/movies/franchises/" + root.encode(root.collectionId);
-        root.api.getWithQuery(path, { page: root.page, limit: 24 }, function(response) {
-            root.loading = false;
-            if (!response || response.ok !== true) {
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Could not load this franchise. Try again.";
-                root.franchise = null;
-                root.movies = [];
-                return;
-            }
-            const body = response.data || {};
-            const data = body.data && typeof body.data === "object" ? body.data : {};
-            root.franchise = data;
-            root.movies = Array.isArray(data.movies) ? data.movies : [];
-            root.meta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            root.errorMessage = "";
-        });
+        pageRead.load();
     }
 
     function setPage(nextPage) {
@@ -106,10 +78,20 @@ FocusScope {
         root.page = target;
         root.navigate("/movies/franchises/" + root.encode(root.collectionId)
             + (target > 1 ? "?page=" + target : ""));
-        root.loadPage(target);
+        pageRead.load();
     }
 
     Component.onCompleted: root.load()
+
+    DesktopLiveRead {
+        id: pageRead
+        api: root.api
+        path: root.collectionId.length > 0 ? "/api/movies/franchises/" + root.encode(root.collectionId) : ""
+        limit: 24
+        rowsOf: franchise => franchise ? franchise.movies : []
+        failure: "Could not load this franchise. Try again."
+        families: ["catalog"]
+    }
 
     Connections {
         target: root.router
@@ -173,10 +155,11 @@ FocusScope {
                 loading: root.loading
                 errorMessage: root.errorMessage
                 empty: root.empty
-                emptyTitle: "No movies in this franchise"
-                emptyDescription: "No movies in this franchise are available in your libraries."
+                emptyTitle: root.notFound ? "Franchise not found" : "No movies in this franchise"
+                emptyDescription: root.notFound ? "This franchise is unavailable."
+                    : "No movies in this franchise are available in your libraries."
                 loadingText: "Loading franchise…"
-                onRetryRequested: root.loadPage(root.page)
+                onRetryRequested: pageRead.load()
             }
 
             Flow {
@@ -186,14 +169,14 @@ FocusScope {
 
                 Repeater {
                     id: gridRepeaterItem
-                    model: root.movies
+                    model: DesktopRowModel { items: root.movies }
                     delegate: DesktopMovieCard {
-                        movie: modelData
+                        movie: JSON.parse(model.json)
                         api: root.api
                         controller: root.controller
                         router: root.router
                         auth: root.auth
-                        onChanged: root.loadPage(root.page)
+                        onChanged: pageRead.refresh()
                         onAddToCollectionRequested: function(movie) {
                             addDialog.openFor(movie.publicId, movie.title);
                         }

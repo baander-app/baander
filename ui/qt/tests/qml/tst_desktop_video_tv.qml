@@ -368,7 +368,7 @@ TestCase {
         const window = testCase.Window.window.contentItem;
         const api = makeApi(window);
         api.responder = function(method, path, body) {
-            if (path === "/api/tv/series/series-1") return respondOk({ data: sampleSeries() });
+            if (path === "/api/tv/series/series-1") return respondOk({ data: state.series || sampleSeries() });
             if (path === "/api/tv/series/series-1/episodes") {
                 return respondOk({ data: [Object.assign(sampleEpisode("episode-1", 1, "Good News", state.position),
                                                         { watched: state.watched, progress: state.position / 3000 })],
@@ -398,6 +398,30 @@ TestCase {
         verify(!page.episodeRepeater.itemAt(0).menu.isWatched);
         page[row.menu].markWatched();
         verify(page.episodeRepeater.itemAt(0).menu.isWatched);
+    }
+
+    function test_a_row_shows_how_far_its_episode_was_watched() {
+        const page = openSeries({ watched: false, position: 750 });
+        const bar = findChild(page.episodeRepeater.itemAt(0), "seriesEpisodeProgress-0");
+        verify(bar.visible);
+        compare(bar.children[0].width, bar.width / 4);
+        page.seasonWatchMenu.markWatched();
+        verify(!bar.visible);
+    }
+
+    function test_a_season_without_available_episodes_cannot_be_marked() {
+        const series = sampleSeries();
+        series.seasons[1].ownedCount = 0;
+        const page = openSeries({ watched: false, position: 0, series: series });
+        verify(page.seriesWatchMenu.button.enabled);
+        verify(page.seasonWatchMenu.button.enabled);
+        page.selectSeason("season-2");
+        verify(page.seriesWatchMenu.button.enabled);
+        verify(!page.seasonWatchMenu.button.enabled);
+
+        series.seasons[0].ownedCount = 0;
+        const empty = openSeries({ watched: false, position: 0, series: series });
+        verify(!empty.seriesWatchMenu.button.enabled);
     }
 
     function test_a_refused_season_change_shows_a_message() {

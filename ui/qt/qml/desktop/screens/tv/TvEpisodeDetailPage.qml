@@ -18,16 +18,12 @@ FocusScope {
     property string routeName: "tv.episode"
     property string title: root.displayTitle
 
-    property var episode: null
-    property bool loading: false
-    property string errorMessage: ""
-    property bool notFound: false
-    property var credits: []
-    property var creditsMeta: ({})
-    property bool creditsLoading: false
-    property string creditsError: ""
-    property int creditsPage: 1
-    property var introSegments: []
+    readonly property alias episode: episodeRead.value
+    readonly property alias loading: episodeRead.loading
+    readonly property alias notFound: episodeRead.notFound
+    readonly property string errorMessage: root.notFound ? "" : episodeRead.errorMessage
+    readonly property alias credits: creditsRead.rows
+    readonly property alias introSegments: introRead.rows
 
     readonly property string episodeId: root.param("publicId")
     readonly property bool hasEpisode: root.episode !== null && root.episode !== undefined
@@ -105,85 +101,16 @@ FocusScope {
     }
 
     function load() {
-        root.episode = null;
-        root.notFound = false;
-        root.errorMessage = "";
-        root.credits = [];
-        root.creditsMeta = {};
-        root.creditsError = "";
-        root.introSegments = [];
-        if (!root.api || typeof root.api.get !== "function" || root.episodeId.length === 0) {
-            root.loading = false;
-            return;
-        }
-        root.loading = true;
-        root.readEpisode(function(response) {
-            if (root.hasEpisode) {
-                root.loadCredits(1);
-                root.loadIntroSegments();
-            } else if (response && response.status === 404) {
-                root.notFound = true;
-            } else {
-                root.errorMessage = response && response.error ? String(response.error) : "Failed to load episode.";
-            }
-            root.loading = false;
-        });
-    }
-
-    /** Takes over the episode of an answer that carries one; the page keeps the one it has otherwise. */
-    function readEpisode(done) {
-        root.api.get("/api/tv/episodes/" + root.encode(root.episodeId), function(response) {
-            const data = response && response.ok === true && response.data ? response.data.data : null;
-            if (data && typeof data === "object") root.episode = data;
-            done(response);
-        });
+        episodeRead.load();
+        introRead.load();
+        root.loadCredits(1);
     }
 
     function reload() { root.load(); }
 
     function loadCredits(page) {
-        root.creditsPage = Math.max(1, Number(page) || 1);
-        if (!root.api || typeof root.api.getWithQuery !== "function" || root.episodeId.length === 0) {
-            root.creditsLoading = false;
-            root.creditsError = "";
-            return;
-        }
-        root.creditsLoading = true;
-        root.creditsError = "";
-        const requested = root.creditsPage;
-        root.api.getWithQuery("/api/tv/episodes/" + root.encode(root.episodeId) + "/credits",
-                              { page: requested, limit: 50 }, function(response) {
-            if (root.creditsPage !== requested) return;
-            root.creditsLoading = false;
-            if (!response || response.ok !== true) {
-                root.creditsError = response && response.error ? String(response.error)
-                    : "Unable to load results. Try again.";
-                root.credits = [];
-                return;
-            }
-            const body = response.data || {};
-            root.credits = Array.isArray(body.data) ? body.data : [];
-            root.creditsMeta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            root.creditsError = "";
-        });
-    }
-
-    function loadIntroSegments() {
-        const video = root.selectedVideo;
-        if (!root.api || typeof root.api.get !== "function" || !video || !video.publicId) {
-            root.introSegments = [];
-            return;
-        }
-        root.api.get("/api/tv/episodes/" + root.encode(root.episodeId) + "/videos/"
-                     + root.encode(video.publicId) + "/intro-segments", function(response) {
-            if (!response || response.ok !== true) {
-                root.introSegments = [];
-                return;
-            }
-            const body = response.data || {};
-            root.introSegments = Array.isArray(body.data && body.data.segments)
-                ? body.data.segments : [];
-        });
+        creditsRead.page = Math.max(1, Number(page) || 1);
+        creditsRead.load();
     }
 
     function playEpisode() { videoMenu.play(); }
@@ -205,13 +132,37 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
-    // Closing the player leaves a new position behind.
-    Connections {
-        target: root.controller
-        ignoreUnknownSignals: true
-        function onPlayerOpenChanged() {
-            if (root.controller.playerOpen !== true && root.hasEpisode) root.readEpisode(function() {});
-        }
+    DesktopLiveRead {
+        id: episodeRead
+        api: root.api
+        path: root.episodeId.length > 0 ? "/api/tv/episodes/" + root.encode(root.episodeId) : ""
+        failure: "Failed to load episode."
+        // The answer also holds the member's position, which changes with their activity.
+        families: ["catalog", "activity"]
+        sampleInterval: 30000
+        held: videoMenu.busy
+        player: root.controller
+    }
+
+    DesktopLiveRead {
+        id: creditsRead
+        api: root.api
+        path: episodeRead.path.length > 0 ? episodeRead.path + "/credits" : ""
+        limit: 50
+        failure: "Unable to load results. Try again."
+        families: ["catalog"]
+        sampleInterval: 30000
+    }
+
+    DesktopLiveRead {
+        id: introRead
+        api: root.api
+        path: root.selectedVideo
+            ? episodeRead.path + "/videos/" + root.encode(root.selectedVideo.publicId) + "/intro-segments" : ""
+        rowsOf: intro => intro ? intro.segments : []
+        families: ["catalog"]
+        sampleInterval: 5000
+        onPathChanged: introRead.load()
     }
 
     DesktopVideoMenu {
@@ -223,6 +174,7 @@ FocusScope {
         kind: "episode"
         item: root.hasEpisode ? Object.assign({}, root.episode, { title: root.displayTitle }) : null
         showOpenDetails: false
+        onChanged: episodeRead.refresh()
     }
 
     Rectangle {
@@ -233,7 +185,7 @@ FocusScope {
     DesktopPageScrollArea {
         anchors.fill: parent
         router: root.router
-        ready: !root.loading && !root.creditsLoading
+        ready: !episodeRead.loading && !creditsRead.loading
 
         Column {
             x: 28
@@ -433,11 +385,11 @@ FocusScope {
                     id: creditsListControl
                     width: parent.width
                     credits: root.credits
-                    loading: root.creditsLoading
-                    errorMessage: root.creditsError
-                    meta: root.creditsMeta
+                    loading: creditsRead.loading
+                    errorMessage: creditsRead.errorMessage
+                    meta: creditsRead.meta
                     title: "Credits"
-                    onRetryRequested: root.loadCredits(root.creditsPage)
+                    onRetryRequested: creditsRead.load()
                     onPageRequested: function(page) { root.loadCredits(page); }
                     onPersonRequested: function(publicId) { root.openPerson(publicId); }
                 }

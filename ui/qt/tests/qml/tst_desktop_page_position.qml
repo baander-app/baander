@@ -93,10 +93,24 @@ TestCase {
         return list;
     }
 
+    function groups(count) {
+        const list = [];
+        for (let i = 0; i < count; ++i) {
+            list.push({ publicId: "collection-" + i, collectionId: i, name: "Collection " + i, count: 2 });
+        }
+        return list;
+    }
+
+    function genres(count) {
+        const list = [];
+        for (let i = 0; i < count; ++i) list.push({ slug: "genre-" + i, name: "Genre " + i, count: 2 });
+        return list;
+    }
+
     function answer(method, path, body, query) {
         if (path === "/api/movies/" || path === "/api/user/movies/loved") return ok(movies(60), { last_page: 1 });
         if (path === "/api/movies/discovery") {
-            return ok({ featured: null, recentlyAdded: movies(12), genres: [], franchises: [] });
+            return ok({ featured: null, recentlyAdded: movies(12), genres: genres(8), franchises: groups(4) });
         }
         if (path === "/api/user/movies/recent") return ok(movies(12));
         if (path === "/api/user/continue-watching" || path === "/api/user/up-next") {
@@ -110,7 +124,7 @@ TestCase {
             return ok(series, { last_page: 1 });
         }
         if (path === "/api/movies/search") {
-            return ok({ movies: movies(20), people: [], franchises: [], collections: [] });
+            return ok({ movies: movies(20), people: [], franchises: groups(4), collections: groups(4) });
         }
         if (path === "/api/user/movies/loved/state") return ok({});
         if (path === "/api/albums/" || path === "/api/artists/" || path === "/api/songs/") {
@@ -142,11 +156,17 @@ TestCase {
                       { last_page: 1 });
         }
         if (path === "/api/movies/collections" || path === "/api/movies/franchises") {
-            const groups = [];
-            for (let i = 0; i < 24; ++i) {
-                groups.push({ publicId: "collection-" + i, collectionId: i, name: "Collection " + i, count: 2 });
+            return ok(groups(query.limit), { last_page: 1 });
+        }
+        if (path === "/api/movies/genres") return ok(genres(60), { last_page: 1 });
+        if (path === "/api/movies/movie-2") return ok(movies(3)[2]);
+        if (path === "/api/movies/movie-2/credits") {
+            const credits = [];
+            for (let i = 0; i < 50; ++i) {
+                credits.push({ publicId: "credit-" + i, personPublicId: "person-" + i, name: "Person " + i,
+                               role: { job: "Actor" } });
             }
-            return ok(groups, { last_page: 1 });
+            return ok(credits, { last_page: 1 });
         }
         if (method === "PUT") return ok({ watched: body.watched });
         return ok([]);
@@ -215,7 +235,15 @@ TestCase {
             { tag: "series", route: "/tv/series/series-1", key: "episode-20" },
             { tag: "people", route: "/people", key: "person-40" },
             { tag: "person", route: "/people/person-1", key: "movie-40" },
-            { tag: "search", route: "/search?q=item&scope=all", key: "song:music-12" }
+            { tag: "search", route: "/search?q=item&scope=all", key: "song:music-12" },
+            { tag: "search franchise", route: "/search?q=item&scope=all", key: "franchise:2" },
+            { tag: "genre", route: "/movies/genres", key: "genre-50" },
+            { tag: "home genre", route: "/movies", key: "genre:genre-5" },
+            { tag: "home franchise", route: "/movies", key: "franchise:2" },
+            { tag: "home collection", route: "/movies", key: "collection:collection-2" },
+            { tag: "collection", route: "/movies/collections", key: "collection:collection-20" },
+            { tag: "franchise", route: "/movies/collections", key: "franchise:20" },
+            { tag: "credit", route: "/movies/movie-2", key: "credit-40" }
         ];
     }
 
@@ -232,6 +260,64 @@ TestCase {
         verifyRestored(shell, row.key, y);
     }
 
+    function test_a_tile_opens_with_the_keyboard_data() {
+        return [
+            { tag: "genre", route: "/movies/genres", key: "genre-50", opens: "/movies/browse?genre=genre-50" },
+            { tag: "home franchise", route: "/movies", key: "franchise:2", opens: "/movies/franchises/2" },
+            { tag: "home collection", route: "/movies", key: "collection:collection-2",
+              opens: "/movies/collections/collection-2" },
+            { tag: "collection", route: "/movies/collections", key: "collection:collection-20",
+              opens: "/movies/collections/collection-20" },
+            { tag: "franchise", route: "/movies/collections", key: "franchise:20", opens: "/movies/franchises/20" },
+            { tag: "credit", route: "/movies/movie-2", key: "credit-40", opens: "/people/person-40" }
+        ];
+    }
+
+    function test_a_tile_opens_with_the_keyboard(row) {
+        const shell = makeShell(row.route);
+        focusCard(shell, row.key);
+        const tile = card(shell, row.key);
+        verify(tile.activeFocusOnTab);
+        verify(findChild(tile, "focusRing").visible);
+        keyClick(Qt.Key_Tab);
+        verify(!tile.activeFocus);
+        verify(!findChild(tile, "focusRing").visible);
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        verify(tile.activeFocus, "Tab reaches the tile");
+        keyClick(Qt.Key_Space);
+        compare(shell.router.route, row.opens);
+
+        verify(shell.router.back());
+        tryVerify(function() { return card(shell, row.key) !== null && card(shell, row.key).activeFocus; });
+        keyClick(Qt.Key_Return);
+        compare(shell.router.route, row.opens);
+    }
+
+    function test_tab_scrolls_to_a_card_outside_the_view() {
+        const shell = makeShell("/movies/genres");
+        focusCard(shell, "genre-50");
+        const view = flickable(shell);
+        view.contentY = 0;
+        card(shell, "genre-50").focus = false;
+        card(shell, "genre-50").forceActiveFocus();
+        compare(view.contentY, 0, "only Tab scrolls");
+
+        const seen = function(key) {
+            const y = card(shell, key).mapToItem(view, 0, 0).y;
+            return y >= 0 && y + card(shell, key).height <= view.height;
+        };
+        verify(!seen("genre-51"));
+        keyClick(Qt.Key_Tab);
+        verify(card(shell, "genre-51").activeFocus);
+        verify(seen("genre-51"));
+
+        card(shell, "genre-10").forceActiveFocus();
+        verify(!seen("genre-9"));
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        verify(card(shell, "genre-9").activeFocus);
+        verify(seen("genre-9"));
+    }
+
     function test_back_to_the_franchises_link_returns_to_where_the_member_scrolled() {
         const shell = makeShell("/movies/collections?section=franchises");
         const page = shell.routeView.currentScreen;
@@ -244,6 +330,28 @@ TestCase {
         tryVerify(function() { return flickable(shell).contentY === y; }, 2000, "scroll position restored");
         wait(100);
         compare(flickable(shell).contentY, y);
+    }
+
+    function test_the_back_link_returns_to_the_searched_list_data() {
+        return [
+            { tag: "people", list: "/people?q=person", title: "/people/person-1", link: "personBackButton" },
+            { tag: "directors", list: "/movies/directors?q=person", title: "/movies/directors/person-1",
+              link: "directorBackLink" }
+        ];
+    }
+
+    function test_the_back_link_returns_to_the_searched_list(row) {
+        const shell = makeShell(row.list);
+        shell.router.navigate(row.title);
+        tryVerify(function() { return findChild(shell.routeView.currentScreen, row.link) !== null; });
+        findChild(shell.routeView.currentScreen, row.link).activate();
+        compare(shell.router.route, row.list);
+
+        shell.router.navigate("/movies/browse");
+        shell.router.navigate(row.title);
+        tryVerify(function() { return findChild(shell.routeView.currentScreen, row.link) !== null; });
+        findChild(shell.routeView.currentScreen, row.link).activate();
+        compare(shell.router.route, row.list.split("?")[0]);
     }
 
     function test_details_opened_from_the_menu_return_to_the_card() {

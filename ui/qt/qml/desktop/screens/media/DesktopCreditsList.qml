@@ -89,25 +89,18 @@ Item {
 
             Repeater {
                 id: creditsRepeater
-                model: root.credits || []
-                delegate: Rectangle {
+                model: DesktopRowModel { items: root.credits || [] }
+                delegate: DesktopTile {
                     id: creditCard
+                    readonly property var credit: JSON.parse(model.json)
                     width: 240
                     height: 64
+                    positionKey: String(credit.publicId)
                     radius: DesktopTheme.radius.md
-                    color: creditMouse.containsMouse ? DesktopTheme.color.highlight : "transparent"
-
-                    readonly property var credit: modelData
-                    readonly property string personId: credit && credit.personPublicId
-                        ? String(credit.personPublicId) : ""
-
-                    MouseArea {
-                        id: creditMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.openPerson(creditCard.personId)
-                    }
+                    surface: "transparent"
+                    hoveredSurface: DesktopTheme.color.highlight
+                    outline: "transparent"
+                    onActivated: root.openPerson(credit.personPublicId)
 
                     Row {
                         anchors.fill: parent
@@ -118,7 +111,7 @@ Item {
                             width: 38
                             height: 52
                             radius: DesktopTheme.radius.sm
-                            source: creditCard.credit && creditCard.credit.profileUrl
+                            source: creditCard.credit.profileUrl
                                 ? String(creditCard.credit.profileUrl) : ""
                             iconName: "artists"
                             iconSize: 16

@@ -16,19 +16,18 @@ FocusScope {
     property bool selfNavigating: false
     property string title: "Director"
 
-    property var director: null
-    property var movies: []
-    property var meta: ({})
-    property bool loading: false
-    property bool moviesLoading: false
-    property string errorMessage: ""
-    property bool notFound: false
-    property int page: 1
+    readonly property alias director: directorRead.value
+    readonly property alias movies: moviesRead.rows
+    readonly property alias loading: directorRead.loading
+    readonly property alias moviesLoading: moviesRead.loading
+    readonly property bool notFound: directorRead.notFound || moviesRead.notFound
+    readonly property string errorMessage: root.notFound ? "" : directorRead.errorMessage || moviesRead.errorMessage
+    property alias page: moviesRead.page
     property string queryText: ""
 
     readonly property string directorId: root.param("publicId")
-    readonly property int totalPages: Math.max(1, Number(root.meta && root.meta.last_page) || 1)
-    readonly property int currentPage: Number(root.meta && root.meta.current_page) || root.page
+    readonly property alias totalPages: moviesRead.lastPage
+    readonly property alias currentPage: moviesRead.currentPage
     readonly property bool empty: !root.loading && !root.moviesLoading && root.errorMessage.length === 0
         && !root.notFound && root.movies.length === 0
     readonly property string displayTitle: root.notFound ? "Director not found"
@@ -80,72 +79,14 @@ FocusScope {
         root.queryText = root.queryParam("q", "");
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
-        root.notFound = false;
-        root.errorMessage = "";
-        root.loadDirector();
-        root.loadMovies();
-    }
-
-    function loadDirector() {
-        if (!root.api || typeof root.api.get !== "function" || root.directorId.length === 0) {
-            root.loading = false;
-            return;
-        }
-        root.loading = true;
-        root.api.get("/api/movies/directors/" + root.encode(root.directorId), function(response) {
-            root.loading = false;
-            if (!response || response.ok !== true) {
-                if (response && response.status === 404) {
-                    root.notFound = true;
-                    root.director = null;
-                    return;
-                }
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Unable to load results. Try again.";
-                return;
-            }
-            root.director = response.data && response.data.data ? response.data.data : null;
-            if (!root.director) {
-                root.notFound = true;
-                return;
-            }
-        });
-    }
-
-    function loadMovies() {
-        if (!root.api || typeof root.api.getWithQuery !== "function" || root.directorId.length === 0) {
-            root.moviesLoading = false;
-            return;
-        }
-        root.moviesLoading = true;
-        if (root.errorMessage.length === 0) root.errorMessage = "";
-        const query = { page: root.page, limit: 50 };
-        if (root.queryText.length > 0) query.q = root.queryText;
-        root.api.getWithQuery("/api/movies/directors/" + root.encode(root.directorId) + "/movies", query,
-                              function(response) {
-            root.moviesLoading = false;
-            if (!response || response.ok !== true) {
-                if (response && response.status === 404) {
-                    root.notFound = true;
-                    root.movies = [];
-                    return;
-                }
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Unable to load results. Try again.";
-                root.movies = [];
-                return;
-            }
-            const body = response.data || {};
-            root.movies = Array.isArray(body.data) ? body.data : [];
-            root.meta = body.meta && typeof body.meta === "object" ? body.meta : {};
-        });
+        root.reloadBoth();
     }
 
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.page = 1;
         root.navigate(root.buildPath());
-        root.loadMovies();
+        moviesRead.load();
     }
 
     function buildPath() {
@@ -159,15 +100,35 @@ FocusScope {
         const target = Math.max(1, Math.min(root.totalPages, Number(nextPage) || 1));
         root.page = target;
         root.navigate(root.buildPath());
-        root.loadMovies();
+        moviesRead.load();
     }
 
     function reloadBoth() {
-        root.loadDirector();
-        root.loadMovies();
+        directorRead.load();
+        moviesRead.load();
     }
 
     Component.onCompleted: root.load()
+
+    DesktopLiveRead {
+        id: directorRead
+        api: root.api
+        path: root.directorId.length > 0 ? "/api/movies/directors/" + root.encode(root.directorId) : ""
+        failure: "Unable to load results. Try again."
+        families: ["catalog"]
+        sampleInterval: 30000
+    }
+
+    DesktopLiveRead {
+        id: moviesRead
+        api: root.api
+        path: directorRead.path.length > 0 ? directorRead.path + "/movies" : ""
+        query: ({ q: root.queryText })
+        limit: 50
+        failure: "Unable to load results. Try again."
+        families: ["catalog"]
+        sampleInterval: 30000
+    }
 
     Connections {
         target: root.router
@@ -196,13 +157,11 @@ FocusScope {
                 width: parent.width
                 spacing: 10
 
-                DesktopButton {
+                DesktopBackLink {
                     objectName: "directorBackLink"
                     text: "Back to Directors"
-                    iconName: "chevron-left"
-                    variant: "link"
-                    size: "sm"
-                    onClicked: root.navigate("/movies/directors")
+                    router: root.router
+                    path: "/movies/directors"
                 }
 
                 DesktopButton {
@@ -283,14 +242,14 @@ FocusScope {
 
                 Repeater {
                     id: gridRepeaterItem
-                    model: root.movies
+                    model: DesktopRowModel { items: root.movies }
                     delegate: DesktopMovieCard {
-                        movie: modelData
+                        movie: JSON.parse(model.json)
                         api: root.api
                         controller: root.controller
                         router: root.router
                         auth: root.auth
-                        onChanged: root.loadMovies()
+                        onChanged: moviesRead.refresh()
                         onAddToCollectionRequested: function(movie) {
                             addDialog.openFor(movie.publicId, movie.title);
                         }

@@ -18,22 +18,20 @@ FocusScope {
     property string routeName: "movies.home"
     property string title: "Movies"
 
-    property bool loading: false
-    property string errorMessage: ""
-    property var discovery: ({ featured: null, recentlyAdded: [], genres: [], franchises: [] })
-    property bool collectionsLoading: false
-    property string collectionsError: ""
-    property var collections: []
-    property bool recentLoading: false
-    property string recentError: ""
-    property var recentlyWatched: []
+    readonly property alias loading: discoveryRead.loading
+    readonly property alias errorMessage: discoveryRead.errorMessage
+    readonly property var discovery: discoveryRead.value || ({})
+    readonly property alias collectionsLoading: collectionsRead.loading
+    readonly property alias collectionsError: collectionsRead.errorMessage
+    readonly property alias collections: collectionsRead.rows
+    readonly property alias recentLoading: recentRead.loading
+    readonly property alias recentError: recentRead.errorMessage
+    readonly property alias recentlyWatched: recentRead.rows
 
-    readonly property var featured: root.discovery && root.discovery.featured ? root.discovery.featured : null
-    readonly property var recentlyAdded: root.discovery && root.discovery.recentlyAdded
-        ? root.discovery.recentlyAdded : []
-    readonly property var genres: root.discovery && root.discovery.genres ? root.discovery.genres : []
-    readonly property var franchises: root.discovery && root.discovery.franchises
-        ? root.discovery.franchises : []
+    readonly property var featured: root.discovery.featured || null
+    readonly property var recentlyAdded: root.discovery.recentlyAdded || []
+    readonly property var genres: root.discovery.genres || []
+    readonly property var franchises: root.discovery.franchises || []
     readonly property bool discoveryEmpty: !root.loading && root.errorMessage.length === 0
         && root.recentlyAdded.length === 0
 
@@ -68,85 +66,42 @@ FocusScope {
     }
 
     function reload() {
-        root.loadDiscovery();
-        root.loadCollections();
-        root.loadRecent();
+        discoveryRead.load();
+        collectionsRead.load();
+        recentRead.load();
         continueRowItem.load();
         upNextRowItem.load();
     }
 
     function load() { root.reload(); }
 
-    function loadDiscovery() {
-        if (!root.api || typeof root.api.get !== "function") {
-            root.loading = false;
-            root.errorMessage = "";
-            return;
-        }
-        root.loading = true;
-        root.errorMessage = "";
-        root.api.get("/api/movies/discovery", function(response) {
-            root.loading = false;
-            if (!response || response.ok !== true) {
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Could not load the movie library. Try again.";
-                return;
-            }
-            const body = response.data || {};
-            const data = body.data && typeof body.data === "object" ? body.data : {};
-            root.discovery = {
-                featured: data.featured !== undefined ? data.featured : null,
-                recentlyAdded: Array.isArray(data.recentlyAdded) ? data.recentlyAdded : [],
-                genres: Array.isArray(data.genres) ? data.genres : [],
-                franchises: Array.isArray(data.franchises) ? data.franchises : []
-            };
-            root.errorMessage = "";
-        });
-    }
-
-    function loadCollections() {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.collectionsLoading = false;
-            root.collectionsError = "";
-            return;
-        }
-        root.collectionsLoading = true;
-        root.collectionsError = "";
-        root.api.getWithQuery("/api/movies/collections", { limit: 6 }, function(response) {
-            root.collectionsLoading = false;
-            if (!response || response.ok !== true) {
-                root.collectionsError = response && response.error ? String(response.error)
-                    : "Could not load your collections.";
-                return;
-            }
-            const body = response.data || {};
-            root.collections = Array.isArray(body.data) ? body.data : [];
-            root.collectionsError = "";
-        });
-    }
-
-    function loadRecent() {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.recentLoading = false;
-            root.recentError = "";
-            return;
-        }
-        root.recentLoading = true;
-        root.recentError = "";
-        root.api.getWithQuery("/api/user/movies/recent", { limit: 6 }, function(response) {
-            root.recentLoading = false;
-            if (!response || response.ok !== true) {
-                root.recentError = response && response.error ? String(response.error)
-                    : "Could not load recently watched movies.";
-                return;
-            }
-            const body = response.data || {};
-            root.recentlyWatched = Array.isArray(body.data) ? body.data : [];
-            root.recentError = "";
-        });
-    }
-
     Component.onCompleted: root.reload()
+
+    DesktopLiveRead {
+        id: discoveryRead
+        api: root.api
+        path: "/api/movies/discovery"
+        failure: "Could not load the movie library. Try again."
+        families: ["catalog"]
+    }
+
+    DesktopLiveRead {
+        id: collectionsRead
+        api: root.api
+        path: "/api/movies/collections"
+        query: ({ limit: 6 })
+        failure: "Could not load your collections."
+        families: ["catalog"]
+    }
+
+    DesktopLiveRead {
+        id: recentRead
+        api: root.api
+        path: "/api/user/movies/recent"
+        query: ({ limit: 6 })
+        failure: "Could not load recently watched movies."
+        families: ["activity"]
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -358,7 +313,7 @@ FocusScope {
                     router: root.router
                     auth: root.auth
                     item: root.featured
-                    onChanged: root.loadDiscovery()
+                    onChanged: discoveryRead.refresh()
                     onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }
                 }
             }
@@ -421,15 +376,15 @@ FocusScope {
 
                     Repeater {
                         id: recentlyAddedRepeaterItem
-                        model: root.recentlyAdded
+                        model: DesktopRowModel { items: root.recentlyAdded }
                         delegate: DesktopMovieCard {
-                            movie: modelData
+                            movie: JSON.parse(model.json)
                             api: root.api
                             controller: root.controller
                             router: root.router
                             auth: root.auth
                             positionKey: "recentlyAdded:" + movieId
-                            onChanged: root.loadDiscovery()
+                            onChanged: discoveryRead.refresh()
                             onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }
                         }
                     }
@@ -499,7 +454,7 @@ FocusScope {
                         text: "Retry Recently Watched"
                         size: "sm"
                         variant: "ghost"
-                        onClicked: root.loadRecent()
+                        onClicked: recentRead.load()
                     }
                 }
 
@@ -509,15 +464,15 @@ FocusScope {
 
                     Repeater {
                         id: recentRepeaterItem
-                        model: root.recentlyWatched
+                        model: DesktopRowModel { items: root.recentlyWatched }
                         delegate: DesktopMovieCard {
-                            movie: modelData
+                            movie: JSON.parse(model.json)
                             api: root.api
                             controller: root.controller
                             router: root.router
                             auth: root.auth
                             positionKey: "recentlyWatched:" + movieId
-                            onChanged: root.loadRecent()
+                            onChanged: recentRead.refresh()
                             onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }
                         }
                     }
@@ -558,14 +513,14 @@ FocusScope {
 
                     Repeater {
                         id: genreRepeaterItem
-                        model: root.genres
+                        model: DesktopRowModel { items: root.genres; keyField: "slug" }
                         delegate: DesktopButton {
-                            text: (modelData && modelData.name ? String(modelData.name) : "Genre")
-                                + (modelData && modelData.count !== undefined ? " (" + modelData.count + ")" : "")
+                            readonly property var genre: JSON.parse(model.json)
+                            readonly property string positionKey: "genre:" + genre.slug
+                            text: genre.name + (genre.count !== undefined ? " (" + genre.count + ")" : "")
                             variant: "secondary"
                             size: "sm"
-                            onClicked: root.navigate("/movies/browse?genre="
-                                + root.encode(modelData && modelData.slug))
+                            onClicked: root.navigate("/movies/browse?genre=" + root.encode(genre.slug))
                         }
                     }
                 }
@@ -605,61 +560,12 @@ FocusScope {
 
                     Repeater {
                         id: franchiseRepeaterItem
-                        model: root.franchises
-                        delegate: Rectangle {
+                        model: DesktopRowModel { items: root.franchises; keyField: "collectionId" }
+                        delegate: DesktopMovieGroupTile {
                             width: 230
-                            height: 74
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-
-                            Row {
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 10
-
-                                DesktopArtwork {
-                                    width: 44
-                                    height: 54
-                                    radius: DesktopTheme.radius.sm
-                                    source: modelData && modelData.posterUrl ? String(modelData.posterUrl) : ""
-                                    iconName: "movies"
-                                    iconSize: 18
-                                }
-
-                                Column {
-                                    width: Math.max(0, parent.width - 54)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 2
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: modelData && modelData.name ? String(modelData.name) : "Franchise"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        fontWeight: 500
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: (Number(modelData && modelData.count) || 0)
-                                            + ((Number(modelData && modelData.count) || 0) === 1 ? " movie" : " movies")
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.navigate("/movies/franchises/"
-                                    + root.encode(modelData && modelData.collectionId))
-                            }
+                            group: JSON.parse(model.json)
+                            positionKey: "franchise:" + group.collectionId
+                            onActivated: root.navigate("/movies/franchises/" + root.encode(group.collectionId))
                         }
                     }
                 }
@@ -728,7 +634,7 @@ FocusScope {
                         text: "Retry collections"
                         size: "sm"
                         variant: "ghost"
-                        onClicked: root.loadCollections()
+                        onClicked: collectionsRead.load()
                     }
                 }
 
@@ -738,61 +644,13 @@ FocusScope {
 
                     Repeater {
                         id: collectionRepeaterItem
-                        model: root.collections
-                        delegate: Rectangle {
+                        model: DesktopRowModel { items: root.collections }
+                        delegate: DesktopMovieGroupTile {
                             width: 230
-                            height: 74
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-
-                            Row {
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 10
-
-                                DesktopArtwork {
-                                    width: 44
-                                    height: 54
-                                    radius: DesktopTheme.radius.sm
-                                    source: modelData && modelData.posterUrl ? String(modelData.posterUrl) : ""
-                                    iconName: "playlists"
-                                    iconSize: 18
-                                }
-
-                                Column {
-                                    width: Math.max(0, parent.width - 54)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 2
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: modelData && modelData.name ? String(modelData.name) : "Collection"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        fontWeight: 500
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: (Number(modelData && modelData.count) || 0)
-                                            + ((Number(modelData && modelData.count) || 0) === 1 ? " movie" : " movies")
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.navigate("/movies/collections/"
-                                    + root.encode(modelData && modelData.publicId))
-                            }
+                            group: JSON.parse(model.json)
+                            iconName: "playlists"
+                            positionKey: "collection:" + group.publicId
+                            onActivated: root.navigate("/movies/collections/" + root.encode(group.publicId))
                         }
                     }
                 }

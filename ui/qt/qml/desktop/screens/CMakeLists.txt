@@ -23,6 +23,11 @@ qt_add_qml_module(desktop_screens
         common/ExtrasRecentHomePage.qml
         media/MediaStateView.qml
         media/DesktopPageScrollArea.qml
+        media/DesktopLiveRead.qml
+        media/DesktopRowModel.qml
+        media/DesktopTile.qml
+        media/DesktopBackLink.qml
+        media/DesktopMovieGroupTile.qml
         media/DesktopAddToCollectionDialog.qml
         media/DesktopMovieCard.qml
         media/DesktopMovieRow.qml

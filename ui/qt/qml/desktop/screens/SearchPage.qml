@@ -22,25 +22,23 @@ FocusScope {
 
     property string queryText: ""
     property string scope: "all"
-    property var movieResults: ({ movies: [], people: [], franchises: [], collections: [] })
-    property bool moviesLoading: false
-    property string moviesError: ""
-    property var musicAlbums: []
-    property var musicArtists: []
-    property var musicSongs: []
-    property bool musicLoading: false
-    property string musicError: ""
-    property int musicPending: 0
+    readonly property var movieResults: Object.assign({ movies: [], people: [], franchises: [], collections: [] },
+                                                      moviesRead.value)
+    readonly property alias moviesLoading: moviesRead.loading
+    readonly property alias moviesError: moviesRead.errorMessage
+    readonly property alias musicAlbums: albumsRead.rows
+    readonly property alias musicArtists: artistsRead.rows
+    readonly property alias musicSongs: songsRead.rows
+    readonly property bool musicLoading: albumsRead.loading || artistsRead.loading || songsRead.loading
+    readonly property string musicError: albumsRead.errorMessage || artistsRead.errorMessage || songsRead.errorMessage
 
     readonly property string activeMedia: root.router && root.router.mediaMode
         ? String(root.router.mediaMode) : "music"
     readonly property bool includesMovies: root.scope === "movies" || root.scope === "all"
     readonly property bool includesMusic: root.scope !== "movies"
-    readonly property bool hasMovieResults: root.movieResults
-        && ((root.movieResults.movies && root.movieResults.movies.length > 0)
-            || (root.movieResults.people && root.movieResults.people.length > 0)
-            || (root.movieResults.franchises && root.movieResults.franchises.length > 0)
-            || (root.movieResults.collections && root.movieResults.collections.length > 0))
+    readonly property bool hasMovieResults: root.movieResults.movies.length > 0
+        || root.movieResults.people.length > 0 || root.movieResults.franchises.length > 0
+        || root.movieResults.collections.length > 0
     readonly property bool hasMusicResults: root.musicAlbums.length > 0
         || root.musicArtists.length > 0 || root.musicSongs.length > 0
     readonly property bool moviesEmpty: root.queryText.length > 0 && root.includesMovies
@@ -119,97 +117,14 @@ FocusScope {
 
     function load() {
         root.readQuery();
-        root.movieResults = { movies: [], people: [], franchises: [], collections: [] };
-        root.moviesError = "";
-        root.moviesLoading = false;
-        root.musicAlbums = [];
-        root.musicArtists = [];
-        root.musicSongs = [];
-        root.musicError = "";
-        root.musicLoading = false;
-        root.musicPending = 0;
-        if (root.queryText.length === 0) return;
-        if (root.includesMovies) root.loadMovies();
-        if (root.includesMusic) root.loadMusic();
-    }
-
-    function loadMovies() {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.moviesLoading = false;
-            root.moviesError = "";
-            return;
-        }
-        root.moviesLoading = true;
-        root.moviesError = "";
-        const queryText = root.queryText;
-        root.api.getWithQuery("/api/movies/search", { q: queryText }, function(response) {
-            if (root.queryText !== queryText) return;
-            root.moviesLoading = false;
-            if (!response || response.ok !== true) {
-                root.moviesError = response && response.error ? String(response.error)
-                    : "Could not search movies. Try again.";
-                root.movieResults = { movies: [], people: [], franchises: [], collections: [] };
-                return;
-            }
-            const body = response.data || {};
-            const data = body.data && typeof body.data === "object" ? body.data : {};
-            root.movieResults = {
-                movies: Array.isArray(data.movies) ? data.movies : [],
-                people: Array.isArray(data.people) ? data.people : [],
-                franchises: Array.isArray(data.franchises) ? data.franchises : [],
-                collections: Array.isArray(data.collections) ? data.collections : []
-            };
-            root.moviesError = "";
-        });
+        moviesRead.load();
+        root.loadMusic();
     }
 
     function loadMusic() {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.musicLoading = false;
-            root.musicError = "";
-            return;
-        }
-        root.musicLoading = true;
-        root.musicError = "";
-        root.musicPending = 3;
-        const queryText = root.queryText;
-        const settle = function() {
-            root.musicPending -= 1;
-            if (root.musicPending <= 0) root.musicLoading = false;
-        };
-        root.api.getWithQuery("/api/albums/", { q: queryText, limit: 20 }, function(response) {
-            if (root.queryText !== queryText) return;
-            settle();
-            if (response && response.ok === true) {
-                const body = response.data || {};
-                root.musicAlbums = Array.isArray(body.data) ? body.data : [];
-            } else if (root.musicError.length === 0) {
-                root.musicError = response && response.error ? String(response.error)
-                    : "Could not search music. Try again.";
-            }
-        });
-        root.api.getWithQuery("/api/artists/", { q: queryText, limit: 20 }, function(response) {
-            if (root.queryText !== queryText) return;
-            settle();
-            if (response && response.ok === true) {
-                const body = response.data || {};
-                root.musicArtists = Array.isArray(body.data) ? body.data : [];
-            } else if (root.musicError.length === 0) {
-                root.musicError = response && response.error ? String(response.error)
-                    : "Could not search music. Try again.";
-            }
-        });
-        root.api.getWithQuery("/api/songs/", { q: queryText, limit: 20 }, function(response) {
-            if (root.queryText !== queryText) return;
-            settle();
-            if (response && response.ok === true) {
-                const body = response.data || {};
-                root.musicSongs = Array.isArray(body.data) ? body.data : [];
-            } else if (root.musicError.length === 0) {
-                root.musicError = response && response.error ? String(response.error)
-                    : "Could not search music. Try again.";
-            }
-        });
+        albumsRead.load();
+        artistsRead.load();
+        songsRead.load();
     }
 
     function submitSearch() {
@@ -223,9 +138,6 @@ FocusScope {
         root.navigate(root.buildPath());
         root.load();
     }
-
-    function retryMovies() { root.loadMovies(); }
-    function retryMusic() { root.loadMusic(); }
 
     function openFranchise(franchise) {
         if (!franchise) return;
@@ -282,6 +194,43 @@ FocusScope {
     }
 
     Component.onCompleted: root.load()
+
+    DesktopLiveRead {
+        id: moviesRead
+        api: root.api
+        path: root.queryText.length > 0 && root.includesMovies ? "/api/movies/search" : ""
+        query: ({ q: root.queryText })
+        failure: "Could not search movies. Try again."
+        families: ["catalog"]
+        sampleInterval: 30000
+    }
+
+    DesktopLiveRead {
+        id: albumsRead
+        api: root.api
+        path: root.queryText.length > 0 && root.includesMusic ? "/api/albums/" : ""
+        query: ({ q: root.queryText, limit: 20 })
+        failure: "Could not search music. Try again."
+        families: ["catalog"]
+    }
+
+    DesktopLiveRead {
+        id: artistsRead
+        api: root.api
+        path: root.queryText.length > 0 && root.includesMusic ? "/api/artists/" : ""
+        query: ({ q: root.queryText, limit: 20 })
+        failure: "Could not search music. Try again."
+        families: ["catalog"]
+    }
+
+    DesktopLiveRead {
+        id: songsRead
+        api: root.api
+        path: root.queryText.length > 0 && root.includesMusic ? "/api/songs/" : ""
+        query: ({ q: root.queryText, limit: 20 })
+        failure: "Could not search music. Try again."
+        families: ["catalog"]
+    }
 
     Connections {
         target: root.router
@@ -391,14 +340,14 @@ FocusScope {
                     emptyTitle: "Movies"
                     emptyDescription: root.movieEmptyText
                     loadingText: "Searching movies…"
-                    onRetryRequested: root.retryMovies()
+                    onRetryRequested: moviesRead.load()
                 }
 
                 Column {
                     width: parent.width
                     spacing: 10
                     visible: !root.moviesLoading && root.moviesError.length === 0
-                        && root.movieResults.movies && root.movieResults.movies.length > 0
+                        && root.movieResults.movies.length > 0
 
                     RowLayout {
                         width: parent.width
@@ -426,15 +375,15 @@ FocusScope {
 
                         Repeater {
                             id: movieRepeaterItem
-                            model: root.movieResults.movies || []
+                            model: DesktopRowModel { items: root.movieResults.movies }
                             delegate: DesktopMovieCard {
                                 positionKey: "movie:" + movieId
-                                movie: modelData
+                                movie: JSON.parse(model.json)
                                 api: root.api
                                 controller: root.controller
                                 router: root.router
                                 auth: root.auth
-                                onChanged: root.loadMovies()
+                                onChanged: moviesRead.refresh()
                                 onAddToCollectionRequested: function(movie) {
                                     addDialog.openFor(movie.publicId, movie.title);
                                 }
@@ -447,7 +396,7 @@ FocusScope {
                     width: parent.width
                     spacing: 10
                     visible: !root.moviesLoading && root.moviesError.length === 0
-                        && root.movieResults.people && root.movieResults.people.length > 0
+                        && root.movieResults.people.length > 0
 
                     RowLayout {
                         width: parent.width
@@ -475,13 +424,13 @@ FocusScope {
 
                         Repeater {
                             id: peopleRepeaterItem
-                            model: root.movieResults.people || []
+                            model: DesktopRowModel { items: root.movieResults.people }
                             delegate: DesktopPersonCard {
                                 positionKey: "person:" + personId
-                                person: modelData
+                                person: JSON.parse(model.json)
                                 router: root.router
                                 routePrefix: "/people/"
-                                subtitle: root.movieCountText(modelData)
+                                subtitle: root.movieCountText(person)
                             }
                         }
                     }
@@ -491,7 +440,7 @@ FocusScope {
                     width: parent.width
                     spacing: 10
                     visible: !root.moviesLoading && root.moviesError.length === 0
-                        && root.movieResults.franchises && root.movieResults.franchises.length > 0
+                        && root.movieResults.franchises.length > 0
 
                     RowLayout {
                         width: parent.width
@@ -520,13 +469,14 @@ FocusScope {
 
                         Repeater {
                             id: franchiseRepeaterItem
-                            model: root.movieResults.franchises || []
+                            model: DesktopRowModel { items: root.movieResults.franchises; keyField: "collectionId" }
                             delegate: DesktopButton {
-                                text: (modelData && modelData.name ? String(modelData.name) : "Franchise")
-                                    + " · " + root.movieCountText(modelData)
+                                readonly property var franchise: JSON.parse(model.json)
+                                readonly property string positionKey: "franchise:" + franchise.collectionId
+                                text: franchise.name + " · " + root.movieCountText(franchise)
                                 variant: "secondary"
                                 size: "sm"
-                                onClicked: root.openFranchise(modelData)
+                                onClicked: root.openFranchise(franchise)
                             }
                         }
                     }
@@ -536,7 +486,7 @@ FocusScope {
                     width: parent.width
                     spacing: 10
                     visible: !root.moviesLoading && root.moviesError.length === 0
-                        && root.movieResults.collections && root.movieResults.collections.length > 0
+                        && root.movieResults.collections.length > 0
 
                     RowLayout {
                         width: parent.width
@@ -564,13 +514,14 @@ FocusScope {
 
                         Repeater {
                             id: collectionRepeaterItem
-                            model: root.movieResults.collections || []
+                            model: DesktopRowModel { items: root.movieResults.collections }
                             delegate: DesktopButton {
-                                text: (modelData && modelData.name ? String(modelData.name) : "Collection")
-                                    + " · " + root.movieCountText(modelData)
+                                readonly property var collection: JSON.parse(model.json)
+                                readonly property string positionKey: "collection:" + collection.publicId
+                                text: collection.name + " · " + root.movieCountText(collection)
                                 variant: "secondary"
                                 size: "sm"
-                                onClicked: root.openCollection(modelData)
+                                onClicked: root.openCollection(collection)
                             }
                         }
                     }
@@ -591,7 +542,7 @@ FocusScope {
                     emptyTitle: "Music"
                     emptyDescription: root.musicEmptyText
                     loadingText: "Searching music…"
-                    onRetryRequested: root.retryMusic()
+                    onRetryRequested: root.loadMusic()
                 }
 
                 Column {
@@ -611,21 +562,22 @@ FocusScope {
 
                         Repeater {
                             id: artistRepeaterItem
-                            model: root.musicArtists
+                            model: DesktopRowModel { items: root.musicArtists }
                             delegate: MusicCoverCard {
-                                property string positionKey: "artist:" + String(modelData.publicId)
+                                readonly property var artist: JSON.parse(model.json)
+                                readonly property string positionKey: "artist:" + String(artist.publicId)
                                 width: 140
                                 height: implicitHeight
                                 contextKind: "artist"
-                                contextItem: modelData
+                                contextItem: artist
                                 api: root.api
                                 controller: root.controller
                                 router: root.router
                                 auth: root.auth
-                                title: String(modelData.name || "Unknown artist")
-                                artworkSource: root.coverOf(modelData)
+                                title: String(artist.name || "Unknown artist")
+                                artworkSource: root.coverOf(artist)
                                 iconName: "artists"
-                                onActivated: root.openArtist(modelData)
+                                onActivated: root.openArtist(artist)
                             }
                         }
                     }
@@ -648,22 +600,23 @@ FocusScope {
 
                         Repeater {
                             id: albumRepeaterItem
-                            model: root.musicAlbums
+                            model: DesktopRowModel { items: root.musicAlbums }
                             delegate: MusicCoverCard {
-                                property string positionKey: "album:" + String(modelData.publicId)
+                                readonly property var album: JSON.parse(model.json)
+                                readonly property string positionKey: "album:" + String(album.publicId)
                                 width: 168
                                 height: implicitHeight
                                 contextKind: "album"
-                                contextItem: modelData
+                                contextItem: album
                                 api: root.api
                                 controller: root.controller
                                 router: root.router
                                 auth: root.auth
-                                title: String(modelData.title || "Untitled")
-                                subtitle: root.albumArtist(modelData)
-                                artworkSource: root.coverOf(modelData)
+                                title: String(album.title || "Untitled")
+                                subtitle: root.albumArtist(album)
+                                artworkSource: root.coverOf(album)
                                 iconName: "albums"
-                                onActivated: root.openAlbum(modelData)
+                                onActivated: root.openAlbum(album)
                             }
                         }
                     }
@@ -686,17 +639,18 @@ FocusScope {
 
                         Repeater {
                             id: songRepeaterItem
-                            model: root.musicSongs
+                            model: DesktopRowModel { items: root.musicSongs }
                             delegate: MusicTrackRow {
-                                property string positionKey: "song:" + String(modelData.publicId)
+                                readonly property var song: JSON.parse(model.json)
+                                readonly property string positionKey: "song:" + String(song.publicId)
                                 width: parent.width
-                                title: String(modelData.title || "Untitled")
-                                subtitle: String(modelData.artistName || modelData.albumName || "")
-                                artworkSource: String(modelData.artworkUrl || "")
-                                durationText: root.formatDuration(modelData.length)
-                                badgeText: modelData.available === false ? "Unavailable" : ""
-                                available: modelData.available !== false
-                                songData: modelData
+                                title: String(song.title || "Untitled")
+                                subtitle: String(song.artistName || song.albumName || "")
+                                artworkSource: String(song.artworkUrl || "")
+                                durationText: root.formatDuration(song.length)
+                                badgeText: song.available === false ? "Unavailable" : ""
+                                available: song.available !== false
+                                songData: song
                                 api: root.api
                                 controller: root.controller
                                 router: root.router

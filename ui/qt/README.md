@@ -776,7 +776,7 @@ A route change replaces the page, so a page keeps what Back and Forward should f
 `remember(name, value)` stores a value, `recall(name)` reads it, and `leaving` is emitted before the route changes,
 while the page still has its items. `DesktopPageScrollArea` uses them to restore the scroll position and the focused
 card of the movie, TV and search pages once `ready` says their data is loaded; a card takes part by naming itself in
-`positionKey`.
+`positionKey`. It also scrolls a card into view when Tab moves the focus to one outside it.
 
 Routes and screens meet in `DesktopRouteView` (`qml/desktop/screens/DesktopRouteView.qml`). Its `routes` list maps
 patterns such as `/music`, `/music/albums`, `/music/albums/:publicId`, `/music/artists`, `/movies`,
@@ -957,10 +957,14 @@ screen, then closes the player. While video plays, the chrome hides after three 
 activity; pointer movement or a forwarded key shows it again. It stays visible while playback is paused or waiting
 and while a panel is open. Error and disc-menu states replace it.
 
-`DesktopViewingRow` pages Continue Watching and Up Next 20 titles at a time and reads them again when the player
-closes. A song found by the search plays with every available song result as its queue, and one that is unavailable
-opens its page. `DesktopMetadataAttribution` shows the credit TMDB or TheTVDB requires on the movie, series and
-episode pages, chosen by the title's `metadataSource`.
+`DesktopViewingRow` pages Continue Watching and Up Next 20 titles at a time. It reads as many again when the
+member's activity changes, every 5 seconds while it is shown, and when its first title expires. Without a live
+session it also reads when the player closes. The genre, franchise, collection and credit tiles are `DesktopTile`s:
+they take the keyboard focus with the ring the cards have, and Return or Space opens them.
+
+A song found by the search plays with every available song result as its queue, and one that is unavailable opens
+its page. `DesktopMetadataAttribution` shows the credit TMDB or TheTVDB requires on the movie, series and episode
+pages, chosen by the title's `metadataSource`.
 The web has no TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback
 requests one.
 
@@ -1031,11 +1035,33 @@ server has newer data. `sampleInterval` also reads at an interval while the page
 the server does not announce. `refused(response)` tells whether the account lost access, in which case the page must
 drop its content, and `differs(shown, answer)` whether an answer changes anything on screen.
 
+The movie, TV, people and search pages declare one `DesktopLiveRead` per server read, which holds the
+`DesktopLiveReload` and the answer:
+
+```qml
+DesktopLiveRead {
+    id: seriesRead
+    api: root.api
+    path: "/api/tv/series"
+    query: ({ q: root.queryText })
+    limit: 50
+    families: ["catalog"]
+    sampleInterval: 30000
+}
+```
+
+`load()` shows the loading state; `refresh()` and live changes keep the content until the answer arrives. `value`,
+`rows`, `meta`, `loading`, `errorMessage` and `notFound` hold the result, and `show(value, meta)` takes over the
+answer of the page's own write. When the shown page no longer exists, the read goes to the last one. A `Repeater`
+over such a list takes a `DesktopRowModel`, which keeps the delegate of every item the new list still holds, with its
+focus, open menu and artwork. A delegate takes its item from `JSON.parse(model.json)`.
+
 `DesktopLiveOutage` in the shell counts the time the session stays degraded while the window is on screen. After
 15 seconds the shell shows a notice, and after two minutes the notifications panel lists the outage; both go away
 on recovery. `tst_desktop_live` covers the session against a local HTTP and WebSocket server and the protocol
 fixtures in `tests/Fixtures/LiveUpdates`; `tst_desktop_live_reload.qml` and `tst_desktop_live_pages.qml` cover the
-helper, the pages that use it and the outage notices.
+helper, the pages that use it and the outage notices, and `tst_desktop_live_video_pages.qml` the movie, TV, people
+and search pages.
 
 ### Desktop tests
 

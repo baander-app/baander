@@ -15,14 +15,13 @@ FocusScope {
     property bool selfNavigating: false
     property string title: "Movie genres"
 
-    property var genres: []
-    property var meta: ({})
-    property bool loading: false
-    property string errorMessage: ""
-    property int page: 1
+    readonly property alias genres: pageRead.rows
+    readonly property alias loading: pageRead.loading
+    readonly property alias errorMessage: pageRead.errorMessage
+    property alias page: pageRead.page
 
-    readonly property int totalPages: Math.max(1, Number(root.meta && root.meta.last_page) || 1)
-    readonly property int currentPage: Number(root.meta && root.meta.current_page) || root.page
+    readonly property alias totalPages: pageRead.lastPage
+    readonly property alias currentPage: pageRead.currentPage
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.genres.length === 0
 
     readonly property alias stateView: stateViewItem
@@ -55,39 +54,16 @@ FocusScope {
 
     function load() {
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
-        root.loadPage(root.page);
-    }
-
-    function loadPage(pageNumber) {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.loading = false;
-            root.errorMessage = "";
-            return;
-        }
-        root.loading = true;
-        root.errorMessage = "";
-        root.page = Math.max(1, Number(pageNumber) || 1);
-        root.api.getWithQuery("/api/movies/genres", { page: root.page, limit: 50 }, function(response) {
-            root.loading = false;
-            if (!response || response.ok !== true) {
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Could not load movie genres. Try again.";
-                root.genres = [];
-                return;
-            }
-            const body = response.data || {};
-            root.genres = Array.isArray(body.data) ? body.data : [];
-            root.meta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            root.errorMessage = "";
-        });
+        pageRead.load();
     }
 
     function setPage(nextPage) {
         const target = Math.max(1, Math.min(root.totalPages, Number(nextPage) || 1));
         if (target === root.currentPage && root.genres.length > 0) return;
         const path = target > 1 ? "/movies/genres?page=" + target : "/movies/genres";
+        root.page = target;
         root.navigate(path);
-        root.loadPage(target);
+        pageRead.load();
     }
 
     function openGenre(genre) {
@@ -96,6 +72,15 @@ FocusScope {
     }
 
     Component.onCompleted: root.load()
+
+    DesktopLiveRead {
+        id: pageRead
+        api: root.api
+        path: "/api/movies/genres"
+        limit: 50
+        failure: "Could not load movie genres. Try again."
+        families: ["catalog"]
+    }
 
     Connections {
         target: root.router
@@ -134,7 +119,7 @@ FocusScope {
                 empty: root.empty
                 emptyTitle: "No movie genres yet."
                 loadingText: "Loading movie genres…"
-                onRetryRequested: root.loadPage(root.page)
+                onRetryRequested: pageRead.load()
             }
 
             Flow {
@@ -143,14 +128,15 @@ FocusScope {
 
                 Repeater {
                     id: repeaterItem
-                    model: root.genres
-                    delegate: Rectangle {
+                    model: DesktopRowModel { items: root.genres; keyField: "slug" }
+                    delegate: DesktopTile {
+                        id: genreTile
+                        readonly property var genre: JSON.parse(model.json)
+                        readonly property int movieCount: Number(genre.count) || 0
                         width: 210
                         height: 108
-                        radius: DesktopTheme.radius.lg
-                        color: DesktopTheme.color.card
-                        border.color: DesktopTheme.color.border
-                        border.width: 1
+                        positionKey: genre.slug
+                        onActivated: root.openGenre(genre)
 
                         Column {
                             anchors.fill: parent
@@ -159,8 +145,7 @@ FocusScope {
 
                             DesktopText {
                                 width: parent.width
-                                text: modelData && modelData.name ? String(modelData.name)
-                                    : (modelData && modelData.slug ? String(modelData.slug) : "Genre")
+                                text: String(genreTile.genre.name || genreTile.genre.slug)
                                 typeRole: DesktopTheme.text.title
                                 color: DesktopTheme.color.foreground
                                 elide: Text.ElideRight
@@ -168,19 +153,11 @@ FocusScope {
 
                             DesktopText {
                                 width: parent.width
-                                text: (Number(modelData && modelData.count) || 0)
-                                    + ((Number(modelData && modelData.count) || 0) === 1 ? " movie" : " movies")
+                                text: genreTile.movieCount + (genreTile.movieCount === 1 ? " movie" : " movies")
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 elide: Text.ElideRight
                             }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.openGenre(modelData)
                         }
                     }
                 }

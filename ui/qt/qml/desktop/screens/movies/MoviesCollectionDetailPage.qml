@@ -20,15 +20,16 @@ FocusScope {
     property bool selfNavigating: false
     property string title: "Collection"
 
-    property var collection: null
-    property bool loading: false
-    property string errorMessage: ""
-    property bool notFound: false
+    readonly property alias collection: collectionRead.value
+    readonly property alias loading: collectionRead.loading
+    readonly property alias notFound: collectionRead.notFound
+    readonly property string errorMessage: root.notFound ? "" : collectionRead.errorMessage
     property bool saving: false
     property bool conflict: false
     property string saveError: ""
     property bool confirmDelete: false
-    property string nameText: ""
+    /** The saved name, which tells a name being typed from one that follows the collection. */
+    property string savedName: ""
 
     readonly property string collectionId: root.param("publicId")
     readonly property var movies: root.collection && root.collection.movies ? root.collection.movies : []
@@ -79,44 +80,15 @@ FocusScope {
     }
 
     function load() {
-        if (!root.api || typeof root.api.get !== "function" || root.collectionId.length === 0) {
-            root.loading = false;
-            root.errorMessage = "";
-            return;
-        }
-        root.loading = true;
-        root.errorMessage = "";
-        root.notFound = false;
         root.saveError = "";
         root.conflict = false;
-        root.api.get("/api/movies/collections/" + root.encode(root.collectionId), function(response) {
-            root.loading = false;
-            if (!response || response.ok !== true) {
-                if (response && response.status === 404) {
-                    root.notFound = true;
-                    root.collection = null;
-                    return;
-                }
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Could not load this collection. Try again.";
-                root.collection = null;
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : null;
-            if (!data || typeof data !== "object") {
-                root.errorMessage = "Could not load this collection. Try again.";
-                root.collection = null;
-                return;
-            }
-            root.applyCollection(data);
-        });
+        collectionRead.load();
     }
 
+    /** Shows the collection a write answered with. */
     function applyCollection(data) {
-        root.collection = data;
-        root.nameText = data && data.name ? String(data.name) : "";
-        if (root.nameField) root.nameField.text = root.nameText;
-        root.errorMessage = "";
+        if (data) collectionRead.show(data, {});
+        else collectionRead.refresh();
         root.saveError = "";
         root.conflict = false;
     }
@@ -140,9 +112,8 @@ FocusScope {
                     : "Could not save the collection. Try again.";
                 return;
             }
-            const data = response.data && response.data.data ? response.data.data : null;
-            if (data) root.applyCollection(data);
-            else root.load();
+            root.savedName = name;
+            root.applyCollection(response.data && response.data.data);
         });
     }
 
@@ -206,9 +177,7 @@ FocusScope {
                     : "Could not save the collection. Try again.";
                 return;
             }
-            const data = response.data && response.data.data ? response.data.data : null;
-            if (data && typeof data === "object") root.applyCollection(data);
-            else root.load();
+            root.applyCollection(response.data && response.data.data);
         });
     }
 
@@ -216,11 +185,22 @@ FocusScope {
         root.load();
     }
 
-    function handleChanged() {
-        root.load();
-    }
-
     Component.onCompleted: root.load()
+
+    DesktopLiveRead {
+        id: collectionRead
+        api: root.api
+        path: root.collectionId.length > 0 ? "/api/movies/collections/" + root.encode(root.collectionId) : ""
+        failure: "Could not load this collection. Try again."
+        families: ["catalog"]
+        // After a conflict the member asks for the new order with Reload.
+        held: root.saving || root.conflict
+        onChanged: {
+            const name = root.collection ? String(root.collection.name) : "";
+            if (nameFieldItem.text.trim() === root.savedName) nameFieldItem.text = name;
+            root.savedName = name;
+        }
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -418,13 +398,13 @@ FocusScope {
 
                     Repeater {
                         id: movieRepeaterItem
-                        model: root.movies
+                        model: DesktopRowModel { items: root.movies }
                         delegate: Column {
                             id: movieItem
                             spacing: 6
                             width: 168
 
-                            readonly property var movieData: modelData
+                            readonly property var movieData: JSON.parse(model.json)
 
                             DesktopMovieCard {
                                 movie: movieItem.movieData
@@ -433,7 +413,7 @@ FocusScope {
                                 router: root.router
                                 auth: root.auth
                                 collectionId: root.collectionId
-                                onChanged: root.handleChanged()
+                                onChanged: collectionRead.refresh()
                                 onAddToCollectionRequested: function(movie) {
                                     addDialogItem.openFor(movie.publicId, movie.title);
                                 }

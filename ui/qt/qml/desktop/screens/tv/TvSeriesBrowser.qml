@@ -17,17 +17,16 @@ FocusScope {
     property bool selfNavigating: false
     property string heading: "TV Shows"
 
-    property var series: []
-    property var meta: ({})
-    property bool loading: false
-    property string errorMessage: ""
-    property int page: 1
+    readonly property alias series: seriesRead.rows
+    readonly property alias loading: seriesRead.loading
+    readonly property alias errorMessage: seriesRead.errorMessage
+    property alias page: seriesRead.page
     property string queryText: ""
     property string library: ""
-    property var libraries: []
+    readonly property alias libraries: librariesRead.rows
 
-    readonly property int totalPages: Math.max(1, Number(root.meta && root.meta.last_page) || 1)
-    readonly property int currentPage: Number(root.meta && root.meta.current_page) || root.page
+    readonly property alias totalPages: seriesRead.lastPage
+    readonly property alias currentPage: seriesRead.currentPage
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.series.length === 0
     readonly property string emptyText: root.queryText.length > 0 ? "No matching shows."
         : "No TV shows are available."
@@ -90,64 +89,24 @@ FocusScope {
         root.library = root.queryParam("library", "");
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
-        root.loadSeries();
+        seriesRead.load();
         continueRowItem.load();
         upNextRowItem.load();
-        root.loadLibraries();
-    }
-
-    function loadSeries() {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.loading = false;
-            root.errorMessage = "";
-            return;
-        }
-        root.loading = true;
-        root.errorMessage = "";
-        const query = { page: root.page, limit: 50 };
-        if (root.queryText.length > 0) query.q = root.queryText;
-        if (root.library.length > 0) query.library = root.library;
-        const requested = root.page;
-        root.api.getWithQuery("/api/tv/series", query, function(response) {
-            if (root.page !== requested) return;
-            root.loading = false;
-            if (!response || response.ok !== true) {
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Unable to load shows. Try again.";
-                root.series = [];
-                return;
-            }
-            const body = response.data || {};
-            root.series = Array.isArray(body.data) ? body.data : [];
-            root.meta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            if (root.meta.current_page !== undefined) {
-                root.page = Math.max(1, Number(root.meta.current_page) || root.page);
-            }
-            root.errorMessage = "";
-        });
-    }
-
-    function loadLibraries() {
-        if (!root.api || typeof root.api.getWithQuery !== "function") return;
-        root.api.getWithQuery("/api/libraries", { type: "tv_show" }, function(response) {
-            if (!response || response.ok !== true) return;
-            const body = response.data || {};
-            root.libraries = Array.isArray(body.data) ? body.data : [];
-        });
+        librariesRead.load();
     }
 
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.page = 1;
         root.navigate(root.buildPath());
-        root.loadSeries();
+        seriesRead.load();
     }
 
     function selectLibrary(value) {
         root.library = String(value || "");
         root.page = 1;
         root.navigate(root.buildPath());
-        root.loadSeries();
+        seriesRead.load();
     }
 
     function setPage(nextPage) {
@@ -155,7 +114,7 @@ FocusScope {
         if (target === root.currentPage && root.series.length > 0) return;
         root.page = target;
         root.navigate(root.buildPath());
-        root.loadSeries();
+        seriesRead.load();
     }
 
     function openSeries(entry) {
@@ -164,6 +123,25 @@ FocusScope {
     }
 
     Component.onCompleted: root.load()
+
+    DesktopLiveRead {
+        id: seriesRead
+        api: root.api
+        path: "/api/tv/series"
+        query: ({ q: root.queryText, library: root.library })
+        limit: 50
+        failure: "Unable to load shows. Try again."
+        families: ["catalog"]
+        sampleInterval: 30000
+    }
+
+    DesktopLiveRead {
+        id: librariesRead
+        api: root.api
+        path: "/api/libraries"
+        query: ({ type: "tv_show" })
+        families: ["libraries"]
+    }
 
     Connections {
         target: root.router
@@ -255,7 +233,7 @@ FocusScope {
                 emptyTitle: "TV Shows"
                 emptyDescription: root.emptyText
                 loadingText: "Loading TV shows…"
-                onRetryRequested: root.loadSeries()
+                onRetryRequested: seriesRead.load()
             }
 
             Flow {
@@ -265,11 +243,11 @@ FocusScope {
 
                 Repeater {
                     id: gridRepeaterItem
-                    model: root.series
+                    model: DesktopRowModel { items: root.series }
                     delegate: DesktopSeriesCard {
-                        series: modelData
+                        series: JSON.parse(model.json)
                         router: root.router
-                        onOpenRequested: root.openSeries(modelData)
+                        onOpenRequested: root.openSeries(series)
                     }
                 }
             }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
@@ -16,6 +17,8 @@ DesktopScrollArea {
     property var pending: null
     /** Whether the loaded page is laid out, so that `position()` describes it. */
     property bool settled: false
+    /** Whether the next focus change comes from Tab. */
+    property bool tabbed: false
 
     function position() {
         let item = root.Window.activeFocusItem;
@@ -44,6 +47,22 @@ DesktopScrollArea {
         root.focus = true;
     }
 
+    function reveal(item) {
+        const flickable = root.flickableItem;
+        let parent = item;
+        while (parent && parent !== flickable.contentItem) parent = parent.parent;
+        if (!parent) return;
+        const room = DesktopTheme.focus.ringOffset + DesktopTheme.focus.ringWidth;
+        const top = item.mapToItem(flickable.contentItem, 0, 0).y - room;
+        const bottom = top + item.height + 2 * room;
+        const y = Math.min(top, Math.max(bottom - flickable.height, flickable.contentY));
+        flickable.contentY = Math.max(0, Math.min(y, flickable.contentHeight - flickable.height));
+    }
+
+    Keys.onShortcutOverride: event => {
+        root.tabbed = event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab;
+    }
+
     onReadyChanged: {
         if (root.ready || !root.settled) return;
         root.pending = root.position();
@@ -56,6 +75,16 @@ DesktopScrollArea {
     }
 
     resources: [
+        Connections {
+            target: root.Window.window
+            // Not for a click or a window that returns: both focus a card where the member scrolled to.
+            function onActiveFocusItemChanged() {
+                const item = root.Window.activeFocusItem;
+                if (!root.tabbed || !item) return;
+                root.tabbed = false;
+                root.reveal(item);
+            }
+        },
         Connections {
             target: root.router
             ignoreUnknownSignals: true

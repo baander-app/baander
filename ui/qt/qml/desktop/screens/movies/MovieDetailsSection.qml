@@ -105,8 +105,9 @@ Column {
 
         Repeater {
             id: versionRows
-            model: root.versions
+            model: DesktopRowModel { items: root.versions; keyField: "label" }
             delegate: Flow {
+                readonly property var version: JSON.parse(model.json)
                 width: parent.width
                 spacing: 12
                 readonly property alias labelText: versionLabel
@@ -114,13 +115,13 @@ Column {
 
                 DesktopText {
                     id: versionLabel
-                    text: modelData.label
+                    text: version.label
                     typeRole: DesktopTheme.text.monoSm
                 }
 
                 DesktopText {
                     id: versionDuration
-                    text: modelData.durationText
+                    text: version.durationText
                     typeRole: DesktopTheme.text.monoSm
                     color: DesktopTheme.color.mutedForeground
                 }

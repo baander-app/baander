@@ -17,15 +17,14 @@ FocusScope {
     property string routeName: "people.person"
     property string title: root.displayTitle
 
-    property var person: null
-    property bool profileLoading: false
-    property string profileError: ""
-    property bool notFound: false
-    property var credits: []
-    property var creditsMeta: ({})
-    property bool creditsLoading: false
-    property string creditsError: ""
-    property int creditsPage: 1
+    readonly property alias person: personRead.value
+    readonly property alias profileLoading: personRead.loading
+    readonly property bool notFound: personRead.notFound || creditsRead.notFound
+    readonly property string profileError: root.notFound ? "" : personRead.errorMessage
+    readonly property alias credits: creditsRead.rows
+    readonly property alias creditsLoading: creditsRead.loading
+    readonly property alias creditsError: creditsRead.errorMessage
+    property alias creditsPage: creditsRead.page
     property string creditsKind: ""
     property string queryText: ""
 
@@ -39,13 +38,14 @@ FocusScope {
     ]
     readonly property string displayTitle: root.notFound ? "Person not found"
         : (root.person && root.person.name ? String(root.person.name) : "Person")
-    readonly property var kindTabs: root.buildKindTabs()
+    // As text, the tabs change only when a label does, which keeps the keyboard focus in them.
+    readonly property string kindTabsJson: JSON.stringify(root.buildKindTabs())
+    readonly property var kindTabs: JSON.parse(root.kindTabsJson)
     readonly property var facts: root.buildFacts()
     readonly property bool profileEmpty: !root.profileLoading && root.profileError.length === 0
         && (root.notFound || root.person === null)
-    readonly property int totalPages: Math.max(1, Number(root.creditsMeta && root.creditsMeta.last_page) || 1)
-    readonly property int currentPage: Number(root.creditsMeta && root.creditsMeta.current_page)
-        || root.creditsPage
+    readonly property alias totalPages: creditsRead.lastPage
+    readonly property alias currentPage: creditsRead.currentPage
     readonly property bool creditsEmpty: !root.creditsLoading && root.creditsError.length === 0
         && root.credits.length === 0
     readonly property string creditsEmptyText: root.queryText.length > 0 ? "No matching credits."
@@ -123,88 +123,17 @@ FocusScope {
     }
 
     function load() {
-        root.person = null;
-        root.notFound = false;
-        root.profileError = "";
-        root.profileLoading = false;
-        root.credits = [];
-        root.creditsMeta = {};
-        root.creditsError = "";
-        root.creditsLoading = false;
-        const requestedKind = root.queryParam("kind", "");
-        root.creditsKind = root.kindKnown(requestedKind) ? requestedKind : "";
+        const kind = root.queryParam("kind", "");
+        if (root.kindKnown(kind)) root.creditsKind = kind;
         root.queryText = root.queryParam("q", "");
         root.creditsPage = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
-        if (!root.api || typeof root.api.get !== "function" || root.personId.length === 0) {
-            root.profileLoading = false;
-            return;
-        }
-        root.profileLoading = true;
-        root.api.get("/api/people/" + root.encode(root.personId), function(response) {
-            root.profileLoading = false;
-            if (!response || response.ok !== true) {
-                if (response && response.status === 404) {
-                    root.notFound = true;
-                    root.person = null;
-                    return;
-                }
-                root.profileError = response && response.error ? String(response.error)
-                    : "Unable to load results. Try again.";
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : null;
-            if (!data || typeof data !== "object") {
-                root.notFound = true;
-                root.person = null;
-                return;
-            }
-            root.person = data;
-            if (root.creditsKind.length === 0) root.creditsKind = root.defaultKindFor(data);
-            root.loadCredits(root.creditsPage);
-        });
+        root.reloadBoth();
     }
 
     function reloadBoth() {
-        const kind = root.creditsKind;
-        root.load();
-        if (root.kindKnown(kind)) root.creditsKind = kind;
-    }
-
-    function loadCredits(page) {
-        if (root.creditsKind.length === 0) root.creditsKind = "movie";
-        root.creditsPage = Math.max(1, Number(page) || 1);
-        if (!root.api || typeof root.api.getWithQuery !== "function" || root.personId.length === 0) {
-            root.creditsLoading = false;
-            root.creditsError = "";
-            return;
-        }
-        root.creditsLoading = true;
-        root.creditsError = "";
-        const query = { kind: root.creditsKind, page: root.creditsPage, limit: 50 };
-        if (root.queryText.length > 0) query.q = root.queryText;
-        const requestedKind = root.creditsKind;
-        const requestedPage = root.creditsPage;
-        root.api.getWithQuery("/api/people/" + root.encode(root.personId) + "/credits", query,
-                              function(response) {
-            if (root.creditsKind !== requestedKind || root.creditsPage !== requestedPage) return;
-            root.creditsLoading = false;
-            if (!response || response.ok !== true) {
-                if (response && response.status === 404) {
-                    root.notFound = true;
-                    root.credits = [];
-                    return;
-                }
-                root.creditsError = response && response.error ? String(response.error)
-                    : "Unable to load results. Try again.";
-                root.credits = [];
-                return;
-            }
-            const body = response.data || {};
-            root.credits = Array.isArray(body.data) ? body.data : [];
-            root.creditsMeta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            root.creditsError = "";
-        });
+        personRead.load();
+        creditsRead.load();
     }
 
     function selectKind(kind) {
@@ -212,14 +141,14 @@ FocusScope {
         root.creditsKind = kind;
         root.creditsPage = 1;
         root.navigate(root.buildPath(), true);
-        root.loadCredits(1);
+        creditsRead.load();
     }
 
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.creditsPage = 1;
         root.navigate(root.buildPath(), true);
-        root.loadCredits(1);
+        creditsRead.load();
     }
 
     function setPage(nextPage) {
@@ -227,7 +156,7 @@ FocusScope {
         if (target === root.currentPage && root.credits.length > 0) return;
         root.creditsPage = target;
         root.navigate(root.buildPath(), true);
-        root.loadCredits(target);
+        creditsRead.load();
     }
 
     function creditLabel(credit) {
@@ -284,6 +213,31 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
+    DesktopLiveRead {
+        id: personRead
+        api: root.api
+        path: root.personId.length > 0 ? "/api/people/" + root.encode(root.personId) : ""
+        failure: "Unable to load results. Try again."
+        families: ["catalog"]
+        sampleInterval: 30000
+        onChanged: {
+            if (!root.person || root.creditsKind.length > 0) return;
+            root.creditsKind = root.defaultKindFor(root.person);
+            creditsRead.load();
+        }
+    }
+
+    DesktopLiveRead {
+        id: creditsRead
+        api: root.api
+        path: root.creditsKind.length > 0 ? personRead.path + "/credits" : ""
+        query: ({ kind: root.creditsKind, q: root.queryText })
+        limit: 50
+        failure: "Unable to load results. Try again."
+        families: ["catalog"]
+        sampleInterval: 30000
+    }
+
     Rectangle {
         anchors.fill: parent
         color: DesktopTheme.color.background
@@ -300,13 +254,11 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 18
 
-            DesktopButton {
+            DesktopBackLink {
                 objectName: "personBackButton"
                 text: "Back to People"
-                iconName: "chevron-left"
-                variant: "link"
-                size: "sm"
-                onClicked: root.navigate("/people")
+                router: root.router
+                path: "/people"
             }
 
             Row {
@@ -381,20 +333,21 @@ FocusScope {
                             spacing: 20
 
                             Repeater {
-                                model: root.facts
+                                model: DesktopRowModel { items: root.facts; keyField: "label" }
                                 delegate: Column {
+                                    readonly property var fact: JSON.parse(model.json)
                                     width: 220
                                     spacing: 2
 
                                     DesktopText {
-                                        text: modelData.label
+                                        text: fact.label
                                         typeRole: DesktopTheme.text.caption
                                         color: DesktopTheme.color.mutedForeground
                                     }
 
                                     DesktopText {
                                         width: 220
-                                        text: modelData.value
+                                        text: fact.value
                                         typeRole: DesktopTheme.text.bodySm
                                         color: DesktopTheme.color.foreground
                                         wrapMode: Text.WordWrap
@@ -449,7 +402,7 @@ FocusScope {
                     emptyTitle: "Credits"
                     emptyDescription: root.creditsEmptyText
                     loadingText: "Loading credits…"
-                    onRetryRequested: root.loadCredits(root.creditsPage)
+                    onRetryRequested: creditsRead.load()
                 }
 
                 Column {
@@ -460,8 +413,10 @@ FocusScope {
 
                     Repeater {
                         id: creditsRepeaterItem
-                        model: root.credits
+                        model: DesktopRowModel { items: root.credits }
                         delegate: Rectangle {
+                            id: workRow
+                            readonly property var work: JSON.parse(model.json)
                             width: parent.width
                             height: 64
                             radius: DesktopTheme.radius.md
@@ -477,18 +432,17 @@ FocusScope {
 
                                 DesktopButton {
                                     /** Names the credit to `DesktopPageScrollArea`. */
-                                    property string positionKey: String(modelData.publicId)
-                                    text: modelData && modelData.title
-                                        ? String(modelData.title) : "Untitled"
+                                    property string positionKey: String(workRow.work.publicId)
+                                    text: workRow.work.title ? String(workRow.work.title) : "Untitled"
                                     variant: "link"
                                     size: "sm"
                                     alignment: Text.AlignLeft
-                                    onClicked: root.openWork(modelData)
+                                    onClicked: root.openWork(workRow.work)
                                 }
 
                                 DesktopText {
                                     width: parent.width
-                                    text: root.workRolesText(modelData)
+                                    text: root.workRolesText(workRow.work)
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                     elide: Text.ElideRight

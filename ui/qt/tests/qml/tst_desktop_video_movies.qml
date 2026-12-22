@@ -614,11 +614,31 @@ TestCase {
         tryCompare(page.extrasRow.menu, "opened", true);
         page.extrasRow.menu.triggerIndex(0);
         const target = page.extrasRow.download.target();
-        compare(target.title, "Arrival · Title 3 (1:00) · Disc 2");
+        compare(target.title, "Arrival · Title 3 (1:00)");
         compare(target.titleKind, "extra");
         compare(target.titleId, "extra-1");
         compare(chosenVideos(page), ["video-2", "extra-video-1"]);
         page.extrasRow.download.dialog.close();
+    }
+
+    function test_titles_of_several_discs_name_their_disc_data() {
+        return [
+            { tag: "one disc", second: "Disc 1", shown: "", title: "Title 2" },
+            { tag: "two discs", second: "Disc 2", shown: "Disc 1", title: "Title 2 · Disc 1" }
+        ];
+    }
+
+    function test_titles_of_several_discs_name_their_disc(row) {
+        const movie = sampleMovie("movie-1", "Arrival");
+        movie.extras = ["Disc 1", row.second].map((name, i) => ({
+            placementPublicId: "extra-" + i, videoPublicId: "extra-video-" + i, kind: "extra", duration: null,
+            positionSeconds: 0, disc: { title: 2, name: name }
+        }));
+        const page = openMovie(movie);
+        const card = page.extrasRow.repeater.itemAt(0);
+        compare(page.extrasRow.extraDiscName(card.extra), row.shown);
+        findChild(card, "extraPlayButton").activate();
+        compare(page.controller.playViewingCalls[0].title, row.title);
     }
 
     function test_closing_the_player_refreshes_the_resume_position() {
@@ -649,7 +669,9 @@ TestCase {
               duration: 60, positionSeconds: 5, disc: null }
         ];
         api.responder = function(method, path, body, query) {
-            if (method === "GET" && path === "/api/movies/movie-1") return respondOk({ data: movie });
+            if (method === "GET" && path === "/api/movies/movie-1") {
+                return respondOk({ data: JSON.parse(JSON.stringify(movie)) });
+            }
             if (method === "GET" && path === "/api/movies/movie-1/credits") {
                 return respondOk({ data: [{ publicId: "credit-1", personPublicId: "person-1",
                     name: "Amy Adams", profileUrl: "", role: { role: "cast", job: "Actor",

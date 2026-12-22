@@ -15,15 +15,14 @@ FocusScope {
     property bool selfNavigating: false
     property string title: "Movie people"
 
-    property var people: []
-    property var meta: ({})
-    property bool loading: false
-    property string errorMessage: ""
-    property int page: 1
+    readonly property alias people: pageRead.rows
+    readonly property alias loading: pageRead.loading
+    readonly property alias errorMessage: pageRead.errorMessage
+    property alias page: pageRead.page
     property string queryText: ""
 
-    readonly property int totalPages: Math.max(1, Number(root.meta && root.meta.last_page) || 1)
-    readonly property int currentPage: Number(root.meta && root.meta.current_page) || root.page
+    readonly property alias totalPages: pageRead.lastPage
+    readonly property alias currentPage: pageRead.currentPage
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.people.length === 0
     readonly property string emptyText: root.queryText.length > 0 ? "No movie people match this search."
         : "No people with available movie credits yet."
@@ -68,40 +67,14 @@ FocusScope {
         root.queryText = root.queryParam("q", "");
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
-        root.loadPage(root.page);
-    }
-
-    function loadPage(pageNumber) {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.loading = false;
-            root.errorMessage = "";
-            return;
-        }
-        root.loading = true;
-        root.errorMessage = "";
-        root.page = Math.max(1, Number(pageNumber) || 1);
-        const query = { page: root.page, limit: 50 };
-        if (root.queryText.length > 0) query.q = root.queryText;
-        root.api.getWithQuery("/api/movies/search/people", query, function(response) {
-            root.loading = false;
-            if (!response || response.ok !== true) {
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Unable to load results. Try again.";
-                root.people = [];
-                return;
-            }
-            const body = response.data || {};
-            root.people = Array.isArray(body.data) ? body.data : [];
-            root.meta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            root.errorMessage = "";
-        });
+        pageRead.load();
     }
 
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.page = 1;
         root.navigate(root.buildPath());
-        root.loadPage(1);
+        pageRead.load();
     }
 
     function setPage(nextPage) {
@@ -109,7 +82,7 @@ FocusScope {
         if (target === root.currentPage && root.people.length > 0) return;
         root.page = target;
         root.navigate(root.buildPath());
-        root.loadPage(target);
+        pageRead.load();
     }
 
     function openPerson(person) {
@@ -118,6 +91,17 @@ FocusScope {
     }
 
     Component.onCompleted: root.load()
+
+    DesktopLiveRead {
+        id: pageRead
+        api: root.api
+        path: "/api/movies/search/people"
+        query: ({ q: root.queryText })
+        limit: 50
+        failure: "Unable to load results. Try again."
+        families: ["catalog"]
+        sampleInterval: 30000
+    }
 
     Connections {
         target: root.router
@@ -179,7 +163,7 @@ FocusScope {
                 empty: root.empty
                 emptyTitle: root.emptyText
                 loadingText: "Loading movie people…"
-                onRetryRequested: root.loadPage(root.page)
+                onRetryRequested: pageRead.load()
             }
 
             Flow {
@@ -188,12 +172,12 @@ FocusScope {
 
                 Repeater {
                     id: gridRepeaterItem
-                    model: root.people
+                    model: DesktopRowModel { items: root.people }
                     delegate: DesktopPersonCard {
-                        person: modelData
+                        person: JSON.parse(model.json)
                         router: root.router
                         routePrefix: "/people/"
-                        onOpenRequested: root.openPerson(modelData)
+                        onOpenRequested: root.openPerson(person)
                     }
                 }
             }

@@ -16,14 +16,13 @@ FocusScope {
     property bool selfNavigating: false
     property string title: "Favorites"
 
-    property var movies: []
-    property var meta: ({})
-    property bool loading: false
-    property string errorMessage: ""
-    property int page: 1
+    readonly property alias movies: pageRead.rows
+    readonly property alias loading: pageRead.loading
+    readonly property alias errorMessage: pageRead.errorMessage
+    property alias page: pageRead.page
 
-    readonly property int totalPages: Math.max(1, Number(root.meta && root.meta.last_page) || 1)
-    readonly property int currentPage: Number(root.meta && root.meta.current_page) || root.page
+    readonly property alias totalPages: pageRead.lastPage
+    readonly property alias currentPage: pageRead.currentPage
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.movies.length === 0
 
     readonly property alias stateView: stateViewItem
@@ -57,41 +56,25 @@ FocusScope {
 
     function load() {
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
-        root.loadPage(root.page);
-    }
-
-    function loadPage(pageNumber) {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.loading = false;
-            root.errorMessage = "";
-            return;
-        }
-        root.loading = true;
-        root.errorMessage = "";
-        root.page = Math.max(1, Number(pageNumber) || 1);
-        root.api.getWithQuery("/api/user/movies/loved", { page: root.page, limit: 24 }, function(response) {
-            root.loading = false;
-            if (!response || response.ok !== true) {
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Could not load this view. Try again.";
-                root.movies = [];
-                return;
-            }
-            const body = response.data || {};
-            root.movies = Array.isArray(body.data) ? body.data : [];
-            root.meta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            root.errorMessage = "";
-        });
+        pageRead.load();
     }
 
     function setPage(nextPage) {
         const target = Math.max(1, Math.min(root.totalPages, Number(nextPage) || 1));
         root.page = target;
         root.navigate("/movies/favorites" + (target > 1 ? "?page=" + target : ""));
-        root.loadPage(target);
+        pageRead.load();
     }
 
     Component.onCompleted: root.load()
+
+    DesktopLiveRead {
+        id: pageRead
+        api: root.api
+        path: "/api/user/movies/loved"
+        limit: 24
+        families: ["activity"]
+    }
 
     Connections {
         target: root.router
@@ -149,7 +132,7 @@ FocusScope {
                 emptyTitle: "No favorites yet"
                 emptyDescription: "Favorite a movie from its menu to find it here."
                 loadingText: "Loading favorites…"
-                onRetryRequested: root.loadPage(root.page)
+                onRetryRequested: pageRead.load()
             }
 
             Flow {
@@ -159,14 +142,14 @@ FocusScope {
 
                 Repeater {
                     id: gridRepeaterItem
-                    model: root.movies
+                    model: DesktopRowModel { items: root.movies }
                     delegate: DesktopMovieCard {
-                        movie: modelData
+                        movie: JSON.parse(model.json)
                         api: root.api
                         controller: root.controller
                         router: root.router
                         auth: root.auth
-                        onChanged: root.loadPage(root.page)
+                        onChanged: pageRead.refresh()
                         onAddToCollectionRequested: function(movie) {
                             addDialog.openFor(movie.publicId, movie.title);
                         }
