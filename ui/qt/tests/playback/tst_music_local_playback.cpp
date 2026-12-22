@@ -3,7 +3,11 @@
 
 #include "music_fixture.h"
 
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrlQuery>
 #include <QTest>
@@ -438,6 +442,28 @@ private slots:
         QVERIFY(!restarted.engine.muted());
         restarted.engine.setAccount(kAccount);
         QCOMPARE(restarted.queue.queue().size(), 3);
+    }
+
+    void theQueueIsAPrivateFileInTheApplicationsData()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        const QString name = QString::fromLatin1(QCryptographicHash::hash(kAccount.toUtf8(), QCryptographicHash::Sha256).toHex());
+        const QString path = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(u"music-queues/%1.json"_s.arg(name));
+        QFile::remove(path);
+        auto queue = std::make_unique<PlaybackQueue>();
+        MusicQueueStore store;
+        store.setQueue(queue.get());
+        store.open(kAccount);
+        QVERIFY(queue->startPlaylist(u"album"_s, u"Album"_s, {musicTrack(u"song-1"_s, u"One"_s)}));
+        QTRY_VERIFY(QFile::exists(path));
+        QCOMPARE(QFile::permissions(path) & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther), QFile::Permissions());
+
+        // The store outlives a queue without writing an empty one.
+        const QDateTime written = QFileInfo(path).lastModified();
+        queue.reset();
+        store.flush();
+        QCOMPARE(QFileInfo(path).lastModified(), written);
+        QVERIFY(QFile::remove(path));
     }
 
     void aMirroredQueueLeavesTheStoredOneAlone()

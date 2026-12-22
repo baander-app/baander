@@ -54,6 +54,11 @@ add_library(baander-client STATIC
     src/media/viewing.cpp
     src/media/viewing_client.cpp
     src/media/viewing_progress.cpp
+    src/playback/music_queue_store.cpp
+    src/playback/playback_authority.cpp
+    src/playback/playback_queue.cpp
+    src/playback/song_lookup.cpp
+    src/playback/video_title.cpp
 )
 add_library(baander::client ALIAS baander-client)
 target_compile_features(baander-client PUBLIC cxx_std_23)

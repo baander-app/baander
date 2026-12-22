@@ -4,6 +4,36 @@
 
 namespace baander::core {
 
+namespace {
+
+/** Without QJsonValue in between, which takes most of the time a long queue needs. */
+client::Json variantToCore(const QVariant &value)
+{
+    switch (value.typeId()) {
+    case QMetaType::QString:
+        return toCore(value.toString());
+    case QMetaType::QVariantMap: {
+        client::Json::Object object;
+        const QVariantMap members = value.toMap();
+        for (auto member = members.begin(); member != members.end(); ++member) object.emplace(toCore(member.key()), variantToCore(member.value()));
+        return object;
+    }
+    default:
+        return jsonToCore(QJsonValue::fromVariant(value));
+    }
+}
+
+QVariant variantToQt(const client::Json &json)
+{
+    if (json.isString()) return toQt(json.string());
+    if (!json.isObject()) return jsonToQt(json).toVariant();
+    QVariantMap object;
+    for (const auto &[name, value] : json.members()) object.insert(toQt(name), variantToQt(value));
+    return object;
+}
+
+} // namespace
+
 client::Json jsonToCore(const QJsonValue &value)
 {
     switch (value.type()) {
@@ -38,6 +68,14 @@ std::vector<std::string> listToCore(const QStringList &texts)
     return list;
 }
 
+client::Json::Array tracksToCore(const QVariantList &tracks)
+{
+    client::Json::Array converted;
+    converted.reserve(static_cast<std::size_t>(tracks.size()));
+    for (const QVariant &track : tracks) converted.push_back(variantToCore(track));
+    return converted;
+}
+
 QJsonValue jsonToQt(const client::Json &json)
 {
     if (json.isBool()) return json.boolean();
@@ -62,6 +100,14 @@ QStringList listToQt(const std::vector<std::string> &texts)
     QStringList list;
     for (const std::string &text : texts) list.append(toQt(text));
     return list;
+}
+
+QVariantList tracksToQt(const client::Json::Array &tracks)
+{
+    QVariantList converted;
+    converted.reserve(static_cast<qsizetype>(tracks.size()));
+    for (const client::Json &track : tracks) converted.append(variantToQt(track));
+    return converted;
 }
 
 } // namespace baander::core

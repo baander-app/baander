@@ -1,19 +1,27 @@
 #include "core/playback_queue.h"
 
-#include <algorithm>
-#include <utility>
+#include "core/bridge/convert.h"
 
 namespace baander::core {
 
 PlaybackQueue::PlaybackQueue(QObject *parent)
     : QObject(parent)
 {
+    scope_.connect(queue_.changed, [this](const client::QueueChange &change) {
+        if (change.tracks) {
+            tracks_ = tracksToQt(queue_.state().tracks);
+            emit queueChanged();
+        }
+        if (change.current) emit currentIndexChanged();
+        if (change.playing) emit playingChanged();
+    });
+    scope_.connect(queue_.started, [this] { emit playlistStarted(sourceId(), sourceTitle(), tracks_); });
+    scope_.connect(queue_.startKept, [this] { emit nowPlayingRequested(); });
 }
 
 QVariantMap PlaybackQueue::currentTrack() const
 {
-    if (currentIndex_ < 0 || currentIndex_ >= queue_.size()) return {};
-    return queue_.at(currentIndex_).toMap();
+    return tracks_.value(currentIndex()).toMap();
 }
 
 QString PlaybackQueue::currentTitle() const
@@ -26,111 +34,61 @@ QString PlaybackQueue::currentSubtitle() const
     return currentTrack().value(QStringLiteral("subtitle")).toString();
 }
 
+QString PlaybackQueue::sourceId() const
+{
+    return toQt(queue_.state().sourceId);
+}
+
+QString PlaybackQueue::sourceTitle() const
+{
+    return toQt(queue_.state().sourceTitle);
+}
+
 bool PlaybackQueue::startPlaylist(const QString &playlistId, const QString &name,
                                   const QVariantList &tracks, int startIndex)
 {
-    if (tracks.isEmpty()) return false;
-    replaced_ = Contents{queue_, currentIndex_, playing_, sourceId_, sourceTitle_};
-    sourceId_ = playlistId;
-    sourceTitle_ = name;
-    queue_ = tracks;
-    currentIndex_ = qBound(0, startIndex, static_cast<int>(tracks.size()) - 1);
-    playing_ = true;
-    emit queueChanged();
-    emit currentIndexChanged();
-    emit playingChanged();
-    emit playlistStarted(playlistId, name, tracks);
-    if (!replaced_) return true;
-    replaced_.reset();
-    emit nowPlayingRequested();
-    return true;
+    return queue_.start(toCore(playlistId), toCore(name), tracksToCore(tracks), startIndex);
 }
 
 void PlaybackQueue::undoStart()
 {
-    if (!replaced_) return;
-    const Contents before = *std::exchange(replaced_, std::nullopt);
-    restore(before.sourceId, before.sourceTitle, before.queue, before.currentIndex);
-    if (before.playing) togglePlaying();
+    queue_.undoStart();
 }
 
 void PlaybackQueue::restore(const QString &sourceId, const QString &sourceTitle, const QVariantList &tracks,
                             int currentIndex)
 {
-    sourceId_ = sourceId;
-    sourceTitle_ = sourceTitle;
-    queue_ = tracks;
-    currentIndex_ = qBound(0, currentIndex, std::max(0, static_cast<int>(tracks.size()) - 1));
-    const bool wasPlaying = std::exchange(playing_, false);
-    emit queueChanged();
-    emit currentIndexChanged();
-    if (wasPlaying) emit playingChanged();
+    queue_.restore(toCore(sourceId), toCore(sourceTitle), tracksToCore(tracks), currentIndex);
 }
 
 bool PlaybackQueue::replaceQueue(const QVariantList &tracks, int currentIndex)
 {
-    if (currentIndex < 0) return false;
-    if (tracks.isEmpty() ? currentIndex != 0 : currentIndex >= tracks.size()) return false;
-    const bool queueDifferent = queue_ != tracks;
-    const QVariantMap previousTrack = currentTrack();
-    const int previousIndex = currentIndex_;
-    queue_ = tracks;
-    currentIndex_ = currentIndex;
-    if (tracks.isEmpty()) {
-        sourceId_.clear();
-        sourceTitle_.clear();
-    }
-    if (queueDifferent) emit queueChanged();
-    if (previousIndex != currentIndex || currentTrack() != previousTrack) emit currentIndexChanged();
-    return true;
+    return queue_.replace(tracksToCore(tracks), currentIndex);
 }
 
 void PlaybackQueue::playAt(int index)
 {
-    if (queue_.isEmpty()) return;
-    const int clamped = qBound(0, index, static_cast<int>(queue_.size()) - 1);
-    const bool indexChanged = clamped != currentIndex_;
-    const bool playChanged = !playing_;
-    currentIndex_ = clamped;
-    playing_ = true;
-    if (indexChanged) emit currentIndexChanged();
-    if (playChanged) emit playingChanged();
+    queue_.playAt(index);
 }
 
 void PlaybackQueue::next()
 {
-    if (queue_.isEmpty()) return;
-    if (currentIndex_ + 1 >= queue_.size()) return;
-    ++currentIndex_;
-    emit currentIndexChanged();
+    queue_.next();
 }
 
 void PlaybackQueue::previous()
 {
-    if (queue_.isEmpty() || currentIndex_ <= 0) return;
-    --currentIndex_;
-    emit currentIndexChanged();
+    queue_.previous();
 }
 
 void PlaybackQueue::togglePlaying()
 {
-    if (queue_.isEmpty()) return;
-    playing_ = !playing_;
-    emit playingChanged();
+    queue_.togglePlaying();
 }
 
 void PlaybackQueue::clear()
 {
-    if (queue_.isEmpty() && sourceId_.isEmpty() && !playing_) return;
     queue_.clear();
-    sourceId_.clear();
-    sourceTitle_.clear();
-    currentIndex_ = 0;
-    const bool wasPlaying = playing_;
-    playing_ = false;
-    emit queueChanged();
-    emit currentIndexChanged();
-    if (wasPlaying) emit playingChanged();
 }
 
 } // namespace baander::core

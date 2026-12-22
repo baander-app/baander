@@ -233,21 +233,6 @@ private slots:
         QCOMPARE(program.failures, QStringList{});
     }
 
-    void aLookupThatIsGoneAnswersNobody()
-    {
-        Program program(*server_, directory_->path());
-        auto closed = std::make_unique<SongLookup>();
-        closed->setApiClient(&program.api);
-        bool answered = false;
-        bool answeredLater = false;
-        closed->resolve({u"a"_s}, [&answered](bool) { answered = true; });
-        program.songs.resolve({u"a"_s}, [&answeredLater](bool) { answeredLater = true; });
-        closed.reset();
-        QTRY_VERIFY(answeredLater);
-        QTest::qWait(50);
-        QVERIFY(!answered);
-    }
-
     void stoppedPlaybackHereReleasesTheSession()
     {
         Program program(*server_, directory_->path());
@@ -819,29 +804,6 @@ private slots:
         QCOMPARE(releases.size(), 0);
         QCOMPARE(program.engines.state.observedState, u"playing"_s);
         QCOMPARE(program.authority.owner(), Owner::Party);
-    }
-
-    void anIntentGoesOnToWhoeverDealsWithIt()
-    {
-        PlaybackAuthority authority;
-        QStringList asked;
-        const auto handler = [&asked](const QString &name, Action dealsWith) {
-            return [&asked, name, dealsWith](const PlaybackIntent &intent) {
-                asked.append(name);
-                return intent.action == dealsWith;
-            };
-        };
-        authority.take(Owner::Remote, handler(u"remote"_s, Action::Queue));
-        authority.take(Owner::Party, handler(u"party"_s, Action::Pause));
-        authority.watch(handler(u"watcher"_s, Action::Load));
-        QVERIFY(authority.offer({.action = Action::Load}));
-        QVERIFY(authority.offer({.action = Action::Pause}));
-        QVERIFY(authority.offer({.action = Action::Queue}));
-        QVERIFY(!authority.offer({.action = Action::Seek}));
-        QCOMPARE(asked, (QStringList{u"watcher"_s, u"watcher"_s, u"party"_s, u"watcher"_s, u"party"_s, u"remote"_s,
-                                     u"watcher"_s, u"party"_s, u"remote"_s}));
-        const PlaybackAuthority::Driver driver(&authority);
-        QVERIFY(!authority.offer({.action = Action::Load}));
     }
 
     void aRemoteVideoIsNamed()

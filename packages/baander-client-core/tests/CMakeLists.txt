@@ -41,6 +41,11 @@ add_executable(baander_client_tests
     media/viewing_client_test.cpp
     media/viewing_progress_test.cpp
     media/viewing_test.cpp
+    playback/music_queue_store_test.cpp
+    playback/playback_authority_test.cpp
+    playback/playback_queue_test.cpp
+    playback/song_lookup_test.cpp
+    playback/video_title_test.cpp
 )
 target_link_libraries(baander_client_tests PRIVATE baander::client)
 target_include_directories(baander_client_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

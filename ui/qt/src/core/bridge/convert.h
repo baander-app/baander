@@ -12,6 +12,7 @@
 #include <QStringList>
 #include <QStringView>
 #include <QUrl>
+#include <QVariantList>
 
 #include <optional>
 #include <string>
@@ -27,6 +28,8 @@ inline std::string_view bytesToCore(QByteArrayView bytes) { return {bytes.data()
 inline std::optional<client::Url> urlToCore(const QUrl &url) { return client::Url::parse(toCore(url.toString(QUrl::FullyEncoded))); }
 client::Json jsonToCore(const QJsonValue &value);
 std::vector<std::string> listToCore(const QStringList &texts);
+/** The tracks of a queue, each an object of its own members. */
+client::Json::Array tracksToCore(const QVariantList &tracks);
 
 inline QString toQt(std::string_view text) { return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())); }
 inline QByteArray bytesToQt(std::string_view bytes) { return {bytes.data(), static_cast<qsizetype>(bytes.size())}; }
@@ -41,5 +44,6 @@ auto listToQt(const std::vector<Value> &values, Convert convert)
     for (const Value &value : values) list.append(convert(value));
     return list;
 }
+QVariantList tracksToQt(const client::Json::Array &tracks);
 
 } // namespace baander::core

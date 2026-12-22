@@ -1,64 +1,74 @@
 #include "core/playback_authority.h"
 
-#include <algorithm>
-#include <array>
+#include "core/bridge/convert.h"
+
 #include <utility>
 
 namespace baander::core {
 
-PlaybackAuthority::Driver::Driver(PlaybackAuthority *authority)
-    : authority_(authority)
+namespace {
+
+client::PlaybackIntent intentToCore(const PlaybackIntent &intent)
 {
-    if (authority_) ++authority_->drivers_;
+    return {
+        .action = intent.action,
+        .media = jsonToCore(intent.media),
+        .tracks = tracksToCore(intent.tracks),
+        .index = intent.index,
+        .value = intent.value,
+        .keepState = intent.keepState,
+        .title = toCore(intent.title),
+        .start = intent.start,
+    };
 }
 
-PlaybackAuthority::Driver::~Driver()
+PlaybackIntent intentToQt(const client::PlaybackIntent &intent)
 {
-    if (authority_) --authority_->drivers_;
+    return {
+        .action = intent.action,
+        .media = objectToQt(intent.media),
+        .tracks = tracksToQt(intent.tracks),
+        .index = intent.index,
+        .value = intent.value,
+        .keepState = intent.keepState,
+        .title = toQt(intent.title),
+        .start = intent.start,
+    };
+}
+
+client::PlaybackAuthority::Handler handlerToCore(PlaybackAuthority::Handler handler)
+{
+    if (!handler) return {};
+    return [handler = std::move(handler)](const client::PlaybackIntent &intent) { return handler(intentToQt(intent)); };
+}
+
+} // namespace
+
+PlaybackAuthority::Driver::Driver(PlaybackAuthority *authority)
+{
+    if (authority != nullptr) driver_.emplace(authority->authority_);
 }
 
 PlaybackAuthority::PlaybackAuthority(QObject *parent)
     : QObject(parent)
 {
-}
-
-PlaybackAuthority::Owner PlaybackAuthority::owner() const
-{
-    if (party_) return Owner::Party;
-    return remote_ ? Owner::Remote : Owner::Local;
+    scope_.connect(authority_.ownerChanged, [this] { emit ownerChanged(); });
+    scope_.connect(authority_.partyControlChanged, [this] { emit partyControlChanged(); });
 }
 
 void PlaybackAuthority::take(Owner owner, Handler handler)
 {
-    if (owner == Owner::Remote) set(remote_, std::move(handler));
-    else if (owner == Owner::Party) set(party_, std::move(handler));
+    authority_.take(owner, handlerToCore(std::move(handler)));
 }
 
-void PlaybackAuthority::release(Owner owner)
+void PlaybackAuthority::watch(Handler handler)
 {
-    take(owner, {});
+    authority_.watch(handlerToCore(std::move(handler)));
 }
 
 bool PlaybackAuthority::offer(const PlaybackIntent &intent)
 {
-    if (drivers_ > 0) return false;
-    // Copies, because a handler may release its owner.
-    const std::array handlers{watcher_, party_, remote_};
-    return std::ranges::any_of(handlers, [&](const Handler &handler) { return handler && handler(intent); });
-}
-
-void PlaybackAuthority::setPartyControl(bool granted)
-{
-    if (partyControl_ == granted) return;
-    partyControl_ = granted;
-    emit partyControlChanged();
-}
-
-void PlaybackAuthority::set(Handler &slot, Handler handler)
-{
-    const Owner before = owner();
-    slot = std::move(handler);
-    if (owner() != before) emit ownerChanged();
+    return authority_.isHeard() && authority_.offer(intentToCore(intent));
 }
 
 } // namespace baander::core

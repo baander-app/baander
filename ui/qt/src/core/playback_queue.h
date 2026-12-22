@@ -1,18 +1,18 @@
 #pragma once
 
+#include "baander/client/base/scope.h"
+#include "baander/client/playback/playback_queue.h"
+
 #include <QObject>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
 
-#include <optional>
-
 namespace baander::core {
 
 /**
- * The queue of music tracks the box plays or is about to play. A playlist, album, artist
- * or song detail fills it through startPlaylist(); the music engine takes the queue from
- * here and reports the current track and playing state back for now playing.
+ * The client core's PlaybackQueue for QML and the music engine. A playlist, album, artist or song
+ * detail fills it through startPlaylist().
  */
 class PlaybackQueue : public QObject
 {
@@ -30,15 +30,17 @@ class PlaybackQueue : public QObject
 public:
     explicit PlaybackQueue(QObject *parent = nullptr);
 
-    QVariantList queue() const { return queue_; }
-    int currentIndex() const { return currentIndex_; }
+    client::PlaybackQueue &coreQueue() { return queue_; }
+
+    QVariantList queue() const { return tracks_; }
+    int currentIndex() const { return queue_.state().currentIndex; }
     QVariantMap currentTrack() const;
     QString currentTitle() const;
     QString currentSubtitle() const;
-    bool hasQueue() const { return !queue_.isEmpty(); }
-    bool isPlaying() const { return playing_; }
-    QString sourceId() const { return sourceId_; }
-    QString sourceTitle() const { return sourceTitle_; }
+    bool hasQueue() const { return !tracks_.isEmpty(); }
+    bool isPlaying() const { return queue_.state().playing; }
+    QString sourceId() const;
+    QString sourceTitle() const;
 
     Q_INVOKABLE bool startPlaylist(const QString &playlistId, const QString &name,
                                    const QVariantList &tracks, int startIndex = 0);
@@ -63,22 +65,10 @@ signals:
     void nowPlayingRequested();
 
 private:
-    struct Contents
-    {
-        QVariantList queue;
-        int currentIndex = 0;
-        bool playing = false;
-        QString sourceId;
-        QString sourceTitle;
-    };
-
-    QVariantList queue_;
-    int currentIndex_ = 0;
-    bool playing_ = false;
-    QString sourceId_;
-    QString sourceTitle_;
-    /** The queue before the start whose signals are being sent. */
-    std::optional<Contents> replaced_;
+    client::PlaybackQueue queue_;
+    /** The queue's tracks in Qt's types. */
+    QVariantList tracks_;
+    client::Scope scope_;
 };
 
 } // namespace baander::core

@@ -31,6 +31,7 @@ The Qt client's build includes the library and its tests.
 | `include/baander/client/api` | Requests to the server, tokens and failures |
 | `include/baander/client/live` | The live connection and what a change on the server makes stale |
 | `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
+| `include/baander/client/playback` | The music queue and its stored copy, who controls playback, and the titles of what plays |
 | `src` | The implementation, in the same areas |
 | `tests` | doctest suites in the same areas; `tests/support` has the services in memory, `tests/stored` entries that an earlier client wrote |
 | `third_party` | nlohmann/json 3.12.0, used only by `src/base/json.cpp`, and doctest 2.5.3, used only by the tests |
