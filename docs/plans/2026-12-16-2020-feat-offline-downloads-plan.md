@@ -1531,6 +1531,23 @@ Every handler validates its input, per the existing IPC security test.
 
 **Verification:** `cd ui/electron && yarn tsc && yarn test`.
 
+- As landed: `ui/electron/src/main/services/downloads/` holds `DeviceIdentity`,
+  `DownloadManifest`, `TransferEngine`, `Mp4TrackReader`, `OfflineProgressQueue`,
+  `DownloadService`, the Electron `net` request adapter and shared types. Identity and
+  the per-account manifest live under `userData/downloads/`; the renderer adopts its
+  legacy localStorage id through the synchronous `claimDeviceId` bridge and keeps the
+  main-process id after clearing storage. Transfers write into `<videos>/Baander` by
+  default, or the folder chosen through `setFolder`, with `Range` and `If-Range`
+  resumes, `.part` files, streaming SHA-256 verification, free-space checks through
+  `statfs`, and `mp4box` reads of audio, `mov_text` WebVTT cues and chapter tracks at
+  completion. The bridge exposes list, start, pause, resume, delete, reveal,
+  read-tracks, enqueue/drain/ack/discard progress, get/set folder and change events;
+  every async handler takes validated input and the sync id handler requires a trusted
+  window. The engine defaults to Electron's `net.request` on the default session, so
+  HTTPS uses Chromium's OS certificate store; that OS-CA path was not separately
+  exercised by the Node tests. Checks run: `yarn tsc`, `yarn test` (131 tests passed),
+  `yarn build`; web `yarn typecheck`, `yarn lint` (0 errors) and device-id tests.
+
 ### U18. Desktop download UI
 
 **Goal:** a member opens Download on a movie, an episode or a disc title in the desktop app, sees the choices and the estimate, saves presets, and follows each download's state.

@@ -20,6 +20,18 @@ function detectDeviceName(): string {
 }
 
 export function getDeviceId(): string {
+  const desktop = window.BaanderElectron?.downloads
+  if (desktop !== undefined) {
+    try {
+      const id = desktop.claimDeviceId(localStorage.getItem(STORAGE_KEY) ?? undefined)
+      if (id) {
+        if (localStorage.getItem(STORAGE_KEY) !== id) localStorage.setItem(STORAGE_KEY, id)
+        return id
+      }
+    } catch {
+      // Fall back to browser storage when the desktop bridge is unavailable.
+    }
+  }
   let id = localStorage.getItem(STORAGE_KEY)
   if (!id) {
     id = crypto.randomUUID()

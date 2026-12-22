@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { mock, test } from 'node:test';
 import { createRendererTrust, registerTrustedWindow } from '../src/main/security/renderer-trust.ts';
 const handlers = new Map<string, Function>();
+const syncHandlers = new Map<string, Function>();
 const effects: unknown[][] = [];
 let server = ''; let main: any;
 let hardwareAcceleration = true;
@@ -12,7 +13,7 @@ const discovery = Object.assign(new EventEmitter(), { startScan: () => effects.p
 const exposed = new Map<string, any>();
 mock.module('electron', { exports: {
   app: {},
-  ipcMain: { handle: (name: string, fn: Function) => { assert.equal(handlers.has(name), false); handlers.set(name, fn); } },
+  ipcMain: { handle: (name: string, fn: Function) => { assert.equal(handlers.has(name), false); handlers.set(name, fn); }, on: (name: string, fn: Function) => { assert.equal(syncHandlers.has(name), false); syncHandlers.set(name, fn); } },
   BrowserWindow: { getAllWindows: () => [] },
   contextBridge: { exposeInMainWorld: (name: string, api: unknown) => exposed.set(name, api) },
   ipcRenderer: { invoke: async (...args: unknown[]) => args, on() {}, removeListener() {}, removeAllListeners() {} },
@@ -24,8 +25,16 @@ mock.module('../src/main/windows/main-window.ts', { exports: { getMainWindow: ()
 mock.module('../src/main/windows/config-window.ts', { exports: { getConfigWindow: () => null, createConfigWindow: () => effects.push(['config-window']) } });
 mock.module('../src/main/services/discovery.service.ts', { exports: { getDiscoveryService: () => discovery } });
 mock.module('../src/main/log.ts', { exports: { mainLog: { log() {}, error() {} } } });
+const downloads = Object.fromEntries([
+  'claimDeviceId', 'list', 'startTransfer', 'pauseTransfer', 'resumeTransfer', 'deleteDownload',
+  'revealDownload', 'readTracks', 'enqueueProgress', 'drainProgress', 'ackProgress', 'discardProgress',
+  'getFolder', 'setFolder',
+].map((name) => [name, (...args: unknown[]) => {
+  effects.push(['downloads', name, ...args]);
+  return name === 'claimDeviceId' || name === 'getFolder' ? '/tmp/downloads' : Promise.resolve(true);
+}]));
 const { registerIpc } = await import('../src/ipc/index.ts');
-registerIpc({ rendererOrigin: 'http://baander.app:5175', getServerUrlSync: () => server, deepLinkService: { getPendingUrl: () => { effects.push(['pending']); return null; }, clearPendingUrl: () => effects.push(['clear']) } });
+registerIpc({ rendererOrigin: 'http://baander.app:5175', getServerUrlSync: () => server, downloads: downloads as never, deepLinkService: { getPendingUrl: () => { effects.push(['pending']); return null; }, clearPendingUrl: () => effects.push(['clear']) } });
 const trust = createRendererTrust({ devServerUrl: 'http://baander.app:5175', mainFilePath: '/main.html', configFilePath: '/config.html' });
 function fixture(trusted = true) {
   const window: any = new EventEmitter();
@@ -48,6 +57,13 @@ test('every handler rejects foreign, subframe, missing, destroyed and untrusted 
     if (change === 'detached') own.event.senderFrame.detached = true;
     if (change === 'url') own.event.senderFrame.url = 'https://api.baander.app';
     for (const [name, handler] of handlers) { effects.length = 0; await assert.rejects(async () => handler(own.event, 'https://api.baander.app', 'password'), /unauthorized/i, `${name}: ${change}`); assert.deepEqual(effects, []); }
+    for (const [name, handler] of syncHandlers) {
+      effects.length = 0;
+      own.event.returnValue = undefined;
+      handler(own.event, 'https://api.baander.app');
+      assert.equal(own.event.returnValue?.ok, false, `${name}: ${change}`);
+      assert.deepEqual(effects, []);
+    }
   }
 });
 test('trusted discovery and pending deep-link actions reach the existing services', async () => {

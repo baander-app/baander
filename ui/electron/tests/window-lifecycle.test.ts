@@ -42,13 +42,13 @@ class FakeWindow extends EventEmitter {
   isMaximized() { return this.maximized; }
 }
 const app = Object.assign(new EventEmitter(), {
-  isPackaged: true, getAppPath: () => '/opt/baander', whenReady: () => Promise.resolve(),
+  isPackaged: true, getAppPath: () => '/opt/baander', getPath: (name: string) => `/tmp/baander-desktop-test/${name}` , whenReady: () => Promise.resolve(),
   commandLine: { appendSwitch() {} }, requestSingleInstanceLock: () => true, quit() {}, exit: () => assert.fail('Unexpected app exit'),
 });
 mock.module('electron', { exports: {
   app, BrowserWindow: FakeWindow, dialog: { showMessageBoxSync: () => assert.fail('Unexpected dialog') }, screen: { getPrimaryDisplay: () => ({ scaleFactor: 1 }) },
   globalShortcut: { register: (key: string, callback: Function) => shortcuts.set(key, callback), unregisterAll() {} },
-  ipcMain: { handle: (channel: string, callback: Function) => { registrationCount++; assert.equal(handlers.has(channel), false); handlers.set(channel, callback); } },
+  ipcMain: { handle: (channel: string, callback: Function) => { registrationCount++; assert.equal(handlers.has(channel), false); handlers.set(channel, callback); }, on: (channel: string) => { registrationCount++; assert.equal(handlers.has(channel), false); handlers.set(channel, () => {}); } },
   session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } },
 } });
 mock.module('../src/shared/config-store.ts', { exports: { getThemeMoodSync: () => 'dark', getServerUrlSync: () => configured, getHardwareAccelerationSync: () => false, initMainProcessImpl: () => ({ getServerUrl: () => configured }) } });

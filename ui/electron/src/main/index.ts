@@ -1,4 +1,4 @@
-import { app, screen, globalShortcut } from 'electron';
+import { app, BrowserWindow, screen, globalShortcut } from 'electron';
 import { hardenSecurity } from './security/harden';
 import { installOrUpdateCorsShim } from './security/cors-shim';
 import { createMainWindow, getMainWindow } from './windows/main-window';
@@ -13,7 +13,8 @@ import { DeepLinkService } from './services/deep-link.service';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { setCliFlags } from './flags';
-import { registerMediaProtocol, registerPrivilegedSchemes, registerWasmProtocol, type DownloadFiles } from './protocols';
+import { registerMediaProtocol, registerPrivilegedSchemes, registerWasmProtocol } from './protocols';
+import { DownloadService } from './services/downloads/DownloadService';
 
 if (process.platform === 'win32') {
   process.env.FONTCONFIG_FILE = path.join(import.meta.url, 'fonts.conf');
@@ -27,8 +28,6 @@ setCliFlags({ hardwareAcceleration: getHardwareAccelerationSync() });
 registerPrivilegedSchemes();
 
 const require = createRequire(import.meta.url);
-
-const NO_STORED_DOWNLOADS: DownloadFiles = { fileFor: async () => undefined };
 
 // Initialize deep link service
 const deepLinkService = new DeepLinkService(getServerUrlSync);
@@ -48,9 +47,21 @@ function getRendererOrigin() {
 
 app.whenReady().then(async () => {
   hardenSecurity();
+  const downloads = new DownloadService({
+    userDataDir: app.getPath('userData'),
+    defaultFolder: path.join(app.getPath('videos'), 'Baander'),
+  });
+  downloads.onChange((change) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+        window.webContents.send('baander:downloads:changed', change);
+      }
+    }
+  });
+
   // Register custom protocol for serving WASM files (before creating windows)
   registerWasmProtocol();
-  registerMediaProtocol(NO_STORED_DOWNLOADS);
+  registerMediaProtocol({ fileFor: async (downloadId) => downloads.fileFor(downloadId) });
 
   const primary = screen.getPrimaryDisplay();
   if (primary.scaleFactor !== 1) {
@@ -85,6 +96,7 @@ app.whenReady().then(async () => {
   registerIpc({
     rendererOrigin,
     getServerUrlSync,
+    downloads,
     deepLinkService: {
       getPendingUrl: () => deepLinkService.getPendingUrl(),
       clearPendingUrl: () => deepLinkService.clearPendingUrl(),

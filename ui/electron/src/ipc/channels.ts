@@ -21,6 +21,23 @@ export const IPC_CHANNELS = {
   DISCOVERY_SCAN_STOPPED: 'baander:discovery:scan-stopped',
   DISCOVERY_SCAN_STARTED: 'baander:discovery:scan-started',
 
+  // Desktop download channels
+  DOWNLOAD_CLAIM_DEVICE_ID: 'baander:downloads:claim-device-id',
+  DOWNLOAD_LIST: 'baander:downloads:list',
+  DOWNLOAD_START: 'baander:downloads:start',
+  DOWNLOAD_PAUSE: 'baander:downloads:pause',
+  DOWNLOAD_RESUME: 'baander:downloads:resume',
+  DOWNLOAD_DELETE: 'baander:downloads:delete',
+  DOWNLOAD_REVEAL: 'baander:downloads:reveal',
+  DOWNLOAD_READ_TRACKS: 'baander:downloads:read-tracks',
+  DOWNLOAD_PROGRESS_ENQUEUE: 'baander:downloads:progress-enqueue',
+  DOWNLOAD_PROGRESS_DRAIN: 'baander:downloads:progress-drain',
+  DOWNLOAD_PROGRESS_ACK: 'baander:downloads:progress-ack',
+  DOWNLOAD_PROGRESS_DISCARD: 'baander:downloads:progress-discard',
+  DOWNLOAD_GET_FOLDER: 'baander:downloads:get-folder',
+  DOWNLOAD_SET_FOLDER: 'baander:downloads:set-folder',
+  DOWNLOAD_CHANGED: 'baander:downloads:changed',
+
   // AAC codec channels (the Bånder Audio Core binding in the main process)
   AAC_INFO: 'baander:aac:info',
   AAC_DECODE: 'baander:aac:decode',

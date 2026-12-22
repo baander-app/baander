@@ -4,6 +4,7 @@ import { discoveryBridge } from './bridges/discovery.bridge';
 import { systemBridge } from './bridges/system.bridge';
 import { playbackBridge } from './bridges/playback.bridge';
 import { aacBridge } from './bridges/aac.bridge';
+import { downloadsBridge } from './bridges/downloads.bridge';
 import './bridges/window.bridge';
 
 contextBridge.exposeInMainWorld('electron', {
@@ -47,4 +48,5 @@ contextBridge.exposeInMainWorld('BaanderElectron', {
     },
   },
   discovery: discoveryBridge,
+  downloads: downloadsBridge,
 });

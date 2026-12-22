@@ -1056,6 +1056,15 @@ carry any rate. The [offline downloads plan](docs/plans/2026-12-16-2020-feat-off
 holds the requirements.
 *Avoid: sync, which names the separate automatic keeping of next-up episodes on a device.*
 
+### Download manifest
+
+The desktop app's main-process record of a member's downloads on one server, kept apart
+by server origin and user public ID. Each entry names the local file path and folder,
+the transfer state, received bytes, expected SHA-256 and ETag, and, once the file is
+ready, its labelled audio tracks, subtitle WebVTT cues and chapters. The desktop may
+change the downloads folder without moving existing entries, and the offline progress
+queue sits beside the manifest for replay through the account's API session.
+
 ### Download preset
 
 Planned. A named set of [offline download](#offline-download) choices that a member

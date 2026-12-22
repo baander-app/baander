@@ -7,11 +7,11 @@ __metadata:
 
 "@baander/audio-core@file:../../packages/baander-audio-core::locator=%40baander%2Fdesktop%40workspace%3A.":
   version: 0.2.0
-  resolution: "@baander/audio-core@file:../../packages/baander-audio-core#../../packages/baander-audio-core::hash=b12577&locator=%40baander%2Fdesktop%40workspace%3A."
+  resolution: "@baander/audio-core@file:../../packages/baander-audio-core#../../packages/baander-audio-core::hash=43ff99&locator=%40baander%2Fdesktop%40workspace%3A."
   dependencies:
     node-addon-api: "npm:^8.9.2"
     node-gyp: "npm:^12.3.0"
-  checksum: 10c0/d0eec63d95e370c65e41eb2c05e105ea3490b50e776a2d1044fff1855828eb45283a4615d86baa9ad42ab344aa6ef23ac952cc3b286ec3546b31f95e5aeb1d83
+  checksum: 10c0/3b3c60c639c277f5f34ad6994810f1c34ee60616d7470a756746a6101837a7f850f7abdc0a77e8db529c752a39a309a3a69fefc9c022a72942f8ce8e655ef8e5
   languageName: node
   linkType: hard
 
@@ -31,6 +31,8 @@ __metadata:
     "@vitejs/plugin-react": "npm:^6.0.1"
     electron: "npm:^45.0.0"
     electron-builder: "npm:^26.8.1"
+    lead: "npm:^4.0.0"
+    mp4box: "npm:^2.6.0"
     react: "npm:^19.2.5"
     react-dom: "npm:^19.2.5"
     rimraf: "npm:^6.1.3"
@@ -3082,6 +3084,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"lead@npm:^4.0.0":
+  version: 4.0.0
+  resolution: "lead@npm:4.0.0"
+  checksum: 10c0/71d2509b3c921dc74c47561a3c7bf0b76ecb530af178c3e0f469f3bdf20940ca08bcb4f18bbcfde0619706c1e550d3ba67ea187407722304db8fd3bc13a4405d
+  languageName: node
+  linkType: hard
+
 "lightningcss-android-arm64@npm:1.33.0":
   version: 1.33.0
   resolution: "lightningcss-android-arm64@npm:1.33.0"
@@ -3392,6 +3401,13 @@ __metadata:
   dependencies:
     minipass: "npm:^7.1.2"
   checksum: 10c0/5aad75ab0090b8266069c9aabe582c021ae53eb33c6c691054a13a45db3b4f91a7fb1bd79151e6b4e9e9a86727b522527c0a06ec7d45206b745d54cd3097bcec
+  languageName: node
+  linkType: hard
+
+"mp4box@npm:^2.6.0":
+  version: 2.6.0
+  resolution: "mp4box@npm:2.6.0"
+  checksum: 10c0/1c0b1af57c4a7208c098ce70bcf5fa9a2e298ea471f60d4692214e5d62e3a8110c375c094912fe82af6ea1907c609c55558f1f9f55314d37f4898a4273038ec5
   languageName: node
   linkType: hard
 

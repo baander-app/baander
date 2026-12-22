@@ -3,6 +3,7 @@ import type { DeepLinkBridge } from '../deep-link.bridge';
 import type { DiscoveryBridge } from '../discovery.bridge';
 import type { PlaybackBridge } from '../playback.bridge';
 import type { AacBridge } from '../aac.bridge';
+import type { DownloadBridge } from '../downloads.bridge';
 
 
 export type ElectronAPI = {
@@ -29,6 +30,7 @@ export type BaanderElectronAPI = {
     setHardwareAcceleration: (enabled: boolean) => Promise<boolean>;
   };
   discovery: DiscoveryBridge;
+  downloads: DownloadBridge;
 };
 
 export type BaanderWindowAPI = {
