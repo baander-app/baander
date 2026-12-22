@@ -1,49 +1,43 @@
 #pragma once
 
+#include "core/bridge/qt_web_socket.h"
+
+#include "baander/client/live/live_socket.h"
+
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
-#include <QTimer>
 #include <QUrl>
-
-class QWebSocket;
 
 namespace baander::core {
 
 class ApiClient;
 
-/** The serialized http(s) origin of a server base URL, as the WebSocket tickets and handshakes send it. */
+/** Scheme, host and port of a server's http(s) address, as WebSocket tickets and handshakes send them. */
 QString serializedOrigin(const QUrl &baseUrl);
 
-/** Builds the ws(s) `/api/ws?ticket=...` URL for a server base URL. */
-QUrl webSocketEndpoint(const QUrl &baseUrl);
-
-/**
- * One member's live socket. It requests a single-use ticket from `POST /api/ws/tickets` with the
- * member's DPoP-bound API client, sends the server origin as `Origin` and reconnects with backoff.
- */
+/** The client core's LiveSocket for one signed-in member, in Qt's types and on the app's loop. */
 class LiveSocket : public QObject
 {
     Q_OBJECT
 
 public:
     explicit LiveSocket(ApiClient *api, QObject *parent = nullptr);
-    ~LiveSocket() override;
 
+    /** Connects to this address instead of the server's. */
     void setWebSocketUrl(const QUrl &url);
-    QUrl webSocketUrl() const;
     void setReconnectPolicy(int initialDelayMs, int maxDelayMs);
     void setKeepaliveInterval(int milliseconds);
 
-    void start();
-    void stop();
+    void start() { socket_.start(); }
+    void stop() { socket_.stop(); }
     /** Replaces the socket with one on a new ticket; an open socket reports `disconnected()` first. */
-    void reconnectNow();
-    bool isRunning() const { return running_; }
-    bool isConnected() const;
+    void reconnectNow() { socket_.reconnectNow(); }
+    bool isConnected() const { return socket_.isConnected(); }
     bool send(const QJsonObject &message);
     QString origin() const;
-    QString lastError() const { return lastError_; }
+
+    client::LiveSocket &coreSocket() { return socket_; }
 
 signals:
     void connected();
@@ -52,28 +46,10 @@ signals:
     void errorOccurred(const QString &message);
 
 private:
-    void connectNow();
-    void requestTicket();
-    void handleSocketConnected();
-    void handleSocketDisconnected();
-    void handleSocketError();
-    void openSocket(const QString &ticket);
-    void scheduleReconnect();
-    void clearSocket();
-
-    ApiClient *api_ = nullptr;
-    QWebSocket *socket_ = nullptr;
-    QTimer reconnectTimer_;
-    QTimer keepaliveTimer_;
-    QUrl webSocketUrlOverride_;
-    QString lastError_;
-    int initialDelayMs_ = 1000;
-    int maxDelayMs_ = 30000;
-    int nextDelayMs_ = 1000;
-    int keepaliveMs_ = 30000;
-    int generation_ = 0;
-    bool running_ = false;
-    bool ticketPending_ = false;
+    client::ApiClient &api_;
+    QtWebSocket webSocket_;
+    client::LiveSocket socket_;
+    client::Scope scope_;
 };
 
 } // namespace baander::core

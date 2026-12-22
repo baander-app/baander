@@ -27,6 +27,10 @@ add_library(baander-client STATIC
     src/base/timer.cpp
     src/base/url.cpp
     src/base/uuid.cpp
+    src/live/families.cpp
+    src/live/live_message.cpp
+    src/live/live_socket.cpp
+    src/live/live_updates.cpp
 )
 add_library(baander::client ALIAS baander-client)
 target_compile_features(baander-client PUBLIC cxx_std_23)

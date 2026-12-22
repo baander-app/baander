@@ -22,6 +22,10 @@ qt_add_executable(tst_qt_http core/tst_qt_http.cpp)
 target_link_libraries(tst_qt_http PRIVATE core Qt6::Test)
 add_test(NAME tst_qt_http COMMAND tst_qt_http)
 
+qt_add_executable(tst_qt_web_socket core/tst_qt_web_socket.cpp)
+target_link_libraries(tst_qt_web_socket PRIVATE core Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_qt_web_socket COMMAND tst_qt_web_socket)
+
 qt_add_executable(tst_api_client core/tst_api_client.cpp)
 target_link_libraries(tst_api_client PRIVATE core Qt6::Test)
 add_test(NAME tst_api_client COMMAND tst_api_client)
@@ -263,8 +267,6 @@ qt_add_executable(tst_desktop_live desktop/tst_desktop_live.cpp desktop/desktop_
 target_link_libraries(tst_desktop_live
     PRIVATE desktop core desktop_themeplugin typographyplugin desktop_componentsplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::Test Qt6::WebSockets)
-target_compile_definitions(tst_desktop_live PRIVATE
-    BAANDER_LIVE_PROTOCOL_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/Fixtures/LiveUpdates/protocol.json")
 set_target_properties(tst_desktop_live PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_desktop_live COMMAND tst_desktop_live)
 

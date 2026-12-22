@@ -9,11 +9,13 @@ on:
             - master
         paths:
             - 'packages/baander-client-core/**'
+            - 'tests/Fixtures/LiveUpdates/**'
             - '.github/workflows/client-core.yml'
     pull_request:
         types: [ opened, synchronize, reopened ]
         paths:
             - 'packages/baander-client-core/**'
+            - 'tests/Fixtures/LiveUpdates/**'
             - '.github/workflows/client-core.yml'
     workflow_dispatch:
 

@@ -28,10 +28,11 @@ interface for each of these and hands it over:
 | `KeyStore` | one place that creates, loads and removes such keys, and says whether it works on this device |
 | `Storage` | small named entries that only this user can read, such as `session.json` |
 | `Log` | a line in the app's log, which never holds a token or a key |
+| `WebSocket` | one connection for text messages, with an origin and a size limit |
 | `Http` | one request at a time, with its head before its body; a body can go to a sink of the app, such as a file or a player's buffer, without passing through the core |
 
 `ui/qt/src/core/bridge` has the Qt client's side, and the conversions between Qt's types and
-the core's. The interfaces for WebSocket and the player follow with the rules that need them.
+the core's. The interface for the player follows with the rules that need it.
 
 ## Requests
 
