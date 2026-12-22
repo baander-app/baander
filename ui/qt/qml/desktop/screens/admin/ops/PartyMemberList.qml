@@ -11,6 +11,8 @@ Column {
 
     readonly property var members: root.party && root.party.members && root.party.members.length !== undefined ? root.party.members : []
 
+    readonly property var states: ({ following: "Following", stepped_out: "Stepped out", away: "Away" })
+
     signal removeMemberRequested(string partyId, string userId, string memberName)
 
     width: parent ? parent.width : 0
@@ -49,7 +51,7 @@ Column {
                     Layout.preferredWidth: 140
                     Layout.alignment: Qt.AlignVCenter
                     text: (String(modelData.role || "") === "host" ? "Host" : "Member")
-                        + " · " + String(modelData.state || "")
+                        + " · " + (root.states[modelData.state] || String(modelData.state || ""))
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground
                     elide: Text.ElideRight

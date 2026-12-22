@@ -11,7 +11,8 @@ OpsPage {
     iconName: "admin"
     requiresSuperAdmin: false
 
-    property string currentTab: "general"
+    /** Empty until the route is read, so that no other tab is loaded first. */
+    property string currentTab: ""
     readonly property var tabModel: {
         const tabs = [{ key: "general", label: "General" }]
         if (root.superAdmin) tabs.push({ key: "config-health", label: "Config Health" })
@@ -29,21 +30,20 @@ OpsPage {
 
     function selectTab(key) {
         root.currentTab = key
-        if (root.router && typeof root.router.replace === "function") {
-            root.router.replace("/admin/settings?tab=" + encodeURIComponent(key))
-        }
+        root.showRoute("/admin/settings?tab=" + encodeURIComponent(key))
     }
 
-    Component.onCompleted: root.currentTab = root._tabFromRoute()
     onSuperAdminChanged: if (!root.superAdmin && root.currentTab === "config-health") root.currentTab = "general"
+
+    Component.onCompleted: root.currentTab = root._tabFromRoute()
 
     Connections {
         target: root.router
         enabled: root.router !== null
         ignoreUnknownSignals: true
         function onRouteChanged() {
-            const next = root._tabFromRoute()
-            if (next !== root.currentTab) root.currentTab = next
+            // The page still hears of the route that leaves it.
+            if (root.router.path === "/admin/settings") root.currentTab = root._tabFromRoute()
         }
     }
 
@@ -69,7 +69,8 @@ OpsPage {
         anchors.bottom: parent.bottom
         anchors.topMargin: 56
         active: root.allowed
-        sourceComponent: root.currentTab === "config-health" && root.superAdmin ? configHealthComponent : generalComponent
+        sourceComponent: root.currentTab === "config-health" && root.superAdmin ? configHealthComponent
+            : (root.currentTab.length > 0 ? generalComponent : null)
     }
 
     Component {

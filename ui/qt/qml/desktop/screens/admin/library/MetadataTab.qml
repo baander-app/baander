@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import "../ops"
 
 /** Metadata tab: sync status, provider switches, album match reviews and video match reviews. */
 FocusScope {
@@ -9,25 +10,25 @@ FocusScope {
     property var api: null
     property var auth: null
 
-    property var syncStatus: null
-    property bool syncLoading: false
-    property string syncError: ""
-    property var providers: []
-    property bool providersLoading: false
-    property string providersError: ""
+    readonly property var syncStatus: syncRead.value
+    readonly property bool syncLoading: syncRead.loading
+    readonly property string syncError: syncRead.errorMessage
+    readonly property int genresCount: genresRead.rows.length
+    readonly property var providers: providersRead.rows
+    readonly property bool providersLoading: providersRead.loading
+    readonly property string providersError: providersRead.errorMessage
     property string providerError: ""
-    property int genresCount: 0
+    property bool providerBusy: false
     property bool syncBusy: false
     property bool genreSyncBusy: false
     property string actionNotice: ""
     property string actionError: ""
 
-    property var reviews: []
-    property string reviewsCursor: ""
-    property bool reviewsHasNext: false
-    property bool reviewsLoading: false
-    property string reviewsError: ""
-    property string reviewsLoadMoreError: ""
+    readonly property var reviews: reviewsRead.rows
+    readonly property string reviewsCursor: reviewsRead.cursor
+    readonly property bool reviewsHasNext: reviewsRead.hasMore
+    readonly property bool reviewsLoading: reviewsRead.loading
+    readonly property string reviewsError: reviewsRead.errorMessage
 
     property alias triggerSyncButton: triggerSyncButton
     property alias triggerGenreSyncButton: triggerGenreSyncButton
@@ -106,101 +107,43 @@ FocusScope {
         return ((synced / total) * 100).toFixed(1) + "% coverage";
     }
 
-    function loadSyncStatus() {
-        if (!root.api) {
-            root.syncError = "Administrator API is not available.";
-            root.syncLoading = false;
-            return;
-        }
-        root.syncLoading = true;
-        root.syncError = "";
-        root.api.get("/api/admin/metadata/sync-status", function(response) {
-            root.syncLoading = false;
-            if (!response || !response.ok) {
-                root.syncError = root.apiError(response, "Failed to load metadata status.");
-                return;
-            }
-            root.syncStatus = response.data && response.data.data ? response.data.data : null;
-        });
+    DesktopLiveRead {
+        id: syncRead
+        api: root.api
+        path: "/api/admin/metadata/sync-status"
+        families: ["admin-metadata"]
+        sampleInterval: 30000
+        failure: "Failed to load metadata status."
     }
+    DesktopLiveRead {
+        id: providersRead
+        api: root.api
+        path: "/api/admin/metadata/providers"
+        families: ["admin-metadata"]
+        held: root.providerBusy
+        failure: "Unable to load metadata providers."
+    }
+    DesktopLiveRead {
+        id: genresRead
+        api: root.api
+        path: "/api/genres/"
+        query: ({ flat: true })
+        families: ["admin-metadata"]
+    }
+    OpsCursorRead {
+        id: reviewsRead
+        api: root.api
+        path: "/api/admin/metadata/match/reviews"
+        families: ["admin-metadata"]
+        held: musicBrainzMatchDialog.applying
+        failure: "Unable to load the albums that need review."
+    }
+    DesktopRowModel { id: providerRows; items: root.providers; keyField: "id" }
+    DesktopRowModel { id: reviewRows; items: root.reviews; keyField: "albumPublicId" }
 
-    function loadProviders() {
-        if (!root.api) {
-            root.providersError = "Administrator API is not available.";
-            root.providersLoading = false;
-            return;
-        }
-        root.providersLoading = true;
-        root.providersError = "";
-        root.providerError = "";
-        root.api.get("/api/admin/metadata/providers", function(response) {
-            root.providersLoading = false;
-            if (!response || !response.ok) {
-                root.providersError = root.apiError(response, "Unable to load metadata providers.");
-                return;
-            }
-            const data = response.data && response.data.data !== undefined ? response.data.data : [];
-            root.providers = Array.isArray(data) ? data : [];
-        });
-    }
-
-    function loadGenreCount() {
-        if (!root.api) return;
-        root.api.getWithQuery("/api/genres/", { flat: true }, function(response) {
-            if (!response || !response.ok) return;
-            const data = response.data && response.data.data !== undefined ? response.data.data : [];
-            root.genresCount = Array.isArray(data) ? data.length : 0;
-        });
-    }
-
-    function loadReviews(cursor, reset) {
-        if (!root.api) {
-            root.reviewsError = "Administrator API is not available.";
-            root.reviewsLoading = false;
-            return;
-        }
-        const query = { limit: 50 };
-        if (cursor && cursor.length > 0) query.cursor = cursor;
-        root.reviewsLoading = true;
-        if (reset) {
-            root.reviewsError = "";
-        }
-        root.reviewsLoadMoreError = "";
-        root.api.getWithQuery("/api/admin/metadata/match/reviews", query, function(response) {
-            root.reviewsLoading = false;
-            if (!response || !response.ok) {
-                if (reset) {
-                    root.reviews = [];
-                    root.reviewsError = root.apiError(response, "Unable to load the albums that need review.");
-                } else {
-                    root.reviewsLoadMoreError = "Unable to load more albums.";
-                }
-                return;
-            }
-            const page = response.data && response.data.data ? response.data.data : null;
-            if (!page) {
-                if (reset) root.reviewsError = "The match review list response has no data.";
-                return;
-            }
-            const items = Array.isArray(page.items) ? page.items : [];
-            root.reviews = reset ? items : root.reviews.concat(items);
-            root.reviewsCursor = page.next_cursor !== null && page.next_cursor !== undefined ? String(page.next_cursor) : "";
-            root.reviewsHasNext = page.has_next_page === true;
-        });
-    }
-
-    function reloadReviews() {
-        root.reviews = [];
-        root.reviewsCursor = "";
-        root.reviewsHasNext = false;
-        root.reviewsLoadMoreError = "";
-        root.loadReviews("", true);
-    }
-
-    function loadMoreReviews() {
-        if (root.reviewsLoading || !root.reviewsHasNext || root.reviewsCursor.length === 0) return;
-        root.loadReviews(root.reviewsCursor, false);
-    }
+    function loadSyncStatus() { syncRead.load(); }
+    function loadProviders() { providersRead.load(); }
+    function reloadReviews() { reviewsRead.load(); }
 
     function triggerSync() {
         if (root.syncBusy || !root.isSuperAdmin) return;
@@ -219,7 +162,7 @@ FocusScope {
             }
             const result = response.data && response.data.data ? response.data.data : {};
             root.actionNotice = "Dispatched " + Number(result.jobsDispatched || 0) + " metadata sync jobs.";
-            root.loadSyncStatus();
+            syncRead.refresh();
         });
     }
 
@@ -240,7 +183,7 @@ FocusScope {
             }
             const result = response.data && response.data.data ? response.data.data : {};
             root.actionNotice = "Dispatched " + Number(result.jobsDispatched || 0) + " genre sync jobs.";
-            root.loadSyncStatus();
+            syncRead.refresh();
         });
     }
 
@@ -251,24 +194,19 @@ FocusScope {
             return;
         }
         root.providerError = "";
+        root.providerBusy = true;
         root.api.patch("/api/admin/metadata/providers/" + encodeURIComponent(String(providerId)), {
             enabled: enabled === true
         }, function(response) {
+            root.providerBusy = false;
+            const name = (root.providers.find(provider => provider.id === providerId) || { name: "the provider" }).name;
             if (!response || !response.ok) {
-                root.providerError = "Could not change provider. " + root.apiError(response, "Request failed.");
-                root.providers = root.providers.slice();
+                root.providerError = "Could not change " + name + ". " + root.apiError(response, "Request failed.");
                 return;
             }
             const updated = response.data && response.data.data ? response.data.data : null;
-            if (updated) {
-                const next = [];
-                for (let i = 0; i < root.providers.length; ++i) {
-                    next.push(root.providers[i].id === updated.id ? updated : root.providers[i]);
-                }
-                root.providers = next;
-            } else {
-                root.loadProviders();
-            }
+            if (updated === null) providersRead.refresh();
+            else providersRead.show(root.providers.map(provider => provider.id === updated.id ? updated : provider), providersRead.meta);
         });
     }
 
@@ -281,7 +219,7 @@ FocusScope {
     function reload() {
         loadSyncStatus();
         loadProviders();
-        loadGenreCount();
+        genresRead.load();
         reloadReviews();
     }
 
@@ -406,120 +344,50 @@ FocusScope {
                         columnSpacing: 10
                         rowSpacing: 10
 
-                        Rectangle {
+                        OpsStatCard {
                             Layout.fillWidth: true
+                            Layout.fillHeight: true
                             Layout.minimumWidth: 110
-                            height: Math.max(78, syncTotalColumn.implicitHeight + 20)
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-                            Column {
-                                id: syncTotalColumn
-                                x: 10
-                                y: 10
-                                width: parent.width - 20
-                                spacing: 4
-                                DesktopText { width: parent.width; text: "Total Tracks"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                                DesktopText { width: parent.width; text: String(root.syncStatus ? (root.syncStatus.totalTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
-                            }
+                            label: "Total Tracks"
+                            value: String(root.syncStatus ? root.syncStatus.totalTracks || 0 : 0)
                         }
-                        Rectangle {
+                        OpsStatCard {
                             Layout.fillWidth: true
+                            Layout.fillHeight: true
                             Layout.minimumWidth: 110
-                            height: Math.max(78, syncSyncedColumn.implicitHeight + 20)
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-                            Column {
-                                id: syncSyncedColumn
-                                x: 10
-                                y: 10
-                                width: parent.width - 20
-                                spacing: 4
-                                DesktopText { width: parent.width; text: "Synced"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                                DesktopText { width: parent.width; text: String(root.syncStatus ? (root.syncStatus.syncedTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.success; elide: Text.ElideRight }
-                                DesktopText {
-                                    width: parent.width
-                                    text: root.coverageText()
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    elide: Text.ElideRight
-                                }
-                            }
+                            label: "Synced"
+                            value: String(root.syncStatus ? root.syncStatus.syncedTracks || 0 : 0)
+                            accent: "success"
+                            sub: root.coverageText()
                         }
-                        Rectangle {
+                        OpsStatCard {
                             Layout.fillWidth: true
+                            Layout.fillHeight: true
                             Layout.minimumWidth: 110
-                            height: Math.max(78, syncPendingColumn.implicitHeight + 20)
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-                            Column {
-                                id: syncPendingColumn
-                                x: 10
-                                y: 10
-                                width: parent.width - 20
-                                spacing: 4
-                                DesktopText { width: parent.width; text: "Pending"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                                DesktopText { width: parent.width; text: String(root.syncStatus ? (root.syncStatus.pendingTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
-                            }
+                            label: "Pending"
+                            value: String(root.syncStatus ? root.syncStatus.pendingTracks || 0 : 0)
                         }
-                        Rectangle {
+                        OpsStatCard {
                             Layout.fillWidth: true
+                            Layout.fillHeight: true
                             Layout.minimumWidth: 110
-                            height: Math.max(78, syncFailedColumn.implicitHeight + 20)
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-                            Column {
-                                id: syncFailedColumn
-                                x: 10
-                                y: 10
-                                width: parent.width - 20
-                                spacing: 4
-                                DesktopText { width: parent.width; text: "Failed"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                                DesktopText { width: parent.width; text: String(root.syncStatus ? (root.syncStatus.failedTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.destructive; elide: Text.ElideRight }
-                            }
+                            label: "Failed"
+                            value: String(root.syncStatus ? root.syncStatus.failedTracks || 0 : 0)
+                            accent: "danger"
                         }
-                        Rectangle {
+                        OpsStatCard {
                             Layout.fillWidth: true
+                            Layout.fillHeight: true
                             Layout.minimumWidth: 110
-                            height: Math.max(78, syncLastColumn.implicitHeight + 20)
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-                            Column {
-                                id: syncLastColumn
-                                x: 10
-                                y: 10
-                                width: parent.width - 20
-                                spacing: 4
-                                DesktopText { width: parent.width; text: "Last Sync"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                                DesktopText { width: parent.width; text: root.formatRelativeTime(root.syncStatus ? root.syncStatus.lastSyncAt : null); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
-                            }
+                            label: "Last Sync"
+                            value: root.formatRelativeTime(root.syncStatus ? root.syncStatus.lastSyncAt : null)
                         }
-                        Rectangle {
+                        OpsStatCard {
                             Layout.fillWidth: true
+                            Layout.fillHeight: true
                             Layout.minimumWidth: 110
-                            height: Math.max(78, syncGenresColumn.implicitHeight + 20)
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-                            Column {
-                                id: syncGenresColumn
-                                x: 10
-                                y: 10
-                                width: parent.width - 20
-                                spacing: 4
-                                DesktopText { width: parent.width; text: "Genres"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                                DesktopText { width: parent.width; text: String(root.genresCount); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
-                            }
+                            label: "Genres"
+                            value: String(root.genresCount)
                         }
                     }
 
@@ -650,9 +518,9 @@ FocusScope {
 
                     Repeater {
                         id: providersRepeater
-                        model: root.providers
+                        model: providerRows
                         delegate: Rectangle {
-                            readonly property var provider: modelData
+                            readonly property var provider: JSON.parse(model.json)
                             width: providersColumn.width
                             height: providerRow.implicitHeight + 16
                             radius: DesktopTheme.radius.md
@@ -709,8 +577,12 @@ FocusScope {
                                         objectName: "metadataProviderSwitch-" + String(provider.id || "")
                                         visible: root.canManageProviders
                                         checked: provider.enabled === true
-                                        enabled: root.canManageProviders
-                                        onToggled: function(checked) { root.toggleProvider(provider.id, checked) }
+                                        enabled: !root.providerBusy
+                                        onToggled: function(on) {
+                                            // The switch has set `checked` itself; it follows the server's answer again.
+                                            checked = Qt.binding(() => provider.enabled === true);
+                                            root.toggleProvider(provider.id, on);
+                                        }
                                     }
                                 }
                             }
@@ -728,6 +600,7 @@ FocusScope {
 
                 Rectangle {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     Layout.preferredHeight: albumReviewColumn.implicitHeight + 28
                     radius: DesktopTheme.radius.lg
                     color: DesktopTheme.color.card
@@ -794,9 +667,9 @@ FocusScope {
 
                         Repeater {
                             id: matchReviewRepeater
-                            model: root.reviews
+                            model: reviewRows
                             delegate: Rectangle {
-                                readonly property var review: modelData
+                                readonly property var review: JSON.parse(model.json)
                                 width: albumReviewColumn.width
                                 height: reviewRow.implicitHeight + 16
                                 radius: DesktopTheme.radius.md
@@ -848,8 +721,8 @@ FocusScope {
                         }
 
                         DesktopText {
-                            visible: root.reviewsLoadMoreError.length > 0
-                            text: root.reviewsLoadMoreError
+                            visible: reviewsRead.moreError.length > 0
+                            text: "Unable to load more albums."
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.destructive
                         }
@@ -858,11 +731,11 @@ FocusScope {
                             id: loadMoreReviewsButton
                             objectName: "matchReviewsLoadMoreButton"
                             visible: root.reviewsHasNext
-                            text: root.reviewsLoading ? "Loading..." : "Load more"
+                            text: reviewsRead.loadingMore ? "Loading..." : "Load more"
                             size: "sm"
                             variant: "outline"
-                            enabled: !root.reviewsLoading
-                            onClicked: root.loadMoreReviews()
+                            enabled: !reviewsRead.loadingMore
+                            onClicked: reviewsRead.loadMore()
                         }
                     }
                 }
@@ -882,14 +755,6 @@ FocusScope {
     MusicBrainzMatchDialog {
         id: musicBrainzMatchDialog
         api: root.api
-        onApplied: function(result) {
-            root.reloadReviews();
-            if (result && result.fields) {
-                const count = Array.isArray(result.fields) ? result.fields.length : 0;
-                root.actionNotice = "Matched with MusicBrainz" + (count > 0 ? ": " + result.fields.join(", ") : ".");
-            } else {
-                root.actionNotice = "Matched with MusicBrainz.";
-            }
-        }
+        onApplied: reviewsRead.refresh()
     }
 }

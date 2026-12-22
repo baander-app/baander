@@ -35,6 +35,8 @@ Item {
     property string errorMessage: ""
     /** The title is gone, or this account may not see it. */
     property bool notFound: false
+    /** This account may not read it. */
+    property bool denied: false
     property int generation: 0
 
     readonly property var rows: helper.arrayOf(root.rowsOf(root.value))
@@ -50,6 +52,7 @@ Item {
         root.loading = true;
         root.errorMessage = "";
         root.notFound = false;
+        root.denied = false;
         root.fetch(null);
     }
 
@@ -95,6 +98,7 @@ Item {
             root.show(value, meta);
             if (meta.current_page !== undefined) root.page = Number(meta.current_page);
             root.notFound = !!response && response.status === 404;
+            root.denied = !!response && response.status === 403;
             root.errorMessage = answered ? "" : helper.errorMessage(response, root.failure);
             root.loading = false;
             if (done) done(answered || refused);

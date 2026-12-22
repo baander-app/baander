@@ -16,10 +16,12 @@ FocusScope {
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var limiters: []
-    property int limiterCount: 0
-    property bool loading: false
-    property string loadError: ""
+    readonly property var limiters: {
+        const map = limitersRead.value && limitersRead.value.limiters ? limitersRead.value.limiters : {}
+        return Object.keys(map).sort().map(name => ({ name: name, config: map[name] || {} }))
+    }
+    readonly property alias loading: limitersRead.loading
+    readonly property alias loadError: limitersRead.errorMessage
     property bool clearing: false
     property string actionMessage: ""
     property string actionKind: "info"
@@ -50,26 +52,15 @@ FocusScope {
     OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
-    Component.onCompleted: root.loadLimiters()
-
-    function loadLimiters() {
-        root.loading = true
-        root.loadError = ""
-        net.get("/api/monitor/rate-limiters", {}, function(response) {
-            root.loading = false
-            if (!response || !response.ok) {
-                root.loadError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response) || ({})
-            const map = data.limiters && typeof data.limiters === "object" ? data.limiters : ({})
-            const names = Object.keys(map).sort()
-            const list = []
-            for (let i = 0; i < names.length; ++i) list.push({ name: names[i], config: map[names[i]] || ({}) })
-            root.limiters = list
-            root.limiterCount = data.count != null ? Number(data.count) : list.length
-        })
+    DesktopLiveRead {
+        id: limitersRead
+        api: root.effectiveApi
+        path: "/api/monitor/rate-limiters"
+        families: ["admin-security"]
+        sampleInterval: 5000
     }
+
+    Component.onCompleted: limitersRead.load()
 
     function askClear() {
         clearDialog.open()
@@ -96,7 +87,7 @@ FocusScope {
             root.actionMessage = data.cleared === false
                 ? "Rate limiter clear did not complete."
                 : "Cleared rate limiter state for " + cleared + " limiter(s)."
-            root.loadLimiters()
+            limitersRead.refresh()
         })
     }
 
@@ -158,7 +149,7 @@ FocusScope {
                 text: root.loadError.length > 0 ? "Error loading rate limiters: " + root.loadError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: root.loadLimiters()
+                onActionActivated: limitersRead.load()
             }
 
             DesktopTable {

@@ -789,7 +789,7 @@ right-click menu for music track rows and album/artist cover cards: song entries
 Play Last, Go to Album/Artist, the Add to Playlist submenu with Choose Playlist, Add to Queue, Favorites,
 Lyrics and Get Info; album entries cover Play All, Shuffle All, Play Next/Last, Go to Artist, the playlist
 submenu, Favorites and Get Info; artist entries cover Play/Shuffle All Songs, Favorites and Get Info. An
-administrator also gets Edit Metadata.
+administrator also gets Edit Metadata, and Find Duplicates on an album, which opens the Duplicates tab for that album.
 `MusicLyricsDialog` reads cached lyrics and renders synced lines, with timestamps the user can hide, or plain text. An
 administrator can fetch missing lyrics from LRCLIB, or search it (`MusicLyricsSearch`) and apply a result; when the song
 is the playing one, the dialog also reloads the shared `LyricsModel`.
@@ -955,20 +955,32 @@ lyrics coverage/bulk fetch gated to super admins. The security page has Users, L
 user CRUD, roles, password/TOTP resets, disable/enable, guest setup links and expiry, per-user settings and library
 access, login-block deletion and super-admin OAuth client creation/secret rotation/key replacement/revocation.
 Destructive actions confirm first and every tab keeps loading, empty, error and retry states. Genre membership
-takes public IDs because the genre API exposes no member listing.
+takes public IDs because the genre API exposes no member listing. The Duplicates tab shows the covers of each group;
+`/admin/library?tab=duplicates&album=<id>` limits it to the groups of one album. `MusicBrainzMatchDialog` compares the
+chosen release in `MusicBrainzComparison`, one virtualized list with a tick per change: the album's fields and credits,
+then every library track beside its track on the release, with the tracks that only one side has.
 
 The admin operations pages cover `/admin` with Dashboard, Jobs, Scheduler and Rate limits tabs plus
-Diagnostics for super admins; `/admin/logs` with retained source/entry filters, snapshots, tail sampling
-and read-only SQL; `/admin/spans` with filters, timeline and span inspection; `/admin/parties` with running
-watch parties, member removal and room deletion; `/admin/radio` with station filters and country metadata;
+Diagnostics for super admins; `/admin/logs` and `/admin/spans`; `/admin/parties` with running watch parties,
+member removal and room deletion; `/admin/radio` with station filters and country metadata;
 `/admin/media` with Transcode sessions and super-admin Storage checks/pruning; `/admin/analytics` with
 Activity summary/engagement/top lists and Recommendations coverage, quality, freshness, job details,
 generation and job actions; and `/admin/settings` with system-setting definitions/editing plus super-admin
 config health. Super-admin-only pages and actions stay hidden or denied for other admins, and every view
-keeps loading, empty, error, retry and confirmation states. `tst_desktop_admin_ops_overview.qml`,
-`tst_desktop_admin_ops_logs_spans_parties.qml`,
-`tst_desktop_admin_ops_media_radio_analytics.qml` and `tst_desktop_admin_ops_settings.qml` exercise
-these screens through the shared API bridge.
+keeps loading, empty, error, retry and confirmation states. The dashboard cards open the page they summarize.
+`OpsRangePresets` offers the recent time ranges of a page, and `OpsCronField` edits a schedule by preset or by field and
+says in words when it runs.
+
+`/admin/logs` reads one or several channels, with a filter, the sources and their coverage, highlighted matches and
+read-only SQL. `AdminLogModel` merges the channels by time and keeps the 5000 newest rows; the arrow
+keys select a row, and Copy raw record takes the stored line. `/admin/spans` lists the retained spans; opening one shows its
+trace as a waterfall whose branches collapse and whose time axis zooms, with a summary above it and the attributes of
+the selected span beside it.
+
+`tst_desktop_admin_dashboard.qml`, `tst_desktop_admin_jobs_schedule.qml`, `tst_desktop_admin_logs.qml`,
+`tst_desktop_admin_spans.qml`, `tst_desktop_admin_library_live.qml`, `tst_desktop_musicbrainz_match.qml` and the
+`tst_desktop_admin_ops_*.qml` files cover these screens. `tst_desktop_admin_live.qml` holds one row per server read, with
+its data family and its interval; a new read gets a row there.
 
 ### Settings, account and notifications
 
@@ -1142,7 +1154,12 @@ DesktopLiveRead {
 `rows`, `meta`, `loading`, `errorMessage` and `notFound` hold the result, and `show(value, meta)` takes over the
 answer of the page's own write. When the shown page no longer exists, the read goes to the last one. A `Repeater`
 over such a list takes a `DesktopRowModel`, which keeps the delegate of every item the new list still holds, with its
-focus, open menu and artwork. A delegate takes its item from `JSON.parse(model.json)`.
+focus, open menu and artwork. A delegate takes its item from `JSON.parse(model.json)`. `denied` tells a refusal (403)
+from other errors.
+
+The administration pages use the same reads. `OpsOffsetRead` adds the paging by `limit` and `offset`: `open(offset)`
+shows a page and `filter` holds the other parameters. `OpsCursorRead` reads cursor pages: `loadMore()` appends one, and
+a live change reads as many pages again as are shown.
 
 `DesktopLiveOutage` in the shell counts the time the session stays degraded while the window is on screen. After
 15 seconds the shell shows a notice, and after two minutes the notifications panel lists the outage; both go away
@@ -1235,7 +1252,9 @@ lyrics, panel size and recent items), `tst_desktop_metadata.qml` (the metadata f
 `tst_desktop_album_duplicates.qml`, `tst_desktop_title_bar.qml` (frameless title-bar dragging, window
 controls, maximize toggle and resize grips), `tst_typography.qml` (role metadata, script rules, input rules, mono
 tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings mode action),
-`tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`; `tst_desktop_api` covers the authenticated API
+`tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `FakeServer.qml` is the API of a page test: it
+answers from a map of routes, records the requests, can hold its answers back, and announces live changes with
+`live.changed(families)` once `watch(page)` has connected the page. `tst_desktop_api` covers the authenticated API
 bridge, native QML arrays and image URL rewriting. `tst_music_engine` covers a draft that is heard without an HTTP
 request and outlasts a reload of the saved preferences; `tst_equalizer_integration` runs the page against the real
 engine; `tst_fonts` checks the bundled font resources and variable weights from C++.

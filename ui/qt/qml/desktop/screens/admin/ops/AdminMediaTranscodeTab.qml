@@ -14,11 +14,9 @@ FocusScope {
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var sessions: []
-    property bool loading: false
-    property string loadError: ""
-    property string actionMessage: ""
-    property string actionKind: "info"
+    readonly property alias sessions: sessionsRead.rows
+    readonly property alias loading: sessionsRead.loading
+    readonly property alias loadError: sessionsRead.errorMessage
 
     readonly property var activeSessions: {
         const list = []
@@ -45,10 +43,17 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
 
-    OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
-    Component.onCompleted: root.loadSessions()
+    DesktopLiveRead {
+        id: sessionsRead
+        api: root.effectiveApi
+        path: "/api/transcode/sessions/"
+        families: ["admin-media"]
+        sampleInterval: 5000
+    }
+
+    Component.onCompleted: sessionsRead.load()
 
     function countState(state) {
         let count = 0
@@ -56,20 +61,6 @@ FocusScope {
             if (String(root.sessions[i].state || "") === state) count += 1
         }
         return count
-    }
-
-    function loadSessions() {
-        root.loading = true
-        root.loadError = ""
-        net.get("/api/transcode/sessions/", {}, function(response) {
-            root.loading = false
-            if (!response || !response.ok) {
-                root.loadError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.sessions = Array.isArray(data) ? data : []
-        })
     }
 
     function stateLabel(state) {
@@ -108,7 +99,7 @@ FocusScope {
                     size: "sm"
                     variant: "secondary"
                     iconName: "refresh"
-                    onClicked: root.loadSessions()
+                    onClicked: sessionsRead.load()
                 }
             }
 
@@ -126,7 +117,7 @@ FocusScope {
                 text: root.loadError.length > 0 ? "Failed to load transcode sessions: " + root.loadError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: root.loadSessions()
+                onActionActivated: sessionsRead.load()
             }
 
             GridLayout {

@@ -16,12 +16,12 @@ FocusScope {
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
 
-    property var library: null
-    property bool loading: false
-    property string errorText: ""
-    property var stats: null
-    property bool statsLoading: false
-    property string statsError: ""
+    readonly property var library: libraryRead.value
+    readonly property bool loading: libraryRead.loading
+    readonly property string errorText: libraryRead.errorMessage
+    readonly property var stats: statsRead.value
+    readonly property bool statsLoading: statsRead.loading
+    readonly property string statsError: statsRead.errorMessage
     property string noticeText: ""
     property string actionError: ""
     property bool scanBusy: false
@@ -115,40 +115,27 @@ FocusScope {
         return String(type || "").replace("_", " ");
     }
 
+    DesktopLiveRead {
+        id: libraryRead
+        api: root.api
+        path: "/api/libraries/" + encodeURIComponent(root.libraryId)
+        families: ["libraries"]
+        // The deletion of this library would answer as "not found" before the page leaves.
+        held: root.deleteBusy
+        failure: "Could not load this library."
+    }
+    DesktopLiveRead {
+        id: statsRead
+        api: root.api
+        path: libraryRead.path + "/stats"
+        families: ["libraries"]
+        held: root.deleteBusy
+        failure: "No stats available yet."
+    }
+
     function load() {
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            root.loading = false;
-            return;
-        }
-        if (root.libraryId.length === 0) {
-            root.errorText = "Library not found.";
-            root.loading = false;
-            return;
-        }
-        root.loading = true;
-        root.errorText = "";
-        root.api.get("/api/libraries/" + encodeURIComponent(root.libraryId), function(response) {
-            root.loading = false;
-            if (!response || !response.ok) {
-                root.library = null;
-                root.errorText = root.apiError(response, "Library not found.");
-                return;
-            }
-            root.library = response.data && response.data.data ? response.data.data : null;
-            if (!root.library) root.errorText = "Library not found.";
-        });
-        root.statsLoading = true;
-        root.statsError = "";
-        root.api.get("/api/libraries/" + encodeURIComponent(root.libraryId) + "/stats", function(response) {
-            root.statsLoading = false;
-            if (!response || !response.ok) {
-                root.stats = null;
-                root.statsError = root.apiError(response, "No stats available yet.");
-                return;
-            }
-            root.stats = response.data && response.data.data ? response.data.data : null;
-        });
+        libraryRead.load();
+        statsRead.load();
     }
 
     function backToLibraries() {
@@ -195,7 +182,7 @@ FocusScope {
             scanDialog.close();
             root.noticeText = "Scan started" + (rescan ? " (rescan)" : "");
             root.actionError = "";
-            root.load();
+            libraryRead.refresh();
         });
     }
 
@@ -362,10 +349,13 @@ FocusScope {
                 visible: !root.loading && root.errorText.length > 0
                 width: parent.width
                 height: parent.height - 74
-                title: "Library not found"
-                message: root.errorText + " The library you're looking for doesn't exist."
-                retryText: "Back to Libraries"
-                onRetryRequested: root.backToLibraries()
+                title: libraryRead.notFound ? "Library not found" : "Could not load this library"
+                message: root.errorText
+                retryText: libraryRead.notFound ? "Back to Libraries" : "Retry"
+                onRetryRequested: {
+                    if (libraryRead.notFound) root.backToLibraries();
+                    else root.load();
+                }
             }
 
             DesktopScrollArea {
@@ -434,7 +424,7 @@ FocusScope {
                                 text: "Retry stats"
                                 size: "sm"
                                 variant: "ghost"
-                                onClicked: root.load()
+                                onClicked: statsRead.load()
                             }
                         }
 

@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Dashboard tab of the admin overview: health, runtime stats, anomalies and quick actions. */
+/** Dashboard tab of the admin overview: health, runtime stats, anomalies, recent alerts and quick actions. */
 FocusScope {
     id: root
     objectName: "adminDashboardTab"
@@ -11,36 +11,38 @@ FocusScope {
     property var api: null
     property var router: null
     property var controller: null
+    property bool superAuthorized: false
 
     readonly property var effectiveApi: api !== null && api !== undefined
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var stats: null
-    property var status: null
-    property var transcodeSessions: []
-    property var freshness: null
-    property var storageStats: null
+    readonly property alias stats: statsRead.value
+    readonly property alias status: statusRead.value
+    readonly property alias transcodeSessions: transcodeRead.rows
+    readonly property alias freshness: freshnessRead.value
+    readonly property alias storageStats: storageRead.value
+    readonly property alias alerts: alertsRead.rows
     property var healthResult: null
     property string healthMessage: ""
     property string healthKind: "info"
     property string actionMessage: ""
     property string actionKind: "info"
 
-    property bool statsLoading: false
-    property bool statusLoading: false
-    property bool transcodeLoading: false
-    property bool freshnessLoading: false
-    property bool storageLoading: false
+    readonly property alias statsLoading: statsRead.loading
+    readonly property alias statusLoading: statusRead.loading
+    readonly property alias transcodeLoading: transcodeRead.loading
+    readonly property alias freshnessLoading: freshnessRead.loading
+    readonly property alias storageLoading: storageRead.loading
     property bool healthLoading: false
     property bool flushLoading: false
     property bool lyricsLoading: false
 
-    property string statsError: ""
-    property string statusError: ""
-    property string transcodeError: ""
-    property string freshnessError: ""
-    property string storageError: ""
+    readonly property alias statsError: statsRead.errorMessage
+    readonly property alias statusError: statusRead.errorMessage
+    readonly property alias transcodeError: transcodeRead.errorMessage
+    readonly property alias freshnessError: freshnessRead.errorMessage
+    readonly property alias storageError: storageRead.errorMessage
     property bool flushConfirmOpen: false
 
     readonly property var workers: stats && stats.workers ? stats.workers : []
@@ -60,7 +62,7 @@ FocusScope {
     readonly property string memoryPeakText: workers.length > 0 ? "Peak " + sumMegabytes("peak") + " MB" : "—"
     readonly property bool redisConnected: !!(stats && stats.redis && stats.redis.connected)
     readonly property int totalJobs: sumCounts(counts)
-    readonly property int pendingJobs: Number(counts.pending || counts.new || 0)
+    readonly property int pendingJobs: Number(counts.queued || 0)
 
     anchors.fill: parent
     focus: false
@@ -83,78 +85,8 @@ FocusScope {
         return total
     }
 
-    function loadStats() {
-        root.statsLoading = true
-        root.statsError = ""
-        net.get("/api/debug/stats", {}, function(response) {
-            root.statsLoading = false
-            if (!response || !response.ok) {
-                root.statsError = fmt.apiError(response)
-                return
-            }
-            root.stats = fmt.payload(response)
-        })
-    }
-
-    function loadStatus() {
-        root.statusLoading = true
-        root.statusError = ""
-        net.get("/api/monitor/status", {}, function(response) {
-            root.statusLoading = false
-            if (!response || !response.ok) {
-                root.statusError = fmt.apiError(response)
-                return
-            }
-            root.status = fmt.payload(response)
-        })
-    }
-
-    function loadTranscode() {
-        root.transcodeLoading = true
-        root.transcodeError = ""
-        net.get("/api/transcode/sessions/", {}, function(response) {
-            root.transcodeLoading = false
-            if (!response || !response.ok) {
-                root.transcodeError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.transcodeSessions = Array.isArray(data) ? data : []
-        })
-    }
-
-    function loadFreshness() {
-        root.freshnessLoading = true
-        root.freshnessError = ""
-        net.get("/api/admin/recommendations/freshness", {}, function(response) {
-            root.freshnessLoading = false
-            if (!response || !response.ok) {
-                root.freshnessError = fmt.apiError(response)
-                return
-            }
-            root.freshness = fmt.payload(response)
-        })
-    }
-
-    function loadStorage() {
-        root.storageLoading = true
-        root.storageError = ""
-        net.get("/api/admin/media/storage-stats", {}, function(response) {
-            root.storageLoading = false
-            if (!response || !response.ok) {
-                root.storageError = fmt.apiError(response)
-                return
-            }
-            root.storageStats = fmt.payload(response)
-        })
-    }
-
     function refreshAll() {
-        loadStats()
-        loadStatus()
-        loadTranscode()
-        loadFreshness()
-        loadStorage()
+        for (const read of [statsRead, statusRead, transcodeRead, freshnessRead, storageRead, alertsRead]) read.load()
     }
 
     function runHealthCheck() {
@@ -199,7 +131,7 @@ FocusScope {
             const data = fmt.payload(response) || ({})
             root.actionKind = "success"
             root.actionMessage = "Flushed " + String(data.flushed != null ? data.flushed : 0) + " failed message(s)."
-            loadStatus()
+            statusRead.refresh()
         })
     }
 
@@ -219,6 +151,29 @@ FocusScope {
                 + " job(s), skipped " + String(data.skippedNoArtist != null ? data.skippedNoArtist : 0) + " without artist and "
                 + String(data.skippedNoLength != null ? data.skippedNoLength : 0) + " without length."
         })
+    }
+
+    component OverviewRead: DesktopLiveRead {
+        api: root.effectiveApi
+        sampleInterval: 5000
+    }
+
+    OverviewRead { id: statsRead; path: "/api/debug/stats"; families: ["admin-runtime"] }
+    OverviewRead { id: statusRead; path: "/api/monitor/status"; families: ["admin-jobs"] }
+    OverviewRead { id: transcodeRead; path: "/api/transcode/sessions/"; families: ["admin-media"] }
+    OverviewRead { id: storageRead; path: "/api/admin/media/storage-stats"; families: ["admin-media"] }
+    OverviewRead {
+        id: freshnessRead
+        path: "/api/admin/recommendations/freshness"
+        families: ["admin-metadata"]
+        sampleInterval: 30000
+    }
+    OverviewRead {
+        id: alertsRead
+        path: "/api/notifications/"
+        query: ({ category: "admin_operations", limit: 10 })
+        families: ["admin-alerts"]
+        sampleInterval: 0
     }
 
     OpsApi { id: net; api: root.effectiveApi }
@@ -313,6 +268,8 @@ FocusScope {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 140
                     label: "Uptime"
+                    link: root.superAuthorized ? "/admin?tab=diagnostics" : ""
+                    onActivated: root.router.navigate(link)
                     value: root.statsLoading ? "…" : root.uptimeText
                     sub: root.stats ? root.workers.length + (root.workers.length === 1 ? " worker" : " workers") : "Loading..."
                     accent: "default"
@@ -323,6 +280,8 @@ FocusScope {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 140
                     label: "Memory"
+                    link: root.superAuthorized ? "/admin?tab=diagnostics" : ""
+                    onActivated: root.router.navigate(link)
                     value: root.statsLoading ? "…" : root.memoryText
                     sub: root.statsLoading ? "Loading..." : root.memoryPeakText
                     accent: "warning"
@@ -333,6 +292,8 @@ FocusScope {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 140
                     label: "Redis"
+                    link: root.superAuthorized ? "/admin?tab=diagnostics" : ""
+                    onActivated: root.router.navigate(link)
                     value: root.statsLoading ? "…" : (root.redisConnected ? "Connected" : "Disconnected")
                     sub: root.stats && root.stats.redis && root.stats.redis.error ? String(root.stats.redis.error) : "Runtime cache"
                     accent: root.redisConnected ? "success" : "danger"
@@ -343,6 +304,8 @@ FocusScope {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 140
                     label: "Jobs"
+                    link: "/admin?tab=jobs"
+                    onActivated: root.router.navigate(link)
                     value: root.statusLoading ? "…" : String(root.totalJobs)
                     sub: root.statusLoading ? "Loading..." : root.pendingJobs + " pending"
                     accent: "info"
@@ -356,7 +319,7 @@ FocusScope {
                 text: root.statsError.length > 0 ? "Failed to load server stats: " + root.statsError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: root.loadStats()
+                onActionActivated: statsRead.load()
             }
 
             DesktopText {
@@ -371,129 +334,104 @@ FocusScope {
                 columnSpacing: 12
                 rowSpacing: 12
 
-                Rectangle {
+                OpsStatCard {
                     objectName: "dashboardFailedTranscodeCard"
                     Layout.fillWidth: true
-                    radius: DesktopTheme.radius.lg
-                    color: DesktopTheme.color.card
-                    border.width: 1
-                    border.color: root.failedTranscodes > 0 ? DesktopTheme.color.warning : DesktopTheme.color.border
-                    implicitHeight: transcodeCardColumn.implicitHeight + 28
-                    height: implicitHeight
-                    Column {
-                        id: transcodeCardColumn
-                        anchors.fill: parent
-                        anchors.margins: 14
-                        spacing: 4
-                        DesktopText { width: parent.width; text: "Failed Transcodes"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                        DesktopText {
-                            width: parent.width
-                            text: root.transcodeLoading ? "…" : String(root.failedTranscodes)
-                            typeRole: DesktopTheme.text.title
-                            fontWeight: 600
-                            color: root.failedTranscodes > 0 ? DesktopTheme.color.warning : DesktopTheme.color.foreground
-                            elide: Text.ElideRight
-                        }
-                        DesktopText {
-                            width: parent.width
-                            text: root.transcodeError.length > 0 ? root.transcodeError
-                                : (root.failedTranscodes > 0 ? root.failedTranscodes + " failed session(s)" : "No failed sessions")
-                            typeRole: DesktopTheme.text.caption
-                            color: root.transcodeError.length > 0 ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
-                            elide: Text.ElideRight
-                        }
-                        DesktopButton {
-                            visible: root.transcodeError.length > 0
-                            text: "Retry"
-                            size: "sm"
-                            variant: "ghost"
-                            onClicked: root.loadTranscode()
-                        }
-                    }
+                    label: "Failed Transcodes"
+                    link: "/admin/media?tab=transcode"
+                    value: root.transcodeLoading ? "…" : String(root.failedTranscodes)
+                    sub: root.failedTranscodes > 0 ? root.failedTranscodes + " failed session(s)" : "No failed sessions"
+                    accent: root.failedTranscodes > 0 ? "warning" : "default"
+                    outlined: root.failedTranscodes > 0
+                    errorText: root.transcodeError
+                    onActivated: root.router.navigate(link)
+                    onRetryRequested: transcodeRead.load()
                 }
 
-                Rectangle {
+                OpsStatCard {
                     objectName: "dashboardRecommendationsCard"
                     Layout.fillWidth: true
-                    radius: DesktopTheme.radius.lg
-                    color: DesktopTheme.color.card
-                    border.width: 1
-                    border.color: root.recsStale ? DesktopTheme.color.warning : DesktopTheme.color.border
-                    implicitHeight: recsCardColumn.implicitHeight + 28
-                    height: implicitHeight
-                    Column {
-                        id: recsCardColumn
-                        anchors.fill: parent
-                        anchors.margins: 14
-                        spacing: 4
-                        DesktopText { width: parent.width; text: "Recommendations"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                        DesktopText {
-                            width: parent.width
-                            text: root.freshnessLoading ? "…" : (root.freshness ? (root.recsStale ? "Stale" : "Fresh") : "—")
-                            typeRole: DesktopTheme.text.title
-                            fontWeight: 600
-                            color: root.recsStale ? DesktopTheme.color.warning : DesktopTheme.color.foreground
-                            elide: Text.ElideRight
-                        }
-                        DesktopText {
-                            width: parent.width
-                            text: root.freshnessError.length > 0 ? root.freshnessError
-                                : (root.freshness && root.freshness.avg_age_seconds != null
-                                    ? "Avg age: " + Math.round(Number(root.freshness.avg_age_seconds) / 3600) + "h"
-                                    : (root.freshnessLoading ? "Loading..." : "No freshness data"))
-                            typeRole: DesktopTheme.text.caption
-                            color: root.freshnessError.length > 0 ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
-                            elide: Text.ElideRight
-                        }
-                        DesktopButton {
-                            visible: root.freshnessError.length > 0
-                            text: "Retry"
-                            size: "sm"
-                            variant: "ghost"
-                            onClicked: root.loadFreshness()
-                        }
-                    }
+                    label: "Recommendations"
+                    link: "/admin/analytics?tab=recommendations"
+                    value: root.freshnessLoading ? "…" : (root.freshness ? (root.recsStale ? "Stale" : "Fresh") : "—")
+                    sub: root.freshness && root.freshness.avg_age_seconds != null
+                        ? "Avg age: " + Math.round(Number(root.freshness.avg_age_seconds) / 3600) + "h"
+                        : (root.freshnessLoading ? "Loading..." : "No freshness data")
+                    accent: root.recsStale ? "warning" : "default"
+                    outlined: root.recsStale
+                    errorText: root.freshnessError
+                    onActivated: root.router.navigate(link)
+                    onRetryRequested: freshnessRead.load()
                 }
 
-                Rectangle {
+                OpsStatCard {
                     objectName: "dashboardStorageCard"
                     Layout.fillWidth: true
-                    radius: DesktopTheme.radius.lg
-                    color: DesktopTheme.color.card
-                    border.width: 1
-                    border.color: DesktopTheme.color.border
-                    implicitHeight: storageCardColumn.implicitHeight + 28
-                    height: implicitHeight
-                    Column {
-                        id: storageCardColumn
-                        anchors.fill: parent
-                        anchors.margins: 14
-                        spacing: 4
-                        DesktopText { width: parent.width; text: "Storage"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                        DesktopText {
+                    label: "Storage"
+                    link: "/admin/media"
+                    value: root.storageLoading ? "…"
+                        : (root.storageStats && root.storageStats.totalSize != null ? fmt.bytes(root.storageStats.totalSize) : "—")
+                    sub: root.storageStats && root.storageStats.totalImages != null
+                        ? String(root.storageStats.totalImages) + " images" : (root.storageLoading ? "Loading..." : "")
+                    errorText: root.storageError
+                    onActivated: root.router.navigate(link)
+                    onRetryRequested: storageRead.load()
+                }
+            }
+
+            DesktopCard {
+                objectName: "dashboardAlertsCard"
+                width: parent.width
+                title: "Recent Alerts"
+
+                Column {
+                    width: parent.width
+                    spacing: 8
+
+                    OpsNotice {
+                        width: parent.width
+                        text: alertsRead.errorMessage.length > 0 ? "Failed to load alerts: " + alertsRead.errorMessage : ""
+                        kind: "error"
+                        actionText: "Retry"
+                        onActionActivated: alertsRead.load()
+                    }
+
+                    DesktopText {
+                        visible: alertsRead.errorMessage.length === 0 && root.alerts.length === 0
+                        text: alertsRead.loading ? "Loading alerts..." : "No recent alerts"
+                        typeRole: DesktopTheme.text.caption
+                        color: DesktopTheme.color.mutedForeground
+                    }
+
+                    Repeater {
+                        model: root.alerts
+                        delegate: RowLayout {
+                            id: alertRow
+                            required property var modelData
+                            objectName: "dashboardAlert"
+                            readonly property alias title: alertTitle.text
                             width: parent.width
-                            text: root.storageLoading ? "…"
-                                : (root.storageStats && root.storageStats.totalSize != null ? fmt.bytes(root.storageStats.totalSize) : "—")
-                            typeRole: DesktopTheme.text.title
-                            fontWeight: 600
-                            color: DesktopTheme.color.foreground
-                            elide: Text.ElideRight
-                        }
-                        DesktopText {
-                            width: parent.width
-                            text: root.storageError.length > 0 ? root.storageError
-                                : (root.storageStats && root.storageStats.totalImages != null
-                                    ? String(root.storageStats.totalImages) + " images" : "Loading...")
-                            typeRole: DesktopTheme.text.caption
-                            color: root.storageError.length > 0 ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
-                            elide: Text.ElideRight
-                        }
-                        DesktopButton {
-                            visible: root.storageError.length > 0
-                            text: "Retry"
-                            size: "sm"
-                            variant: "ghost"
-                            onClicked: root.loadStorage()
+                            spacing: 10
+
+                            Rectangle {
+                                Layout.preferredWidth: 2
+                                Layout.fillHeight: true
+                                color: DesktopTheme.color.accentText
+                            }
+                            DesktopText {
+                                id: alertTitle
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: String(alertRow.modelData.title || alertRow.modelData.eventType)
+                                typeRole: DesktopTheme.text.bodySm
+                                color: DesktopTheme.color.foreground
+                                elide: Text.ElideRight
+                            }
+                            DesktopText {
+                                text: fmt.relative(alertRow.modelData.createdAt)
+                                typeRole: DesktopTheme.text.caption
+                                color: DesktopTheme.color.mutedForeground
+                            }
                         }
                     }
                 }
@@ -525,7 +463,7 @@ FocusScope {
                         text: root.statusError.length > 0 ? "Failed to load monitor status: " + root.statusError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: root.loadStatus()
+                        onActionActivated: statusRead.load()
                     }
 
                     Flow {
@@ -595,7 +533,7 @@ FocusScope {
                         text: root.transcodeError.length > 0 ? "Failed to load transcode sessions: " + root.transcodeError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: root.loadTranscode()
+                        onActionActivated: transcodeRead.load()
                     }
 
                     DesktopText {

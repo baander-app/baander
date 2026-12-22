@@ -155,6 +155,13 @@ qt_add_qml_module(desktop_screens
         admin/ops/OpsNotice.qml
         admin/ops/OpsKeyValue.qml
         admin/ops/OpsStatCard.qml
+        admin/ops/OpsReadState.qml
+        admin/ops/OpsRangePresets.qml
+        admin/ops/OpsBar.qml
+        admin/ops/OpsCronField.qml
+        admin/ops/OpsCursorRead.qml
+        admin/ops/OpsOffsetRead.qml
+        admin/ops/OpsCheckMenu.qml
         admin/ops/PartyMemberList.qml
         admin/ops/AdminDashboardTab.qml
         admin/ops/AdminJobsTab.qml
@@ -178,7 +185,9 @@ qt_add_qml_module(desktop_screens
         admin/library/GenresTab.qml
         admin/library/DuplicatesTab.qml
         admin/library/LyricsTab.qml
+        admin/library/MusicBrainzComparison.qml
         admin/library/MusicBrainzMatchDialog.qml
+        admin/library/MusicBrainzMatchText.qml
         admin/library/VideoMatchDialog.qml
         admin/library/VideoMatchReviewSection.qml
         admin/library/VideoLibrarySettingsPanel.qml
@@ -190,7 +199,17 @@ qt_add_qml_module(desktop_screens
         admin/AdminRadioPage.qml
         admin/AdminAnalyticsPage.qml
         admin/AdminSettingsPage.qml
+        admin/logs/AdminLogModel.qml
+        admin/logs/AdminLogMessages.qml
+        admin/logs/AdminLogSources.qml
+        admin/logs/AdminLogCoverage.qml
+        admin/logs/AdminLogInspector.qml
+        admin/logs/AdminLogSqlPanel.qml
         admin/AdminLogsPage.qml
+        admin/spans/AdminSpanFormat.qml
+        admin/spans/AdminSpanWaterfall.qml
+        admin/spans/AdminSpanTraceHeader.qml
+        admin/spans/AdminSpanInspector.qml
         admin/AdminSpansPage.qml
         admin/AdminPartiesPage.qml
     RESOURCES

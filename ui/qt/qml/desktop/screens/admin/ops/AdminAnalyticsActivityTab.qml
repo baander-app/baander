@@ -16,19 +16,17 @@ FocusScope {
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var summary: null
-    property var engagement: null
-    property var topTracks: []
-    property var topArtists: []
-    property bool summaryLoading: false
-    property bool engagementLoading: false
-    property bool tracksLoading: false
-    property bool artistsLoading: false
-    property string summaryError: ""
-    property string engagementError: ""
-    property string tracksError: ""
-    property string artistsError: ""
+    readonly property alias summary: summaryRead.value
+    readonly property alias engagement: engagementRead.value
+    readonly property alias topTracks: tracksRead.rows
+    readonly property alias topArtists: artistsRead.rows
+    readonly property alias summaryLoading: summaryRead.loading
+    readonly property alias engagementLoading: engagementRead.loading
+    readonly property alias tracksLoading: tracksRead.loading
+    readonly property alias artistsLoading: artistsRead.loading
     property string validationError: ""
+    property string fromValue: ""
+    property string toValue: ""
 
     readonly property var topTrackRows: {
         const rows = []
@@ -51,75 +49,33 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
 
-    OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
-    Component.onCompleted: {
-        fromField.text = fmt.daysAgoIso(30)
+    component ActivityRead: DesktopLiveRead {
+        api: root.effectiveApi
+        query: ({ from: root.fromValue, to: root.toValue })
+        families: ["activity"]
+        sampleInterval: 30000
+    }
+
+    ActivityRead { id: summaryRead; path: "/api/admin/activity/summary" }
+    ActivityRead { id: engagementRead; path: "/api/admin/activity/engagement" }
+    ActivityRead { id: tracksRead; path: "/api/admin/activity/top-tracks" }
+    ActivityRead { id: artistsRead; path: "/api/admin/activity/top-artists" }
+
+    Component.onCompleted: root.showPreset(30 * 24)
+
+    function showPreset(hours) {
+        fromField.text = fmt.daysAgoIso(hours / 24)
         toField.text = fmt.todayIso()
         root.loadAll()
+        presets.hours = hours
     }
-
-    function loadSummary() {
-        root.summaryLoading = true
-        root.summaryError = ""
-        net.get("/api/admin/activity/summary", { from: root.fromValue, to: root.toValue }, function(response) {
-            root.summaryLoading = false
-            if (!response || !response.ok) {
-                root.summaryError = fmt.apiError(response)
-                return
-            }
-            root.summary = fmt.payload(response)
-        })
-    }
-
-    function loadEngagement() {
-        root.engagementLoading = true
-        root.engagementError = ""
-        net.get("/api/admin/activity/engagement", { from: root.fromValue, to: root.toValue }, function(response) {
-            root.engagementLoading = false
-            if (!response || !response.ok) {
-                root.engagementError = fmt.apiError(response)
-                return
-            }
-            root.engagement = fmt.payload(response)
-        })
-    }
-
-    function loadTracks() {
-        root.tracksLoading = true
-        root.tracksError = ""
-        net.get("/api/admin/activity/top-tracks", { from: root.fromValue, to: root.toValue }, function(response) {
-            root.tracksLoading = false
-            if (!response || !response.ok) {
-                root.tracksError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.topTracks = Array.isArray(data) ? data : []
-        })
-    }
-
-    function loadArtists() {
-        root.artistsLoading = true
-        root.artistsError = ""
-        net.get("/api/admin/activity/top-artists", { from: root.fromValue, to: root.toValue }, function(response) {
-            root.artistsLoading = false
-            if (!response || !response.ok) {
-                root.artistsError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.topArtists = Array.isArray(data) ? data : []
-        })
-    }
-
-    property string fromValue: ""
-    property string toValue: ""
 
     function loadAll() {
         const from = fromField.text.trim()
         const to = toField.text.trim()
+        presets.hours = 0
         if (from.length === 0 || to.length === 0) {
             root.validationError = "Both date fields are required."
             return
@@ -127,10 +83,7 @@ FocusScope {
         root.validationError = ""
         root.fromValue = from
         root.toValue = to
-        loadSummary()
-        loadEngagement()
-        loadTracks()
-        loadArtists()
+        for (const read of [summaryRead, engagementRead, tracksRead, artistsRead]) read.load()
     }
 
     DesktopScrollArea {
@@ -142,6 +95,13 @@ FocusScope {
             width: Math.max(0, parent.width - 48)
             spacing: 14
 
+            OpsRangePresets {
+                id: presets
+                width: parent.width
+                presets: [{ label: "7d", hours: 7 * 24 }, { label: "30d", hours: 30 * 24 }, { label: "90d", hours: 90 * 24 }]
+                onPicked: hours => root.showPreset(hours)
+            }
+
             Flow {
                 width: parent.width
                 spacing: 8
@@ -150,12 +110,14 @@ FocusScope {
                     objectName: "activityFrom"
                     width: Math.min(150, parent.width)
                     label: "From (YYYY-MM-DD)"
+                    onAccepted: root.loadAll()
                 }
                 DesktopTextField {
                     id: toField
                     objectName: "activityTo"
                     width: Math.min(150, parent.width)
                     label: "To (YYYY-MM-DD)"
+                    onAccepted: root.loadAll()
                 }
                 DesktopButton {
                     objectName: "activityApply"
@@ -184,39 +146,32 @@ FocusScope {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 130
                     label: "Total Plays"
-                    value: root.summaryLoading ? "…" : (root.summary ? fmt.count(root.summary.total_plays) : "—")
+                    value: root.summary ? fmt.count(root.summary.total_plays) : "—"
                 }
                 OpsStatCard {
                     objectName: "activityUniqueTracksCard"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 130
                     label: "Unique Tracks"
-                    value: root.summaryLoading ? "…" : (root.summary ? fmt.count(root.summary.unique_tracks) : "—")
+                    value: root.summary ? fmt.count(root.summary.unique_tracks) : "—"
                 }
                 OpsStatCard {
                     objectName: "activityUniqueArtistsCard"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 130
                     label: "Unique Artists"
-                    value: root.summaryLoading ? "…" : (root.summary ? fmt.count(root.summary.unique_artists) : "—")
+                    value: root.summary ? fmt.count(root.summary.unique_artists) : "—"
                 }
                 OpsStatCard {
                     objectName: "activityListeningTimeCard"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 130
                     label: "Listening Time"
-                    value: root.summaryLoading ? "…" : (root.summary ? fmt.durationSeconds(root.summary.total_listening_time) : "—")
+                    value: root.summary ? fmt.durationSeconds(root.summary.total_listening_time) : "—"
                 }
             }
 
-            OpsNotice {
-                width: parent.width
-                visible: root.summaryError.length > 0
-                text: root.summaryError.length > 0 ? "Failed to load activity summary: " + root.summaryError : ""
-                kind: "error"
-                actionText: "Retry"
-                onActionActivated: root.loadSummary()
-            }
+            OpsReadState { width: parent.width; read: summaryRead; subject: "activity summary" }
 
             GridLayout {
                 width: parent.width
@@ -229,32 +184,25 @@ FocusScope {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 130
                     label: "Active Users"
-                    value: root.engagementLoading ? "…" : (root.engagement ? fmt.count(root.engagement.active_users) : "—")
+                    value: root.engagement ? fmt.count(root.engagement.active_users) : "—"
                 }
                 OpsStatCard {
                     objectName: "engagementPlaysPerUserCard"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 130
                     label: "Avg Plays/User"
-                    value: root.engagementLoading ? "…" : (root.engagement ? Number(root.engagement.avg_plays_per_user || 0).toFixed(1) : "—")
+                    value: root.engagement ? Number(root.engagement.avg_plays_per_user || 0).toFixed(1) : "—"
                 }
                 OpsStatCard {
                     objectName: "engagementSessionCard"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 130
                     label: "Avg Session"
-                    value: root.engagementLoading ? "…" : (root.engagement ? fmt.durationSeconds(Math.round(Number(root.engagement.avg_session_length || 0))) : "—")
+                    value: root.engagement ? fmt.durationSeconds(Math.round(Number(root.engagement.avg_session_length || 0))) : "—"
                 }
             }
 
-            OpsNotice {
-                width: parent.width
-                visible: root.engagementError.length > 0
-                text: root.engagementError.length > 0 ? "Failed to load engagement: " + root.engagementError : ""
-                kind: "error"
-                actionText: "Retry"
-                onActionActivated: root.loadEngagement()
-            }
+            OpsReadState { width: parent.width; read: engagementRead; subject: "engagement" }
 
             GridLayout {
                 width: parent.width
@@ -271,22 +219,9 @@ FocusScope {
                     Column {
                         width: parent.width
                         spacing: 6
-                        Row {
-                            visible: root.tracksLoading
-                            spacing: 8
-                            DesktopSpinner { width: 14; height: 14 }
-                            DesktopText { text: "Loading top tracks..."; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                        }
-                        OpsNotice {
-                            width: parent.width
-                            visible: root.tracksError.length > 0
-                            text: root.tracksError.length > 0 ? "Failed to load top tracks: " + root.tracksError : ""
-                            kind: "error"
-                            actionText: "Retry"
-                            onActionActivated: root.loadTracks()
-                        }
+                        OpsReadState { width: parent.width; read: tracksRead; subject: "top tracks" }
                         DesktopTable {
-                            visible: !root.tracksLoading && root.tracksError.length === 0
+                            visible: tracksRead.value !== null
                             width: parent.width
                             height: Math.max(120, Math.min(360, root.topTrackRows.length * 36 + 40))
                             columns: ["#", "Track", "Artist", "Plays"]
@@ -305,22 +240,9 @@ FocusScope {
                     Column {
                         width: parent.width
                         spacing: 6
-                        Row {
-                            visible: root.artistsLoading
-                            spacing: 8
-                            DesktopSpinner { width: 14; height: 14 }
-                            DesktopText { text: "Loading top artists..."; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                        }
-                        OpsNotice {
-                            width: parent.width
-                            visible: root.artistsError.length > 0
-                            text: root.artistsError.length > 0 ? "Failed to load top artists: " + root.artistsError : ""
-                            kind: "error"
-                            actionText: "Retry"
-                            onActionActivated: root.loadArtists()
-                        }
+                        OpsReadState { width: parent.width; read: artistsRead; subject: "top artists" }
                         DesktopTable {
-                            visible: !root.artistsLoading && root.artistsError.length === 0
+                            visible: artistsRead.value !== null
                             width: parent.width
                             height: Math.max(120, Math.min(360, root.topArtistRows.length * 36 + 40))
                             columns: ["#", "Artist", "Plays"]

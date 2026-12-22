@@ -16,21 +16,21 @@ FocusScope {
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var stats: null
-    property bool statsLoading: false
-    property string statsError: ""
+    readonly property alias stats: statsRead.value
+    readonly property alias statsLoading: statsRead.loading
+    readonly property alias statsError: statsRead.errorMessage
 
-    property var coroutines: null
-    property bool coroutinesLoading: false
-    property string coroutinesError: ""
+    readonly property alias coroutines: coroutinesRead.value
+    readonly property alias coroutinesLoading: coroutinesRead.loading
+    readonly property alias coroutinesError: coroutinesRead.errorMessage
 
-    property var workerStats: null
-    property bool workerStatsLoading: false
-    property string workerStatsError: ""
+    readonly property alias workerStats: workerStatsRead.value
+    readonly property alias workerStatsLoading: workerStatsRead.loading
+    readonly property alias workerStatsError: workerStatsRead.errorMessage
 
-    property var spans: []
-    property bool spansLoading: false
-    property string spansError: ""
+    readonly property alias spans: spansRead.rows
+    readonly property alias spansLoading: spansRead.loading
+    readonly property alias spansError: spansRead.errorMessage
 
     property bool clearing: false
     property string actionMessage: ""
@@ -49,10 +49,9 @@ FocusScope {
                 String(w.worker_id),
                 String(process.pid != null ? process.pid : "—"),
                 fmt.uptime(process.uptime),
-                fmt.count(memory.usage) + " MB",
-                fmt.count(memory.peak) + " MB",
-                fmt.count(memory.real) + " MB",
-                fmt.count(coroutines.coroutine_num)
+                fmt.count(memory.usage) + " / " + fmt.count(memory.peak) + " MB",
+                fmt.count(memory.real) + " / " + fmt.count(memory.real_peak) + " MB",
+                fmt.count(coroutines.coroutine_num) + " / " + fmt.count(coroutines.coroutine_peak_num)
             ])
         }
         return rows
@@ -100,67 +99,36 @@ FocusScope {
     OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
-    Component.onCompleted: if (root.superAuthorized) root.refreshAll()
+    component RuntimeRead: DesktopLiveRead {
+        api: root.effectiveApi
+        families: ["admin-runtime"]
+        sampleInterval: 5000
+    }
+
+    RuntimeRead { id: statsRead; path: "/api/debug/stats" }
+    RuntimeRead { id: coroutinesRead; path: "/api/debug/coroutines" }
+    RuntimeRead { id: workerStatsRead; path: "/api/debug/workers" }
+    RuntimeRead {
+        id: spansRead
+        path: "/api/debug/spans"
+        query: ({ limit: 50 })
+        sampleInterval: 10000
+        held: root.clearing
+    }
+
+    Component.onCompleted: root.refreshAll()
+
+    /** Names every worker that is missing from a snapshot, so a partial one never looks complete. */
+    function workerFailures(snapshot) {
+        if (!snapshot) return ""
+        const missing = (snapshot.missing_workers || []).map(id => "Worker " + id + " did not answer in time.")
+        const failed = (snapshot.worker_errors || []).map(entry => "Worker " + entry.worker_id + " failed: " + (entry.error || ""))
+        return missing.concat(failed).join(" ")
+    }
 
     function refreshAll() {
         if (!root.superAuthorized) return
-        loadStats()
-        loadCoroutines()
-        loadWorkerStats()
-        loadSpans()
-    }
-
-    function loadStats() {
-        root.statsLoading = true
-        root.statsError = ""
-        net.get("/api/debug/stats", {}, function(response) {
-            root.statsLoading = false
-            if (!response || !response.ok) {
-                root.statsError = fmt.apiError(response)
-                return
-            }
-            root.stats = fmt.payload(response)
-        })
-    }
-
-    function loadCoroutines() {
-        root.coroutinesLoading = true
-        root.coroutinesError = ""
-        net.get("/api/debug/coroutines", {}, function(response) {
-            root.coroutinesLoading = false
-            if (!response || !response.ok) {
-                root.coroutinesError = fmt.apiError(response)
-                return
-            }
-            root.coroutines = fmt.payload(response)
-        })
-    }
-
-    function loadWorkerStats() {
-        root.workerStatsLoading = true
-        root.workerStatsError = ""
-        net.get("/api/debug/workers", {}, function(response) {
-            root.workerStatsLoading = false
-            if (!response || !response.ok) {
-                root.workerStatsError = fmt.apiError(response)
-                return
-            }
-            root.workerStats = fmt.payload(response)
-        })
-    }
-
-    function loadSpans() {
-        root.spansLoading = true
-        root.spansError = ""
-        net.get("/api/debug/spans", { limit: 50 }, function(response) {
-            root.spansLoading = false
-            if (!response || !response.ok) {
-                root.spansError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.spans = Array.isArray(data) ? data : []
-        })
+        for (const read of [statsRead, coroutinesRead, workerStatsRead, spansRead]) read.load()
     }
 
     function deleteSpans() {
@@ -175,7 +143,7 @@ FocusScope {
             }
             root.actionKind = "success"
             root.actionMessage = "Spans deleted."
-            root.loadSpans()
+            spansRead.refresh()
         })
     }
 
@@ -198,7 +166,8 @@ FocusScope {
             width: Math.max(0, parent.width - 48)
             spacing: 14
 
-            Row {
+            Flow {
+                width: parent.width
                 spacing: 8
                 DesktopButton {
                     objectName: "diagnosticsRefresh"
@@ -215,6 +184,13 @@ FocusScope {
                     variant: "destructive"
                     enabled: !root.clearing
                     onClicked: root.deleteOpen = true
+                }
+                DesktopButton {
+                    objectName: "diagnosticsOpenSpans"
+                    text: "Open spans"
+                    size: "sm"
+                    variant: "ghost"
+                    onClicked: root.router.navigate("/admin/spans")
                 }
             }
 
@@ -245,30 +221,18 @@ FocusScope {
                         text: root.statsError.length > 0 ? "Failed to load server diagnostics: " + root.statsError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: root.loadStats()
+                        onActionActivated: statsRead.load()
                     }
                     OpsNotice {
                         width: parent.width
-                        visible: root.stats !== null && ((root.stats.missing_workers && root.stats.missing_workers.length > 0)
-                            || (root.stats.worker_errors && root.stats.worker_errors.length > 0))
+                        text: root.workerFailures(root.stats)
                         kind: "warning"
-                        text: {
-                            if (!root.stats) return ""
-                            const parts = []
-                            const missing = root.stats.missing_workers || []
-                            for (let i = 0; i < missing.length; ++i) parts.push("Worker " + String(missing[i]) + " did not answer in time.")
-                            const errors = root.stats.worker_errors || []
-                            for (let i = 0; i < errors.length; ++i) {
-                                parts.push("Worker " + String(errors[i].worker_id) + " failed: " + String(errors[i].error || ""))
-                            }
-                            return parts.join(" ")
-                        }
                     }
                     DesktopTable {
                         visible: root.stats !== null && !root.statsLoading && root.statsError.length === 0
                         width: parent.width
                         height: Math.max(120, root.workerRows.length * 36 + 40)
-                        columns: ["Worker", "PID", "Uptime", "Memory", "Peak", "Real", "Coroutines"]
+                        columns: ["Worker", "PID", "Uptime", "Memory / peak", "Real / peak", "Coroutines / peak"]
                         rows: root.workerRows
                         emptyText: "No worker answered"
                     }
@@ -317,14 +281,12 @@ FocusScope {
                         text: root.coroutinesError.length > 0 ? "Failed to load coroutine statistics: " + root.coroutinesError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: root.loadCoroutines()
+                        onActionActivated: coroutinesRead.load()
                     }
                     OpsNotice {
                         width: parent.width
-                        visible: root.coroutines !== null && ((root.coroutines.missing_workers && root.coroutines.missing_workers.length > 0)
-                            || (root.coroutines.worker_errors && root.coroutines.worker_errors.length > 0))
+                        text: root.workerFailures(root.coroutines)
                         kind: "warning"
-                        text: "Coroutine statistics are incomplete for one or more workers."
                     }
                     DesktopTable {
                         visible: root.coroutines !== null && !root.coroutinesLoading && root.coroutinesError.length === 0
@@ -357,7 +319,7 @@ FocusScope {
                         text: root.workerStatsError.length > 0 ? "Failed to load worker pool statistics: " + root.workerStatsError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: root.loadWorkerStats()
+                        onActionActivated: workerStatsRead.load()
                     }
                     DesktopText {
                         width: parent.width
@@ -396,7 +358,7 @@ FocusScope {
                         text: root.spansError.length > 0 ? "Failed to load spans: " + root.spansError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: root.loadSpans()
+                        onActionActivated: spansRead.load()
                     }
                     DesktopTable {
                         visible: !root.spansLoading && root.spansError.length === 0

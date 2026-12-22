@@ -17,12 +17,31 @@ OpsPage {
     OpsFormat { id: fmt }
 
     property bool _started: false
-    property var parties: []
-    property bool partiesLoading: false
-    property string partiesError: ""
-    property var rooms: []
-    property bool roomsLoading: false
-    property string roomsError: ""
+    readonly property var parties: partiesRead.rows
+    readonly property bool partiesLoading: partiesRead.loading
+    readonly property string partiesError: partiesRead.errorMessage
+    readonly property var rooms: roomsRead.rows
+    readonly property bool roomsLoading: roomsRead.loading
+    readonly property string roomsError: roomsRead.errorMessage
+
+    DesktopLiveRead {
+        id: partiesRead
+        api: root.effectiveApi
+        path: "/api/admin/parties"
+        families: ["admin-runtime"]
+        sampleInterval: 5000
+        held: !root._started || root.deleting
+    }
+    DesktopLiveRead {
+        id: roomsRead
+        api: root.effectiveApi
+        path: "/api/admin/party-rooms"
+        families: ["admin-runtime"]
+        sampleInterval: 5000
+        held: !root._started || root.deleting
+    }
+    DesktopRowModel { id: partyRows; items: root.parties; keyField: "publicId" }
+    DesktopRowModel { id: roomRows; items: root.rooms; keyField: "publicId" }
 
     property string actionMessage: ""
     property string actionKind: "info"
@@ -46,36 +65,8 @@ OpsPage {
     onAllowedChanged: if (root.allowed) root.start()
 
     function loadAll() {
-        loadParties()
-        loadRooms()
-    }
-
-    function loadParties() {
-        root.partiesLoading = true
-        root.partiesError = ""
-        net.get("/api/admin/parties", {}, function(response) {
-            root.partiesLoading = false
-            if (!response || !response.ok) {
-                root.partiesError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.parties = Array.isArray(data) ? data : []
-        })
-    }
-
-    function loadRooms() {
-        root.roomsLoading = true
-        root.roomsError = ""
-        net.get("/api/admin/party-rooms", {}, function(response) {
-            root.roomsLoading = false
-            if (!response || !response.ok) {
-                root.roomsError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.rooms = Array.isArray(data) ? data : []
-        })
+        partiesRead.load()
+        roomsRead.load()
     }
 
     function askEndParty(party) {
@@ -147,20 +138,9 @@ OpsPage {
                 root.actionKind = "success"
                 root.actionMessage = successText
             }
-            root.loadAll()
+            partiesRead.refresh()
+            roomsRead.refresh()
         })
-    }
-
-    function roleLabel(role) {
-        return String(role || "") === "host" ? "Host" : "Member"
-    }
-
-    function stateLabel(state) {
-        const value = String(state || "")
-        if (value === "following") return "Following"
-        if (value === "stepped_out") return "Stepped out"
-        if (value === "away") return "Away"
-        return value
     }
 
     function playbackLabel(state) {
@@ -231,7 +211,7 @@ OpsPage {
                     text: root.partiesError.length > 0 ? "Failed to load parties: " + root.partiesError : ""
                     kind: "error"
                     actionText: "Retry"
-                    onActionActivated: root.loadParties()
+                    onActionActivated: partiesRead.load()
                 }
 
                 DesktopText {
@@ -242,11 +222,13 @@ OpsPage {
                 }
 
                 Repeater {
-                    model: root.parties
+                    model: partyRows
                     delegate: DesktopCard {
-                        objectName: "partyCard-" + String(modelData.publicId)
+                        id: partyCard
+                        readonly property var party: JSON.parse(model.json)
+                        objectName: "partyCard-" + String(party.publicId)
                         width: parent.width
-                        title: root.kindLabel(modelData.kind)
+                        title: root.kindLabel(party.kind)
 
                         Column {
                             width: parent.width
@@ -261,27 +243,27 @@ OpsPage {
                                     spacing: 2
                                     DesktopText {
                                         width: parent.width
-                                        text: modelData.currentItem ? String(modelData.currentItem.title || "") : "Nothing playing"
+                                        text: party.currentItem ? String(party.currentItem.title || "") : "Nothing playing"
                                         typeRole: DesktopTheme.text.subtitle
                                         color: DesktopTheme.color.foreground
                                         elide: Text.ElideRight
                                     }
                                     DesktopText {
                                         width: parent.width
-                                        visible: modelData.currentItem && modelData.currentItem.subtitle
-                                        text: modelData.currentItem && modelData.currentItem.subtitle ? String(modelData.currentItem.subtitle) : ""
+                                        visible: party.currentItem && party.currentItem.subtitle
+                                        text: party.currentItem && party.currentItem.subtitle ? String(party.currentItem.subtitle) : ""
                                         typeRole: DesktopTheme.text.bodySm
                                         color: DesktopTheme.color.mutedForeground
                                         elide: Text.ElideRight
                                     }
                                 }
                                 DesktopButton {
-                                    objectName: "partyEndButton-" + String(modelData.publicId)
+                                    objectName: "partyEndButton-" + String(party.publicId)
                                     Layout.alignment: Qt.AlignVCenter
                                     text: "End Party"
                                     size: "sm"
                                     variant: "destructive"
-                                    onClicked: root.askEndParty(modelData)
+                                    onClicked: root.askEndParty(party)
                                 }
                             }
 
@@ -294,33 +276,33 @@ OpsPage {
                                 OpsKeyValue {
                                     width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Host"
-                                    value: modelData.hostName ? String(modelData.hostName) : "No host"
+                                    value: party.hostName ? String(party.hostName) : "No host"
                                 }
                                 OpsKeyValue {
                                     width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Room"
-                                    value: modelData.roomName ? String(modelData.roomName) : "No room"
+                                    value: party.roomName ? String(party.roomName) : "No room"
                                 }
                                 OpsKeyValue {
                                     width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Playback"
-                                    value: root.playbackLabel(modelData.playbackState)
+                                    value: root.playbackLabel(party.playbackState)
                                 }
                                 OpsKeyValue {
                                     width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Running time"
-                                    value: fmt.durationSeconds(modelData.runningSeconds)
+                                    value: fmt.durationSeconds(party.runningSeconds)
                                 }
                                 OpsKeyValue {
                                     width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Members"
-                                    value: String(modelData.members && modelData.members.length !== undefined ? modelData.members.length : 0)
-                                        + " / " + String(modelData.maxMembers)
+                                    value: String(party.members && party.members.length !== undefined ? party.members.length : 0)
+                                        + " / " + String(party.maxMembers)
                                 }
                                 OpsKeyValue {
                                     width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Transcode slots"
-                                    value: String(modelData.transcodeSlotsInUse)
+                                    value: String(party.transcodeSlotsInUse)
                                 }
                             }
 
@@ -331,7 +313,7 @@ OpsPage {
                             }
 
                             PartyMemberList {
-                                party: modelData
+                                party: partyCard.party
                                 onRemoveMemberRequested: function(partyId, userId, memberName) {
                                     root.askRemoveMember(partyId, userId, memberName)
                                 }
@@ -372,7 +354,7 @@ OpsPage {
                     text: root.roomsError.length > 0 ? "Failed to load party rooms: " + root.roomsError : ""
                     kind: "error"
                     actionText: "Retry"
-                    onActionActivated: root.loadRooms()
+                    onActionActivated: roomsRead.load()
                 }
 
                 DesktopText {
@@ -383,9 +365,10 @@ OpsPage {
                 }
 
                 Repeater {
-                    model: root.rooms
+                    model: roomRows
                     delegate: Rectangle {
-                        objectName: "partyRoomRow-" + String(modelData.publicId)
+                        readonly property var room: JSON.parse(model.json)
+                        objectName: "partyRoomRow-" + String(room.publicId)
                         width: parent.width
                         implicitHeight: roomColumn.implicitHeight + 16
                         height: implicitHeight
@@ -408,30 +391,30 @@ OpsPage {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 40
                                     Layout.alignment: Qt.AlignVCenter
-                                    text: String(modelData.name || "")
+                                    text: String(room.name || "")
                                     typeRole: DesktopTheme.text.bodySm
                                     color: DesktopTheme.color.foreground
                                     elide: Text.ElideRight
                                 }
                                 DesktopText {
                                     Layout.alignment: Qt.AlignVCenter
-                                    text: modelData.runningPartyId ? "Party running" : "Waiting"
+                                    text: room.runningPartyId ? "Party running" : "Waiting"
                                     typeRole: DesktopTheme.text.caption
-                                    color: modelData.runningPartyId ? DesktopTheme.color.success : DesktopTheme.color.mutedForeground
+                                    color: room.runningPartyId ? DesktopTheme.color.success : DesktopTheme.color.mutedForeground
                                 }
                                 DesktopButton {
-                                    objectName: "partyRoomDelete-" + String(modelData.publicId)
+                                    objectName: "partyRoomDelete-" + String(room.publicId)
                                     Layout.alignment: Qt.AlignVCenter
                                     text: "Delete Room"
                                     size: "sm"
                                     variant: "destructive"
-                                    onClicked: root.askDeleteRoom(modelData)
+                                    onClicked: root.askDeleteRoom(room)
                                 }
                             }
 
                             DesktopText {
                                 width: parent.width
-                                text: "Owner: " + String(modelData.ownerName || "—")
+                                text: "Owner: " + String(room.ownerName || "—")
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 elide: Text.ElideRight

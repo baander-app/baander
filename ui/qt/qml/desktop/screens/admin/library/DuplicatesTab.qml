@@ -2,22 +2,26 @@ import QtQuick
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import "../ops"
 
-/** Duplicates tab: library selector, duplicate group cards and album merge. */
+/** Duplicates tab: groups of albums that look alike, of a library or of one album, and merging them. */
 FocusScope {
     id: root
     property var api: null
     property var auth: null
+    /** Shows only the groups of this album. */
+    property string albumId: ""
 
-    property var libraries: []
-    property bool librariesLoading: false
-    property string librariesError: ""
+    property bool completed: false
     property string selectedLibraryId: ""
-
-    property var groups: []
-    property bool loading: false
-    property string errorText: ""
     property string noticeText: ""
+
+    readonly property var libraries: librariesRead.rows
+    readonly property bool librariesLoading: librariesRead.loading
+    readonly property string librariesError: librariesRead.errorMessage
+    readonly property var groups: groupsRead.rows
+    readonly property bool loading: groupsRead.loading
+    readonly property string errorText: groupsRead.errorMessage
 
     property alias librarySelector: librarySelector
     property alias groupRepeater: groupRepeater
@@ -25,17 +29,34 @@ FocusScope {
     property alias duplicatesErrorState: duplicatesErrorState
     property alias duplicatesEmptyState: duplicatesEmptyState
 
-    readonly property int totalDuplicates: groups ? groups.length : 0
-    readonly property int totalAlbumsAffected: {
-        let sum = 0;
-        for (let i = 0; i < groups.length; ++i) sum += Number(groups[i].albumCount || 0);
-        return sum;
-    }
+    readonly property int totalDuplicates: root.groups.length
+    readonly property int totalAlbumsAffected: root.groups.reduce((sum, group) => sum + Number(group.albumCount || 0), 0)
+    readonly property bool ready: !root.loading && !root.librariesLoading && root.errorText.length === 0
+        && root.librariesError.length === 0
 
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
+    /** Leave the album and show every group of the library. */
+    signal showAllRequested()
+
+    DesktopLiveRead {
+        id: librariesRead
+        api: root.api
+        path: "/api/libraries"
+        families: ["libraries"]
+        failure: "Failed to load libraries."
+        onChanged: if (root.selectedLibraryId.length === 0 && root.libraries.length > 0)
+            root.selectLibrary(root.libraries[0].publicId)
+    }
+    DesktopLiveRead {
+        id: groupsRead
+        api: root.api
+        families: ["admin-metadata"]
+        held: mergeDialog.busy
+        failure: "Failed to load duplicates."
+    }
+    DesktopRowModel {
+        id: groupRows
+        items: root.groups.map(group => Object.assign({ key: group.albumIds.join("-") }, group))
+        keyField: "key"
     }
 
     function confidenceLabel(confidence) {
@@ -45,339 +66,243 @@ FocusScope {
         return "Low";
     }
 
-    function confidencePercent(confidence) {
-        return Math.round(Number(confidence || 0) * 100) + "%";
-    }
-
-    function artistNames(album) {
-        const artists = album && album.artists ? album.artists : [];
-        const names = [];
-        for (let i = 0; i < artists.length; ++i) {
-            if (artists[i] && artists[i].name) names.push(String(artists[i].name));
-        }
-        return names.join(", ");
-    }
-
-    function loadLibraries() {
-        if (!root.api) {
-            root.librariesError = "Administrator API is not available.";
-            root.librariesLoading = false;
-            return;
-        }
-        root.librariesLoading = true;
-        root.librariesError = "";
-        root.api.get("/api/libraries", function(response) {
-            root.librariesLoading = false;
-            if (!response || !response.ok) {
-                root.librariesError = root.apiError(response, "Failed to load libraries.");
-                return;
-            }
-            const data = response.data && response.data.data !== undefined ? response.data.data : [];
-            root.libraries = Array.isArray(data) ? data : [];
-            if (root.libraries.length > 0 && root.selectedLibraryId.length === 0) {
-                root.selectedLibraryId = String(root.libraries[0].publicId);
-                root.loadDuplicates();
-            } else if (root.libraries.length === 0) {
-                root.groups = [];
-            }
-        });
+    function confidenceColor(confidence) {
+        if (confidence >= 0.95) return DesktopTheme.color.success;
+        return confidence >= 0.85 ? DesktopTheme.color.info : DesktopTheme.color.warning;
     }
 
     function selectLibrary(libraryId) {
         if (root.selectedLibraryId === libraryId) return;
         root.selectedLibraryId = String(libraryId);
-        root.loadDuplicates();
+        if (root.albumId.length === 0) root.loadGroups();
     }
 
-    function loadDuplicates() {
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            root.loading = false;
-            return;
-        }
-        if (root.selectedLibraryId.length === 0) {
-            root.groups = [];
-            return;
-        }
-        root.loading = true;
-        root.errorText = "";
-        root.api.getWithQuery("/api/admin/albums/duplicates", { libraryId: root.selectedLibraryId }, function(response) {
-            root.loading = false;
-            if (!response || !response.ok) {
-                root.errorText = root.apiError(response, "Failed to load duplicates.");
-                root.groups = [];
-                return;
-            }
-            const data = response.data && response.data.data !== undefined ? response.data.data : [];
-            root.groups = Array.isArray(data) ? data : [];
-        });
+    function loadGroups() {
+        const all = root.selectedLibraryId.length > 0 ? "/api/admin/albums/duplicates" : "";
+        groupsRead.path = root.albumId.length > 0 ? "/api/albums/" + encodeURIComponent(root.albumId) + "/duplicates" : all;
+        groupsRead.query = root.albumId.length > 0 ? {} : { libraryId: root.selectedLibraryId };
+        groupsRead.load();
     }
 
-    Component.onCompleted: loadLibraries()
+    onAlbumIdChanged: if (root.completed) root.loadGroups()
 
-    Item {
-        anchors.fill: parent
+    Component.onCompleted: {
+        root.completed = true;
+        librariesRead.load();
+        root.loadGroups();
+    }
 
-        Column {
-            id: headerColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            spacing: 10
+    Column {
+        id: headerColumn
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        spacing: 10
 
-            Row {
-                width: parent.width
-                spacing: 8
+        Flow {
+            width: parent.width
+            spacing: 8
 
-                DesktopText {
-                    text: "Library"
-                    typeRole: DesktopTheme.text.label
-                    color: DesktopTheme.color.mutedForeground
-                }
-
-                DesktopComboBox {
-                    id: librarySelector
-                    objectName: "duplicatesLibrarySelector"
-                    width: 260
-                    options: {
-                        const items = [];
-                        for (let i = 0; i < root.libraries.length; ++i) {
-                            items.push({ label: String(root.libraries[i].name || ""), value: String(root.libraries[i].publicId) });
-                        }
-                        return items;
-                    }
-                    value: root.selectedLibraryId
-                    placeholderText: root.librariesLoading ? "Loading..." : "Select library..."
-                    onOptionSelected: function(optionValue) { root.selectLibrary(optionValue) }
-                }
-
-                DesktopButton {
-                    text: "Refresh"
-                    size: "sm"
-                    variant: "outline"
-                    enabled: !root.loading && root.selectedLibraryId.length > 0
-                    onClicked: root.loadDuplicates()
-                }
-            }
-
-            DesktopText {
-                width: parent.width
-                visible: root.librariesError.length > 0
-                text: root.librariesError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
+            DesktopComboBox {
+                id: librarySelector
+                objectName: "duplicatesLibrarySelector"
+                visible: root.albumId.length === 0
+                width: 260
+                options: root.libraries.map(library => ({ label: String(library.name || ""), value: String(library.publicId) }))
+                value: root.selectedLibraryId
+                placeholderText: root.librariesLoading ? "Loading..." : "Select library..."
+                onOptionSelected: function(optionValue) { root.selectLibrary(optionValue) }
             }
 
             DesktopButton {
-                visible: root.librariesError.length > 0
-                text: "Retry libraries"
+                objectName: "duplicatesShowAll"
+                visible: root.albumId.length > 0
+                text: "Show all duplicates"
+                iconName: "chevron-left"
                 size: "sm"
-                variant: "outline"
-                onClicked: root.loadLibraries()
+                variant: "secondary"
+                onClicked: root.showAllRequested()
             }
 
-            DesktopText {
-                width: parent.width
-                visible: root.noticeText.length > 0
-                text: root.noticeText
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.success
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
+            DesktopButton {
+                text: "Refresh"
+                iconName: "refresh"
+                size: "sm"
+                variant: "outline"
+                enabled: !root.loading && groupsRead.path.length > 0
+                onClicked: groupsRead.load()
             }
         }
 
-        Item {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.topMargin: headerColumn.height + 10
-            anchors.bottom: parent.bottom
+        OpsNotice {
+            width: parent.width
+            text: root.librariesError
+            kind: "error"
+            actionText: "Retry"
+            onActionActivated: librariesRead.load()
+        }
 
-            DesktopSkeleton {
-                visible: root.loading || root.librariesLoading
+        OpsNotice {
+            width: parent.width
+            text: root.noticeText
+            kind: "success"
+        }
+    }
+
+    Item {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: headerColumn.height + 10
+        anchors.bottom: parent.bottom
+
+        DesktopSkeleton {
+            visible: root.loading || root.librariesLoading
+            width: parent.width
+            height: 90
+        }
+
+        DesktopErrorState {
+            id: duplicatesErrorState
+            objectName: "duplicatesErrorState"
+            anchors.fill: parent
+            visible: !root.loading && root.errorText.length > 0
+            title: "Failed to load duplicates"
+            message: root.errorText
+            retryText: "Retry"
+            onRetryRequested: groupsRead.load()
+        }
+
+        DesktopEmptyState {
+            id: duplicatesEmptyState
+            objectName: "duplicatesEmptyState"
+            anchors.fill: parent
+            visible: root.ready && root.libraries.length === 0
+            title: "No libraries configured."
+            description: "Add a library to check for duplicate albums."
+        }
+
+        DesktopScrollArea {
+            anchors.fill: parent
+            visible: root.ready && root.libraries.length > 0
+
+            Column {
                 width: parent.width
-                height: 90
-            }
+                spacing: 12
+                topPadding: 4
+                bottomPadding: 24
 
-            DesktopErrorState {
-                id: duplicatesErrorState
-                objectName: "duplicatesErrorState"
-                anchors.fill: parent
-                visible: !root.loading && root.librariesError.length === 0 && root.errorText.length > 0
-                title: "Failed to load duplicates"
-                message: root.errorText
-                retryText: "Retry"
-                onRetryRequested: root.loadDuplicates()
-            }
-
-            DesktopEmptyState {
-                id: duplicatesEmptyState
-                objectName: "duplicatesEmptyState"
-                anchors.fill: parent
-                visible: !root.loading && !root.librariesLoading && root.errorText.length === 0
-                    && root.librariesError.length === 0 && root.libraries.length === 0
-                title: "No libraries configured."
-                description: "Add a library to check for duplicate albums."
-            }
-
-            DesktopScrollArea {
-                anchors.fill: parent
-                visible: !root.loading && !root.librariesLoading && root.errorText.length === 0
-                    && root.librariesError.length === 0 && root.libraries.length > 0
-
-                Column {
+                GridLayout {
                     width: parent.width
-                    spacing: 12
-                    topPadding: 4
-                    bottomPadding: 24
+                    columns: width >= 540 ? 3 : 1
+                    columnSpacing: 10
+                    rowSpacing: 10
 
-                    GridLayout {
+                    OpsStatCard {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        label: "Duplicate Groups"
+                        value: String(root.totalDuplicates)
+                    }
+                    OpsStatCard {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        label: "Albums Affected"
+                        value: String(root.totalAlbumsAffected)
+                        sub: root.totalDuplicates === 0 ? ""
+                            : (root.totalDuplicates === 1 ? "In 1 group" : "Across " + root.totalDuplicates + " groups")
+                    }
+                    OpsStatCard {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        label: "Status"
+                        value: root.totalDuplicates === 0 ? "Clean" : "Action Needed"
+                        accent: root.totalDuplicates === 0 ? "success" : "warning"
+                        sub: root.totalDuplicates === 0 ? "No duplicates found" : "Review duplicates below"
+                    }
+                }
+
+                DesktopText {
+                    width: parent.width
+                    text: root.totalDuplicates > 0 ? "Duplicate Groups" : "No duplicate albums found."
+                    typeRole: root.totalDuplicates > 0 ? DesktopTheme.text.subtitle : DesktopTheme.text.body
+                    color: root.totalDuplicates > 0 ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
+                    horizontalAlignment: root.totalDuplicates > 0 ? Text.AlignLeft : Text.AlignHCenter
+                }
+
+                Repeater {
+                    id: groupRepeater
+                    model: groupRows
+                    delegate: Rectangle {
+                        id: groupCard
+                        readonly property var group: JSON.parse(model.json)
                         width: parent.width
-                        columns: width >= 480 ? 3 : 2
-                        columnSpacing: 10
-                        rowSpacing: 10
+                        height: groupColumn.implicitHeight + 28
+                        radius: DesktopTheme.radius.lg
+                        color: DesktopTheme.color.card
+                        border.color: DesktopTheme.color.border
+                        border.width: 1
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 120
-                            height: Math.max(74, statColumn1.implicitHeight + 20)
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
+                        Column {
+                            id: groupColumn
+                            x: 14
+                            y: 14
+                            width: parent.width - 28
+                            spacing: 10
 
-                            Column {
-                                id: statColumn1
-                                x: 12
-                                y: 10
-                                width: parent.width - 24
-                                spacing: 4
-                                DesktopText { width: parent.width; text: "Duplicate Groups"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                                DesktopText { width: parent.width; text: String(root.totalDuplicates); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 120
-                            height: Math.max(74, statColumn2.implicitHeight + 20)
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-
-                            Column {
-                                id: statColumn2
-                                x: 12
-                                y: 10
-                                width: parent.width - 24
-                                spacing: 4
-                                DesktopText { width: parent.width; text: "Albums Affected"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                                DesktopText { width: parent.width; text: String(root.totalAlbumsAffected); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 120
-                            height: Math.max(74, statColumn3.implicitHeight + 20)
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-
-                            Column {
-                                id: statColumn3
-                                x: 12
-                                y: 10
-                                width: parent.width - 24
-                                spacing: 4
-                                DesktopText { width: parent.width; text: "Status"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
-                                DesktopText {
-                                    width: parent.width
-                                    text: root.totalDuplicates === 0 ? "Clean" : "Action Needed"
-                                    typeRole: DesktopTheme.text.title
-                                    color: root.totalDuplicates === 0 ? DesktopTheme.color.success : DesktopTheme.color.warning
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-                    }
-
-                    DesktopText {
-                        visible: root.totalDuplicates > 0
-                        text: "Duplicate Groups"
-                        typeRole: DesktopTheme.text.subtitle
-                        color: DesktopTheme.color.foreground
-                    }
-
-                    DesktopText {
-                        visible: root.totalDuplicates === 0
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        text: "No duplicate albums found."
-                        typeRole: DesktopTheme.text.body
-                        color: DesktopTheme.color.mutedForeground
-                    }
-
-                    Repeater {
-                        id: groupRepeater
-                        model: root.groups
-                        delegate: Rectangle {
-                            readonly property var group: modelData
-                            width: parent.width
-                            height: groupColumn.implicitHeight + 28
-                            radius: DesktopTheme.radius.lg
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-
-                            Column {
-                                id: groupColumn
-                                x: 14
-                                y: 14
-                                width: parent.width - 28
+                            RowLayout {
+                                width: parent.width
                                 spacing: 8
 
-                                RowLayout {
-                                    width: parent.width
-                                    spacing: 8
-
-                                    DesktopText {
-                                        text: "Duplicate Group"
-                                        typeRole: DesktopTheme.text.body
-                                        color: DesktopTheme.color.foreground
-                                    }
-
-                                    DesktopText {
-                                        text: root.confidenceLabel(group.confidence) + " (" + root.confidencePercent(group.confidence) + ")"
-                                        typeRole: DesktopTheme.text.caption
-                                        color: group.confidence >= 0.85 ? DesktopTheme.color.success : DesktopTheme.color.warning
-                                    }
-
-                                    Item { Layout.fillWidth: true; height: 1 }
-
-                                    DesktopButton {
-                                        objectName: "duplicateGroupMerge"
-                                        text: "Merge"
-                                        size: "sm"
-                                        variant: "outline"
-                                        onClicked: mergeDialog.openFor(group.albums || [])
-                                    }
+                                DesktopText {
+                                    text: "Duplicate Group"
+                                    typeRole: DesktopTheme.text.body
+                                    color: DesktopTheme.color.foreground
                                 }
 
-                                Repeater {
-                                    model: group.albums ? group.albums : []
-                                    delegate: Column {
-                                        width: groupColumn.width
+                                DesktopText {
+                                    objectName: "duplicateConfidence"
+                                    text: root.confidenceLabel(groupCard.group.confidence)
+                                        + " (" + Math.round(groupCard.group.confidence * 100) + "%)"
+                                    typeRole: DesktopTheme.text.caption
+                                    color: root.confidenceColor(groupCard.group.confidence)
+                                }
+
+                                Item { Layout.fillWidth: true; height: 1 }
+
+                                DesktopButton {
+                                    objectName: "duplicateGroupMerge"
+                                    text: "Merge"
+                                    size: "sm"
+                                    variant: "outline"
+                                    onClicked: mergeDialog.openFor(groupCard.group.albums)
+                                }
+                            }
+
+                            Repeater {
+                                model: groupCard.group.albums.length
+                                delegate: Row {
+                                    id: albumRow
+                                    readonly property var album: groupCard.group.albums[index]
+                                    width: groupColumn.width
+                                    spacing: 10
+
+                                    DesktopArtwork {
+                                        objectName: "duplicateCover"
+                                        width: 48
+                                        height: 48
+                                        iconName: "album"
+                                        source: albumRow.album.coverImage ? "/api/images/" + albumRow.album.coverImage.publicId + "/file" : ""
+                                    }
+
+                                    Column {
+                                        width: parent.width - 58
+                                        anchors.verticalCenter: parent.verticalCenter
                                         spacing: 2
 
                                         DesktopText {
                                             width: parent.width
-                                            text: String(modelData.title || "")
+                                            text: String(albumRow.album.title || "")
                                             typeRole: DesktopTheme.text.bodySm
                                             color: DesktopTheme.color.foreground
                                             elide: Text.ElideRight
@@ -385,15 +310,7 @@ FocusScope {
 
                                         DesktopText {
                                             width: parent.width
-                                            text: {
-                                                const parts = [];
-                                                if (modelData.year) parts.push(String(modelData.year));
-                                                const names = root.artistNames(modelData);
-                                                if (names.length > 0) parts.push(names);
-                                                if (modelData.label) parts.push(String(modelData.label));
-                                                if (modelData.barcode) parts.push(String(modelData.barcode));
-                                                return parts.join(" · ");
-                                            }
+                                            text: mergeDialog.describe(albumRow.album)
                                             typeRole: DesktopTheme.text.caption
                                             color: DesktopTheme.color.mutedForeground
                                             elide: Text.ElideRight
@@ -413,7 +330,7 @@ FocusScope {
         api: root.api
         onMerged: {
             root.noticeText = "The duplicate albums have been merged.";
-            root.loadDuplicates();
+            groupsRead.refresh();
         }
     }
 }

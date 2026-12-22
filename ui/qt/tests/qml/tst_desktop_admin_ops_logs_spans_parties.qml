@@ -131,7 +131,7 @@ TestCase {
         const page = createTemporaryObject(logsComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
         tryVerify(function() { return page.allowed && !page.sourcesLoading && page.sourcesData !== null
             && !page.entriesLoading && page.records.length === 2 })
-        compare(page.sourcesItems.length, 2)
+        compare(page.sourcesData.items.length, 2)
         compare(page.records[0].id, "log-1")
         compare(page.snapshot.id, "snap-1")
         compare(page.following, true)
@@ -152,8 +152,7 @@ TestCase {
         tryVerify(function() { return api.calls("GET", "/api/admin/logs/entries").length === 3 })
         compare(api.calls("GET", "/api/admin/logs/entries")[2].query.levels, "error")
 
-        const channel = findChild(page, "logsChannel")
-        channel.selectIndex(1)
+        findChild(page, "logsChannels").pick("app", true)
         tryVerify(function() { return api.calls("GET", "/api/admin/logs/entries").length === 4 })
         compare(api.calls("GET", "/api/admin/logs/entries")[3].query["channels[]"][0], "app")
 
@@ -191,6 +190,7 @@ TestCase {
         compare(query.levels, undefined)
 
         // Inspector loads detail from the entries/{id} endpoint.
+        tryVerify(function() { return page.records.length === 2 })
         page.selectRecord(page.records[0])
         tryVerify(function() { return !page.detailLoading && page.selectedRecord !== null })
         compare(api.calls("GET", "/api/admin/logs/entries/log-1").length, 1)
@@ -289,14 +289,12 @@ TestCase {
         compare(api.calls("GET", "/api/debug/spans")[0].query.limit, 500)
         compare(page.filteredSpans.length, 3)
         compare(page.timelineRows.length, 3)
-        compare(page.spanSummary, "3 of 3 retained spans")
+        verify(findChild(page, "spansSummary").text.indexOf("3 of 3 retained spans") === 0)
 
         // Invalid duration filters visibly block results.
         findChild(page, "spansMinDuration").text = "abc"
-        findChild(page, "spansApplyFilters").activate()
         wait(0)
-        verify(page.validationError.length > 0)
-        verify(findChild(page, "spansFilterError").visible)
+        verify(findChild(page, "spansMinDuration").errorText.length > 0)
         compare(page.filteredSpans.length, 0)
         findChild(page, "spansResetFilters").activate()
         wait(0)
@@ -304,7 +302,6 @@ TestCase {
 
         // Search, status and service filters.
         findChild(page, "spansSearch").text = "SELECT"
-        findChild(page, "spansApplyFilters").activate()
         wait(0)
         compare(page.filteredSpans.length, 1)
         compare(page.filteredSpans[0].span_id, "s2")
@@ -329,7 +326,7 @@ TestCase {
         page.openTrace(page.spans[0])
         tryVerify(function() { return page.focusedSpan !== null })
         compare(page.timelineRows.length, 2)
-        verify(findChild(page, "spansSummary").text.indexOf("Trace t1") >= 0)
+        compare(findChild(page, "spanTraceTitle").text, "web: GET /api/a  t1")
         page.toggleSelected(page.spans[1])
         wait(0)
         verify(page.selectedSpan !== null)

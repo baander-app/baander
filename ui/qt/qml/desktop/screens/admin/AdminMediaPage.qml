@@ -11,7 +11,8 @@ OpsPage {
     iconName: "admin"
     requiresSuperAdmin: false
 
-    property string currentTab: "transcode"
+    /** Empty until the route is read, so that no other tab is loaded first. */
+    property string currentTab: ""
     readonly property var tabModel: [
         { key: "transcode", label: "Transcode" },
         { key: "storage", label: "Storage" },
@@ -28,9 +29,7 @@ OpsPage {
 
     function selectTab(key) {
         root.currentTab = key
-        if (root.router && typeof root.router.replace === "function") {
-            root.router.replace("/admin/media?tab=" + encodeURIComponent(key))
-        }
+        root.showRoute("/admin/media?tab=" + encodeURIComponent(key))
     }
 
     Component.onCompleted: root.currentTab = root._tabFromRoute()
@@ -40,8 +39,8 @@ OpsPage {
         enabled: root.router !== null
         ignoreUnknownSignals: true
         function onRouteChanged() {
-            const next = root._tabFromRoute()
-            if (next !== root.currentTab) root.currentTab = next
+            // The page still hears of the route that leaves it.
+            if (root.router.path === "/admin/media") root.currentTab = root._tabFromRoute()
         }
     }
 
@@ -68,7 +67,8 @@ OpsPage {
         anchors.topMargin: 56
         active: root.allowed
         sourceComponent: root.currentTab === "downloads" ? downloadsComponent
-            : (root.currentTab === "storage" ? storageComponent : transcodeComponent)
+            : (root.currentTab === "storage" ? storageComponent
+                : (root.currentTab === "transcode" ? transcodeComponent : null))
     }
 
     Component {
@@ -82,6 +82,7 @@ OpsPage {
         id: storageComponent
         AdminMediaStorageTab {
             api: root.effectiveApi
+            router: root.router
             superAuthorized: root.superAdmin
         }
     }

@@ -88,15 +88,26 @@ DesktopDialog {
 
         Repeater {
             model: root.albums
-            delegate: DesktopListRow {
-                objectName: "mergeAlbum-" + modelData.publicId
+            delegate: Row {
                 width: parent.width
-                title: String(modelData.title || "")
-                // modelData is a converted copy, in which `artists` is no JavaScript array.
-                subtitle: root.describe(root.albums[index])
-                selected: root.targetId === modelData.publicId
-                iconName: selected ? "check" : ""
-                onClicked: root.targetId = modelData.publicId
+                spacing: 8
+                DesktopArtwork {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 44
+                    height: 44
+                    iconName: "album"
+                    source: modelData.coverImage ? "/api/images/" + modelData.coverImage.publicId + "/file" : ""
+                }
+                DesktopListRow {
+                    objectName: "mergeAlbum-" + modelData.publicId
+                    width: parent.width - 52
+                    title: String(modelData.title || "")
+                    // modelData is a converted copy, in which `artists` is no JavaScript array.
+                    subtitle: root.describe(root.albums[index])
+                    selected: root.targetId === modelData.publicId
+                    iconName: selected ? "check" : ""
+                    onClicked: root.targetId = modelData.publicId
+                }
             }
         }
 

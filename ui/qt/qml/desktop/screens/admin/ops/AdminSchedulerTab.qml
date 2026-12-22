@@ -16,18 +16,17 @@ FocusScope {
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var jobs: []
-    property bool jobsLoading: false
-    property string jobsError: ""
+    readonly property alias jobs: jobsRead.rows
+    readonly property alias jobsLoading: jobsRead.loading
+    readonly property alias jobsError: jobsRead.errorMessage
 
-    property var commandsData: null
-    property bool commandsLoading: false
-    property string commandsError: ""
+    readonly property alias commandsData: commandsRead.value
+    readonly property alias commandsLoading: commandsRead.loading
 
     property string selectedJobId: ""
-    property var selectedJob: null
-    property bool detailLoading: false
-    property string detailError: ""
+    readonly property var selectedJob: detailRead.value !== null ? detailRead.value : root.findJob(root.selectedJobId)
+    readonly property alias detailLoading: detailRead.loading
+    readonly property alias detailError: detailRead.errorMessage
 
     property bool formOpen: false
     property bool formEditing: false
@@ -47,11 +46,32 @@ FocusScope {
     OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
+    // The form keeps what it was opened with, so nothing below it changes until it closes.
+    component JobRead: DesktopLiveRead {
+        api: root.effectiveApi
+        families: ["admin-jobs"]
+        held: root.formOpen
+    }
+
+    JobRead { id: jobsRead; path: "/api/admin/scheduler/jobs" }
+    JobRead {
+        id: detailRead
+        path: root.selectedJobId.length > 0 ? "/api/admin/scheduler/jobs/" + encodeURIComponent(root.selectedJobId) : ""
+    }
+    DesktopLiveRead {
+        id: commandsRead
+        api: root.effectiveApi
+        path: "/api/admin/scheduler/jobs/commands"
+        onChanged: root.updateParamSchema()
+    }
+
+    DesktopRowModel { id: jobRows; items: root.jobs }
+
     Component.onCompleted: root.refreshAll()
 
     function refreshAll() {
-        loadJobs()
-        loadCommands()
+        jobsRead.load()
+        commandsRead.load()
     }
 
     function findJob(publicId) {
@@ -61,61 +81,13 @@ FocusScope {
         return null
     }
 
-    function loadJobs() {
-        root.jobsLoading = true
-        root.jobsError = ""
-        net.get("/api/admin/scheduler/jobs", {}, function(response) {
-            root.jobsLoading = false
-            if (!response || !response.ok) {
-                root.jobsError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.jobs = Array.isArray(data) ? data : []
-            if (root.selectedJobId.length > 0) {
-                const found = root.findJob(root.selectedJobId)
-                if (found) root.selectedJob = found
-            }
-        })
-    }
-
-    function loadCommands() {
-        root.commandsLoading = true
-        root.commandsError = ""
-        net.get("/api/admin/scheduler/jobs/commands", {}, function(response) {
-            root.commandsLoading = false
-            if (!response || !response.ok) {
-                root.commandsError = fmt.apiError(response)
-                return
-            }
-            root.commandsData = fmt.payload(response) || ({})
-            root.updateParamSchema()
-        })
-    }
-
     function openJob(jobId) {
         root.selectedJobId = String(jobId || "")
-        root.selectedJob = null
-        if (root.selectedJobId.length === 0) return
-        const cached = root.findJob(root.selectedJobId)
-        if (cached) root.selectedJob = cached
-        root.detailLoading = true
-        root.detailError = ""
-        net.get("/api/admin/scheduler/jobs/" + encodeURIComponent(root.selectedJobId), {}, function(response) {
-            root.detailLoading = false
-            if (!response || !response.ok) {
-                root.detailError = fmt.apiError(response)
-                return
-            }
-            root.selectedJob = fmt.payload(response)
-        })
+        detailRead.show(null, {})
+        detailRead.load()
     }
 
-    function closeDetail() {
-        root.selectedJobId = ""
-        root.selectedJob = null
-        root.detailError = ""
-    }
+    function closeDetail() { root.openJob("") }
 
     function commandsFor(jobType) {
         if (!root.commandsData) return ({})
@@ -256,7 +228,7 @@ FocusScope {
             root.formEditing = false
             root.editingJobId = ""
             root.pendingEditParameters = ({})
-            root.loadJobs()
+            jobsRead.refresh()
             if (job && job.publicId) root.openJob(job.publicId)
         })
     }
@@ -288,8 +260,8 @@ FocusScope {
                 const labels = { pause: "Job paused.", resume: "Job resumed.", enable: "Job enabled.", disable: "Job disabled." }
                 root.actionMessage = labels[action] || ("Job " + action + " completed.")
             }
-            root.loadJobs()
-            root.openJob(root.selectedJobId)
+            jobsRead.refresh()
+            detailRead.refresh()
         })
     }
 
@@ -311,7 +283,7 @@ FocusScope {
             root.actionKind = "success"
             root.actionMessage = "Scheduled job deleted."
             if (root.selectedJobId === id) root.closeDetail()
-            root.loadJobs()
+            jobsRead.refresh()
         })
     }
 
@@ -376,21 +348,10 @@ FocusScope {
                         placeholderText: "Job name"
                     }
 
-                    DesktopTextField {
+                    OpsCronField {
                         id: formExpression
                         objectName: "schedulerFormExpression"
                         width: parent.width
-                        label: "Schedule expression"
-                        placeholderText: "* * * * *"
-                    }
-
-                    Row {
-                        spacing: 12
-                        DesktopText {
-                            text: "Schedule: 5-field cron (min hour day month weekday)"
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
-                        }
                     }
 
                     Flow {
@@ -508,21 +469,7 @@ FocusScope {
                     width: parent.width
                     spacing: 8
 
-                    Row {
-                        visible: root.jobsLoading
-                        spacing: 8
-                        DesktopSpinner { width: 16; height: 16 }
-                        DesktopText { text: "Loading scheduled jobs..."; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                    }
-
-                    OpsNotice {
-                        width: parent.width
-                        visible: root.jobsError.length > 0
-                        text: root.jobsError.length > 0 ? "Failed to load scheduled jobs: " + root.jobsError : ""
-                        kind: "error"
-                        actionText: "Retry"
-                        onActionActivated: root.loadJobs()
-                    }
+                    OpsReadState { width: parent.width; read: jobsRead; subject: "scheduled jobs" }
 
                     DesktopText {
                         visible: !root.jobsLoading && root.jobsError.length === 0 && root.jobs.length === 0
@@ -535,17 +482,18 @@ FocusScope {
                         width: parent.width
                         spacing: 2
                         Repeater {
-                            model: root.jobs
+                            model: jobRows
                             delegate: DesktopListRow {
-                                objectName: "schedulerRow-" + String(modelData.publicId)
+                                readonly property var job: JSON.parse(model.json)
+                                objectName: "schedulerRow-" + job.publicId
                                 width: parent.width
-                                title: String(modelData.name || "Job")
-                                subtitle: String(modelData.expression || "") + " · " + String(modelData.jobType || "") + " " + String(modelData.command || "")
-                                    + (modelData.description ? " · " + String(modelData.description) : "")
-                                trailingText: String(modelData.status || "")
-                                selected: root.selectedJobId === String(modelData.publicId)
+                                title: String(job.name || "Job")
+                                subtitle: String(job.expression || "") + " · " + String(job.jobType || "") + " " + String(job.command || "")
+                                    + (job.description ? " · " + String(job.description) : "")
+                                trailingText: String(job.status || "")
+                                selected: root.selectedJobId === String(job.publicId)
                                 showSeparator: true
-                                onClicked: root.openJob(modelData.publicId)
+                                onClicked: root.openJob(job.publicId)
                             }
                         }
                     }
@@ -562,26 +510,12 @@ FocusScope {
                     width: parent.width
                     spacing: 8
 
-                    Row {
-                        visible: root.detailLoading
-                        spacing: 8
-                        DesktopSpinner { width: 16; height: 16 }
-                        DesktopText { text: "Loading job detail..."; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                    }
-
-                    OpsNotice {
-                        width: parent.width
-                        visible: root.detailError.length > 0
-                        text: root.detailError.length > 0 ? "Failed to load job detail: " + root.detailError : ""
-                        kind: "error"
-                        actionText: "Retry"
-                        onActionActivated: root.openJob(root.selectedJobId)
-                    }
+                    OpsReadState { width: parent.width; read: detailRead; subject: "job detail" }
 
                     Column {
                         width: parent.width
                         spacing: 8
-                        visible: !root.detailLoading && root.detailError.length === 0 && root.selectedJob !== null
+                        visible: root.detailError.length === 0 && root.selectedJob !== null
 
                         RowLayout {
                             width: parent.width
@@ -701,23 +635,10 @@ FocusScope {
                 Column {
                     width: parent.width
                     spacing: 6
-                    Row {
-                        visible: root.commandsLoading
-                        spacing: 8
-                        DesktopSpinner { width: 14; height: 14 }
-                        DesktopText { text: "Loading commands..."; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                    }
-                    OpsNotice {
-                        width: parent.width
-                        visible: root.commandsError.length > 0
-                        text: root.commandsError.length > 0 ? "Failed to load commands: " + root.commandsError : ""
-                        kind: "error"
-                        actionText: "Retry"
-                        onActionActivated: root.loadCommands()
-                    }
+                    OpsReadState { width: parent.width; read: commandsRead; subject: "commands" }
                     Column {
                         width: parent.width
-                        visible: !root.commandsLoading && root.commandsError.length === 0 && root.commandsData !== null
+                        visible: root.commandsData !== null
                         spacing: 4
                         DesktopText {
                             text: "Messenger: " + Object.keys(root.commandsFor("messenger")).length + " commands"

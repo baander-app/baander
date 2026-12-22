@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
@@ -9,9 +10,9 @@ FocusScope {
     property var api: null
     property var auth: null
 
-    property var genres: []
-    property bool loading: false
-    property string errorText: ""
+    readonly property var genres: genresRead.rows
+    readonly property bool loading: genresRead.loading
+    readonly property string errorText: genresRead.errorMessage
     property string actionError: ""
     property string noticeText: ""
     property string viewMode: "list"
@@ -35,7 +36,7 @@ FocusScope {
     property string manageAlbumId: ""
     property string manageError: ""
 
-    property alias genreRepeater: genreRepeater
+    property alias genreList: genreList
     property alias createButton: createButton
     property alias genreDialog: genreDialog
     property alias deleteDialog: deleteDialog
@@ -55,86 +56,44 @@ FocusScope {
             .replace(/^-+|-+$/g, "");
     }
 
-    function parentName(parentId) {
-        if (!parentId) return "-";
-        for (let i = 0; i < root.genres.length; ++i) {
-            if (root.genres[i].publicId === parentId) return String(root.genres[i].name || "");
-        }
-        return "-";
-    }
+    readonly property var names: new Map(root.genres.map(genre => [genre.publicId, genre.name]))
+    readonly property var entries: root.viewMode === "tree" ? root.treeOf(root.genres)
+        : root.genres.map(genre => ({ publicId: genre.publicId, genre: genre, depth: 0 }))
 
-    function depthOf(genre, guard) {
-        let depth = 0;
-        let current = genre;
-        const seen = {};
-        while (current && current.parentId && !seen[current.publicId] && depth < 16) {
-            seen[current.publicId] = true;
-            let parent = null;
-            for (let i = 0; i < root.genres.length; ++i) {
-                if (root.genres[i].publicId === current.parentId) { parent = root.genres[i]; break; }
-            }
-            if (!parent) break;
-            depth += 1;
-            current = parent;
-        }
-        return depth;
+    DesktopLiveRead {
+        id: genresRead
+        api: root.api
+        path: "/api/genres/"
+        query: ({ flat: true })
+        families: ["admin-metadata"]
+        held: genreDialog.opened || deleteDialog.opened || root.dialogBusy || root.deleteBusy
+        failure: "Failed to load genres."
     }
+    DesktopRowModel { id: genreRows; items: root.entries }
 
-    function sortedTreeGenres() {
-        const out = [];
-        const children = {};
+    /** Every genre directly before its children. Genres that only name each other as parents come last. */
+    function treeOf(genres) {
+        const children = new Map();
         const roots = [];
-        for (let i = 0; i < root.genres.length; ++i) {
-            const genre = root.genres[i];
-            const parent = genre.parentId || "";
-            if (parent.length === 0) roots.push(genre);
-            else {
-                if (!children[parent]) children[parent] = [];
-                children[parent].push(genre);
-            }
+        for (const genre of genres) {
+            if (!genre.parentId || !root.names.has(genre.parentId)) roots.push(genre);
+            else children.set(genre.parentId, (children.get(genre.parentId) || []).concat([genre]));
         }
-        function visit(list, depth) {
-            for (let i = 0; i < list.length; ++i) {
-                out.push({ genre: list[i], depth: depth });
-                const next = children[list[i].publicId];
-                if (next) visit(next, depth + 1);
-            }
-        }
-        visit(roots, 0);
-        if (out.length < root.genres.length) {
-            for (let i = 0; i < root.genres.length; ++i) out.push({ genre: root.genres[i], depth: root.depthOf(root.genres[i]) });
-        }
+        const placed = new Set();
+        const out = [];
+        const visit = (genre, depth) => {
+            if (placed.has(genre.publicId)) return;
+            placed.add(genre.publicId);
+            out.push({ publicId: genre.publicId, genre: genre, depth: depth });
+            for (const child of children.get(genre.publicId) || []) visit(child, depth + 1);
+        };
+        for (const genre of roots) visit(genre, 0);
+        for (const genre of genres) visit(genre, 0);
         return out;
     }
 
-    function reload() {
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            root.loading = false;
-            return;
-        }
-        root.loading = true;
-        root.errorText = "";
-        root.api.getWithQuery("/api/genres/", { flat: true }, function(response) {
-            root.loading = false;
-            if (!response || !response.ok) {
-                root.errorText = root.apiError(response, "Failed to load genres.");
-                return;
-            }
-            const data = response.data && response.data.data !== undefined ? response.data.data : [];
-            root.genres = Array.isArray(data) ? data : [];
-            root.genreRepeater.model = root.viewMode === "tree" ? root.sortedTreeGenres() : root.genres;
-        });
-    }
-
-    function refreshModel() {
-        root.genreRepeater.model = root.viewMode === "tree" ? root.sortedTreeGenres() : root.genres;
-    }
-
-    function setView(mode) {
-        root.viewMode = mode;
-        root.refreshModel();
-    }
+    function reload() { genresRead.load(); }
+    function setView(mode) { root.viewMode = mode; }
 
     function openCreate() {
         root.editing = false;
@@ -212,7 +171,7 @@ FocusScope {
                 root.genreDialog.close();
                 root.noticeText = "Genre updated.";
                 root.actionError = "";
-                root.reload();
+                genresRead.refresh();
             });
         } else {
             root.api.post("/api/genres/", payload, function(response) {
@@ -225,7 +184,7 @@ FocusScope {
                 root.genreDialog.close();
                 root.noticeText = "Genre created.";
                 root.actionError = "";
-                root.reload();
+                genresRead.refresh();
             });
         }
     }
@@ -263,7 +222,7 @@ FocusScope {
             root.deleteDialog.close();
             root.noticeText = "Genre deleted.";
             root.actionError = "";
-            root.reload();
+            genresRead.refresh();
         });
     }
 
@@ -431,91 +390,90 @@ FocusScope {
                 onActionActivated: root.openCreate()
             }
 
-            DesktopScrollArea {
+            ListView {
+                id: genreList
+                objectName: "genresList"
                 anchors.fill: parent
                 visible: !root.loading && root.errorText.length === 0 && root.genres.length > 0
+                clip: true
+                spacing: 4
+                topMargin: 4
+                bottomMargin: 24
+                boundsBehavior: Flickable.StopAtBounds
+                model: genreRows
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                Column {
-                    width: parent.width
-                    spacing: 4
-                    topPadding: 4
-                    bottomPadding: 24
+                delegate: Rectangle {
+                    readonly property var row: JSON.parse(model.json)
+                    readonly property var entry: row.genre
+                    readonly property int entryDepth: row.depth
+                    width: genreList.width
+                    height: Math.max(48, rowContent.implicitHeight + 16)
+                    radius: DesktopTheme.radius.md
+                    color: DesktopTheme.color.card
+                    border.color: DesktopTheme.color.border
+                    border.width: 1
 
-                    Repeater {
-                        id: genreRepeater
-                        model: root.genres
-                        delegate: Rectangle {
-                            readonly property var entry: root.viewMode === "tree" ? modelData.genre : modelData
-                            readonly property int entryDepth: root.viewMode === "tree" ? modelData.depth : 0
+                RowLayout {
+                    id: rowContent
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 12 + entryDepth * 18
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 10
+
+                    Column {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 2
+
+                        DesktopText {
                             width: parent.width
-                            height: Math.max(48, rowContent.implicitHeight + 16)
-                            radius: DesktopTheme.radius.md
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
+                            text: String(entry.name || "")
+                            typeRole: DesktopTheme.text.bodySm
+                            color: DesktopTheme.color.foreground
+                            elide: Text.ElideRight
+                        }
 
-                            RowLayout {
-                                id: rowContent
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: 12 + entryDepth * 18
-                                anchors.rightMargin: 12
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 10
-
-                                Column {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    spacing: 2
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: String(entry.name || "")
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: {
-                                            const parts = [];
-                                            if (String(entry.slug || "").length > 0) parts.push(String(entry.slug));
-                                            parts.push(entry.mbid ? String(entry.mbid).slice(0, 8) + "..." : "-");
-                                            parts.push(root.parentName(entry.parentId));
-                                            return parts.join(" · ");
-                                        }
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                Row {
-                                    Layout.alignment: Qt.AlignVCenter
-                                    spacing: 6
-                                    DesktopButton {
-                                        text: "Members"
-                                        size: "sm"
-                                        variant: "outline"
-                                        onClicked: root.openManage(entry)
-                                    }
-                                    DesktopButton {
-                                        text: "Edit"
-                                        size: "sm"
-                                        variant: "outline"
-                                        onClicked: root.openEdit(entry)
-                                    }
-                                    DesktopButton {
-                                        text: "Delete"
-                                        size: "sm"
-                                        variant: "destructive"
-                                        onClicked: root.openDelete(entry)
-                                    }
-                                }
+                        DesktopText {
+                            width: parent.width
+                            text: {
+                                const parts = [];
+                                if (String(entry.slug || "").length > 0) parts.push(String(entry.slug));
+                                parts.push(entry.mbid ? String(entry.mbid).slice(0, 8) + "..." : "-");
+                                parts.push(root.names.get(entry.parentId) || "-");
+                                return parts.join(" · ");
                             }
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.mutedForeground
+                            elide: Text.ElideRight
                         }
                     }
+
+                    Row {
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 6
+                        DesktopButton {
+                            text: "Members"
+                            size: "sm"
+                            variant: "outline"
+                            onClicked: root.openManage(entry)
+                        }
+                        DesktopButton {
+                            text: "Edit"
+                            size: "sm"
+                            variant: "outline"
+                            onClicked: root.openEdit(entry)
+                        }
+                        DesktopButton {
+                            text: "Delete"
+                            size: "sm"
+                            variant: "destructive"
+                            onClicked: root.openDelete(entry)
+                        }
+                    }
+                }
                 }
             }
         }

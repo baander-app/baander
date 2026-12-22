@@ -581,7 +581,7 @@ TestCase {
         verify(hostingCall !== null);
         compare(hostingCall.body.value, false);
         compare(Number(countCalls(api, "PUT", "/api/admin/users/user-1/settings/party.may_host")), before + 1);
-        compare(tab.actionNotice, "Party hosting permission saved.");
+        compare(tab.actionNotice, "Admin may no longer host parties.");
     }
 
     function test_non_super_admin_gating_and_create_user_permission() {

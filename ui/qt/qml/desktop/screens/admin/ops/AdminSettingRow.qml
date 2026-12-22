@@ -25,6 +25,12 @@ Rectangle {
     property string errorMessage: ""
     property string statusMessage: ""
     property bool saving: false
+    /** The row holds a value that the server does not have. */
+    readonly property bool editing: root.saving || root.draftText
+        !== (root.currentValue === null || root.currentValue === undefined ? "" : String(root.currentValue))
+
+    /** The server took a value or a reset. */
+    signal saved()
 
     function _api() {
         if (root.api !== null && root.api !== undefined) return root.api
@@ -77,6 +83,7 @@ Rectangle {
                 root.draftText = value === null || value === undefined ? "" : String(value)
             }
             root.statusMessage = "Saved."
+            root.saved()
         })
     }
 
@@ -138,6 +145,7 @@ Rectangle {
                 root.draftText = root.currentValue === null || root.currentValue === undefined ? "" : String(root.currentValue)
             }
             root.statusMessage = "Reset to default."
+            root.saved()
         })
     }
 

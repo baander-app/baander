@@ -14,23 +14,32 @@ FocusScope {
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var definitions: []
-    property var settings: []
-    property bool definitionsLoading: false
-    property bool settingsLoading: false
-    property string definitionsError: ""
-    property string settingsError: ""
+    readonly property alias definitions: definitionsRead.rows
+    readonly property alias settings: settingsRead.rows
+    /** Rows with a value that is typed but not saved, or that is on its way. */
+    property int openEdits: 0
 
-    readonly property bool loading: definitionsLoading || settingsLoading
-    readonly property string loadError: definitionsError.length > 0 ? definitionsError : settingsError
+    readonly property bool loading: definitionsRead.loading || settingsRead.loading
+    readonly property string loadError: definitionsRead.errorMessage || settingsRead.errorMessage
     readonly property var groups: root._buildGroups(root.definitions)
 
     anchors.fill: parent
     focus: false
     activeFocusOnTab: true
 
-    OpsApi { id: net; api: root.effectiveApi }
-    OpsFormat { id: fmt }
+    DesktopLiveRead {
+        id: definitionsRead
+        api: root.effectiveApi
+        path: "/api/admin/settings/definitions"
+    }
+
+    DesktopLiveRead {
+        id: settingsRead
+        api: root.effectiveApi
+        path: "/api/admin/settings"
+        families: ["admin-settings"]
+        held: root.openEdits > 0
+    }
 
     Component.onCompleted: root.loadAll()
 
@@ -61,36 +70,8 @@ FocusScope {
     }
 
     function loadAll() {
-        loadDefinitions()
-        loadSettings()
-    }
-
-    function loadDefinitions() {
-        root.definitionsLoading = true
-        root.definitionsError = ""
-        net.get("/api/admin/settings/definitions", {}, function(response) {
-            root.definitionsLoading = false
-            if (!response || !response.ok) {
-                root.definitionsError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.definitions = Array.isArray(data) ? data : []
-        })
-    }
-
-    function loadSettings() {
-        root.settingsLoading = true
-        root.settingsError = ""
-        net.get("/api/admin/settings", {}, function(response) {
-            root.settingsLoading = false
-            if (!response || !response.ok) {
-                root.settingsError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.settings = Array.isArray(data) ? data : []
-        })
+        definitionsRead.load()
+        settingsRead.load()
     }
 
     DesktopScrollArea {
@@ -136,7 +117,7 @@ FocusScope {
             }
 
             Repeater {
-                model: root.loading || root.loadError.length > 0 ? [] : root.groups
+                model: definitionsRead.value !== null && settingsRead.value !== null ? root.groups : []
                 delegate: DesktopCard {
                     objectName: "settingsGroup-" + String(modelData.title)
                     width: parent.width
@@ -153,6 +134,9 @@ FocusScope {
                                 definition: modelData
                                 setting: root.settingForKey(modelData.key)
                                 canEdit: root.superAuthorized
+                                onEditingChanged: root.openEdits += editing ? 1 : -1
+                                onSaved: settingsRead.refresh()
+                                Component.onDestruction: if (editing) --root.openEdits
                             }
                         }
                     }

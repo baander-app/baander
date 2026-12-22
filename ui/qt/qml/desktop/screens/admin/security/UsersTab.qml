@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import "../ops"
 
 /**
  * Users tab: user list with filters and pagination, super-admin user management, guest
@@ -12,16 +13,18 @@ FocusScope {
     property var api: null
     property var auth: null
 
-    property var users: []
-    property bool loading: false
-    property string errorText: ""
-    property bool listDenied: false
-    property int total: 0
-    property int limit: 50
-    property int offset: 0
+    readonly property var users: usersRead.rows
+    readonly property bool loading: usersRead.loading
+    readonly property string errorText: usersRead.denied ? "" : usersRead.errorMessage
+    readonly property bool listDenied: usersRead.denied
+    readonly property int total: usersRead.total
+    readonly property int limit: usersRead.size
+    readonly property int offset: usersRead.offset
     property string roleFilter: ""
     property string statusFilter: ""
-    property bool canCreateUsers: false
+    /** Super admins always may; other admins only while the server's settings allow it. */
+    readonly property bool canCreateUsers: root.isSuperAdmin
+        || permissionRead.rows.some(setting => setting.key === "admin.can_create_users" && setting.value === true)
     property string actionNotice: ""
     property string actionError: ""
 
@@ -35,9 +38,9 @@ FocusScope {
     property string guestName: ""
     property string guestExpiry: "day"
     property var guestSelectedLibraries: []
-    property var guestLibraries: []
-    property bool guestLibrariesLoading: false
-    property string guestLibrariesError: ""
+    readonly property var guestLibraries: guestLibrariesRead.rows
+    readonly property bool guestLibrariesLoading: guestLibrariesRead.loading
+    readonly property string guestLibrariesError: guestLibrariesRead.errorMessage
     property bool guestBusy: false
     property string guestError: ""
     property var guestSetupLink: null
@@ -60,8 +63,8 @@ FocusScope {
 
     property var librariesTarget: null
     property var libraryAccessRows: []
-    property bool librariesLoading: false
-    property string librariesError: ""
+    readonly property bool librariesLoading: accessRead.loading
+    readonly property string librariesError: accessRead.errorMessage
     property bool librariesSaving: false
     property string librariesSaveError: ""
 
@@ -95,11 +98,13 @@ FocusScope {
     property string toggleError: ""
 
     property var settingsTarget: null
-    property var userSettings: []
-    property bool settingsLoading: false
-    property string settingsError: ""
+    readonly property var userSettings: settingsRead.rows
+    readonly property bool settingsLoading: settingsRead.loading
+    readonly property string settingsError: root.settingsWriteError.length > 0 ? root.settingsWriteError : settingsRead.errorMessage
+    property string settingsWriteError: ""
     property string settingsNotice: ""
     property string settingsBusyKey: ""
+    /** What was typed for a setting and is not saved yet, by its key. */
     property var settingDrafts: ({})
 
     readonly property bool isSuperAdmin: {
@@ -167,93 +172,81 @@ FocusScope {
         return "Guest until " + root.formatDateTime(user.guestExpiresAt);
     }
 
-    function reloadUsers() {
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            root.loading = false;
-            return;
-        }
-        root.loading = true;
-        root.errorText = "";
-        root.listDenied = false;
-        const query = { limit: root.limit, offset: root.offset };
-        if (root.roleFilter.length > 0) query.role = root.roleFilter;
-        if (root.statusFilter === "active") query.disabled = false;
-        if (root.statusFilter === "disabled") query.disabled = true;
-        root.api.getWithQuery("/api/admin/users", query, function(response) {
-            root.loading = false;
-            if (!response || !response.ok) {
-                if (response && response.status === 403) {
-                    root.listDenied = true;
-                    root.users = [];
-                    root.total = 0;
-                    return;
-                }
-                root.users = [];
-                root.total = 0;
-                root.errorText = root.apiError(response, "Unable to load users.");
-                return;
-            }
-            const body = response.data ? response.data : {};
-            root.users = Array.isArray(body.data) ? body.data : [];
-            const meta = body.meta ? body.meta : {};
-            root.total = Number(meta.total || 0);
-            root.limit = Number(meta.limit || root.limit || 50);
-            root.offset = Number(meta.offset || root.offset || 0);
-            if (root.offset > 0 && root.total > 0 && root.offset >= root.total) {
-                root.offset = Math.max(0, Math.floor((root.total - 1) / root.limit) * root.limit);
-                root.reloadUsers();
-            }
-        });
+    readonly property bool busy: root.createBusy || root.guestBusy || root.editBusy || root.rolesBusy || root.resetPasswordBusy
+        || root.resetTotpBusy || root.deleteBusy || root.extendBusy || root.setupLinkBusy || root.toggleBusy
+
+    OpsOffsetRead {
+        id: usersRead
+        api: root.api
+        path: "/api/admin/users"
+        pageSize: 50
+        families: ["admin-users"]
+        held: root.busy
+        failure: "Unable to load users."
+    }
+    DesktopLiveRead {
+        id: permissionRead
+        api: root.api
+        path: root.isSuperAdmin ? "" : "/api/admin/settings"
+        families: ["admin-settings"]
+    }
+    DesktopLiveRead {
+        id: guestLibrariesRead
+        api: root.api
+        path: "/api/libraries"
+        families: createGuestDialog.opened ? ["libraries"] : []
+        failure: "Libraries failed to load."
+    }
+    DesktopLiveRead {
+        id: accessRead
+        api: root.api
+        families: librariesDialog.opened ? ["admin-users"] : []
+        held: root.librariesSaving || root.libraryAccessRows.some(row => row.checked !== row.granted)
+        failure: "Unable to load the libraries."
+        onChanged: root.libraryAccessRows = accessRead.rows.map(row => Object.assign({}, row, { granted: row.granted === true, checked: row.granted === true }))
+    }
+    DesktopLiveRead {
+        id: settingsRead
+        api: root.api
+        families: settingsDialog.opened ? ["admin-users"] : []
+        held: root.settingsBusyKey.length > 0 || root.userSettings.some(setting => root.draftOf(setting) !== String(setting.value))
+        failure: "Unable to load the user's settings."
+    }
+    DesktopRowModel { id: userRows; items: root.users }
+    DesktopRowModel { id: settingRows; items: root.settingsLoading ? [] : root.userSettings; keyField: "key" }
+
+    function userPath(user, name) {
+        return "/api/admin/users/" + encodeURIComponent(String(user.publicId)) + "/" + name;
     }
 
-    function loadCreatePermission() {
-        if (root.isSuperAdmin) {
-            root.canCreateUsers = true;
-            return;
-        }
-        if (!root.api) return;
-        root.api.get("/api/admin/settings", function(response) {
-            if (!response || !response.ok) {
-                root.canCreateUsers = false;
-                return;
-            }
-            const settings = response.data && Array.isArray(response.data.data) ? response.data.data : [];
-            let allowed = false;
-            for (let i = 0; i < settings.length; ++i) {
-                if (settings[i].key === "admin.can_create_users" && settings[i].value === true) {
-                    allowed = true;
-                    break;
-                }
-            }
-            root.canCreateUsers = allowed;
-        });
+    function reloadUsers() { root.showUsers(root.offset); }
+
+    function showUsers(offset) {
+        usersRead.filter = {
+            role: root.roleFilter,
+            disabled: root.statusFilter.length > 0 ? root.statusFilter === "disabled" : undefined
+        };
+        usersRead.open(offset);
     }
 
     function setRoleFilter(value) {
         if (root.roleFilter === value) return;
         root.roleFilter = value;
-        root.offset = 0;
-        root.reloadUsers();
+        root.showUsers(0);
     }
 
     function setStatusFilter(value) {
         if (root.statusFilter === value) return;
         root.statusFilter = value;
-        root.offset = 0;
-        root.reloadUsers();
+        root.showUsers(0);
     }
 
     function nextPage() {
-        if (!root.total || root.offset + root.limit >= root.total) return;
-        root.offset += root.limit;
-        root.reloadUsers();
+        if (root.offset + root.limit < root.total) root.showUsers(root.offset + root.limit);
     }
 
     function previousPage() {
-        if (root.offset <= 0) return;
-        root.offset = Math.max(0, root.offset - root.limit);
-        root.reloadUsers();
+        if (root.offset > 0) root.showUsers(root.offset - root.limit);
     }
 
     function reopen(dialog) {
@@ -303,7 +296,7 @@ FocusScope {
             createDialog.close();
             root.actionNotice = "User created.";
             root.actionError = "";
-            root.reloadUsers();
+            usersRead.refresh();
         });
     }
 
@@ -312,35 +305,12 @@ FocusScope {
         root.guestName = "";
         root.guestExpiry = "day";
         root.guestSelectedLibraries = [];
-        root.guestLibraries = [];
-        root.guestLibrariesLoading = false;
-        root.guestLibrariesError = "";
         root.guestBusy = false;
         root.guestError = "";
         root.guestSetupLink = null;
         root.copyStatus = "";
         createGuestDialog.open();
-        root.loadGuestLibraries();
-    }
-
-    function loadGuestLibraries() {
-        if (!root.api) {
-            root.guestLibrariesError = "Libraries failed to load.";
-            root.guestLibrariesLoading = false;
-            return;
-        }
-        root.guestLibrariesLoading = true;
-        root.guestLibrariesError = "";
-        root.api.get("/api/libraries", function(response) {
-            root.guestLibrariesLoading = false;
-            if (!response || !response.ok) {
-                root.guestLibraries = [];
-                root.guestLibrariesError = root.apiError(response, "Libraries failed to load.");
-                return;
-            }
-            const data = response.data && response.data.data !== undefined ? response.data.data : [];
-            root.guestLibraries = Array.isArray(data) ? data : [];
-        });
+        guestLibrariesRead.load();
     }
 
     function guestLibrarySelected(publicId) {
@@ -399,7 +369,7 @@ FocusScope {
             root.copyStatus = "";
             root.actionNotice = "Guest account created.";
             root.actionError = "";
-            root.reloadUsers();
+            usersRead.refresh();
             root.reopen(createGuestDialog);
         });
     }
@@ -475,7 +445,7 @@ FocusScope {
                 editDialog.close();
                 root.actionNotice = "User updated.";
                 root.actionError = "";
-                root.reloadUsers();
+                usersRead.refresh();
             });
         };
         if (language && root.editLanguageSelection !== "__server_default__") {
@@ -554,7 +524,7 @@ FocusScope {
             rolesDialog.close();
             root.actionNotice = "Roles saved.";
             root.actionError = "";
-            root.reloadUsers();
+            usersRead.refresh();
         });
     }
 
@@ -563,8 +533,6 @@ FocusScope {
         if (!user) return;
         root.librariesTarget = user;
         root.libraryAccessRows = [];
-        root.librariesLoading = false;
-        root.librariesError = "";
         root.librariesSaving = false;
         root.librariesSaveError = "";
         librariesDialog.open();
@@ -572,46 +540,14 @@ FocusScope {
     }
 
     function loadLibraryAccess() {
-        if (!root.api || !root.librariesTarget) return;
-        root.librariesLoading = true;
-        root.librariesError = "";
-        root.api.get("/api/admin/users/" + encodeURIComponent(String(root.librariesTarget.publicId)) + "/libraries", function(response) {
-            root.librariesLoading = false;
-            if (!response || !response.ok) {
-                root.libraryAccessRows = [];
-                root.librariesError = "Unable to load the libraries.";
-                return;
-            }
-            const data = response.data && Array.isArray(response.data.data) ? response.data.data : [];
-            const rows = [];
-            for (let i = 0; i < data.length; ++i) {
-                rows.push({
-                    libraryId: String(data[i].libraryId),
-                    name: String(data[i].name || ""),
-                    slug: String(data[i].slug || ""),
-                    type: String(data[i].type || ""),
-                    granted: data[i].granted === true,
-                    checked: data[i].granted === true
-                });
-            }
-            root.libraryAccessRows = rows;
-        });
+        accessRead.path = root.userPath(root.librariesTarget, "libraries");
+        accessRead.show(null, {});
+        accessRead.load();
     }
 
     function toggleLibraryAccess(libraryId, checked) {
-        const next = [];
-        for (let i = 0; i < root.libraryAccessRows.length; ++i) {
-            const row = root.libraryAccessRows[i];
-            if (row.libraryId === libraryId) {
-                next.push({
-                    libraryId: row.libraryId, name: row.name, slug: row.slug, type: row.type,
-                    granted: row.granted, checked: checked === true
-                });
-            } else {
-                next.push(row);
-            }
-        }
-        root.libraryAccessRows = next;
+        root.libraryAccessRows = root.libraryAccessRows.map(row => row.libraryId === libraryId
+            ? Object.assign({}, row, { checked: checked === true }) : row);
     }
 
     function submitLibraries() {
@@ -735,7 +671,7 @@ FocusScope {
             resetTotpDialog.close();
             root.actionNotice = "TOTP is off.";
             root.actionError = "";
-            root.reloadUsers();
+            usersRead.refresh();
         });
     }
 
@@ -749,7 +685,7 @@ FocusScope {
                 return;
             }
             root.actionNotice = "Email marked verified.";
-            root.reloadUsers();
+            usersRead.refresh();
         });
     }
 
@@ -781,7 +717,7 @@ FocusScope {
             deleteDialog.close();
             root.actionNotice = "User deleted.";
             root.actionError = "";
-            root.reloadUsers();
+            usersRead.refresh();
         });
     }
 
@@ -816,7 +752,7 @@ FocusScope {
             extendDialog.close();
             root.actionNotice = "Guest account extended.";
             root.actionError = "";
-            root.reloadUsers();
+            usersRead.refresh();
         });
     }
 
@@ -884,7 +820,7 @@ FocusScope {
             toggleDialog.close();
             root.actionNotice = disabling ? "User disabled." : "User enabled.";
             root.actionError = "";
-            root.reloadUsers();
+            usersRead.refresh();
         });
     }
 
@@ -914,7 +850,7 @@ FocusScope {
                     root.actionError = root.apiError(updateResponse, "Could not change the hosting permission.");
                     return;
                 }
-                root.actionNotice = "Party hosting permission saved.";
+                root.actionNotice = String(user.name || "This user") + (nextValue ? " may host parties now." : " may no longer host parties.");
             });
         });
     }
@@ -923,9 +859,7 @@ FocusScope {
     function openSettings(user) {
         if (!user) return;
         root.settingsTarget = user;
-        root.userSettings = [];
-        root.settingsLoading = false;
-        root.settingsError = "";
+        root.settingsWriteError = "";
         root.settingsNotice = "";
         root.settingsBusyKey = "";
         root.settingDrafts = ({});
@@ -934,57 +868,37 @@ FocusScope {
     }
 
     function loadUserSettings() {
-        if (!root.api || !root.settingsTarget) return;
-        root.settingsLoading = true;
-        root.settingsError = "";
-        root.api.get("/api/admin/users/" + encodeURIComponent(String(root.settingsTarget.publicId)) + "/settings", function(response) {
-            root.settingsLoading = false;
-            if (!response || !response.ok) {
-                root.userSettings = [];
-                root.settingsError = root.apiError(response, "Unable to load the user's settings.");
-                return;
-            }
-            const list = response.data && Array.isArray(response.data.data) ? response.data.data : [];
-            const drafts = {};
-            for (let i = 0; i < list.length; ++i) {
-                const entry = list[i];
-                if (entry.type === "integer" || entry.type === "string") drafts[entry.key] = String(entry.value);
-            }
-            root.userSettings = list;
-            root.settingDrafts = drafts;
-        });
+        settingsRead.path = root.userPath(root.settingsTarget, "settings");
+        settingsRead.show(null, {});
+        settingsRead.load();
     }
 
+    /** Shows a setting as the server has it after a write. */
     function replaceSetting(updated) {
         if (!updated) return;
-        const next = [];
-        for (let i = 0; i < root.userSettings.length; ++i) {
-            next.push(root.userSettings[i].key === updated.key ? updated : root.userSettings[i]);
-        }
-        root.userSettings = next;
-        if (updated.type === "integer" || updated.type === "string") {
-            const drafts = {};
-            const keys = Object.keys(root.settingDrafts);
-            for (let i = 0; i < keys.length; ++i) drafts[keys[i]] = root.settingDrafts[keys[i]];
-            drafts[updated.key] = String(updated.value);
-            root.settingDrafts = drafts;
-        }
+        settingsRead.show(root.userSettings.map(setting => setting.key === updated.key ? updated : setting), settingsRead.meta);
+        root.settingDrafts = Object.assign({}, root.settingDrafts, { [updated.key]: undefined });
+    }
+
+    function draftOf(setting) {
+        const draft = root.settingDrafts[setting.key];
+        return draft === undefined ? String(setting.value) : draft;
     }
 
     function setSettingValue(setting, value) {
         if (!setting || !root.settingsTarget || root.settingsBusyKey.length > 0) return;
         if (!root.api) {
-            root.settingsError = "Administrator API is not available.";
+            root.settingsWriteError = "Administrator API is not available.";
             return;
         }
         root.settingsBusyKey = setting.key;
-        root.settingsError = "";
+        root.settingsWriteError = "";
         root.settingsNotice = "";
         root.api.put("/api/admin/users/" + encodeURIComponent(String(root.settingsTarget.publicId))
             + "/settings/" + encodeURIComponent(setting.key), { value: value }, function(response) {
             root.settingsBusyKey = "";
             if (!response || !response.ok) {
-                root.settingsError = root.apiError(response, "Could not save " + String(setting.label || setting.key) + ".");
+                root.settingsWriteError = root.apiError(response, "Could not save " + String(setting.label || setting.key) + ".");
                 return;
             }
             root.replaceSetting(response.data && response.data.data ? response.data.data : null);
@@ -992,21 +906,20 @@ FocusScope {
         });
     }
 
+    /** Typing the saved value again leaves no draft behind. */
     function setDraftText(key, value) {
-        const next = {};
-        const keys = Object.keys(root.settingDrafts);
-        for (let i = 0; i < keys.length; ++i) next[keys[i]] = root.settingDrafts[keys[i]];
-        next[key] = value;
-        root.settingDrafts = next;
+        const saved = root.userSettings.find(setting => setting.key === key);
+        const kept = saved !== undefined && String(saved.value) === value ? undefined : value;
+        root.settingDrafts = Object.assign({}, root.settingDrafts, { [key]: kept });
     }
 
     function submitDraftSetting(setting) {
         if (!setting || root.settingsBusyKey.length > 0) return;
-        const text = root.settingDrafts[setting.key] !== undefined ? String(root.settingDrafts[setting.key]) : "";
+        const text = root.draftOf(setting);
         if (setting.type === "integer") {
             const value = Number(text);
             if (text.trim().length === 0 || !isFinite(value) || Math.floor(value) !== value) {
-                root.settingsError = "Enter a whole number for " + String(setting.label || setting.key) + ".";
+                root.settingsWriteError = "Enter a whole number for " + String(setting.label || setting.key) + ".";
                 return;
             }
             root.setSettingValue(setting, value);
@@ -1018,17 +931,17 @@ FocusScope {
     function resetSetting(setting) {
         if (!setting || !root.settingsTarget || root.settingsBusyKey.length > 0) return;
         if (!root.api) {
-            root.settingsError = "Administrator API is not available.";
+            root.settingsWriteError = "Administrator API is not available.";
             return;
         }
         root.settingsBusyKey = setting.key;
-        root.settingsError = "";
+        root.settingsWriteError = "";
         root.settingsNotice = "";
         root.api.remove("/api/admin/users/" + encodeURIComponent(String(root.settingsTarget.publicId))
             + "/settings/" + encodeURIComponent(setting.key), {}, function(response) {
             root.settingsBusyKey = "";
             if (!response || !response.ok) {
-                root.settingsError = root.apiError(response, "Could not reset " + String(setting.label || setting.key) + ".");
+                root.settingsWriteError = root.apiError(response, "Could not reset " + String(setting.label || setting.key) + ".");
                 return;
             }
             root.replaceSetting(response.data && response.data.data ? response.data.data : null);
@@ -1038,7 +951,7 @@ FocusScope {
 
     Component.onCompleted: {
         if (root.api) {
-            root.loadCreatePermission();
+            permissionRead.load();
             root.reloadUsers();
         }
     }
@@ -1197,9 +1110,9 @@ FocusScope {
 
                     Repeater {
                         id: userRepeater
-                        model: root.users
+                        model: userRows
                         delegate: Rectangle {
-                            readonly property var user: modelData
+                            readonly property var user: JSON.parse(model.json)
                             readonly property bool isGuest: user.guest === true
                             width: parent.width
                             height: userColumn.implicitHeight + 24
@@ -2260,9 +2173,9 @@ FocusScope {
                     }
 
                     Repeater {
-                        model: root.settingsLoading ? [] : root.userSettings
+                        model: settingRows
                         delegate: Rectangle {
-                            readonly property var setting: modelData
+                            readonly property var setting: JSON.parse(model.json)
                             width: parent.width
                             height: settingColumn.implicitHeight + 18
                             radius: DesktopTheme.radius.md
@@ -2336,13 +2249,9 @@ FocusScope {
                                     DesktopTextField {
                                         objectName: "userSettingTextField-" + String(setting.key)
                                         width: 270
-                                        text: root.settingDrafts[setting.key] !== undefined ? String(root.settingDrafts[setting.key]) : ""
+                                        text: root.draftOf(setting)
                                         enabled: root.settingsBusyKey.length === 0
-                                        onTextChanged: {
-                                            if (root.settingDrafts[setting.key] === undefined || root.settingDrafts[setting.key] !== text) {
-                                                root.setDraftText(setting.key, text);
-                                            }
-                                        }
+                                        onTextChanged: if (text !== root.draftOf(setting)) root.setDraftText(setting.key, text)
                                     }
 
                                     DesktopButton {

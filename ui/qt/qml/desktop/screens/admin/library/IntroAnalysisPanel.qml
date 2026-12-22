@@ -11,15 +11,17 @@ FocusScope {
     property string libraryId: ""
     property string libraryType: ""
 
-    property var settings: null
-    property bool loading: false
-    property string errorText: ""
+    /** The library whose intros are shown, empty while the panel is hidden. */
+    readonly property string shownLibrary: root.isAdmin && root.libraryType === "tv_show" ? root.libraryId : ""
+    readonly property var settings: settingsRead.value
+    readonly property bool loading: settingsRead.loading
+    readonly property string errorText: settingsRead.errorMessage
     property bool saving: false
     property string saveError: ""
     property string selectedSeasonId: ""
-    property var episodes: []
-    property bool seasonLoading: false
-    property string seasonError: ""
+    readonly property var episodes: seasonRead.rows
+    readonly property bool seasonLoading: seasonRead.loading
+    readonly property string seasonError: seasonRead.errorMessage
     property bool analyzing: false
     property string analyzeNotice: ""
     property string analyzeError: ""
@@ -30,6 +32,8 @@ FocusScope {
     property string editEnd: ""
     property bool correctBusy: false
     property string correctError: ""
+    /** The edited file no longer belongs to the episode. */
+    property bool placementGone: false
     property string noticeText: ""
 
     readonly property bool isAdmin: {
@@ -42,7 +46,7 @@ FocusScope {
         return false;
     }
 
-    visible: root.isAdmin && root.libraryType === "tv_show"
+    visible: root.shownLibrary.length > 0
     implicitWidth: 560
     implicitHeight: contentColumn.implicitHeight + 28
 
@@ -83,58 +87,55 @@ FocusScope {
         return items;
     }
 
+    // The analysis worker writes its results without announcing them. A hidden panel has nothing to sample.
+    readonly property int sampleInterval: root.shownLibrary.length > 0 ? 5000 : 0
+
+    DesktopLiveRead {
+        id: settingsRead
+        api: root.api
+        families: ["catalog"]
+        sampleInterval: root.sampleInterval
+        held: root.saving
+        failure: "Could not load intro settings. Try again."
+        onChanged: root.chooseDefaultSeason()
+    }
+    DesktopLiveRead {
+        id: seasonRead
+        api: root.api
+        rowsOf: value => value ? value.episodes : []
+        families: ["catalog"]
+        sampleInterval: root.sampleInterval
+        held: root.correctBusy
+        failure: "Could not load season intros. Use Refresh results to try again."
+    }
+    DesktopRowModel {
+        id: placementRows
+        items: root.episodes.map(placement => Object.assign({ key: placement.episodeId + ":" + placement.placementId }, placement))
+        keyField: "key"
+    }
+
+    function libraryPath(name) {
+        return "/api/admin/library/" + encodeURIComponent(root.shownLibrary) + "/" + name;
+    }
+
+    function seasonPath(season) { return root.libraryPath("season/" + encodeURIComponent(season) + "/intro"); }
+
     function chooseDefaultSeason() {
         const seasons = root.settings && root.settings.seasons ? root.settings.seasons : [];
-        if (seasons.length === 0) {
-            root.selectedSeasonId = "";
-            root.episodes = [];
-            return;
-        }
-        let found = false;
-        for (let i = 0; i < seasons.length; ++i) {
-            if (String(seasons[i].seasonId) === root.selectedSeasonId) { found = true; break; }
-        }
-        if (!found) root.selectedSeasonId = String(seasons[0].seasonId);
+        if (seasons.some(season => String(season.seasonId) === root.selectedSeasonId)) return;
+        root.selectedSeasonId = seasons.length > 0 ? String(seasons[0].seasonId) : "";
+        root.loadSeason();
     }
 
     function loadSettings() {
-        if (!root.api) {
-            root.errorText = "Could not load intro settings. Try again.";
-            root.loading = false;
-            return;
-        }
-        root.loading = true;
-        root.errorText = "";
-        root.api.get("/api/admin/library/" + encodeURIComponent(root.libraryId) + "/intro-analysis", function(response) {
-            root.loading = false;
-            if (!response || !response.ok) {
-                root.errorText = root.apiError(response, "Could not load intro settings. Try again.");
-                return;
-            }
-            root.settings = response.data && response.data.data ? response.data.data : null;
-            root.chooseDefaultSeason();
-            if (root.selectedSeasonId.length > 0) root.loadSeason();
-            else root.episodes = [];
-        });
+        root.selectedSeasonId = "";
+        settingsRead.path = root.shownLibrary.length > 0 ? root.libraryPath("intro-analysis") : "";
+        settingsRead.load();
     }
 
     function loadSeason() {
-        if (!root.api || root.selectedSeasonId.length === 0) return;
-        root.seasonLoading = true;
-        root.seasonError = "";
-        const seasonId = root.selectedSeasonId;
-        root.api.get("/api/admin/library/" + encodeURIComponent(root.libraryId)
-            + "/season/" + encodeURIComponent(seasonId) + "/intro", function(response) {
-            if (seasonId !== root.selectedSeasonId) return;
-            root.seasonLoading = false;
-            if (!response || !response.ok) {
-                root.episodes = [];
-                root.seasonError = root.apiError(response, "Could not load season intros. Use Refresh results to try again.");
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : {};
-            root.episodes = Array.isArray(data.episodes) ? data.episodes : [];
-        });
+        seasonRead.path = root.selectedSeasonId.length > 0 ? root.seasonPath(root.selectedSeasonId) : "";
+        seasonRead.load();
     }
 
     function selectSeason(seasonId) {
@@ -146,24 +147,19 @@ FocusScope {
     }
 
     function setEnabled(enabled) {
-        if (root.saving || !root.api) {
-            if (root.settings) root.settings = { enabled: root.settings.enabled, seasons: root.settings.seasons };
-            return;
-        }
+        if (root.saving || !root.api) return;
         root.saving = true;
         root.saveError = "";
-        root.api.put("/api/admin/library/" + encodeURIComponent(root.libraryId) + "/intro-analysis", {
+        root.api.put(root.libraryPath("intro-analysis"), {
             enabled: enabled === true
         }, function(response) {
             root.saving = false;
             if (!response || !response.ok) {
                 root.saveError = root.apiError(response, "Could not save the analysis setting. Try again.");
-                if (root.settings) root.settings = { enabled: root.settings.enabled, seasons: root.settings.seasons };
                 return;
             }
-            root.settings = response.data && response.data.data ? response.data.data : root.settings;
-            root.chooseDefaultSeason();
-            if (root.selectedSeasonId.length > 0) root.loadSeason();
+            if (response.data && response.data.data) settingsRead.show(response.data.data, settingsRead.meta);
+            seasonRead.refresh();
         });
     }
 
@@ -173,24 +169,42 @@ FocusScope {
         root.analyzeNotice = "";
         root.analyzeError = "";
         const seasonId = root.selectedSeasonId;
-        root.api.post("/api/admin/library/" + encodeURIComponent(root.libraryId)
-            + "/season/" + encodeURIComponent(seasonId) + "/intro/analyze", {}, function(response) {
+        root.api.post(root.seasonPath(seasonId) + "/analyze", {}, function(response) {
             root.analyzing = false;
             if (!response || !response.ok) {
                 root.analyzeError = root.apiError(response, "Could not queue season analysis. Try again.");
                 return;
             }
             root.analyzeNotice = "Season analysis queued.";
-            root.loadSeason();
+            seasonRead.refresh();
+        });
+    }
+
+    function showSaved(placement) {
+        const text = value => value === null || value === undefined ? "" : String(value);
+        root.selectedPlacement = placement;
+        root.editNoIntro = placement.noIntro === true;
+        root.editStart = text(placement.startSeconds);
+        root.editEnd = text(placement.endSeconds);
+    }
+
+    /** After a refusal the form shows what the server has now, so the next save starts from it. */
+    function restoreSaved(reason) {
+        root.correctError = reason;
+        seasonRead.fetch(answered => {
+            const edited = root.selectedPlacement;
+            const saved = root.episodes.find(placement => placement.placementId === edited.placementId && placement.episodeId === edited.episodeId);
+            root.placementGone = answered && saved === undefined;
+            if (!answered) root.correctError = reason + " The saved values could not be loaded.";
+            else if (root.placementGone) root.correctError = "This episode is no longer linked to that file edition. Close the editor and refresh the season.";
+            else root.showSaved(saved);
         });
     }
 
     function openCorrection(placement) {
         if (!placement) return;
-        root.selectedPlacement = placement;
-        root.editNoIntro = placement.noIntro === true;
-        root.editStart = placement.startSeconds !== null && placement.startSeconds !== undefined ? String(placement.startSeconds) : "";
-        root.editEnd = placement.endSeconds !== null && placement.endSeconds !== undefined ? String(placement.endSeconds) : "";
+        root.showSaved(placement);
+        root.placementGone = false;
         root.correctBusy = false;
         root.correctError = "";
         correctionDialog.open();
@@ -225,34 +239,22 @@ FocusScope {
             : { noIntro: false, startSeconds: Number(root.editStart), endSeconds: Number(root.editEnd) };
         root.correctBusy = true;
         root.correctError = "";
-        const path = "/api/admin/library/" + encodeURIComponent(root.libraryId)
-            + "/season/" + encodeURIComponent(root.selectedSeasonId)
-            + "/intro/" + encodeURIComponent(String(placement.episodeId))
+        const path = root.seasonPath(root.selectedSeasonId) + "/" + encodeURIComponent(String(placement.episodeId))
             + "/placements/" + encodeURIComponent(String(placement.placementId));
         root.api.put(path, body, function(response) {
             root.correctBusy = false;
             if (!response || !response.ok) {
-                root.correctError = root.apiError(response, "Could not save the intro. The saved values were reloaded; try again.");
-                root.loadSeason();
+                root.restoreSaved(root.apiError(response, "Could not save the intro. The saved values were reloaded; try again."));
                 root.reopenCorrection();
                 return;
             }
             correctionDialog.close();
             root.noticeText = "Intro updated.";
-            root.loadSeason();
+            seasonRead.refresh();
         });
     }
 
-    function isShown() {
-        return root.isAdmin && root.libraryType === "tv_show";
-    }
-
-    Component.onCompleted: if (root.isShown() && root.libraryId.length > 0) loadSettings()
-    onLibraryIdChanged: if (root.isShown() && root.libraryId.length > 0) loadSettings()
-    onLibraryTypeChanged: if (root.isShown() && root.libraryId.length > 0) loadSettings()
-    onVisibleChanged: {
-        if (root.visible && root.libraryId.length > 0 && root.settings === null && !root.loading) loadSettings();
-    }
+    onShownLibraryChanged: root.loadSettings()
 
     Rectangle {
         anchors.fill: parent
@@ -323,7 +325,11 @@ FocusScope {
                     text: "Analyze intros in this library"
                     checked: root.settings ? root.settings.enabled === true : false
                     enabled: !root.saving && root.settings !== null
-                    onToggled: function(checked) { root.setEnabled(checked) }
+                    onToggled: function(on) {
+                        // The switch has set `checked` itself; it follows the server's answer again.
+                        checked = Qt.binding(() => root.settings ? root.settings.enabled === true : false);
+                        root.setEnabled(on);
+                    }
                 }
 
                 DesktopText {
@@ -464,9 +470,9 @@ FocusScope {
 
                     Repeater {
                         id: placementRepeater
-                        model: root.episodes
+                        model: placementRows
                         delegate: Rectangle {
-                            readonly property var placement: modelData
+                            readonly property var placement: JSON.parse(model.json)
                             width: contentColumn.width
                             height: placementRow.implicitHeight + 16
                             radius: DesktopTheme.radius.md
@@ -538,10 +544,7 @@ FocusScope {
         Binding {
             target: correctionDialog.confirmButton
             property: "enabled"
-            value: !root.correctBusy && (root.editNoIntro === true
-                || (root.editStart.trim().length > 0 && root.editEnd.trim().length > 0
-                    && isFinite(Number(root.editStart)) && isFinite(Number(root.editEnd))
-                    && Number(root.editStart) >= 0 && Number(root.editEnd) > Number(root.editStart)))
+            value: !root.correctBusy && !root.placementGone && root.correctionValid()
         }
 
         contentComponent: Component {

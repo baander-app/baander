@@ -16,18 +16,14 @@ FocusScope {
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var coverage: null
-    property var quality: null
-    property var freshness: null
-    property var jobs: []
-    property bool coverageLoading: false
-    property bool qualityLoading: false
-    property bool freshnessLoading: false
-    property bool jobsLoading: false
-    property string coverageError: ""
-    property string qualityError: ""
-    property string freshnessError: ""
-    property string jobsError: ""
+    readonly property alias coverage: coverageRead.value
+    readonly property alias quality: qualityRead.value
+    readonly property alias freshness: freshnessRead.value
+    readonly property alias jobs: jobsRead.rows
+    readonly property alias coverageLoading: coverageRead.loading
+    readonly property alias qualityLoading: qualityRead.loading
+    readonly property alias freshnessLoading: freshnessRead.loading
+    readonly property alias jobsLoading: jobsRead.loading
 
     property string mode: "incremental"
     property bool generating: false
@@ -37,9 +33,8 @@ FocusScope {
     property string dialogJobId: ""
 
     property string selectedJobId: ""
-    property var selectedJob: null
-    property bool jobDetailLoading: false
-    property string jobDetailError: ""
+    readonly property alias selectedJob: detailRead.value
+    readonly property alias jobDetailLoading: detailRead.loading
 
     readonly property var activeJob: {
         for (let i = 0; i < root.jobs.length; ++i) {
@@ -64,66 +59,34 @@ FocusScope {
     OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
+    component FigureRead: DesktopLiveRead {
+        api: root.effectiveApi
+        families: ["admin-metadata"]
+        sampleInterval: 30000
+    }
+
+    FigureRead { id: coverageRead; path: "/api/admin/recommendations/coverage" }
+    FigureRead { id: qualityRead; path: "/api/admin/recommendations/source-quality" }
+    FigureRead { id: freshnessRead; path: "/api/admin/recommendations/freshness" }
+    FigureRead { id: jobsRead; path: "/api/admin/recommendations/jobs"; query: ({ limit: 5 }); sampleInterval: 5000 }
+    FigureRead {
+        id: detailRead
+        path: root.selectedJobId.length > 0
+            ? "/api/admin/recommendations/jobs/" + encodeURIComponent(root.selectedJobId) : ""
+        sampleInterval: 5000
+    }
+
+    DesktopRowModel { id: jobRows; keyField: "public_id"; items: root.jobs }
+
     Component.onCompleted: root.refreshAll()
 
     function refreshAll() {
-        loadCoverage()
-        loadQuality()
-        loadFreshness()
-        loadJobs()
+        for (const read of [coverageRead, qualityRead, freshnessRead, jobsRead]) read.load()
     }
 
-    function loadCoverage() {
-        root.coverageLoading = true
-        root.coverageError = ""
-        net.get("/api/admin/recommendations/coverage", {}, function(response) {
-            root.coverageLoading = false
-            if (!response || !response.ok) {
-                root.coverageError = fmt.apiError(response)
-                return
-            }
-            root.coverage = fmt.payload(response)
-        })
-    }
-
-    function loadQuality() {
-        root.qualityLoading = true
-        root.qualityError = ""
-        net.get("/api/admin/recommendations/source-quality", {}, function(response) {
-            root.qualityLoading = false
-            if (!response || !response.ok) {
-                root.qualityError = fmt.apiError(response)
-                return
-            }
-            root.quality = fmt.payload(response)
-        })
-    }
-
-    function loadFreshness() {
-        root.freshnessLoading = true
-        root.freshnessError = ""
-        net.get("/api/admin/recommendations/freshness", {}, function(response) {
-            root.freshnessLoading = false
-            if (!response || !response.ok) {
-                root.freshnessError = fmt.apiError(response)
-                return
-            }
-            root.freshness = fmt.payload(response)
-        })
-    }
-
-    function loadJobs() {
-        root.jobsLoading = true
-        root.jobsError = ""
-        net.get("/api/admin/recommendations/jobs", { limit: 5 }, function(response) {
-            root.jobsLoading = false
-            if (!response || !response.ok) {
-                root.jobsError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.jobs = Array.isArray(data) ? data : []
-        })
+    /** After an action that this tab started: what is shown stays until the answers arrive. */
+    function refreshShown() {
+        for (const read of [coverageRead, qualityRead, freshnessRead, jobsRead, detailRead]) read.refresh()
     }
 
     function ageText(seconds) {
@@ -152,7 +115,7 @@ FocusScope {
             } else {
                 root.actionMessage = "Recommendation generation completed."
             }
-            root.refreshAll()
+            root.refreshShown()
         })
     }
 
@@ -184,8 +147,7 @@ FocusScope {
             }
             root.actionKind = "success"
             root.actionMessage = "Recommendation job cancelled."
-            if (root.selectedJobId === String(publicId)) root.openJob(publicId)
-            root.refreshAll()
+            root.refreshShown()
         })
     }
 
@@ -201,24 +163,14 @@ FocusScope {
             root.actionKind = "success"
             root.actionMessage = "Recommendation job requeued"
                 + (data.public_id ? " as " + String(data.public_id) : "") + "."
-            root.refreshAll()
+            root.refreshShown()
         })
     }
 
     function openJob(publicId) {
         root.selectedJobId = String(publicId || "")
-        root.selectedJob = null
-        if (root.selectedJobId.length === 0) return
-        root.jobDetailLoading = true
-        root.jobDetailError = ""
-        net.get("/api/admin/recommendations/jobs/" + encodeURIComponent(root.selectedJobId), {}, function(response) {
-            root.jobDetailLoading = false
-            if (!response || !response.ok) {
-                root.jobDetailError = fmt.apiError(response)
-                return
-            }
-            root.selectedJob = fmt.payload(response)
-        })
+        detailRead.show(null, {})
+        detailRead.load()
     }
 
     function jobStatusVariant(status) {
@@ -352,24 +304,11 @@ FocusScope {
                 Column {
                     width: parent.width
                     spacing: 6
-                    Row {
-                        visible: root.coverageLoading
-                        spacing: 8
-                        DesktopSpinner { width: 14; height: 14 }
-                        DesktopText { text: "Loading coverage..."; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                    }
-                    OpsNotice {
-                        width: parent.width
-                        visible: root.coverageError.length > 0
-                        text: root.coverageError.length > 0 ? "Failed to load coverage: " + root.coverageError : ""
-                        kind: "error"
-                        actionText: "Retry"
-                        onActionActivated: root.loadCoverage()
-                    }
+                    OpsReadState { width: parent.width; read: coverageRead; subject: "coverage" }
                     Column {
                         width: parent.width
                         spacing: 4
-                        visible: !root.coverageLoading && root.coverageError.length === 0 && root.coverage !== null
+                        visible: root.coverage !== null
                         Row {
                             spacing: 12
                             DesktopText {
@@ -433,24 +372,11 @@ FocusScope {
                     Column {
                         width: parent.width
                         spacing: 6
-                        Row {
-                            visible: root.qualityLoading
-                            spacing: 8
-                            DesktopSpinner { width: 14; height: 14 }
-                            DesktopText { text: "Loading source quality..."; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                        }
-                        OpsNotice {
-                            width: parent.width
-                            visible: root.qualityError.length > 0
-                            text: root.qualityError.length > 0 ? "Failed to load source quality: " + root.qualityError : ""
-                            kind: "error"
-                            actionText: "Retry"
-                            onActionActivated: root.loadQuality()
-                        }
+                        OpsReadState { width: parent.width; read: qualityRead; subject: "source quality" }
                         Column {
                             width: parent.width
                             spacing: 4
-                            visible: !root.qualityLoading && root.qualityError.length === 0 && root.quality !== null
+                            visible: root.quality !== null
                             DesktopText {
                                 text: "Avg confidence: " + (root.quality ? (Number(root.quality.avg_confidence_score || 0) * 100).toFixed(1) + "%" : "—")
                                 typeRole: DesktopTheme.text.bodySm
@@ -483,24 +409,11 @@ FocusScope {
                     Column {
                         width: parent.width
                         spacing: 6
-                        Row {
-                            visible: root.freshnessLoading
-                            spacing: 8
-                            DesktopSpinner { width: 14; height: 14 }
-                            DesktopText { text: "Loading freshness..."; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                        }
-                        OpsNotice {
-                            width: parent.width
-                            visible: root.freshnessError.length > 0
-                            text: root.freshnessError.length > 0 ? "Failed to load freshness: " + root.freshnessError : ""
-                            kind: "error"
-                            actionText: "Retry"
-                            onActionActivated: root.loadFreshness()
-                        }
+                        OpsReadState { width: parent.width; read: freshnessRead; subject: "freshness" }
                         Column {
                             width: parent.width
                             spacing: 4
-                            visible: !root.freshnessLoading && root.freshnessError.length === 0 && root.freshness !== null
+                            visible: root.freshness !== null
                             DesktopText {
                                 text: "Average age: " + root.ageText(root.freshness ? root.freshness.avg_age_seconds : null)
                                 typeRole: DesktopTheme.text.bodySm
@@ -524,22 +437,9 @@ FocusScope {
                 Column {
                     width: parent.width
                     spacing: 6
-                    Row {
-                        visible: root.jobsLoading
-                        spacing: 8
-                        DesktopSpinner { width: 14; height: 14 }
-                        DesktopText { text: "Loading jobs..."; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                    }
-                    OpsNotice {
-                        width: parent.width
-                        visible: root.jobsError.length > 0
-                        text: root.jobsError.length > 0 ? "Failed to load jobs: " + root.jobsError : ""
-                        kind: "error"
-                        actionText: "Retry"
-                        onActionActivated: root.loadJobs()
-                    }
+                    OpsReadState { width: parent.width; read: jobsRead; subject: "jobs" }
                     DesktopText {
-                        visible: !root.jobsLoading && root.jobsError.length === 0 && root.jobs.length === 0
+                        visible: jobsRead.value !== null && root.jobs.length === 0
                         text: "No jobs yet."
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
@@ -548,13 +448,14 @@ FocusScope {
                         width: parent.width
                         spacing: 2
                         Repeater {
-                            model: root.jobs
+                            model: jobRows
                             delegate: Rectangle {
-                                objectName: "recommendationJob-" + String(modelData.public_id)
+                                readonly property var job: JSON.parse(model.json)
+                                objectName: "recommendationJob-" + String(job.public_id)
                                 width: parent.width
                                 height: Math.max(44, jobRow.implicitHeight + 16)
                                 radius: DesktopTheme.radius.md
-                                color: root.selectedJobId === String(modelData.public_id)
+                                color: root.selectedJobId === String(job.public_id)
                                     ? DesktopTheme.color.highlight : DesktopTheme.color.card
                                 RowLayout {
                                     id: jobRow
@@ -566,46 +467,46 @@ FocusScope {
                                     spacing: 10
                                     DesktopBadge {
                                         Layout.alignment: Qt.AlignVCenter
-                                        text: String(modelData.status || "")
-                                        variant: root.jobStatusVariant(modelData.status)
+                                        text: String(job.status || "")
+                                        variant: root.jobStatusVariant(job.status)
                                     }
                                     DesktopText {
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         Layout.alignment: Qt.AlignVCenter
-                                        text: (modelData.is_full ? "Full" : "Incremental") + " · "
-                                            + String(modelData.completed_songs || 0) + "/" + String(modelData.total_songs || 0)
-                                            + " · " + fmt.dateTime(modelData.created_at)
-                                            + (modelData.fail_reason ? " · " + String(modelData.fail_reason) : "")
+                                        text: (job.is_full ? "Full" : "Incremental") + " · "
+                                            + String(job.completed_songs || 0) + "/" + String(job.total_songs || 0)
+                                            + " · " + fmt.dateTime(job.created_at)
+                                            + (job.fail_reason ? " · " + String(job.fail_reason) : "")
                                         typeRole: DesktopTheme.text.bodySm
                                         color: DesktopTheme.color.foreground
                                         elide: Text.ElideRight
                                     }
                                     DesktopButton {
-                                        objectName: "recommendationJobView-" + String(modelData.public_id)
+                                        objectName: "recommendationJobView-" + String(job.public_id)
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "View"
                                         size: "sm"
                                         variant: "ghost"
-                                        onClicked: root.openJob(modelData.public_id)
+                                        onClicked: root.openJob(job.public_id)
                                     }
                                     DesktopButton {
-                                        objectName: "recommendationJobRequeue-" + String(modelData.public_id)
-                                        visible: modelData.status === "failed" || modelData.status === "cancelled"
+                                        objectName: "recommendationJobRequeue-" + String(job.public_id)
+                                        visible: job.status === "failed" || job.status === "cancelled"
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "Retry"
                                         size: "sm"
                                         variant: "secondary"
-                                        onClicked: root.requeueJob(modelData.public_id)
+                                        onClicked: root.requeueJob(job.public_id)
                                     }
                                     DesktopButton {
-                                        objectName: "recommendationJobCancel-" + String(modelData.public_id)
-                                        visible: modelData.status === "pending" || modelData.status === "in_progress"
+                                        objectName: "recommendationJobCancel-" + String(job.public_id)
+                                        visible: job.status === "pending" || job.status === "in_progress"
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "Cancel"
                                         size: "sm"
                                         variant: "destructive"
-                                        onClicked: root.askCancel(modelData.public_id)
+                                        onClicked: root.askCancel(job.public_id)
                                     }
                                 }
                             }
@@ -623,24 +524,11 @@ FocusScope {
                 Column {
                     width: parent.width
                     spacing: 8
-                    Row {
-                        visible: root.jobDetailLoading
-                        spacing: 8
-                        DesktopSpinner { width: 14; height: 14 }
-                        DesktopText { text: "Loading job detail..."; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                    }
-                    OpsNotice {
-                        width: parent.width
-                        visible: root.jobDetailError.length > 0
-                        text: root.jobDetailError.length > 0 ? "Failed to load job detail: " + root.jobDetailError : ""
-                        kind: "error"
-                        actionText: "Retry"
-                        onActionActivated: root.openJob(root.selectedJobId)
-                    }
+                    OpsReadState { width: parent.width; read: detailRead; subject: "job detail" }
                     Column {
                         width: parent.width
                         spacing: 6
-                        visible: !root.jobDetailLoading && root.jobDetailError.length === 0 && root.selectedJob !== null
+                        visible: root.selectedJob !== null
                         RowLayout {
                             width: parent.width
                             spacing: 10
@@ -717,7 +605,7 @@ FocusScope {
                                 text: "Close"
                                 size: "sm"
                                 variant: "ghost"
-                                onClicked: { root.selectedJobId = ""; root.selectedJob = null }
+                                onClicked: root.openJob("")
                             }
                         }
                     }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import "../ops"
 
 /** Video matching reviews with kind/library/reason filters and the review dialog. */
 FocusScope {
@@ -9,20 +10,19 @@ FocusScope {
     property var api: null
     property var auth: null
 
-    property var libraries: []
-    property bool librariesLoading: false
-    property string librariesError: ""
+    readonly property var libraries: librariesRead.rows
+    readonly property bool librariesLoading: librariesRead.loading
+    readonly property string librariesError: librariesRead.errorMessage
     property string kindFilter: ""
     property string libraryFilter: ""
     property string reasonFilter: ""
 
-    property var reviews: []
-    property var pausedProviders: []
-    property string nextCursor: ""
-    property bool hasNextPage: false
-    property bool loading: false
-    property string errorText: ""
-    property string loadMoreError: ""
+    readonly property var reviews: reviewsRead.rows
+    readonly property var pausedProviders: reviewsRead.first ? reviewsRead.first.pausedProviders || [] : []
+    readonly property string nextCursor: reviewsRead.cursor
+    readonly property bool hasNextPage: reviewsRead.hasMore
+    readonly property bool loading: reviewsRead.loading
+    readonly property string errorText: reviewsRead.errorMessage
 
     property alias videoMatchDialog: videoMatchDialog
     property alias kindCombo: kindCombo
@@ -48,12 +48,6 @@ FocusScope {
         { value: "refused", label: "Provider refused request" }
     ]
 
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
-
     function reasonLabel(reason) {
         for (let i = 0; i < root.reviewReasons.length; ++i) {
             if (root.reviewReasons[i].value === reason) return root.reviewReasons[i].label;
@@ -73,75 +67,29 @@ FocusScope {
         return isNaN(date.getTime()) ? String(iso) : date.toLocaleString();
     }
 
-    function loadLibraries() {
-        if (!root.api) {
-            root.librariesError = "Libraries could not be loaded.";
-            root.librariesLoading = false;
-            return;
-        }
-        root.librariesLoading = true;
-        root.librariesError = "";
-        root.api.get("/api/libraries", function(response) {
-            root.librariesLoading = false;
-            if (!response || !response.ok) {
-                root.librariesError = root.apiError(response, "Libraries could not be loaded.");
-                return;
-            }
-            const data = response.data && response.data.data !== undefined ? response.data.data : [];
-            root.libraries = Array.isArray(data) ? data : [];
-        });
+    DesktopLiveRead {
+        id: librariesRead
+        api: root.api
+        path: "/api/libraries"
+        families: ["libraries"]
+        failure: "Libraries could not be loaded."
+    }
+    OpsCursorRead {
+        id: reviewsRead
+        api: root.api
+        path: "/api/admin/video-matches/reviews"
+        families: ["admin-metadata"]
+        failure: "Video reviews could not be loaded."
+    }
+    DesktopRowModel {
+        id: reviewRows
+        items: root.reviews.map(review => Object.assign({ key: review.kind + ":" + review.publicId }, review))
+        keyField: "key"
     }
 
     function reloadReviews() {
-        root.nextCursor = "";
-        root.reviews = [];
-        root.pausedProviders = [];
-        root.hasNextPage = false;
-        root.loadMoreError = "";
-        root.fetchReviews("", true);
-    }
-
-    function loadMore() {
-        if (root.loading || !root.hasNextPage || root.nextCursor.length === 0) return;
-        root.fetchReviews(root.nextCursor, false);
-    }
-
-    function fetchReviews(cursor, reset) {
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            root.loading = false;
-            return;
-        }
-        const query = { limit: 50 };
-        if (cursor.length > 0) query.cursor = cursor;
-        if (root.kindFilter.length > 0) query.kind = root.kindFilter;
-        if (root.libraryFilter.length > 0) query.library = root.libraryFilter;
-        if (root.reasonFilter.length > 0) query.reason = root.reasonFilter;
-        root.loading = true;
-        if (reset) root.errorText = "";
-        root.loadMoreError = "";
-        root.api.getWithQuery("/api/admin/video-matches/reviews", query, function(response) {
-            root.loading = false;
-            if (!response || !response.ok) {
-                if (reset) {
-                    root.reviews = [];
-                    root.errorText = root.apiError(response, "Video reviews could not be loaded.");
-                } else {
-                    root.loadMoreError = "More video reviews could not be loaded. Try again.";
-                }
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : null;
-            if (!data) {
-                root.errorText = "The video review response has no data.";
-                return;
-            }
-            const items = Array.isArray(data.items) ? data.items : [];
-            root.reviews = reset ? items : root.reviews.concat(items);
-            root.nextCursor = data.nextCursor !== null && data.nextCursor !== undefined ? String(data.nextCursor) : "";
-            root.hasNextPage = data.hasNextPage === true;
-            root.pausedProviders = Array.isArray(data.pausedProviders) ? data.pausedProviders : [];
-        });
+        reviewsRead.query = { kind: root.kindFilter, library: root.libraryFilter, reason: root.reasonFilter };
+        reviewsRead.load();
     }
 
     function setKind(value) {
@@ -169,7 +117,7 @@ FocusScope {
     }
 
     Component.onCompleted: {
-        loadLibraries();
+        librariesRead.load();
         reloadReviews();
     }
 
@@ -197,8 +145,8 @@ FocusScope {
                 options: [
                     { label: "All kinds", value: "" },
                     { label: "Series", value: "series" },
-                    { label: "Movie", value: "movie" },
-                    { label: "File", value: "file" }
+                    { label: "Movies", value: "movie" },
+                    { label: "Files", value: "file" }
                 ]
                 value: root.kindFilter
                 onOptionSelected: function(optionValue) { root.setKind(optionValue) }
@@ -269,7 +217,7 @@ FocusScope {
                 text: "Retry libraries"
                 size: "sm"
                 variant: "ghost"
-                onClicked: root.loadLibraries()
+                onClicked: librariesRead.load()
             }
         }
 
@@ -289,6 +237,14 @@ FocusScope {
             color: DesktopTheme.color.warning
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
+        }
+
+        OpsNotice {
+            Layout.fillWidth: true
+            text: reviewsRead.stale && !root.loading ? "Video reviews could not be refreshed." : ""
+            kind: "error"
+            actionText: "Retry refresh"
+            onActionActivated: reviewsRead.refresh()
         }
 
         DesktopText {
@@ -332,8 +288,8 @@ FocusScope {
 
         DesktopText {
             Layout.fillWidth: true
-            visible: root.loadMoreError.length > 0
-            text: root.loadMoreError
+            visible: reviewsRead.moreError.length > 0
+            text: "More video reviews could not be loaded. Try again."
             typeRole: DesktopTheme.text.bodySm
             color: DesktopTheme.color.destructive
             wrapMode: Text.WordWrap
@@ -353,9 +309,9 @@ FocusScope {
 
                 Repeater {
                     id: reviewRepeater
-                    model: root.reviews
+                    model: reviewRows
                     delegate: Rectangle {
-                        readonly property var review: modelData
+                        readonly property var review: JSON.parse(model.json)
                         width: parent.width
                         height: reviewColumn.implicitHeight + 20
                         radius: DesktopTheme.radius.md
@@ -426,11 +382,11 @@ FocusScope {
             id: loadMoreButton
             objectName: "videoReviewsLoadMoreButton"
             visible: root.hasNextPage
-            text: root.loading ? "Loading..." : "Load more video reviews"
+            text: reviewsRead.loadingMore ? "Loading..." : "Load more video reviews"
             size: "sm"
             variant: "outline"
-            enabled: !root.loading
-            onClicked: root.loadMore()
+            enabled: !reviewsRead.loadingMore
+            onClicked: reviewsRead.loadMore()
         }
     }
 

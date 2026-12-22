@@ -11,7 +11,8 @@ OpsPage {
     iconName: "admin"
     requiresSuperAdmin: false
 
-    property string currentTab: "dashboard"
+    /** Empty until the route is read, so that no other tab is loaded first. */
+    property string currentTab: ""
     readonly property var tabModel: {
         const tabs = [
             { key: "dashboard", label: "Dashboard" },
@@ -38,24 +39,22 @@ OpsPage {
 
     function selectTab(key) {
         root.currentTab = String(key)
-        if (root.router && typeof root.router.replace === "function") {
-            root.router.replace("/admin?tab=" + encodeURIComponent(key))
-        }
+        root.showRoute("/admin?tab=" + encodeURIComponent(key))
     }
-
-    Component.onCompleted: root.currentTab = root._tabFromRoute()
 
     onSuperAdminChanged: {
         if (!root.superAdmin && root.currentTab === "diagnostics") root.currentTab = "dashboard"
     }
+
+    Component.onCompleted: root.currentTab = root._tabFromRoute()
 
     Connections {
         target: root.router
         enabled: root.router !== null
         ignoreUnknownSignals: true
         function onRouteChanged() {
-            const next = root._tabFromRoute()
-            if (next !== root.currentTab) root.currentTab = next
+            // The page still hears of the route that leaves it.
+            if (root.router.path === "/admin") root.currentTab = root._tabFromRoute()
         }
     }
 
@@ -96,6 +95,7 @@ OpsPage {
             api: root.effectiveApi
             router: root.router
             controller: root.controller
+            superAuthorized: root.superAdmin
         }
     }
 

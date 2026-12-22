@@ -17,7 +17,12 @@ FocusScope {
     property string title: "Library"
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
-    property string currentTab: "libraries"
+    /** Empty until the route is read, so that no other tab is loaded first. */
+    property string currentTab: ""
+    /** The album whose duplicates the route asks for. */
+    property string duplicatesAlbum: ""
+    /** With this property the page stays loaded while only the query of its route changes. True while it navigates itself. */
+    property bool selfNavigating: false
 
     readonly property var tabModel: [
         { key: "libraries", label: "Libraries", icon: "layers" },
@@ -51,20 +56,25 @@ FocusScope {
             || key === "duplicates" || key === "lyrics";
     }
 
-    function syncTabFromRoute() {
-        if (!root.router || !root.router.query) return;
-        let tab = root.router.query.tab !== undefined ? String(root.router.query.tab) : "";
-        if (tab === "matching") tab = "metadata";
-        if (root.validTab(tab) && tab !== root.currentTab) root.currentTab = tab;
+    function readRoute() {
+        const query = root.router && root.router.query ? root.router.query : ({});
+        const tab = query.tab === "matching" ? "metadata" : String(query.tab || "");
+        root.duplicatesAlbum = String(query.album || "");
+        root.currentTab = root.validTab(tab) ? tab : "libraries";
     }
 
     function selectTab(key) {
         let tab = String(key);
         if (tab === "matching") tab = "metadata";
         if (!root.validTab(tab)) return;
+        root.duplicatesAlbum = "";
         root.currentTab = tab;
-        if (root.router && typeof root.router.replace === "function") {
+        if (!root.router) return;
+        root.selfNavigating = true;
+        try {
             root.router.replace("/admin/library?tab=" + tab);
+        } finally {
+            root.selfNavigating = false;
         }
     }
 
@@ -79,14 +89,17 @@ FocusScope {
     anchors.fill: parent
     focus: true
 
+    Component.onCompleted: root.readRoute()
+
     Connections {
         target: root.router
         enabled: root.router !== null
         ignoreUnknownSignals: true
-        function onRouteChanged() { root.syncTabFromRoute(); }
+        function onRouteChanged() {
+            // The page still hears of the route that leaves it.
+            if (root.router.path === "/admin/library") root.readRoute();
+        }
     }
-
-    Component.onCompleted: root.syncTabFromRoute()
 
     Rectangle {
         anchors.fill: parent
@@ -173,7 +186,7 @@ FocusScope {
                         if (root.currentTab === "genres") return genresComponent;
                         if (root.currentTab === "duplicates") return duplicatesComponent;
                         if (root.currentTab === "lyrics") return lyricsComponent;
-                        return librariesComponent;
+                        return root.currentTab === "libraries" ? librariesComponent : null;
                     }
                 }
             }
@@ -210,6 +223,8 @@ FocusScope {
         DuplicatesTab {
             api: root.api
             auth: root.auth
+            albumId: root.duplicatesAlbum
+            onShowAllRequested: root.selectTab("duplicates")
         }
     }
 

@@ -30,23 +30,50 @@ DesktopDialog {
     property string orderedSelection: ""
     property bool orderingBusy: false
 
-    property var fileChoices: null
-    property bool filesLoading: false
+    readonly property var fileChoices: filesRead.value
+    readonly property bool filesLoading: filesRead.loading
     property int filesPage: 1
 
     property var selectedFile: null
     property string assignmentKind: ""
     property var selectedEpisodes: []
-    property var episodeChoices: null
-    property bool episodesLoading: false
+    readonly property var episodeChoices: episodesRead.value
+    readonly property bool episodesLoading: episodesRead.loading
     property int episodesPage: 1
     property bool assignmentBusy: false
     property string assignmentError: ""
     property string orderingError: ""
 
+    /** The file being assigned, or the one that the review is about. */
+    readonly property string shownFileId: root.selectedFile ? String(root.selectedFile.publicId)
+        : root.review && root.review.kind === "file" ? String(root.review.publicId) : ""
     readonly property bool busy: root.applyBusy || root.orderingBusy || root.assignmentBusy
 
     signal applied(var result)
+
+    DesktopLiveRead {
+        id: filesRead
+        api: root.api
+        families: ["admin-metadata"]
+        held: root.busy
+        failure: "Files could not be loaded."
+    }
+    DesktopLiveRead {
+        id: episodesRead
+        api: root.api
+        families: ["admin-metadata"]
+        held: root.busy
+        failure: "Episodes could not be loaded."
+    }
+    DesktopRowModel { id: fileRows; items: root.fileChoices && root.fileChoices.files ? root.fileChoices.files.items : [] }
+    DesktopRowModel { id: episodeRows; items: root.episodeChoices && root.episodeChoices.episodes ? root.episodeChoices.episodes.items : [] }
+
+    /** Reads one page of `collection`; page 0 forgets what was read. */
+    function loadChoices(read, collection, page) {
+        read.path = page > 0 ? root.candidatesPath(root.ownerKind(), root.ownerPublicId()) : "";
+        read.query = { view: "choices", collection: collection, page: page, limit: 50 };
+        read.load();
+    }
 
     function apiError(response, fallback) {
         if (response && response.error && String(response.error).length > 0) return String(response.error);
@@ -96,14 +123,12 @@ DesktopDialog {
         root.orderedSelection = "";
         root.orderingBusy = false;
         root.orderingError = "";
-        root.fileChoices = null;
-        root.filesLoading = false;
+        root.loadChoices(filesRead, "files", 0);
         root.filesPage = 1;
         root.selectedFile = null;
         root.assignmentKind = "";
         root.selectedEpisodes = [];
-        root.episodeChoices = null;
-        root.episodesLoading = false;
+        root.loadChoices(episodesRead, "episodes", 0);
         root.episodesPage = 1;
         root.assignmentBusy = false;
         root.assignmentError = "";
@@ -146,6 +171,8 @@ DesktopDialog {
         root.notice = "";
         root.selectedFile = null;
         root.assignmentError = "";
+        root.loadChoices(filesRead, "files", 0);
+        root.loadChoices(episodesRead, "episodes", 0);
         root.loadStep();
     }
 
@@ -272,31 +299,8 @@ DesktopDialog {
     }
 
     function loadFiles(page) {
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            root.filesLoading = false;
-            return;
-        }
-        root.filesLoading = true;
-        root.errorText = "";
-        const path = root.candidatesPath(root.ownerKind(), root.ownerPublicId());
-        const targetPage = Math.max(1, page);
-        root.api.getWithQuery(path, { view: "choices", collection: "files", page: targetPage, limit: 50 }, function(response) {
-            root.filesLoading = false;
-            if (!response || !response.ok) {
-                root.fileChoices = null;
-                root.errorText = root.apiError(response, "Files could not be loaded.");
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : null;
-            if (!data || data.view !== "choices") {
-                root.fileChoices = null;
-                root.errorText = "The video edit response has no files.";
-                return;
-            }
-            root.fileChoices = data;
-            root.filesPage = targetPage;
-        });
+        root.filesPage = Math.max(1, page);
+        root.loadChoices(filesRead, "files", root.filesPage);
     }
 
     function extraKindLabel(kind) {
@@ -311,7 +315,7 @@ DesktopDialog {
         root.selectedEpisodes = file.episodePublicIds ? file.episodePublicIds.slice() : [];
         if (file.extraKind) root.assignmentKind = String(file.extraKind);
         else root.assignmentKind = root.ownerKind() === "series" ? "episodes" : "";
-        root.episodeChoices = null;
+        root.loadChoices(episodesRead, "episodes", 0);
         root.episodesPage = 1;
         if (root.assignmentKind === "episodes" && root.ownerKind() === "series") root.loadEpisodes(1);
     }
@@ -319,35 +323,12 @@ DesktopDialog {
     function closeAssignment() {
         root.selectedFile = null;
         root.assignmentError = "";
-        root.episodeChoices = null;
+        root.loadChoices(episodesRead, "episodes", 0);
     }
 
     function loadEpisodes(page) {
-        if (!root.api) {
-            root.assignmentError = "Administrator API is not available.";
-            root.episodesLoading = false;
-            return;
-        }
-        root.episodesLoading = true;
-        root.assignmentError = "";
-        const path = root.candidatesPath("series", root.ownerPublicId());
-        const targetPage = Math.max(1, page);
-        root.api.getWithQuery(path, { view: "choices", collection: "episodes", page: targetPage, limit: 50 }, function(response) {
-            root.episodesLoading = false;
-            if (!response || !response.ok) {
-                root.episodeChoices = null;
-                root.assignmentError = root.apiError(response, "Episodes could not be loaded.");
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : null;
-            if (!data || data.view !== "choices") {
-                root.episodeChoices = null;
-                root.assignmentError = "The video edit response has no episodes.";
-                return;
-            }
-            root.episodeChoices = data;
-            root.episodesPage = targetPage;
-        });
+        root.episodesPage = Math.max(1, page);
+        root.loadChoices(episodesRead, "episodes", root.episodesPage);
     }
 
     function episodeSelected(publicId) {
@@ -411,8 +392,8 @@ DesktopDialog {
             root.notice = "File assignment saved.";
             root.assignmentError = "";
             root.selectedFile = null;
-            root.episodeChoices = null;
-            root.loadFiles(root.filesPage);
+            root.loadChoices(episodesRead, "episodes", 0);
+            filesRead.refresh();
         });
     }
 
@@ -457,8 +438,8 @@ DesktopDialog {
 
                 DesktopText {
                     width: parent.width
-                    visible: root.errorText.length > 0
-                    text: root.errorText
+                    visible: text.length > 0
+                    text: root.errorText.length > 0 ? root.errorText : filesRead.errorMessage
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.destructive
                     wrapMode: Text.WordWrap
@@ -744,7 +725,7 @@ DesktopDialog {
                     }
 
                     DesktopButton {
-                        visible: !root.filesLoading && root.fileChoices === null && root.errorText.length > 0
+                        visible: !root.filesLoading && filesRead.errorMessage.length > 0
                         text: "Retry files"
                         size: "sm"
                         variant: "outline"
@@ -766,9 +747,9 @@ DesktopDialog {
                         }
 
                         Repeater {
-                            model: root.fileChoices && root.fileChoices.files ? root.fileChoices.files.items : []
+                            model: fileRows
                             delegate: Rectangle {
-                                readonly property var fileEntry: modelData
+                                readonly property var fileEntry: JSON.parse(model.json)
                                 width: parent.width
                                 height: fileRow.implicitHeight + 16
                                 radius: DesktopTheme.radius.md
@@ -795,7 +776,7 @@ DesktopDialog {
                                     DesktopButton {
                                         id: fileButton
                                         objectName: "videoMatchAssignFileButton-" + String(fileEntry.publicId || "")
-                                        text: root.selectedFile && root.selectedFile.publicId === fileEntry.publicId ? "Edit assignment" : "Assign"
+                                        text: fileEntry.publicId === root.shownFileId ? "Edit assignment" : "Assign"
                                         size: "sm"
                                         variant: "outline"
                                         enabled: !root.assignmentBusy
@@ -854,8 +835,8 @@ DesktopDialog {
 
                         DesktopText {
                             width: parent.width
-                            visible: root.assignmentError.length > 0
-                            text: root.assignmentError
+                            visible: text.length > 0
+                            text: root.assignmentError.length > 0 ? root.assignmentError : episodesRead.errorMessage
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.destructive
                             wrapMode: Text.WordWrap
@@ -907,7 +888,7 @@ DesktopDialog {
                             }
 
                             DesktopButton {
-                                visible: !root.episodesLoading && root.episodeChoices === null && root.assignmentError.length > 0
+                                visible: !root.episodesLoading && episodesRead.errorMessage.length > 0
                                 text: "Retry episodes"
                                 size: "sm"
                                 variant: "outline"
@@ -925,9 +906,9 @@ DesktopDialog {
                             }
 
                             Repeater {
-                                model: root.episodeChoices && root.episodeChoices.episodes ? root.episodeChoices.episodes.items : []
+                                model: episodeRows
                                 delegate: DesktopCheckBox {
-                                    readonly property var episodeEntry: modelData
+                                    readonly property var episodeEntry: JSON.parse(model.json)
                                     width: parent.width
                                     text: root.episodeLabel(episodeEntry)
                                     checked: root.episodeSelected(episodeEntry.publicId)

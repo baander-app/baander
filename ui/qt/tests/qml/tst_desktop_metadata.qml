@@ -549,7 +549,7 @@ TestCase {
         const ids = () => menu.buildModel().map(entry => entry.id);
         menu.kind = data.tag;
         menu.contextItem = { publicId: data.publicId };
-        compare(ids().slice(-2), ["info", "edit"]);
+        verify(ids().join().indexOf("info,edit") > 0);
         menu.trigger("edit");
         compare(f.panel.details.editing, true);
         compare([f.panel.details.kind, f.panel.details.publicId], [data.tag, data.publicId]);

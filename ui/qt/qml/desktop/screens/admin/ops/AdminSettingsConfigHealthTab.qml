@@ -15,10 +15,10 @@ FocusScope {
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var results: []
-    property var summary: ({})
-    property bool loading: false
-    property string loadError: ""
+    readonly property var results: checkRead.value ? checkRead.value.results || [] : []
+    readonly property var summary: checkRead.value ? checkRead.value.summary || {} : {}
+    readonly property alias loading: checkRead.loading
+    readonly property alias loadError: checkRead.errorMessage
     property string lastUpdated: ""
 
     readonly property var categories: root._buildCategories(root.results)
@@ -28,10 +28,20 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
 
-    OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
-    Component.onCompleted: if (root.superAuthorized) root.loadConfigCheck()
+    DesktopLiveRead {
+        id: checkRead
+        api: root.effectiveApi
+        path: root.superAuthorized ? "/api/debug/config-check" : ""
+        families: ["admin-runtime"]
+        sampleInterval: 30000
+        // A run that finds the same does not change the value.
+        onLoadingChanged: if (!checkRead.loading) root.lastUpdated = fmt.time(new Date())
+        onChanged: root.lastUpdated = fmt.time(new Date())
+    }
+
+    Component.onCompleted: checkRead.load()
 
     function _buildCategories(resultList) {
         const env = []
@@ -51,26 +61,6 @@ FocusScope {
         if (env.length > 0) out.push({ category: "Environment Variables", results: env })
         if (framework.length > 0) out.push({ category: "Framework Config", results: framework })
         return out
-    }
-
-    function loadConfigCheck() {
-        if (!root.superAuthorized) {
-            root.loadError = "Configuration health is available to super administrators only."
-            return
-        }
-        root.loading = true
-        root.loadError = ""
-        net.get("/api/debug/config-check", {}, function(response) {
-            root.loading = false
-            if (!response || !response.ok) {
-                root.loadError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response) || ({})
-            root.results = Array.isArray(data.results) ? data.results : []
-            root.summary = data.summary && typeof data.summary === "object" ? data.summary : ({})
-            root.lastUpdated = fmt.time(new Date().toISOString())
-        })
     }
 
     function statusLabel(result) {
@@ -119,7 +109,7 @@ FocusScope {
                     variant: "secondary"
                     iconName: "refresh"
                     enabled: !root.loading
-                    onClicked: root.loadConfigCheck()
+                    onClicked: checkRead.load()
                 }
             }
 
@@ -137,13 +127,13 @@ FocusScope {
                 text: root.loadError.length > 0 ? "Failed to load configuration check: " + root.loadError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: root.loadConfigCheck()
+                onActionActivated: checkRead.load()
             }
 
             Column {
                 width: parent.width
                 spacing: 8
-                visible: !root.loading && root.loadError.length === 0 && root.results.length > 0
+                visible: root.results.length > 0
 
                 OpsNotice {
                     objectName: "configHealthAllPassed"
@@ -182,7 +172,7 @@ FocusScope {
 
             DesktopText {
                 width: parent.width
-                visible: !root.loading && root.loadError.length === 0 && root.results.length === 0
+                visible: checkRead.value !== null && root.results.length === 0
                 text: "No configuration checks returned."
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.mutedForeground
@@ -193,7 +183,7 @@ FocusScope {
                 columns: Math.max(1, Math.min(root.categories.length, Math.floor(width / 260)))
                 columnSpacing: 12
                 rowSpacing: 12
-                visible: !root.loading && root.loadError.length === 0
+                visible: root.results.length > 0
 
                 Repeater {
                     model: root.categories

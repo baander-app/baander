@@ -3,13 +3,15 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * MusicBrainz matching dialog: search candidates, compare the chosen candidate row by row and
- * apply the ticked field, credit and artist-action rows.
+ * Matches an album, song or artist with MusicBrainz: the candidates of a search, then the comparison with the one that
+ * was picked, whose ticked rows an apply writes.
  */
 DesktopDialog {
     id: root
     objectName: "musicBrainzMatchDialog"
     title: "Match with MusicBrainz"
+    message: ({ album: "Album", song: "Song", artist: "Artist" })[root.itemType] + " “" + root.itemTitle + "”"
+    width: parent && parent.width > 0 ? Math.min(root.inComparison ? 860 : 560, Math.max(0, parent.width - 48)) : 560
     confirmText: "Close"
     showCancel: false
     danger: false
@@ -36,32 +38,34 @@ DesktopDialog {
     property bool comparisonStale: false
 
     property var ticks: ({})
-    property var fieldRows: []
-    property var creditRows: []
-    property var artistActions: []
-    property string tracksSummary: ""
+    /** Names the rows that differ from those of the comparison that a reload replaced. */
+    property string changedNotice: ""
+    /** Counts the reads: the answer to one that another item, search or candidate replaced is dropped. */
+    property int generation: 0
+
+    /** A track whose song has none on the release, or the other way round, is not written. */
+    readonly property var pairedTracks: root.comparison === null ? []
+        : root.comparison.tracks.filter(track => track.song && track.release)
+    readonly property var fieldRows: root.comparison === null ? []
+        : root.comparison.fields.concat(...root.pairedTracks.map(track => track.fields))
+    readonly property var creditRows: root.comparison === null ? []
+        : [root.comparison.credits].concat(root.pairedTracks.map(track => track.credits)).filter(row => row)
+    /** The merges and removals that stand: each needs every credits row it names to be ticked. */
+    readonly property var artistActions: root.comparison === null ? []
+        : root.comparison.artistActions.filter(action => action.requiredRows.every(key => root.ticks[key] === true))
 
     signal applied(var result)
     readonly property bool inComparison: root.selectedCandidateId.length > 0
 
-    Binding {
-        target: root.confirmButton
-        property: "visible"
-        value: true
-    }
-
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
+    MusicBrainzMatchText { id: texts }
 
     function matchErrorText(response, fallback) {
         if (!response) return fallback;
         if (response.status === 503) return "MusicBrainz is unavailable. Try again later.";
         if (response.status === 409) {
             const reason = String(response.errorReason || response.errorCode || "");
-            if (reason === "match_stale") return "This item changed since you opened the comparison.";
+            if (reason === "match_stale") return "This item changed since you opened the comparison. Nothing was written."
+                + " Reload the comparison to see what changed; every tick goes back to its default.";
             if (reason === "match_busy") return "Another change to this item was being saved at the same time. Nothing was written; apply again.";
             if (reason === "cover_refused") return "The Cover Art Archive refused the cover. Nothing was written; untick the cover to apply the rest.";
             if (reason === "musicbrainz_rejected") return "MusicBrainz rejected the request.";
@@ -83,41 +87,19 @@ DesktopDialog {
         return reason === "match_stale" || String(response.error || "").toLowerCase().indexOf("stale") >= 0;
     }
 
-    function valueText(value) {
-        if (value === null || value === undefined) return "—";
-        if (Array.isArray(value)) return value.length === 0 ? "—" : value.join(", ");
-        if (typeof value === "boolean") return value ? "Yes" : "No";
-        if (typeof value === "object") return JSON.stringify(value);
-        return String(value);
-    }
+    function countOf(count, one, many) { return count + " " + (Number(count) === 1 ? one : many); }
 
-    function fieldLabel(field, owner) {
-        const labels = {
-            mbid: "MusicBrainz ID",
-            releaseMbid: "Release ID",
-            title: "Title",
-            year: "Year",
-            label: "Label",
-            catalogNumber: "Catalog number",
-            barcode: "Barcode",
-            country: "Country",
-            disambiguation: "Disambiguation",
-            genres: "Genres",
-            cover: "Cover",
-            track: "Track",
-            disc: "Disc",
-            name: "Name",
-            sortName: "Sort name",
-            type: "Type",
-            lifeSpanBegin: "Began",
-            lifeSpanEnd: "Ended"
-        };
-        if (field === "mbid") {
-            if (owner === "album") return "Release group ID";
-            if (owner === "song") return "Recording ID";
-            return "Artist ID";
-        }
-        return labels[field] !== undefined ? labels[field] : String(field);
+    /** Names what an apply wrote. */
+    function appliedMessage(result) {
+        const merged = (result.mergedArtists || []).length;
+        const removed = (result.removedArtists || []).length;
+        const parts = (result.fields || []).map(field => texts.fieldLabel(field, root.itemType));
+        if (result.creditsChanged) parts.push("artist credits");
+        if (result.songsChanged > 0) parts.push(root.countOf(result.songsChanged, "song", "songs"));
+        if (merged > 0) parts.push(root.countOf(merged, "artist", "artists") + " merged");
+        if (removed > 0) parts.push(root.countOf(removed, "artist", "artists") + " removed");
+        return parts.length > 0 ? "Matched with MusicBrainz: " + parts.join(", ") + "."
+            : "Matched with MusicBrainz; nothing needed to change.";
     }
 
     function candidateScore(entry) {
@@ -130,10 +112,9 @@ DesktopDialog {
         if (entry.date) parts.push(String(entry.date));
         if (entry.country) parts.push(String(entry.country));
         if (entry.status) parts.push(String(entry.status));
-        if (entry.disambiguation) parts.push(String(entry.disambiguation));
         const counts = [];
-        if (entry.trackCount !== undefined) counts.push(String(entry.trackCount) + " tracks");
-        if (entry.mediumCount !== undefined) counts.push(String(entry.mediumCount) + " discs");
+        if (entry.trackCount !== undefined) counts.push(root.countOf(entry.trackCount, "track", "tracks"));
+        if (entry.mediumCount !== undefined) counts.push(root.countOf(entry.mediumCount, "medium", "media"));
         if (counts.length > 0) parts.push(counts.join(", "));
         if (entry.labels && entry.labels.length > 0) parts.push(entry.labels.join(", "));
         if (entry.catalogNumbers && entry.catalogNumbers.length > 0) parts.push(entry.catalogNumbers.join(", "));
@@ -144,17 +125,14 @@ DesktopDialog {
         return parts.join(" · ");
     }
 
+    /** A recording appears on many releases; the first three tell which one it is. */
     function recordingCandidateText(entry) {
-        const parts = [];
-        if (entry.artistCredit) parts.push(String(entry.artistCredit));
-        if (entry.lengthMs !== null && entry.lengthMs !== undefined) {
-            const seconds = Math.round(Number(entry.lengthMs) / 1000);
-            const remainder = seconds % 60;
-            parts.push(Math.floor(seconds / 60) + ":" + (remainder < 10 ? "0" : "") + String(remainder));
-        }
-        if (entry.disambiguation) parts.push(String(entry.disambiguation));
-        if (entry.releases && entry.releases.length > 0) parts.push(entry.releases.length + " releases");
-        return parts.join(" · ");
+        const releases = (entry.releases || []).map(release => [release.title, release.date, release.country, release.status,
+            release.trackCount ? root.countOf(release.trackCount, "track", "tracks") : ""].filter(part => part).join(" · "));
+        const lines = [[entry.artistCredit, entry.lengthMs ? texts.length(entry.lengthMs / 1000) : ""].filter(part => part).join(" · ")]
+            .concat(releases.slice(0, 3));
+        if (releases.length > 3) lines.push("and " + root.countOf(releases.length - 3, "more release", "more releases"));
+        return lines.filter(line => line.length > 0).join("\n");
     }
 
     function artistCandidateText(entry) {
@@ -167,7 +145,6 @@ DesktopDialog {
         const span = life(entry.lifeSpanBegin, entry.lifeSpanEnd, entry.ended === true);
         if (span.length > 0) parts.push(span);
         if (entry.type) parts.push(String(entry.type));
-        if (entry.disambiguation) parts.push(String(entry.disambiguation));
         if (entry.country) parts.push(String(entry.country));
         if (entry.sortName) parts.push("Sort: " + String(entry.sortName));
         return parts.join(" · ");
@@ -196,7 +173,7 @@ DesktopDialog {
             }
             out.push({
                 id: String(entry.id || ""),
-                mainText: mainText,
+                mainText: mainText + (entry.disambiguation ? " (" + entry.disambiguation + ")" : ""),
                 metaText: metaText,
                 score: candidateScore(entry)
             });
@@ -220,11 +197,9 @@ DesktopDialog {
         root.comparisonStale = false;
         root.applyError = "";
         root.applying = false;
+        root.comparisonLoading = false;
         root.ticks = ({});
-        root.fieldRows = [];
-        root.creditRows = [];
-        root.artistActions = [];
-        root.tracksSummary = "";
+        root.changedNotice = "";
         root.open();
         root.loadCandidates(false);
     }
@@ -242,7 +217,9 @@ DesktopDialog {
         }
         root.candidatesLoading = true;
         root.candidatesError = "";
+        const generation = ++root.generation;
         const finish = function(response) {
+            if (generation !== root.generation) return;
             root.candidatesLoading = false;
             if (!response || !response.ok) {
                 root.candidatesError = root.matchErrorText(response, "The search failed. Try again.");
@@ -278,6 +255,7 @@ DesktopDialog {
         root.comparisonError = "";
         root.applyError = "";
         root.comparisonStale = false;
+        root.changedNotice = "";
         root.loadComparison(root.selectedCandidateId);
     }
 
@@ -295,232 +273,62 @@ DesktopDialog {
         root.comparisonLoading = true;
         root.comparisonError = "";
         root.applyError = "";
+        const generation = ++root.generation;
         root.api.getWithQuery(root.comparisonPath(), { candidate: String(candidateId) }, function(response) {
+            if (generation !== root.generation) return;
             root.comparisonLoading = false;
             if (!response || !response.ok) {
                 root.comparisonError = root.matchErrorText(response, "The comparison failed. Try again.");
                 return;
             }
-            root.comparison = response.data && response.data.data ? response.data.data : null;
-            root.comparisonStale = false;
-            root.buildComparisonModels();
+            root.showComparison(response.data && response.data.data ? response.data.data : null);
         });
     }
 
-    function comparisonFieldRowsRaw(comparison) {
-        const rows = [];
-        if (!comparison) return rows;
-        const own = comparison.fields ? comparison.fields : [];
-        for (let i = 0; i < own.length; ++i) rows.push({ row: own[i], songTitle: null });
-        const tracks = comparison.tracks ? comparison.tracks : [];
-        for (let t = 0; t < tracks.length; ++t) {
-            const track = tracks[t];
-            if (track.song === null || track.song === undefined || track.release === null || track.release === undefined) continue;
-            const fields = track.fields ? track.fields : [];
-            for (let f = 0; f < fields.length; ++f) {
-                rows.push({ row: fields[f], songTitle: String(track.song.title || "") });
-            }
-        }
-        return rows;
-    }
-
-    function comparisonCreditsRowsRaw(comparison) {
-        const rows = [];
-        if (!comparison) return rows;
-        if (comparison.credits !== null && comparison.credits !== undefined) rows.push({ row: comparison.credits, songTitle: null });
-        const tracks = comparison.tracks ? comparison.tracks : [];
-        for (let t = 0; t < tracks.length; ++t) {
-            const track = tracks[t];
-            if (track.song === null || track.song === undefined || track.release === null || track.release === undefined) continue;
-            if (track.credits !== null && track.credits !== undefined) rows.push({ row: track.credits, songTitle: String(track.song.title || "") });
-        }
-        return rows;
-    }
-
-    function creditsText(list) {
-        if (!list || !Array.isArray(list) || list.length === 0) return "—";
-        const names = [];
-        for (let i = 0; i < list.length; ++i) {
-            const credit = list[i];
-            const name = credit.creditedName ? String(credit.creditedName)
-                : (credit.artist && credit.artist.name ? String(credit.artist.name) : "");
-            if (name.length > 0) names.push(name + (credit.role ? " (" + String(credit.role) + ")" : ""));
-        }
-        return names.length > 0 ? names.join(", ") : "—";
-    }
-
-    function buildComparisonModels() {
-        const comparison = root.comparison;
-        if (!comparison) {
-            root.fieldRows = [];
-            root.creditRows = [];
-            root.artistActions = [];
-            root.tracksSummary = "";
-            root.ticks = ({});
-            return;
-        }
-        const defaultTicks = {};
-        const fieldEntries = [];
-        const rawFields = comparisonFieldRowsRaw(comparison);
-        for (let i = 0; i < rawFields.length; ++i) {
-            const row = rawFields[i].row;
-            const baseLabel = root.fieldLabel(row.field, comparison.type);
-            const label = rawFields[i].songTitle !== null ? baseLabel + " for “" + rawFields[i].songTitle + "”" : baseLabel;
-            defaultTicks[row.key] = row.ticked === true;
-            fieldEntries.push({
-                key: String(row.key),
-                label: label,
-                currentText: root.valueText(row.current),
-                proposedText: root.valueText(row.proposed),
-                changes: row.changes === true,
-                locked: row.locked === true
-            });
-        }
-        const creditEntries = [];
-        const rawCredits = comparisonCreditsRowsRaw(comparison);
-        for (let i = 0; i < rawCredits.length; ++i) {
-            const row = rawCredits[i].row;
-            const baseLabel = "Artist credits";
-            const label = rawCredits[i].songTitle !== null ? baseLabel + " for “" + rawCredits[i].songTitle + "”" : baseLabel;
-            defaultTicks[row.key] = row.ticked === true;
-            creditEntries.push({
-                key: String(row.key),
-                label: label,
-                currentText: root.creditsText(row.current),
-                proposedText: root.creditsText(row.proposed),
-                changes: row.changes === true
-            });
-        }
-        const actions = comparison.artistActions ? comparison.artistActions : [];
-        for (let i = 0; i < actions.length; ++i) {
-            const action = actions[i];
-            defaultTicks["artist:" + String(action.artistPublicId)] = action.ticked === true;
-        }
-        root.fieldRows = fieldEntries;
-        root.creditRows = creditEntries;
-        root.ticks = defaultTicks;
-        root.rebuildArtistActions();
-
-        const tracks = comparison.tracks ? comparison.tracks : [];
-        let paired = 0;
-        let releaseOnly = 0;
-        let localOnly = 0;
-        for (let i = 0; i < tracks.length; ++i) {
-            if (tracks[i].song && tracks[i].release) paired += 1;
-            else if (!tracks[i].song) releaseOnly += 1;
-            else localOnly += 1;
-        }
-        const parts = [paired + (paired === 1 ? " paired track" : " paired tracks")];
-        if (releaseOnly > 0) parts.push(releaseOnly + " not in your library");
-        if (localOnly > 0) parts.push(localOnly + (localOnly === 1 ? " file without a track" : " files without a track"));
-        root.tracksSummary = parts.join(" · ") + ". Only paired tracks are written.";
-    }
-
-    function actionKey(action) {
-        return "artist:" + String(action.artistPublicId);
-    }
-
-    function rebuildArtistActions() {
-        const comparison = root.comparison;
-        if (!comparison) {
-            root.artistActions = [];
-            return;
-        }
-        const actions = comparison.artistActions ? comparison.artistActions : [];
-        const standing = [];
-        for (let i = 0; i < actions.length; ++i) {
-            const action = actions[i];
-            const required = action.requiredRows ? action.requiredRows : [];
-            let stands = true;
-            for (let r = 0; r < required.length; ++r) {
-                if (root.ticks[required[r]] !== true) { stands = false; break; }
-            }
-            if (!stands) continue;
-            const key = root.actionKey(action);
-            let label = "";
-            if (action.kind === "merge") {
-                const targetName = action.target && action.target.name ? String(action.target.name) : "another artist";
-                label = "Merge " + String(action.artistName || "") + " into " + targetName;
-            } else {
-                label = "Remove " + String(action.artistName || "");
-            }
-            standing.push({
-                key: key,
-                artistPublicId: String(action.artistPublicId),
-                label: label
-            });
-        }
-        root.artistActions = standing;
+    /** Shows a comparison with its own ticks, and says how it differs from the one it takes the place of. */
+    function showComparison(comparison) {
+        const before = {};
+        if (root.comparison !== null)
+            for (const row of root.fieldRows.concat(root.creditRows)) before[row.key] = JSON.stringify(row.current);
+        const reloaded = root.comparison !== null;
+        root.comparisonStale = false;
+        root.comparison = comparison;
+        const ticks = {};
+        for (const row of root.fieldRows.concat(root.creditRows)) ticks[row.key] = row.ticked === true;
+        for (const action of comparison ? comparison.artistActions : []) ticks[texts.actionKey(action)] = action.ticked === true;
+        root.ticks = ticks;
+        if (!reloaded || comparison === null) return;
+        const labels = texts.rowLabels(comparison);
+        const changed = root.fieldRows.concat(root.creditRows)
+            .filter(row => before[row.key] !== undefined && before[row.key] !== JSON.stringify(row.current)).map(row => labels[row.key]);
+        root.changedNotice = "This item changed since you opened the comparison. Every tick is back to its default."
+            + (changed.length > 0 ? " Changed since then: " + changed.join(", ") + "." : "");
     }
 
     function setTick(key, checked) {
-        const next = {};
-        const keys = Object.keys(root.ticks);
-        for (let i = 0; i < keys.length; ++i) next[keys[i]] = root.ticks[keys[i]];
-        next[key] = checked === true;
+        const next = Object.assign({}, root.ticks);
+        next[key] = checked;
         root.ticks = next;
-        root.rebuildArtistActions();
     }
 
+    /** The ticked rows that would change something, with the value they showed, and every merge or removal, applied or kept. */
     function buildApplyBody() {
-        const comparison = root.comparison;
-        if (!comparison) return null;
-        const fields = [];
-        const rawFields = comparisonFieldRowsRaw(comparison);
-        for (let i = 0; i < rawFields.length; ++i) {
-            const row = rawFields[i].row;
-            if (root.ticks[row.key] === true && row.changes === true && row.locked !== true) {
-                fields.push({ key: String(row.key), current: row.current });
-            }
-        }
-        const credits = [];
-        const rawCredits = comparisonCreditsRowsRaw(comparison);
-        for (let i = 0; i < rawCredits.length; ++i) {
-            const row = rawCredits[i].row;
-            if (root.ticks[row.key] === true && row.changes === true) {
-                const current = [];
-                const source = row.current ? row.current : [];
-                for (let c = 0; c < source.length; ++c) {
-                    current.push({
-                        artistPublicId: String(source[c].artistPublicId),
-                        role: source[c].role !== undefined ? source[c].role : null,
-                        creditedName: String(source[c].creditedName)
-                    });
-                }
-                credits.push({ key: String(row.key), current: current });
-            }
-        }
-        const actions = comparison.artistActions ? comparison.artistActions : [];
-        const artistActions = [];
-        for (let i = 0; i < actions.length; ++i) {
-            const action = actions[i];
-            const required = action.requiredRows ? action.requiredRows : [];
-            let stands = true;
-            for (let r = 0; r < required.length; ++r) {
-                if (root.ticks[required[r]] !== true) { stands = false; break; }
-            }
-            if (stands && root.ticks[root.actionKey(action)] === true) {
-                artistActions.push(String(action.artistPublicId));
-            }
-        }
-        const keptArtists = [];
-        for (let i = 0; i < actions.length; ++i) {
-            const id = String(actions[i].artistPublicId);
-            if (artistActions.indexOf(id) < 0) keptArtists.push(id);
-        }
+        const applied = root.artistActions.filter(action => root.ticks[texts.actionKey(action)] === true).map(action => action.artistPublicId);
         return {
-            candidate: String(comparison.candidateId || root.selectedCandidateId),
-            fields: fields,
-            credits: credits,
-            artistActions: artistActions,
-            keptArtists: keptArtists
+            candidate: String(root.comparison.candidateId || root.selectedCandidateId),
+            fields: root.fieldRows.filter(row => root.ticks[row.key] === true && row.changes && !row.locked)
+                .map(row => ({ key: row.key, current: row.current })),
+            credits: root.creditRows.filter(row => root.ticks[row.key] === true && row.changes)
+                .map(row => ({ key: row.key, current: row.current.map(credit =>
+                    ({ artistPublicId: credit.artistPublicId, role: credit.role, creditedName: credit.creditedName })) })),
+            artistActions: applied,
+            keptArtists: root.comparison.artistActions.map(action => action.artistPublicId).filter(id => applied.indexOf(id) < 0)
         };
     }
 
     function applyMatch() {
         if (root.applying || !root.comparison || !root.api) return;
         const body = root.buildApplyBody();
-        if (!body) return;
         root.applying = true;
         root.applyError = "";
         const path = "/api/admin/metadata/match/" + encodeURIComponent(root.itemType)
@@ -534,11 +342,15 @@ DesktopDialog {
             }
             const result = response.data && response.data.data ? response.data.data : {};
             root.close();
+            DesktopToasts.success(root.appliedMessage(result));
             root.applied(result);
         });
     }
 
     function backToCandidates() {
+        ++root.generation;
+        root.candidatesLoading = false;
+        root.comparisonLoading = false;
         root.selectedCandidateId = "";
         root.comparison = null;
         root.comparisonError = "";
@@ -553,420 +365,247 @@ DesktopDialog {
         root.loadComparison(root.selectedCandidateId);
     }
 
-    contentComponent: Component {
+    contentComponent: Item {
+        id: steps
+        /** What the title, the message and the buttons of the dialog leave of the window. */
+        readonly property real room: Math.max(220, Math.min(560, root.maxDialogHeight() - 170))
+        width: parent ? parent.width : 420
+        implicitHeight: root.inComparison ? comparisonStep.height : candidateStep.height
+
         DesktopScrollArea {
-            width: parent ? parent.width : 420
-            height: 480
+            id: candidateStep
+            width: parent.width
+            height: Math.min(steps.room, contentHeight)
+            contentHeight: candidateColumn.implicitHeight
+            visible: !root.inComparison
 
             Column {
+                id: candidateColumn
                 width: parent.width
-                spacing: 10
+                spacing: 8
 
                 DesktopText {
                     width: parent.width
-                    text: root.inComparison ? "Compare with MusicBrainz" : "Search MusicBrainz"
-                    typeRole: DesktopTheme.text.subtitle
-                    color: DesktopTheme.color.foreground
+                    visible: root.candidatesError.length > 0
+                    text: root.candidatesError
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.destructive
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
 
-                // Candidate step
-                Column {
-                    width: parent.width
+                Row {
                     spacing: 8
-                    visible: !root.inComparison
 
-                    DesktopText {
-                        width: parent.width
-                        text: "Match " + root.itemType + " “" + root.itemTitle + "”"
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
-                    }
-
-                    DesktopText {
-                        width: parent.width
+                    DesktopButton {
+                        id: retryCandidatesButton
+                        objectName: "mbRetryCandidatesButton"
                         visible: root.candidatesError.length > 0
-                        text: root.candidatesError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
+                        text: "Retry search"
+                        size: "sm"
+                        variant: "outline"
+                        enabled: !root.candidatesLoading
+                        onClicked: root.loadCandidates(true)
                     }
+                }
 
-                    Row {
-                        spacing: 8
+                DesktopText {
+                    width: parent.width
+                    visible: root.candidatesLoading
+                    text: "Searching MusicBrainz…"
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.mutedForeground
+                }
 
-                        DesktopButton {
-                            id: retryCandidatesButton
-                            objectName: "mbRetryCandidatesButton"
-                            visible: root.candidatesError.length > 0
-                            text: "Retry search"
-                            size: "sm"
-                            variant: "outline"
-                            enabled: !root.candidatesLoading
-                            onClicked: root.loadCandidates(true)
-                        }
+                DesktopText {
+                    width: parent.width
+                    visible: !root.candidatesLoading && root.candidatesError.length === 0
+                        && root.candidates !== null && root.candidateEntries.length === 0
+                    objectName: "mbNoCandidates"
+                    text: {
+                        if (root.candidates === null) return "";
+                        const noun = ({ album: "release", song: "recording", artist: "artist" })[root.itemType];
+                        return "No MusicBrainz " + noun + " matches “" + root.candidates.title + "”"
+                            + (root.candidates.artist ? " by “" + root.candidates.artist + "”" : "")
+                            + (root.itemType === "artist" ? ". Edit the name below and search again."
+                                : ". Edit the title or artist below and search again.");
                     }
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.mutedForeground
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
 
-                    DesktopText {
+                Repeater {
+                    model: root.candidateEntries
+                    delegate: Rectangle {
+                        readonly property var entry: modelData
                         width: parent.width
-                        visible: root.candidatesLoading
-                        text: "Searching MusicBrainz…"
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.mutedForeground
-                    }
+                        height: entryColumn.implicitHeight + 18
+                        radius: DesktopTheme.radius.md
+                        color: DesktopTheme.color.card
+                        border.color: DesktopTheme.color.border
+                        border.width: 1
 
-                    DesktopText {
-                        width: parent.width
-                        visible: !root.candidatesLoading && root.candidatesError.length === 0
-                            && root.candidates !== null && root.candidateEntries.length === 0
-                        text: "No MusicBrainz matches found. Edit the search and try again."
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
-                    }
+                        Column {
+                            id: entryColumn
+                            x: 10
+                            y: 9
+                            width: parent.width - 20
+                            spacing: 4
 
-                    Repeater {
-                        model: root.candidateEntries
-                        delegate: Rectangle {
-                            readonly property var entry: modelData
-                            width: parent.width
-                            height: candidateColumn.implicitHeight + 18
-                            radius: DesktopTheme.radius.md
-                            color: DesktopTheme.color.card
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
-
-                            Column {
-                                id: candidateColumn
-                                x: 10
-                                y: 9
-                                width: parent.width - 20
-                                spacing: 4
-
-                                Row {
-                                    width: parent.width
-                                    spacing: 8
-
-                                    DesktopText {
-                                        width: parent.width - scoreText.width - pickButton.width - 16
-                                        text: entry.mainText
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-                                    DesktopText {
-                                        id: scoreText
-                                        text: "Score " + entry.score
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                    }
-                                    DesktopButton {
-                                        id: pickButton
-                                        text: "Pick"
-                                        size: "sm"
-                                        variant: "outline"
-                                        enabled: !root.candidatesLoading && !root.applying
-                                        onClicked: root.pickCandidate(entry.id)
-                                    }
-                                }
+                            Row {
+                                width: parent.width
+                                spacing: 8
 
                                 DesktopText {
-                                    width: parent.width
-                                    visible: entry.metaText.length > 0
-                                    text: entry.metaText
+                                    width: parent.width - scoreText.width - pickButton.width - 16
+                                    text: entry.mainText
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.foreground
+                                    elide: Text.ElideRight
+                                }
+                                DesktopText {
+                                    id: scoreText
+                                    text: "Score " + entry.score
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
-                                    wrapMode: Text.WordWrap
-                                    elide: Text.ElideNone
+                                }
+                                DesktopButton {
+                                    id: pickButton
+                                    text: "Compare"
+                                    size: "sm"
+                                    variant: "outline"
+                                    enabled: !root.candidatesLoading && !root.applying
+                                    onClicked: root.pickCandidate(entry.id)
                                 }
                             }
-                        }
-                    }
 
-                    Rectangle {
-                        width: parent.width
-                        height: 1
-                        color: DesktopTheme.color.border
-                    }
-
-                    Row {
-                        width: parent.width
-                        spacing: 8
-
-                        DesktopTextField {
-                            objectName: "mbSearchTitleField"
-                            width: root.itemType === "artist" ? parent.width - searchButton.width - 8 : (parent.width - searchButton.width - 16) / 2
-                            label: root.itemType === "artist" ? "Name" : "Title"
-                            text: root.searchTitle
-                            onTextChanged: if (text !== root.searchTitle) root.searchTitle = text
-                        }
-
-                        DesktopTextField {
-                            objectName: "mbSearchArtistField"
-                            visible: root.itemType !== "artist"
-                            width: (parent.width - searchButton.width - 16) / 2
-                            label: "Artist"
-                            text: root.searchArtist
-                            onTextChanged: if (text !== root.searchArtist) root.searchArtist = text
-                        }
-
-                        DesktopButton {
-                            id: searchButton
-                            objectName: "mbSearchButton"
-                            text: "Search"
-                            size: "sm"
-                            variant: "secondary"
-                            enabled: !root.candidatesLoading && root.searchTitle.trim().length > 0
-                            onClicked: root.search()
+                            DesktopText {
+                                width: parent.width
+                                visible: entry.metaText.length > 0
+                                text: entry.metaText
+                                typeRole: DesktopTheme.text.caption
+                                color: DesktopTheme.color.mutedForeground
+                                wrapMode: Text.WordWrap
+                                elide: Text.ElideNone
+                            }
                         }
                     }
                 }
 
-                // Comparison step
-                Column {
+                Rectangle {
                     width: parent.width
-                    spacing: 10
-                    visible: root.inComparison
+                    height: 1
+                    color: DesktopTheme.color.border
+                }
 
-                    DesktopText {
-                        width: parent.width
-                        visible: root.comparisonLoading
-                        text: "Loading comparison…"
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.mutedForeground
+                Row {
+                    width: parent.width
+                    spacing: 8
+
+                    DesktopTextField {
+                        objectName: "mbSearchTitleField"
+                        width: root.itemType === "artist" ? parent.width - searchButton.width - 8 : (parent.width - searchButton.width - 16) / 2
+                        label: root.itemType === "artist" ? "Name" : "Title"
+                        text: root.searchTitle
+                        onTextChanged: if (text !== root.searchTitle) root.searchTitle = text
+                        onAccepted: root.search()
                     }
 
-                    Column {
-                        width: parent.width
-                        spacing: 8
-                        visible: !root.comparisonLoading && root.comparisonError.length > 0 && root.comparison === null
-
-                        DesktopText {
-                            width: parent.width
-                            text: root.comparisonError
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
-
-                        Row {
-                            spacing: 8
-                            DesktopButton {
-                                id: backButton
-                                objectName: "mbBackButton"
-                                text: "Back"
-                                size: "sm"
-                                variant: "ghost"
-                                onClicked: root.backToCandidates()
-                            }
-                            DesktopButton {
-                                id: retryComparisonButton
-                                objectName: "mbRetryComparisonButton"
-                                text: "Try again"
-                                size: "sm"
-                                variant: "outline"
-                                onClicked: root.loadComparison(root.selectedCandidateId)
-                            }
-                        }
+                    DesktopTextField {
+                        objectName: "mbSearchArtistField"
+                        visible: root.itemType !== "artist"
+                        width: (parent.width - searchButton.width - 16) / 2
+                        label: "Artist"
+                        text: root.searchArtist
+                        onTextChanged: if (text !== root.searchArtist) root.searchArtist = text
+                        onAccepted: root.search()
                     }
 
-                    Column {
-                        width: parent.width
-                        spacing: 8
-                        visible: root.comparison !== null && !root.comparisonLoading
-
-                        DesktopText {
-                            width: parent.width
-                            visible: root.applyError.length > 0
-                            text: root.applyError
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
-
-                        Row {
-                            spacing: 8
-                            visible: root.comparisonStale
-                            DesktopButton {
-                                id: reloadComparisonButton
-                                objectName: "mbReloadComparisonButton"
-                                text: "Reload comparison"
-                                size: "sm"
-                                variant: "secondary"
-                                onClicked: root.reloadComparison()
-                            }
-                        }
-
-                        DesktopText {
-                            width: parent.width
-                            text: "Fields"
-                            typeRole: DesktopTheme.text.label
-                            color: DesktopTheme.color.mutedForeground
-                        }
-
-                        DesktopText {
-                            width: parent.width
-                            visible: root.fieldRows.length === 0 && root.creditRows.length === 0
-                            text: "No field changes are offered for this match."
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.mutedForeground
-                        }
-
-                        Repeater {
-                            model: root.fieldRows
-                            delegate: Rectangle {
-                                readonly property var row: modelData
-                                width: parent.width
-                                height: fieldColumn.implicitHeight + 14
-                                radius: DesktopTheme.radius.md
-                                color: DesktopTheme.color.card
-                                border.color: DesktopTheme.color.border
-                                border.width: 1
-
-                                Column {
-                                    id: fieldColumn
-                                    x: 8
-                                    y: 7
-                                    width: parent.width - 16
-                                    spacing: 4
-
-                                    DesktopCheckBox {
-                                        width: parent.width
-                                        text: row.label
-                                        checked: root.ticks[row.key] === true
-                                        enabled: !root.applying && row.changes && !row.locked
-                                        onToggled: function(checked) { root.setTick(row.key, checked) }
-                                    }
-                                    DesktopText {
-                                        width: parent.width
-                                        text: "Current: " + row.currentText
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        width: parent.width
-                                        text: "MusicBrainz: " + row.proposedText
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.foreground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        visible: row.locked || !row.changes
-                                        width: parent.width
-                                        text: row.locked ? "Locked field" : "No change"
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                    }
-                                }
-                            }
-                        }
-
-                        Repeater {
-                            model: root.creditRows
-                            delegate: Rectangle {
-                                readonly property var row: modelData
-                                width: parent.width
-                                height: creditColumn.implicitHeight + 14
-                                radius: DesktopTheme.radius.md
-                                color: DesktopTheme.color.card
-                                border.color: DesktopTheme.color.border
-                                border.width: 1
-
-                                Column {
-                                    id: creditColumn
-                                    x: 8
-                                    y: 7
-                                    width: parent.width - 16
-                                    spacing: 4
-
-                                    DesktopCheckBox {
-                                        width: parent.width
-                                        text: row.label
-                                        checked: root.ticks[row.key] === true
-                                        enabled: !root.applying && row.changes
-                                        onToggled: function(checked) { root.setTick(row.key, checked) }
-                                    }
-                                    DesktopText {
-                                        width: parent.width
-                                        text: "Current: " + row.currentText
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        width: parent.width
-                                        text: "MusicBrainz: " + row.proposedText
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.foreground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                }
-                            }
-                        }
-
-                        DesktopText {
-                            width: parent.width
-                            visible: root.tracksSummary.length > 0
-                            text: root.tracksSummary
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.mutedForeground
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
-
-                        DesktopText {
-                            width: parent.width
-                            visible: root.artistActions.length > 0
-                            text: "Artists merged or removed"
-                            typeRole: DesktopTheme.text.label
-                            color: DesktopTheme.color.mutedForeground
-                        }
-
-                        Repeater {
-                            model: root.artistActions
-                            delegate: DesktopCheckBox {
-                                readonly property var actionEntry: modelData
-                                width: parent.width
-                                text: actionEntry.label
-                                checked: root.ticks[actionEntry.key] === true
-                                enabled: !root.applying
-                                onToggled: function(checked) { root.setTick(actionEntry.key, checked) }
-                            }
-                        }
-
-                        Row {
-                            spacing: 8
-
-                            DesktopButton {
-                                objectName: "mbComparisonBackButton"
-                                text: "Back"
-                                size: "sm"
-                                variant: "ghost"
-                                enabled: !root.applying
-                                onClicked: root.backToCandidates()
-                            }
-
-                            DesktopButton {
-                                id: applyButton
-                                objectName: "mbApplyButton"
-                                text: root.applying ? "Applying…" : "Apply"
-                                size: "sm"
-                                variant: "primary"
-                                enabled: !root.applying && root.comparison !== null
-                                onClicked: root.applyMatch()
-                            }
-                        }
+                    DesktopButton {
+                        id: searchButton
+                        anchors.bottom: parent.bottom
+                        objectName: "mbSearchButton"
+                        text: "Search"
+                        size: "sm"
+                        variant: "secondary"
+                        enabled: !root.candidatesLoading && root.searchTitle.trim().length > 0
+                        onClicked: root.search()
                     }
+                }
+            }
+        }
+
+        Column {
+            id: comparisonStep
+            width: parent.width
+            spacing: 10
+            visible: root.inComparison
+
+            component Message: DesktopText {
+                width: parent.width
+                visible: text.length > 0
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.mutedForeground
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            Message { text: root.comparisonLoading ? "Comparing with MusicBrainz…" : "" }
+            Message { objectName: "mbChangedNotice"; text: root.comparisonLoading ? "" : root.changedNotice }
+            Message {
+                text: root.comparisonLoading ? "" : [root.applyError, root.comparisonError].filter(part => part.length > 0).join(" ")
+                color: DesktopTheme.color.destructive
+            }
+
+            MusicBrainzComparison {
+                objectName: "mbComparisonList"
+                width: parent.width
+                height: Math.max(120, Math.min(contentHeight, steps.room - 100))
+                visible: root.comparison !== null && !root.comparisonLoading
+                comparison: root.comparison
+                ticks: root.ticks
+                artistActions: root.artistActions
+                busy: root.applying
+                onTicked: (key, on) => root.setTick(key, on)
+            }
+
+            Row {
+                spacing: 8
+
+                DesktopButton {
+                    objectName: "mbComparisonBackButton"
+                    text: "Back"
+                    size: "sm"
+                    variant: "ghost"
+                    enabled: !root.applying
+                    onClicked: root.backToCandidates()
+                }
+                DesktopButton {
+                    objectName: "mbRetryComparisonButton"
+                    visible: root.comparison === null && !root.comparisonLoading
+                    text: "Try again"
+                    size: "sm"
+                    variant: "outline"
+                    onClicked: root.loadComparison(root.selectedCandidateId)
+                }
+                DesktopButton {
+                    objectName: "mbReloadComparisonButton"
+                    visible: root.comparisonStale && !root.comparisonLoading
+                    text: "Reload comparison"
+                    size: "sm"
+                    variant: "secondary"
+                    onClicked: root.reloadComparison()
+                }
+                DesktopButton {
+                    objectName: "mbApplyButton"
+                    visible: root.comparison !== null && !root.comparisonLoading
+                    text: root.applying ? "Applying…" : "Apply"
+                    size: "sm"
+                    variant: "primary"
+                    enabled: !root.applying
+                    onClicked: root.applyMatch()
                 }
             }
         }

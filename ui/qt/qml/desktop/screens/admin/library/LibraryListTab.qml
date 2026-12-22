@@ -13,9 +13,9 @@ FocusScope {
     property var auth: null
     property var router: null
 
-    property var libraries: []
-    property bool loading: false
-    property string errorText: ""
+    readonly property var libraries: librariesRead.rows
+    readonly property bool loading: librariesRead.loading
+    readonly property string errorText: librariesRead.errorMessage
     property string actionError: ""
     property string noticeText: ""
 
@@ -44,12 +44,7 @@ FocusScope {
     property bool deleteBusy: false
     property string deleteError: ""
 
-    readonly property bool anyScanning: {
-        for (let i = 0; i < libraries.length; ++i) {
-            if (libraries[i] && libraries[i].scanStatus === "scanning") return true
-        }
-        return false
-    }
+    readonly property bool anyScanning: root.libraries.some(library => library.scanStatus === "scanning")
 
     property alias createDialog: createDialog
     property alias editDialog: editDialog
@@ -99,24 +94,19 @@ FocusScope {
         return "default";
     }
 
-    function reload() {
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            root.loading = false;
-            return;
-        }
-        root.loading = true;
-        root.errorText = "";
-        root.api.get("/api/libraries", function(response) {
-            root.loading = false;
-            if (!response || !response.ok) {
-                root.errorText = root.apiError(response, "Failed to load libraries.");
-                return;
-            }
-            const data = response.data && response.data.data !== undefined ? response.data.data : [];
-            root.libraries = Array.isArray(data) ? data : [];
-        });
+    DesktopLiveRead {
+        id: librariesRead
+        api: root.api
+        path: "/api/libraries"
+        families: ["libraries"]
+        // A scan writes its progress without announcing it.
+        sampleInterval: root.anyScanning ? 3000 : 0
+        held: root.createBusy || root.editBusy || root.scanBusy || root.deleteBusy
+        failure: "Failed to load libraries."
     }
+    DesktopRowModel { id: libraryRows; items: root.libraries }
+
+    function reload() { librariesRead.load(); }
 
     function openDetail(publicId) {
         if (root.router && typeof root.router.navigate === "function") {
@@ -197,7 +187,7 @@ FocusScope {
             createDialog.close();
             root.noticeText = "Library created.";
             root.actionError = "";
-            root.reload();
+            librariesRead.refresh();
         });
     }
 
@@ -272,7 +262,7 @@ FocusScope {
             editDialog.close();
             root.noticeText = "Library updated.";
             root.actionError = "";
-            root.reload();
+            librariesRead.refresh();
         });
     }
 
@@ -311,7 +301,7 @@ FocusScope {
             scanDialog.close();
             root.noticeText = "Scan started for " + String(target.name || "") + (root.scanRescan ? " (rescan)" : "");
             root.actionError = "";
-            root.reload();
+            librariesRead.refresh();
         });
     }
 
@@ -328,7 +318,7 @@ FocusScope {
             const skipped = result.skipped !== undefined ? result.skipped : 0;
             root.noticeText = "Scan dispatched for " + dispatched + " libraries" +
                 (skipped > 0 ? ", " + skipped + " skipped (already scanning)" : "");
-            root.reload();
+            librariesRead.refresh();
         });
     }
 
@@ -363,7 +353,7 @@ FocusScope {
             deleteDialog.close();
             root.noticeText = "Library deleted.";
             root.actionError = "";
-            root.reload();
+            librariesRead.refresh();
         });
     }
 
@@ -475,9 +465,9 @@ FocusScope {
 
                     Repeater {
                         id: libraryRepeater
-                        model: root.libraries
+                        model: libraryRows
                         delegate: Rectangle {
-                            readonly property var library: modelData
+                            readonly property var library: JSON.parse(model.json)
                             width: parent.width
                             height: cardColumn.implicitHeight + 28
                             radius: DesktopTheme.radius.lg

@@ -11,13 +11,12 @@ OpsPage {
     iconName: "admin"
     requiresSuperAdmin: false
 
-    property var stations: []
-    property int total: 0
-    property var countries: []
-    property bool loading: false
-    property string loadError: ""
-    property bool countriesLoading: false
-    property string countriesError: ""
+    readonly property var stations: stationsRead.rows
+    readonly property int total: stationsRead.meta.total !== undefined ? Number(stationsRead.meta.total) : root.stations.length
+    readonly property var countries: countriesRead.rows
+    readonly property bool loading: stationsRead.loading
+    readonly property string loadError: stationsRead.errorMessage
+    readonly property string countriesError: countriesRead.errorMessage
     property string countryFilter: ""
     property string searchText: ""
 
@@ -63,48 +62,36 @@ OpsPage {
         return rows
     }
 
-    OpsApi { id: net; api: root.effectiveApi }
+    DesktopLiveRead {
+        id: stationsRead
+        api: root.effectiveApi
+        path: "/api/radio/stations"
+        query: ({ limit: 500, offset: 0 })
+        families: ["radio"]
+    }
+    DesktopLiveRead {
+        id: countriesRead
+        api: root.effectiveApi
+        path: "/api/radio/countries"
+        families: ["radio"]
+    }
     OpsFormat { id: fmt }
 
     Component.onCompleted: {
         const query = root.router && root.router.query ? root.router.query : ({})
         if (query.q) searchField.text = String(query.q)
         if (query.country) root.countryFilter = String(query.country)
-        root.loadCountries()
+        countriesRead.load()
         root.loadStations()
     }
 
     function loadStations() {
         root.searchText = searchField.text.trim()
-        root.loading = true
-        root.loadError = ""
         const query = { limit: 500, offset: 0 }
         if (root.countryFilter.length > 0) query.country = root.countryFilter
         if (root.searchText.length > 0) query.q = root.searchText
-        net.get("/api/radio/stations", query, function(response) {
-            root.loading = false
-            if (!response || !response.ok) {
-                root.loadError = fmt.apiError(response)
-                return
-            }
-            const envelope = fmt.envelope(response) || ({})
-            root.stations = Array.isArray(envelope.data) ? envelope.data : []
-            root.total = envelope.meta && envelope.meta.total != null ? Number(envelope.meta.total) : root.stations.length
-        })
-    }
-
-    function loadCountries() {
-        root.countriesLoading = true
-        root.countriesError = ""
-        net.get("/api/radio/countries", {}, function(response) {
-            root.countriesLoading = false
-            if (!response || !response.ok) {
-                root.countriesError = fmt.apiError(response)
-                return
-            }
-            const data = fmt.payload(response)
-            root.countries = Array.isArray(data) ? data : []
-        })
+        stationsRead.query = query
+        stationsRead.load()
     }
 
     function applyFilters() {
@@ -203,7 +190,7 @@ OpsPage {
                 text: root.countriesError.length > 0 ? "Failed to load country filter: " + root.countriesError : ""
                 kind: "warning"
                 actionText: "Retry"
-                onActionActivated: root.loadCountries()
+                onActionActivated: countriesRead.load()
             }
 
             Row {

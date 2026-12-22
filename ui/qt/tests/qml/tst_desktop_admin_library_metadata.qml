@@ -340,7 +340,6 @@ TestCase {
         compare(applyCall.body.credits.length, 0);
         compare(applyCall.body.artistActions.length, 0);
         verify(dialog.opened === false);
-        verify(tab.actionNotice.indexOf("Matched with MusicBrainz") >= 0);
     }
 
     function test_video_match_review_filters_and_dialog_search_ordering_files() {

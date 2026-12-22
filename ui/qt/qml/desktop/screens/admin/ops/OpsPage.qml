@@ -20,6 +20,8 @@ FocusScope {
     property var api: null
     property var auth: null
     property bool requiresSuperAdmin: false
+    /** With this property the page stays loaded while only the query of its route changes. True while it navigates itself. */
+    property bool selfNavigating: false
     default property alias content: contentArea.data
 
     readonly property var effectiveApi: api !== null && api !== undefined
@@ -54,6 +56,17 @@ FocusScope {
     anchors.fill: parent
     focus: false
     activeFocusOnTab: true
+
+    /** Writes the shown tab or filter into the route, without a history entry. */
+    function showRoute(path) {
+        if (!root.router) return
+        root.selfNavigating = true
+        try {
+            root.router.replace(path)
+        } finally {
+            root.selfNavigating = false
+        }
+    }
 
     function focusInitial() {
         if (root.allowed) root.forceActiveFocus()

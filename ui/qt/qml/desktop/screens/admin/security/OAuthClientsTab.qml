@@ -9,9 +9,9 @@ FocusScope {
     property var api: null
     property var auth: null
 
-    property var clients: []
-    property bool loading: false
-    property string errorText: ""
+    readonly property var clients: clientsRead.rows
+    readonly property bool loading: clientsRead.loading
+    readonly property string errorText: clientsRead.errorMessage
     property string noticeText: ""
     property string actionError: ""
 
@@ -196,25 +196,17 @@ FocusScope {
         root.copyStatus = "Copied to the clipboard.";
     }
 
-    function reload() {
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            root.loading = false;
-            return;
-        }
-        root.loading = true;
-        root.errorText = "";
-        root.api.get("/api/admin/oauth/clients", function(response) {
-            root.loading = false;
-            if (!response || !response.ok) {
-                root.clients = [];
-                root.errorText = root.apiError(response, "Unable to load OAuth clients.");
-                return;
-            }
-            const data = response.data && Array.isArray(response.data.data) ? response.data.data : [];
-            root.clients = data;
-        });
+    DesktopLiveRead {
+        id: clientsRead
+        api: root.api
+        path: "/api/admin/oauth/clients"
+        families: ["admin-users"]
+        held: root.createBusy || root.rotateBusy || root.replaceBusy || root.revokeBusy
+        failure: "Unable to load OAuth clients."
     }
+    DesktopRowModel { id: clientRows; items: root.clients; keyField: "clientId" }
+
+    function reload() { clientsRead.load(); }
 
     function reopen(dialog) {
         Qt.callLater(function() { if (!dialog.opened) dialog.open(); });
@@ -288,7 +280,7 @@ FocusScope {
             const data = response.data && response.data.data ? response.data.data : null;
             root.noticeText = "OAuth client created.";
             root.actionError = "";
-            root.reload();
+            clientsRead.refresh();
             if (data && data.clientSecret !== null && data.clientSecret !== undefined) {
                 root.createResult = data;
                 root.copyStatus = "";
@@ -328,7 +320,7 @@ FocusScope {
             const data = response.data && response.data.data ? response.data.data : null;
             root.noticeText = "Client secret rotated.";
             root.actionError = "";
-            root.reload();
+            clientsRead.refresh();
             if (data && data.clientSecret !== null && data.clientSecret !== undefined) {
                 root.rotateSecret = String(data.clientSecret);
                 root.copyStatus = "";
@@ -374,7 +366,7 @@ FocusScope {
             replaceKeysDialog.close();
             root.noticeText = "Client keys replaced.";
             root.actionError = "";
-            root.reload();
+            clientsRead.refresh();
         });
     }
 
@@ -405,7 +397,7 @@ FocusScope {
             revokeDialog.close();
             root.noticeText = "Client revoked.";
             root.actionError = "";
-            root.reload();
+            clientsRead.refresh();
         });
     }
 
@@ -521,9 +513,9 @@ FocusScope {
 
                     Repeater {
                         id: clientRepeater
-                        model: root.clients
+                        model: clientRows
                         delegate: Rectangle {
-                            readonly property var client: modelData
+                            readonly property var client: JSON.parse(model.json)
                             width: parent.width
                             implicitHeight: clientColumn.implicitHeight + 20
                             height: implicitHeight

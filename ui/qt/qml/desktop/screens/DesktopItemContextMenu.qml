@@ -196,6 +196,7 @@ Item {
             entries.push({ id: "favorite", label: favoriteLabel(), enabled: favoriteEnabled() });
             entries.push({ separator: true });
             root.pushDetails(entries);
+            if (root.auth && root.auth.isAdmin === true) entries.push({ id: "duplicates", label: "Find Duplicates…" });
             return entries;
         }
         if (k === "artist") {
@@ -547,7 +548,9 @@ Item {
         else if (id === "lyrics") lyricsDialog.openFor(songData());
         else if (id === "info") DesktopSelection.select(root.kind, stringValue(root.contextItem.publicId));
         else if (id === "edit") DesktopSelection.edit(root.kind, stringValue(root.contextItem.publicId));
-        else if (id === "choosePlaylist") root.choosePlaylist();
+        else if (id === "duplicates") {
+            if (root.router) root.router.navigate("/admin/library?tab=duplicates&album=" + encodeURIComponent(albumData().publicId));
+        } else if (id === "choosePlaylist") root.choosePlaylist();
         else if (id.indexOf("party") === 0) partyHelper.trigger(id);
         else if (id.indexOf("playlist:") === 0) {
             const playlistId = id.slice("playlist:".length);

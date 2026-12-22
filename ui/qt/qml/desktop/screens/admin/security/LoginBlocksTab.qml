@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import "../ops"
 
 /** Login blocks tab: paginated blocked honeypot attempts, delete one or clear all (super admin). */
 FocusScope {
@@ -9,14 +10,14 @@ FocusScope {
     property var api: null
     property var auth: null
 
-    property var blocks: []
-    property bool loading: false
-    property string errorText: ""
+    readonly property var blocks: blocksRead.rows
+    readonly property bool loading: blocksRead.loading
+    readonly property string errorText: blocksRead.errorMessage
     property string noticeText: ""
     property string actionError: ""
-    property int total: 0
-    property int limit: 25
-    property int offset: 0
+    readonly property int total: blocksRead.total
+    readonly property int limit: blocksRead.size
+    readonly property int offset: blocksRead.offset
 
     property var deleteTarget: null
     property bool deleteBusy: false
@@ -64,41 +65,24 @@ FocusScope {
         return value.length > max ? value.slice(0, max) + "…" : value;
     }
 
-    function reload() {
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            root.loading = false;
-            return;
-        }
-        root.loading = true;
-        root.errorText = "";
-        root.api.getWithQuery("/api/admin/login-blocks", { limit: root.limit, offset: root.offset }, function(response) {
-            root.loading = false;
-            if (!response || !response.ok) {
-                root.blocks = [];
-                root.total = 0;
-                root.errorText = root.apiError(response, "Unable to load login blocks.");
-                return;
-            }
-            const body = response.data ? response.data : {};
-            root.blocks = Array.isArray(body.data) ? body.data : [];
-            const meta = body.meta ? body.meta : {};
-            root.total = Number(meta.total || 0);
-            root.limit = Number(meta.limit || root.limit || 25);
-            root.offset = Number(meta.offset || root.offset || 0);
-        });
+    OpsOffsetRead {
+        id: blocksRead
+        api: root.api
+        path: "/api/admin/login-blocks"
+        families: ["admin-security"]
+        held: root.deleteBusy || root.clearBusy
+        failure: "Unable to load login blocks."
     }
+    DesktopRowModel { id: blockRows; items: root.blocks }
+
+    function reload() { blocksRead.open(root.offset); }
 
     function nextPage() {
-        if ((root.offset + root.limit) >= root.total) return;
-        root.offset += root.limit;
-        root.reload();
+        if (root.offset + root.limit < root.total) blocksRead.open(root.offset + root.limit);
     }
 
     function previousPage() {
-        if (root.offset <= 0) return;
-        root.offset = Math.max(0, root.offset - root.limit);
-        root.reload();
+        if (root.offset > 0) blocksRead.open(root.offset - root.limit);
     }
 
     function reopen(dialog) {
@@ -132,7 +116,7 @@ FocusScope {
             deleteDialog.close();
             root.noticeText = "Login block deleted.";
             root.actionError = "";
-            root.reload();
+            blocksRead.refresh();
         });
     }
 
@@ -159,10 +143,9 @@ FocusScope {
                 return;
             }
             clearDialog.close();
-            root.offset = 0;
             root.noticeText = "All login blocks deleted.";
             root.actionError = "";
-            root.reload();
+            blocksRead.open(0);
         });
     }
 
@@ -273,9 +256,9 @@ FocusScope {
 
                     Repeater {
                         id: blockRepeater
-                        model: root.blocks
+                        model: blockRows
                         delegate: Rectangle {
-                            readonly property var block: modelData
+                            readonly property var block: JSON.parse(model.json)
                             width: parent.width
                             implicitHeight: blockColumn.implicitHeight + 16
                             height: implicitHeight

@@ -9,6 +9,15 @@ QtObject {
     id: root
 
     property var api: null
+    readonly property var lifetime: ({ alive: true })
+
+    Component.onDestruction: root.lifetime.alive = false
+
+    // The answer to a tab that was closed meanwhile would run in a context that is gone.
+    function _guarded(callback) {
+        const lifetime = root.lifetime
+        return response => { if (lifetime.alive && typeof callback === "function") callback(response) }
+    }
 
     function _target() {
         if (root.api !== null && root.api !== undefined) return root.api
@@ -17,7 +26,6 @@ QtObject {
     }
 
     function _respond(callback, response) {
-        if (typeof callback !== "function") return
         Qt.callLater(function() { callback(response) })
     }
 
@@ -26,7 +34,8 @@ QtObject {
         return Object.keys(object).length > 0
     }
 
-    function call(method, path, body, query, callback) {
+    function call(method, path, body, query, done) {
+        const callback = root._guarded(done)
         const target = root._target()
         const verb = String(method || "GET").toUpperCase()
         const requestBody = body || {}

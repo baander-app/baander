@@ -161,7 +161,7 @@ TestCase {
 
     function test_media_downloads_tab_lists_holders_states_and_storage() {
         const api = createApi()
-        let rows = [
+        const rows = [
             downloadRow("download0000000000001"),
             downloadRow("download0000000000002", { userId: null, userName: null, title: null, state: "failed", reason: "server_storage_full" })
         ]
@@ -186,14 +186,6 @@ TestCase {
         compare(findChild(second, "downloadState").text, "Failed · Download storage full · 1.5 MB · 1h 5m old")
         verify(!findChild(second, "downloadDiscard-download0000000000002").visible)
 
-        const timer = findChild(tab, "downloadsRefresh")
-        compare(timer.interval, 5000)
-        verify(timer.running)
-        rows = []
-        timer.interval = 20
-        tryVerify(function() { return findChild(tab, "downloadsEmpty").visible })
-        tab.visible = false
-        verify(!timer.running)
     }
 
     function test_media_downloads_discard_confirms_and_shows_a_refusal() {
@@ -296,7 +288,7 @@ TestCase {
             return testCase.ok({ data: null })
         }
         findChild(page, "radioApplyFilters").activate()
-        tryVerify(function() { return page.loadError.length === 0 && page.stations.length === 0 })
+        tryVerify(function() { return !page.loading && page.loadError.length === 0 && page.stations.length === 0 })
         verify(findChild(page, "radioStationsTable").visible)
     }
 

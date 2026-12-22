@@ -1,10 +1,11 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import "ops"
+import "spans"
 
-/** Super-admin trace span workspace: filters, timeline rows, trace waterfall and inspector. */
+/** The recorded spans of a super admin: a filtered list, and the waterfall and inspector of one trace. */
 OpsPage {
     id: root
     routeName: "admin.spans"
@@ -13,10 +14,7 @@ OpsPage {
     iconName: "admin"
     requiresSuperAdmin: true
 
-    OpsApi { id: net; api: root.effectiveApi }
-    OpsFormat { id: fmt }
-
-    property bool _started: false
+    property bool started: false
     property var spans: []
     property bool loading: false
     property string loadError: ""
@@ -26,280 +24,136 @@ OpsPage {
     property bool deleting: false
     property string actionMessage: ""
     property string actionKind: "info"
-    property bool deleteOpen: false
+    /** Counts the reads, so the answer to one that a later read or the deletion replaced is dropped. */
+    property int generation: 0
 
-    property string searchText: ""
-    property string serviceFilter: ""
-    property string statusFilter: "all"
-    property string minDurationText: ""
-    property string maxDurationText: ""
-    property string sortMode: "newest"
-
+    /** The span that opened the trace that is shown. */
     property string focusedKey: ""
     property string selectedKey: ""
     property bool evicted: false
 
-    readonly property var services: {
-        const seen = {}
-        const list = []
-        for (let i = 0; i < root.spans.length; ++i) {
-            const service = String(root.spans[i] && root.spans[i].service ? root.spans[i].service : "")
-            if (service.length > 0 && !seen[service]) { seen[service] = true; list.push(service) }
-        }
-        if (root.serviceFilter.length > 0 && !seen[root.serviceFilter]) list.push(root.serviceFilter)
-        list.sort()
-        return list
-    }
-    readonly property var serviceOptions: {
-        const options = [{ label: "All services", value: "" }]
-        for (let i = 0; i < root.services.length; ++i) options.push({ label: root.services[i], value: root.services[i] })
-        return options
-    }
-    readonly property var filterComputation: root._computeFiltered()
-    readonly property var filteredSpans: root.filterComputation.rows
-    readonly property string validationError: root.filterComputation.error
-    readonly property var focusedSpan: root._findSpan(root.focusedKey)
-    readonly property var selectedSpan: root._findSpan(root.selectedKey)
-    readonly property var timelineRows: root.focusedSpan !== null
-        ? root._traceRows(root.focusedSpan.trace_id)
-        : root._overviewRows(root.filteredSpans)
+    readonly property var services: Array.from(new Set(root.spans.map(span => String(span.service))
+        .concat(serviceField.value.length > 0 ? [serviceField.value] : []))).sort((a, b) => a.localeCompare(b))
+    readonly property var minDuration: root.durationOf(minField.text)
+    readonly property var maxDuration: root.durationOf(maxField.text)
+    readonly property bool durationsCross: root.minDuration !== null && root.maxDuration !== null && root.minDuration > root.maxDuration
+    readonly property bool filterValid: !isNaN(root.minDuration) && !isNaN(root.maxDuration) && !root.durationsCross
+    readonly property var filteredSpans: root.filterValid ? root.matching() : []
+    readonly property var focusedSpan: root.spanOf(root.focusedKey)
+    readonly property var selectedSpan: root.spanOf(root.selectedKey)
+    readonly property var timeline: root.focusedSpan !== null
+        ? spanFormat.trace(root.spans, root.focusedSpan.trace_id) : spanFormat.timeline(root.filteredSpans)
+    readonly property alias timelineRows: waterfall.visibleRows
 
-    readonly property string spanSummary: root.focusedSpan !== null
-        ? "Trace " + String(root.focusedSpan.trace_id)
-        : (root.filteredSpans.length + " of " + root.spans.length + " retained spans")
+    OpsApi { id: net; api: root.effectiveApi }
+    OpsFormat { id: fmt }
+    AdminSpanFormat { id: spanFormat }
+
+    DesktopLiveReload {
+        families: ["admin-runtime"]
+        sampleInterval: 10000
+        held: !root.live || root.loading || root.deleting
+        reload: done => root.refreshSpans(false, done)
+    }
+
+    Component.onCompleted: root.start()
+    onAllowedChanged: root.start()
 
     function start() {
-        if (root._started || !root.allowed) return
-        root._started = true
+        if (root.started || !root.allowed || root.effectiveApi === null) return
+        root.started = true
         root.refreshSpans(true)
     }
-    Component.onCompleted: root.start()
-    onAllowedChanged: if (root.allowed) root.start()
 
+    // Looks the spans up itself: this can run before the bindings on `spans`.
     onSpansChanged: {
-        if (root.focusedKey.length > 0 && root._findSpan(root.focusedKey) === null) {
-            root.focusedKey = ""
-            root.selectedKey = ""
+        if (root.focusedKey.length > 0 && root.spanOf(root.focusedKey) === null) {
+            root.backToResults()
             root.evicted = true
-        } else if (root.selectedKey.length > 0 && root._findSpan(root.selectedKey) === null) {
+        } else if (root.spanOf(root.selectedKey) === null) {
             root.selectedKey = ""
         }
     }
 
-    function spanKey(span) {
-        if (!span) return ""
-        return String(span.trace_id || "") + ":" + String(span.span_id || "")
+    function spanOf(key) { return root.spans.find(span => spanFormat.key(span) === key) || null }
+
+    /** Microseconds of a duration that is typed in milliseconds: null for none, NaN for one that is no duration. */
+    function durationOf(text) {
+        if (text.trim().length === 0) return null
+        const ms = Number(text)
+        return isFinite(ms) && ms >= 0 ? ms * 1000 : NaN
     }
 
-    function _findSpan(key) {
-        if (!key || key.length === 0) return null
-        for (let i = 0; i < root.spans.length; ++i) {
-            if (root.spanKey(root.spans[i]) === key) return root.spans[i]
-        }
-        return null
-    }
-
-    function spanHttpStatus(span) {
-        if (!span || !span.attributes) return null
-        const value = span.attributes["http.response.status_code"]
-        return typeof value === "number" || typeof value === "string" ? String(value) : null
-    }
-
-    function isErrorSpan(span) {
-        if (!span) return false
-        const status = root.spanHttpStatus(span)
-        return String(span.status_code || "").toLowerCase() === "error"
-            || (status !== null && Number(status) >= 400)
-    }
-
-    function _parseDurationMs(text) {
-        const trimmed = String(text || "").trim()
-        if (trimmed.length === 0) return { value: null, error: "" }
-        const ms = Number(trimmed)
-        if (!isFinite(ms) || ms < 0) {
-            return { value: null, error: "Enter a finite duration of zero or more milliseconds." }
-        }
-        return { value: ms * 1000, error: "" }
-    }
-
-    function _computeFiltered() {
-        const errors = []
-        const min = root._parseDurationMs(root.minDurationText)
-        if (min.error.length > 0) errors.push("Minimum duration: " + min.error)
-        const max = root._parseDurationMs(root.maxDurationText)
-        if (max.error.length > 0) errors.push("Maximum duration: " + max.error)
-        if (min.value !== null && max.value !== null && min.value > max.value)
-            errors.push("Maximum duration must be at least the minimum duration.")
-        if (errors.length > 0) return { rows: [], error: errors.join(" ") }
-        const text = root.searchText.trim().toLowerCase()
-        const output = []
-        for (let i = 0; i < root.spans.length; ++i) {
-            const span = root.spans[i]
-            if (!span) continue
-            if (root.serviceFilter.length > 0 && String(span.service || "") !== root.serviceFilter) continue
-            if (root.statusFilter === "error" && !root.isErrorSpan(span)) continue
-            if (root.statusFilter === "non-error" && root.isErrorSpan(span)) continue
-            if (min.value !== null && Number(span.duration_us) < min.value) continue
-            if (max.value !== null && Number(span.duration_us) > max.value) continue
-            if (text.length > 0) {
-                const haystack = [
-                    String(span.operation_name || ""), String(span.service || ""),
-                    String(span.trace_id || ""), String(span.span_id || ""),
-                    String(span.parent_span_id || ""), fmt.json(span.attributes || {})
-                ].join(" ").toLowerCase()
-                if (haystack.indexOf(text) < 0) continue
-            }
-            output.push(span)
-        }
-        output.sort(function(a, b) {
-            if (root.sortMode === "slowest" && Number(a.duration_us) !== Number(b.duration_us))
-                return Number(b.duration_us) - Number(a.duration_us)
-            const startDiff = Number(b.start_time_us) - Number(a.start_time_us)
-            if (startDiff !== 0) return startDiff
-            const traceDiff = String(a.trace_id || "").localeCompare(String(b.trace_id || ""))
-            if (traceDiff !== 0) return traceDiff
-            return String(a.span_id || "").localeCompare(String(b.span_id || ""))
+    function matching() {
+        const text = searchField.text.trim().toLowerCase()
+        const found = root.spans.filter(span => {
+            const us = Number(span.duration_us)
+            if (serviceField.value.length > 0 && span.service !== serviceField.value) return false
+            if (statusField.value !== "all" && spanFormat.isError(span) !== (statusField.value === "error")) return false
+            if (root.minDuration !== null && us < root.minDuration) return false
+            if (root.maxDuration !== null && us > root.maxDuration) return false
+            return text.length === 0 || [span.operation_name, span.service, span.trace_id, span.span_id,
+                span.parent_span_id || "", JSON.stringify(span.attributes)].join(" ").toLowerCase().indexOf(text) >= 0
         })
-        return { rows: output, error: "" }
+        const slowest = sortField.value === "slowest"
+        return found.sort((a, b) => (slowest ? Number(b.duration_us) - Number(a.duration_us) : 0)
+            || Number(b.start_time_us) - Number(a.start_time_us)
+            || a.trace_id.localeCompare(b.trace_id) || a.span_id.localeCompare(b.span_id))
     }
 
-    function _overviewRows(list) {
-        const result = []
-        if (!list || list.length === 0) return result
-        let start = Number(list[0].start_time_us)
-        let end = start + Number(list[0].duration_us || 0)
-        for (let i = 1; i < list.length; ++i) {
-            start = Math.min(start, Number(list[i].start_time_us))
-            end = Math.max(end, Number(list[i].start_time_us) + Number(list[i].duration_us || 0))
-        }
-        const total = Math.max(0, end - start)
-        for (let i = 0; i < list.length; ++i) {
-            const span = list[i]
-            const duration = Number(span.duration_us || 0)
-            const offset = Number(span.start_time_us) - start
-            result.push({
-                key: root.spanKey(span),
-                span: span,
-                depth: 0,
-                missingParent: false,
-                offsetPercent: total === 0 ? 0 : offset / total * 100,
-                widthPercent: total === 0 ? 0 : Math.max(duration / total * 100, 0.4),
-                durationUs: duration
-            })
-        }
-        return result
-    }
-
-    function _traceRows(traceId) {
-        const members = []
-        for (let i = 0; i < root.spans.length; ++i) {
-            if (String(root.spans[i].trace_id || "") === String(traceId)) members.push(root.spans[i])
-        }
-        members.sort(function(a, b) {
-            const startDiff = Number(a.start_time_us) - Number(b.start_time_us)
-            if (startDiff !== 0) return startDiff
-            return String(a.span_id || "").localeCompare(String(b.span_id || ""))
-        })
-        if (members.length === 0) return []
-        const byId = {}
-        for (let i = 0; i < members.length; ++i) byId[String(members[i].span_id)] = members[i]
-        let start = Number(members[0].start_time_us)
-        let end = start + Number(members[0].duration_us || 0)
-        for (let i = 1; i < members.length; ++i) {
-            start = Math.min(start, Number(members[i].start_time_us))
-            end = Math.max(end, Number(members[i].start_time_us) + Number(members[i].duration_us || 0))
-        }
-        const total = Math.max(0, end - start)
-        const rows = []
-        for (let i = 0; i < members.length; ++i) {
-            const span = members[i]
-            let depth = 0
-            let parent = span.parent_span_id
-            let guard = 0
-            while (parent && byId[String(parent)] && guard < 12) {
-                depth += 1
-                parent = byId[String(parent)].parent_span_id
-                guard += 1
-            }
-            const duration = Number(span.duration_us || 0)
-            const offset = Number(span.start_time_us) - start
-            rows.push({
-                key: root.spanKey(span),
-                span: span,
-                depth: depth,
-                missingParent: span.parent_span_id !== null && span.parent_span_id !== undefined && !byId[String(span.parent_span_id)],
-                offsetPercent: total === 0 ? 0 : offset / total * 100,
-                widthPercent: total === 0 ? 0 : Math.max(duration / total * 100, 0.4),
-                durationUs: duration
-            })
-        }
-        return rows
-    }
-
-    function _durationText(us) {
-        const value = Number(us)
-        if (!isFinite(value)) return "—"
-        if (value > 0 && value < 100) return (value / 1000).toFixed(3) + " ms"
-        return (value / 1000).toFixed(1) + " ms"
-    }
-
-    function _spanTime(us) {
-        const value = Number(us)
-        if (!isFinite(value)) return String(us)
-        const ms = Math.floor(value / 1000)
-        const date = new Date(ms)
-        if (isNaN(date.getTime())) return String(us) + " µs since epoch"
-        return date.toISOString().slice(0, 19).replace("T", " ") + "." + String(Math.floor(value % 1000)).padStart(3, "0")
-    }
-
-    function _indent(depth) {
-        let text = ""
-        for (let i = 0; i < depth; ++i) text += "  "
-        return text
-    }
-
-    function _attributeText(value) {
-        if (typeof value === "string") return value
-        return fmt.json(value)
-    }
-
-    function refreshSpans(reset) {
-        if (!root.allowed) return
-        if (reset === true) root.loading = true
-        else root.refreshing = true
+    function refreshSpans(showLoading, done) {
+        const generation = ++root.generation
+        root.loading = showLoading
+        root.refreshing = true
         root.loadError = ""
         root.refreshError = ""
         net.get("/api/debug/spans", { limit: 500 }, function(response) {
-            root.loading = false
-            root.refreshing = false
-            if (!response || !response.ok) {
-                const message = fmt.apiError(response)
-                if (root.spans.length > 0 && root._started) root.refreshError = message
-                else root.loadError = message
+            if (generation !== root.generation) {
+                if (done) done(false)
                 return
             }
-            const data = fmt.payload(response)
-            root.evicted = false
-            root.spans = Array.isArray(data) ? data : []
+            root.loading = false
+            root.refreshing = false
+            if (response && response.ok) {
+                root.evicted = false
+                root.spans = fmt.payload(response) || []
+            } else if (root.spans.length > 0) {
+                root.refreshError = fmt.apiError(response)
+            } else {
+                root.loadError = fmt.apiError(response)
+            }
+            if (done) done(!!response && response.ok)
         })
     }
 
+    function toggleLive() {
+        root.live = !root.live
+        if (root.live) root.refreshSpans(false)
+    }
+
     function openTrace(span) {
-        if (!span) return
-        root.focusedKey = root.spanKey(span)
+        root.focusedKey = spanFormat.key(span)
         root.selectedKey = ""
         root.evicted = false
+        waterfall.collapsed = {}
+        waterfall.cursorKey = root.focusedKey
     }
 
     function backToResults() {
+        const opened = root.focusedKey
         root.focusedKey = ""
         root.selectedKey = ""
+        waterfall.moveTo(waterfall.indexOf(opened))
     }
 
     function toggleSelected(span) {
-        if (!span) return
-        const key = root.spanKey(span)
+        const key = spanFormat.key(span)
         root.selectedKey = root.selectedKey === key ? "" : key
+    }
+
+    function closeInspector() {
+        if (inspector.activeFocus) waterfall.list.forceActiveFocus()
+        root.selectedKey = ""
     }
 
     function resetFilters() {
@@ -309,12 +163,6 @@ OpsPage {
         minField.text = ""
         maxField.text = ""
         sortField.value = "newest"
-        root.searchText = ""
-        root.serviceFilter = ""
-        root.statusFilter = "all"
-        root.minDurationText = ""
-        root.maxDurationText = ""
-        root.sortMode = "newest"
     }
 
     function deleteSpans() {
@@ -327,437 +175,223 @@ OpsPage {
                 root.actionMessage = "Failed to delete spans: " + fmt.apiError(response)
                 return
             }
+            ++root.generation
+            root.refreshing = false
+            root.backToResults()
             root.spans = []
-            root.focusedKey = ""
-            root.selectedKey = ""
             root.evicted = false
             root.actionKind = "success"
             root.actionMessage = "Recorded spans deleted."
         })
     }
 
-    Timer {
-        interval: 5000
-        repeat: true
-        running: root.allowed && root.live && !root.loading
-        onTriggered: root.refreshSpans(false)
-    }
-
-    DesktopScrollArea {
+    ColumnLayout {
         anchors.fill: parent
+        anchors.leftMargin: 24
+        anchors.rightMargin: 24
+        anchors.topMargin: 12
+        anchors.bottomMargin: 12
+        spacing: 10
 
-        Column {
-            x: 24
-            y: 16
-            width: Math.max(0, parent.width - 48)
-            spacing: 10
-
-            Row {
-                spacing: 8
-                DesktopButton {
-                    objectName: "spansLiveToggle"
-                    text: root.live ? "Pause" : "Live"
-                    size: "sm"
-                    variant: root.live ? "secondary" : "outline"
-                    onClicked: root.live = !root.live
-                }
-                DesktopButton {
-                    objectName: "spansRefresh"
-                    text: root.refreshing ? "Refreshing..." : "Refresh"
-                    size: "sm"
-                    variant: "ghost"
-                    enabled: !root.refreshing
-                    onClicked: root.refreshSpans(true)
-                }
-                DesktopButton {
-                    objectName: "spansDelete"
-                    text: root.deleting ? "Deleting..." : "Delete Spans"
-                    size: "sm"
-                    variant: "destructive"
-                    enabled: !root.deleting
-                    onClicked: root.deleteOpen = true
-                }
-                DesktopButton {
-                    visible: root.focusedKey.length > 0
-                    text: "Back to results"
-                    size: "sm"
-                    variant: "secondary"
-                    onClicked: root.backToResults()
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            DesktopButton {
+                objectName: "spansBack"
+                visible: root.focusedSpan !== null
+                text: "Back to results"
+                iconName: "chevron-left"
+                size: "sm"
+                variant: "secondary"
+                onClicked: {
+                    root.backToResults()
+                    waterfall.list.forceActiveFocus()
                 }
             }
-
-            OpsNotice {
-                objectName: "spansActionNotice"
-                width: parent.width
-                text: root.actionMessage
-                kind: root.actionKind
+            DesktopButton {
+                objectName: "spansLiveToggle"
+                text: root.live ? "Pause" : "Live"
+                iconName: root.live ? "pause" : "play"
+                size: "sm"
+                variant: root.live ? "secondary" : "outline"
+                onClicked: root.toggleLive()
             }
-
-            Row {
-                visible: root.loading
-                spacing: 8
-                DesktopSpinner { width: 16; height: 16 }
-                DesktopText { text: "Loading spans..."; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
+            DesktopButton {
+                objectName: "spansRefresh"
+                text: root.refreshing ? "Refreshing..." : "Refresh"
+                iconName: "refresh"
+                size: "sm"
+                variant: "ghost"
+                enabled: !root.refreshing
+                onClicked: root.refreshSpans(true)
             }
-
-            OpsNotice {
-                objectName: "spansLoadError"
-                width: parent.width
-                visible: root.loadError.length > 0
-                text: root.loadError.length > 0 ? "Failed to load spans: " + root.loadError : ""
-                kind: "error"
-                actionText: "Retry"
-                onActionActivated: root.refreshSpans(true)
+            DesktopButton {
+                objectName: "spansDelete"
+                text: root.deleting ? "Deleting..." : "Delete Spans"
+                size: "sm"
+                variant: "destructive"
+                enabled: !root.deleting
+                onClicked: deleteDialog.open()
             }
+        }
 
-            OpsNotice {
-                objectName: "spansRefreshError"
-                width: parent.width
-                visible: root.refreshError.length > 0
-                text: root.refreshError.length > 0
-                    ? "Failed to refresh spans: " + root.refreshError + " Showing the last retained snapshot." : ""
-                kind: "warning"
-                actionText: "Retry"
-                onActionActivated: root.refreshSpans(false)
+        OpsNotice {
+            objectName: "spansActionNotice"
+            Layout.fillWidth: true
+            text: root.actionMessage
+            kind: root.actionKind
+        }
+        OpsNotice {
+            objectName: "spansLoadError"
+            Layout.fillWidth: true
+            text: root.loadError.length > 0 ? "Failed to load spans: " + root.loadError : ""
+            kind: "error"
+            actionText: "Retry"
+            onActionActivated: root.refreshSpans(true)
+        }
+        OpsNotice {
+            objectName: "spansRefreshError"
+            Layout.fillWidth: true
+            text: root.refreshError.length > 0
+                ? "Failed to refresh spans: " + root.refreshError + " Showing the last retained snapshot." : ""
+            kind: "warning"
+            actionText: "Retry"
+            onActionActivated: root.refreshSpans(false)
+        }
+        OpsNotice {
+            objectName: "spansEvictedNotice"
+            Layout.fillWidth: true
+            text: root.evicted ? "The selected span is no longer retained." : ""
+            kind: "warning"
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            visible: root.focusedSpan === null
+            spacing: 8
+            DesktopTextField {
+                id: searchField
+                objectName: "spansSearch"
+                width: Math.min(220, parent.width)
+                placeholderText: "Search spans"
             }
-
-            OpsNotice {
-                objectName: "spansEvictedNotice"
-                width: parent.width
-                text: root.evicted ? "The selected span is no longer retained." : ""
-                kind: "warning"
+            DesktopComboBox {
+                id: serviceField
+                objectName: "spansService"
+                width: 170
+                options: [{ label: "All services", value: "" }].concat(root.services.map(name => ({ label: name, value: name })))
             }
-
-            OpsNotice {
-                objectName: "spansFilterError"
-                width: parent.width
-                text: root.validationError
-                kind: "error"
+            DesktopComboBox {
+                id: statusField
+                objectName: "spansStatus"
+                width: 140
+                value: "all"
+                options: [
+                    { label: "All statuses", value: "all" },
+                    { label: "Error", value: "error" },
+                    { label: "Non-error", value: "non-error" }
+                ]
             }
-
-            // Filters
-            Column {
-                width: parent.width
-                spacing: 6
-                visible: root.focusedKey.length === 0
-
-                Flow {
-                    width: parent.width
-                    spacing: 8
-                    DesktopTextField {
-                        id: searchField
-                        objectName: "spansSearch"
-                        width: 220
-                        placeholderText: "Search spans"
-                    }
-                    DesktopComboBox {
-                        id: serviceField
-                        objectName: "spansService"
-                        width: 170
-                        options: root.serviceOptions
-                        value: ""
-                        onOptionSelected: function(value) {
-                            root.serviceFilter = value
-                        }
-                    }
-                    DesktopComboBox {
-                        id: statusField
-                        objectName: "spansStatus"
-                        width: 150
-                        options: [
-                            { label: "All statuses", value: "all" },
-                            { label: "Error", value: "error" },
-                            { label: "Non-error", value: "non-error" }
-                        ]
-                        value: "all"
-                        onOptionSelected: function(value) { root.statusFilter = value }
-                    }
-                    DesktopTextField {
-                        id: minField
-                        objectName: "spansMinDuration"
-                        width: 150
-                        placeholderText: "Min duration (ms)"
-                    }
-                    DesktopTextField {
-                        id: maxField
-                        objectName: "spansMaxDuration"
-                        width: 150
-                        placeholderText: "Max duration (ms)"
-                    }
-                }
-
-                Flow {
-                    width: parent.width
-                    spacing: 8
-                    DesktopComboBox {
-                        id: sortField
-                        objectName: "spansSort"
-                        width: 140
-                        options: [
-                            { label: "Newest", value: "newest" },
-                            { label: "Slowest", value: "slowest" }
-                        ]
-                        value: "newest"
-                        onOptionSelected: function(value) { root.sortMode = value }
-                    }
-                    DesktopButton {
-                        objectName: "spansApplyFilters"
-                        text: "Apply filters"
-                        size: "sm"
-                        variant: "secondary"
-                        onClicked: {
-                            root.searchText = searchField.text
-                            root.minDurationText = minField.text
-                            root.maxDurationText = maxField.text
-                        }
-                    }
-                    DesktopButton {
-                        objectName: "spansResetFilters"
-                        text: "Reset filters"
-                        size: "sm"
-                        variant: "ghost"
-                        onClicked: root.resetFilters()
-                    }
-                }
+            DesktopTextField {
+                id: minField
+                objectName: "spansMinDuration"
+                width: 160
+                placeholderText: "Min duration (ms)"
+                errorText: isNaN(root.minDuration) ? "Enter zero or more milliseconds." : ""
             }
-
-            Row {
-                width: parent.width
-                spacing: 10
-                DesktopText {
-                    objectName: "spansSummary"
-                    text: root.spanSummary
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.foreground
-                }
-                DesktopText {
-                    text: root.live ? "Live updates enabled." : "Snapshot paused. Refresh to load new spans, or enable Live."
-                    typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
-                }
+            DesktopTextField {
+                id: maxField
+                objectName: "spansMaxDuration"
+                width: 160
+                placeholderText: "Max duration (ms)"
+                errorText: isNaN(root.maxDuration) ? "Enter zero or more milliseconds."
+                    : (root.durationsCross ? "Less than the minimum." : "")
             }
-
-            Rectangle {
-                width: parent.width
-                height: 380
-                radius: DesktopTheme.radius.lg
-                color: DesktopTheme.color.card
-                border.width: 1
-                border.color: DesktopTheme.color.border
-                clip: true
-
-                Item {
-                    anchors.fill: parent
-
-                    Row {
-                        id: timelineHeader
-                        x: 12
-                        y: 8
-                        width: parent.width - 24
-                        height: 24
-                        DesktopText { width: 320; text: "Service & Operation"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                        DesktopText { width: parent.width - 420; text: "Timeline"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                        DesktopText { width: 100; text: "Duration"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; horizontalAlignment: Text.AlignRight }
-                    }
-
-                    Rectangle {
-                        id: timelineHeaderLine
-                        y: 34
-                        width: parent.width
-                        height: 1
-                        color: DesktopTheme.color.border
-                    }
-
-                    ListView {
-                        id: timelineList
-                        objectName: "spansTimelineList"
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: timelineHeaderLine.bottom
-                        anchors.bottom: parent.bottom
-                        clip: true
-                        model: root.timelineRows
-                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                        delegate: Rectangle {
-                            readonly property var span: modelData.span
-                            readonly property bool isSelected: String(modelData.key) === root.selectedKey
-                            width: timelineList.width
-                            height: 34
-                            color: isSelected ? DesktopTheme.color.highlight : "transparent"
-
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                height: 1
-                                color: DesktopTheme.color.border
-                                opacity: 0.5
-                            }
-
-                            Row {
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                spacing: 8
-
-                                DesktopText {
-                                    width: 320
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: root._indent(Math.min(8, modelData.depth)) + String(span.service || "?") + " · " + String(span.operation_name || "?")
-                                        + (root.isErrorSpan(span) ? " · ERROR" : "")
-                                        + (modelData.missingParent ? " · missing parent" : "")
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: root.isErrorSpan(span) ? DesktopTheme.color.destructive : DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
-                                }
-
-                                Item {
-                                    width: Math.max(100, parent.width - 420)
-                                    height: parent.height
-                                    Rectangle {
-                                        x: parent.width * Math.min(100, Math.max(0, modelData.offsetPercent)) / 100
-                                        width: Math.max(2, parent.width * Math.min(100, Math.max(0, modelData.widthPercent)) / 100)
-                                        height: 12
-                                        y: (parent.height - height) / 2
-                                        radius: 3
-                                        color: root.isErrorSpan(span) ? DesktopTheme.color.destructive : DesktopTheme.color.primary
-                                    }
-                                }
-
-                                DesktopText {
-                                    width: 100
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    horizontalAlignment: Text.AlignRight
-                                    text: root._durationText(modelData.durationUs)
-                                    typeRole: DesktopTheme.text.caption
-                                    mono: true
-                                    color: root.isErrorSpan(span) ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
-                                }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: {
-                                    if (root.focusedKey.length > 0) root.toggleSelected(modelData.span)
-                                    else root.openTrace(modelData.span)
-                                }
-                            }
-                        }
-                    }
-
-                    DesktopText {
-                        anchors.centerIn: parent
-                        visible: !root.loading && root.loadError.length === 0 && root.refreshError.length === 0
-                            && root.validationError.length === 0 && root.timelineRows.length === 0
-                        text: root.focusedKey.length > 0 ? "No spans in this trace."
-                            : (root.spans.length === 0 ? "No spans recorded."
-                                : (root.validationError.length > 0 ? "Correct the duration filters to show results."
-                                    : "No spans match the current filters."))
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.mutedForeground
-                    }
-                }
+            DesktopComboBox {
+                id: sortField
+                objectName: "spansSort"
+                width: 120
+                value: "newest"
+                options: [{ label: "Newest", value: "newest" }, { label: "Slowest", value: "slowest" }]
             }
-
-            DesktopCard {
-                objectName: "spansInspectorCard"
-                width: parent.width
-                visible: root.selectedSpan !== null
-                title: "Span inspector"
-
-                Column {
-                    width: parent.width
-                    spacing: 8
-
-                    Row {
-                        spacing: 10
-                        DesktopText {
-                            text: root.selectedSpan ? String(root.selectedSpan.operation_name || "") : ""
-                            typeRole: DesktopTheme.text.subtitle
-                            color: DesktopTheme.color.foreground
-                        }
-                        DesktopButton {
-                            objectName: "spansInspectorClose"
-                            text: "Close inspector"
-                            size: "sm"
-                            variant: "ghost"
-                            onClicked: root.selectedKey = ""
-                        }
-                    }
-
-                    Grid {
-                        width: parent.width
-                        columns: 2
-                        columnSpacing: 16
-                        rowSpacing: 6
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "Service"; value: root.selectedSpan ? String(root.selectedSpan.service || "") : "" }
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "Operation"; value: root.selectedSpan ? String(root.selectedSpan.operation_name || "") : "" }
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "Trace ID"; value: root.selectedSpan ? String(root.selectedSpan.trace_id || "") : ""; mono: true }
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "Span ID"; value: root.selectedSpan ? String(root.selectedSpan.span_id || "") : ""; mono: true }
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "Parent span ID"; value: root.selectedSpan && root.selectedSpan.parent_span_id ? String(root.selectedSpan.parent_span_id) : "None"; mono: true }
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "Kind"; value: root.selectedSpan ? String(root.selectedSpan.kind || "") : "" }
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "Start time"; value: root.selectedSpan ? root._spanTime(root.selectedSpan.start_time_us) : ""; mono: true }
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "Duration"; value: root.selectedSpan ? root._durationText(root.selectedSpan.duration_us) + " (" + String(root.selectedSpan.duration_us) + " µs)" : "" }
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "HTTP status"; value: root.selectedSpan ? (root.spanHttpStatus(root.selectedSpan) || "None") : "" }
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "Telemetry status"; value: root.selectedSpan ? String(root.selectedSpan.status_code || "") : "" }
-                        OpsKeyValue { width: (parent.width - 16) / 2; label: "Status message"; value: root.selectedSpan && root.selectedSpan.status_message ? String(root.selectedSpan.status_message) : "None" }
-                        OpsKeyValue {
-                            width: (parent.width - 16) / 2
-                            label: "Source"
-                            value: root.selectedSpan ? (root.selectedSpan.file_path === null || root.selectedSpan.file_path === undefined
-                                ? "Not available"
-                                : String(root.selectedSpan.file_path) + (root.selectedSpan.line_number !== null && root.selectedSpan.line_number !== undefined ? ":" + String(root.selectedSpan.line_number) : "")) : ""
-                            mono: true
-                        }
-                    }
-
-                    DesktopText {
-                        text: "Attributes"
-                        typeRole: DesktopTheme.text.label
-                        color: DesktopTheme.color.mutedForeground
-                    }
-
-                    DesktopText {
-                        width: parent.width
-                        visible: root.selectedSpan !== null && (!root.selectedSpan.attributes || Object.keys(root.selectedSpan.attributes).length === 0)
-                        text: "No attributes recorded."
-                        typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
-                    }
-
-                    Column {
-                        width: parent.width
-                        spacing: 4
-                        Repeater {
-                            model: root.selectedSpan && root.selectedSpan.attributes ? Object.keys(root.selectedSpan.attributes) : []
-                            delegate: Row {
-                                width: parent.width
-                                spacing: 10
-                                DesktopText {
-                                    width: 200
-                                    text: String(modelData)
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    elide: Text.ElideRight
-                                }
-                                DesktopText {
-                                    width: parent.width - 210
-                                    text: root.selectedSpan && root.selectedSpan.attributes
-                                        ? root._attributeText(root.selectedSpan.attributes[modelData]) : ""
-                                    typeRole: DesktopTheme.text.caption
-                                    mono: true
-                                    color: DesktopTheme.color.foreground
-                                    wrapMode: Text.WrapAnywhere
-                                    elide: Text.ElideNone
-                                }
-                            }
-                        }
-                    }
-                }
+            DesktopButton {
+                objectName: "spansResetFilters"
+                text: "Reset filters"
+                size: "sm"
+                variant: "ghost"
+                onClicked: root.resetFilters()
             }
+        }
 
-            Item { width: 1; height: 12 }
+        DesktopText {
+            objectName: "spansSummary"
+            Layout.fillWidth: true
+            visible: root.focusedSpan === null
+            text: root.filteredSpans.length + " of " + root.spans.length + " retained spans · "
+                + (root.live ? "Live updates enabled." : "Snapshot paused. Refresh to load new spans, or enable Live.")
+            typeRole: DesktopTheme.text.caption
+            color: DesktopTheme.color.mutedForeground
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+        }
+
+        AdminSpanTraceHeader {
+            objectName: "spansTraceHeader"
+            Layout.fillWidth: true
+            visible: root.focusedSpan !== null
+            trace: visible ? root.timeline : ({ start: 0, duration: 0, rows: [] })
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            visible: root.focusedSpan !== null
+            spacing: 8
+            DesktopComboBox {
+                id: zoomField
+                objectName: "spansZoom"
+                width: 90
+                value: "1"
+                options: [{ label: "Fit", value: "1" }, { label: "2×", value: "2" }, { label: "4×", value: "4" }, { label: "8×", value: "8" }]
+            }
+            DesktopButton {
+                objectName: "spansToggleAll"
+                visible: waterfall.timeline.rows.some(row => row.childCount > 0)
+                text: waterfall.allCollapsed ? "Expand all spans" : "Collapse all spans"
+                iconName: waterfall.allCollapsed ? "expand" : "collapse"
+                size: "sm"
+                variant: "ghost"
+                onClicked: waterfall.setAllCollapsed(!waterfall.allCollapsed)
+            }
+        }
+
+        AdminSpanWaterfall {
+            id: waterfall
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 100
+            timeline: root.timeline
+            branches: root.focusedSpan !== null
+            zoom: branches ? Number(zoomField.value) : 1
+            selectedKey: root.selectedKey
+            emptyText: {
+                if (root.loading) return "Loading spans..."
+                if (root.loadError.length > 0) return ""
+                if (root.spans.length === 0) return "No spans recorded."
+                return root.filterValid ? "No spans match the current filters." : "Correct the duration filters to show results."
+            }
+            onActivated: span => root.focusedSpan === null ? root.openTrace(span) : root.toggleSelected(span)
+            onCloseRequested: root.closeInspector()
+        }
+
+        AdminSpanInspector {
+            id: inspector
+            objectName: "spansInspectorCard"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(280, root.height * 0.4)
+            visible: root.selectedSpan !== null
+            span: root.selectedSpan
+            traceStart: root.timeline.start
+            onCloseRequested: root.closeInspector()
         }
     }
 
@@ -766,20 +400,8 @@ OpsPage {
         objectName: "spansDeleteDialog"
         title: "Delete recorded spans?"
         message: "All retained spans will be removed. This cannot be undone."
-        confirmText: root.deleting ? "Deleting..." : "Delete Spans"
+        confirmText: "Delete Spans"
         danger: true
-        onAccepted: {
-            root.deleteOpen = false
-            root.deleteSpans()
-        }
-        onRejected: root.deleteOpen = false
-    }
-
-    Connections {
-        target: root
-        function onDeleteOpenChanged() {
-            if (root.deleteOpen && !deleteDialog.opened) deleteDialog.open()
-            else if (!root.deleteOpen && deleteDialog.opened) deleteDialog.close()
-        }
+        onAccepted: root.deleteSpans()
     }
 }

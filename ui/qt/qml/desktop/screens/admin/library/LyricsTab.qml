@@ -9,12 +9,12 @@ FocusScope {
     property var api: null
     property var auth: null
 
-    property var coverage: null
-    property bool coverageLoading: false
-    property string coverageError: ""
-    property var syncStatus: null
-    property bool syncLoading: false
-    property string syncError: ""
+    readonly property var coverage: coverageRead.value
+    readonly property bool coverageLoading: coverageRead.loading
+    readonly property string coverageError: coverageRead.errorMessage
+    readonly property var syncStatus: syncRead.value
+    readonly property bool syncLoading: syncRead.loading
+    readonly property string syncError: syncRead.errorMessage
     property bool bulkBusy: false
     property string bulkNotice: ""
     property string bulkError: ""
@@ -94,41 +94,25 @@ FocusScope {
         return date.toLocaleString();
     }
 
-    function loadCoverage() {
-        if (!root.api) {
-            root.coverageError = "Administrator API is not available.";
-            root.coverageLoading = false;
-            return;
-        }
-        root.coverageLoading = true;
-        root.coverageError = "";
-        root.api.get("/api/admin/lyrics/coverage", function(response) {
-            root.coverageLoading = false;
-            if (!response || !response.ok) {
-                root.coverageError = root.apiError(response, "Failed to load lyrics coverage.");
-                return;
-            }
-            root.coverage = response.data && response.data.data ? response.data.data : null;
-        });
+    DesktopLiveRead {
+        id: coverageRead
+        api: root.api
+        path: "/api/admin/lyrics/coverage"
+        families: ["admin-metadata"]
+        sampleInterval: 30000
+        failure: "Failed to load lyrics coverage."
+    }
+    DesktopLiveRead {
+        id: syncRead
+        api: root.api
+        path: "/api/admin/lyrics/sync-status"
+        families: ["admin-metadata"]
+        sampleInterval: 30000
+        failure: "Failed to load lyrics sync status."
     }
 
-    function loadSyncStatus() {
-        if (!root.api) {
-            root.syncError = "Administrator API is not available.";
-            root.syncLoading = false;
-            return;
-        }
-        root.syncLoading = true;
-        root.syncError = "";
-        root.api.get("/api/admin/lyrics/sync-status", function(response) {
-            root.syncLoading = false;
-            if (!response || !response.ok) {
-                root.syncError = root.apiError(response, "Failed to load lyrics sync status.");
-                return;
-            }
-            root.syncStatus = response.data && response.data.data ? response.data.data : null;
-        });
-    }
+    function loadCoverage() { coverageRead.load(); }
+    function loadSyncStatus() { syncRead.load(); }
 
     function reload() {
         root.loadCoverage();
@@ -154,7 +138,7 @@ FocusScope {
             root.bulkNotice = "Enqueued " + Number(result.jobsEnqueued || 0) + " fetch jobs. Skipped "
                 + Number(result.skippedNoArtist || 0) + " without an artist and "
                 + Number(result.skippedNoLength || 0) + " without a length.";
-            root.loadSyncStatus();
+            syncRead.refresh();
         });
     }
 
@@ -200,7 +184,7 @@ FocusScope {
                     objectName: "lyricsCoveragePanel"
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
-                    height: coverageColumn.implicitHeight + 28
+                    implicitHeight: coverageColumn.implicitHeight + 28
                     radius: DesktopTheme.radius.lg
                     color: DesktopTheme.color.card
                     border.color: DesktopTheme.color.border
@@ -373,7 +357,7 @@ FocusScope {
                     objectName: "lyricsSyncPanel"
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
-                    height: syncColumn.implicitHeight + 28
+                    implicitHeight: syncColumn.implicitHeight + 28
                     radius: DesktopTheme.radius.lg
                     color: DesktopTheme.color.card
                     border.color: DesktopTheme.color.border

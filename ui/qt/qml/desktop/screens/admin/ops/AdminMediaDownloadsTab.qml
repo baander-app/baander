@@ -14,16 +14,13 @@ FocusScope {
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var downloads: []
-    property var meta: null
-    property bool loaded: false
-    property bool loading: false
-    property string loadError: ""
+    readonly property alias downloads: downloadsRead.rows
+    readonly property alias meta: downloadsRead.meta
+    readonly property bool loaded: downloadsRead.value !== null
+    readonly property alias loadError: downloadsRead.errorMessage
     property var discardTarget: null
     property bool discarding: false
     property string discardError: ""
-    /** Only the answer to the latest list request is applied. */
-    property int _listRequest: 0
 
     readonly property var discardableStates: ["queued", "preparing", "paused", "ready", "fetched"]
     readonly property var stateLabels: ({
@@ -48,33 +45,22 @@ FocusScope {
     OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
-    Component.onCompleted: root.loadDownloads()
-
-    Timer {
-        objectName: "downloadsRefresh"
-        interval: 5000
-        repeat: true
-        running: root.visible
-        onTriggered: if (!root.loading) root.loadDownloads()
+    DesktopLiveRead {
+        id: downloadsRead
+        api: root.effectiveApi
+        path: "/api/admin/downloads"
+        families: ["admin-media"]
+        sampleInterval: 5000
+        held: root.discarding
     }
 
-    function loadDownloads() {
-        const request = ++root._listRequest
-        root.loading = true
-        net.get("/api/admin/downloads", {}, function(response) {
-            if (request !== root._listRequest) return
-            root.loading = false
-            if (!response || !response.ok) {
-                root.loadError = fmt.apiError(response)
-                return
-            }
-            const body = fmt.envelope(response) || ({})
-            root.loadError = ""
-            root.downloads = Array.isArray(body.data) ? body.data : []
-            root.meta = body.meta || null
-            root.loaded = true
-        })
+    DesktopRowModel {
+        id: downloadRows
+        keyField: "id"
+        items: root.downloads
     }
+
+    Component.onCompleted: downloadsRead.load()
 
     function askDiscard(download) {
         root.discardTarget = download
@@ -94,7 +80,7 @@ FocusScope {
             } else {
                 root.discardTarget = null
             }
-            root.loadDownloads()
+            downloadsRead.refresh()
         })
     }
 
@@ -116,7 +102,7 @@ FocusScope {
             }
 
             Row {
-                visible: !root.loaded && root.loading
+                visible: !root.loaded && downloadsRead.loading
                 spacing: 8
                 DesktopSpinner { width: 16; height: 16 }
                 DesktopText { text: "Loading downloads…"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
@@ -129,16 +115,16 @@ FocusScope {
                 text: root.loadError.length > 0 ? "The downloads could not be loaded: " + root.loadError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: root.loadDownloads()
+                onActionActivated: downloadsRead.load()
             }
 
             OpsStatCard {
                 objectName: "downloadsStorage"
                 width: Math.min(parent.width, 280)
-                visible: root.loadError.length === 0 && root.meta !== null
+                visible: root.loadError.length === 0 && root.loaded
                 label: "Download storage"
-                value: root.meta ? fmt.bytes(root.meta.storageInUseBytes) : ""
-                sub: root.meta ? "of " + fmt.bytes(root.meta.storageLimitBytes) + " limit" : ""
+                value: fmt.bytes(root.meta.storageInUseBytes)
+                sub: "of " + fmt.bytes(root.meta.storageLimitBytes) + " limit"
             }
 
             DesktopText {
@@ -159,11 +145,10 @@ FocusScope {
                     spacing: 10
 
                     Repeater {
-                        // A count model keeps the delegates, and the keyboard focus, across refreshes.
-                        model: root.downloads.length
+                        model: downloadRows
                         delegate: RowLayout {
                             id: row
-                            readonly property var download: root.downloads[index] || ({})
+                            readonly property var download: JSON.parse(model.json)
                             readonly property string title: String(download.title || "—")
 
                             objectName: "downloadRow-" + String(download.id || "")

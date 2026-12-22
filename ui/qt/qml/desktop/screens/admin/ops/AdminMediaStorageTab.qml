@@ -9,15 +9,16 @@ FocusScope {
     objectName: "adminMediaStorageTab"
 
     property var api: null
+    property var router: null
     property bool superAuthorized: false
 
     readonly property var effectiveApi: api !== null && api !== undefined
         ? api
         : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
-    property var stats: null
-    property bool statsLoading: false
-    property string statsError: ""
+    readonly property alias stats: statsRead.value
+    readonly property alias statsLoading: statsRead.loading
+    readonly property alias statsError: statsRead.errorMessage
 
     property var missingResult: null
     property bool missingLoading: false
@@ -36,20 +37,15 @@ FocusScope {
     OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
-    Component.onCompleted: root.loadStats()
-
-    function loadStats() {
-        root.statsLoading = true
-        root.statsError = ""
-        net.get("/api/admin/media/storage-stats", {}, function(response) {
-            root.statsLoading = false
-            if (!response || !response.ok) {
-                root.statsError = fmt.apiError(response)
-                return
-            }
-            root.stats = fmt.payload(response)
-        })
+    DesktopLiveRead {
+        id: statsRead
+        api: root.effectiveApi
+        path: "/api/admin/media/storage-stats"
+        families: ["admin-media"]
+        sampleInterval: 5000
     }
+
+    Component.onCompleted: statsRead.load()
 
     function checkMissing() {
         if (!root.superAuthorized) {
@@ -160,7 +156,7 @@ FocusScope {
                 text: root.statsError.length > 0 ? "Failed to load storage stats: " + root.statsError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: root.loadStats()
+                onActionActivated: statsRead.load()
             }
 
             GridLayout {
@@ -248,6 +244,8 @@ FocusScope {
                 width: parent.width
                 text: root.pruneMessage
                 kind: root.pruneKind
+                actionText: root.pruneKind === "success" ? "Job Monitor" : ""
+                onActionActivated: root.router.navigate("/admin?tab=jobs")
             }
 
             Row {
