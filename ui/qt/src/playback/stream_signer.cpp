@@ -68,7 +68,10 @@ EncodedSignResult parseEncodedSignResponse(const core::ApiResponse &response)
             const QJsonValue error = root.value(QStringLiteral("error"));
             if (error.isString()) result.error = error.toString();
             else if (error.isObject()) {
-                result.error = error.toObject().value(QStringLiteral("message")).toString();
+                const QJsonObject details = error.toObject();
+                result.error = details.value(QStringLiteral("message")).toString();
+                result.preparationStage = details.value(QStringLiteral("details")).toObject()
+                                              .value(QStringLiteral("preparationStage")).toString();
             }
         }
         if (result.error.isEmpty()) {
@@ -106,6 +109,7 @@ EncodedSignResult parseEncodedSignResponse(const core::ApiResponse &response)
     result.ready = root.value(QStringLiteral("ready")).toBool();
     result.statusName = root.value(QStringLiteral("status")).toString();
     result.renditionSet = root.value(QStringLiteral("renditionSet")).toString();
+    result.preparationStage = root.value(QStringLiteral("preparationStage")).toString();
     const QJsonValue exp = root.value(QStringLiteral("exp"));
     if (exp.isDouble()) result.expiresAtMs = (static_cast<qint64>(exp.toDouble()) + 1) * 1000;
     if (result.expiresAtMs == 0) result.expiresAtMs = signedUrlExpiresAtMs(result.url);

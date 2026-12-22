@@ -11,15 +11,21 @@ namespace {
 
 constexpr auto kProviderPrefix = "image://desktop/";
 
+bool isImagePath(const QString &path)
+{
+    return path.startsWith(QStringLiteral("/api/images/"))
+        || (path.startsWith(QStringLiteral("/api/videos/")) && path.endsWith(QStringLiteral("/timeline-preview")));
+}
+
 bool isImageEndpoint(const QString &value)
 {
-    if (!value.contains(QStringLiteral("/api/images/"))) return false;
-    if (value.startsWith(QStringLiteral("/api/images/"))) return true;
-    if (!value.startsWith(QStringLiteral("http://")) && !value.startsWith(QStringLiteral("https://"))) {
+    if (!value.startsWith(QLatin1Char('/')) && !value.startsWith(QStringLiteral("http://"))
+        && !value.startsWith(QStringLiteral("https://"))) {
         return false;
     }
+    if (!value.contains(QStringLiteral("/api/"))) return false;
     const QUrl url(value);
-    return url.isValid() && url.path().startsWith(QStringLiteral("/api/images/"));
+    return url.isValid() && isImagePath(url.path());
 }
 
 } // namespace

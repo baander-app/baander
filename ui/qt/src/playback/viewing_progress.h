@@ -47,6 +47,8 @@ public:
     void ended(double positionSeconds) { action(QStringLiteral("end"), positionSeconds); }
 
     void flush();
+    /** Forgets the queued reports and the answer still on its way; the next ones go to another account. */
+    void discardPending();
     int pendingCount() const { return static_cast<int>(queue_.size()); }
     bool isConfigured() const { return !videoId_.isEmpty(); }
     QList<QJsonObject> pendingReports() const;
@@ -84,6 +86,7 @@ private:
     QList<QueuedReport> queue_;
     bool online_ = true;
     bool inFlight_ = false;
+    int queueSerial_ = 0;
     bool flushScheduled_ = false;
 
     std::optional<QDateTime> lastSample_;

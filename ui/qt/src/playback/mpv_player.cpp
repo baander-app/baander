@@ -618,6 +618,9 @@ void MpvPlayer::processEvents()
         case MPV_EVENT_FILE_LOADED:
             emit fileLoaded(impl_->activeEntryId);
             break;
+        case MPV_EVENT_PLAYBACK_RESTART:
+            emit playbackRestarted();
+            break;
         case MPV_EVENT_END_FILE: {
             const auto *end = static_cast<mpv_event_end_file *>(event->data);
             flushPendingPosition();

@@ -12,6 +12,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -53,6 +54,15 @@ class VideoPlayerSession : public QObject
     Q_PROPERTY(bool autoSkipIntro READ autoSkipIntro WRITE setAutoSkipIntro NOTIFY settingsChanged)
     Q_PROPERTY(bool autoplayNextEpisode READ autoplayNextEpisode WRITE setAutoplayNextEpisode NOTIFY settingsChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
+    /** What is known of the title's tracks, chapters and preview: loading, ready or failed. */
+    Q_PROPERTY(QString informationState READ informationState NOTIFY informationChanged)
+    /** The chapters in title time, as maps of `start`, `end` and `title`. */
+    Q_PROPERTY(QVariantList chapters READ chapters NOTIFY informationChanged)
+    /** The sheet of frames for the timeline: `path`, `interval`, `width`, `height`, `columns` and
+     *  `count`; empty when the server has none. */
+    Q_PROPERTY(QVariantMap timelinePreview READ timelinePreview NOTIFY informationChanged)
+    /** Where the title was picked up, until the viewer dismisses it or starts over; 0 for the beginning. */
+    Q_PROPERTY(double resumedAt READ resumedAt NOTIFY resumedAtChanged)
     /** A problem that leaves playback running, such as a subtitle that could not be shown. */
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 
@@ -94,6 +104,13 @@ public:
     Q_INVOKABLE void cancelCountdown();
     Q_INVOKABLE void seekRelative(double deltaSeconds);
     Q_INVOKABLE void dismissNotice() { setNotice({}); }
+    /** Asks again for playback information that failed to load. */
+    Q_INVOKABLE void reloadInformation();
+    Q_INVOKABLE void dismissResumeNotice() { setResumedAt(0); }
+    Q_INVOKABLE void startOver();
+    /** Moves the subtitles or the sound for this title, also when it is retried; positive is later. */
+    Q_INVOKABLE void setSubtitleOffset(int milliseconds);
+    Q_INVOKABLE void setAudioOffset(int milliseconds);
 
     QString title() const { return title_; }
     QString videoId() const { return videoId_; }
@@ -120,6 +137,10 @@ public:
     void setAutoplayNextEpisode(bool enabled);
     QString errorMessage() const { return errorMessage_; }
     QString notice() const { return notice_; }
+    QString informationState() const { return informationState_; }
+    QVariantList chapters() const { return chapters_; }
+    QVariantMap timelinePreview() const { return timelinePreview_; }
+    double resumedAt() const { return resumedAt_; }
 
     // Read-only diagnostics for callers and tests.
     const AudioSelection &audioSelection() const { return audioSelection_; }
@@ -137,6 +158,8 @@ signals:
     void settingsChanged();
     void errorMessageChanged();
     void noticeChanged();
+    void informationChanged();
+    void resumedAtChanged();
     void nextEpisodeStarted(const QString &episodeId, const QString &videoId, const QString &title);
 
 private:
@@ -144,6 +167,10 @@ private:
     void openWith(const VideoPlaybackRequest &request, const std::optional<QString> &audioKey,
                   const std::optional<QString> &subtitleKey);
     void launchLoads(int generation);
+    void loadInformation(std::function<void()> done);
+    void setInformation(const VideoPlaybackInformation &information, const QString &state);
+    void applyOpeningTracks();
+    void setResumedAt(double position);
     void completeLoad(int generation);
     void finalizeOpen();
     void fail(const QString &message);
@@ -182,11 +209,15 @@ private:
     QString errorMessage_;
     QString notice_;
     double playedPosition_ = 0;
+    double resumedAt_ = 0;
     // The tracks picked in the player, which outlive a retry; "off" for no subtitle.
     std::optional<QString> chosenAudioKey_;
     std::optional<QString> chosenSubtitleKey_;
 
     VideoPlaybackInformation information_;
+    QString informationState_;
+    QVariantList chapters_;
+    QVariantMap timelinePreview_;
     AudioSelection audioSelection_;
     SubtitleSelection subtitleSelection_;
     QList<AudioTrackOption> audioTracksData_;

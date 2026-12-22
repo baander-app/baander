@@ -20,6 +20,13 @@ QString encodedId(const QString &value)
     return QString::fromLatin1(QUrl::toPercentEncoding(value));
 }
 
+/** A route of the video, asked for as a guest of `party` when it is not empty. */
+QString videoPath(const QString &videoId, const QString &route, const QString &party)
+{
+    const QString path = QStringLiteral("/api/videos/") + encodedId(videoId) + route;
+    return party.isEmpty() ? path : path + QStringLiteral("?party=") + encodedId(party);
+}
+
 } // namespace
 
 VideoPlayerSession::VideoPlayerSession(QObject *parent)
@@ -99,6 +106,7 @@ void VideoPlayerSession::setCountdownDurationMs(int milliseconds)
 void VideoPlayerSession::open(const VideoPlaybackRequest &request)
 {
     openWith(request, std::nullopt, std::nullopt);
+    setResumedAt(playedPosition_);
 }
 
 bool VideoPlayerSession::retry()
@@ -127,14 +135,19 @@ bool VideoPlayerSession::jumpWithinDiscTitle(const VideoPlaybackRequest &request
     baseRequest_.discTracks = request.discTracks;
     chosenAudioKey_.reset();
     chosenSubtitleKey_.reset();
+    applyOpeningTracks();
+    engine_->seek(request.startPosition);
+    return true;
+}
+
+void VideoPlayerSession::applyOpeningTracks()
+{
     if (const auto audio = openingAudioTrack(); audio && audio->key != selectedAudioKey_) {
         applyAudioTrack(audio->key);
     }
     const auto subtitle = openingSubtitleTrack();
     const QString subtitleKey = subtitle ? subtitle->key : QStringLiteral("off");
     if (subtitleKey != selectedSubtitleKey_) applySubtitleTrack(subtitleKey);
-    engine_->seek(request.startPosition);
-    return true;
 }
 
 void VideoPlayerSession::openWith(const VideoPlaybackRequest &request, const std::optional<QString> &audioKey,
@@ -175,7 +188,7 @@ void VideoPlayerSession::openWith(const VideoPlaybackRequest &request, const std
 
     state_ = QStringLiteral("loading");
     errorMessage_.clear();
-    information_ = VideoPlaybackInformation{};
+    setInformation({}, QStringLiteral("loading"));
     audioSelection_ = AudioSelection{};
     subtitleSelection_ = SubtitleSelection{};
     audioTracksData_.clear();
@@ -198,7 +211,11 @@ void VideoPlayerSession::openWith(const VideoPlaybackRequest &request, const std
     emit countdownChanged();
     emit errorMessageChanged();
 
-    if (engine_) engine_->stop();
+    if (engine_) {
+        engine_->stop();
+        engine_->setSubtitleOffsetMs(baseRequest_.subtitleOffsetMs);
+        engine_->setAudioOffsetMs(baseRequest_.audioOffsetMs);
+    }
     if (api_ == nullptr) {
         fail(QStringLiteral("No authenticated API client is available."));
         return;
@@ -209,7 +226,62 @@ void VideoPlayerSession::openWith(const VideoPlaybackRequest &request, const std
     }
     preferences_->setApiClient(api_);
     preferences_->configure(videoId_, episodeId_);
+    if (engine_) engine_->awaitStart(playedPosition_);
     launchLoads(generation_);
+}
+
+void VideoPlayerSession::setInformation(const VideoPlaybackInformation &information, const QString &state)
+{
+    information_ = information;
+    informationState_ = state;
+    chapters_.clear();
+    for (const PlaybackChapter &chapter : information_.chapters) {
+        chapters_.append(QVariantMap{
+            {QStringLiteral("start"), chapter.start},
+            {QStringLiteral("end"), chapter.end},
+            {QStringLiteral("title"), chapter.title},
+        });
+    }
+    timelinePreview_.clear();
+    if (information_.preview) {
+        timelinePreview_ = {
+            {QStringLiteral("path"),
+             videoPath(videoId_, QStringLiteral("/timeline-preview"), baseRequest_.party)},
+            {QStringLiteral("interval"), information_.preview->interval},
+            {QStringLiteral("width"), information_.preview->width},
+            {QStringLiteral("height"), information_.preview->height},
+            {QStringLiteral("columns"), information_.preview->columns},
+            {QStringLiteral("count"), information_.preview->count},
+        };
+    }
+    emit informationChanged();
+}
+
+void VideoPlayerSession::loadInformation(std::function<void()> done)
+{
+    api_->get(videoPath(videoId_, QStringLiteral("/playback-information"), baseRequest_.party),
+              [this, generation = generation_, done = std::move(done)](const core::ApiResponse &response) {
+        if (generation != generation_) return;
+        const VideoPlaybackInformation parsed = response.ok && response.json.isObject()
+            ? parseVideoPlaybackInformation(response.json.object()) : VideoPlaybackInformation{};
+        setInformation(parsed, parsed.valid ? QStringLiteral("ready") : QStringLiteral("failed"));
+        done();
+    });
+}
+
+void VideoPlayerSession::reloadInformation()
+{
+    if (informationState_ != QStringLiteral("failed") || api_ == nullptr) return;
+    setInformation({}, QStringLiteral("loading"));
+    loadInformation([this] {
+        // A title that has not started yet picks its tracks when it does.
+        if (state_ != QStringLiteral("ready") || !information_.valid) return;
+        rebuildTrackLists();
+        rebuildQualityChoices();
+        applyOpeningTracks();
+        emit tracksChanged();
+        emit qualityChanged();
+    });
 }
 
 void VideoPlayerSession::launchLoads(int generation)
@@ -218,19 +290,7 @@ void VideoPlayerSession::launchLoads(int generation)
     pendingLoads_ = 3 + (isEpisode ? 2 : 0);
     const auto finish = [this, generation] { completeLoad(generation); };
 
-    QString informationPath = QStringLiteral("/api/videos/") + encodedId(videoId_)
-                              + QStringLiteral("/playback-information");
-    if (!baseRequest_.party.isEmpty()) {
-        informationPath += QStringLiteral("?party=") + encodedId(baseRequest_.party);
-    }
-    api_->get(informationPath, [this, generation, finish](const core::ApiResponse &response) {
-        if (generation != generation_) return;
-        if (response.ok && response.json.isObject()) {
-            const VideoPlaybackInformation parsed = parseVideoPlaybackInformation(response.json.object());
-            if (parsed.valid) information_ = parsed;
-        }
-        finish();
-    });
+    loadInformation(finish);
 
     preferences_->load([this, generation, finish](bool ok, const QString &) {
         if (generation != generation_) return;
@@ -663,8 +723,11 @@ void VideoPlayerSession::advanceToNextEpisode()
             next.selectedSubtitleRevision.clear();
             next.discTitle = false;
             next.discTracks.reset();
+            next.subtitleOffsetMs = 0;
+            next.audioOffsetMs = 0;
             emit nextEpisodeStarted(nextId, nextVideo, nextTitle);
-            open(next);
+            setResumedAt(0);
+            openWith(next, std::nullopt, std::nullopt);
         }, Qt::QueuedConnection);
     };
     if (preferences_) preferences_->whenIdle(launch);
@@ -684,6 +747,33 @@ void VideoPlayerSession::cancelCountdown()
 {
     countdownCancelled_ = true;
     stopCountdown();
+}
+
+void VideoPlayerSession::startOver()
+{
+    if (engine_) engine_->seek(0);
+    setResumedAt(0);
+}
+
+void VideoPlayerSession::setResumedAt(double position)
+{
+    if (resumedAt_ == position) return;
+    resumedAt_ = position;
+    emit resumedAtChanged();
+}
+
+void VideoPlayerSession::setSubtitleOffset(int milliseconds)
+{
+    if (engine_ == nullptr) return;
+    engine_->setSubtitleOffsetMs(milliseconds);
+    baseRequest_.subtitleOffsetMs = engine_->subtitleOffsetMs();
+}
+
+void VideoPlayerSession::setAudioOffset(int milliseconds)
+{
+    if (engine_ == nullptr) return;
+    engine_->setAudioOffsetMs(milliseconds);
+    baseRequest_.audioOffsetMs = engine_->audioOffsetMs();
 }
 
 void VideoPlayerSession::seekRelative(double deltaSeconds)

@@ -8,19 +8,21 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
 
 #include <cmath>
+#include <memory>
 
 using namespace Qt::StringLiterals;
 using namespace baander::playback;
 
 namespace {
 
-QByteArray makeY4m(int width, int height, int fps, int frames)
+QByteArray makeY4m(int width, int height, int fps, int frames, char level = '\0')
 {
     QByteArray data = QStringLiteral("YUV4MPEG2 W%1 H%2 F%3:1 Ip A1:1 C420jpeg\n")
                           .arg(width)
@@ -31,7 +33,7 @@ QByteArray makeY4m(int width, int height, int fps, int frames)
     data.reserve(data.size() + frames * (frameSize + 6));
     for (int i = 0; i < frames; ++i) {
         data.append("FRAME\n");
-        data.append(QByteArray(frameSize, '\0'));
+        data.append(QByteArray(frameSize, level));
     }
     return data;
 }
@@ -212,9 +214,12 @@ private slots:
         QVERIFY2(player.initialize(mpvTestOptions(inputConf), &error), qPrintable(error));
         QVERIFY(player.load(server.url(), 0.0, true));
         QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 5000);
-        QVERIFY(player.command({QStringLiteral("keypress"), QStringLiteral("LEFT")}));
-        QTRY_COMPARE_WITH_TIMEOUT(messageName, u"key"_s, 3000);
-        QCOMPARE(messageArgs, QStringList{u"left"_s});
+        for (const QString &key : {u"LEFT"_s, u"k"_s, u"m"_s, u"f"_s}) {
+            messageArgs.clear();
+            QVERIFY(player.command({u"keypress"_s, key}));
+            QTRY_COMPARE_WITH_TIMEOUT(messageArgs, QStringList{key.toLower()}, 3000);
+            QCOMPARE(messageName, u"key"_s);
+        }
         player.stop();
     }
 
@@ -277,6 +282,109 @@ private slots:
             return true;
         }(), 5000);
         player.stop();
+    }
+
+    void reportsWhenThePictureMovesAgainAndHowMuchIsBuffered()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        MediaHttpServer server(makeY4m(160, 90, 24, 24 * 20));
+        MpvPlayer player;
+        QString error;
+        QVERIFY2(player.initialize(mpvTestOptions(), &error), qPrintable(error));
+        QVERIFY(player.observeProperty(u"demuxer-cache-time"_s));
+        double buffered = 0;
+        connect(&player, &MediaBackend::propertyChanged, this, [&](const QString &name, const QVariant &value) {
+            if (name == u"demuxer-cache-time"_s && value.isValid()) buffered = value.toDouble();
+        });
+        QSignalSpy restarted(&player, &MediaBackend::playbackRestarted);
+        QVERIFY(player.load(server.url(), 5.0, true));
+        QTRY_COMPARE_WITH_TIMEOUT(restarted.count(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(buffered > 5.0 && buffered <= 20.1, 5000);
+        player.seek(10.0);
+        QTRY_COMPARE_WITH_TIMEOUT(restarted.count(), 2, 5000);
+        player.stop();
+    }
+
+    void subtitleAppearanceAndTimingChangeWhatIsDrawn()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString subtitlePath = directory.filePath(u"sidecar.srt"_s);
+        QFile subtitle(subtitlePath);
+        QVERIFY(subtitle.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        subtitle.write("1\n00:00:01,000 --> 00:00:03,000\nHeptapods\n");
+        subtitle.close();
+        MediaHttpServer server(makeY4m(640, 360, 24, 24 * 4, '\x80'));
+
+        VideoPlaybackEngine engine;
+        auto backend = std::make_unique<MpvPlayer>();
+        MpvPlayer *player = backend.get();
+        engine.setBackend(std::move(backend));
+        engine.setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s},
+                                      {u"config"_s, u"no"_s}, {u"fullscreen"_s, u"no"_s}});
+        // The engine sets the look when it prepares its backend, before any file is loaded.
+        engine.setSubtitleAppearance(u"normal"_s, true);
+        engine.playPresentation(QUrl(server.url()), false, 1);
+        QCOMPARE(player->propertyDouble(u"sub-font-size"_s, 0.0), 36.0);
+        QCOMPARE(player->propertyString(u"sub-border-style"_s), u"background-box"_s);
+        QSignalSpy restarted(player, &MediaBackend::playbackRestarted);
+        QTRY_VERIFY_WITH_TIMEOUT(restarted.count() > 0, 5000);
+        player->setPaused(true);
+        // The bundled font draws the text on a machine without any fonts of its own.
+        const QString fonts = directory.filePath(u"fonts"_s);
+        QVERIFY(QDir().mkpath(fonts));
+        QVERIFY(QFile::copy(QFINDTESTDATA("../../fonts/Geist.woff2"), fonts + u"/Geist.woff2"_s));
+        QVERIFY(player->setPropertyString(u"sub-fonts-dir"_s, fonts));
+        QVERIFY(player->setPropertyString(u"sub-font"_s, u"Geist"_s));
+        QVERIFY(player->addSubtitleFile(subtitlePath, u"English"_s, u"en"_s));
+
+        // Counts the pixels far darker and far lighter than the grey picture: box and letters.
+        int shots = 0;
+        const auto drawnAt = [&](double seconds) {
+            const qsizetype before = restarted.count();
+            player->seek(seconds);
+            if (!QTest::qWaitFor([&] { return restarted.count() > before; }, 5000)) return qMakePair(-1, -1);
+            const QString path = directory.filePath(QStringLiteral("shot-%1.png").arg(++shots));
+            QString error;
+            if (!player->command({u"screenshot-to-file"_s, path, u"subtitles"_s}, &error)) return qMakePair(-2, -2);
+            const QImage image(path);
+            if (image.isNull()) return qMakePair(-3, -3);
+            int dark = 0;
+            int light = 0;
+            for (int y = 0; y < image.height(); ++y) {
+                for (int x = 0; x < image.width(); ++x) {
+                    const int level = qGray(image.pixel(x, y));
+                    if (level < 60) ++dark;
+                    if (level > 220) ++light;
+                }
+            }
+            return qMakePair(dark, light);
+        };
+
+        const auto normalBox = drawnAt(2.0);
+        QVERIFY2(normalBox.first > 0 && normalBox.second > 0,
+                 qPrintable(QStringLiteral("dark %1 light %2").arg(normalBox.first).arg(normalBox.second)));
+        engine.setSubtitleAppearance(u"large"_s, true);
+        const auto largeBox = drawnAt(2.1);
+        QVERIFY(largeBox.first > normalBox.first && largeBox.second > normalBox.second);
+        engine.setSubtitleAppearance(u"large"_s, false);
+        const auto largePlain = drawnAt(2.0);
+        QVERIFY(largePlain.first < largeBox.first);
+        engine.setSubtitleAppearance(u"small"_s, false);
+        const auto smallPlain = drawnAt(2.1);
+        QVERIFY(smallPlain.second < largePlain.second);
+        engine.resetSubtitleAppearance();
+        QVERIFY(player->propertyDouble(u"sub-font-size"_s, 0.0) > 36.0);
+
+        // Two seconds later, the subtitle has not come up yet at the time it was drawn before.
+        engine.setSubtitleOffsetMs(2000);
+        QCOMPARE(drawnAt(2.0), qMakePair(0, 0));
+        engine.setSubtitleOffsetMs(0);
+        QVERIFY(drawnAt(2.1).second > 0);
+        engine.setAudioOffsetMs(-300);
+        QCOMPARE(player->propertyDouble(u"audio-delay"_s, 0.0), -0.3);
+        engine.stop();
     }
 
     void enginePresentationEndsLoopsAndFailsWithNullOutput()

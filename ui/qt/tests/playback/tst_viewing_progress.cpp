@@ -184,6 +184,26 @@ private slots:
         QCOMPARE(attempts.at(3), u"seek"_s);
     }
 
+    void discardedReportsDoNotAnswerForLaterOnes()
+    {
+        ViewingProgressReporter reporter;
+        QList<std::function<void(bool, const QString &)>> answers;
+        reporter.setSender([&](const QString &, const QJsonObject &, std::function<void(bool, const QString &)> done) {
+            answers.append(std::move(done));
+        });
+        reporter.configure(u"video-arrival"_s, u"movie"_s, u"movie-arrival"_s, QString());
+        reporter.pause(5);
+        reporter.discardPending();
+        QCOMPARE(reporter.pendingCount(), 0);
+
+        reporter.pause(10);
+        QCOMPARE(answers.size(), 2);
+        answers.at(0)(true, {});
+        QCOMPARE(reporter.pendingCount(), 1);
+        answers.at(1)(true, {});
+        QCOMPARE(reporter.pendingCount(), 0);
+    }
+
     void postsThroughTheAuthenticatedApiClient()
     {
         QTemporaryDir directory;

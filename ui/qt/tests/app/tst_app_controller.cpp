@@ -11,16 +11,16 @@
 
 namespace {
 
-void signIn(ApiClient &api, FileKeyStore &keys, const FakeSessionServer &server)
+void signIn(ApiClient &api, FileKeyStore &keys, const FakeSessionServer &server, const QString &account = u"desktop"_s)
 {
-    const auto key = keys.create(u"desktop-key"_s);
+    const auto key = keys.create(account + u"-key"_s);
     if (key == nullptr) qFatal("Could not create the desktop key.");
     api.setBaseUrl(server.baseUrl());
     api.setClientId(u"baander_desktop_001"_s);
     api.setDpopKey(key);
     TokenPair tokens;
-    tokens.accessToken = u"access-desktop"_s;
-    tokens.refreshToken = u"refresh-desktop"_s;
+    tokens.accessToken = u"access-"_s + account;
+    tokens.refreshToken = u"refresh-"_s + account;
     tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
     api.setTokens(tokens);
 }
@@ -283,6 +283,57 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!progressTokens.isEmpty(), 5000);
         QCOMPARE(QSet<QString>(deliveryTokens.cbegin(), deliveryTokens.cend()), QSet<QString>{u"access-desktop"_s});
         QCOMPARE(QSet<QString>(progressTokens.cbegin(), progressTokens.cend()), QSet<QString>{u"access-desktop"_s});
+    }
+
+    void leavingThePlayerReportsThePositionToThatAccountOnly()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        FakeSessionServer server({});
+        bool reachable = true;
+        QStringList reports;
+        server.extraHandler = [&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/activity/videos/video-movie-arrival/progress") {
+                const QString token = QString::fromUtf8(request.headers.value("authorization")).section(u' ', 1);
+                reports.append(token + u' ' + QJsonDocument::fromJson(request.body).object().value(u"action"_s).toString());
+                if (!reachable) return LocalHttpServer::Response{503, {}, QByteArrayLiteral("{}")};
+            }
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
+        ApiClient first;
+        signIn(first, keys, server);
+        controller.setDesktopSession(&first);
+        controller.setDesktopMode(true);
+        const auto playAndLeave = [&] {
+            controller.playMovieVideo(u"video-movie-arrival"_s, 0.0);
+            QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
+            controller.requestLeavePlayer();
+        };
+        controller.openMovieDetail(u"movie-arrival"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieDetail().isEmpty(), 5000);
+
+        playAndLeave();
+        QTRY_COMPARE_WITH_TIMEOUT(reports, QStringList{u"access-desktop pause"_s}, 5000);
+
+        reachable = false;
+        reports.clear();
+        playAndLeave();
+        QTRY_COMPARE_WITH_TIMEOUT(reports, QStringList{u"access-desktop pause"_s}, 5000);
+        QCOMPARE(controller.videoEngine().progressReporter()->pendingCount(), 1);
+
+        ApiClient second;
+        signIn(second, keys, server, u"second"_s);
+        controller.setDesktopSession(&second);
+        QCOMPARE(controller.videoEngine().progressReporter()->pendingCount(), 0);
+        reachable = true;
+        reports.clear();
+        controller.openMovieDetail(u"movie-arrival"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieDetail().isEmpty(), 5000);
+        playAndLeave();
+        QTRY_COMPARE_WITH_TIMEOUT(reports, QStringList{u"access-second pause"_s}, 5000);
     }
 
     void desktopModeAnswersTvSendsAsBusy()

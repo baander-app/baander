@@ -65,7 +65,44 @@ public:
     QVariantList roles() const { return {}; }
 };
 
-/** Minimal AppController surface for the window close-handling test. */
+/** The engine both shells listen to: mpv's forwarded keys and the end of a title. */
+class EngineStub : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+public:
+    explicit EngineStub(QObject *parent = nullptr) : QObject(parent) {}
+    bool paused() const { return paused_; }
+    Q_INVOKABLE void togglePause()
+    {
+        ++toggles;
+        paused_ = !paused_;
+        emit pausedChanged();
+    }
+
+    int toggles = 0;
+
+signals:
+    void pausedChanged();
+    void finished();
+    void clientMessage(const QString &name, const QStringList &args);
+
+private:
+    bool paused_ = false;
+};
+
+/** The disc menu a finished title returns to. */
+class DiscMenuStub : public QObject
+{
+    Q_OBJECT
+public:
+    explicit DiscMenuStub(QObject *parent = nullptr) : QObject(parent) {}
+    Q_INVOKABLE void titleEnded() { ++endedTitles; }
+
+    int endedTitles = 0;
+};
+
+/** Minimal AppController surface for the window tests. */
 class ShutdownControllerStub : public QObject
 {
     Q_OBJECT
@@ -97,9 +134,9 @@ class ShutdownControllerStub : public QObject
     Q_PROPERTY(QString settingsStatusMessage READ emptyString CONSTANT)
     Q_PROPERTY(bool settingsClearingPin READ falseValue CONSTANT)
     Q_PROPERTY(bool pinApprovalActive READ falseValue CONSTANT)
-    Q_PROPERTY(QObject *videoEngine READ nullObject CONSTANT)
+    Q_PROPERTY(QObject *videoEngine READ videoEngine CONSTANT)
     Q_PROPERTY(QObject *videoSession READ nullObject CONSTANT)
-    Q_PROPERTY(QObject *discMenu READ nullObject CONSTANT)
+    Q_PROPERTY(QObject *discMenu READ discMenu CONSTANT)
     Q_PROPERTY(QObject *sendArbitrator READ nullObject CONSTANT)
     Q_PROPERTY(bool playerOpen READ playerOpen NOTIFY playerOpenChanged)
     Q_PROPERTY(QString playerTitle READ emptyString CONSTANT)
@@ -128,6 +165,8 @@ public:
     QVariantList emptyList() const { return {}; }
     QVariantMap emptyMap() const { return {}; }
     QObject *nullObject() const { return nullptr; }
+    QObject *videoEngine() const { return engine; }
+    QObject *discMenu() const { return menu; }
     QString emptyString() const { return {}; }
     QString fileBackend() const { return u"file"_s; }
     bool trueValue() const { return true; }
@@ -153,6 +192,8 @@ public:
     }
 
     int shutdownCalls = 0;
+    QObject *engine = nullptr;
+    QObject *menu = nullptr;
 
 signals:
     void stateChanged();
@@ -404,6 +445,43 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!playerWindow->isVisible(), 2000);
         QTRY_VERIFY_WITH_TIMEOUT(desktopWindow->isVisible(), 2000);
         QVERIFY(!root->property("playerFullscreen").toBool());
+    }
+
+    void onlyTheShellInUseHandlesWhatThePlayerForwards()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        EngineStub player;
+        DiscMenuStub menu;
+        ShutdownControllerStub controller;
+        controller.engine = &player;
+        controller.menu = &menu;
+        AuthStub auth;
+        OverlayStub overlay;
+        QProcessEnvironment desktopEnv;
+        UiModeStore uiMode(QDir(directory.path()).filePath(u"desktop.ini"_s), QString(), desktopEnv);
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(u"appController"_s, &controller);
+        engine.rootContext()->setContextProperty(u"playbackOverlay"_s, &overlay);
+        engine.rootContext()->setContextProperty(u"uiModeController"_s, &uiMode);
+        engine.rootContext()->setContextProperty(u"desktopAuth"_s, &auth);
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(BAANDER_QT_MAIN_QML_PATH)));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root != nullptr, qPrintable(component.errorString()));
+        controller.setPlayerOpen(true);
+
+        int expected = 0;
+        for (const QString &mode : {u"desktop"_s, u"tv"_s, u"desktop"_s}) {
+            uiMode.setMode(mode);
+            QCOMPARE(uiMode.mode(), mode);
+            QTest::qWait(20);
+            ++expected;
+            emit player.clientMessage(u"key"_s, {u"space"_s});
+            QCOMPARE(player.toggles, expected);
+            emit player.finished();
+            QCOMPARE(menu.endedTitles, expected);
+        }
     }
 
     void closingEitherWindowRequestsOneShutdown()

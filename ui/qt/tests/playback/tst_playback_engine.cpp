@@ -138,11 +138,17 @@ public:
         return true;
     }
 
+    bool observeProperty(const QString &name) override
+    {
+        observed.append(name);
+        return true;
+    }
+
     double position() const override { return position_; }
     double duration() const override { return duration_; }
     bool isPaused() const override { return paused_; }
     QVariantList tracks() const override { return trackList; }
-    QString propertyString(const QString &) const override { return {}; }
+    QString propertyString(const QString &name) const override { return properties.value(name); }
     double propertyDouble(const QString &, double fallback) const override { return fallback; }
 
     void emitPosition(double position)
@@ -168,6 +174,7 @@ public:
 
     QMap<QString, QString> initializedOptions;
     QMap<QString, QString> properties;
+    QStringList observed;
     int initializeCount = 0;
     int stopCount = 0;
     bool selectResult = true;
@@ -257,6 +264,61 @@ VideoPlaybackRequest videoRequest(const QString &videoId = u"video-arrival"_s)
     request.titleId = u"movie-arrival"_s;
     request.requestId = u"11111111-1111-4111-8111-111111111111"_s;
     return request;
+}
+
+QJsonObject encodedDelivery(const QJsonObject &body, const QString &subtitleDelivery = {})
+{
+    QJsonObject object{
+        {u"kind"_s, u"encoded"_s},
+        {u"url"_s, QJsonValue::Null},
+        {u"requestId"_s, body.value(u"requestId"_s).toString()},
+        {u"jobId"_s, u"job-1"_s},
+        {u"selection"_s, QJsonObject{
+            {u"container"_s, u"mp4"_s}, {u"transport"_s, u"hls"_s},
+            {u"videoStreamIndex"_s, 0}, {u"audioStreamIndex"_s, 2},
+        }},
+    };
+    if (!subtitleDelivery.isEmpty()) object.insert(u"subtitleDelivery"_s, subtitleDelivery);
+    return object;
+}
+
+QJsonObject readySign(const QJsonObject &body, double startTime = 0)
+{
+    return QJsonObject{
+        {u"url"_s, u"https://cdn.baander.app/api/transcode/video-arrival/master.m3u8?set=job-1.1&exp=4102444800&sig=sig"_s},
+        {u"requestId"_s, body.value(u"requestId"_s).toString()},
+        {u"jobId"_s, u"job-1"_s},
+        {u"jobIds"_s, QJsonArray{u"job-1"_s}},
+        {u"sessionId"_s, u"session-1"_s},
+        {u"generation"_s, 1},
+        {u"revision"_s, 1},
+        {u"position"_s, body.value(u"position"_s).toDouble()},
+        {u"startTime"_s, startTime},
+        {u"duration"_s, 3600},
+        {u"ready"_s, true},
+        {u"status"_s, u"running"_s},
+        {u"renditionSet"_s, u"job-1.1"_s},
+        {u"preparationStage"_s, QJsonValue::Null},
+    };
+}
+
+QJsonObject preparingSign(const QJsonObject &body, const QString &stage)
+{
+    QJsonObject object = readySign(body);
+    object.insert(u"url"_s, QJsonValue::Null);
+    object.insert(u"startTime"_s, QJsonValue::Null);
+    object.insert(u"duration"_s, QJsonValue::Null);
+    object.insert(u"ready"_s, false);
+    object.insert(u"renditionSet"_s, u""_s);
+    object.insert(u"preparationStage"_s, stage);
+    return object;
+}
+
+LocalHttpServer::Response originalDelivery(const LocalHttpServer::Request &request)
+{
+    return jsonResponse(200, deliveryAnswer(
+        requestBody(request).value(u"requestId"_s).toString(),
+        u"https://media.baander.app/api/stream/video?id=video-arrival&sig=sig&exp=4102444800"_s));
 }
 
 QString sidecarKey(QChar digit)
@@ -1961,6 +2023,256 @@ private slots:
         QCOMPARE(fixture.engine.refreshRateSwitched(), false);
         QCOMPARE(fixture.engine.refreshRateHz(), 0);
         fixture.engine.stop();
+    }
+
+    void aBusyServerKeepsAStartWaitingForItsSlot()
+    {
+        EngineFixture fixture;
+        QList<QJsonObject> signBodies;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            const QJsonObject body = requestBody(request);
+            if (request.path == "/api/stream/delivery") return jsonResponse(200, encodedDelivery(body));
+            if (request.path == "/api/stream/sign") {
+                signBodies.append(body);
+                if (signBodies.size() == 1) {
+                    return jsonResponse(503, QJsonObject{{u"error"_s, QJsonObject{
+                        {u"code"_s, u"service_unavailable"_s},
+                        {u"message"_s, u"Transcode startup is temporarily unavailable."_s},
+                        {u"details"_s, QJsonObject{{u"preparationStage"_s, u"awaiting_video_slot"_s}}},
+                    }}});
+                }
+                return jsonResponse(200, readySign(body));
+            }
+            return jsonResponse(200, QJsonObject{});
+        });
+        VideoPlaybackRequest request = videoRequest();
+        request.startPosition = 90;
+        fixture.engine.play(request);
+        QTRY_COMPARE(signBodies.size(), 1);
+        QTRY_COMPARE(fixture.engine.waiting().value(u"stage"_s).toString(), u"awaiting_video_slot"_s);
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        // No session exists yet, so the second attempt is a first sign again, not a refresh.
+        QVERIFY(!signBodies.at(1).contains(u"refresh"_s));
+        QCOMPARE(signBodies.at(1).value(u"requestId"_s), signBodies.at(0).value(u"requestId"_s));
+        QCOMPARE(signBodies.at(1).value(u"position"_s).toDouble(), 90.0);
+    }
+
+    void aStartWaitsFromTheRequestUntilTheFirstFrame()
+    {
+        EngineFixture fixture;
+        int signs = 0;
+        bool ready = false;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            const QJsonObject body = requestBody(request);
+            if (request.path == "/api/stream/delivery") return jsonResponse(200, encodedDelivery(body));
+            if (request.path == "/api/stream/sign") {
+                ++signs;
+                return jsonResponse(200, ready ? readySign(body) : preparingSign(body, u"producing"_s));
+            }
+            return jsonResponse(200, QJsonObject{});
+        });
+        QVERIFY(fixture.engine.waiting().isEmpty());
+        fixture.engine.awaitStart(90);
+        const QVariantMap asked = fixture.engine.waiting();
+        QCOMPARE(asked.value(u"cause"_s).toString(), u"start"_s);
+        QCOMPARE(asked.value(u"target"_s).toDouble(), 90.0);
+        QTest::qWait(5);
+        VideoPlaybackRequest request = videoRequest();
+        request.startPosition = 90;
+        fixture.engine.play(request);
+        QCOMPARE(fixture.engine.waiting().value(u"startedAt"_s), asked.value(u"startedAt"_s));
+        QTRY_COMPARE(fixture.engine.waiting().value(u"stage"_s).toString(), u"producing"_s);
+
+        // A seek during the start moves its target and stays one wait.
+        fixture.engine.seek(120);
+        QCOMPARE(fixture.engine.waiting().value(u"cause"_s).toString(), u"start"_s);
+        QCOMPARE(fixture.engine.waiting().value(u"target"_s).toDouble(), 120.0);
+        QCOMPARE(fixture.engine.waiting().value(u"startedAt"_s), asked.value(u"startedAt"_s));
+
+        ready = true;
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QVERIFY(!fixture.engine.waiting().isEmpty());
+        emit fixture.backend->playbackRestarted();
+        QVERIFY(fixture.engine.waiting().isEmpty());
+
+        fixture.engine.awaitStart(0);
+        QVERIFY(!fixture.engine.waiting().isEmpty());
+        fixture.engine.stop();
+        QVERIFY(fixture.engine.waiting().isEmpty());
+    }
+
+    void skipsStallsAndQualityChangesWaitForThePictureToMove()
+    {
+        EngineFixture fixture;
+        fixture.server.setHandler([](const LocalHttpServer::Request &request) {
+            return request.path == "/api/stream/delivery" ? originalDelivery(request)
+                                                          : jsonResponse(404, QJsonObject{});
+        });
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        emit fixture.backend->playbackRestarted();
+        QVERIFY(fixture.engine.waiting().isEmpty());
+
+        fixture.engine.seek(40);
+        QCOMPARE(fixture.engine.waiting().value(u"cause"_s).toString(), u"skip"_s);
+        QCOMPARE(fixture.engine.waiting().value(u"target"_s).toDouble(), 40.0);
+        emit fixture.backend->propertyChanged(u"paused-for-cache"_s, true);
+        QCOMPARE(fixture.engine.waiting().value(u"cause"_s).toString(), u"skip"_s);
+        emit fixture.backend->propertyChanged(u"paused-for-cache"_s, false);
+        QCOMPARE(fixture.engine.waiting().value(u"cause"_s).toString(), u"skip"_s);
+        emit fixture.backend->playbackRestarted();
+        QVERIFY(fixture.engine.waiting().isEmpty());
+
+        emit fixture.backend->propertyChanged(u"paused-for-cache"_s, true);
+        QCOMPARE(fixture.engine.waiting().value(u"cause"_s).toString(), u"stall"_s);
+        emit fixture.backend->propertyChanged(u"paused-for-cache"_s, false);
+        QVERIFY(fixture.engine.waiting().isEmpty());
+        emit fixture.backend->propertyChanged(u"paused-for-cache"_s, true);
+        fixture.engine.pause();
+        QVERIFY(fixture.engine.waiting().isEmpty());
+        fixture.engine.resume();
+
+        QVERIFY(fixture.engine.selectQualityTier(u"720p"_s));
+        QCOMPARE(fixture.engine.waiting().value(u"cause"_s).toString(), u"change"_s);
+        QCOMPARE(fixture.engine.waiting().value(u"change"_s).toString(), u"quality"_s);
+        // The stream being replaced may still restart; only the new one ends the wait.
+        emit fixture.backend->playbackRestarted();
+        QVERIFY(!fixture.engine.waiting().isEmpty());
+        QTRY_COMPARE(fixture.backend->loads.size(), 2);
+        emit fixture.backend->playbackRestarted();
+        QVERIFY(fixture.engine.waiting().isEmpty());
+        fixture.engine.stop();
+
+        fixture.engine.playPresentation(QUrl::fromLocalFile(u"/menu.mkv"_s), false, 3);
+        fixture.engine.seek(4);
+        emit fixture.backend->propertyChanged(u"paused-for-cache"_s, true);
+        QVERIFY(fixture.engine.waiting().isEmpty());
+    }
+
+    void theBufferedRangeIsInTitleTime()
+    {
+        EngineFixture fixture;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            const QJsonObject body = requestBody(request);
+            if (request.path == "/api/stream/delivery") return jsonResponse(200, encodedDelivery(body));
+            if (request.path == "/api/stream/sign") return jsonResponse(200, readySign(body, 490));
+            return jsonResponse(200, QJsonObject{});
+        });
+        VideoPlaybackRequest request = videoRequest();
+        request.startPosition = 500;
+        fixture.engine.play(request);
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QCOMPARE(fixture.engine.bufferedUntil(), 0.0);
+        emit fixture.backend->propertyChanged(u"demuxer-cache-time"_s, 25.0);
+        QCOMPARE(fixture.engine.bufferedUntil(), 515.0);
+        // mpv reports no value while it has no demuxer.
+        emit fixture.backend->propertyChanged(u"demuxer-cache-time"_s, QVariant());
+        QCOMPARE(fixture.engine.bufferedUntil(), 0.0);
+        emit fixture.backend->propertyChanged(u"demuxer-cache-time"_s, 30.0);
+        fixture.engine.seek(2000);
+        QCOMPARE(fixture.engine.bufferedUntil(), 0.0);
+        fixture.engine.play(request);
+        QCOMPARE(fixture.backend->observed.count(u"demuxer-cache-time"_s), 1);
+        QCOMPARE(fixture.backend->observed.count(u"paused-for-cache"_s), 1);
+    }
+
+    void trackTimingAppliesAtOnceWithinTenSeconds()
+    {
+        EngineFixture fixture;
+        QList<QJsonObject> deliveries;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path != "/api/stream/delivery") return jsonResponse(404, QJsonObject{});
+            deliveries.append(requestBody(request));
+            return originalDelivery(request);
+        });
+        VideoPlaybackRequest request = videoRequest();
+        request.audioOffsetMs = 300;
+        fixture.engine.play(request);
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QCOMPARE(fixture.backend->properties.value(u"audio-delay"_s), u"0.300"_s);
+        QCOMPARE(fixture.engine.audioOffsetMs(), 300);
+
+        fixture.engine.setSubtitleOffsetMs(100);
+        QCOMPARE(fixture.backend->properties.value(u"sub-delay"_s), u"0.100"_s);
+        QCOMPARE(fixture.engine.subtitleOffsetMs(), 100);
+        fixture.engine.setSubtitleOffsetMs(0);
+        QCOMPARE(fixture.backend->properties.value(u"sub-delay"_s), u"0.000"_s);
+        fixture.engine.setSubtitleOffsetMs(-10'100);
+        QCOMPARE(fixture.engine.subtitleOffsetMs(), -10'000);
+        QCOMPARE(fixture.backend->properties.value(u"sub-delay"_s), u"-10.000"_s);
+        fixture.engine.setAudioOffsetMs(12'000);
+        QCOMPARE(fixture.engine.audioOffsetMs(), 10'000);
+        QCOMPARE(fixture.backend->properties.value(u"audio-delay"_s), u"10.000"_s);
+
+        // The player shifts the sound itself, so the timing never costs an encode.
+        QCOMPARE(deliveries.size(), 1);
+        QVERIFY(!deliveries.first().contains(u"audioOffsetMs"_s));
+    }
+
+    void burnedInSubtitleTimingAsksForANewStreamAtTheCursor()
+    {
+        EngineFixture fixture;
+        QList<int> negotiated;
+        QList<QJsonObject> signBodies;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            const QJsonObject body = requestBody(request);
+            if (request.path == "/api/stream/delivery") {
+                negotiated.append(body.value(u"subtitleOffsetMs"_s).toInt());
+                return jsonResponse(200, encodedDelivery(body, u"burn-in"_s));
+            }
+            if (request.path == "/api/stream/sign") {
+                signBodies.append(body);
+                return jsonResponse(200, readySign(body));
+            }
+            return jsonResponse(200, QJsonObject{});
+        });
+        VideoPlaybackRequest request = videoRequest();
+        request.selectedSubtitleKey = u"s1"_s;
+        fixture.engine.play(request);
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        fixture.backend->emitPosition(75);
+
+        fixture.engine.setSubtitleOffsetMs(100);
+        QCOMPARE(fixture.engine.waiting().value(u"change"_s).toString(), u"subtitles"_s);
+        fixture.engine.setSubtitleOffsetMs(200);
+        fixture.engine.setSubtitleOffsetMs(300);
+        // The steps taken during the first renegotiation travel together in the next one.
+        QTRY_COMPARE(negotiated, (QList<int>{0, 100, 300}));
+        QTRY_COMPARE(fixture.backend->loads.size(), 3);
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(signBodies.last().value(u"subtitleOffsetMs"_s).toInt(), 300);
+        QCOMPARE(signBodies.last().value(u"position"_s).toDouble(), 75.0);
+        QTest::qWait(20);
+        QCOMPARE(negotiated.size(), 3);
+    }
+
+    void subtitleAppearanceReturnsToThePlayersOwn()
+    {
+        EngineFixture fixture;
+        fixture.server.setHandler([](const LocalHttpServer::Request &request) {
+            return request.path == "/api/stream/delivery" ? originalDelivery(request)
+                                                          : jsonResponse(404, QJsonObject{});
+        });
+        const QMap<QString, QString> own{{u"sub-font-size"_s, u"38"_s},
+                                         {u"sub-border-style"_s, u"outline-and-shadow"_s},
+                                         {u"sub-back-color"_s, u"#00000000"_s}};
+        fixture.backend->properties = own;
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QCOMPARE(fixture.backend->properties.value(u"sub-font-size"_s), u"38"_s);
+
+        fixture.engine.setSubtitleAppearance(u"large"_s, true);
+        QCOMPARE(fixture.backend->properties.value(u"sub-font-size"_s), u"45"_s);
+        QCOMPARE(fixture.backend->properties.value(u"sub-border-style"_s), u"background-box"_s);
+        QCOMPARE(fixture.backend->properties.value(u"sub-back-color"_s), u"#CC000000"_s);
+        fixture.engine.setSubtitleAppearance(u"small"_s, false);
+        QCOMPARE(fixture.backend->properties.value(u"sub-font-size"_s), u"28.8"_s);
+        QCOMPARE(fixture.backend->properties.value(u"sub-border-style"_s), u"outline-and-shadow"_s);
+        fixture.engine.resetSubtitleAppearance();
+        for (auto it = own.cbegin(); it != own.cend(); ++it) {
+            QCOMPARE(fixture.backend->properties.value(it.key()), it.value());
+        }
     }
 };
 

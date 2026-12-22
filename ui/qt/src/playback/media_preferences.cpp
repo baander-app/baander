@@ -128,6 +128,18 @@ VideoPlaybackInformation parseVideoPlaybackInformation(const QJsonObject &root)
         chapter.title = stringValue(object, QStringLiteral("title"));
         information.chapters.append(chapter);
     }
+
+    const QJsonObject sheet = data.value(QStringLiteral("preview")).toObject();
+    TimelinePreview preview;
+    preview.interval = optionalNumber(sheet, QStringLiteral("interval")).value_or(0);
+    preview.width = sheet.value(QStringLiteral("width")).toInt();
+    preview.height = sheet.value(QStringLiteral("height")).toInt();
+    preview.columns = sheet.value(QStringLiteral("columns")).toInt();
+    preview.count = sheet.value(QStringLiteral("count")).toInt();
+    if (stringValue(sheet, QStringLiteral("state")) == QStringLiteral("ready") && preview.interval > 0
+        && preview.width > 0 && preview.height > 0 && preview.columns > 0 && preview.count > 0) {
+        information.preview = preview;
+    }
     return information;
 }
 

@@ -66,6 +66,13 @@ private slots:
         QVERIFY(source.startsWith(u"image://desktop/"_s));
         QCOMPARE(baander::desktop::decodeDesktopImageId(source.mid(QStringLiteral("image://desktop/").size())), url);
         QCOMPARE(baander::desktop::desktopImageSource(source), source);
+        const QString sheet = u"/api/videos/video-1/timeline-preview?party=party-1"_s;
+        const QString sheetSource = baander::desktop::desktopImageSource(sheet);
+        QVERIFY(sheetSource.startsWith(u"image://desktop/"_s));
+        QCOMPARE(baander::desktop::decodeDesktopImageId(sheetSource.mid(QStringLiteral("image://desktop/").size())),
+                 sheet);
+        const QString videoPage = u"/api/videos/video-1/playback-information"_s;
+        QCOMPARE(baander::desktop::desktopImageSource(videoPage), videoPage);
         const QString external = u"https://cdn.baander.app/cover.jpg"_s;
         QCOMPARE(baander::desktop::desktopImageSource(external), external);
         const QVariantMap tree{

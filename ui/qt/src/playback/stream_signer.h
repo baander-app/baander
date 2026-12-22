@@ -53,6 +53,8 @@ struct EncodedSignResult
     bool ready = false;
     QString statusName;
     QString renditionSet;
+    /** What the server still does before the stream is ready, also in a refusal; empty when it names none. */
+    QString preparationStage;
     qint64 expiresAtMs = 0;
 
     bool ended() const { return status == 410; }

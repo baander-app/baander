@@ -114,6 +114,8 @@ signals:
     void durationChanged(double duration);
     void pauseChanged(bool paused);
     void fileLoaded(qint64 entryId = -1);
+    /** The picture moves again, or stands on its new frame when paused, after a load or a seek. */
+    void playbackRestarted();
     void endFile(const QString &reason, qint64 entryId = -1);
     void tracksChanged(const QVariantList &tracks);
     void propertyChanged(const QString &name, const QVariant &value);

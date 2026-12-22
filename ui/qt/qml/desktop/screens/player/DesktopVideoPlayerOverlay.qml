@@ -8,10 +8,10 @@ import Baander.Screens
 /**
  * Desktop video playback surface. Bound to the shared AppController's VideoPlaybackEngine,
  * VideoPlayerSession and DiscMenuClient, it renders the player chrome and all controls:
- * play/pause, seek, volume, fullscreen, audio/subtitle tracks, Skip Intro, Up Next countdown,
- * disc menus, loading and error/retry. The actual video is drawn by mpv's own output window;
- * this layer is the desktop counterpart of the TV PlayerScreen and stays at shell level so
- * playback persists across navigation.
+ * play/pause, the timeline, volume, fullscreen, chapters, track and subtitle settings, the resume
+ * notice, Skip Intro, Up Next countdown, disc menus, waiting and error/retry. The actual video is
+ * drawn by mpv's own output window; this layer is the desktop counterpart of the TV PlayerScreen
+ * and stays at shell level so playback persists across navigation.
  */
 FocusScope {
     id: root
@@ -28,6 +28,11 @@ FocusScope {
     property bool active: root.controller ? root.controller.playerOpen === true : false
     property bool chromeVisible: true
     property bool fullscreen: false
+    /** The open side panel: settings, chapters, or empty for none. */
+    property string panel: ""
+    /** The look of text subtitles on this device: small, normal or large, and a dark box behind them. */
+    property string subtitleSize: "normal"
+    property bool subtitleBackground: true
     property int chromeAutoHideMs: 3000
     property real fallbackVolume: 1.0
     property real previousVolume: 1.0
@@ -86,9 +91,30 @@ FocusScope {
         && isFinite(root.engine.volume) ? Math.max(0, Math.min(1, root.engine.volume))
         : root.fallbackVolume
     readonly property bool muted: root.volume <= 0.0001
+    readonly property var waiting: root.active && root.engine && root.engine.waiting ? root.engine.waiting : ({})
     readonly property bool loading: root.errorMessage.length === 0 && !root.discMenuVisible
-        && (root.engineState === "negotiating" || root.engineState === "loading"
-            || root.sessionState === "loading" || root.sessionState === "opening")
+        && root.waiting.cause !== undefined
+    readonly property real bufferedUntil: root.engine && isFinite(Number(root.engine.bufferedUntil))
+        ? Number(root.engine.bufferedUntil) : 0
+    readonly property var chapters: root.session && root.session.chapters ? root.session.chapters : []
+    readonly property var timelinePreview: root.session && root.session.timelinePreview
+        ? root.session.timelinePreview : ({})
+    readonly property string informationState: root.session && root.session.informationState !== undefined
+        ? String(root.session.informationState) : ""
+    readonly property var currentChapter: timelineItem.chapterAt(root.position)
+    readonly property real resumedAt: root.session && isFinite(Number(root.session.resumedAt))
+        ? Number(root.session.resumedAt) : 0
+    readonly property int subtitleOffsetMs: root.engine && root.engine.subtitleOffsetMs !== undefined
+        ? Number(root.engine.subtitleOffsetMs) : 0
+    readonly property int audioOffsetMs: root.engine && root.engine.audioOffsetMs !== undefined
+        ? Number(root.engine.audioOffsetMs) : 0
+    /** Whether the player draws the chosen subtitle itself; image and styled tracks bring their own look. */
+    readonly property bool subtitleAppearanceAvailable: {
+        const tracks = root.session && root.session.subtitleTracks ? root.session.subtitleTracks : [];
+        const track = tracks.find(function(entry) { return String(entry.key) === root.selectedSubtitleKey; });
+        return track !== undefined && track.isText !== false
+            && ["ass", "ssa"].indexOf(String(track.codec || "").toLowerCase()) < 0;
+    }
     readonly property bool skipIntroVisible: root.session
         && root.session.skipIntroVisible === true
     readonly property bool countdownVisible: root.session
@@ -167,17 +193,25 @@ FocusScope {
     readonly property alias titleText: titleLabel
     readonly property alias positionTextLabel: positionLabel
     readonly property alias durationTextLabel: durationLabel
-    readonly property alias progressBar: progressBarItem
-    readonly property alias seekSlider: seekSliderItem
+    readonly property alias timeline: timelineItem
+    readonly property alias seekSlider: timelineItem.slider
+    readonly property alias chapterText: chapterLabel
+    readonly property alias resumeNotice: resumeRow
+    readonly property alias resumeText: resumeLabel
+    readonly property alias startOverButton: startOverControl
+    readonly property alias dismissResumeButton: dismissResumeControl
     readonly property alias volumeSlider: volumeSliderItem
     readonly property alias playPauseButton: playPauseControl
     readonly property alias backButton: backControl
     readonly property alias muteButton: muteControl
     readonly property alias volumeTextLabel: volumeLabel
     readonly property alias fullscreenButton: fullscreenControl
-    readonly property alias audioCombo: audioComboItem
-    readonly property alias subtitleCombo: subtitleComboItem
-    readonly property alias qualityCombo: qualityComboItem
+    readonly property alias chaptersButton: chaptersControl
+    readonly property alias settingsButton: settingsControl
+    readonly property alias sidePanel: sidePanelItem
+    readonly property alias settingsPanel: settingsItem
+    readonly property alias chaptersPanel: chaptersItem
+    readonly property alias informationRetryButton: informationRetryControl
     readonly property alias qualityNoticeText: qualityNoticeLabel
     readonly property alias playbackNoticeText: playbackNoticeLabel
     readonly property alias discMenuButton: discMenuControl
@@ -191,7 +225,7 @@ FocusScope {
     readonly property alias creditWarningText: creditWarningLabel
     readonly property alias infoText: infoLine
     readonly property alias chromeLayer: chromeLayerItem
-    readonly property alias loadingIndicator: loadingColumn
+    readonly property alias waitingScreen: waitingItem
     readonly property alias errorPanel: errorPanelItem
     readonly property alias errorText: errorLabel
     readonly property alias retryButton: retryControl
@@ -212,11 +246,24 @@ FocusScope {
         if (root.active) {
             root.chromeVisible = true;
             root.noteActivity();
+            root.applySubtitleAppearance();
             Qt.callLater(function() { if (root.active) root.focusInitial(); });
         } else {
             chromeHideTimer.stop();
+            root.panel = "";
+            // The engine also plays for the TV shell, whose subtitles keep the player's own look.
+            if (root.engine && typeof root.engine.resetSubtitleAppearance === "function") {
+                root.engine.resetSubtitleAppearance();
+            }
         }
     }
+    onEngineChanged: root.applySubtitleAppearance()
+    onSubtitleSizeChanged: root.applySubtitleAppearance()
+    onSubtitleBackgroundChanged: root.applySubtitleAppearance()
+    // Focusing this scope would give the focus back to the closed panel while the panel holds it.
+    onPanelChanged: if (root.panel.length === 0) sidePanelItem.focus = false
+    onLoadingChanged: Qt.callLater(root.scheduleChromeHide)
+    onHasErrorChanged: if (root.hasError) root.panel = ""
     onChromeAutoHideMsChanged: Qt.callLater(root.scheduleChromeHide)
     onPlayingChanged: Qt.callLater(root.scheduleChromeHide)
     onPausedChanged: {
@@ -226,6 +273,7 @@ FocusScope {
     onDiscMenuVisibleChanged: {
         if (root.discMenuVisible) {
             chromeHideTimer.stop();
+            root.panel = "";
         } else {
             root.noteActivity();
         }
@@ -256,9 +304,11 @@ FocusScope {
         id: pointerActivity
         property real lastX: NaN
         property real lastY: NaN
-        onPointChanged: {
-            const x = point.position.x;
-            const y = point.position.y;
+        // The point falls back to the origin while the pointer counts as outside.
+        onPointChanged: if (hovered) pointerActivity.moveTo(point.position.x, point.position.y)
+
+        /** Hiding the controls under a resting pointer sends hover events too, at the same place. */
+        function moveTo(x, y) {
             if (Math.abs(x - lastX) < 0.5 && Math.abs(y - lastY) < 0.5) return;
             lastX = x;
             lastY = y;
@@ -272,7 +322,7 @@ FocusScope {
         z: -1
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton
-        onPositionChanged: root.noteActivity()
+        onPositionChanged: function(mouse) { pointerActivity.moveTo(mouse.x, mouse.y); }
         onPressed: function(mouse) {
             root.noteActivity();
             mouse.accepted = false;
@@ -292,10 +342,8 @@ FocusScope {
 
     function chromeCanAutoHide() {
         return root.active && root.chromeVisible && root.playing && !root.paused
-            && !root.hasError && !root.loading && !root.discMenuVisible
-            && !(audioComboItem.popup && audioComboItem.popup.opened)
-            && !(subtitleComboItem.popup && subtitleComboItem.popup.opened)
-            && !(qualityComboItem.popup && qualityComboItem.popup.opened);
+            && !root.hasError && !root.loading && !root.discMenuVisible && root.panel.length === 0
+            && !timelineItem.slider.pressed;
     }
 
     function scheduleChromeHide() {
@@ -315,7 +363,7 @@ FocusScope {
 
     function formatTime(seconds) {
         if (typeof seconds !== "number" || !isFinite(seconds) || seconds < 0) return "0:00";
-        const total = Math.round(seconds);
+        const total = Math.floor(seconds);
         const hours = Math.floor(total / 3600);
         const minutes = Math.floor((total % 3600) / 60);
         const secs = total % 60;
@@ -514,6 +562,54 @@ FocusScope {
         }
     }
 
+    function setSubtitleOffset(milliseconds) {
+        if (root.session && typeof root.session.setSubtitleOffset === "function") {
+            root.session.setSubtitleOffset(milliseconds);
+        }
+    }
+
+    function setAudioOffset(milliseconds) {
+        if (root.session && typeof root.session.setAudioOffset === "function") {
+            root.session.setAudioOffset(milliseconds);
+        }
+    }
+
+    function applySubtitleAppearance() {
+        if (!root.active || !root.engine || typeof root.engine.setSubtitleAppearance !== "function") return;
+        root.engine.setSubtitleAppearance(root.subtitleSize, root.subtitleBackground);
+    }
+
+    function togglePanel(name) {
+        if (root.panel === name) {
+            root.closePanel();
+            return;
+        }
+        root.panel = name;
+        root.noteActivity();
+        sidePanelItem.forceActiveFocus();
+    }
+
+    function closePanel() {
+        root.panel = "";
+        root.focusInitial();
+        root.noteActivity();
+    }
+
+    function chooseChapter(start) {
+        root.seekTo(start);
+        root.closePanel();
+    }
+
+    function startOver() {
+        if (root.session && typeof root.session.startOver === "function") root.session.startOver();
+    }
+
+    function dismissResumeNotice() {
+        if (root.session && typeof root.session.dismissResumeNotice === "function") {
+            root.session.dismissResumeNotice();
+        }
+    }
+
     function activateSkipIntro() {
         if (root.session && typeof root.session.skipIntro === "function") root.session.skipIntro();
     }
@@ -593,12 +689,17 @@ FocusScope {
     function handleKey(name) {
         if (name === "volumeUp") { root.adjustVolume(root.volumeStep); root.noteActivity(); return true; }
         if (name === "volumeDown") { root.adjustVolume(-root.volumeStep); root.noteActivity(); return true; }
+        if (name === "f") { root.toggleFullscreen(); root.noteActivity(); return true; }
+        if (name === "m") { root.toggleMute(); root.noteActivity(); return true; }
         if (root.handleDiscMenuKey(name)) return true;
-        if (name === "space" || name === "playPause") { root.togglePlayPause(); root.noteActivity(); return true; }
+        if (name === "space" || name === "k" || name === "playPause") { root.togglePlayPause(); root.noteActivity(); return true; }
         if (name === "mediaPlay") { if (root.paused) root.togglePlayPause(); root.noteActivity(); return true; }
         if (name === "mediaPause") { if (!root.paused) root.togglePlayPause(); root.noteActivity(); return true; }
         if (name === "escape" || name === "back") {
-            root.close();
+            if (settingsItem.closeChoice()) return true;
+            if (root.panel.length > 0) root.closePanel();
+            else if (root.fullscreen) root.toggleFullscreen();
+            else root.close();
             return true;
         }
         if (name === "left") { root.seekBy(-root.seekStepSeconds); root.noteActivity(); return true; }
@@ -616,8 +717,9 @@ FocusScope {
         if (key === Qt.Key_Return || key === Qt.Key_Enter) return "enter";
         if (key === Qt.Key_Escape || key === Qt.Key_Back || key === Qt.Key_Backspace) return "escape";
         if (key === Qt.Key_Space) return "space";
-        if (key === Qt.Key_F) return "fullscreen";
-        if (key === Qt.Key_M) return "mute";
+        if (key === Qt.Key_F) return "f";
+        if (key === Qt.Key_K) return "k";
+        if (key === Qt.Key_M) return "m";
         if (key === Qt.Key_MediaTogglePlayPause) return "playPause";
         if (key === Qt.Key_MediaPlay) return "mediaPlay";
         if (key === Qt.Key_MediaPause) return "mediaPause";
@@ -627,25 +729,19 @@ FocusScope {
     }
 
     Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_F) {
-            root.toggleFullscreen();
-            root.noteActivity();
-            event.accepted = true;
-            return;
-        }
-        if (event.key === Qt.Key_M) {
-            root.toggleMute();
-            root.noteActivity();
-            event.accepted = true;
-            return;
-        }
+        if (event.modifiers & (Qt.AltModifier | Qt.ControlModifier | Qt.MetaModifier)) return;
         const name = root.keyName(event.key);
+        // Inside a panel the arrows and letters belong to its controls.
+        if (sidePanelItem.activeFocus && ["space", "k", "m", "f", "left", "right", "up", "down"].indexOf(name) >= 0) {
+            return;
+        }
         if (name.length > 0 && root.handleKey(name)) event.accepted = true;
     }
 
     Connections {
         target: root.engine
-        enabled: root.engine !== null
+        // The TV shell plays with the same engine and handles these itself.
+        enabled: root.engine !== null && root.active
         ignoreUnknownSignals: true
         function onClientMessage(name, args) {
             if (name !== "key" || !args || args.length === 0) return;
@@ -670,16 +766,25 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        visible: root.loading || root.hasError
+        visible: root.hasError
         color: DesktopTheme.color.background
         opacity: 0.94
+    }
+
+    DesktopPlaybackWaiting {
+        id: waitingItem
+        objectName: "desktopPlayerWaitingScreen"
+        anchors.fill: parent
+        waiting: root.loading ? root.waiting : ({})
+        preview: root.timelinePreview
+        formatTime: root.formatTime
     }
 
     Item {
         id: chromeLayerItem
         anchors.fill: parent
         z: 3
-        visible: root.chromeVisible && !root.hasError && !root.loading && !root.discMenuVisible
+        visible: root.chromeVisible && !root.hasError && !root.discMenuVisible
 
         Rectangle {
             id: headerBar
@@ -725,6 +830,43 @@ FocusScope {
                     fontWeight: DesktopTheme.font.weightSemiBold
                     color: DesktopTheme.color.foreground
                     elide: Text.ElideRight
+                }
+
+                Row {
+                    id: resumeRow
+                    objectName: "desktopPlayerResumeNotice"
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: root.resumedAt > 0
+                    spacing: DesktopTheme.space.sm
+
+                    DesktopText {
+                        id: resumeLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Resumed at " + root.formatTime(root.resumedAt)
+                        typeRole: DesktopTheme.text.caption
+                        color: DesktopTheme.color.foreground
+                    }
+
+                    DesktopButton {
+                        id: startOverControl
+                        objectName: "desktopPlayerStartOver"
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Start Over"
+                        variant: "ghost"
+                        size: "sm"
+                        onClicked: root.startOver()
+                    }
+
+                    DesktopIconButton {
+                        id: dismissResumeControl
+                        objectName: "desktopPlayerDismissResume"
+                        anchors.verticalCenter: parent.verticalCenter
+                        iconName: "close"
+                        tooltip: "Dismiss resume notice"
+                        variant: "ghost"
+                        size: "iconXs"
+                        onClicked: root.dismissResumeNotice()
+                    }
                 }
             }
         }
@@ -815,53 +957,29 @@ FocusScope {
                     width: parent.width
                     spacing: 8
 
-                    Row {
+                    DesktopText {
+                        id: chapterLabel
+                        objectName: "desktopPlayerChapter"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignVCenter
-                        spacing: 4
-
-                        DesktopText {
-                            id: positionLabel
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.positionText
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.foreground
-                        }
-
-                        DesktopText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "/"
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
-                        }
-
-                        DesktopText {
-                            id: durationLabel
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.durationText
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
-                        }
-
-                        DesktopText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: root.duration > 0
-                            text: " · −" + root.formatTime(Math.max(0, root.duration - root.position)) + " remaining"
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
-                        }
+                        text: root.currentChapter !== null && root.currentChapter.title
+                            ? String(root.currentChapter.title) : root.title
+                        typeRole: DesktopTheme.text.caption
+                        color: DesktopTheme.color.mutedForeground
+                        elide: Text.ElideRight
                     }
 
                     DesktopText {
                         id: infoLine
                         objectName: "desktopPlayerInformation"
-                        Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        Layout.maximumWidth: readoutRow.width * 0.4
                         Layout.alignment: Qt.AlignVCenter
                         visible: text.length > 0
                         text: root.informationLine
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
-                        horizontalAlignment: Text.AlignRight
                         elide: Text.ElideRight
                     }
 
@@ -873,40 +991,57 @@ FocusScope {
                         text: root.streamModeLabel
                         variant: root.streamModeVariant
                     }
-                }
 
-                Item {
-                    id: progressBarItem
-                    objectName: "desktopPlayerProgress"
-                    width: parent.width
-                    height: 24
+                    Row {
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 4
 
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: 4
-                        radius: 2
-                        color: DesktopTheme.color.muted
+                        DesktopText {
+                            id: positionLabel
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.positionText
+                            typeRole: DesktopTheme.text.timecode
+                            color: DesktopTheme.color.foreground
+                        }
 
-                        Rectangle {
-                            width: parent.width * root.progressFraction
-                            height: parent.height
-                            radius: 2
-                            color: DesktopTheme.color.primary
+                        DesktopText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "/"
+                            typeRole: DesktopTheme.text.timecode
+                            color: DesktopTheme.color.mutedForeground
+                        }
+
+                        DesktopText {
+                            id: durationLabel
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.durationText
+                            typeRole: DesktopTheme.text.timecode
+                            color: DesktopTheme.color.mutedForeground
+                        }
+
+                        DesktopText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: root.duration > 0
+                            text: " · −" + root.formatTime(Math.max(0, root.duration - root.position)) + " remaining"
+                            typeRole: DesktopTheme.text.timecode
+                            color: DesktopTheme.color.mutedForeground
                         }
                     }
+                }
 
-                    DesktopSlider {
-                        id: seekSliderItem
-                        anchors.fill: parent
-                        from: 0
-                        to: root.duration > 0 ? root.duration : 1
-                        value: Math.max(0, Math.min(root.duration > 0 ? root.duration : 1, root.position))
-                        stepSize: 0.5
-                        enabled: root.duration > 0 && !root.hasError
-                        onCommitted: function(value) { root.seekTo(value); }
-                    }
+                DesktopVideoTimeline {
+                    id: timelineItem
+                    objectName: "desktopPlayerProgress"
+                    width: parent.width
+                    z: 1
+                    position: root.position
+                    duration: root.duration
+                    bufferedUntil: root.bufferedUntil
+                    chapters: root.chapters
+                    preview: root.timelinePreview
+                    formatTime: root.formatTime
+                    enabled: !root.hasError
+                    onSeekRequested: function(position) { root.seekTo(position); }
                 }
 
                 Item {
@@ -952,59 +1087,6 @@ FocusScope {
                             size: "iconSm"
                             enabled: root.engine !== null && !root.hasError
                             onClicked: root.seekBy(root.seekStepSeconds)
-                        }
-
-                        Item { width: 6; height: 1 }
-
-                        DesktopComboBox {
-                            id: audioComboItem
-                            objectName: "desktopPlayerAudioTracks"
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 148
-                            height: 32
-                            label: ""
-                            placeholderText: "Audio"
-                            options: root.audioOptions
-                            value: root.selectedAudioKey
-                            enabled: root.audioOptions.length > 0
-                            onOptionSelected: function(value) { root.chooseAudioKey(value); }
-                        }
-
-                        DesktopComboBox {
-                            id: subtitleComboItem
-                            objectName: "desktopPlayerSubtitleTracks"
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 148
-                            height: 32
-                            placeholderText: "Subtitles"
-                            options: root.subtitleOptions
-                            value: root.selectedSubtitleKey
-                            enabled: root.subtitleOptions.length > 1 || root.selectedSubtitleKey !== "off"
-                            onOptionSelected: function(value) { root.chooseSubtitleKey(value); }
-                        }
-
-                        DesktopText {
-                            id: qualityLabel
-                            objectName: "desktopPlayerQualityLabel"
-                            visible: root.qualityOptions.length > 1 && !root.discTitlePlaying
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Quality"
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
-                        }
-
-                        DesktopComboBox {
-                            id: qualityComboItem
-                            objectName: "desktopPlayerQuality"
-                            visible: root.qualityOptions.length > 1 && !root.discTitlePlaying
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 196
-                            height: 32
-                            placeholderText: "Quality"
-                            options: root.qualityOptions
-                            value: root.selectedQualityKey
-                            enabled: root.qualityOptions.length > 1
-                            onOptionSelected: function(value) { root.chooseQualityKey(value); }
                         }
 
                         DesktopIconButton {
@@ -1061,7 +1143,7 @@ FocusScope {
                             id: volumeLabel
                             objectName: "desktopPlayerVolumeText"
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 72
+                            width: 80
                             text: root.volumeText
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
@@ -1077,30 +1159,88 @@ FocusScope {
                             size: "iconSm"
                             onClicked: root.toggleFullscreen()
                         }
+
+                        DesktopIconButton {
+                            id: chaptersControl
+                            objectName: "desktopPlayerChapters"
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconName: "list"
+                            tooltip: "Chapters"
+                            variant: root.panel === "chapters" ? "secondary" : "ghost"
+                            size: "iconSm"
+                            onClicked: root.togglePanel("chapters")
+                        }
+
+                        DesktopIconButton {
+                            id: settingsControl
+                            objectName: "desktopPlayerSettings"
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconName: "sliders-horizontal"
+                            tooltip: "Settings"
+                            variant: root.panel === "settings" ? "secondary" : "ghost"
+                            size: "iconSm"
+                            onClicked: root.togglePanel("settings")
+                        }
                     }
                 }
             }
         }
-    }
 
-    Column {
-        id: loadingColumn
-        anchors.centerIn: parent
-        spacing: 10
-        visible: root.loading && !root.hasError
+        DesktopPlayerPanel {
+            id: sidePanelItem
+            objectName: "desktopPlayerPanel"
+            anchors.right: parent.right
+            anchors.rightMargin: DesktopTheme.space.md
+            anchors.bottom: consoleBar.top
+            anchors.bottomMargin: DesktopTheme.space.sm
+            maximumHeight: consoleBar.y - headerBar.height - 2 * DesktopTheme.space.sm
+            visible: root.panel.length > 0
+            title: root.panel === "chapters" ? "Chapters" : "Settings"
+            onCloseRequested: root.closePanel()
 
-        DesktopSpinner {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 32
-            height: 32
-            running: root.loading && !root.hasError
-        }
+            DesktopPlayerSettings {
+                id: settingsItem
+                width: parent.width
+                visible: root.panel === "settings"
+                player: root
+                onCloseRequested: root.closePanel()
+            }
 
-        DesktopText {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "Preparing playback…"
-            typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.mutedForeground
+            DesktopPlayerChapters {
+                id: chaptersItem
+                width: parent.width
+                visible: root.panel === "chapters"
+                chapters: root.chapters
+                position: root.position
+                informationState: root.informationState
+                formatTime: root.formatTime
+                onChapterChosen: function(start) { root.chooseChapter(start); }
+            }
+
+            Row {
+                visible: root.informationState === "failed"
+                spacing: DesktopTheme.space.sm
+
+                DesktopText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Video information could not be loaded."
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.popoverForeground
+                }
+
+                DesktopButton {
+                    id: informationRetryControl
+                    objectName: "desktopPlayerInformationRetry"
+                    text: "Retry"
+                    variant: "ghost"
+                    size: "sm"
+                    onClicked: {
+                        if (root.session && typeof root.session.reloadInformation === "function") {
+                            root.session.reloadInformation();
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1174,7 +1314,7 @@ FocusScope {
         objectName: "desktopPlayerCountdown"
         visible: root.countdownVisible && !root.hasError && !root.discMenuVisible
         anchors.right: parent.right
-        anchors.rightMargin: 20
+        anchors.rightMargin: sidePanelItem.visible ? sidePanelItem.width + 2 * DesktopTheme.space.md : 20
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.chromeVisible ? 184 : 20
         width: Math.min(320, Math.max(0, root.width - 40))

@@ -94,6 +94,17 @@ class VideoPlaybackEngine : public QObject
     Q_PROPERTY(int droppedFrames READ droppedFrames NOTIFY informationLineChanged)
     Q_PROPERTY(VideoRenderMode renderMode READ renderMode WRITE setRenderMode NOTIFY renderModeChanged)
     Q_PROPERTY(bool usesRenderContext READ usesRenderContext NOTIFY renderModeChanged)
+    /** Title time up to which the media is in memory; 0 when unknown. */
+    Q_PROPERTY(double bufferedUntil READ bufferedUntil NOTIFY bufferedUntilChanged)
+    /** Moves subtitles or sound against the picture; positive is later, within ten seconds. */
+    Q_PROPERTY(int subtitleOffsetMs READ subtitleOffsetMs WRITE setSubtitleOffsetMs NOTIFY trackTimingChanged)
+    Q_PROPERTY(int audioOffsetMs READ audioOffsetMs WRITE setAudioOffsetMs NOTIFY trackTimingChanged)
+    /**
+     * What holds the picture, or an empty map: `cause` (start, skip, change or stall), `target`
+     * (the title time a start or skip goes to), `change` (quality or subtitles), `stage` (the
+     * server's preparation stage) and `startedAt` in milliseconds since the epoch.
+     */
+    Q_PROPERTY(QVariantMap waiting READ waiting NOTIFY waitingChanged)
 
 public:
     enum class VideoRenderMode {
@@ -159,12 +170,25 @@ public:
     int droppedFrames() const { return droppedFrames_; }
     QString decoderName() const { return decoder_; }
 
+    double bufferedUntil() const { return bufferedUntil_; }
+    int subtitleOffsetMs() const { return request_.subtitleOffsetMs; }
+    void setSubtitleOffsetMs(int milliseconds);
+    int audioOffsetMs() const { return request_.audioOffsetMs; }
+    void setAudioOffsetMs(int milliseconds);
+    /** Styles text subtitles: `size` is small, normal or large, `background` a black box behind them. */
+    Q_INVOKABLE void setSubtitleAppearance(const QString &size, bool background);
+    /** Gives subtitles back the look the player had before setSubtitleAppearance(). */
+    Q_INVOKABLE void resetSubtitleAppearance();
+    QVariantMap waiting() const;
+
     bool createRenderContext(mpv_render_param *params);
     bool renderFrame(mpv_render_param *params);
     void reportFlip();
     void destroyRenderContext();
 
     void play(const VideoPlaybackRequest &request);
+    /** Begins the wait of a title the caller still looks up; play() continues it. */
+    void awaitStart(double position);
     Q_INVOKABLE void playVideo(const QVariantMap &request);
     /** Plays a disc-menu presentation file directly in mpv, without delivery negotiation. */
     void playPresentation(const QUrl &source, bool loop, int sequence);
@@ -208,6 +232,9 @@ signals:
     void refreshRateChanged();
     void renderModeChanged();
     void renderUpdateRequested();
+    void bufferedUntilChanged();
+    void trackTimingChanged();
+    void waitingChanged();
     void presentationEnded(int sequence);
     void presentationFailed(int sequence);
 
@@ -216,11 +243,23 @@ private:
         Initial,
         Expiry,
         EncodedEnd,
-        Quality,
+        /** The viewer changed the quality or the timing of a burned-in subtitle. */
+        Change,
+    };
+
+    struct Wait
+    {
+        QString cause;
+        QString change;
+        QString stage;
+        std::optional<double> target;
+        qint64 startedAtMs = 0;
     };
 
     void resetForPlayback();
     void connectBackend();
+    /** Observes and configures an initialized backend for the next load. */
+    void prepareBackend();
     void negotiateDelivery(DeliveryPurpose purpose);
     void handleDeliveryOutcome(DeliveryPurpose purpose, const MediaDeliveryOutcome &outcome);
     void signAndLoad(const MediaDelivery &delivery, DeliveryPurpose purpose,
@@ -239,6 +278,14 @@ private:
                  bool paused);
     void applyDisplayScreen();
     void beginRenegotiation(DeliveryPurpose purpose, double position, bool paused);
+    void renegotiateAtCursor(DeliveryPurpose purpose);
+    void applyTrackTiming();
+    void renewBurnedInSubtitle();
+    void applySubtitleAppearance();
+    void beginWait(const QString &cause, std::optional<double> target = std::nullopt, const QString &change = {});
+    void setWaitStage(const QString &stage);
+    void endWait();
+    void setBufferedUntil(double position);
     void scheduleExpiryCheck();
     void restoreRefreshRate();
     void beginRefreshRateSwitch(double videoFrameRate);
@@ -257,6 +304,7 @@ private:
     void onBackendDuration(double duration);
     void onBackendPause(bool paused);
     void onBackendFileLoaded();
+    void onBackendPlaybackRestarted();
     void onBackendTracks(const QVariantList &tracks);
     void onBackendEndFile(const QString &reason);
     void onBackendProperty(const QString &name, const QVariant &value);
@@ -273,6 +321,7 @@ private:
     std::function<std::unique_ptr<MediaBackend>()> backendFactory_;
     std::unique_ptr<MediaBackend> backend_;
     bool backendConnected_ = false;
+    bool backendPrepared_ = false;
 
     VideoPlaybackRequest request_;
     QString requestId_;
@@ -309,6 +358,13 @@ private:
     VideoRenderMode renderMode_ = VideoRenderMode::NativeWindow;
     bool refreshObservedFromMpv_ = false;
     double lastFrameRate_ = 0;
+    double bufferedUntil_ = 0;
+    // The offset the current stream was asked for, which a burned-in subtitle is stuck with.
+    int negotiatedSubtitleOffsetMs_ = 0;
+    // mpv properties of the chosen appearance, and the values they replaced.
+    QMap<QString, QString> subtitleStyle_;
+    QMap<QString, QString> ownSubtitleStyle_;
+    std::optional<Wait> wait_;
 
     int generation_ = 0;
     int negotiationSerial_ = 0;

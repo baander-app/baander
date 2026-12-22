@@ -19,6 +19,8 @@ FocusScope {
     property var session: null
     property var discMenu: null
     property bool handlesDiscTitles: true
+    /** False while the desktop shell, which plays with the same engine, is the one in use. */
+    property bool handlesEngineMessages: true
 
     property string title: ""
     property string informationLine: ""
@@ -645,6 +647,7 @@ FocusScope {
 
     Connections {
         target: root.engine
+        enabled: root.handlesEngineMessages
         ignoreUnknownSignals: true
         function onClientMessage(name, args) {
             if (name === "key" && args && args.length > 0) {

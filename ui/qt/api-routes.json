@@ -656,6 +656,7 @@
           "ready",
           "status",
           "renditionSet",
+          "preparationStage",
           "exp"
         ],
         "410": [
@@ -705,8 +706,23 @@
           "data.subtitleTracks.isText",
           "data.chapters.start",
           "data.chapters.end",
-          "data.chapters.title"
+          "data.chapters.title",
+          "data.preview.state",
+          "data.preview.interval",
+          "data.preview.width",
+          "data.preview.height",
+          "data.preview.columns",
+          "data.preview.count"
         ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/videos/{publicId}/timeline-preview",
+      "request": [],
+      "responses": {
+        "200": [],
+        "404": []
       }
     },
     {

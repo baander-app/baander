@@ -862,12 +862,25 @@ LayerShellQt overlay on Wayland (and a frameless always-on-top window elsewhere)
 playback keeps controls, progress, skip-intro and up-next behavior visible above mpv across route navigation.
 On Linux with LayerShellQt the mpv video output remains its own window and the Qt overlay provides the controls,
 status and disc-menu layer; on render-context platforms the same overlay hosts `MpvVideoSurface` below its chrome.
-The chrome follows the web movie player layout with a card-colored header bar (close/back and title) and a
-card-colored footer console carrying the time readout, remaining time, information line, seek timeline, centered
-transport controls, audio and subtitle selectors, volume and full-screen toggle, with the Skip Intro and Up Next
-notice cards above it. While video plays, the chrome hides after three seconds without pointer or keyboard
-activity; pointer movement or a forwarded key shows it again. Paused playback keeps it visible, while loading,
-error and disc-menu states replace it.
+The chrome follows the web movie player layout. A card-colored header bar holds the close button, the title and,
+for a resumed title, a notice with Start Over. A card-colored footer console holds the current chapter, the
+information line, the time readout, the timeline, the transport, volume and full-screen controls, and the Chapters
+and Settings buttons. The Skip Intro and Up Next notices appear above it.
+
+The timeline draws the buffered range and a mark where each chapter begins. Under the pointer it shows the time, the
+chapter and, once the server has made the title's contact sheet, the frame at that time. The Settings panel holds
+quality, audio and subtitle selection, audio and subtitle timing from -10 to 10 seconds in steps of 100 ms, and the
+size and background of text subtitles. Timing lasts for the title, and mpv applies it without a new delivery unless
+the server burned the subtitle into the picture. Size and background last until the client closes; ASS and image
+subtitles keep their own look.
+
+While the player waits for a picture, `DesktopPlaybackWaiting` shows a spinner after half a second and a line that
+names the wait after three; the controls stay usable. Space or K plays and pauses, Left and Right skip ten seconds,
+Up and Down change the volume, M mutes and F toggles full screen. Escape closes an open panel, then leaves full
+screen, then closes the player. While video plays, the chrome hides after three seconds without pointer or keyboard
+activity; pointer movement or a forwarded key shows it again. It stays visible while playback is paused or waiting
+and while a panel is open. Error and disc-menu states replace it.
+
 `DesktopViewingRow` pages Continue Watching and Up Next 20 titles at a time and reads them again when the player
 closes. A song found by the search plays with every available song result as its queue, and one that is unavailable
 opens its page. `DesktopMetadataAttribution` shows the credit TMDB or TheTVDB requires on the movie, series and

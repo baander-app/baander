@@ -77,6 +77,7 @@ private slots:
         QCOMPARE(information.subtitleTracks.first().key, u"s-eng"_s);
         QVERIFY(information.subtitleTracks.first().isText);
         QCOMPARE(information.chapters.size(), 1);
+        QVERIFY(!information.preview.has_value());
 
         const auto audio = parseAudioSelection(QJsonObject{{u"data"_s, QJsonObject{
             {u"version"_s, 4},
@@ -139,6 +140,39 @@ private slots:
         QCOMPARE(track.language, u"en"_s);
         QVERIFY(track.isSdh);
         QCOMPARE(track.listingRevision, u"listing-rev"_s);
+    }
+
+    void timelinePreviewNeedsAReadySheetWithFrames()
+    {
+        const auto previewOf = [](const QJsonObject &preview) {
+            QJsonObject root = informationRoot();
+            QJsonObject data = root.value(u"data"_s).toObject();
+            data.insert(u"preview"_s, preview);
+            root.insert(u"data"_s, data);
+            return parseVideoPlaybackInformation(root).preview;
+        };
+        QJsonObject sheet{
+            {u"state"_s, u"ready"_s}, {u"url"_s, u"/api/videos/video-1/timeline-preview"_s},
+            {u"interval"_s, 9.5}, {u"width"_s, 160}, {u"height"_s, 90},
+            {u"columns"_s, 10}, {u"count"_s, 42},
+        };
+        const auto ready = previewOf(sheet);
+        QVERIFY(ready.has_value());
+        QCOMPARE(ready->interval, 9.5);
+        QCOMPARE(ready->width, 160);
+        QCOMPARE(ready->height, 90);
+        QCOMPARE(ready->columns, 10);
+        QCOMPARE(ready->count, 42);
+        for (const QString &state : {u"pending"_s, u"failed"_s, u"unavailable"_s}) {
+            sheet.insert(u"state"_s, state);
+            QVERIFY(!previewOf(sheet).has_value());
+        }
+        sheet.insert(u"state"_s, u"ready"_s);
+        sheet.insert(u"count"_s, 0);
+        QVERIFY(!previewOf(sheet).has_value());
+        sheet.insert(u"count"_s, 42);
+        sheet.insert(u"interval"_s, 0);
+        QVERIFY(!previewOf(sheet).has_value());
     }
 
     void effectiveTrackKeyAppliesSubstituteWithoutChangingRememberedChoice()

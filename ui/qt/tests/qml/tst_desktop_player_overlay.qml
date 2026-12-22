@@ -44,6 +44,16 @@ TestCase {
                     { type: "audio", id: 1, streamIndex: 1, title: "English", selected: true },
                     { type: "sub", id: 2, streamIndex: 2, title: "English", selected: false }
                 ]
+                property var waiting: ({})
+                property real bufferedUntil: 0
+                property int subtitleOffsetMs: 0
+                property int audioOffsetMs: 0
+                property var appearanceCalls: []
+                property int appearanceResets: 0
+                function setSubtitleAppearance(size, background) {
+                    appearanceCalls = appearanceCalls.concat([[String(size), background]]);
+                }
+                function resetSubtitleAppearance() { appearanceResets += 1; }
                 property int toggleCalls: 0
                 property int seekCalls: 0
                 property real lastSeek: -1
@@ -71,7 +81,9 @@ TestCase {
                     { key: "a2", label: "French" }
                 ]
                 property var subtitleTracks: [
-                    { key: "s1", label: "English" }
+                    { key: "s1", label: "English", codec: "subrip", isText: true },
+                    { key: "s2", label: "Signs", codec: "ASS", isText: true },
+                    { key: "s3", label: "Dansk", codec: "hdmv_pgs_subtitle", isText: false }
                 ]
                 property string selectedAudioKey: "a1"
                 property string selectedSubtitleKey: "off"
@@ -88,6 +100,21 @@ TestCase {
                 property bool countdownVisible: true
                 property int countdownSeconds: 8
                 property string nextEpisodeTitle: "Episode 2"
+                property var chapters: [
+                    { start: 0, end: 40, title: "Opening" },
+                    { start: 40, end: 90, title: "Contact" },
+                    { start: 90, end: 120, title: "Departure" }
+                ]
+                property var timelinePreview: ({})
+                property string informationState: "ready"
+                property int reloadCalls: 0
+                function reloadInformation() { reloadCalls += 1; informationState = "loading"; }
+                property real resumedAt: 0
+                property int startOverCalls: 0
+                function startOver() { startOverCalls += 1; resumedAt = 0; }
+                function dismissResumeNotice() { resumedAt = 0; }
+                function setSubtitleOffset(milliseconds) { engineObj.subtitleOffsetMs = milliseconds; }
+                function setAudioOffset(milliseconds) { engineObj.audioOffsetMs = milliseconds; }
                 property int skipIntroCalls: 0
                 property int cancelCalls: 0
                 property int seekRelativeCalls: 0
@@ -178,7 +205,7 @@ TestCase {
         compare(overlay.creditWarningText.text, "Alice cannot see this title in her library and will get no credit.");
         compare(overlay.infoText.text, "1920×1080 · HEVC");
         compare(overlay.audioOptions.length, 2);
-        compare(overlay.subtitleOptions.length, 2);
+        compare(overlay.subtitleOptions.length, 4);
         compare(overlay.selectedAudioKey, "a1");
         compare(overlay.seekSlider.value, 30);
         compare(overlay.volumeSlider.value, 0.8);
@@ -221,7 +248,6 @@ TestCase {
         compare(overlay.qualityOptions[0].value, "auto");
         compare(overlay.qualityOptions[1].value, "1080p");
         compare(overlay.qualityOptions[1].label, "1080p · Transcode");
-        verify(overlay.qualityCombo.visible);
         verify(overlay.streamModeBadge.visible);
         compare(overlay.streamModeBadge.text, "Direct play");
         compare(overlay.streamModeBadge.variant, "success");
@@ -286,24 +312,17 @@ TestCase {
         keyClick(Qt.Key_Space);
         wait(0);
         compare(controller.videoEngine.toggleCalls, before + 1);
-
-        overlay.audioCombo.open();
-        wait(0);
-        verify(overlay.audioCombo.opensUpward);
-        compare(overlay.audioCombo.popup.height, overlay.audioCombo.preferredPopupHeight());
-        verify(overlay.audioCombo.popup.y < 0);
-        overlay.audioCombo.close();
-        wait(0);
     }
 
     function test_player_loading_error_retry_and_disc_menu_layer() {
         const controller = makeController(testCase.Window.window.contentItem);
         controller.videoEngine.state = "loading";
-        controller.videoEngine.paused = true;
         controller.videoEngine.duration = 0;
+        controller.videoEngine.waiting = { cause: "start", target: 0, stage: "", startedAt: Date.now() - 600 };
         const overlay = makeOverlay(controller);
         wait(0);
-        verify(overlay.loadingIndicator.visible);
+        verify(overlay.waitingScreen.visible);
+        verify(overlay.waitingScreen.progressCard.visible);
         verify(!overlay.errorPanel.visible);
 
         controller.videoError = "This video could not be played: delivery failed.";
@@ -312,7 +331,8 @@ TestCase {
         wait(0);
         verify(overlay.errorPanel.visible);
         compare(overlay.errorText.text, "This video could not be played: delivery failed.");
-        verify(!overlay.loadingIndicator.visible);
+        verify(!overlay.waitingScreen.visible);
+        controller.videoEngine.waiting = {};
         overlay.retryButton.activate();
         compare(controller.retryCalls, 1);
         overlay.errorBackButton.activate();
@@ -516,4 +536,230 @@ TestCase {
         tryVerify(function() { return !overlay.chromeVisible; }, 2000);
     }
 
+    function openPanel(overlay, button) {
+        button.clicked();
+        wait(0);
+        verify(overlay.sidePanel.visible);
+    }
+
+    function test_choosing_a_chapter_seeks_to_its_start_and_names_the_current_one() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        wait(0);
+        compare(overlay.chapterText.text, "Opening");
+        openPanel(overlay, overlay.chaptersButton);
+        compare(overlay.chaptersPanel.chapterButtons.count, 3);
+        compare(overlay.chaptersPanel.chapterButtons.itemAt(1).text, "0:40 · Contact");
+        compare(overlay.chaptersPanel.currentIndex, 0);
+
+        overlay.chaptersPanel.chapterButtons.itemAt(1).clicked();
+        compare(controller.videoEngine.lastSeek, 40);
+        verify(!overlay.sidePanel.visible);
+        compare(overlay.chapterText.text, "Contact");
+        controller.videoEngine.position = 119.5;
+        compare(overlay.chapterText.text, "Departure");
+        controller.videoEngine.position = 121;
+        compare(overlay.chapterText.text, "Arrival");
+
+        controller.videoSession.chapters = [];
+        openPanel(overlay, overlay.chaptersButton);
+        compare(overlay.chaptersPanel.emptyText.text, "No chapters are available for this video.");
+        controller.videoSession.informationState = "loading";
+        compare(overlay.chaptersPanel.emptyText.text, "Loading chapters…");
+        controller.videoSession.informationState = "failed";
+        verify(!overlay.chaptersPanel.emptyText.visible);
+        verify(overlay.informationRetryButton.visible);
+        overlay.informationRetryButton.clicked();
+        compare(controller.videoSession.reloadCalls, 1);
+    }
+
+    function test_track_timing_moves_in_tenths_of_a_second_within_ten() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        wait(0);
+        openPanel(overlay, overlay.settingsButton);
+        const audio = overlay.settingsPanel.audioTiming;
+        const subtitle = overlay.settingsPanel.subtitleTiming;
+        verify(audio.enabled);
+        verify(!subtitle.enabled);
+        controller.videoSession.selectedSubtitleKey = "s1";
+        verify(subtitle.enabled);
+
+        compare(subtitle.valueText.text, "0 ms");
+        verify(!subtitle.resetButton.enabled);
+        subtitle.laterButton.clicked();
+        compare(controller.videoEngine.subtitleOffsetMs, 100);
+        compare(subtitle.valueText.text, "+100 ms");
+        subtitle.resetButton.clicked();
+        compare(controller.videoEngine.subtitleOffsetMs, 0);
+        subtitle.earlierButton.clicked();
+        compare(controller.videoEngine.subtitleOffsetMs, -100);
+        compare(subtitle.valueText.text, "-100 ms");
+
+        controller.videoEngine.audioOffsetMs = 9900;
+        audio.laterButton.clicked();
+        compare(controller.videoEngine.audioOffsetMs, 10000);
+        verify(!audio.laterButton.enabled);
+        controller.videoEngine.audioOffsetMs = -10000;
+        verify(!audio.earlierButton.enabled);
+        verify(audio.laterButton.enabled);
+    }
+
+    function test_settings_choose_tracks_quality_and_subtitle_look() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        wait(0);
+        const settings = overlay.settingsPanel;
+        openPanel(overlay, overlay.settingsButton);
+        verify(settings.qualityCombo.visible);
+        settings.qualityCombo.selectIndex(1);
+        compare(controller.videoSession.qualityKeyCalls, ["1080p"]);
+        // The session refused the tier later, so the list shows the quality that plays.
+        controller.videoSession.selectedQualityKey = "auto";
+        compare(settings.qualityCombo.value, "auto");
+        settings.audioCombo.selectIndex(1);
+        compare(controller.videoSession.audioKeyCalls, ["a2"]);
+
+        const looks = controller.videoEngine.appearanceCalls;
+        compare(looks[looks.length - 1], ["normal", true]);
+        verify(!settings.subtitleSizeCombo.enabled);
+        settings.subtitleCombo.selectIndex(1);
+        compare(controller.videoSession.subtitleKeyCalls, ["s1"]);
+        verify(settings.subtitleSizeCombo.enabled);
+        settings.subtitleSizeCombo.selectIndex(2);
+        settings.subtitleBackgroundCombo.selectIndex(1);
+        compare(controller.videoEngine.appearanceCalls.slice(looks.length), [["large", true], ["large", false]]);
+        for (const key of ["s2", "s3"]) {
+            controller.videoSession.selectedSubtitleKey = key;
+            verify(!settings.subtitleSizeCombo.enabled);
+            verify(!settings.subtitleBackgroundCombo.enabled);
+        }
+
+        controller.discMenu.titlePlaying = true;
+        verify(!settings.qualityCombo.visible);
+        controller.playerOpen = false;
+        compare(controller.videoEngine.appearanceResets, 1);
+        verify(!overlay.sidePanel.visible);
+    }
+
+    function test_a_resumed_title_says_where_and_offers_a_fresh_start() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        wait(0);
+        verify(!overlay.resumeNotice.visible);
+        controller.videoSession.resumedAt = 754.9;
+        verify(overlay.resumeNotice.visible);
+        compare(overlay.resumeText.text, "Resumed at 12:34");
+        overlay.startOverButton.clicked();
+        compare(controller.videoSession.startOverCalls, 1);
+        verify(!overlay.resumeNotice.visible);
+        controller.videoSession.resumedAt = 60;
+        overlay.dismissResumeButton.clicked();
+        verify(!overlay.resumeNotice.visible);
+        compare(controller.videoSession.startOverCalls, 1);
+    }
+
+    function test_escape_closes_a_list_then_the_panel_then_full_screen_then_the_player() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        overlay.fullscreen = true;
+        let toggles = 0;
+        overlay.fullscreenRequested.connect(function() { toggles += 1; overlay.fullscreen = false; });
+        wait(0);
+        openPanel(overlay, overlay.settingsButton);
+        overlay.settingsPanel.audioCombo.forceActiveFocus();
+        overlay.settingsPanel.audioCombo.open();
+        tryVerify(function() { return overlay.settingsPanel.audioCombo.popup.opened; });
+        controller.videoEngine.clientMessage("key", ["escape"]);
+        tryVerify(function() { return !overlay.settingsPanel.audioCombo.popup.visible; });
+        verify(overlay.sidePanel.visible);
+        overlay.settingsPanel.audioCombo.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!overlay.sidePanel.visible);
+        compare(toggles, 0);
+        keyClick(Qt.Key_Escape);
+        compare(toggles, 1);
+        compare(controller.leaveCalls, 0);
+        keyClick(Qt.Key_Escape);
+        compare(controller.leaveCalls, 1);
+    }
+
+    function test_each_web_player_key_works_here() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        let toggles = 0;
+        overlay.fullscreenRequested.connect(function() { toggles += 1; });
+        const engine = controller.videoEngine;
+        const session = controller.videoSession;
+        overlay.forceActiveFocus();
+        wait(0);
+        keyClick(Qt.Key_Space);
+        keyClick(Qt.Key_K);
+        compare(engine.toggleCalls, 2);
+        keyClick(Qt.Key_Left);
+        keyClick(Qt.Key_Right);
+        compare(session.seekRelativeCalls, 2);
+        keyClick(Qt.Key_Up);
+        fuzzyCompare(engine.lastVolume, 0.85, 0.001);
+        keyClick(Qt.Key_Down);
+        fuzzyCompare(engine.lastVolume, 0.8, 0.001);
+        keyClick(Qt.Key_M);
+        compare(engine.lastVolume, 0);
+        keyClick(Qt.Key_F);
+        compare(toggles, 1);
+        for (const name of ["k", "m", "f"]) engine.clientMessage("key", [name]);
+        compare(engine.toggleCalls, 3);
+        fuzzyCompare(engine.lastVolume, 0.8, 0.001);
+        compare(toggles, 2);
+
+        keyClick(Qt.Key_K, Qt.ControlModifier);
+        keyClick(Qt.Key_Left, Qt.AltModifier);
+        compare(engine.toggleCalls, 3);
+        compare(session.seekRelativeCalls, 2);
+
+        // The panel keeps the keys its controls use; the media keys still reach the player.
+        openPanel(overlay, overlay.settingsButton);
+        keyClick(Qt.Key_K);
+        keyClick(Qt.Key_Right);
+        compare(engine.toggleCalls, 3);
+        compare(session.seekRelativeCalls, 2);
+        keyClick(Qt.Key_MediaTogglePlayPause);
+        compare(engine.toggleCalls, 4);
+    }
+
+    function test_the_controls_stay_hidden_under_a_resting_pointer() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        const timeline = overlay.timeline;
+        controller.videoEngine.paused = false;
+        wait(0);
+        mouseMove(timeline, timeline.width / 2, timeline.height / 2);
+        tryVerify(function() { return timeline.previewCard.visible; });
+        overlay.chromeAutoHideMs = 50;
+        tryVerify(function() { return !overlay.chromeVisible; }, 2000);
+        let changes = 0;
+        overlay.chromeVisibleChanged.connect(function() { changes += 1; });
+        wait(200);
+        compare(changes, 0);
+        mouseMove(timeline, timeline.width / 2 + 20, timeline.height / 2);
+        tryCompare(overlay, "chromeVisible", true);
+    }
+
+    function test_the_controls_stay_usable_and_shown_while_the_player_waits() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        overlay.chromeAutoHideMs = 30;
+        controller.videoEngine.waiting = { cause: "skip", target: 90, stage: "", startedAt: Date.now() };
+        wait(0);
+        verify(overlay.waitingScreen.visible);
+        verify(!overlay.waitingScreen.progressCard.visible);
+        wait(100);
+        verify(overlay.chromeLayer.visible);
+        mouseClick(overlay.playPauseButton);
+        compare(controller.videoEngine.toggleCalls, 1);
+        controller.videoEngine.paused = false;
+        controller.videoEngine.waiting = {};
+        verify(!overlay.waitingScreen.visible);
+        tryVerify(function() { return !overlay.chromeVisible; }, 2000);
+    }
 }

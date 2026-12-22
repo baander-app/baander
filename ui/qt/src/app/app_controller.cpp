@@ -813,6 +813,7 @@ void AppController::resetPlaybackForMemberSwitch()
     adapter_->stop([](const core::PlaybackAdapterResult &) {});
     if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();
     if (videoEngine_.state() != QStringLiteral("idle")) videoEngine_.stop();
+    videoEngine_.progressReporter()->discardPending();
     playbackQueue_.clear();
     discMenu_.close();
     discFeature_.reset();
@@ -1456,6 +1457,8 @@ void AppController::requestLeavePlayer()
 
 void AppController::finishLeavePlayer()
 {
+    // Pausing reports where the title was left.
+    videoEngine_.pause();
     videoEngine_.stop();
     discMenu_.close();
     discFeature_.reset();

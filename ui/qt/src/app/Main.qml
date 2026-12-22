@@ -162,6 +162,7 @@ QtObject {
             anchors.fill: parent
             controller: app.controller
             targetWindow: desktopWindowObject
+            active: app.desktopMode && app.playerOpen
             fullscreen: app.playerFullscreen
             onFullscreenRequested: app.togglePlayerFullscreen()
         }

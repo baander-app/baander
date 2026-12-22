@@ -23,6 +23,9 @@ namespace {
 // heartbeat a loaded stream so an unregistered client's session does not expire while it plays.
 constexpr int kEncodedReadyPollIntervalMs = 500;
 constexpr int kEncodedReadyTimeoutMs = 90'000;
+constexpr int kMaxTrackOffsetMs = 10'000;
+// mpv sizes subtitles for a 720-line picture; 36 is five percent of its height.
+constexpr double kSubtitleFontSize = 36.0;
 
 QString newRequestId()
 {
@@ -59,7 +62,7 @@ QStringList stringList(const QVariant &value)
     return result;
 }
 
-QString subtitleDelayText(int offsetMs)
+QString delayText(int offsetMs)
 {
     return QString::number(static_cast<double>(offsetMs) / 1000.0, 'f', 3);
 }
@@ -278,6 +281,8 @@ void VideoPlaybackEngine::setBackend(std::unique_ptr<MediaBackend> backend)
     }
     backend_ = std::move(backend);
     backendConnected_ = false;
+    backendPrepared_ = false;
+    ownSubtitleStyle_.clear();
 }
 
 void VideoPlaybackEngine::setMpvOptionOverrides(const QMap<QString, QString> &overrides)
@@ -310,11 +315,24 @@ void VideoPlaybackEngine::connectBackend()
     connect(backend_.get(), &MediaBackend::durationChanged, this, &VideoPlaybackEngine::onBackendDuration);
     connect(backend_.get(), &MediaBackend::pauseChanged, this, &VideoPlaybackEngine::onBackendPause);
     connect(backend_.get(), &MediaBackend::fileLoaded, this, &VideoPlaybackEngine::onBackendFileLoaded);
+    connect(backend_.get(), &MediaBackend::playbackRestarted, this, &VideoPlaybackEngine::onBackendPlaybackRestarted);
     connect(backend_.get(), &MediaBackend::tracksChanged, this, &VideoPlaybackEngine::onBackendTracks);
     connect(backend_.get(), &MediaBackend::endFile, this, &VideoPlaybackEngine::onBackendEndFile);
     connect(backend_.get(), &MediaBackend::propertyChanged, this, &VideoPlaybackEngine::onBackendProperty);
     connect(backend_.get(), &MediaBackend::clientMessage, this, &VideoPlaybackEngine::clientMessage);
     connect(backend_.get(), &MediaBackend::renderUpdate, this, &VideoPlaybackEngine::renderUpdateRequested);
+}
+
+void VideoPlaybackEngine::prepareBackend()
+{
+    if (!backendPrepared_) {
+        backendPrepared_ = true;
+        backend_->observeProperty(QStringLiteral("demuxer-cache-time"));
+        backend_->observeProperty(QStringLiteral("paused-for-cache"));
+    }
+    applyVolumeToBackend();
+    applyDisplayScreen();
+    applySubtitleAppearance();
 }
 
 void VideoPlaybackEngine::clearExpiryTimer()
@@ -352,6 +370,7 @@ void VideoPlaybackEngine::resetForPlayback()
     presentationSequence_ = 0;
     presentationLoop_ = false;
     mediaFileLoaded_ = false;
+    setBufferedUntil(0);
     clearSidecarSubtitle(false);
     if (backend_) {
         stopping_ = true;
@@ -369,7 +388,9 @@ void VideoPlaybackEngine::play(const VideoPlaybackRequest &request)
     request_.startPosition = std::max(0.0, request_.startPosition);
     requestId_ = request_.requestId.isEmpty() ? newRequestId() : request_.requestId;
     request_.requestId = requestId_;
+    beginWait(QStringLiteral("start"), request_.startPosition);
     emit qualityTierChanged();
+    emit trackTimingChanged();
 
     reporter_.configure(request_.videoId, request_.titleKind, request_.titleId,
                         request_.sourceGeneration, api_);
@@ -395,8 +416,7 @@ void VideoPlaybackEngine::play(const VideoPlaybackRequest &request)
         fail(backendError.isEmpty() ? QStringLiteral("The playback backend could not be initialized.") : backendError);
         return;
     }
-    applyVolumeToBackend();
-    applyDisplayScreen();
+    prepareBackend();
     applyHardwareDecoding(options);
     state_ = QStringLiteral("negotiating");
     emit stateChanged();
@@ -428,6 +448,7 @@ void VideoPlaybackEngine::playPresentation(const QUrl &source, bool loop, int se
         return;
     }
     resetForPlayback();
+    endWait();
     presentationActive_ = true;
     presentationSequence_ = sequence;
     presentationLoop_ = loop;
@@ -450,8 +471,7 @@ void VideoPlaybackEngine::playPresentation(const QUrl &source, bool loop, int se
         emit presentationFailed(sequence);
         return;
     }
-    applyVolumeToBackend();
-    applyDisplayScreen();
+    prepareBackend();
     applyHardwareDecoding(options);
     backend_->setPropertyString(QStringLiteral("loop-file"), loop ? QStringLiteral("inf") : QStringLiteral("no"));
     state_ = QStringLiteral("loading");
@@ -490,11 +510,11 @@ void VideoPlaybackEngine::negotiateDelivery(DeliveryPurpose purpose)
     request.requestId = requestId_;
     request.discTitle = request_.discTitle;
     request.audioStreamIndex = request_.audioStreamIndex;
-    request.audioOffsetMs = request_.audioOffsetMs;
     request.qualityTier = request_.qualityTier;
     request.selectedSubtitleKey = request_.selectedSubtitleKey;
     request.selectedSubtitleRevision = request_.selectedSubtitleRevision;
-    request.subtitleOffsetMs = request_.subtitleOffsetMs;
+    negotiatedSubtitleOffsetMs_ = request_.subtitleOffsetMs;
+    request.subtitleOffsetMs = negotiatedSubtitleOffsetMs_;
     request.subtitleRendererSupported = request_.subtitleRendererSupported;
     request.party = request_.party;
 
@@ -520,7 +540,7 @@ void VideoPlaybackEngine::handleDeliveryOutcome(DeliveryPurpose purpose, const M
             request_.qualityTier.reset();
             emit qualityTierChanged();
             emit qualityTierFallback(rejected);
-            negotiateDelivery(DeliveryPurpose::Quality);
+            negotiateDelivery(DeliveryPurpose::Change);
             return;
         }
         fail(outcome.delivery.reason.isEmpty() ? QStringLiteral("incompatible") : outcome.delivery.reason);
@@ -534,7 +554,7 @@ void VideoPlaybackEngine::handleDeliveryOutcome(DeliveryPurpose purpose, const M
     if (purpose == DeliveryPurpose::Initial) {
         position = request_.startPosition;
         paused = request_.startPaused;
-    } else if (purpose == DeliveryPurpose::Quality && backend_) {
+    } else if (purpose == DeliveryPurpose::Change && backend_) {
         const double backendPosition = backend_->position();
         if (std::isfinite(backendPosition) && backendPosition >= 0) {
             position = mediaStart_ + backendPosition;
@@ -573,10 +593,9 @@ void VideoPlaybackEngine::signAndLoad(const MediaDelivery &delivery, DeliveryPur
     request.requestId = requestId_;
     request.transport = delivery.selection ? delivery.selection->transport : QStringLiteral("hls");
     request.audioStreamIndex = request_.audioStreamIndex;
-    request.audioOffsetMs = request_.audioOffsetMs;
     request.selectedSubtitleKey = request_.selectedSubtitleKey;
     request.selectedSubtitleRevision = request_.selectedSubtitleRevision;
-    request.subtitleOffsetMs = request_.subtitleOffsetMs;
+    request.subtitleOffsetMs = negotiatedSubtitleOffsetMs_;
     request.qualityTier = request_.discTitle ? std::optional<QString>(QStringLiteral("source"))
                                              : request_.qualityTier;
     request.party = request_.party;
@@ -605,6 +624,7 @@ void VideoPlaybackEngine::handleEncodedSignResult(const EncodedSignResult &resul
         return;
     }
     encodedSignInFlight_ = false;
+    if (result.ready || !result.preparationStage.isEmpty()) setWaitStage(result.preparationStage);
     const qint64 now = clock_().toUTC().toMSecsSinceEpoch();
     if (!result.ok) {
         const bool transient = result.status == 0 || result.status == 502 || result.status == 503
@@ -643,6 +663,11 @@ void VideoPlaybackEngine::handleEncodedSignResult(const EncodedSignResult &resul
         startEncodedHeartbeat();
         return;
     }
+    if (encodedSessionId_.isEmpty() || encodedJobIds_.isEmpty()) {
+        releaseEncodedSession();
+        fail(QStringLiteral("The encoded stream could not be prepared."));
+        return;
+    }
     if (encodedReadyDeadlineMs_ > 0 && now >= encodedReadyDeadlineMs_) {
         releaseEncodedSession();
         fail(QStringLiteral("The server could not start this video in time."));
@@ -674,11 +699,6 @@ void VideoPlaybackEngine::pollEncodedSign()
         || state_ == QStringLiteral("ended")) {
         return;
     }
-    if (encodedSessionId_.isEmpty() || encodedJobIds_.isEmpty()) {
-        releaseEncodedSession();
-        fail(QStringLiteral("The encoded stream could not be prepared."));
-        return;
-    }
     const qint64 now = clock_().toUTC().toMSecsSinceEpoch();
     if (encodedReadyDeadlineMs_ > 0 && now >= encodedReadyDeadlineMs_) {
         releaseEncodedSession();
@@ -686,7 +706,9 @@ void VideoPlaybackEngine::pollEncodedSign()
         return;
     }
     EncodedSignRequest request = *encodedSignRequest_;
-    request.refresh = true;
+    // A server that was too busy to open a session is asked to open one again at the cursor.
+    request.refresh = !encodedSessionId_.isEmpty() && !encodedJobIds_.isEmpty();
+    if (!request.refresh) encodedSeekPending_ = false;
     request.jobIds = encodedJobIds_;
     request.attachedSet.clear();
     request.position = encodedWaitPosition_;
@@ -772,6 +794,7 @@ void VideoPlaybackEngine::beginEncodedSeek()
     urlExpiresAtMs_ = 0;
     clearExpiryTimer();
     mediaFileLoaded_ = false;
+    setBufferedUntil(0);
     // Mute the retired stream while the worker moves its generation to the target cursor.
     holdBackendPaused_ = true;
     if (backend_) backend_->setPaused(true);
@@ -844,6 +867,7 @@ void VideoPlaybackEngine::beginRenegotiation(DeliveryPurpose purpose, double pos
     pendingPurpose_ = purpose;
     pendingResumePosition_ = std::max(0.0, position);
     pendingResumePaused_ = paused;
+    if (!wait_) beginWait(QStringLiteral("stall"));
     state_ = QStringLiteral("negotiating");
     emit stateChanged();
     negotiateDelivery(purpose);
@@ -862,8 +886,10 @@ void VideoPlaybackEngine::loadUrl(const QString &url, qint64 expiresAtMs, double
     holdBackendPaused_ = false;
     clearSidecarSubtitle();
     mediaFileLoaded_ = false;
+    setBufferedUntil(0);
     scheduleExpiryCheck();
     applyVolumeToBackend();
+    applyTrackTiming();
     if (request_.frameRate > 0) beginRefreshRateSwitch(request_.frameRate);
     trackSelectionPending_ = true;
     position_ = std::max(0.0, sourcePosition);
@@ -873,12 +899,12 @@ void VideoPlaybackEngine::loadUrl(const QString &url, qint64 expiresAtMs, double
     emit stateChanged();
     emit pausedChanged();
     emit positionChanged();
+    renegotiating_ = false;
     if (!backend_->load(url, backendStart, paused)) {
         fail(QStringLiteral("mpv could not load the delivered media."));
         return;
     }
     startSubtitleForDelivery();
-    renegotiating_ = false;
     emit informationLineChanged();
 }
 
@@ -906,13 +932,18 @@ void VideoPlaybackEngine::checkDeliveryExpiry()
         return;
     }
     if (renegotiating_ || negotiationInFlight_) return;
+    renegotiateAtCursor(DeliveryPurpose::Expiry);
+}
+
+void VideoPlaybackEngine::renegotiateAtCursor(DeliveryPurpose purpose)
+{
     double position = position_;
     if (backend_) {
         const double backendPosition = backend_->position();
         if (std::isfinite(backendPosition) && backendPosition >= 0) position = mediaStart_ + backendPosition;
     }
     const bool paused = paused_ || (backend_ && backend_->isPaused());
-    beginRenegotiation(DeliveryPurpose::Expiry, position, paused);
+    beginRenegotiation(purpose, position, paused);
 }
 
 bool VideoPlaybackEngine::selectQualityTier(const QString &qualityTier)
@@ -925,16 +956,138 @@ bool VideoPlaybackEngine::selectQualityTier(const QString &qualityTier)
     std::optional<QString> next;
     if (!qualityTier.isEmpty() && qualityTier != QStringLiteral("auto")) next = qualityTier;
     if (next == request_.qualityTier) return true;
-    double position = position_;
-    if (backend_) {
-        const double backendPosition = backend_->position();
-        if (std::isfinite(backendPosition) && backendPosition >= 0) position = mediaStart_ + backendPosition;
-    }
-    const bool paused = paused_ || (backend_ && backend_->isPaused());
     request_.qualityTier = next;
     emit qualityTierChanged();
-    beginRenegotiation(DeliveryPurpose::Quality, std::max(0.0, position), paused);
+    beginWait(QStringLiteral("change"), std::nullopt, QStringLiteral("quality"));
+    renegotiateAtCursor(DeliveryPurpose::Change);
     return true;
+}
+
+void VideoPlaybackEngine::setSubtitleOffsetMs(int milliseconds)
+{
+    const int offset = std::clamp(milliseconds, -kMaxTrackOffsetMs, kMaxTrackOffsetMs);
+    if (offset == request_.subtitleOffsetMs) return;
+    request_.subtitleOffsetMs = offset;
+    applyTrackTiming();
+    emit trackTimingChanged();
+    renewBurnedInSubtitle();
+}
+
+void VideoPlaybackEngine::setAudioOffsetMs(int milliseconds)
+{
+    const int offset = std::clamp(milliseconds, -kMaxTrackOffsetMs, kMaxTrackOffsetMs);
+    if (offset == request_.audioOffsetMs) return;
+    request_.audioOffsetMs = offset;
+    applyTrackTiming();
+    emit trackTimingChanged();
+}
+
+void VideoPlaybackEngine::applyTrackTiming()
+{
+    if (!backend_) return;
+    backend_->setPropertyString(QStringLiteral("sub-delay"), delayText(request_.subtitleOffsetMs));
+    // Delaying the sound in the player keeps the source stream; the server would have to encode it.
+    backend_->setPropertyString(QStringLiteral("audio-delay"), delayText(request_.audioOffsetMs));
+}
+
+/** The picture carries a burned-in subtitle, so its new timing needs a new stream. */
+void VideoPlaybackEngine::renewBurnedInSubtitle()
+{
+    if (delivery_.subtitleDelivery != QStringLiteral("burn-in") || !mediaFileLoaded_
+        || request_.subtitleOffsetMs == negotiatedSubtitleOffsetMs_ || renegotiating_
+        || negotiationInFlight_ || state_ == QStringLiteral("ended")) {
+        return;
+    }
+    beginWait(QStringLiteral("change"), std::nullopt, QStringLiteral("subtitles"));
+    renegotiateAtCursor(DeliveryPurpose::Change);
+}
+
+void VideoPlaybackEngine::setSubtitleAppearance(const QString &size, bool background)
+{
+    const double scale = size == QStringLiteral("small") ? 0.8 : size == QStringLiteral("large") ? 1.25 : 1.0;
+    subtitleStyle_ = {
+        {QStringLiteral("sub-font-size"), QString::number(kSubtitleFontSize * scale)},
+        {QStringLiteral("sub-border-style"),
+         background ? QStringLiteral("background-box") : QStringLiteral("outline-and-shadow")},
+        {QStringLiteral("sub-back-color"),
+         background ? QStringLiteral("#CC000000") : QStringLiteral("#00000000")},
+    };
+    applySubtitleAppearance();
+}
+
+void VideoPlaybackEngine::resetSubtitleAppearance()
+{
+    subtitleStyle_.clear();
+    applySubtitleAppearance();
+}
+
+void VideoPlaybackEngine::applySubtitleAppearance()
+{
+    if (!backend_ || !backendPrepared_) return;
+    if (!subtitleStyle_.isEmpty() && ownSubtitleStyle_.isEmpty()) {
+        for (auto it = subtitleStyle_.cbegin(); it != subtitleStyle_.cend(); ++it) {
+            ownSubtitleStyle_.insert(it.key(), backend_->propertyString(it.key()));
+        }
+    }
+    const QMap<QString, QString> &style = subtitleStyle_.isEmpty() ? ownSubtitleStyle_ : subtitleStyle_;
+    for (auto it = style.cbegin(); it != style.cend(); ++it) backend_->setPropertyString(it.key(), it.value());
+}
+
+void VideoPlaybackEngine::awaitStart(double position)
+{
+    beginWait(QStringLiteral("start"), std::max(0.0, position));
+}
+
+void VideoPlaybackEngine::beginWait(const QString &cause, std::optional<double> target, const QString &change)
+{
+    Wait next;
+    next.cause = cause;
+    next.change = change;
+    next.target = target;
+    next.startedAtMs = clock_().toUTC().toMSecsSinceEpoch();
+    // The viewer has seen nothing yet, so a seek or a new negotiation continues the same start.
+    if (wait_ && wait_->cause == QStringLiteral("start")
+        && (cause == QStringLiteral("start") || cause == QStringLiteral("skip"))) {
+        next.cause = wait_->cause;
+        next.stage = wait_->stage;
+        next.startedAtMs = wait_->startedAtMs;
+    }
+    wait_ = next;
+    emit waitingChanged();
+}
+
+void VideoPlaybackEngine::setWaitStage(const QString &stage)
+{
+    if (!wait_ || wait_->stage == stage) return;
+    wait_->stage = stage;
+    emit waitingChanged();
+}
+
+void VideoPlaybackEngine::endWait()
+{
+    if (!wait_) return;
+    wait_.reset();
+    emit waitingChanged();
+}
+
+QVariantMap VideoPlaybackEngine::waiting() const
+{
+    if (!wait_) return {};
+    QVariantMap map{
+        {QStringLiteral("cause"), wait_->cause},
+        {QStringLiteral("change"), wait_->change},
+        {QStringLiteral("stage"), wait_->stage},
+        {QStringLiteral("startedAt"), wait_->startedAtMs},
+    };
+    if (wait_->target) map.insert(QStringLiteral("target"), *wait_->target);
+    return map;
+}
+
+void VideoPlaybackEngine::setBufferedUntil(double position)
+{
+    if (bufferedUntil_ == position) return;
+    bufferedUntil_ = position;
+    emit bufferedUntilChanged();
 }
 
 void VideoPlaybackEngine::pause()
@@ -946,6 +1099,7 @@ void VideoPlaybackEngine::pause()
         if (std::isfinite(at) && at >= 0) position_ = mediaStart_ + at;
     }
     paused_ = true;
+    if (wait_ && wait_->cause == QStringLiteral("stall")) endWait();
     state_ = QStringLiteral("paused");
     backend_->setPaused(true);
     emit pausedChanged();
@@ -991,6 +1145,10 @@ void VideoPlaybackEngine::seek(double positionSeconds)
     if (!backend_ || !std::isfinite(positionSeconds)) return;
     double target = std::max(0.0, positionSeconds);
     if (duration_ > 0) target = std::min(target, duration_);
+    if (!presentationActive_ && state_ != QStringLiteral("idle") && state_ != QStringLiteral("error")
+        && state_ != QStringLiteral("ended")) {
+        beginWait(QStringLiteral("skip"), target);
+    }
     if (!presentationActive_ && delivery_.requiresSigning()) {
         if (state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")) return;
         position_ = target;
@@ -1049,6 +1207,8 @@ void VideoPlaybackEngine::stop()
     presentationLoop_ = false;
     mediaFileLoaded_ = false;
     holdBackendPaused_ = false;
+    setBufferedUntil(0);
+    endWait();
     clearSidecarSubtitle(false);
     if (backend_) {
         stopping_ = true;
@@ -1098,7 +1258,6 @@ bool VideoPlaybackEngine::selectSubtitleTrack(int streamIndex, const QString &ke
     if (requestedKey.isEmpty()) delivery_.subtitleDelivery = QStringLiteral("off");
     else if (!sidecar) delivery_.subtitleDelivery = QStringLiteral("independent");
     clearSidecarSubtitle();
-    backend_->setPropertyString(QStringLiteral("sub-delay"), subtitleDelayText(request_.subtitleOffsetMs));
     if (sidecar) {
         backend_->selectSubtitleTrack(-1);
         startSidecarLoad(requestedKey, fontKeys, title, language, QString());
@@ -1214,7 +1373,6 @@ void VideoPlaybackEngine::applyTrackSelection()
     if (audioIndex) {
         if (!backend_->selectTrackByStreamIndex(QStringLiteral("audio"), *audioIndex)) selected = false;
     }
-    backend_->setPropertyString(QStringLiteral("sub-delay"), subtitleDelayText(request_.subtitleOffsetMs));
     const QString selectedKey = delivery_.selectedSubtitleKey.isEmpty()
         ? request_.selectedSubtitleKey : delivery_.selectedSubtitleKey;
     const bool burnIn = delivery_.subtitleDelivery == QStringLiteral("burn-in");
@@ -1357,7 +1515,6 @@ void VideoPlaybackEngine::applyReadySidecar()
     if (!readySidecarFontsDir_.isEmpty()) {
         backend_->setPropertyString(QStringLiteral("sub-fonts-dir"), readySidecarFontsDir_);
     }
-    backend_->setPropertyString(QStringLiteral("sub-delay"), subtitleDelayText(request_.subtitleOffsetMs));
     if (!backend_->addSubtitleFile(readySidecarPath_, sidecarTitle_, sidecarLanguage_)) {
         failSubtitle(QStringLiteral("The selected subtitle could not be loaded."));
         return;
@@ -1448,6 +1605,14 @@ void VideoPlaybackEngine::onBackendFileLoaded()
     applyTrackSelection();
     applyReadySidecar();
     refreshBackendDetails();
+    renewBurnedInSubtitle();
+}
+
+void VideoPlaybackEngine::onBackendPlaybackRestarted()
+{
+    // A stream that is being replaced can still restart, and its picture is not the awaited one.
+    if (!mediaFileLoaded_ || holdBackendPaused_ || renegotiating_ || negotiationInFlight_) return;
+    endWait();
 }
 
 void VideoPlaybackEngine::onBackendTracks(const QVariantList &tracks)
@@ -1507,6 +1672,7 @@ void VideoPlaybackEngine::onBackendEndFile(const QString &reason)
     position_ = endPosition;
     emit positionChanged();
     reporter_.ended(position_);
+    endWait();
     encodedHeartbeatTimer_.stop();
     restoreRefreshRate();
     state_ = QStringLiteral("ended");
@@ -1537,6 +1703,19 @@ void VideoPlaybackEngine::onBackendProperty(const QString &name, const QVariant 
             emit stateChanged();
             emit presentationEnded(endedSequence);
         }
+    } else if (name == QStringLiteral("demuxer-cache-time")) {
+        if (holdBackendPaused_ || presentationActive_) return;
+        bool known = false;
+        const double until = value.toDouble(&known);
+        setBufferedUntil(known && std::isfinite(until) && until > 0 ? mediaStart_ + until : 0);
+    } else if (name == QStringLiteral("paused-for-cache")) {
+        if (value.toBool()) {
+            if (!wait_ && !paused_ && !presentationActive_ && state_ == QStringLiteral("playing")) {
+                beginWait(QStringLiteral("stall"));
+            }
+        } else if (wait_ && wait_->cause == QStringLiteral("stall") && mediaFileLoaded_ && !renegotiating_) {
+            endWait();
+        }
     } else if (name == QStringLiteral("hwdec-current") || name == QStringLiteral("frame-drop-count")) {
         refreshBackendDetails();
     }
@@ -1560,6 +1739,8 @@ void VideoPlaybackEngine::failSubtitle(const QString &message)
 void VideoPlaybackEngine::fail(const QString &message)
 {
     errorMessage_ = message;
+    endWait();
+    setBufferedUntil(0);
     clearEncodedSignWait();
     releaseEncodedSession();
     holdBackendPaused_ = false;

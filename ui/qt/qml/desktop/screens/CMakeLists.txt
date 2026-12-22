@@ -36,9 +36,15 @@ qt_add_qml_module(desktop_screens
         media/DesktopExternalLink.qml
         media/DesktopMetadataAttribution.qml
         player/DesktopDiscMenuOverlay.qml
+        player/DesktopPlaybackWaiting.qml
+        player/DesktopPlayerChapters.qml
+        player/DesktopPlayerPanel.qml
+        player/DesktopPlayerSettings.qml
+        player/DesktopPreviewFrame.qml
         movies/DesktopMovieEditDialog.qml
         movies/MovieDetailsSection.qml
         player/DesktopVideoPlayerOverlay.qml
+        player/DesktopVideoTimeline.qml
         music/MusicHomePage.qml
         music/MusicAlbumsPage.qml
         music/MusicAlbumDetailPage.qml

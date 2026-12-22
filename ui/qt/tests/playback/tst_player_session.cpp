@@ -1172,6 +1172,125 @@ private slots:
         QCOMPARE(fixture.engine.delivery().selectedSubtitleKey, key2);
         QCOMPARE(fixture.session.selectedSubtitleKey(), key2);
     }
+
+    void chaptersAndTheTimelinePreviewFollowThePlaybackInformation()
+    {
+        Fixture fixture;
+        QJsonObject title = information(QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)}, QJsonArray{});
+        title.insert(u"chapters"_s, QJsonArray{
+            QJsonObject{{u"start"_s, 0}, {u"end"_s, 60}, {u"title"_s, u"Opening"_s}},
+            QJsonObject{{u"start"_s, 60}, {u"end"_s, 120}, {u"title"_s, u"Contact"_s}},
+        });
+        title.insert(u"preview"_s, QJsonObject{
+            {u"state"_s, u"ready"_s}, {u"url"_s, u"/api/videos/video-1/timeline-preview"_s},
+            {u"interval"_s, 10}, {u"width"_s, 160}, {u"height"_s, 90}, {u"columns"_s, 10}, {u"count"_s, 12},
+        });
+        fixture.info.insert(u"video-1"_s, title);
+        VideoPlaybackRequest request = episodeRequest();
+        request.party = u"party-1"_s;
+
+        fixture.session.open(request);
+        QCOMPARE(fixture.session.informationState(), u"loading"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.session.informationState(), u"ready"_s);
+        QCOMPARE(fixture.session.chapters().size(), 2);
+        const QVariantMap chapter = fixture.session.chapters().at(1).toMap();
+        QCOMPARE(chapter.value(u"start"_s).toDouble(), 60.0);
+        QCOMPARE(chapter.value(u"end"_s).toDouble(), 120.0);
+        QCOMPARE(chapter.value(u"title"_s).toString(), u"Contact"_s);
+        const QVariantMap preview = fixture.session.timelinePreview();
+        QCOMPARE(preview.value(u"path"_s).toString(), u"/api/videos/video-1/timeline-preview?party=party-1"_s);
+        QCOMPARE(preview.value(u"interval"_s).toDouble(), 10.0);
+        QCOMPARE(preview.value(u"count"_s).toInt(), 12);
+
+        fixture.info.insert(u"video-2"_s, information(QJsonArray{}, QJsonArray{}));
+        fixture.session.open(episodeRequest(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s));
+        QVERIFY(fixture.session.chapters().isEmpty());
+        QVERIFY(fixture.session.timelinePreview().isEmpty());
+    }
+
+    void informationThatFailedToLoadCanBeAskedForAgain()
+    {
+        Fixture fixture;
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"series"_s));
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.session.informationState(), u"failed"_s);
+        QVERIFY(fixture.session.audioTracks().isEmpty());
+
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{subtitleTrack(u"s1-en"_s, 4, u"eng"_s)}));
+        fixture.session.reloadInformation();
+        QCOMPARE(fixture.session.informationState(), u"loading"_s);
+        QTRY_COMPARE(fixture.session.informationState(), u"ready"_s);
+        QCOMPARE(fixture.session.audioTracks().size(), 1);
+        // The tracks the title would have opened with now play.
+        QCOMPARE(fixture.session.selectedAudioKey(), u"a1-en"_s);
+        QCOMPARE(fixture.session.selectedSubtitleKey(), u"s1-en"_s);
+        QCOMPARE(fixture.backend->selections.last(), qMakePair(u"sub"_s, 4));
+        QCOMPARE(fixture.backend->loads.size(), 1);
+        QVERIFY(fixture.subtitlePutBodies.isEmpty());
+    }
+
+    void aResumedTitleSaysWhereAndCanStartOver()
+    {
+        Fixture fixture;
+        fixture.info.insert(u"video-1"_s, information(QJsonArray{}, QJsonArray{}));
+        VideoPlaybackRequest request = episodeRequest();
+        fixture.session.open(request);
+        QCOMPARE(fixture.session.resumedAt(), 0.0);
+        request.startPosition = 42;
+        fixture.session.open(request);
+        QCOMPARE(fixture.session.resumedAt(), 42.0);
+        QCOMPARE(fixture.engine.waiting().value(u"cause"_s).toString(), u"start"_s);
+        QCOMPARE(fixture.engine.waiting().value(u"target"_s).toDouble(), 42.0);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+
+        fixture.session.dismissResumeNotice();
+        QCOMPARE(fixture.session.resumedAt(), 0.0);
+        QVERIFY(fixture.session.retry());
+        QCOMPARE(fixture.session.resumedAt(), 0.0);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.backend->loads.last().start, 42.0);
+
+        fixture.session.open(request);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.session.startOver();
+        QCOMPARE(fixture.backend->seeks.last(), 0.0);
+        QCOMPARE(fixture.session.resumedAt(), 0.0);
+    }
+
+    void trackTimingLastsForTheTitleOnly()
+    {
+        Fixture fixture;
+        fixture.info.insert(u"video-1"_s, information(QJsonArray{}, QJsonArray{}));
+        fixture.info.insert(u"video-2"_s, information(QJsonArray{}, QJsonArray{}));
+        QJsonObject next = viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s);
+        next.insert(u"positionSeconds"_s, 15);
+        fixture.upNext.insert(u"ep-1|video-1"_s, successorData(u"ep-1"_s, u"video-1"_s, 100.0, next));
+        fixture.session.setCountdownDurationMs(0);
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.session.setSubtitleOffset(300);
+        fixture.session.setAudioOffset(-200);
+        QCOMPARE(fixture.engine.subtitleOffsetMs(), 300);
+        QCOMPARE(fixture.engine.audioOffsetMs(), -200);
+
+        QVERIFY(fixture.session.retry());
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.subtitleOffsetMs(), 300);
+        QCOMPARE(fixture.backend->properties.value(u"audio-delay"_s), u"-0.200"_s);
+
+        fixture.backend->emitPosition(105);
+        QTRY_COMPARE(fixture.session.videoId(), u"video-2"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.subtitleOffsetMs(), 0);
+        QCOMPARE(fixture.engine.audioOffsetMs(), 0);
+        QCOMPARE(fixture.backend->loads.last().start, 15.0);
+        // The viewer watched straight on, so there is nothing to announce or start over.
+        QCOMPARE(fixture.session.resumedAt(), 0.0);
+    }
 };
 
 QTEST_GUILESS_MAIN(PlayerSessionTest)

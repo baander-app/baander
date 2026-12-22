@@ -408,6 +408,7 @@ FocusScope {
         title: root.controller ? root.controller.playerTitle : ""
         creditWarning: root.controller ? root.controller.playbackCreditWarning : ""
         handlesDiscTitles: false
+        handlesEngineMessages: !root.uiMode || String(root.uiMode.mode) !== "desktop"
         onBackRequested: if (root.controller) root.controller.requestLeavePlayer()
     }
 

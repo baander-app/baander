@@ -135,6 +135,15 @@ void ViewingProgressReporter::flush()
     flushQueue();
 }
 
+void ViewingProgressReporter::discardPending()
+{
+    ++queueSerial_;
+    inFlight_ = false;
+    if (queue_.isEmpty()) return;
+    queue_.clear();
+    emit pendingChanged();
+}
+
 void ViewingProgressReporter::send(const QString &videoId, const QJsonObject &body,
                                    std::function<void(bool ok, const QString &error)> done)
 {
@@ -169,8 +178,8 @@ void ViewingProgressReporter::flushQueue()
     inFlight_ = true;
     const QueuedReport item = queue_.first();
     auto completed = std::make_shared<bool>(false);
-    send(item.videoId, item.body, [this, completed](bool ok, const QString &error) {
-        if (*completed) return;
+    send(item.videoId, item.body, [this, completed, serial = queueSerial_](bool ok, const QString &error) {
+        if (*completed || serial != queueSerial_) return;
         *completed = true;
         inFlight_ = false;
         if (!queue_.isEmpty()) {

@@ -57,6 +57,16 @@ struct PlaybackChapter
     QString title;
 };
 
+/** A sheet of video frames, one every `interval` seconds, in rows of `columns` cells of equal size. */
+struct TimelinePreview
+{
+    double interval = 0;
+    int width = 0;
+    int height = 0;
+    int columns = 0;
+    int count = 0;
+};
+
 struct VideoPlaybackInformation
 {
     bool valid = false;
@@ -64,6 +74,8 @@ struct VideoPlaybackInformation
     QList<AudioTrackOption> audioTracks;
     QList<SubtitleTrackOption> subtitleTracks;
     QList<PlaybackChapter> chapters;
+    /** Empty until the server has made the sheet. */
+    std::optional<TimelinePreview> preview;
 };
 
 struct AudioChoice
