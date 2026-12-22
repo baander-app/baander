@@ -1,12 +1,13 @@
 import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import Baander.Desktop.Screens
 import Baander.Desktop.Shell
 
 /**
- * Desktop entry surface. Reads the optional `desktopAuth` context property: when it reports
- * `authenticated === true` the shell is shown; otherwise the optional `authComponent` loads,
- * or a sign-in placeholder is shown. The auth controller and QML flow are separate modules.
+ * Desktop entry surface. Reads the optional `desktopAuth` context property: an account that is
+ * signed in and has verified its address gets the shell; otherwise the optional `authComponent`
+ * loads, or a sign-in placeholder is shown. The auth controller and QML flow are separate modules.
  */
 FocusScope {
     id: root
@@ -18,6 +19,8 @@ FocusScope {
 
     readonly property bool authenticated: root.auth !== null && root.auth !== undefined
         && root.auth.authenticated === true
+    /** The server refuses an account with an unverified address everything the shell shows. */
+    readonly property bool admitted: root.authenticated && root.auth.awaitsVerification !== true
     readonly property bool isAdmin: {
         const auth = root.auth;
         if (!auth) return false;
@@ -35,6 +38,10 @@ FocusScope {
     readonly property alias shell: desktopShell
     readonly property alias authLoader: authLoader
     readonly property alias authPlaceholder: authPlaceholder
+    readonly property alias emailDialog: emailDialog
+    readonly property alias conflictDialog: conflictDialog
+
+    onAdmittedChanged: if (root.admitted && desktopShell && desktopShell.ready) desktopShell.loadAccount()
 
     function switchToTv() { desktopShell.switchToTv(); }
     function switchToDesktop() { desktopShell.switchToDesktop(); }
@@ -45,7 +52,7 @@ FocusScope {
         id: authLoader
         objectName: "desktopAuthLoader"
         anchors.fill: parent
-        active: !root.authenticated
+        active: !root.admitted
         visible: active
         sourceComponent: root.authComponent
     }
@@ -54,7 +61,7 @@ FocusScope {
         id: authPlaceholder
         objectName: "desktopAuthPlaceholder"
         anchors.fill: parent
-        visible: !root.authenticated && root.authComponent === null
+        visible: !root.admitted && root.authComponent === null
         enabled: visible
 
         Rectangle {
@@ -108,12 +115,36 @@ FocusScope {
         id: desktopShell
         objectName: "desktopShell"
         anchors.fill: parent
-        visible: root.authenticated
+        visible: root.admitted
         enabled: visible
         controller: root.controller
         uiMode: root.uiMode
         auth: root.auth
         api: root.api
         isAdmin: root.isAdmin
+    }
+
+    Connections {
+        target: desktopShell.notificationsPanel
+        function onOpenRequested(path) { desktopShell.navigate(path); }
+    }
+
+    SettingsConflictDialog {
+        id: conflictDialog
+        objectName: "desktopLayoutConflictDialog"
+        conflict: root.admitted ? desktopShell.preferencesSync.conflict : null
+    }
+
+    Connections {
+        target: authLoader.item
+        ignoreUnknownSignals: true
+        function onChangeEmailRequested() { emailDialog.openDialog(); }
+    }
+
+    SettingsEmailDialog {
+        id: emailDialog
+        objectName: "desktopGateEmailDialog"
+        api: root.api
+        auth: root.auth
     }
 }

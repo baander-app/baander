@@ -49,10 +49,13 @@ FocusScope {
     readonly property alias accountSection: accountSection
     readonly property alias securitySection: securitySection
     readonly property alias devicesSection: devicesSection
+    readonly property alias companionsSection: companionsSection
     readonly property alias connectionsSection: connectionsSection
     readonly property alias sidebarSection: sidebarSection
     readonly property alias aboutSection: aboutSection
     readonly property alias downloadsButton: downloadsButton
+    readonly property alias conflictDialog: conflictDialog
+    readonly property alias liveReload: liveReload
 
     signal equalizerRequested()
     signal adminRequested()
@@ -85,6 +88,21 @@ FocusScope {
         api: root.api
         auth: root.auth
         controller: root.controller
+        editing: subtitleDefaults.dirty || audioSection.editing
+    }
+
+    DesktopLiveReload {
+        id: liveReload
+        families: ["preferences"]
+        held: settingsController.held
+        reload: done => settingsController.refresh(done)
+    }
+
+    SettingsConflictDialog {
+        id: conflictDialog
+        objectName: "settingsConflictDialog"
+        // A page behind the sign-in screen asks nothing.
+        conflict: root.visible ? settingsController.conflict : null
     }
 
     Rectangle {
@@ -286,6 +304,7 @@ FocusScope {
                     objectName: "settingsSecuritySection"
                     width: parent.width
                     auth: root.auth
+                    api: root.api
                 }
             }
 
@@ -306,6 +325,13 @@ FocusScope {
                     objectName: "settingsDevicesSection"
                     width: parent.width
                     store: settingsController
+                }
+
+                SettingsCompanions {
+                    id: companionsSection
+                    objectName: "settingsCompanions"
+                    width: parent.width
+                    api: root.api
                 }
             }
 

@@ -21,6 +21,7 @@ FocusScope {
 
     signal authenticated()
     signal continueRequested()
+    signal changeEmailRequested()
 
     function openRoute(name) { root.route = name; }
     function openLogin() { root.route = "login"; }
@@ -103,7 +104,9 @@ FocusScope {
             if (root.currentRoute === "guestSetup") return guestComponent;
             if (root.currentRoute === "oauthConsent") return oauthComponent;
             if (root.currentRoute === "device") return deviceComponent;
-            if (root.auth && root.auth.authenticated === true) return signedInComponent;
+            if (root.auth && root.auth.authenticated === true) {
+                return root.auth.awaitsVerification === true ? gateComponent : signedInComponent;
+            }
             if (root.currentRoute === "register") return registerComponent;
             if (root.currentRoute === "forgotPassword") return forgotComponent;
             return loginComponent;
@@ -221,6 +224,14 @@ FocusScope {
             anchors.fill: parent
             onLoginRequested: root.openLogin()
             onContinueRequested: root.continueRequested()
+        }
+    }
+
+    Component {
+        id: gateComponent
+        VerificationGateScreen {
+            anchors.fill: parent
+            onChangeEmailRequested: root.changeEmailRequested()
         }
     }
 

@@ -15,6 +15,9 @@ Column {
     readonly property var auth: root.store ? root.store.auth : null
     property bool syncingName: false
     property bool savingName: false
+    /** The name the profile last gave the field; any other text in it is an unsaved edit. */
+    property string shownName: ""
+    readonly property bool nameEdited: nameField.text !== root.shownName
     property bool resending: false
     property bool savingLanguage: false
     property string profileError: ""
@@ -63,6 +66,7 @@ Column {
     readonly property alias languageErrorLabel: languageErrorLabel
     readonly property alias languageRetryButton: languageRetryButton
     readonly property alias logoutButton: logoutButton
+    readonly property alias liveReload: liveReload
     readonly property alias noticeLabel: noticeLabel
     readonly property alias errorLabel: errorLabel
 
@@ -91,9 +95,13 @@ Column {
     }
 
     function syncProfile() {
-        root.syncingName = true
-        nameField.text = root.auth && root.auth.name ? String(root.auth.name) : ""
-        root.syncingName = false
+        const name = root.auth && root.auth.name ? String(root.auth.name) : ""
+        if (!root.nameEdited) {
+            root.syncingName = true
+            nameField.text = name
+            root.syncingName = false
+        }
+        root.shownName = name
     }
 
     function syncLanguage() {
@@ -124,6 +132,7 @@ Column {
                 return
             }
             root.profileNotice = "Profile updated."
+            if (String(nameField.text).trim() === name) root.shownName = nameField.text
             if (root.auth && typeof root.auth.refreshProfile === "function") root.auth.refreshProfile()
         })
     }
@@ -193,6 +202,12 @@ Column {
         function onSettingsChanged() { root.syncLanguage() }
     }
 
+    DesktopLiveReload {
+        id: liveReload
+        families: ["account"]
+        held: root.nameEdited || root.savingName
+        reload: done => root.auth.refreshProfileSilently(done)
+    }
 
     Component.onCompleted: {
         root.syncProfile()
@@ -396,7 +411,7 @@ Column {
             DesktopText {
                 width: parent.width
                 visible: !root.hasPassword
-                text: "Passkeys are unavailable in the desktop client. Use the web app in a browser for passkey sign-in, registration, and passkey step-up."
+                text: "Passkey sign-in, registration and passkey step-up are not available in the desktop client. Use the web app in a browser."
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WordWrap

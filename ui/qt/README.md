@@ -254,13 +254,20 @@ Access tokens refresh through the first-party `POST /api/auth/refresh` body `{re
 has no access token or `ath` claim. The refresh answers `400 use_dpop_nonce` until a nonce is included; the client
 handles that retry through the same nonce handling as other requests, and concurrent expired or 401 requests wait
 for one refresh. Rotated tokens and the response nonce are persisted; a 401 or OAuth rejection of the refresh clears
-the session and key, while a transport failure or 503 leaves the session and fails only that request. `logout` posts
-`/api/auth/logout` and then clears the local session and key even when the server cannot be reached, leaving a
-notice when the server-side session may remain active.
+the session and key, while a transport failure or 503 leaves the session and fails only that request.
+
+`logout` ends the local session at once and leaves the server's part to `PendingLogouts`. Each logout is a 0600
+file in the `logouts` directory beside `session.json`, with the server address, the tokens and the reference to the
+DPoP key, which stays in the key store until the file is removed. Delivery starts right away and again at every
+start, through an `ApiClient` of its own for that address, so nothing of the entry reaches another server. An
+expired access token is refreshed first, and the rotated tokens are saved before the logout goes out. The entry is
+removed once the server confirms the logout or refuses the refresh, or when the key can no longer sign. After a
+network failure or a 503 it stays and is sent again with a delay that grows to five minutes.
 
 The QML module `Baander.Desktop.Auth` provides `AuthPage`, the local form/alert/button primitives and the screens
 `LoginScreen`, `RegisterScreen`, `ForgotPasswordScreen`, `ResetPasswordScreen`, `VerifyEmailScreen`,
-`GuestSetupScreen`, `OAuthConsentScreen`, `DeviceAuthorizationScreen` and `ServerSetupScreen`. `DesktopAuthRoot`
+`GuestSetupScreen`, `OAuthConsentScreen`, `DeviceAuthorizationScreen`, `ServerSetupScreen` and
+`VerificationGateScreen`. `DesktopAuthRoot`
 is the embeddable auth gate: add `Baander.Desktop.Auth`, place `DesktopAuthRoot` in the shell (or set its `auth`
 property to a controller), and call `openLogin()`, `openRegister()`, `openForgotPassword()`,
 `openResetPassword(token)`, `openVerifyEmail(token)`, `openGuestSetup(token)`, `openDeviceAuthorization(code)`,
@@ -269,7 +276,13 @@ and `authenticated`/`continueRequested` signals let the shell show or hide the s
 server address the gate shows the server setup; otherwise it shows login, registration, reset, verification,
 guest password setup, consent and device screens. `openVerifyEmail` passes its token to the signed-in
 verification screen, while `openGuestSetup` inspects that token and sets up the guest's password while signed out. The OAuth consent decision shows its validated return address
-and opens it only from its button, never automatically. Wire the objects before loading `DesktopAuthRoot`:
+and opens it only from its button, never automatically.
+
+The server refuses an account everything but its own profile until its email address is verified, so while
+`awaitsVerification` is true the auth root shows `VerificationGateScreen` and the shell stays hidden. The gate sends
+the link again, reads the profile again from "Check again" and whenever the window becomes active, and emits
+`changeEmailRequested`, which `DesktopRoot` answers with the email dialog. Once the address is verified, the shell
+reads the preferences, the sidebar and the open page again. Wire the objects before loading `DesktopAuthRoot`:
 
 ```cpp
 engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
@@ -302,14 +315,16 @@ Component.onCompleted: desktopApi.getWithQuery("/api/songs/", { "limit": 50 }, f
 Platform WebAuthn passkeys have no Qt implementation in this client: passkey sign-in and guest passkey setup
 are not called, and the screens show the password paths with a note that passkeys require the web app in a
 browser. An account with only a passkey must use the web app. Saved tokens are protected by the 0600 session file
-permissions, not by an OS keychain; the TPM protects only a TPM-backed DPoP key, not the token file. Logout
-failures are not queued for retry, so a server that is unreachable at logout may keep the session until it is
-revoked elsewhere or expires.
+permissions, not by an OS keychain; the TPM protects only a TPM-backed DPoP key, not the token file. The same holds
+for the tokens of a queued logout. A server that is unreachable at logout keeps the session until the client runs
+again and reaches it, or until the session is revoked elsewhere or expires.
 
 `tst_desktop_server_config`, `tst_desktop_auth`, `tst_desktop_api` and `tst_desktop_auth_qml` cover the server URL
 defaults and persistence, password/TOTP/nonce login, refresh rotation and 401 retry, rejected refresh, logout,
 registration/reset/verification/guest/device/OAuth endpoints with request shapes and errors, the QML bridge's
 methods and callbacks, and the auth screens' state transitions using a local HTTP server and a QML auth stub.
+`tst_desktop_pending_logouts` covers the queued logouts: the refresh before a logout, kept and removed entries,
+the fixed address and the file permissions.
 
 ## Build and test
 
@@ -874,14 +889,29 @@ these screens through the shared API bridge.
 
 `SettingsPage` and `qml/desktop/screens/settings/` provide audio, video, party and subtitle preferences,
 appearance mood/accent controls that apply to `DesktopTheme` immediately, account profile/email/password
-step-up dialogs, security status with the passkey/TOTP limitations, registered-device rename/forget,
-signed-in-device revocation, personal OAuth connection management, sidebar configuration editing and
-application per media type, and a notifications panel with unread badge, pagination, mark-read and delete.
+step-up dialogs, security status with the passkey/TOTP limitations, the passkey list with deletion after the same
+step-up, registered-device rename/forget, signed-in-device revocation, companion pairing codes and unpairing,
+personal OAuth connection management, sidebar configuration editing and application per media type, and a
+notifications panel with unread badge, pagination, mark-read and delete. Opening a notification marks it read and
+goes to the page it is about.
 "Desktop app" holds the settings of this installation (`DesktopSettings`, in `desktop.ini`): hardware decoding
 off makes mpv decode on the CPU from the next video on. TV mode always decodes in hardware when it can.
-The shell loads player/layout preferences and sidebar config at startup; notifications refresh on open,
-after actions and when the live session reports a change. Passkey management and TOTP setup are not exposed,
-matching the web client's paths.
+The shell loads player/layout preferences and sidebar config at startup and when an account is let in;
+notifications refresh on open, after actions and when the live session reports a change. Passkeys are registered in
+the web app, and TOTP setup is not exposed, matching the web client's paths.
+
+A save of the audio, player or layout preferences that meets a newer server version (409) opens
+`SettingsConflictDialog`: "Keep my changes" saves again over that version, "Use server version" reads and applies the
+server's side. Layout saves go out one at a time, so quick changes never conflict with each other.
+The shell reads the theme and the layout again on every page when the family `preferences` changes.
+
+With an open settings page, the sections follow the server. Preferences, theme and sidebar configuration belong to
+the family `preferences`, the profile, passkeys and connections to `account`, and both device lists to `devices`.
+The server announces no change of the companions, so that list is read when the page opens and when a code is
+closed. `SettingsList` is the list behind the device, connection, passkey and companion sections. An unsaved name
+holds the read of the profile, an unsaved subtitle choice or loudness target that of the preferences, and an unsaved
+sidebar edit that of the sidebar configuration. When a device is renamed elsewhere while its rename dialog holds a
+typed name, the dialog asks which name to keep.
 
 ### Movies, TV, people, search and desktop video player
 

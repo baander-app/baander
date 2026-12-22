@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -514,26 +515,20 @@ private slots:
         QVERIFY(restored->profile().isEmpty());
     }
 
-    void logoutCallsServerAndClearsLocalSessionAndKey()
+    void logoutEndsTheLocalSessionBeforeTheServerAnswers()
     {
         Fixture fixture;
         QVERIFY(fixture.directory.isValid());
         LocalHttpServer server;
         fixture.setServerUrl(server.baseUrl().toString());
-        auto logoutStatus = std::make_shared<int>(200);
         const QJsonObject user = profileJson();
-
-        server.setHandler([&server, user, logoutStatus](const LocalHttpServer::Request &request) {
+        server.setHandler([user](const LocalHttpServer::Request &request) {
             if (request.path == "/api/auth/login") {
-                const int count = server.requests().size();
-                return jsonResponse(200,
-                                    authResponse(count > 1 ? u"access-2"_s : u"access-login"_s,
-                                                 count > 1 ? u"refresh-2"_s : u"refresh-login"_s, user),
-                                    {{"DPoP-Nonce", "logout-nonce"}});
+                return jsonResponse(200, authResponse(u"access-login"_s, u"refresh-login"_s, user));
             }
             if (request.path == "/api/auth/logout") {
-                if (*logoutStatus == 503) {
-                    return apiError(503, u"503"_s, u"The token chain could not be revoked."_s);
+                if (proofClaims(request).value(u"nonce"_s).toString() != u"logout-nonce"_s) {
+                    return dpopNonceChallenge("logout-nonce");
                 }
                 return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{{u"message"_s, u"Token revoked."_s}}}});
             }
@@ -541,48 +536,108 @@ private slots:
         });
 
         auto controller = fixture.controller();
-        QSignalSpy ops(controller.get(), &DesktopAuthController::operationFinished);
-        controller->login(u"alice@baander.test"_s, u"secret123"_s);
-        QVERIFY(waitOperation(ops, 0, u"login"_s));
-        QVERIFY(controller->isAuthenticated());
+        QVERIFY(login(*controller));
         QCOMPARE(fixture.fileKeyCount(), 1);
 
-        int start = ops.count();
+        // A profile read under way must not hold the logout back.
+        controller->refreshProfile();
+        QVERIFY(controller->isLoading());
+        QSignalSpy ops(controller.get(), &DesktopAuthController::operationFinished);
         controller->logout();
-        QVERIFY(waitOperation(ops, start, u"logout"_s));
+        QCOMPARE(ops.count(), 1);
+        QCOMPARE(ops.first().at(0).toString(), u"logout"_s);
+        QVERIFY(ops.first().at(1).toBool());
         QVERIFY(!controller->isAuthenticated());
+        QVERIFY(!controller->isLoading());
         QVERIFY(!fixture.sessionFileExists());
-        QCOMPARE(fixture.fileKeyCount(), 0);
         QCOMPARE(controller->errorMessage(), QString());
         QCOMPARE(controller->notice(), QString());
+
+        // The key signs the server's logout and goes afterwards.
+        QCOMPARE(fixture.fileKeyCount(), 1);
+        QTRY_COMPARE(fixture.fileKeyCount(), 0);
         const auto &logoutRequest = server.requests().last();
         QCOMPARE(QString::fromUtf8(logoutRequest.path), u"/api/auth/logout"_s);
         QCOMPARE(QString::fromUtf8(logoutRequest.headers.value("authorization")), u"DPoP access-login"_s);
-        const QJsonObject claims = proofClaims(logoutRequest);
-        QCOMPARE(claims.value(u"ath"_s).toString(), dpopAccessTokenHash(u"access-login"_s));
-        QCOMPARE(claims.value(u"htm"_s).toString(), u"POST"_s);
-        QCOMPARE(claims.value(u"htu"_s).toString(), server.baseUrl().toString() + u"/api/auth/logout"_s);
-        QCOMPARE(claims.value(u"nonce"_s).toString(), u"logout-nonce"_s);
+        QCOMPARE(proofClaims(logoutRequest).value(u"ath"_s).toString(), dpopAccessTokenHash(u"access-login"_s));
 
-        // A server failure still signs out locally, reports why the server session may remain,
-        // and next sign-in creates a fresh DPoP key.
-        start = ops.count();
-        controller->login(u"alice@baander.test"_s, u"secret123"_s);
-        QVERIFY(waitOperation(ops, start, u"login"_s));
-        QVERIFY(controller->isAuthenticated());
+        QVERIFY(login(*controller));
         QCOMPARE(fixture.fileKeyCount(), 1);
-        *logoutStatus = 503;
-        start = ops.count();
+    }
+
+    void anAccountAwaitsVerificationUntilARereadShowsItVerified()
+    {
+        Fixture fixture;
+        LocalHttpServer server;
+        fixture.setServerUrl(server.baseUrl().toString());
+        bool verified = false;
+        server.setHandler([&verified](const LocalHttpServer::Request &request) {
+            const QJsonObject user = profileJson(u"user_00000000000000001"_s, u"Alice"_s, u"alice@baander.app"_s,
+                                                 {u"ROLE_USER"_s}, verified);
+            if (request.path == "/api/auth/login") {
+                return jsonResponse(200, authResponse(u"access-login"_s, u"refresh-login"_s, user));
+            }
+            if (request.path == "/api/auth/me") return jsonResponse(200, QJsonObject{{u"data"_s, user}});
+            return apiError(404, u"404"_s, u"Not found."_s);
+        });
+
+        auto controller = fixture.controller();
+        QVERIFY(!controller->awaitsVerification());
+        QVERIFY(login(*controller));
+        QVERIFY(controller->awaitsVerification());
+
+        QSignalSpy profiles(controller.get(), &DesktopAuthController::profileChanged);
+        QSignalSpy ops(controller.get(), &DesktopAuthController::operationFinished);
+        controller->refreshProfileSilently();
+        QVERIFY(!controller->isLoading());
+        QTRY_COMPARE(profiles.size(), 1);
+        QVERIFY(controller->awaitsVerification());
+
+        verified = true;
+        controller->refreshProfileSilently();
+        QTRY_VERIFY(!controller->awaitsVerification());
+        QVERIFY(ops.isEmpty());
+
         controller->logout();
-        bool ok = true;
-        QString message;
-        QVERIFY(waitOperation(ops, start, u"logout"_s, &ok, &message));
-        QVERIFY(!ok);
-        QVERIFY(!controller->isAuthenticated());
-        QVERIFY(!fixture.sessionFileExists());
-        QCOMPARE(fixture.fileKeyCount(), 0);
-        QVERIFY(controller->notice().contains(u"could not end the session"_s));
-        QCOMPARE(QString::fromUtf8(server.requests().last().path), u"/api/auth/logout"_s);
+        QVERIFY(!controller->awaitsVerification());
+    }
+
+    void aSilentProfileReadTellsItsCallerHowItEndedAndNobodyElse()
+    {
+        Fixture fixture;
+        LocalHttpServer server;
+        fixture.setServerUrl(server.baseUrl().toString());
+        bool available = true;
+        server.setHandler([&available](const LocalHttpServer::Request &request) {
+            const QJsonObject user = profileJson(u"user_00000000000000001"_s, available ? u"Alice"_s : u"Bob"_s,
+                                                 u"alice@baander.app"_s, {u"ROLE_USER"_s});
+            if (request.path == "/api/auth/login") {
+                return jsonResponse(200, authResponse(u"access-login"_s, u"refresh-login"_s, user));
+            }
+            if (!available) return apiError(503, u"503"_s, u"Not now."_s);
+            return jsonResponse(200, QJsonObject{{u"data"_s, user}});
+        });
+
+        QJSEngine engine;
+        engine.evaluate(u"var answers = []"_s);
+        const QJSValue done = engine.evaluate(u"(ok => answers.push(ok))"_s);
+        const auto answers = [&engine] { return engine.evaluate(u"answers.join()"_s).toString(); };
+
+        auto controller = fixture.controller();
+        controller->refreshProfileSilently(done);
+        QCOMPARE(answers(), u"false"_s);
+
+        QVERIFY(login(*controller));
+        QSignalSpy ops(controller.get(), &DesktopAuthController::operationFinished);
+        controller->refreshProfileSilently(done);
+        QTRY_COMPARE(answers(), u"false,true"_s);
+
+        available = false;
+        controller->refreshProfileSilently(done);
+        QTRY_COMPARE(answers(), u"false,true,false"_s);
+        QCOMPARE(controller->errorMessage(), QString());
+        QCOMPARE(controller->name(), u"Alice"_s);
+        QVERIFY(ops.isEmpty());
     }
 
     void registerResetVerifyAndResendFlowsMatchEndpoints()
@@ -879,7 +934,7 @@ private slots:
         controller->logout();
         QVERIFY(waitOperation(ops, start, u"logout"_s));
         QVERIFY(!controller->isAuthenticated());
-        QCOMPARE(fixture.fileKeyCount(), 0);
+        QTRY_COMPARE(fixture.fileKeyCount(), 0);
 
         start = ops.count();
         controller->guestSetupPassword(u"refused-token"_s, u"guest@baander.test"_s, u"guestpass123"_s);

@@ -58,7 +58,7 @@ struct Installation : Fixture {
 
 /**
  * The desktop client against an isolated preview server: two installations of one member, live
- * updates, preferences, playback through mpv and a download.
+ * updates, preferences, playback through mpv, a download and a logout.
  */
 class PreviewDesktopTest : public QObject
 {
@@ -85,6 +85,33 @@ private slots:
     {
         first_.reset();
         second_.reset();
+    }
+
+    void aLogoutEndsTheSessionOnTheServerToo()
+    {
+        Installation leaving(origin_);
+        QVERIFY2(leaving.signIn(), qPrintable(leaving.auth->errorMessage()));
+        core::ApiClient copy;
+        copy.setBaseUrl(origin_);
+        copy.setDpopKey(leaving.auth->apiClient()->dpopKey());
+        core::TokenPair tokens = leaving.auth->apiClient()->tokens();
+        tokens.refreshToken.clear();
+        copy.setTokens(tokens);
+        const auto statusOfCopy = [&copy] {
+            std::optional<int> status;
+            core::ApiRequest request;
+            request.method = "GET";
+            request.path = u"/api/auth/me"_s;
+            copy.send(request, [&status](const core::ApiResponse &response) { status = response.status; });
+            waitUntil([&] { return status.has_value(); }, kTimeoutMs);
+            return status.value_or(0);
+        };
+        QCOMPARE(statusOfCopy(), 200);
+
+        leaving.auth->logout();
+        QVERIFY(!leaving.auth->isAuthenticated());
+        QTRY_COMPARE_WITH_TIMEOUT(leaving.fileKeyCount(), 0, kTimeoutMs);
+        QCOMPARE(statusOfCopy(), 401);
     }
 
     void aPlaylistChangedElsewhereIsAnnounced()

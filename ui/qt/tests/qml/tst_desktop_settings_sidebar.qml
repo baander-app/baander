@@ -279,6 +279,69 @@ TestCase {
         compare(editor.dirty, false)
     }
 
+    Component {
+        id: liveComponent
+        QtObject {
+            property bool ready: true
+            property var families: ["preferences"]
+            signal changed(var families)
+        }
+    }
+
+    function test_sidebar_editor_follows_the_server_until_it_is_edited() {
+        const section = label => [{ id: "main", label: label, items: [
+            { id: "home", type: "page_link", label: "Home", icon: "home", config: { route: "/music" } },
+            { id: "albums", type: "page_link", label: "Albums", icon: "disc", config: { route: "/music/albums" } }
+        ] }]
+        let sections = section("Main")
+        let duringRead = null
+        const f = createPage(baseRoutes({
+            "GET /api/user/sidebar-config/music": () => {
+                const answer = ok({ data: { mediaType: "music", sections: sections } })
+                if (duringRead) duringRead()
+                return answer
+            },
+            "PUT /api/user/sidebar-config/music": body => {
+                sections = body.sections
+                return ok({ data: { mediaType: "music", sections: sections } })
+            }
+        }))
+        const live = createTemporaryObject(liveComponent, testCase)
+        const editor = f.page.sidebarSection
+        editor.liveReload.live = live
+        const reads = () => callsFor(f.api, "GET", "/api/user/sidebar-config/music").length
+
+        sections = section("Library")
+        live.changed(["preferences"])
+        tryVerify(() => editor.sections[0].label === "Library")
+        verify(!editor.dirty)
+        verify(!editor.loading)
+
+        // An answer from before an edit that was saved meanwhile is dropped.
+        duringRead = () => {
+            duringRead = null
+            editor.removeItem("main", 1)
+            editor.save()
+        }
+        live.changed(["preferences"])
+        tryVerify(() => editor.sections[0].items.length === 1)
+        wait(300)
+        compare(editor.sections[0].items.length, 1)
+        editor.reload()
+        editor.addItem("main", { label: "Albums", id: "albums", route: "/music/albums" })
+        editor.save()
+
+        editor.moveItem("main", 0, 1)
+        const before = reads()
+        sections = section("Again")
+        live.changed(["preferences"])
+        tryCompare(editor.liveReload, "newerAvailable", true)
+        wait(300)
+        compare(reads(), before)
+        compare(editor.sections[0].items[0].id, "albums")
+        compare(editor.sections[0].label, "Library")
+    }
+
     function test_sidebar_editor_falls_back_to_web_defaults_on_404_and_403() {
         const routes = baseRoutes({
             "GET /api/user/sidebar-config/music": fail(404, "Not found"),

@@ -121,6 +121,13 @@ FocusScope {
         onLayoutLoadedSignal: function(payload) { root.applyLayoutPreferences(payload) }
     }
 
+    DesktopLiveReload {
+        live: root.live
+        families: ["preferences"]
+        held: preferencesSync.unsavedLayout !== null
+        reload: done => preferencesSync.refresh(done)
+    }
+
     Item {
         id: tooltipHost
         objectName: "desktopTooltipHost"
@@ -141,19 +148,6 @@ FocusScope {
 
     onNarrowChanged: root.contextPanelOpen = !root.narrow && root.layoutMode === "expanded"
 
-    Connections {
-        target: root.auth
-        ignoreUnknownSignals: true
-        function onAuthenticatedChanged() {
-            contextPanel.details.clear();
-            if (!root.auth.authenticated) return;
-            sidebar.restart();
-            preferencesSync.sync();
-            // The sign-in form had focus. It is gone, and the shell is only shown after this signal.
-            Qt.callLater(root.focusInitial);
-        }
-    }
-
     Component.onCompleted: {
         DesktopTooltipLayer.host = tooltipHost
         DesktopToasts.host = root
@@ -164,6 +158,16 @@ FocusScope {
         if (DesktopTooltipLayer.host === tooltipHost) DesktopTooltipLayer.host = null
         if (DesktopToasts.host === root) DesktopToasts.host = null
         if (DesktopSelection.host === root) DesktopSelection.host = null
+    }
+
+    /** Drops what the shell shows of the account before, and reads it for the one admitted now. */
+    function loadAccount() {
+        contextPanel.details.clear();
+        sidebar.restart();
+        preferencesSync.sync();
+        routeView.loadRoute();
+        // The sign-in form had focus. It is gone, and the shell is only shown after this call.
+        Qt.callLater(root.focusInitial);
     }
 
     function navigate(path) { router.navigate(path); }

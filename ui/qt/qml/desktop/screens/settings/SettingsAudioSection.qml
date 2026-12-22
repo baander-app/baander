@@ -24,6 +24,9 @@ Column {
     readonly property real targetLufs: root.payload && typeof root.payload.targetLufs === "number"
         ? root.payload.targetLufs : -14
     readonly property bool busy: root.saving || root.loading
+    /** A custom target is chosen or typed that has not been saved. */
+    readonly property bool editing: root.customMode
+        && (customField.text !== root.customDraft || root.presetValueFor(root.targetLufs) !== "custom")
     readonly property bool controlsEnabled: !root.busy && root.loaded && root.loadError.length === 0
     readonly property var loudnessOptions: [
         { label: "Quiet (−23 LUFS)", value: "-23" },

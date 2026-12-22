@@ -78,6 +78,15 @@ TestCase {
             signal profileChanged()
             signal emailChangedChanged()
             function refreshProfile() { refreshProfileCalls += 1; profileChanged() }
+            /** What the next silent read finds, or null for a read that fails. */
+            property var serverProfile: ({})
+            property int silentReads: 0
+            function refreshProfileSilently(done) {
+                silentReads += 1
+                for (const key in (serverProfile || {})) auth[key] = serverProfile[key]
+                if (serverProfile !== null) profileChanged()
+                if (done) done(serverProfile !== null)
+            }
             function logout() { logoutCalls += 1 }
         }
     }
@@ -271,12 +280,13 @@ TestCase {
         compare(page.accountSection.emailValue.text, "member@baander.app")
         compare(page.accountSection.languageCombo.value, "__server_default__")
         compare(page.accountSection.languageCombo.optionCount, 3)
-        verify(page.securitySection.passkeyNoteLabel.text.indexOf("Passkeys are unavailable") >= 0)
+        verify(page.securitySection.passkeyNoteLabel.text.indexOf("web app") >= 0)
         verify(page.securitySection.totpNoteLabel.text.indexOf("TOTP") >= 0)
         compare(page.aboutSection.versionLabel.text, "v0.1.0")
         compare(page.aboutSection.adminButton.visible, true)
-        verify(page.aboutSection.tmdbAttributionLabel.text.indexOf("TMDB") >= 0)
-        verify(page.aboutSection.tvdbAttributionLabel.text.indexOf("TheTVDB.com") >= 0)
+        compare(page.aboutSection.tmdbAttribution.link.url, "https://www.themoviedb.org")
+        verify(page.aboutSection.tmdbAttribution.noticeText.text.indexOf("not endorsed or certified by TMDB") >= 0)
+        compare(page.aboutSection.tvdbAttribution.link.url, "https://thetvdb.com")
     }
 
     function test_keyed_toggle_save_reset_and_failure() {
@@ -417,6 +427,335 @@ TestCase {
         compare(f.router.path, "/equalizer")
     }
 
+    function conflict(version) {
+        return { ok: false, status: 409, error: "The preferences changed.", errorCode: "409", errorReason: "",
+                 data: { error: { message: "The preferences changed.", code: 409, details: { currentVersion: version } } },
+                 retryAfterSeconds: 0, networkError: 0 }
+    }
+
+    /** A preferences document at `path` that refuses a save naming another version than its own. */
+    function documentRoutes(path, document) {
+        const entry = () => ok({ data: { payload: document.payload, version: document.version } })
+        return {
+            ["GET " + path]: entry,
+            ["PUT " + path]: body => {
+                if (body.version !== document.version) return conflict(document.version)
+                document.payload = body.payload
+                document.version += 1
+                return entry()
+            }
+        }
+    }
+
+    function test_an_audio_conflict_lets_the_user_choose() {
+        const path = "/api/user/audio-preferences/"
+        const server = { payload: { normalizationEnabled: true, targetLufs: -16 }, version: 2 }
+        const f = createPage(baseRoutes(documentRoutes(path, server)))
+        const audio = f.page.audioSection
+        const dialog = f.page.conflictDialog
+
+        server.version = 5
+        server.payload = { normalizationEnabled: true, targetLufs: -23 }
+        audio.normalizationSwitch.toggle()
+        tryCompare(dialog, "opened", true)
+        verify(dialog.message.indexOf("version 5") >= 0)
+        dialog.confirmButton.activate()
+        tryCompare(dialog, "visible", false)
+        compare(callsFor(f.api, "PUT", path)[1].body.version, 5)
+        compare(server.payload.normalizationEnabled, false)
+        compare(audio.normalizationEnabled, false)
+        verify(!audio.saving)
+        compare(f.controller.musicEngine.refreshPreferencesCalls, 1)
+
+        server.version = 9
+        server.payload = { normalizationEnabled: true, targetLufs: -23 }
+        audio.setTargetLufs(-14)
+        tryCompare(dialog, "opened", true)
+        dialog.reject()
+        tryCompare(dialog, "visible", false)
+        compare(audio.targetLufs, -23)
+        compare(audio.normalizationEnabled, true)
+        compare(audio.errorLabel.visible, false)
+        verify(!audio.saving)
+        compare(server.version, 9)
+        audio.setTargetLufs(-14)
+        compare(server.version, 10)
+        verify(!dialog.visible)
+    }
+
+    function test_a_player_conflict_lets_the_user_choose() {
+        const path = "/api/user/player-preferences/"
+        const server = { payload: { volume: 0.8, shuffle: false }, version: 1 }
+        const f = createPage(baseRoutes(documentRoutes(path, server)))
+        const store = f.page.store
+        const dialog = f.page.conflictDialog
+        const answers = []
+
+        server.version = 4
+        store.savePlayerPreferences({ crossfadeEnabled: true }, ok => answers.push(ok))
+        tryCompare(dialog, "opened", true)
+        compare(answers.length, 0)
+        dialog.confirmButton.activate()
+        compare(answers, [true])
+        compare(server.version, 5)
+        compare(server.payload.crossfadeEnabled, true)
+
+        server.version = 8
+        server.payload = { volume: 0.3, shuffle: true }
+        store.savePlayerPreferences({ crossfadeEnabled: false }, ok => answers.push(ok))
+        tryCompare(dialog, "opened", true)
+        dialog.cancelButton.activate()
+        compare(answers, [true, true])
+        compare(store.playerPayload.shuffle, true)
+        compare(store.playerVersion, 8)
+        store.savePlayerPreferences({ crossfadeEnabled: true })
+        compare(server.version, 9)
+    }
+
+    function passkey(id, name, lastUsedAt) {
+        return { publicId: id, name: name, createdAt: "2026-10-01T09:00:00+00:00", lastUsedAt: lastUsedAt }
+    }
+
+    function test_passkeys_are_listed_and_deleted_after_a_step_up() {
+        let passkeys = [passkey("key-1", "Phone", null), passkey("key-2", "Laptop", "2026-10-02T09:00:00+00:00")]
+        let answer = fail(422, "The password or code is incorrect.")
+        const f = createPage(baseRoutes({
+            "GET /api/auth/passkey": () => ok({ data: passkeys }),
+            "DELETE /api/auth/passkey/key-1": () => {
+                if (answer.ok) passkeys = passkeys.filter(entry => entry.publicId !== "key-1")
+                return answer
+            }
+        }), { totpEnabled: true })
+        const section = f.page.securitySection.passkeys
+        compare(section.rows.count, 2)
+        verify(findChild(section, "settingsPasskeyMeta-key-1").text.indexOf("Created") === 0)
+        verify(findChild(section, "settingsPasskeyMeta-key-2").text.indexOf("Last used") > 0)
+
+        findChild(section, "settingsDeletePasskey-key-1").activate()
+        const dialog = section.dialog
+        tryCompare(dialog, "opened", true)
+        verify(dialog.descriptionLabel.text.indexOf("Phone") >= 0)
+        verify(dialog.descriptionLabel.text.indexOf("other devices") >= 0)
+        dialog.submit()
+        compare(callsFor(f.api, "DELETE", "/api/auth/passkey/key-1").length, 0)
+        verify(dialog.errorLabel.visible)
+
+        dialog.passwordField.text = "wrong"
+        dialog.totpField.text = "111111"
+        dialog.confirmButton.activate()
+        verify(dialog.visible)
+        compare(dialog.errorLabel.text, "The password or code is incorrect.")
+        compare(dialog.passwordField.text, "")
+
+        answer = ok({ data: { message: "Passkey deleted." } })
+        dialog.passwordField.text = "current-password"
+        dialog.totpField.text = "222222"
+        dialog.confirmButton.activate()
+        const deletions = callsFor(f.api, "DELETE", "/api/auth/passkey/key-1")
+        compare(deletions.length, 2)
+        compare(deletions[1].body, { currentPassword: "current-password", totpCode: "222222" })
+        tryCompare(dialog, "visible", false)
+        compare(section.rows.count, 1)
+
+        // An account with a password may delete its only passkey, but hears what it means.
+        findChild(section, "settingsDeletePasskey-key-2").activate()
+        tryCompare(dialog, "opened", true)
+        verify(dialog.descriptionLabel.text.indexOf("only passkey") >= 0)
+    }
+
+    function test_the_last_passkey_of_an_account_without_a_password_stays() {
+        const f = createPage(baseRoutes({
+            "GET /api/auth/passkey": ok({ data: [passkey("key-1", "Phone", null)] })
+        }), { hasPassword: false })
+        const section = f.page.securitySection.passkeys
+        const button = findChild(section, "settingsDeletePasskey-key-1")
+        verify(!button.enabled)
+        verify(section.keptNote.visible)
+        section.requestDelete(section.passkeys[0])
+        verify(!section.dialog.visible)
+    }
+
+    function test_the_passkey_list_reports_a_failed_read() {
+        let answer = fail(500, "Passkeys are unavailable.")
+        const f = createPage(baseRoutes({ "GET /api/auth/passkey": () => answer }))
+        const section = f.page.securitySection.passkeys
+        verify(section.errorLabel.visible)
+        verify(!section.emptyLabel.visible)
+        answer = ok({ data: [] })
+        section.retryButton.activate()
+        verify(!section.errorLabel.visible)
+        verify(section.emptyLabel.visible)
+    }
+
+    Component {
+        id: liveComponent
+        QtObject {
+            property bool ready: true
+            property var families: ["preferences", "account", "devices"]
+            signal changed(var families)
+        }
+    }
+
+    function test_preferences_follow_a_change_made_elsewhere() {
+        const server = { skip: false, mood: "dark", audio: { normalizationEnabled: true, targetLufs: -16 }, volume: 0.8 }
+        const f = createPage(baseRoutes({
+            "GET /api/user/settings": () => ok({ data: [
+                setting("video.auto_skip_intro", server.skip, server.skip ? true : null, false),
+                setting("video.subtitle_language", "source", null, "source")
+            ] }),
+            "GET /api/user/theme-mood/": () => ok({ mood: server.mood }),
+            "GET /api/user/audio-preferences/": () => ok({ data: { payload: server.audio, version: 3 } }),
+            "GET /api/user/player-preferences/": () => ok({ data: { payload: { volume: server.volume }, version: 2 } })
+        }))
+        const live = createTemporaryObject(liveComponent, testCase)
+        f.page.liveReload.live = live
+        const store = f.page.store
+
+        server.skip = true
+        server.mood = "warm"
+        server.audio = { normalizationEnabled: false, targetLufs: -23 }
+        server.volume = 0.4
+        live.changed(["preferences"])
+        tryCompare(f.page.autoSkipToggle, "checked", true)
+        compare(store.themeMood, "warm")
+        compare(DesktopTheme.mood, "warm")
+        compare(f.page.audioSection.targetLufs, -23)
+        compare(f.page.audioSection.normalizationSwitch.checked, false)
+        compare(store.playerPayload.volume, 0.4)
+        compare(store.audioVersion, 3)
+        DesktopTheme.applyMood("dark")
+
+        // A failed read keeps what is shown and says nothing.
+        const loaded = f.api.routes
+        f.api.routes = Object.assign({}, loaded, { "GET /api/user/audio-preferences/": fail(503, "Not now.") })
+        server.skip = false
+        live.changed(["preferences"])
+        const settingsReads = callsFor(f.api, "GET", "/api/user/settings").length
+        tryVerify(() => callsFor(f.api, "GET", "/api/user/settings").length > settingsReads)
+        compare(f.page.autoSkipToggle.checked, true)
+        verify(!f.page.audioSection.errorLabel.visible)
+    }
+
+    function test_a_live_read_overtaken_by_a_save_is_dropped() {
+        let skip = false
+        let duringRead = null
+        const entry = () => setting("video.auto_skip_intro", skip, skip ? true : null, false)
+        const f = createPage(baseRoutes({
+            "GET /api/user/settings": () => ok({ data: [entry()] }),
+            "PUT /api/user/settings/video.auto_skip_intro": body => {
+                skip = body.value
+                return ok({ data: entry() })
+            },
+            "GET /api/user/player-preferences/": () => {
+                if (duringRead) duringRead()
+                return ok({ data: { payload: { volume: 0.8 }, version: 1 } })
+            }
+        }))
+        const live = createTemporaryObject(liveComponent, testCase)
+        f.page.liveReload.live = live
+        const shown = []
+        f.page.store.settingsChanged.connect(() => shown.push(f.page.autoSkipToggle.checked))
+        duringRead = () => {
+            duringRead = null
+            f.page.autoSkipToggle.requestToggle(true)
+        }
+        const reads = callsFor(f.api, "GET", "/api/user/settings").length
+        live.changed(["preferences"])
+        // The dropped read is repeated.
+        tryVerify(() => callsFor(f.api, "GET", "/api/user/settings").length === reads + 2)
+        verify(shown.length > 0 && shown.every(checked => checked))
+        compare(f.page.autoSkipToggle.checked, true)
+    }
+
+    function test_unsaved_preferences_hold_the_live_read() {
+        const server = { language: "source" }
+        const f = createPage(baseRoutes({
+            "GET /api/user/settings": () => ok({ data: [
+                setting("video.subtitle_language", server.language, server.language === "source" ? null : server.language, "source")
+            ] }),
+            "PUT /api/user/settings/video.subtitle_language": body => {
+                server.language = body.value
+                return ok({ data: setting("video.subtitle_language", body.value, body.value, "source") })
+            }
+        }))
+        const live = createTemporaryObject(liveComponent, testCase)
+        f.page.liveReload.live = live
+        const subtitles = f.page.subtitleDefaults
+        const reads = () => callsFor(f.api, "GET", "/api/user/settings").length
+        const before = reads()
+
+        subtitles.selectMode("language")
+        subtitles.languageField.text = "da"
+        live.changed(["preferences"])
+        tryCompare(f.page.liveReload, "newerAvailable", true)
+        wait(300)
+        compare(reads(), before)
+        compare(subtitles.languageField.text, "da")
+
+        subtitles.saveLanguage()
+        tryVerify(() => reads() === before + 1)
+        compare(server.language, "da")
+        compare(subtitles.mode, "language")
+
+        const audio = f.page.audioSection
+        audio.loudnessCombo.optionSelected("custom")
+        audio.customField.text = "-19"
+        live.changed(["preferences"])
+        wait(300)
+        compare(reads(), before + 1)
+        compare(audio.customField.text, "-19")
+    }
+
+    function test_the_account_follows_a_change_made_elsewhere() {
+        const f = createPage()
+        const live = createTemporaryObject(liveComponent, testCase)
+        const account = f.page.accountSection
+        account.liveReload.live = live
+
+        f.auth.serverProfile = { name: "Renamed", totpEnabled: true, email: "new@baander.app" }
+        live.changed(["account"])
+        tryCompare(account.profileNameField, "text", "Renamed")
+        compare(account.emailValue.text, "new@baander.app")
+        compare(f.auth.silentReads, 1)
+
+        account.profileNameField.text = "My draft"
+        f.auth.serverProfile = { name: "Renamed again" }
+        live.changed(["account"])
+        tryCompare(account.liveReload, "newerAvailable", true)
+        wait(300)
+        compare(f.auth.silentReads, 1)
+        compare(account.profileNameField.text, "My draft")
+        // A profile read for another reason leaves the typed name alone too.
+        f.auth.refreshProfileSilently()
+        compare(account.profileNameField.text, "My draft")
+
+        account.profileNameField.text = "Renamed again"
+        tryCompare(f.auth, "silentReads", 3)
+    }
+
+    function test_a_saved_name_is_no_draft() {
+        const f = createPage(baseRoutes({ "PUT /api/auth/me": ok({ data: {} }) }))
+        const account = f.page.accountSection
+        account.liveReload.live = createTemporaryObject(liveComponent, testCase)
+        account.profileNameField.text = "  New name "
+        verify(account.liveReload.held)
+        f.auth.name = "New name"
+        account.saveNameButton.activate()
+        compare(account.profileNameField.text, "New name")
+        verify(!account.liveReload.held)
+    }
+
+    function test_the_passkey_list_follows_the_account() {
+        let passkeys = [passkey("key-1", "Phone", null)]
+        const f = createPage(baseRoutes({ "GET /api/auth/passkey": () => ok({ data: passkeys }) }))
+        const live = createTemporaryObject(liveComponent, testCase)
+        const section = f.page.securitySection.passkeys
+        section.liveReload.live = live
+        passkeys = [passkey("key-1", "Phone", null), passkey("key-2", "Laptop", null)]
+        live.changed(["account"])
+        tryCompare(section.rows, "count", 2)
+    }
+
     function test_appearance_applies_mood_and_accent_palettes_at_runtime() {
         const routes = baseRoutes()
         const f = createPage(routes)
@@ -543,7 +882,7 @@ TestCase {
         compare(page.securitySection.passwordStatusLabel.text, "Password is not set")
         compare(page.securitySection.totpStatusLabel.text, "Authenticator app (TOTP) is not enabled")
         verify(page.securitySection.emailStatusLabel.text.indexOf("pending@baander.app") >= 0)
-        verify(page.securitySection.passkeyNoteLabel.text.indexOf("Passkeys are unavailable") >= 0)
+        verify(page.securitySection.passkeyNoteLabel.text.indexOf("web app") >= 0)
         verify(account.passwordDialog.passwordlessNote.text.indexOf("Passkey") >= 0)
 
         account.resendButton.activate()

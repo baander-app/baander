@@ -18,8 +18,12 @@ TestCase {
             property var roles: []
             property string mode: "desktop"
             property bool isDesktop: mode === "desktop"
+            property bool awaitsVerification: false
+            property string email: "member@baander.app"
+            property int refreshProfileCalls: 0
             property int switchDesktopCalls: 0
             property int switchTvCalls: 0
+            function refreshProfile() { refreshProfileCalls += 1; }
             function switchToTv() { switchTvCalls += 1; mode = "tv"; }
             function switchToDesktop() { switchDesktopCalls += 1; mode = "desktop"; }
         }
@@ -32,6 +36,39 @@ TestCase {
             color: "black"
             property alias input: input
             TextInput { id: input }
+            signal changeEmailRequested()
+        }
+    }
+
+    Component {
+        id: fakeApiComponent
+        QtObject {
+            id: api
+            property var calls: []
+            property var routes: ({})
+            property bool hold: false
+            property var held: []
+
+            function dispatch(method, path, body, callback) {
+                api.calls.push({ method: method, path: path, body: JSON.parse(JSON.stringify(body)) });
+                const route = api.routes[method + " " + path];
+                const response = route === undefined ? testCase.fail(404, "Not found")
+                    : (typeof route === "function" ? route(body) : route);
+                if (api.hold) api.held.push(() => callback(response));
+                else callback(response);
+            }
+            function release() {
+                const answers = api.held;
+                api.held = [];
+                for (const answer of answers) answer();
+            }
+            function bodies(method, path) {
+                return api.calls.filter(call => call.method === method && call.path === path).map(call => call.body);
+            }
+            function get(path, callback) { api.dispatch("GET", path, {}, callback); }
+            function getWithQuery(path, query, callback) { api.dispatch("GET", path, {}, callback); }
+            function put(path, body, callback) { api.dispatch("PUT", path, body, callback); }
+            function patch(path, body, callback) { api.dispatch("PATCH", path, body, callback); }
         }
     }
 
@@ -147,6 +184,163 @@ TestCase {
         verify(!root.authLoader.active);
         keyClick(Qt.Key_Q);
         compare(root.shell.activeContextTab, "queue");
+    }
+
+    readonly property string layoutPath: "/api/user/layout-preferences/"
+
+    function ok(data) {
+        return { ok: true, status: 200, data: JSON.parse(JSON.stringify(data)), error: "", retryAfterSeconds: 0 };
+    }
+
+    function fail(status, error, details) {
+        return { ok: false, status: status, error: error, retryAfterSeconds: 0,
+                 data: { error: { message: error, code: status, details: details || {} } } };
+    }
+
+    /** A server that keeps one layout and refuses a save that names another version than its own. */
+    function layoutServer(payload, version) {
+        const server = { payload: payload, version: version };
+        const entry = () => ok({ data: { payload: server.payload, version: server.version } });
+        server.routes = {
+            ["GET " + layoutPath]: entry,
+            ["PUT " + layoutPath]: body => {
+                if (body.version !== server.version) {
+                    return fail(409, "The preferences changed.", { currentVersion: server.version });
+                }
+                server.payload = JSON.parse(JSON.stringify(body.payload));
+                server.version += 1;
+                return entry();
+            }
+        };
+        return server;
+    }
+
+    function createRoot(routes, authChanges) {
+        const host = testCase.Window.window.contentItem;
+        const auth = createTemporaryObject(fakeAuthComponent, host, Object.assign({ authenticated: true }, authChanges || {}));
+        const api = createTemporaryObject(fakeApiComponent, host);
+        api.routes = routes || {};
+        const root = createTemporaryObject(rootComponent, host, {
+            auth: auth, api: api, controller: createTemporaryObject(fakeControllerComponent, host),
+            authComponent: fakeAuthScreenComponent
+        });
+        wait(0);
+        return { root: root, auth: auth, api: api, shell: root.shell };
+    }
+
+    function test_an_unverified_account_gets_the_shell_once_verified() {
+        const server = layoutServer({ mode: "compact", activeTab: "lyrics" }, 3);
+        const f = createRoot(server.routes, { awaitsVerification: true });
+        verify(!f.shell.visible);
+        verify(f.root.authLoader.active);
+
+        f.api.calls = [];
+        f.auth.awaitsVerification = false;
+        wait(0);
+        verify(f.shell.visible);
+        verify(!f.root.authLoader.active);
+        // What the server refused before is read again.
+        compare(f.api.bodies("GET", layoutPath).length, 1);
+        compare(f.api.bodies("GET", "/api/user/sidebar-config/music").length, 1);
+        compare(f.shell.contextPanelOpen, false);
+    }
+
+    function test_the_gate_opens_the_email_change() {
+        const f = createRoot({
+            "PUT /api/auth/me/email": ok({ data: { message: "Check the new address." } })
+        }, { awaitsVerification: true });
+        f.root.authLoader.item.changeEmailRequested();
+        tryCompare(f.root.emailDialog, "opened", true);
+        f.root.emailDialog.emailField.text = "new@baander.app";
+        f.root.emailDialog.passwordField.text = "current-password";
+        f.root.emailDialog.submit();
+        compare(f.api.bodies("PUT", "/api/auth/me/email")[0].email, "new@baander.app");
+        compare(f.auth.refreshProfileCalls, 1);
+        tryCompare(f.root.emailDialog, "visible", false);
+    }
+
+    function test_a_layout_conflict_can_keep_the_local_side() {
+        const server = layoutServer({ mode: "expanded", activeTab: "queue" }, 3);
+        const f = createRoot(server.routes);
+        server.version = 7;
+        f.shell.showContextTab("lyrics");
+        tryCompare(f.root.conflictDialog, "opened", true);
+        verify(f.root.conflictDialog.message.indexOf("version 7") >= 0);
+        f.root.conflictDialog.confirmButton.activate();
+        tryCompare(f.root.conflictDialog, "visible", false);
+        const saves = f.api.bodies("PUT", layoutPath);
+        compare(saves.length, 2);
+        compare(saves[1].version, 7);
+        compare(server.payload.activeTab, "lyrics");
+        compare(f.shell.activeContextTab, "lyrics");
+    }
+
+    function test_a_layout_conflict_can_take_the_server_side() {
+        const server = layoutServer({ mode: "expanded", activeTab: "queue" }, 3);
+        const f = createRoot(server.routes);
+        server.version = 7;
+        server.payload = { mode: "expanded", activeTab: "details" };
+        f.shell.showContextTab("lyrics");
+        tryCompare(f.root.conflictDialog, "opened", true);
+        f.root.conflictDialog.cancelButton.activate();
+        tryCompare(f.root.conflictDialog, "visible", false);
+        compare(f.shell.activeContextTab, "details");
+        compare(server.version, 7);
+
+        f.shell.showContextTab("lyrics");
+        compare(server.version, 8);
+        compare(server.payload.activeTab, "lyrics");
+        verify(!f.root.conflictDialog.visible);
+    }
+
+    function test_quick_layout_changes_do_not_conflict_with_each_other() {
+        const server = layoutServer({ mode: "expanded", activeTab: "queue" }, 3);
+        const f = createRoot(server.routes);
+        f.api.hold = true;
+        f.shell.showContextTab("lyrics");
+        f.shell.showContextTab("details");
+        f.shell.showContextTab("queue");
+        f.api.release();
+        f.api.hold = false;
+        f.api.release();
+        compare(server.payload.activeTab, "queue");
+        compare(server.version, 5);
+        verify(!f.root.conflictDialog.visible);
+    }
+
+    function test_a_security_notification_opens_the_security_page() {
+        let refuse = false;
+        const notification = {
+            publicId: "n1", category: "security", eventType: "security.new_login", title: "New sign-in",
+            body: "", parameters: null, party: null, isRead: false, createdAt: "2026-12-19T08:00:00+00:00"
+        };
+        const f = createRoot({
+            "GET /api/notifications/unread-count": ok({ count: 1 }),
+            "GET /api/notifications/": () => ok({ data: [notification], nextCursor: null }),
+            "PATCH /api/notifications/n1/read": () => {
+                if (refuse) return fail(503, "Not now.");
+                notification.isRead = true;
+                return ok({});
+            }
+        });
+        const panel = f.shell.notificationsPanel;
+        const row = () => findChild(panel, "desktopNotification-n1");
+
+        f.shell.notificationCenter.openPanel();
+        tryVerify(() => row() !== null);
+        refuse = true;
+        mouseClick(row(), row().width / 2, 12);
+        compare(f.shell.router.path, "/music");
+        verify(f.shell.notificationCenter.panelOpen);
+        verify(f.shell.notificationCenter.actionError.length > 0);
+
+        refuse = false;
+        mouseClick(row(), row().width / 2, 12);
+        compare(f.api.bodies("PATCH", "/api/notifications/n1/read").length, 2);
+        compare(f.shell.router.path, "/admin/security");
+        compare(f.shell.router.query.tab, "users");
+        verify(!f.shell.notificationCenter.panelOpen);
+        compare(notification.isRead, true);
     }
 
     function test_mode_hooks_forward_to_the_mode_controller() {

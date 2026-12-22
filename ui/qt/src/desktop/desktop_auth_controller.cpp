@@ -100,6 +100,7 @@ DesktopAuthController::DesktopAuthController(const DesktopAuthOptions &options, 
                             [] { return baander::core::TpmKeyStore::probeSigning(); }),
                   platformKeys_.get())
     , store_(dataDirectory_)
+    , pendingLogouts_(dataDirectory_ + QStringLiteral("/logouts"), keyStorage_)
     , api_(new baander::core::ApiClient(options.networkManager, this))
     , serverUrl_(serverConfig_.serverUrl())
 {
@@ -110,6 +111,7 @@ DesktopAuthController::DesktopAuthController(const DesktopAuthOptions &options, 
     connect(api_, &baander::core::ApiClient::refreshRejected, this,
             &DesktopAuthController::handleRefreshRejected);
     initialize();
+    pendingLogouts_.deliver();
 }
 
 DesktopAuthController::~DesktopAuthController() = default;
@@ -138,6 +140,13 @@ QString DesktopAuthController::emailVerifiedAt() const
 {
     const QVariant value = profile_.value(QStringLiteral("emailVerifiedAt"));
     return value.isNull() ? QString() : value.toString();
+}
+
+bool DesktopAuthController::awaitsVerification() const
+{
+    // A profile that does not state the address's state holds nobody back.
+    const auto verifiedAt = profile_.constFind(QStringLiteral("emailVerifiedAt"));
+    return verifiedAt != profile_.constEnd() && verifiedAt->isNull();
 }
 
 QString DesktopAuthController::pendingEmail() const
@@ -847,42 +856,26 @@ void DesktopAuthController::guestSetupPassword(const QString &token, const QStri
 
 void DesktopAuthController::logout()
 {
-    if (loading_) return;
     ++generation_;
-    loading_ = true;
-    emit loadingChanged();
     clearErrorState();
     setNoticeText({});
-
-    if (!authenticated_ || api_->tokens().accessToken.isEmpty()) {
+    if (authenticated_) {
+        PendingLogout logout;
+        logout.createdAt = QDateTime::currentDateTimeUtc();
+        logout.server = api_->baseUrl();
+        logout.keyId = keyId_;
+        logout.keyBackend = keyBackend_;
+        logout.tokens = api_->tokens();
+        pendingLogouts_.add(std::move(logout));
+        clearLocalSession(false);
+    } else {
         clearLocalSession(true);
-        finishOperation(QStringLiteral("logout"), true, {});
-        return;
     }
-
-    const quint64 generation = generation_;
-    QPointer<DesktopAuthController> self(this);
-    api_->send(jsonRequest("POST", QStringLiteral("/api/auth/logout"), {}, true, true),
-               [self, generation](const ApiResponse &response) {
-                   if (!self || self->generation_ != generation) return;
-                   const bool serverOk = response.ok;
-                   const QString previousNotice = self->notice_;
-                   self->clearLocalSession(true);
-                   if (serverOk) {
-                       self->clearErrorState();
-                       self->setNoticeText({});
-                       self->finishOperation(QStringLiteral("logout"), true, {});
-                       return;
-                   }
-                   if (previousNotice.isEmpty()) {
-                       self->setNoticeText(QStringLiteral("Signed out on this device, but the server could not end the session."));
-                   }
-                   self->clearErrorState();
-                   self->finishOperation(QStringLiteral("logout"), false, self->notice_);
-               });
+    finishOperation(QStringLiteral("logout"), true, {});
 }
 
-void DesktopAuthController::requestProfileInternal(bool duringInitialize, bool silent)
+void DesktopAuthController::requestProfileInternal(bool duringInitialize, bool silent,
+                                                   const std::function<void(bool)> &done)
 {
     if (!authenticated_) {
         if (duringInitialize && initializing_) {
@@ -902,7 +895,7 @@ void DesktopAuthController::requestProfileInternal(bool duringInitialize, bool s
     const QString requestKeyId = keyId_;
     QPointer<DesktopAuthController> self(this);
     api_->send(jsonRequest("GET", QStringLiteral("/api/auth/me"), {}, true, true),
-               [self, generation, duringInitialize, silent, requestKeyId](const ApiResponse &response) {
+               [self, generation, duringInitialize, silent, requestKeyId, done](const ApiResponse &response) {
                    if (!self) return;
                    const bool sameSession = self->authenticated_ && self->keyId_ == requestKeyId;
                    if (!sameSession || (!silent && !duringInitialize && self->generation_ != generation)) {
@@ -910,17 +903,22 @@ void DesktopAuthController::requestProfileInternal(bool duringInitialize, bool s
                            self->initializing_ = false;
                            emit self->initializingChanged();
                        }
+                       done(false);
                        return;
                    }
                    self->handleProfileResponse(response, duringInitialize, silent,
                                                QStringLiteral("refreshProfile"), generation);
+                   done(response.ok);
                });
 }
 
-void DesktopAuthController::refreshProfileSilently()
+void DesktopAuthController::refreshProfileSilently(const QJSValue &done)
 {
-    if (!authenticated_) return;
-    requestProfileInternal(false, true);
+    const auto report = [done](bool ok) {
+        if (done.isCallable()) done.call({QJSValue(ok)});
+    };
+    if (authenticated_) requestProfileInternal(false, true, report);
+    else report(false);
 }
 
 void DesktopAuthController::handleProfileResponse(const ApiResponse &response, bool duringInitialize,
@@ -955,7 +953,7 @@ void DesktopAuthController::handleProfileResponse(const ApiResponse &response, b
         emit sessionExpired();
     } else if (response.status == 401 && !authenticated_) {
         if (error.message.isEmpty()) error.message = QStringLiteral("Your session has expired. Sign in again.");
-    } else {
+    } else if (!silent) {
         setErrorFields(error.message, error.code, error.reason, error.retryAfterSeconds);
     }
     if (!silent || duringInitialize) retryRequest_ = RetryRequest{RetryKind::RefreshProfile, {}, {}, {}, {}};

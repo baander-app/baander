@@ -318,6 +318,29 @@ TestCase {
         verify(!shell.notificationsPanel.visible)
     }
 
+    Component {
+        id: panelComponent
+        DesktopNotificationsPanel {}
+    }
+
+    function test_each_notification_names_its_page_data() {
+        return [
+            { tag: "party", eventType: "party.invited", party: "party 1", path: "/party/party%201" },
+            { tag: "party without id", eventType: "party.invited", party: null, path: "/party/invitations" },
+            { tag: "security", eventType: "security.new_login", party: null, path: "/admin/security?tab=users" },
+            { tag: "jobs", eventType: "background_jobs.failed", party: null, path: "/admin?tab=jobs" },
+            { tag: "library", eventType: "library.scan_finished", party: null, path: "/admin/library" },
+            { tag: "user", eventType: "user.registered", party: null, path: "/admin" },
+            { tag: "operations", eventType: "admin_operations.backup", party: null, path: "/admin" },
+            { tag: "other", eventType: "something.else", party: null, path: "" }
+        ]
+    }
+
+    function test_each_notification_names_its_page(data) {
+        const panel = createTemporaryObject(panelComponent, testCase.Window.window.contentItem)
+        compare(panel.subjectPath({ eventType: data.eventType, party: data.party }), data.path)
+    }
+
     function test_shell_layout_preferences_load_apply_and_save() {
         let layout = { mode: "compact", activeTab: "lyrics" }
         let version = 3

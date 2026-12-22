@@ -26,6 +26,7 @@ Popup {
     signal saved(string message)
     signal changed()
 
+    parent: Overlay.overlay
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape

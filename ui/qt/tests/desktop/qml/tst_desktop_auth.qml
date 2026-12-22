@@ -46,6 +46,8 @@ TestCase {
             property string authorizationErrorCode: ""
             property string authorizationRedirectUri: ""
             property bool emailChanged: false
+            property bool awaitsVerification: false
+            property string pendingEmail: ""
             property var calls: []
             property string lastCallName: ""
             property var lastCallArgs: []
@@ -71,6 +73,8 @@ TestCase {
             function resetPassword(token, password) { record("resetPassword", [token, password]); }
             function verifyEmail(token) { record("verifyEmail", [token]); }
             function resendVerificationEmail() { record("resendVerificationEmail", []); }
+            function refreshProfile() { record("refreshProfile", []); }
+            function refreshProfileSilently() { record("refreshProfileSilently", []); }
             function guestSetupInspect(token) { record("guestSetupInspect", [token]); }
             function guestSetupPassword(token, email, password) { record("guestSetupPassword", [token, email, password]); }
             function logout() { record("logout", []); }
@@ -470,6 +474,88 @@ TestCase {
         const refusedAlert = findChild(guest, "guestRefusedAlert");
         verify(refusedAlert !== null);
         verify(refusedAlert.text.indexOf("expired") >= 0);
+    }
+
+    SignalSpy {
+        id: changeEmailSpy
+        signalName: "changeEmailRequested"
+    }
+
+    function createGate(overrides) {
+        const stub = makeStub(Object.assign({
+            "authenticated": true, "awaitsVerification": true, "email": "alice@baander.app"
+        }, overrides || {}));
+        const root = createRoot(stub);
+        wait(0);
+        return { stub: stub, root: root, gate: root.currentPage };
+    }
+
+    function test_unverified_account_stays_at_the_gate_until_verified() {
+        const f = createGate();
+        compare(f.gate.objectName, "verificationGateScreen");
+        verify(f.gate.subtitle.indexOf("alice@baander.app") >= 0);
+        f.stub.pendingEmail = "new@baander.app";
+        verify(f.gate.subtitle.indexOf("new@baander.app") >= 0);
+
+        // A profile read that somebody else asked for says nothing here.
+        f.stub.operationFinished("refreshProfile", true, "");
+        verify(!f.gate.noticeAlert.visible);
+
+        f.gate.checkButton.clicked();
+        compare(f.stub.lastCallName, "refreshProfile");
+        f.stub.operationFinished("refreshProfile", true, "");
+        verify(f.gate.noticeAlert.visible);
+        verify(f.gate.noticeAlert.text.indexOf("not verified yet") >= 0);
+        compare(f.root.currentPage, f.gate);
+
+        f.gate.checkButton.clicked();
+        f.stub.operationFinished("refreshProfile", false, "The server cannot be reached.");
+        verify(!f.gate.noticeAlert.visible);
+        compare(f.gate.errorAlert.text, "The server cannot be reached.");
+
+        f.stub.awaitsVerification = false;
+        wait(0);
+        verify(f.root.currentPage.objectName !== "verificationGateScreen");
+    }
+
+    function test_gate_resends_and_waits_out_a_rate_limit() {
+        const f = createGate();
+        f.gate.resendButton.clicked();
+        compare(f.stub.lastCallName, "resendVerificationEmail");
+        f.stub.operationFinished("resendVerificationEmail", true, "A new link is on its way.");
+        compare(f.gate.noticeAlert.text, "A new link is on its way.");
+        verify(f.gate.resendButton.enabled);
+
+        f.stub.retryAfterSeconds = 2;
+        f.stub.operationFinished("resendVerificationEmail", false, "Too many requests.");
+        verify(!f.gate.noticeAlert.visible);
+        compare(f.gate.errorAlert.text, "Too many attempts. Try again in 2 seconds.");
+        verify(!f.gate.resendButton.enabled);
+        tryCompare(f.gate.errorAlert, "text", "Too many attempts. Try again in 1 second.");
+        tryCompare(f.gate.resendButton, "enabled", true);
+        verify(!f.gate.errorAlert.visible);
+    }
+
+    function test_gate_reads_the_profile_again_when_the_window_is_used() {
+        const f = createGate();
+        const before = f.stub.calls.length;
+        f.gate.windowActive = false;
+        compare(f.stub.calls.length, before);
+        f.gate.windowActive = true;
+        compare(f.stub.lastCallName, "refreshProfileSilently");
+        compare(f.stub.calls.length, before + 1);
+    }
+
+    function test_gate_offers_another_address_and_sign_out() {
+        const f = createGate();
+        changeEmailSpy.target = f.root;
+        changeEmailSpy.clear();
+        f.gate.changeEmailButton.clicked();
+        compare(changeEmailSpy.count, 1);
+        f.stub.loading = true;
+        verify(f.gate.signOutButton.enabled);
+        f.gate.signOutButton.clicked();
+        compare(f.stub.lastCallName, "logout");
     }
 
     function test_oauth_consent_and_device_screens() {

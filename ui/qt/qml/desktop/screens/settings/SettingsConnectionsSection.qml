@@ -12,17 +12,17 @@ Column {
     property var store: null
     readonly property var api: root.store ? root.store.api : null
 
-    property var clients: []
-    property bool loading: false
+    readonly property alias clients: clientList.items
+    readonly property alias loading: clientList.loading
     property bool creating: false
     property bool revoking: false
-    property bool ready: false
-    property string errorMessage: ""
+    readonly property alias errorMessage: clientList.errorMessage
     property string createError: ""
     property string createdNotice: ""
     property string actionError: ""
     property var revokeTarget: null
 
+    readonly property alias liveReload: clientList
     readonly property alias clientsRepeater: clientsRepeater
     readonly property alias nameField: nameField
     readonly property alias createButton: createButton
@@ -48,21 +48,6 @@ Column {
         }
         if (typeof root.api.remove === "function") root.api.remove(path, {}, done)
         else root.api.del(path, {}, done)
-    }
-
-    function loadClients() {
-        if (!root.api || typeof root.api.get !== "function") return
-        root.loading = true
-        root.errorMessage = ""
-        root.api.get("/api/oauth/clients/", function(response) {
-            root.loading = false
-            if (!response || !response.ok) {
-                root.errorMessage = root.errorText(response, "Unable to load your connections.")
-                return
-            }
-            const list = response.data && Array.isArray(response.data.data) ? response.data.data : []
-            root.clients = list
-        })
     }
 
     function createClient(name, done) {
@@ -94,7 +79,7 @@ Column {
             }
             root.createdNotice = "Connection created: " + trimmed
             root.actionError = ""
-            root.loadClients()
+            clientList.load()
             if (done) done(true, "")
         })
     }
@@ -112,7 +97,7 @@ Column {
             }
             root.actionError = ""
             root.createdNotice = ""
-            root.loadClients()
+            clientList.load()
             if (done) done(true, "")
         })
     }
@@ -137,17 +122,15 @@ Column {
         })
     }
 
-    function formatDate(iso) {
-        if (!iso) return ""
-        const parsed = Date.parse(String(iso))
-        if (isNaN(parsed)) return ""
-        return new Date(parsed).toLocaleDateString(Qt.locale(), "MMM d, yyyy")
-    }
+    SettingsDates { id: dates }
 
-    onApiChanged: if (root.ready) root.loadClients()
-    Component.onCompleted: {
-        root.ready = true
-        if (root.api) root.loadClients()
+    SettingsList {
+        id: clientList
+        api: root.api
+        path: "/api/oauth/clients/"
+        failure: "Unable to load your connections."
+        families: ["account"]
+        held: root.creating || root.revoking
     }
 
     Rectangle {
@@ -241,7 +224,7 @@ Column {
                 text: "Retry"
                 size: "sm"
                 variant: "ghost"
-                onClicked: root.loadClients()
+                onClicked: clientList.load()
             }
 
             DesktopText {
@@ -273,7 +256,7 @@ Column {
                     model: root.clients
                     delegate: Rectangle {
                         readonly property var client: modelData
-                        readonly property string created: root.formatDate(client.createdAt)
+                        readonly property string created: dates.day(client.createdAt)
                         objectName: "settingsConnectionRow-" + String(client.publicId || "")
                         width: root.width - 32
                         height: clientContent.implicitHeight + 16
@@ -330,6 +313,7 @@ Column {
     Popup {
         id: revokeDialog
         objectName: "settingsRevokeConnectionDialog"
+        parent: Overlay.overlay
         modal: true
         focus: true
         padding: 20

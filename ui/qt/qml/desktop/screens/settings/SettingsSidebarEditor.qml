@@ -13,6 +13,7 @@ Column {
     property var store: null
     readonly property var api: root.store ? root.store.api : null
     readonly property alias schemaHelper: helper
+    readonly property alias liveReload: liveReload
 
     property string currentMedia: "music"
     property var sections: []
@@ -144,24 +145,38 @@ Column {
             if (root.currentMedia !== target) return
             root.loading = false
             root.loaded = true
-            if (!response || !response.ok) {
-                const status = response ? Number(response.status || 0) : 0
-                if (status === 403 || status === 404) {
-                    root.unavailable = true
-                    root.errorMessage = "Sidebar access unavailable"
-                } else {
-                    root.errorMessage = root.errorText(response, "Unable to load sidebar configuration.")
-                }
-                root.sections = helper.defaultSections(target)
-                root.dirty = false
-                if (root.sections.length > 0) root.addTargetSectionId = String(root.sections[0].id)
-                return
-            }
+            root.applyConfig(response)
+        })
+    }
+
+    function applyConfig(response) {
+        const refused = liveReload.refused(response)
+        let sections
+        if (response && response.ok) {
             const schema = response.data && response.data.data ? response.data.data : response.data
-            root.sections = helper.sectionsFromSchema(schema, target)
-            root.dirty = false
+            sections = helper.sectionsFromSchema(schema, root.currentMedia)
             root.errorMessage = ""
-            if (root.sections.length > 0) root.addTargetSectionId = String(root.sections[0].id)
+        } else {
+            sections = helper.defaultSections(root.currentMedia)
+            root.errorMessage = refused ? "Sidebar access unavailable"
+                : root.errorText(response, "Unable to load sidebar configuration.")
+        }
+        root.unavailable = refused
+        if (liveReload.differs(root.sections, sections)) root.sections = sections
+        root.dirty = false
+        if (root.sections.length > 0 && root.sectionById(root.addTargetSectionId) === null) {
+            root.addTargetSectionId = String(root.sections[0].id)
+        }
+    }
+
+    /** Reads the shown configuration again after a live change; a failed read changes nothing. */
+    function refresh(done) {
+        const shown = root.sections
+        root.api.get("/api/user/sidebar-config/" + encodeURIComponent(root.currentMedia), function(response) {
+            const usable = root.sections === shown && !liveReload.held
+                && (response.ok || liveReload.refused(response))
+            if (usable) root.applyConfig(response)
+            done(usable)
         })
     }
 
@@ -333,6 +348,13 @@ Column {
         root.newRoute = "/"
         root.newType = type
         root.newIcon = String(newIconCombo.value || "home")
+    }
+
+    DesktopLiveReload {
+        id: liveReload
+        families: ["preferences"]
+        held: root.dirty || root.busy
+        reload: done => root.refresh(done)
     }
 
     onApiChanged: if (root.ready) root.reload()

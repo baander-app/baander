@@ -180,6 +180,138 @@ TestCase {
         verify(!section.forgetDialog.visible)
     }
 
+    Component {
+        id: liveComponent
+        QtObject {
+            property bool ready: true
+            property var families: ["devices", "account"]
+            signal changed(var families)
+        }
+    }
+
+    function deviceRoutes(server) {
+        return baseRoutes({
+            "GET /api/devices": () => ok({ data: server.devices }),
+            "PUT /api/devices/dev-1": body => {
+                server.devices = server.devices.map(d => d.publicId === "dev-1" ? Object.assign({}, d, { name: body.name }) : d)
+                return ok({ data: { message: "Device renamed." } })
+            },
+            "GET /api/user/signed-in-devices": ok({ data: [] }),
+            "GET /api/oauth/clients/": ok({ data: [] })
+        })
+    }
+
+    function test_a_rename_that_meets_another_name_asks_which_to_keep() {
+        const server = { devices: [{ publicId: "dev-1", name: "Living Room", lastUsedAt: null }] }
+        const f = createPage(deviceRoutes(server))
+        const live = createTemporaryObject(liveComponent, testCase)
+        const section = f.page.devicesSection
+        section.liveReload.live = live
+        const rename = name => {
+            server.devices = server.devices.map(d => Object.assign({}, d, { name: name }))
+            live.changed(["devices"])
+            tryVerify(() => section.devices[0].name === name)
+        }
+
+        // An untouched form follows the server.
+        section.requestRename(section.devices[0])
+        rename("Den")
+        compare(section.renameField.text, "Den")
+        verify(!section.renameConflict.visible)
+
+        section.renameField.text = "Cinema"
+        server.devices = [{ publicId: "dev-1", name: "Lounge", lastUsedAt: null }]
+        live.changed(["devices"])
+        tryVerify(() => section.renameConflict.visible)
+        compare(section.renameField.text, "Cinema")
+        verify(!section.renameSaveButton.enabled)
+        // The dialog grows with the question, however short the section behind it is.
+        const scroll = section.renameDialog.contentItem
+        tryVerify(() => scroll.contentHeight > 0 && scroll.contentHeight - scroll.height < 1)
+        section.renameUseServerButton.activate()
+        compare(section.renameField.text, "Lounge")
+        verify(!section.renameConflict.visible)
+
+        section.renameField.text = "Cinema"
+        server.devices = [{ publicId: "dev-1", name: "Attic", lastUsedAt: null }]
+        live.changed(["devices"])
+        tryVerify(() => section.renameConflict.visible)
+        section.renameKeepButton.activate()
+        verify(!section.renameConflict.visible)
+        compare(section.renameField.text, "Cinema")
+        section.renameSaveButton.activate()
+        compare(server.devices[0].name, "Cinema")
+        verify(!section.renameDialog.visible)
+    }
+
+    function test_a_rename_of_a_removed_device_keeps_the_typed_name() {
+        const server = { devices: [{ publicId: "dev-1", name: "Living Room", lastUsedAt: null }] }
+        const f = createPage(deviceRoutes(server))
+        const live = createTemporaryObject(liveComponent, testCase)
+        const section = f.page.devicesSection
+        section.liveReload.live = live
+        section.requestRename(section.devices[0])
+        section.renameField.text = "Cinema"
+        server.devices = []
+        live.changed(["devices"])
+        tryVerify(() => section.renameGoneNote.visible)
+        compare(section.renameField.text, "Cinema")
+        verify(!section.renameSaveButton.enabled)
+        verify(!section.renameConflict.visible)
+    }
+
+    function test_a_companion_code_shows_once_and_unpairing_asks_first() {
+        let companions = [
+            { id: "c-1", name: "Basement", device_id: "d-1", created_at: "2026-12-01T09:00:00+00:00", last_seen_at: null },
+            { id: "c-2", name: "Attic", device_id: "d-2", created_at: "2026-12-01T09:00:00+00:00", last_seen_at: "2026-12-20T09:00:00+00:00" }
+        ]
+        let refuse = true
+        const f = createPage(baseRoutes({
+            "GET /api/devices": ok({ data: [] }),
+            "GET /api/user/signed-in-devices": ok({ data: [] }),
+            "GET /api/oauth/clients/": ok({ data: [] }),
+            "GET /api/companions": () => ok({ data: companions }),
+            "POST /api/companions/pairing-codes": ok({ data: { code: "482913", expiresAt: "2026-12-22T12:00:00+00:00" } }),
+            "DELETE /api/companions/c-1": () => {
+                if (refuse) return fail(503, "Not now.")
+                companions = companions.filter(entry => entry.id !== "c-1")
+                return ok(null, 204)
+            }
+        }))
+        const section = f.page.companionsSection
+        compare(section.rows.count, 2)
+        compare(findChild(section, "settingsCompanionState-c-1").text, "Not connected yet")
+        compare(findChild(section, "settingsCompanionState-c-2").text, "Connected recently")
+
+        verify(!section.codeLabel.visible)
+        section.createCodeButton.activate()
+        verify(section.codeLabel.visible)
+        compare(section.codeLabel.text, "482913")
+        section.closeCodeButton.activate()
+        verify(!section.codeLabel.visible)
+        compare(section.pairingCode, "")
+        compare(callsFor(f.api, "POST", "/api/companions/pairing-codes").length, 1)
+
+        findChild(section, "settingsUnpairCompanion-c-1").activate()
+        tryCompare(section.unpairDialog, "opened", true)
+        verify(section.unpairDialog.message.indexOf("Basement") >= 0)
+        section.unpairDialog.reject()
+        compare(callsFor(f.api, "DELETE", "/api/companions/c-1").length, 0)
+
+        findChild(section, "settingsUnpairCompanion-c-1").activate()
+        tryCompare(section.unpairDialog, "opened", true)
+        section.unpairDialog.confirmButton.activate()
+        verify(section.errorLabel.visible)
+        compare(section.rows.count, 2)
+
+        refuse = false
+        findChild(section, "settingsUnpairCompanion-c-1").activate()
+        tryCompare(section.unpairDialog, "opened", true)
+        section.unpairDialog.confirmButton.activate()
+        compare(section.rows.count, 1)
+        verify(!section.errorLabel.visible)
+    }
+
     function test_signed_in_devices_revoke() {
         let signedIn = [
             { chainId: "chain-1", clientName: "Bånder Web", deviceName: "Firefox on Linux", lastUsedAt: "2026-12-19T09:00:00+00:00" },
@@ -258,6 +390,46 @@ TestCase {
         compare(callsFor(f.api, "DELETE", "/api/oauth/clients/client-1").length, 1)
         compare(section.clients.length, 1)
         verify(!section.revokeDialog.visible)
+    }
+
+    function test_lists_of_devices_and_connections_follow_the_server() {
+        const server = {
+            signedIn: [{ publicId: "s-1", deviceName: "Laptop", clientName: "Web", lastUsedAt: null }],
+            clients: [{ publicId: "c-1", name: "Script", createdAt: null }]
+        }
+        let refuse = false
+        const f = createPage(baseRoutes({
+            "GET /api/devices": ok({ data: [] }),
+            "GET /api/user/signed-in-devices": () => refuse ? fail(503, "Not now.") : ok({ data: server.signedIn }),
+            "GET /api/oauth/clients/": () => ok({ data: server.clients })
+        }))
+        const live = createTemporaryObject(liveComponent, testCase)
+        const devices = f.page.devicesSection
+        const connections = f.page.connectionsSection
+        devices.signedInReload.live = live
+        connections.liveReload.live = live
+        compare(devices.signedInDevices.length, 1)
+        compare(connections.clients.length, 1)
+
+        server.signedIn = []
+        live.changed(["devices"])
+        tryVerify(() => devices.signedInDevices.length === 0)
+
+        connections.nameField.text = "Half typed"
+        server.clients = [{ publicId: "c-1", name: "Script", createdAt: null }, { publicId: "c-2", name: "Phone", createdAt: null }]
+        live.changed(["account"])
+        tryVerify(() => connections.clients.length === 2)
+        compare(connections.nameField.text, "Half typed")
+
+        // A failed live read keeps the list and shows no error.
+        refuse = true
+        server.signedIn = [{ publicId: "s-2", deviceName: "Phone", clientName: "Web", lastUsedAt: null }]
+        const reads = () => callsFor(f.api, "GET", "/api/user/signed-in-devices").length
+        const before = reads()
+        live.changed(["devices"])
+        tryVerify(() => reads() > before)
+        compare(devices.signedInDevices.length, 0)
+        compare(devices.signedInError, "")
     }
 
     function test_device_and_connection_load_errors_retry() {

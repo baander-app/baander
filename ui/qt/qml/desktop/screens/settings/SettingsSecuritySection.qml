@@ -2,11 +2,12 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Current first-party authentication model and the client's TOTP/passkey limitations. */
+/** Current first-party authentication model, the account's passkeys and what needs the web app. */
 Column {
     id: root
 
     property var auth: null
+    property var api: null
 
     readonly property bool hasPassword: root.auth ? root.auth.hasPassword !== false : true
     readonly property bool totpEnabled: root.auth ? root.auth.totpEnabled === true : false
@@ -20,6 +21,7 @@ Column {
     readonly property alias totpNoteLabel: totpNoteLabel
     readonly property alias passkeyNoteLabel: passkeyNoteLabel
     readonly property alias guestNoteLabel: guestNoteLabel
+    readonly property alias passkeys: passkeys
 
     spacing: 12
 
@@ -49,7 +51,7 @@ Column {
 
             DesktopText {
                 width: parent.width
-                text: "Password sign-in with DPoP-bound sessions, optional TOTP codes for sign-in and step-up, and web-only passkey management."
+                text: "Password sign-in with DPoP-bound sessions, optional TOTP codes for sign-in and step-up, and passkeys for signing in to the web app."
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WordWrap
@@ -124,12 +126,20 @@ Column {
                 id: passkeyNoteLabel
                 objectName: "settingsSecurityPasskeyNote"
                 width: parent.width
-                text: "Passkeys are unavailable in the desktop client. Use the web app in a browser for passkey sign-in, registration, removal and passkey step-up."
+                text: "Passkey sign-in, registration and passkey step-up are not available in this client; use the web app in a browser."
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
             }
         }
+    }
+
+    SettingsPasskeys {
+        id: passkeys
+        objectName: "settingsPasskeys"
+        width: root.width
+        api: root.api
+        auth: root.auth
     }
 }

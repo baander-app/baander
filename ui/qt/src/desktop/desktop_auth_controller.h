@@ -7,7 +7,9 @@
 #include "core/tpm_key_store.h"
 #include "desktop/desktop_auth_store.h"
 #include "desktop/desktop_server_config.h"
+#include "desktop/pending_logouts.h"
 
+#include <QJSValue>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -35,7 +37,8 @@ struct DesktopAuthOptions {
  * The desktop mode's first-party session: password/TOTP login, registration, password reset,
  * email verification, guest setup, profile refresh, logout and OAuth device/consent pages.
  * Tokens and the profile are persisted in a 0600 file and restored on launch; DPoP keys use
- * the TPM backend when available and the 0600 file backend otherwise.
+ * the TPM backend when available and the 0600 file backend otherwise. A logout ends the local
+ * session at once; PendingLogouts tells the server afterwards.
  */
 class DesktopAuthController : public QObject
 {
@@ -54,6 +57,8 @@ class DesktopAuthController : public QObject
     Q_PROPERTY(bool hasPassword READ hasPassword NOTIFY profileChanged)
     Q_PROPERTY(bool emailVerified READ emailVerified NOTIFY profileChanged)
     Q_PROPERTY(QString emailVerifiedAt READ emailVerifiedAt NOTIFY profileChanged)
+    /** The server refuses the account everything but its own profile until its address is verified. */
+    Q_PROPERTY(bool awaitsVerification READ awaitsVerification NOTIFY profileChanged)
     Q_PROPERTY(bool totpEnabled READ totpEnabled NOTIFY profileChanged)
     Q_PROPERTY(QString pendingEmail READ pendingEmail NOTIFY profileChanged)
     Q_PROPERTY(QString guestExpiresAt READ guestExpiresAt NOTIFY profileChanged)
@@ -131,6 +136,7 @@ public:
     bool hasPassword() const { return profile_.value(QStringLiteral("hasPassword")).toBool(); }
     bool emailVerified() const { return !emailVerifiedAt().isEmpty(); }
     QString emailVerifiedAt() const;
+    bool awaitsVerification() const;
     bool totpEnabled() const { return profile_.value(QStringLiteral("totpEnabled")).toBool(); }
     QString pendingEmail() const;
     QString guestExpiresAt() const;
@@ -176,6 +182,11 @@ public:
     Q_INVOKABLE void guestSetupPassword(const QString &token, const QString &email, const QString &password);
     Q_INVOKABLE void logout();
     Q_INVOKABLE void refreshProfile();
+    /**
+     * Reads the profile again without `loading`, an error or `operationFinished`. `done(ok)` tells
+     * the caller whether it was read.
+     */
+    Q_INVOKABLE void refreshProfileSilently(const QJSValue &done = {});
     Q_INVOKABLE void retry();
     Q_INVOKABLE bool setServerUrl(const QString &url);
     Q_INVOKABLE void clearError();
@@ -212,8 +223,8 @@ signals:
 
 private:
     void loadSavedSession();
-    void requestProfileInternal(bool duringInitialize, bool silent = false);
-    void refreshProfileSilently();
+    void requestProfileInternal(bool duringInitialize, bool silent = false,
+                                const std::function<void(bool)> &done = [](bool) {});
     void handleProfileResponse(const baander::core::ApiResponse &response, bool duringInitialize,
                                bool silent, const QString &operation, quint64 generation);
     bool createPendingKey(QString *error);
@@ -249,6 +260,7 @@ private:
     std::unique_ptr<baander::core::KeyStore> platformKeys_;
     baander::core::KeyStorage keyStorage_;
     DesktopAuthStore store_;
+    PendingLogouts pendingLogouts_;
     baander::core::ApiClient *api_ = nullptr;
 
     QString keyId_;

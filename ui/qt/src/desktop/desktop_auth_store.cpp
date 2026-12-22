@@ -30,6 +30,26 @@ baander::core::KeyBackend backendFromName(const QString &name)
 
 } // namespace
 
+QJsonObject tokensToJson(const baander::core::TokenPair &tokens)
+{
+    return {
+        {QStringLiteral("accessToken"), tokens.accessToken},
+        {QStringLiteral("refreshToken"), tokens.refreshToken},
+        {QStringLiteral("expiresAt"), tokens.expiresAt.toUTC().toString(Qt::ISODateWithMs)},
+        {QStringLiteral("scope"), tokens.scope},
+    };
+}
+
+baander::core::TokenPair tokensFromJson(const QJsonObject &json)
+{
+    baander::core::TokenPair tokens;
+    tokens.accessToken = json.value(QStringLiteral("accessToken")).toString();
+    tokens.refreshToken = json.value(QStringLiteral("refreshToken")).toString();
+    tokens.expiresAt = QDateTime::fromString(json.value(QStringLiteral("expiresAt")).toString(), Qt::ISODateWithMs);
+    tokens.scope = json.value(QStringLiteral("scope")).toString();
+    return tokens;
+}
+
 DesktopAuthStore::DesktopAuthStore(QString directory)
     : directory_(directory.isEmpty()
                      ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
@@ -68,15 +88,10 @@ bool DesktopAuthStore::load(DesktopPersistedSession &session, QString *error) co
         return false;
     }
     const QJsonObject root = document.object();
-    const QJsonObject tokensJson = root.value(QStringLiteral("tokens")).toObject();
     DesktopPersistedSession loaded;
     loaded.keyId = root.value(QStringLiteral("keyId")).toString();
     loaded.keyBackend = backendFromName(root.value(QStringLiteral("keyBackend")).toString());
-    loaded.tokens.accessToken = tokensJson.value(QStringLiteral("accessToken")).toString();
-    loaded.tokens.refreshToken = tokensJson.value(QStringLiteral("refreshToken")).toString();
-    loaded.tokens.scope = tokensJson.value(QStringLiteral("scope")).toString();
-    loaded.tokens.expiresAt = QDateTime::fromString(tokensJson.value(QStringLiteral("expiresAt")).toString(),
-                                                    Qt::ISODateWithMs);
+    loaded.tokens = tokensFromJson(root.value(QStringLiteral("tokens")).toObject());
     loaded.profile = root.value(QStringLiteral("profile")).toObject();
     loaded.nonce = root.value(QStringLiteral("nonce")).toString();
     if (loaded.keyId.isEmpty()
@@ -91,16 +106,10 @@ bool DesktopAuthStore::load(DesktopPersistedSession &session, QString *error) co
 
 bool DesktopAuthStore::save(const DesktopPersistedSession &session, QString *error) const
 {
-    const QJsonObject tokens{
-        {QStringLiteral("accessToken"), session.tokens.accessToken},
-        {QStringLiteral("refreshToken"), session.tokens.refreshToken},
-        {QStringLiteral("expiresAt"), session.tokens.expiresAt.toUTC().toString(Qt::ISODateWithMs)},
-        {QStringLiteral("scope"), session.tokens.scope},
-    };
     const QJsonObject root{
         {QStringLiteral("keyId"), session.keyId},
         {QStringLiteral("keyBackend"), backendName(session.keyBackend)},
-        {QStringLiteral("tokens"), tokens},
+        {QStringLiteral("tokens"), tokensToJson(session.tokens)},
         {QStringLiteral("profile"), session.profile},
         {QStringLiteral("nonce"), session.nonce},
     };

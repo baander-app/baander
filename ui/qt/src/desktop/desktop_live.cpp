@@ -193,10 +193,7 @@ bool DesktopLive::isFamily(const QString &name) const
 void DesktopLive::follow()
 {
     // The server refuses tickets and recovery to an account that has yet to verify its address.
-    const QVariantMap profile = auth_->profile();
-    const auto verifiedAt = profile.constFind(QStringLiteral("emailVerifiedAt"));
-    const bool unverified = verifiedAt != profile.constEnd() && verifiedAt->isNull();
-    if (auth_->isAuthenticated() && !unverified) start();
+    if (auth_->isAuthenticated() && !auth_->awaitsVerification()) start();
     else stop();
 }
 

@@ -1725,7 +1725,9 @@
           "payload",
           "version"
         ],
-        "409": []
+        "409": [
+          "error.details"
+        ]
       }
     },
     {
@@ -3186,6 +3188,9 @@
         "200": [
           "payload",
           "version"
+        ],
+        "409": [
+          "error.details"
         ]
       }
     },
@@ -3211,6 +3216,9 @@
         "200": [
           "payload",
           "version"
+        ],
+        "409": [
+          "error.details"
         ]
       }
     },
@@ -3236,6 +3244,63 @@
         "202": [
           "data.message"
         ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/auth/passkey",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.createdAt",
+          "data.lastUsedAt"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/auth/passkey/{publicId}",
+      "request": [
+        "currentPassword",
+        "totpCode"
+      ],
+      "responses": {
+        "200": [],
+        "409": [],
+        "422": [],
+        "429": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/companions",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.name",
+          "data.last_seen_at"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/companions/pairing-codes",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.code"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/companions/{companionId}",
+      "request": [],
+      "responses": {
+        "204": []
       }
     },
     {
@@ -3337,6 +3402,9 @@
       "responses": {
         "200": [
           "data",
+          "data.eventType",
+          "data.party",
+          "data.isRead",
           "nextCursor"
         ]
       }

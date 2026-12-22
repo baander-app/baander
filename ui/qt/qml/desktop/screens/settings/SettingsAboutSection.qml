@@ -11,8 +11,8 @@ Column {
 
     readonly property alias adminButton: adminButton
     readonly property alias versionLabel: versionLabel
-    readonly property alias tmdbAttributionLabel: tmdbAttributionLabel
-    readonly property alias tvdbAttributionLabel: tvdbAttributionLabel
+    readonly property alias tmdbAttribution: tmdbAttribution
+    readonly property alias tvdbAttribution: tvdbAttribution
 
     signal adminRequested()
 
@@ -58,26 +58,18 @@ Column {
                 color: DesktopTheme.color.mutedForeground
             }
 
-            DesktopText {
-                id: tmdbAttributionLabel
+            DesktopMetadataAttribution {
+                id: tmdbAttribution
                 objectName: "settingsAboutTmdb"
                 width: parent.width
-                text: "This product uses the TMDB API but is not endorsed or certified by TMDB."
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
+                provider: "tmdb"
             }
 
-            DesktopText {
-                id: tvdbAttributionLabel
+            DesktopMetadataAttribution {
+                id: tvdbAttribution
                 objectName: "settingsAboutTvdb"
                 width: parent.width
-                text: "Metadata provided by TheTVDB.com"
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
+                provider: "tvdb"
             }
         }
     }

@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Floating notifications panel opened by the desktop sidebar bell. */
+/** Floating notifications panel opened by the desktop sidebar bell; `openRequested` names the page to open. */
 FocusScope {
     id: root
 
@@ -28,6 +28,7 @@ FocusScope {
     readonly property alias outageRow: outageRow
 
     signal closeRequested()
+    signal openRequested(string path)
 
     anchors.fill: parent
     visible: root.open
@@ -45,16 +46,30 @@ FocusScope {
         if (root.center.unreadCount > 0) root.center.markAllRead()
     }
 
-    function formatRelative(iso) {
-        if (!iso) return ""
-        const parsed = Date.parse(String(iso))
-        if (isNaN(parsed)) return ""
-        const days = Math.floor((Date.now() - parsed) / 86400000)
-        if (days < 1) return "today"
-        if (days === 1) return "yesterday"
-        if (days < 30) return days + "d ago"
-        return new Date(parsed).toLocaleDateString(Qt.locale(), "MMM d, yyyy")
+    /** The page a notification is about, or an empty string. */
+    function subjectPath(notification) {
+        if (notification.party) return "/party/" + encodeURIComponent(notification.party)
+        switch (String(notification.eventType).split(".")[0]) {
+        case "security": return "/admin/security?tab=users"
+        case "background_jobs": return "/admin?tab=jobs"
+        case "library": return "/admin/library"
+        case "user":
+        case "admin_operations": return "/admin"
+        case "party": return "/party/invitations"
+        default: return ""
+        }
     }
+
+    function openSubject(notification) {
+        const open = () => {
+            root.closePanel()
+            root.openRequested(root.subjectPath(notification))
+        }
+        if (notification.isRead) open()
+        else root.center.markRead(notification.publicId, ok => { if (ok) open() })
+    }
+
+    SettingsDates { id: dates }
 
     Rectangle {
         anchors.fill: parent
@@ -232,13 +247,23 @@ FocusScope {
 
                         delegate: Rectangle {
                             readonly property var notification: modelData
+                            readonly property bool opens: root.subjectPath(notification).length > 0
                             objectName: "desktopNotification-" + String(notification.publicId || index)
                             width: parent.width
                             height: rowColumn.implicitHeight + 16
                             radius: DesktopTheme.radius.md
                             color: notification.isRead ? DesktopTheme.color.secondary : DesktopTheme.color.highlight
                             border.width: 1
-                            border.color: DesktopTheme.color.border
+                            border.color: opener.containsMouse ? DesktopTheme.color.primary : DesktopTheme.color.border
+
+                            MouseArea {
+                                id: opener
+                                anchors.fill: parent
+                                enabled: opens
+                                hoverEnabled: true
+                                cursorShape: opens ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: root.openSubject(notification)
+                            }
 
                             Column {
                                 id: rowColumn
@@ -288,13 +313,22 @@ FocusScope {
 
                                 DesktopText {
                                     width: parent.width
-                                    text: root.formatRelative(notification.createdAt)
+                                    text: dates.relative(notification.createdAt)
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                 }
 
                                 Row {
                                     spacing: 6
+
+                                    DesktopButton {
+                                        objectName: "desktopNotificationOpen-" + String(notification.publicId || index)
+                                        visible: opens
+                                        text: notification.category === "party" ? "Join" : "Open"
+                                        variant: "ghost"
+                                        size: "sm"
+                                        onClicked: root.openSubject(notification)
+                                    }
 
                                     DesktopButton {
                                         objectName: "desktopNotificationMarkRead-" + String(notification.publicId || index)

@@ -734,18 +734,57 @@ TestCase {
         const configs = f.api.sent("/api/user/sidebar-config/music").length;
         compare(f.shell.contextPanelOpen, true);
         DesktopSelection.follow("album", "album-9");
-        f.auth.authenticated = false;
-        compare(f.shell.contextPanel.details.kind, "");
         f.api.routes = Object.assign({}, f.api.routes, {
             "GET /api/user/recent": ok({ data: [{ publicId: "r2", songTitle: "SOS", albumPublicId: "a2" }] }),
             "GET /api/user/layout-preferences/": ok({ data: { version: 2, payload: { mode: "compact", activeTab: "queue" } } })
         });
         f.api.holding = ["/api/user/recent"];
-        f.auth.authenticated = true;
+        f.shell.loadAccount();
+        compare(f.shell.contextPanel.details.kind, "");
         verify(findChild(sidebar, "sidebarRecent-0") === null);
         f.api.held[0]();
         tryVerify(() => findChild(sidebar, "sidebarRecent-0") !== null && findChild(sidebar, "sidebarRecent-0").title === "SOS");
         compare(f.api.sent("/api/user/sidebar-config/music").length, configs + 1);
+        compare(f.shell.contextPanelOpen, false);
+    }
+
+    function layoutAnswer(version, mode) {
+        return ok({ data: { version: version, payload: { mode: mode, activeTab: "queue" } } });
+    }
+
+    function test_a_theme_and_layout_changed_by_another_client_arrive_on_any_page() {
+        const mood = DesktopTheme.mood;
+        const accent = DesktopTheme.accentName;
+        const f = createShell({ routes: { "GET /api/user/layout-preferences/": layoutAnswer(1, "expanded") } });
+        compare(f.shell.contextPanelOpen, true);
+        f.api.routes = Object.assign({}, f.api.routes, {
+            "GET /api/user/theme-mood/": ok({ mood: "cool" }),
+            "GET /api/user/accent-color/": ok({ color: "rose" }),
+            "GET /api/user/layout-preferences/": layoutAnswer(2, "compact")
+        });
+        f.live.changed(["preferences"]);
+        tryCompare(DesktopTheme, "mood", "cool");
+        tryCompare(DesktopTheme, "accentName", "rose");
+        tryCompare(f.shell, "contextPanelOpen", false);
+
+        // The panel opens for a while without a save; the version that is applied already must not close it.
+        f.shell.setContextPanelOpen(true);
+        const reads = f.api.sent("/api/user/layout-preferences/").length;
+        f.live.changed(["preferences"]);
+        tryVerify(() => f.api.sent("/api/user/layout-preferences/").length > reads);
+        compare(f.shell.contextPanelOpen, true);
+        DesktopTheme.applyMood(mood);
+        DesktopTheme.applyAccent(accent);
+    }
+
+    function test_a_layout_the_user_is_saving_is_not_replaced_by_a_live_read() {
+        const f = createShell({ routes: { "GET /api/user/layout-preferences/": layoutAnswer(1, "expanded") } });
+        f.api.holding = ["/api/user/layout-preferences/"];
+        f.live.changed(["preferences"]);
+        tryVerify(() => f.api.held.length === 1);
+        f.shell.toggleContextPanel();
+        compare(f.shell.contextPanelOpen, false);
+        f.api.held[0]();
         compare(f.shell.contextPanelOpen, false);
     }
 }

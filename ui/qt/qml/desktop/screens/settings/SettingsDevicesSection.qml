@@ -13,12 +13,12 @@ Column {
     property var store: null
     readonly property var api: root.store ? root.store.api : null
 
-    property var devices: []
-    property var signedInDevices: []
-    property bool loadingDevices: false
-    property bool loadingSignedIn: false
-    property string devicesError: ""
-    property string signedInError: ""
+    property alias devices: deviceList.items
+    property alias signedInDevices: signedInList.items
+    readonly property alias loadingDevices: deviceList.loading
+    readonly property alias loadingSignedIn: signedInList.loading
+    readonly property alias devicesError: deviceList.errorMessage
+    readonly property alias signedInError: signedInList.errorMessage
     property bool ready: false
     property bool deleting: false
     property string actionError: ""
@@ -27,6 +27,9 @@ Column {
     property var forgetTarget: null
     property var revokeTarget: null
     property string renameError: ""
+    /** The device as it was renamed elsewhere under a typed name, until the user chooses between the two. */
+    property var renameNewer: null
+    property bool renameGone: false
 
     readonly property alias devicesRepeater: devicesRepeater
     readonly property alias signedInRepeater: signedInRepeater
@@ -40,6 +43,12 @@ Column {
     readonly property alias renameField: renameField
     readonly property alias renameSaveButton: renameSaveButton
     readonly property alias renameCancelButton: renameCancelButton
+    readonly property alias renameConflict: renameConflict
+    readonly property alias renameUseServerButton: renameUseServerButton
+    readonly property alias renameKeepButton: renameKeepButton
+    readonly property alias renameGoneNote: renameGoneNote
+    readonly property alias liveReload: deviceList
+    readonly property alias signedInReload: signedInList
     readonly property alias forgetDialog: forgetDialog
     readonly property alias forgetConfirmButton: forgetConfirmButton
     readonly property alias forgetCancelButton: forgetCancelButton
@@ -64,68 +73,36 @@ Column {
         else root.api.del(path, {}, done)
     }
 
-    function formatRelative(iso) {
-        if (!iso) return ""
-        const then = Date.parse(String(iso))
-        if (isNaN(then)) return ""
-        const diff = Date.now() - then
-        const days = Math.floor(diff / 86400000)
-        if (days < 1) return "today"
-        if (days === 1) return "yesterday"
-        if (days < 30) return days + "d ago"
-        const date = new Date(then)
-        return date.toLocaleDateString(Qt.locale(), "MMM d, yyyy")
+    function adoptName(device) {
+        root.renameTarget = device
+        root.renameNewer = null
+        renameField.text = device.name ? String(device.name) : ""
     }
 
-    function loadDevices() {
-        if (!root.api || typeof root.api.get !== "function") return
-        root.loadingDevices = true
-        root.devicesError = ""
-        root.api.get("/api/devices", function(response) {
-            root.loadingDevices = false
-            if (!response || !response.ok) {
-                root.devicesError = root.errorText(response, "Unable to load your devices.")
-                return
-            }
-            const list = response.data && Array.isArray(response.data.data) ? response.data.data : []
-            root.devices = list
-        })
+    function keepName() {
+        root.renameTarget = root.renameNewer
+        root.renameNewer = null
     }
 
-    function loadSignedInDevices() {
-        if (!root.api || typeof root.api.get !== "function") return
-        root.loadingSignedIn = true
-        root.signedInError = ""
-        root.api.get("/api/user/signed-in-devices", function(response) {
-            root.loadingSignedIn = false
-            if (!response || !response.ok) {
-                root.signedInError = root.errorText(response, "Unable to load signed-in devices.")
-                return
-            }
-            const list = response.data && Array.isArray(response.data.data) ? response.data.data : []
-            root.signedInDevices = list
-        })
-    }
-
-    function reloadDevices() {
-        root.loadDevices()
-    }
-
-    function reloadSignedIn() {
-        root.loadSignedInDevices()
-    }
-
-    function reload() {
-        root.actionError = ""
-        root.loadDevices()
-        root.loadSignedInDevices()
+    /** An untouched name follows a rename made elsewhere; a typed one stays until the user chooses. */
+    function followRename() {
+        if (!renameDialog.visible || root.deleting) return
+        const current = root.devices.find(device => device.publicId === root.renameTarget.publicId)
+        root.renameGone = current === undefined
+        if (root.renameGone || current.name === root.renameTarget.name) {
+            root.renameNewer = null
+        } else if (renameField.text === String(root.renameTarget.name || "") || renameField.text === current.name) {
+            root.adoptName(current)
+        } else {
+            root.renameNewer = current
+        }
     }
 
     function requestRename(device) {
         if (!device) return
-        root.renameTarget = device
+        root.adoptName(device)
         root.renameError = ""
-        renameField.text = device.name ? String(device.name) : ""
+        root.renameGone = false
         renameDialog.open()
         Qt.callLater(function() { renameField.focusInput() })
     }
@@ -160,7 +137,7 @@ Column {
                 if (done) done(false, message)
                 return
             }
-            root.loadDevices()
+            deviceList.load()
             if (done) done(true, "")
         })
     }
@@ -177,7 +154,7 @@ Column {
                 return
             }
             root.actionError = ""
-            root.loadDevices()
+            deviceList.load()
             if (done) done(true, "")
         })
     }
@@ -194,13 +171,13 @@ Column {
                 return
             }
             root.actionError = ""
-            root.loadSignedInDevices()
+            signedInList.load()
             if (done) done(true, "")
         })
     }
 
     function submitRename() {
-        if (!root.renameTarget || root.deleting) return
+        if (!renameSaveButton.enabled) return
         const name = String(renameField.text).trim()
         if (name.length === 0) {
             root.renameError = "Enter a recognizable device name."
@@ -230,10 +207,25 @@ Column {
         })
     }
 
-    onApiChanged: if (root.ready) root.reload()
-    Component.onCompleted: {
-        root.ready = true
-        if (root.api) root.reload()
+    SettingsDates { id: dates }
+
+    SettingsList {
+        id: deviceList
+        api: root.api
+        path: "/api/devices"
+        failure: "Unable to load your devices."
+        families: ["devices"]
+        held: root.deleting
+        onItemsChanged: root.followRename()
+    }
+
+    SettingsList {
+        id: signedInList
+        api: root.api
+        path: "/api/user/signed-in-devices"
+        failure: "Unable to load signed-in devices."
+        families: ["devices"]
+        held: root.deleting
     }
 
     // Registered devices card
@@ -297,7 +289,7 @@ Column {
                 text: "Retry"
                 size: "sm"
                 variant: "ghost"
-                onClicked: root.loadDevices()
+                onClicked: deviceList.load()
             }
 
             DesktopText {
@@ -319,7 +311,7 @@ Column {
                     model: root.devices
                     delegate: Rectangle {
                         readonly property var device: modelData
-                        readonly property string lastUsed: root.formatRelative(device.lastUsedAt)
+                        readonly property string lastUsed: dates.relative(device.lastUsedAt)
                         objectName: "settingsDeviceRow-" + String(device.publicId || "")
                         width: root.width - 32
                         height: rowContent.implicitHeight + 16
@@ -444,7 +436,7 @@ Column {
                 text: "Retry"
                 size: "sm"
                 variant: "ghost"
-                onClicked: root.loadSignedInDevices()
+                onClicked: signedInList.load()
             }
 
             DesktopText {
@@ -466,7 +458,7 @@ Column {
                     model: root.signedInDevices
                     delegate: Rectangle {
                         readonly property var device: modelData
-                        readonly property string lastUsed: root.formatRelative(device.lastUsedAt)
+                        readonly property string lastUsed: dates.relative(device.lastUsedAt)
                         readonly property string meta: {
                             const client = device.clientName ? String(device.clientName) : ""
                             const deviceName = device.deviceName ? String(device.deviceName) : "Unknown Device"
@@ -541,6 +533,7 @@ Column {
     Popup {
         id: renameDialog
         objectName: "settingsRenameDialog"
+        parent: Overlay.overlay
         modal: true
         focus: true
         padding: 20
@@ -589,6 +582,55 @@ Column {
                     onAccepted: root.submitRename()
                 }
 
+                Column {
+                    id: renameConflict
+                    objectName: "settingsRenameConflict"
+                    width: parent.width
+                    visible: root.renameNewer !== null
+                    spacing: 8
+
+                    DesktopText {
+                        width: parent.width
+                        text: "This device changed elsewhere."
+                        typeRole: DesktopTheme.text.bodySm
+                        color: DesktopTheme.color.popoverForeground
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
+                    }
+
+                    Row {
+                        spacing: 8
+
+                        DesktopButton {
+                            id: renameUseServerButton
+                            objectName: "settingsRenameUseServer"
+                            text: "Use server name"
+                            size: "sm"
+                            onClicked: root.adoptName(root.renameNewer)
+                        }
+
+                        DesktopButton {
+                            id: renameKeepButton
+                            objectName: "settingsRenameKeep"
+                            text: "Keep my name"
+                            size: "sm"
+                            onClicked: root.keepName()
+                        }
+                    }
+                }
+
+                DesktopText {
+                    id: renameGoneNote
+                    objectName: "settingsRenameGone"
+                    width: parent.width
+                    visible: root.renameGone
+                    text: "This device is no longer available. Your name is retained for recovery."
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.destructive
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+
                 DesktopText {
                     width: parent.width
                     visible: root.renameError.length > 0
@@ -616,7 +658,7 @@ Column {
                         objectName: "settingsRenameSave"
                         text: "Rename"
                         variant: "primary"
-                        enabled: !root.deleting
+                        enabled: !root.deleting && root.renameNewer === null && !root.renameGone
                         onClicked: root.submitRename()
                     }
                 }
@@ -629,6 +671,7 @@ Column {
     Popup {
         id: forgetDialog
         objectName: "settingsForgetDialog"
+        parent: Overlay.overlay
         modal: true
         focus: true
         padding: 20
@@ -699,6 +742,7 @@ Column {
     Popup {
         id: revokeDialog
         objectName: "settingsRevokeDialog"
+        parent: Overlay.overlay
         modal: true
         focus: true
         padding: 20

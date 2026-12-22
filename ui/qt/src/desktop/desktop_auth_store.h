@@ -16,6 +16,9 @@ struct DesktopPersistedSession {
     QString nonce;
 };
 
+QJsonObject tokensToJson(const baander::core::TokenPair &tokens);
+baander::core::TokenPair tokensFromJson(const QJsonObject &json);
+
 /**
  * Stores the first-party desktop session (DPoP key reference, tokens, profile and nonce) in
  * one 0600 file. Keys live beside it in the injected key store directories.

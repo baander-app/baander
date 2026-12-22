@@ -40,6 +40,16 @@ QtObject {
     property string playerError: ""
     property int playerRevision: 0
 
+    /** An audio or player save that met a newer server version, for SettingsConflictDialog, or null. */
+    property var conflict: null
+
+    /** Set while a form of the page holds edits that a read would replace. */
+    property bool editing: false
+    property int writesBegun: 0
+    property int writesEnded: 0
+    /** A live read waits for these, and one that they overlap is dropped. */
+    readonly property bool held: root.editing || root.conflict !== null || root.writesBegun !== root.writesEnded
+
     signal settingsChanged()
     signal themeChanged()
     signal audioChanged()
@@ -82,6 +92,20 @@ QtObject {
         return { payload: entry.payload, version: typeof entry.version === "number" ? entry.version : 0 }
     }
 
+    function holdConflict(response, keep, adopt) {
+        root.conflict = {
+            response: response,
+            keep: version => {
+                root.conflict = null
+                keep(version)
+            },
+            adopt: () => {
+                root.conflict = null
+                adopt()
+            }
+        }
+    }
+
     function emitSettingsChanged() { root.settingsChanged() }
     function emitAudioChanged() { root.audioChanged() }
     function emitPlayerChanged() { root.playerChanged() }
@@ -93,6 +117,41 @@ QtObject {
         root.loadTheme()
         root.loadAudioPreferences()
         root.loadPlayerPreferences()
+    }
+
+    /** Reads the whole page again after a live change; a failed read changes nothing and says nothing. */
+    function refresh(done) {
+        const paths = ["/api/user/settings", "/api/user/theme-mood/", "/api/user/accent-color/",
+                       "/api/user/audio-preferences/", "/api/user/player-preferences/"]
+        const writes = root.writesBegun
+        const answers = []
+        let pending = paths.length
+        paths.forEach((path, index) => root.api.get(path, function(response) {
+            answers[index] = response
+            if (--pending > 0) return
+            if (root.held || writes !== root.writesBegun || !answers.every(answer => answer.ok)) {
+                done(false)
+                return
+            }
+            root.applySettings(answers[0])
+            root.applyMood(answers[1])
+            root.applyAccent(answers[2])
+            root.themeLoaded = true
+            root.themeError = ""
+            root.emitThemeChanged()
+            root.applyAudio(answers[3])
+            root.applyPlayer(answers[4])
+            done(true)
+        }))
+    }
+
+    /** Sends a `put` or `remove`. */
+    function write(method, path, body, done) {
+        ++root.writesBegun
+        root.api[method](path, body, function(response) {
+            ++root.writesEnded
+            done(response)
+        })
     }
 
     // ---- Keyed user settings ----
@@ -110,18 +169,22 @@ QtObject {
                 root.emitSettingsChanged()
                 return
             }
-            const list = response.data && Array.isArray(response.data.data) ? response.data.data : []
-            const map = {}
-            for (let i = 0; i < list.length; ++i) {
-                const entry = list[i]
-                if (entry && typeof entry.key === "string") map[entry.key] = entry
-            }
-            root.settingsMap = map
-            root.settingsLoaded = true
-            root.settingsError = ""
-            root.settingsRevision++
-            root.emitSettingsChanged()
+            root.applySettings(response)
         })
+    }
+
+    function applySettings(response) {
+        const list = response.data && Array.isArray(response.data.data) ? response.data.data : []
+        const map = {}
+        for (let i = 0; i < list.length; ++i) {
+            const entry = list[i]
+            if (entry && typeof entry.key === "string") map[entry.key] = entry
+        }
+        root.settingsMap = map
+        root.settingsLoaded = true
+        root.settingsError = ""
+        root.settingsRevision++
+        root.emitSettingsChanged()
     }
 
     function entryFor(key) {
@@ -144,7 +207,7 @@ QtObject {
             if (done) done(false, "The desktop API bridge is not connected.")
             return
         }
-        root.api.put("/api/user/settings/" + encodeURIComponent(key), { value: value }, function(response) {
+        root.write("put", "/api/user/settings/" + encodeURIComponent(key), { value: value }, function(response) {
             if (!response || !response.ok) {
                 const message = root.errorText(response, "Unable to save this setting.")
                 if (done) done(false, message)
@@ -171,7 +234,7 @@ QtObject {
             if (done) done(false, "The desktop API bridge is not connected.")
             return
         }
-        root.api.remove("/api/user/settings/" + encodeURIComponent(key), {}, function(response) {
+        root.write("remove", "/api/user/settings/" + encodeURIComponent(key), {}, function(response) {
             if (!response || !response.ok) {
                 const message = root.errorText(response, "Unable to reset this setting.")
                 if (done) done(false, message)
@@ -210,31 +273,33 @@ QtObject {
             root.emitThemeChanged()
         }
         root.api.get("/api/user/theme-mood/", function(response) {
-            if (response && response.ok) {
-                const mood = response.data ? (response.data.mood !== undefined ? response.data.mood
-                    : (response.data.data ? response.data.data.mood : undefined)) : undefined
-                if (typeof mood === "string" && DesktopTheme.moodNames.indexOf(mood) >= 0) {
-                    root.themeMood = mood
-                    DesktopTheme.applyMood(mood)
-                }
-            } else {
-                failure = root.errorText(response, "Unable to load the theme mood.")
-            }
+            if (response && response.ok) root.applyMood(response)
+            else failure = root.errorText(response, "Unable to load the theme mood.")
             finish()
         })
         root.api.get("/api/user/accent-color/", function(response) {
-            if (response && response.ok) {
-                const color = response.data && response.data.data ? response.data.data.color
-                    : (response.data ? response.data.color : undefined)
-                if (typeof color === "string" && DesktopTheme.accentNames.indexOf(color) >= 0) {
-                    root.accentColor = color
-                    DesktopTheme.applyAccent(color)
-                }
-            } else if (failure.length === 0) {
-                failure = root.errorText(response, "Unable to load the accent color.")
-            }
+            if (response && response.ok) root.applyAccent(response)
+            else if (failure.length === 0) failure = root.errorText(response, "Unable to load the accent color.")
             finish()
         })
+    }
+
+    function applyMood(response) {
+        const mood = response.data ? (response.data.mood !== undefined ? response.data.mood
+            : (response.data.data ? response.data.data.mood : undefined)) : undefined
+        if (typeof mood === "string" && DesktopTheme.moodNames.indexOf(mood) >= 0) {
+            root.themeMood = mood
+            DesktopTheme.applyMood(mood)
+        }
+    }
+
+    function applyAccent(response) {
+        const color = response.data && response.data.data ? response.data.data.color
+            : (response.data ? response.data.color : undefined)
+        if (typeof color === "string" && DesktopTheme.accentNames.indexOf(color) >= 0) {
+            root.accentColor = color
+            DesktopTheme.applyAccent(color)
+        }
     }
 
     function setMood(mood, done) {
@@ -251,7 +316,7 @@ QtObject {
             if (done) done(false, "The desktop API bridge is not connected.")
             return
         }
-        root.api.put("/api/user/theme-mood/", { mood: mood }, function(response) {
+        root.write("put", "/api/user/theme-mood/", { mood: mood }, function(response) {
             if (!response || !response.ok) {
                 root.themeError = root.errorText(response, "Unable to save the theme mood.")
                 root.emitThemeChanged()
@@ -276,7 +341,7 @@ QtObject {
             if (done) done(false, "The desktop API bridge is not connected.")
             return
         }
-        root.api.put("/api/user/accent-color/", { color: color }, function(response) {
+        root.write("put", "/api/user/accent-color/", { color: color }, function(response) {
             if (!response || !response.ok) {
                 root.themeError = root.errorText(response, "Unable to save the accent color.")
                 root.emitThemeChanged()
@@ -344,7 +409,7 @@ QtObject {
         return payload
     }
 
-    function loadAudioPreferences() {
+    function loadAudioPreferences(done) {
         if (!root.hasApi()) return
         root.audioLoading = true
         root.audioError = ""
@@ -355,21 +420,22 @@ QtObject {
                 root.audioLoaded = false
                 root.audioRevision++
                 root.emitAudioChanged()
+                if (done) done(false, root.audioError)
                 return
             }
-            const entry = root.preferencesEntry(response)
-            if (!entry) {
-                root.audioPayload = root.defaultAudioPayload()
-                root.audioVersion = 0
-            } else {
-                root.audioPayload = root.mergedAudioPayload(entry.payload)
-                root.audioVersion = entry.version
-            }
-            root.audioLoaded = true
-            root.audioError = ""
-            root.audioRevision++
-            root.emitAudioChanged()
+            root.applyAudio(response)
+            if (done) done(true, "")
         })
+    }
+
+    function applyAudio(response) {
+        const entry = root.preferencesEntry(response)
+        root.audioPayload = entry ? root.mergedAudioPayload(entry.payload) : root.defaultAudioPayload()
+        root.audioVersion = entry ? entry.version : 0
+        root.audioLoaded = true
+        root.audioError = ""
+        root.audioRevision++
+        root.emitAudioChanged()
     }
 
     function refreshEnginePreferences() {
@@ -384,17 +450,23 @@ QtObject {
             if (done) done(false, "The desktop API bridge is not connected.")
             return
         }
-        const payload = root.mergedAudioPayload(patch)
+        root.putAudioPreferences(root.mergedAudioPayload(patch), root.audioVersion, done)
+    }
+
+    function putAudioPreferences(payload, version, done) {
         root.audioLoading = true
-        root.api.put("/api/user/audio-preferences/", {
+        root.write("put", "/api/user/audio-preferences/", {
             payload: payload,
-            version: root.audioVersion
+            version: version
         }, function(response) {
             root.audioLoading = false
+            if (response && response.status === 409) {
+                root.holdConflict(response, current => root.putAudioPreferences(payload, current, done),
+                                  () => root.loadAudioPreferences(done))
+                return
+            }
             if (!response || !response.ok) {
-                root.audioError = response && response.status === 409
-                    ? "Audio preferences changed elsewhere. Reload and try again."
-                    : root.errorText(response, "Unable to save audio preferences.")
+                root.audioError = root.errorText(response, "Unable to save audio preferences.")
                 root.audioRevision++
                 root.emitAudioChanged()
                 if (done) done(false, root.audioError)
@@ -402,7 +474,7 @@ QtObject {
             }
             const saved = root.preferencesEntry(response)
             root.audioPayload = root.mergedAudioPayload(saved ? saved.payload : payload)
-            root.audioVersion = saved ? saved.version : root.audioVersion + 1
+            root.audioVersion = saved ? saved.version : version + 1
             root.audioLoaded = true
             root.audioError = ""
             root.audioRevision++
@@ -441,7 +513,7 @@ QtObject {
         return payload
     }
 
-    function loadPlayerPreferences() {
+    function loadPlayerPreferences(done) {
         if (!root.hasApi()) return
         root.playerLoading = true
         root.playerError = ""
@@ -452,21 +524,22 @@ QtObject {
                 root.playerLoaded = false
                 root.playerRevision++
                 root.emitPlayerChanged()
+                if (done) done(false, root.playerError)
                 return
             }
-            const entry = root.preferencesEntry(response)
-            if (!entry) {
-                root.playerPayload = root.defaultPlayerPayload()
-                root.playerVersion = 0
-            } else {
-                root.playerPayload = root.mergedPlayerPayload(entry.payload)
-                root.playerVersion = entry.version
-            }
-            root.playerLoaded = true
-            root.playerError = ""
-            root.playerRevision++
-            root.emitPlayerChanged()
+            root.applyPlayer(response)
+            if (done) done(true, "")
         })
+    }
+
+    function applyPlayer(response) {
+        const entry = root.preferencesEntry(response)
+        root.playerPayload = entry ? root.mergedPlayerPayload(entry.payload) : root.defaultPlayerPayload()
+        root.playerVersion = entry ? entry.version : 0
+        root.playerLoaded = true
+        root.playerError = ""
+        root.playerRevision++
+        root.emitPlayerChanged()
     }
 
     function savePlayerPreferences(patch, done) {
@@ -474,17 +547,23 @@ QtObject {
             if (done) done(false, "The desktop API bridge is not connected.")
             return
         }
-        const payload = root.mergedPlayerPayload(patch)
+        root.putPlayerPreferences(root.mergedPlayerPayload(patch), root.playerVersion, done)
+    }
+
+    function putPlayerPreferences(payload, version, done) {
         root.playerLoading = true
-        root.api.put("/api/user/player-preferences/", {
+        root.write("put", "/api/user/player-preferences/", {
             payload: payload,
-            version: root.playerVersion
+            version: version
         }, function(response) {
             root.playerLoading = false
+            if (response && response.status === 409) {
+                root.holdConflict(response, current => root.putPlayerPreferences(payload, current, done),
+                                  () => root.loadPlayerPreferences(done))
+                return
+            }
             if (!response || !response.ok) {
-                root.playerError = response && response.status === 409
-                    ? "Player preferences changed elsewhere. Reload and try again."
-                    : root.errorText(response, "Unable to save player preferences.")
+                root.playerError = root.errorText(response, "Unable to save player preferences.")
                 root.playerRevision++
                 root.emitPlayerChanged()
                 if (done) done(false, root.playerError)
@@ -492,7 +571,7 @@ QtObject {
             }
             const saved = root.preferencesEntry(response)
             root.playerPayload = root.mergedPlayerPayload(saved ? saved.payload : payload)
-            root.playerVersion = saved ? saved.version : root.playerVersion + 1
+            root.playerVersion = saved ? saved.version : version + 1
             root.playerLoaded = true
             root.playerError = ""
             root.playerRevision++
