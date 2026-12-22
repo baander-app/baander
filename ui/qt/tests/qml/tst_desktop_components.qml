@@ -435,6 +435,21 @@ TestCase {
     Component { id: tableComponent; DesktopTable {} }
     Component { id: scrollComponent; DesktopScrollArea {} }
 
+    function test_table_columns_take_their_share_of_the_width() {
+        const table = create(tableComponent, { width: 400, columns: ["#", "Title"], rows: [["1", "One"]] });
+        compare(table.columnWidth(0), 200);
+        table.shares = [1, 3];
+        compare(table.columnWidth(0), 100);
+        compare(table.columnWidth(1), 300);
+    }
+
+    function test_dates_are_short_and_an_unreadable_one_is_empty() {
+        const day = new Date(2026, 11, 19, 12);
+        compare(DesktopRelativeTime.date(day.toISOString()), day.toLocaleDateString(Qt.locale(), Locale.ShortFormat));
+        compare(DesktopRelativeTime.date("soon"), "");
+        compare(DesktopRelativeTime.date(null), "");
+    }
+
     Component { id: artworkComponent; DesktopArtwork { width: 96; height: 64 } }
 
     function test_artwork_requests_display_size_and_caches_textures() {

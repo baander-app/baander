@@ -4,17 +4,24 @@ import Baander.DesktopTheme
 
 /**
  * Simple table helper. `columns` is a list of header strings and `rows` a list of row
- * arrays; clicking a row emits `rowClicked(index)`.
+ * arrays; clicking a row emits `rowClicked(index)`. `shares` holds each column's share of the
+ * width; without it the columns are equally wide.
  */
 Item {
     id: root
     property var columns: []
     property var rows: []
+    property var shares: []
     property real rowHeight: 36
     property string emptyText: "No rows"
 
     readonly property alias rowsView: rowsView
     signal rowClicked(int index)
+
+    function columnWidth(index) {
+        if (root.shares.length !== root.columns.length) return root.width / Math.max(1, root.columns.length)
+        return root.width * root.shares[index] / root.shares.reduce((sum, share) => sum + share, 0)
+    }
 
     implicitWidth: 400
     implicitHeight: 200
@@ -33,7 +40,7 @@ Item {
             Repeater {
                 model: root.columns
                 delegate: Item {
-                    width: root.width / Math.max(1, root.columns.length)
+                    width: root.columnWidth(index)
                     height: parent.height
                     DesktopText {
                         anchors.left: parent.left
@@ -69,7 +76,7 @@ Item {
                 Repeater {
                     model: root.columns
                     delegate: Item {
-                        width: rowsView.width / Math.max(1, root.columns.length)
+                        width: root.columnWidth(index)
                         height: parent.height
                         DesktopText {
                             anchors.left: parent.left

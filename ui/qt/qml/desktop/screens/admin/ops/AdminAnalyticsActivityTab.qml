@@ -225,6 +225,7 @@ FocusScope {
                             width: parent.width
                             height: Math.max(120, Math.min(360, root.topTrackRows.length * 36 + 40))
                             columns: ["#", "Track", "Artist", "Plays"]
+                            shares: [1, 5, 4, 1.5]
                             rows: root.topTrackRows
                             emptyText: "No play data in this period."
                         }
@@ -246,6 +247,7 @@ FocusScope {
                             width: parent.width
                             height: Math.max(120, Math.min(360, root.topArtistRows.length * 36 + 40))
                             columns: ["#", "Artist", "Plays"]
+                            shares: [1, 8, 2]
                             rows: root.topArtistRows
                             emptyText: "No play data in this period."
                         }

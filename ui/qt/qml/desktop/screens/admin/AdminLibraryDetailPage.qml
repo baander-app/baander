@@ -66,23 +66,11 @@ FocusScope {
     }
 
     function formatRelativeTime(iso) {
-        if (!iso) return "Never";
-        const date = new Date(iso);
-        if (isNaN(date.getTime())) return String(iso);
-        const diffMins = Math.floor((Date.now() - date.getTime()) / 60000);
-        if (diffMins < 1) return "Just now";
-        if (diffMins < 60) return diffMins + "m ago";
-        const diffHours = Math.floor(diffMins / 60);
-        if (diffHours < 24) return diffHours + "h ago";
-        const diffDays = Math.floor(diffHours / 24);
-        if (diffDays < 30) return diffDays + "d ago";
-        return date.toLocaleDateString();
+        return iso ? DesktopRelativeTime.format(iso) : "Never";
     }
 
     function formatDate(iso) {
-        if (!iso) return "—";
-        const date = new Date(iso);
-        return isNaN(date.getTime()) ? String(iso) : date.toLocaleDateString();
+        return DesktopRelativeTime.date(iso) || "—";
     }
 
     function formatNumber(value) {

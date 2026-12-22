@@ -145,9 +145,7 @@ FocusScope {
     }
 
     function formatDate(iso) {
-        if (!iso) return "—";
-        const date = new Date(iso);
-        return isNaN(date.getTime()) ? String(iso) : date.toLocaleDateString();
+        return DesktopRelativeTime.date(iso) || "—";
     }
 
     function formatDateTime(iso) {

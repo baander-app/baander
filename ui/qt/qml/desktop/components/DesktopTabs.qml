@@ -39,11 +39,12 @@ FocusScope {
 
     Flickable {
         id: tabFlick
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        height: tabRow.implicitHeight
-        contentWidth: tabRow.implicitWidth
+        // The clip leaves room for the focus ring around the outer tabs.
+        readonly property int ring: 3
+        anchors.fill: parent
+        anchors.leftMargin: -ring
+        anchors.rightMargin: -ring
+        contentWidth: tabRow.implicitWidth + 2 * ring
         contentHeight: height
         flickableDirection: Flickable.HorizontalFlick
         boundsBehavior: Flickable.StopAtBounds
@@ -52,8 +53,9 @@ FocusScope {
 
         Row {
             id: tabRow
+            x: tabFlick.ring
+            y: (tabFlick.height - height) / 2
             width: implicitWidth
-            height: tabFlick.height
             spacing: 2
 
             Repeater {

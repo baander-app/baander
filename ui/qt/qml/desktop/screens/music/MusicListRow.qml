@@ -27,11 +27,6 @@ FocusScope {
     implicitHeight: 32
     activeFocusOnTab: true
 
-    function formatDate(text) {
-        const date = new Date(text);
-        return isNaN(date.getTime()) ? text : date.toLocaleDateString();
-    }
-
     function cellText(columnId) {
         const item = root.song;
         switch (columnId) {
@@ -43,7 +38,7 @@ FocusScope {
         case "duration": return itemContextMenu.player.formatDuration(item.length || item.duration) || "\u2014";
         case "bitrate": return item.bitrate > 0 ? Math.round(item.bitrate / 1000) + " kbps" : "";
         case "format": return String(item.format || "");
-        case "createdAt": return item.createdAt ? root.formatDate(String(item.createdAt)) : "";
+        case "createdAt": return DesktopRelativeTime.date(item.createdAt);
         }
         return "";
     }
