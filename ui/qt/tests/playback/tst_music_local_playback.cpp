@@ -237,6 +237,32 @@ private slots:
         QCOMPARE(fixture.server.plays.size(), 0);
     }
 
+    void aTrackThatCannotPlayHereSaysWhy()
+    {
+        MusicFixture fixture;
+        fixture.engine.setLocalPlayback(true);
+        fixture.server.incompatibility = u"audio_transcoding_disabled"_s;
+        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, {musicTrack(u"song-1"_s, u"One"_s, 200)}));
+        QTRY_COMPARE(fixture.engine.state(), u"error"_s);
+        QCOMPARE(fixture.engine.errorMessage(), u"This audio needs re-encoding, which is disabled in the server's settings."_s);
+        QCOMPARE(fixture.engine.errorReason(), u"audio_transcoding_disabled"_s);
+    }
+
+    void withoutASoundOutputNoOtherVersionIsAskedFor()
+    {
+        MusicFixture fixture;
+        fixture.engine.setLocalPlayback(true);
+        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, {musicTrack(u"song-1"_s, u"One"_s, 200)}));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.mainBackend->emitFinished(u"no-output"_s);
+        QCOMPARE(fixture.engine.state(), u"error"_s);
+        QVERIFY(fixture.engine.errorMessage().startsWith(u"No sound output"_s));
+        QCOMPARE(fixture.server.deliveries.size(), 1);
+
+        fixture.engine.togglePause();
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+    }
+
     void anExpiredUrlIsRenewedForTheSameFile()
     {
         MusicFixture fixture;

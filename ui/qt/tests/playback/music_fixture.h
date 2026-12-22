@@ -81,6 +81,8 @@ public:
     /** The reason deliveries, or the encoded tracks themselves, are refused with. */
     QString refusal;
     QString trackRefusal;
+    /** The reason deliveries say that no version of the track plays here. */
+    QString incompatibility;
 
     QList<QJsonObject> deliveries;
     QStringList trackQueries;
@@ -118,6 +120,11 @@ private:
     {
         deliveries.append(body);
         if (!refusal.isEmpty()) return refused(refusal);
+        if (!incompatibility.isEmpty()) {
+            return jsonResponse(200, {{QStringLiteral("kind"), QStringLiteral("incompatible")},
+                                      {QStringLiteral("reason"), incompatibility},
+                                      {QStringLiteral("requestId"), QJsonValue::Null}});
+        }
         const QString id = body.value(QStringLiteral("id")).toString();
         if (encodedIds.contains(id)) {
             return jsonResponse(200, {{QStringLiteral("kind"), QStringLiteral("encoded")},

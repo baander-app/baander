@@ -167,15 +167,12 @@ PlaybackAdapterResult EnginePlaybackAdapter::currentResult() const
     return result;
 }
 
-PlaybackAdapterResult EnginePlaybackAdapter::failureResult(const QString &message) const
+PlaybackAdapterResult EnginePlaybackAdapter::failureResult(const QString &message, const QString &reason) const
 {
     PlaybackAdapterResult result;
     result.ok = false;
     result.error = message;
-    const QString reason = message.trimmed();
-    result.rejectionReason = core::isPlaybackRejectionReason(reason)
-        ? reason
-        : QStringLiteral("unknown");
+    result.rejectionReason = core::normalizedRejectionReason(reason.isEmpty() ? message : reason);
     result.observation = const_cast<EnginePlaybackAdapter *>(this)->observe();
     return result;
 }
@@ -605,13 +602,15 @@ void EnginePlaybackAdapter::waitForDesiredState(const QString &desiredState, int
         if (self->activeKind_ == QStringLiteral("song") && self->musicEngine_ != nullptr
             && isErrorState(self->musicEngine_->state())) {
             const QString message = self->musicEngine_->errorMessage();
-            finish(self->failureResult(message.isEmpty() ? QStringLiteral("The track could not be played.") : message));
+            finish(self->failureResult(message.isEmpty() ? QStringLiteral("The track could not be played.") : message,
+                                       self->musicEngine_->errorReason()));
             return;
         }
         if (self->activeKind_ == QStringLiteral("video")) {
             if (self->videoEngine_ != nullptr && isErrorState(self->videoEngine_->state())) {
                 const QString message = self->videoEngine_->errorMessage();
-                finish(self->failureResult(message.isEmpty() ? QStringLiteral("The video could not be played.") : message));
+                finish(self->failureResult(message.isEmpty() ? QStringLiteral("The video could not be played.") : message,
+                                           self->videoEngine_->errorReason()));
                 return;
             }
             if (self->playerSession_ != nullptr && isErrorState(self->playerSession_->state())) {

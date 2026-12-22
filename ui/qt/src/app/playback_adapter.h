@@ -87,7 +87,8 @@ private:
     void applyQueue(const QJsonObject &payload, core::PlaybackAdapterCallback done);
     void waitForDesiredState(const QString &desiredState, int timeoutMs, core::PlaybackAdapterCallback done);
     core::PlaybackAdapterResult currentResult() const;
-    core::PlaybackAdapterResult failureResult(const QString &message) const;
+    /** `reason` is the rejection code; without one the message may be it. */
+    core::PlaybackAdapterResult failureResult(const QString &message, const QString &reason = {}) const;
     double currentVolume() const;
     QString mediaKind(const QJsonObject &payload) const;
     QStringList queueIds(const QJsonObject &payload) const;

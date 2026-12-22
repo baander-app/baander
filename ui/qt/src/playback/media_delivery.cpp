@@ -1,5 +1,6 @@
 #include "playback/media_delivery.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
@@ -65,6 +66,31 @@ QString refusalReason(const QJsonObject &object)
     if (reason.isString()) return reason.toString();
     const QJsonValue topReason = object.value(QStringLiteral("reason"));
     return topReason.isString() ? topReason.toString() : QString();
+}
+
+QString incompatibilityText(const QString &reason)
+{
+    static const QHash<QString, QString> texts{
+        {QStringLiteral("requested_quality_unavailable"), QStringLiteral("The chosen quality is not available for this video.")},
+        {QStringLiteral("destination_media_unsupported"), QStringLiteral("This device does not report support for a playable media format.")},
+        {QStringLiteral("source_stream_metadata_unavailable"), QStringLiteral("Playback needs stream information that is missing. Scan this item again to update it.")},
+        {QStringLiteral("source_color_metadata_unavailable"), QStringLiteral("Playback needs video color information that is missing. Scan this item again to update it.")},
+        {QStringLiteral("video_pixel_format_unsupported"), QStringLiteral("This device cannot play the video's pixel format without re-encoding.")},
+        {QStringLiteral("video_bit_depth_unsupported"), QStringLiteral("This device cannot play the video's color depth without re-encoding.")},
+        {QStringLiteral("video_hdr_unsupported"), QStringLiteral("This device cannot play this HDR video without re-encoding.")},
+        {QStringLiteral("subtitle_burn_in_required"), QStringLiteral("These subtitles need to be burned into the video, which requires re-encoding.")},
+        {QStringLiteral("subtitle_delivery_unsupported"), QStringLiteral("This device cannot play the stream format needed to preserve this video's subtitles.")},
+        {QStringLiteral("video_codec_unsupported"), QStringLiteral("This device cannot play the video codec without re-encoding.")},
+        {QStringLiteral("video_dimensions_unsupported"), QStringLiteral("This device cannot play the video's resolution without re-encoding.")},
+        {QStringLiteral("audio_codec_unsupported"), QStringLiteral("This device cannot play the audio codec without re-encoding.")},
+        {QStringLiteral("audio_channels_unsupported"), QStringLiteral("This device cannot play this audio channel layout without re-encoding.")},
+        {QStringLiteral("container_unsupported"), QStringLiteral("This item's container cannot be played or remuxed for this device.")},
+        {QStringLiteral("audio_stream_selection_requires_remux"), QStringLiteral("The selected audio track needs remuxing into a format this device can play.")},
+        {QStringLiteral("audio_stream_unavailable"), QStringLiteral("The selected audio track is no longer available. Choose another audio track.")},
+        {QStringLiteral("audio_transcoding_disabled"), QStringLiteral("This audio needs re-encoding, which is disabled in the server's settings.")},
+        {QStringLiteral("media_unavailable"), QStringLiteral("This item's file is no longer inside its library on the server, so it cannot play.")},
+    };
+    return texts.value(reason, QStringLiteral("This item cannot play on this device with the server's current playback settings."));
 }
 
 DestinationCapabilities DestinationCapabilities::tvBox()

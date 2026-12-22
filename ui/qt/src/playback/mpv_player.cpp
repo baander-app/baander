@@ -62,13 +62,14 @@ QVariant nodeToVariant(const mpv_node *node)
     }
 }
 
-QString endFileReason(mpv_end_file_reason reason)
+QString endFileReason(const mpv_event_end_file &end)
 {
-    switch (reason) {
+    switch (end.reason) {
     case MPV_END_FILE_REASON_EOF: return QStringLiteral("eof");
     case MPV_END_FILE_REASON_STOP: return QStringLiteral("stop");
     case MPV_END_FILE_REASON_QUIT: return QStringLiteral("quit");
-    case MPV_END_FILE_REASON_ERROR: return QStringLiteral("error");
+    case MPV_END_FILE_REASON_ERROR:
+        return end.error == MPV_ERROR_AO_INIT_FAILED ? QStringLiteral("no-output") : QStringLiteral("error");
     case MPV_END_FILE_REASON_REDIRECT: return QStringLiteral("redirect");
     default: return QStringLiteral("unknown");
     }
@@ -624,7 +625,7 @@ void MpvPlayer::processEvents()
         case MPV_EVENT_END_FILE: {
             const auto *end = static_cast<mpv_event_end_file *>(event->data);
             flushPendingPosition();
-            emit endFile(endFileReason(end->reason), end->playlist_entry_id);
+            emit endFile(endFileReason(*end), end->playlist_entry_id);
             break;
         }
         case MPV_EVENT_CLIENT_MESSAGE: {

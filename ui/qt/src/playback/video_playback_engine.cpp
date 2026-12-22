@@ -571,7 +571,7 @@ void VideoPlaybackEngine::handleDeliveryOutcome(DeliveryPurpose purpose, const M
             negotiateDelivery(DeliveryPurpose::Change);
             return;
         }
-        fail(outcome.delivery.reason.isEmpty() ? QStringLiteral("incompatible") : outcome.delivery.reason);
+        fail(incompatibilityText(outcome.delivery.reason), outcome.delivery.reason);
         return;
     }
     delivery_ = outcome.delivery;
@@ -1716,7 +1716,7 @@ void VideoPlaybackEngine::onBackendTracks(const QVariantList &tracks)
 
 void VideoPlaybackEngine::onBackendEndFile(const QString &reason)
 {
-    const bool failed = reason == QStringLiteral("error");
+    const bool failed = reason == QStringLiteral("error") || reason == QStringLiteral("no-output");
     // Loading another file and stopping end the current one too, with reasons of their own.
     if (!failed && reason != QStringLiteral("eof")) return;
     if (stopping_ || holdBackendPaused_ || state_ == QStringLiteral("idle")
@@ -1726,7 +1726,7 @@ void VideoPlaybackEngine::onBackendEndFile(const QString &reason)
     if (presentationActive_) {
         if (presentationLoop_ && reason == QStringLiteral("eof")) return;
         const int endedSequence = presentationSequence_;
-        if (reason == QStringLiteral("error")) {
+        if (failed) {
             presentationActive_ = false;
             state_ = QStringLiteral("idle");
             if (backend_) backend_->stop();

@@ -843,8 +843,8 @@ void MusicEngine::resolveUrl(const QString &trackId, std::function<void(const Re
             resolved.temporary = outcome.status == 0 || outcome.status == 408 || outcome.status == 429
                 || outcome.status >= 500;
         } else if (outcome.delivery.kind == DeliveryKind::Incompatible) {
-            resolved.error = outcome.delivery.reason.isEmpty() ? QStringLiteral("This track is incompatible.")
-                                                               : outcome.delivery.reason;
+            resolved.error = incompatibilityText(outcome.delivery.reason);
+            resolved.refusal = outcome.delivery.reason;
         } else if (outcome.delivery.kind == DeliveryKind::Encoded) {
             resolved.url = EncodedTrackStreams::url(trackId);
         } else if (!outcome.delivery.hasPlayableUrl()) {
@@ -1340,7 +1340,8 @@ void MusicEngine::onBackendFileLoaded(MediaBackend *backend, qint64 entryId)
 
 void MusicEngine::onBackendEndFile(MediaBackend *backend, const QString &reason, qint64 entryId)
 {
-    const bool failed = reason == QStringLiteral("error");
+    const bool noOutput = reason == QStringLiteral("no-output");
+    const bool failed = noOutput || reason == QStringLiteral("error");
     if (backend != mainBackend_.get()) {
         // The current track plays to its end, and the failed one is tried again after it.
         if (crossfadeActive_ && failed) cancelCrossfade();
@@ -1348,6 +1349,8 @@ void MusicEngine::onBackendEndFile(MediaBackend *backend, const QString &reason,
     }
     // Any other reason answers a command of the engine.
     if (!entries_.contains(entryId) || (!failed && reason != QStringLiteral("eof"))) return;
+    // No other version of the track would sound either.
+    if (noOutput) return fail(QStringLiteral("No sound output could be opened. Check the audio output, then press play."));
     if (radioActive_) {
         fail(failed ? QStringLiteral("The radio stream could not be played.")
                     : QStringLiteral("The radio stream ended."));
