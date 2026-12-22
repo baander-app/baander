@@ -1393,6 +1393,23 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 - `AdminCliParityTest` and `CommandDocsCoverageTest`
 - `cd ui/web && yarn typecheck && yarn lint && yarn test`
 
+- As landed: `GET /api/admin/downloads` lists every member's downloads newest first with
+  holder public ID and name, video public ID and title, device, state, reason, size and
+  age; its `meta` carries `storageInUseBytes` and `storageLimitBytes`. `DELETE
+  /api/admin/downloads/{download}` locks any member's download `FOR UPDATE`, cancels work
+  with `admin`, releases a ready or fetched file, and admits downloads waiting for the
+  storage after the transaction commits. Both routes require `ROLE_ADMIN`, are marked
+  first-party in `ScopeRouteMap`, and pair with `app:download:list` and
+  `app:download:discard`; the command pages sit in the operator guide. The web admin
+  media tabs gain a Downloads list with storage use, state and reason labels, and a
+  confirmed discard action; the super admin user action menu gains the download toggle
+  and the highest-resolution and active-download caps, with the toggle saying files on
+  devices stay. The admin list samples under the existing `admin-media` live family until
+  `offline_downloads` joins live capture. Pre-existing gate gaps exposed by the full
+  unit and web runs were also closed: the movie artwork routes joined the first-party
+  and mutation route inventories, and the companion pairing read and typography joined
+  session live coverage and the type roles.
+
 ### U16. Desktop runtime for downloads
 
 **Goal:** the desktop app can decode HEVC and HDR where the hardware allows, switch audio tracks in a local file, and play downloaded files through a scoped scheme.

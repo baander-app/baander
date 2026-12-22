@@ -6100,6 +6100,109 @@ export interface PairingSessionResource {
   createdAt: string;
 }
 
+export type AdminDownloadResourceState = typeof AdminDownloadResourceState[keyof typeof AdminDownloadResourceState];
+
+
+export const AdminDownloadResourceState = {
+  queued: 'queued',
+  preparing: 'preparing',
+  paused: 'paused',
+  ready: 'ready',
+  fetched: 'fetched',
+  expired: 'expired',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  released: 'released',
+} as const;
+
+/**
+ * What a queued download waits for, what took a paused one's slot, why one failed, or who cancelled it
+ * @nullable
+ */
+export type AdminDownloadResourceReason = typeof AdminDownloadResourceReason[keyof typeof AdminDownloadResourceReason] | null;
+
+
+export const AdminDownloadResourceReason = {
+  slot: 'slot',
+  storage: 'storage',
+  live_playback: 'live_playback',
+  estimate: 'estimate',
+  source_unavailable: 'source_unavailable',
+  source_changed: 'source_changed',
+  encoder_unavailable: 'encoder_unavailable',
+  server_storage_full: 'server_storage_full',
+  encode_failed: 'encode_failed',
+  run_time_exceeded: 'run_time_exceeded',
+  target_exceeded: 'target_exceeded',
+  member: 'member',
+  permission_revoked: 'permission_revoked',
+  access_revoked: 'access_revoked',
+  account_departed: 'account_departed',
+  admin: 'admin',
+} as const;
+
+/**
+ * One download as an administrator sees it. Files already on a device stay on it when the download is discarded.
+ */
+export interface AdminDownloadResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  id: string;
+  /**
+     * The holder's user public ID; null once the account is gone
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  userId: string | null;
+  /**
+     * The holder's display name; null when `userId` is
+     * @nullable
+     */
+  userName: string | null;
+  /**
+     * The public ID of the video the download is made from; null once the video is deleted
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  video: string | null;
+  /**
+     * The title the video plays as; null once the video is deleted or plays as nothing
+     * @nullable
+     */
+  title: string | null;
+  /**
+     * The public ID of the member's device the download is for
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  device: string;
+  state: AdminDownloadResourceState;
+  /**
+     * What a queued download waits for, what took a paused one's slot, why one failed, or who cancelled it
+     * @nullable
+     */
+  reason: AdminDownloadResourceReason;
+  /**
+     * The prepared file's bytes, the reservation while a conversion is in work, or the source file's bytes for an Original
+     * @minimum 0
+     */
+  sizeBytes: number;
+  /**
+     * Whole seconds since the download was created
+     * @minimum 0
+     */
+  ageSeconds: number;
+  createdAt: string;
+}
+
 export type DownloadResourceState = typeof DownloadResourceState[keyof typeof DownloadResourceState];
 
 
@@ -12152,6 +12255,22 @@ export type PostDiscoveryCompletePairing200Data = {
 
 export type PostDiscoveryCompletePairing200 = {
   data?: PostDiscoveryCompletePairing200Data;
+};
+
+export type GetAdminDownloadsList200Meta = {
+  /** @minimum 0 */
+  storageInUseBytes: number;
+  /** @minimum 0 */
+  storageLimitBytes: number;
+};
+
+export type GetAdminDownloadsList200 = {
+  data: AdminDownloadResource[];
+  meta: GetAdminDownloadsList200Meta;
+};
+
+export type DeleteAdminDownloadsDiscard200 = {
+  data: AdminDownloadResource;
 };
 
 export type PostDownloadCreate200 = {
@@ -34448,6 +34567,196 @@ export const usePostDiscoveryCompletePairing = <TError = ErrorType<ApiError | Va
         TContext
       > => {
       return useMutation(getPostDiscoveryCompletePairingMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminDownloadsListUrl = () => {
+
+
+
+
+  return `/api/admin/downloads`
+}
+
+/**
+ * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
+ * @summary List every member's downloads and the storage they use
+ */
+export const getAdminDownloadsList = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetAdminDownloadsList200> => {
+
+  return customInstance<GetAdminDownloadsList200>(getGetAdminDownloadsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminDownloadsListQueryKey = () => {
+    return [
+    `/api/admin/downloads`
+    ] as const;
+    }
+
+
+export const getGetAdminDownloadsListQueryOptions = <TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminDownloadsListQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminDownloadsList>>> = ({ signal }) => getAdminDownloadsList({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminDownloadsListQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminDownloadsList>>>
+export type GetAdminDownloadsListQueryError = ErrorType<ApiError>
+
+
+/**
+ * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
+ * @summary List every member's downloads and the storage they use
+ */
+export function useGetAdminDownloadsList<TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminDownloadsList>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminDownloadsList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
+ * @summary List every member's downloads and the storage they use
+ */
+export function useGetAdminDownloadsList<TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminDownloadsList>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminDownloadsList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
+ * @summary List every member's downloads and the storage they use
+ */
+export function useGetAdminDownloadsList<TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
+ * @summary List every member's downloads and the storage they use
+ */
+export function useGetAdminDownloadsList<TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminDownloadsListQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteAdminDownloadsDiscardUrl = (download: string,) => {
+
+
+
+
+  return `/api/admin/downloads/${encodeURIComponent(String(download))}`
+}
+
+/**
+ * Cancels a queued, preparing or paused download with reason `admin`, or releases a ready or fetched one, and frees the storage it held so downloads waiting for storage can start. A download that had already ended is answered as it stands. Files already on devices stay on them.
+ * @summary Discard one of any member's downloads
+ */
+export const deleteAdminDownloadsDiscard = async (download: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteAdminDownloadsDiscard200> => {
+
+  return customInstance<DeleteAdminDownloadsDiscard200>(getDeleteAdminDownloadsDiscardUrl(download),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminDownloadsDiscardMutationKey = () => ['deleteAdminDownloadsDiscard'] as const;
+
+export const getDeleteAdminDownloadsDiscardMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminDownloadsDiscard>>, TError,DeleteAdminDownloadsDiscardMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminDownloadsDiscard>>, TError,DeleteAdminDownloadsDiscardMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAdminDownloadsDiscardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminDownloadsDiscard>>, DeleteAdminDownloadsDiscardMutationVariables> = (props) => {
+          const {download} = props ?? {};
+
+          return  deleteAdminDownloadsDiscard(download,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminDownloadsDiscardMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminDownloadsDiscard>>>
+
+    export type DeleteAdminDownloadsDiscardMutationError = ErrorType<ApiError>
+    export type DeleteAdminDownloadsDiscardMutationVariables = {download: string}
+
+    /**
+ * Cancels a queued, preparing or paused download with reason `admin`, or releases a ready or fetched one, and frees the storage it held so downloads waiting for storage can start. A download that had already ended is answered as it stands. Files already on devices stay on them.
+ * @summary Discard one of any member's downloads
+ */
+export const useDeleteAdminDownloadsDiscard = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminDownloadsDiscard>>, TError,DeleteAdminDownloadsDiscardMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminDownloadsDiscard>>,
+        TError,
+        DeleteAdminDownloadsDiscardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAdminDownloadsDiscardMutationOptions(options), queryClient);
     }
 
 export const getPostDownloadCreateUrl = () => {

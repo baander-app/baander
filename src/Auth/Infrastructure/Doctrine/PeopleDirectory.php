@@ -53,6 +53,26 @@ final readonly class PeopleDirectory implements PeopleDirectoryInterface
         );
     }
 
+    public function findByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        /** @var list<array{id: string, public_id: string, name: string}> $rows */
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT id, public_id, name FROM users WHERE id = ANY(CAST(:ids AS uuid[]))',
+            ['ids' => self::uuidArray($ids)],
+        );
+
+        $people = [];
+        foreach ($rows as $row) {
+            $people[(string) $row['id']] = new DirectoryPerson(PublicId::fromString((string) $row['public_id']), (string) $row['name']);
+        }
+
+        return $people;
+    }
+
     /** @param list<Uuid> $ids */
     private static function uuidArray(array $ids): string
     {

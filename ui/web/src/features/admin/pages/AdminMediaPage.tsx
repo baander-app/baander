@@ -4,8 +4,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui
 import { useTabParam } from '@/shared/hooks/use-tab-search-params'
 import { TranscodePage } from './TranscodePage'
 import { MediaPage } from './MediaPage'
+import { AdminDownloadsPage } from './AdminDownloadsPage'
 
-const MEDIA_TABS = ['transcode', 'storage'] as const
+const MEDIA_TABS = ['transcode', 'storage', 'downloads'] as const
 
 const Container = styled.div`
   display: flex;
@@ -52,6 +53,7 @@ export function AdminMediaPage() {
           <TabsList variant="line">
             <TabsTrigger value="transcode">Transcode</TabsTrigger>
             <TabsTrigger value="storage">Storage</TabsTrigger>
+            <TabsTrigger value="downloads">Downloads</TabsTrigger>
           </TabsList>
         </TabBar>
 
@@ -60,6 +62,9 @@ export function AdminMediaPage() {
         </StyledTabsContent>
         <StyledTabsContent value="storage">
           <MediaPage />
+        </StyledTabsContent>
+        <StyledTabsContent value="downloads">
+          <AdminDownloadsPage />
         </StyledTabsContent>
       </StyledTabs>
     </Container>

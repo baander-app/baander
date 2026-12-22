@@ -108,11 +108,13 @@ final class MutationRouteInventoryTest extends TestCase
             'member_song_love_set', 'member_song_love_remove', 'member_album_love_set', 'member_album_love_remove',
             'member_artist_love_set', 'member_artist_love_remove', 'member_movie_love_set', 'member_movie_love_remove',
         ],
+        'movie artwork, MovieArtworkCommandsTest' => ['movie_artwork_set', 'movie_artwork_remove'],
         'activity' => ['activity_play'],
         'download choices, a POST that writes nothing, DownloadChoicesTest' => ['download_choices'],
         'offline downloads, DownloadRequestTest and DownloadEstimateTest' => [
             'download_create', 'download_delete', 'download_retry', 'download_estimate_create',
         ],
+        'offline download administration, AdminDownloadTest' => ['admin_downloads_discard'],
         'fetch confirmation of the member\'s own download, DownloadTransferTest' => ['download_fetched'],
         'download presets of the member\'s own devices, DownloadPresetTest' => [
             'download_preset_create', 'download_preset_update', 'download_preset_delete',

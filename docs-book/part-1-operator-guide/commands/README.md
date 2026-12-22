@@ -211,6 +211,8 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:qol:reset](app-qol-reset.md) | Discard the stream governor's learning data in every web server worker |
 | [app:qol:status](app-qol-status.md) | Show the stream governor status of every web server worker |
 | [app:qol:streams](app-qol-streams.md) | List the streams every web server worker has admitted, with their predicted cost |
+| [app:download:discard](app-download-discard.md) | Discard any member's download: cancel its work or release the server's copy of its file |
+| [app:download:list](app-download-list.md) | List every member's downloads with their holder, title, device, state, size and age, and the download storage in use |
 | [app:download:purge](app-download-purge.md) | Remove the server's copies of downloads past their grace period or never fetched, and the files of ended downloads |
 | [app:transcode:cache-sweep](app-transcode-cache-sweep.md) | Delete old transcode cache directories by age and size budget |
 | [app:transcode:job:cleanup](app-transcode-job-cleanup.md) | Expire stale transcode sessions and remove the transcode jobs no session uses, with their output |

@@ -15978,6 +15978,132 @@
                 }
             }
         },
+        "/api/admin/downloads": {
+            "get": {
+                "tags": [
+                    "Admin / Downloads"
+                ],
+                "summary": "List every member's downloads and the storage they use",
+                "description": "Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.",
+                "operationId": "get_admin_downloads_list",
+                "responses": {
+                    "200": {
+                        "description": "The downloads and their storage use",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/AdminDownloadResource"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "storageInUseBytes": {
+                                                    "type": "integer",
+                                                    "format": "int64",
+                                                    "minimum": 0
+                                                },
+                                                "storageLimitBytes": {
+                                                    "type": "integer",
+                                                    "format": "int64",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "storageInUseBytes",
+                                                "storageLimitBytes"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not an administrator",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/downloads/{download}": {
+            "delete": {
+                "tags": [
+                    "Admin / Downloads"
+                ],
+                "summary": "Discard one of any member's downloads",
+                "description": "Cancels a queued, preparing or paused download with reason `admin`, or releases a ready or fetched one, and frees the storage it held so downloads waiting for storage can start. A download that had already ended is answered as it stands. Files already on devices stay on them.",
+                "operationId": "delete_admin_downloads_discard",
+                "parameters": [
+                    {
+                        "name": "download",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The download as it stands after the discard",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdminDownloadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not an administrator",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No download has the public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/downloads": {
             "post": {
                 "tags": [
@@ -46208,6 +46334,116 @@
                     "createdAt"
                 ]
             },
+            "AdminDownloadResource": {
+                "type": "object",
+                "description": "One download as an administrator sees it. Files already on a device stay on it when the download is discarded.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "userId": {
+                        "type": "string",
+                        "description": "The holder's user public ID; null once the account is gone",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "userName": {
+                        "type": "string",
+                        "description": "The holder's display name; null when `userId` is",
+                        "nullable": true
+                    },
+                    "video": {
+                        "type": "string",
+                        "description": "The public ID of the video the download is made from; null once the video is deleted",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "The title the video plays as; null once the video is deleted or plays as nothing",
+                        "nullable": true
+                    },
+                    "device": {
+                        "type": "string",
+                        "description": "The public ID of the member's device the download is for",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "queued",
+                            "preparing",
+                            "paused",
+                            "ready",
+                            "fetched",
+                            "expired",
+                            "failed",
+                            "cancelled",
+                            "released"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "What a queued download waits for, what took a paused one's slot, why one failed, or who cancelled it",
+                        "nullable": true,
+                        "enum": [
+                            "slot",
+                            "storage",
+                            "live_playback",
+                            "estimate",
+                            "source_unavailable",
+                            "source_changed",
+                            "encoder_unavailable",
+                            "server_storage_full",
+                            "encode_failed",
+                            "run_time_exceeded",
+                            "target_exceeded",
+                            "member",
+                            "permission_revoked",
+                            "access_revoked",
+                            "account_departed",
+                            "admin"
+                        ]
+                    },
+                    "sizeBytes": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "The prepared file's bytes, the reservation while a conversion is in work, or the source file's bytes for an Original",
+                        "minimum": 0
+                    },
+                    "ageSeconds": {
+                        "type": "integer",
+                        "description": "Whole seconds since the download was created",
+                        "minimum": 0
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "id",
+                    "userId",
+                    "userName",
+                    "video",
+                    "title",
+                    "device",
+                    "state",
+                    "reason",
+                    "sizeBytes",
+                    "ageSeconds",
+                    "createdAt"
+                ]
+            },
             "DownloadResource": {
                 "type": "object",
                 "description": "One of the member's offline downloads as the server holds it. A conversion is `queued` until a media worker takes it: `reason` `slot` while it waits for a download slot, `storage` while the download storage limit or the server's free space cannot hold its reservation yet. It is `preparing` through its `stage`s, `paused` while live playback (`live_playback`) or an estimate (`estimate`) holds its slot, and `ready` once its file is on the server. An Original is the source file itself: it takes no slot and is `preparing` at stage `checksum` until it is `ready`. A device's confirmed fetch makes a download `fetched`, and the server removes the file after a grace period, which makes it `expired`. A download ends `failed` or `cancelled` with a `reason`, or `released` when its member can no longer fetch it.",
@@ -53028,6 +53264,10 @@
         {
             "name": "Discovery",
             "description": "Server discovery and pairing endpoints"
+        },
+        {
+            "name": "Admin / Downloads",
+            "description": "Offline download administration"
         },
         {
             "name": "Downloads",

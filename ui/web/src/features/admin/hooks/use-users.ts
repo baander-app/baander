@@ -122,6 +122,11 @@ export function useChangeUserSetting() {
 /** The user setting that lets a user start parties; only a super admin changes it. */
 export const MAY_HOST_PARTIES = 'party.may_host'
 
+/** Whether the user may download, the highest resolution they may choose, and how many downloads they may have in work. */
+export const DOWNLOAD_ALLOWED = 'download.allowed'
+export const DOWNLOAD_MAX_QUALITY = 'download.max_quality'
+export const DOWNLOAD_MAX_ACTIVE = 'download.max_active'
+
 function setupLinkOf(response: { data?: GuestSetupLinkResource }): GuestSetupLinkResource {
   if (!response.data) throw new Error('The server answered without the setup link.')
 

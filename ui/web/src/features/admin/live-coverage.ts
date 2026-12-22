@@ -670,6 +670,36 @@ export const adminLiveCoverage = [
     },
   },
   {
+    id: "admin.admin-media-downloads",
+    family: "admin-media",
+    policy: {
+      kind: "sampled",
+      intervalMs: 5000,
+      reason: "Download states, progress, storage and waiting positions change as members and media workers run; the administrator list samples while visible until offline_downloads is captured.",
+    },
+    audiences: ["admin"],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: [
+      "offline_downloads states, reservations and prepared files",
+      "'/api/admin/downloads'",
+    ],
+    keyVariants: ["getGetAdminDownloadsListQueryKey()"],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ["authoritative-read"],
+    consumers: [
+      "src/features/admin/hooks/use-admin-downloads.ts#useGetAdminDownloadsList:generated",
+    ],
+    coverageVerification: ["tests/live-updates/coverage.test.ts"],
+    behaviorVerification: {
+      unitProofs: [
+        "tests/live-updates/admin-routing.test.ts",
+        "src/features/admin/pages/__tests__/AdminDownloadsPage.test.tsx",
+      ],
+    },
+  },
+  {
     id: "admin.admin-media-demand",
     family: "admin-media",
     policy: {

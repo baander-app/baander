@@ -24,6 +24,25 @@ export const sessionLiveCoverage = [
     behaviorVerification: { unitProofs: ['src/features/session/components/__tests__/DeviceManagement.test.tsx'] },
   },
   {
+    id: 'session.companions',
+    family: 'devices',
+    policy: {
+      kind: 'demand',
+      reason: 'The paired-companion list is read when device management opens and after pairing or unpairing; no live family event refreshes it.',
+    },
+    audiences: ['user'],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: ['/api/companions'],
+    keyVariants: [],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: ["src/features/session/api/companion-api.ts#AXIOS_INSTANCE.get:'/api/companions'"],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: { unitProofs: ['src/features/session/components/__tests__/CompanionPairing.test.tsx'] },
+  },
+  {
     id: 'session.sessions',
     family: 'sessions',
     policy: {

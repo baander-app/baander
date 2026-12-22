@@ -49,8 +49,7 @@ const Name = styled(ContentText)`
 `
 
 const Code = styled.code`
-  font-size: 1.25rem;
-  letter-spacing: 0.12em;
+  ${textRole('title')}
   user-select: all;
 `
 

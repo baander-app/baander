@@ -8,8 +8,8 @@ use App\Auth\Application\DTO\DirectoryPerson;
 use App\Shared\Domain\Model\Uuid;
 
 /**
- * Finds people by display name, for a user who looks for someone to invite. It answers names
- * and public IDs only, never an email address.
+ * Looks people up by display name, for a user who looks for someone to invite, and by internal
+ * identity, for administration lists. It answers names and public IDs only, never an email address.
  */
 interface PeopleDirectoryInterface
 {
@@ -23,4 +23,14 @@ interface PeopleDirectoryInterface
      * @return list<DirectoryPerson> at most `$limit` people
      */
     public function findByName(string $fragment, int $limit, array $rankFirst = [], ?Uuid $excluding = null): array;
+
+    /**
+     * The named accounts among these internal user IDs, including disabled and expired ones, keyed
+     * by their internal ID as the directory's caller holds it.
+     *
+     * @param list<Uuid> $ids
+     *
+     * @return array<string, DirectoryPerson>
+     */
+    public function findByIds(array $ids): array;
 }

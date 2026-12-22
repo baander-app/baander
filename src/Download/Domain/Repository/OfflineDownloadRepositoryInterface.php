@@ -39,6 +39,13 @@ interface OfflineDownloadRepositoryInterface
      */
     public function findOwnedBy(Uuid $userId, ?PublicId $devicePublicId = null): array;
 
+    /**
+     * Every member's downloads, newest first, as administrators list them.
+     *
+     * @return list<OfflineDownload>
+     */
+    public function findAllForAdmin(): array;
+
     /** How many of the member's downloads are queued, preparing or paused. */
     public function countActive(Uuid $userId): int;
 
@@ -90,6 +97,12 @@ interface OfflineDownloadRepositoryInterface
      * none. Requires an open transaction.
      */
     public function lockOwned(Uuid $userId, PublicId $publicId): ?OfflineDownload;
+
+    /**
+     * Locks any member's download FOR UPDATE and returns it as locked; null when none has the public
+     * ID. Requires an open transaction.
+     */
+    public function lockByPublicId(PublicId $publicId): ?OfflineDownload;
 
     /**
      * The downloads a media worker may claim now, in the order they take slots: preparing ones

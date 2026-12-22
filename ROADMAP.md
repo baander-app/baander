@@ -27,9 +27,9 @@ In this order (2026-12-17; [Master CI](#master-ci) names the jobs that fail on m
    and confirm its fetch, and let the purge remove files after the grace period or
    unfetched days (U12). Device presets save, rename, delete and start a download in one
    action (U13); downloads are held while a live start waits for its first picture, and
-   profile 5 sources convert through libplacebo on lavapipe (U22's code half). Next: U15
-   (admin surfaces), then U17 to U21 (desktop download service, UI, offline player,
-   measurements and docs). Open from U22: the stored encoder
+   profile 5 sources convert through libplacebo on lavapipe (U22's code half). Next: U17
+   to U21 (desktop download service, UI, offline player, measurements and docs). Open
+   from U22: the stored encoder
    pin leaves out the tone-map path (a deviation from KTD21), and the operator guide does
    not yet describe the Vulkan devices downloads use.
 

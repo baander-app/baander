@@ -17,6 +17,9 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
 import { Eye, MoreHorizontal, ShieldAlert, Trash2, KeyRound, UserCog } from 'lucide-react'
+import { DownloadMaxActiveItem } from './DownloadMaxActiveItem'
+import { DownloadMaxQualityItem } from './DownloadMaxQualityItem'
+import { DownloadPermissionItem } from './DownloadPermissionItem'
 import { HostingPermissionItem } from './HostingPermissionItem'
 
 const GUEST_EXTENSIONS = Object.values(AdminExtendGuestRequestExpiry)
@@ -96,7 +99,12 @@ export function UserRowActions({
                 </DropdownMenuItem>
               </>
             ) : (
-              <HostingPermissionItem userId={user.publicId} />
+              <>
+                <HostingPermissionItem userId={user.publicId} />
+                <DownloadPermissionItem userId={user.publicId} />
+                <DownloadMaxQualityItem userId={user.publicId} />
+                <DownloadMaxActiveItem userId={user.publicId} />
+              </>
             )}
             <DropdownMenuItem onSelect={onToggle}>
               {user.disabled ? t('admin.users.actions.enable') : t('admin.users.actions.disable')}

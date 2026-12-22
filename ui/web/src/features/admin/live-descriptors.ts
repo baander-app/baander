@@ -132,7 +132,8 @@ export const adminLiveDescriptors: readonly LiveQueryDescriptor[] = [
     family: 'admin-media',
     sampleIntervalMs: 5000,
     matches: key => keyStartsWith(key, 'admin-media-storage-stats')
-      || keyStartsWith(key, 'admin-transcode-sessions'),
+      || keyStartsWith(key, 'admin-transcode-sessions')
+      || keyStartsWith(key, '/api/admin/downloads'),
   },
   {
     family: 'admin-media',

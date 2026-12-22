@@ -96,6 +96,15 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         return array_map(self::hydrate(...), $query->getArrayResult());
     }
 
+    public function findAllForAdmin(): array
+    {
+        $rows = $this->entityManager->createQuery(
+            'SELECT d FROM ' . self::ENTITY . ' d ORDER BY d.createdAt DESC, d.id DESC',
+        )->getArrayResult();
+
+        return array_map(self::hydrate(...), $rows);
+    }
+
     public function countActive(Uuid $userId): int
     {
         return (int) $this->entityManager->createQuery('SELECT COUNT(d.id) FROM ' . self::ENTITY . ' d WHERE d.userId = :user AND d.state IN (:active)')
@@ -189,6 +198,16 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
     {
         $row = $this->entityManager->createQuery('SELECT d FROM ' . self::ENTITY . ' d WHERE d.publicId = :download AND d.userId = :user')
             ->setParameters(['download' => $publicId->toString(), 'user' => $userId->toString()])
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getArrayResult()[0] ?? null;
+
+        return $row === null ? null : self::hydrate($row);
+    }
+
+    public function lockByPublicId(PublicId $publicId): ?OfflineDownload
+    {
+        $row = $this->entityManager->createQuery('SELECT d FROM ' . self::ENTITY . ' d WHERE d.publicId = :publicId')
+            ->setParameter('publicId', $publicId->toString())
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->getArrayResult()[0] ?? null;
 
