@@ -37,6 +37,7 @@ public:
 
     void start();
     void stop();
+    /** Replaces the socket with one on a new ticket; an open socket reports `disconnected()` first. */
     void reconnectNow();
     bool isRunning() const { return running_; }
     bool isConnected() const;

@@ -44,6 +44,7 @@ FocusScope {
     }
 
     readonly property alias apiHelper: helper
+    readonly property alias liveReload: liveReload
     readonly property alias createButton: createButton
     readonly property alias createPanel: createPanel
     readonly property alias nameField: nameField
@@ -93,20 +94,28 @@ FocusScope {
     }
 
     function load() {
-        const generation = ++page.generation;
         page.state = "loading";
         page.errorMessage = "";
         page.actionError = "";
         page.playlists = [];
-        page.fetchPage(generation, 0, []);
+        page.fetchPage(++page.generation, 0, [], null);
     }
 
-    function fetchPage(generation, offset, rows) {
+    /** With `done`, the read replaces what is shown only once it answers and keeps it when it fails. */
+    function fetchPage(generation, offset, rows, done) {
         helper.get("/api/playlists/", { limit: 100, offset: offset }, function(response) {
-            if (generation !== page.generation) return;
+            if (generation !== page.generation) {
+                if (done) done(false);
+                return;
+            }
             if (!helper.ok(response)) {
-                page.state = "error";
-                page.errorMessage = helper.errorMessage(response, "Could not load playlists.");
+                const refused = liveReload.refused(response);
+                if (!done || refused || page.state === "loading") {
+                    page.playlists = [];
+                    page.state = "error";
+                    page.errorMessage = helper.errorMessage(response, "Could not load playlists.");
+                }
+                if (done) done(refused);
                 return;
             }
             const raw = helper.arrayOf(helper.payload(response));
@@ -114,11 +123,12 @@ FocusScope {
             const meta = helper.meta(response);
             const total = meta.total !== undefined ? Number(meta.total) : merged.length;
             if (raw.length >= 100 && merged.length < total) {
-                page.fetchPage(generation, merged.length, merged);
+                page.fetchPage(generation, merged.length, merged, done);
                 return;
             }
-            page.playlists = merged;
+            if (liveReload.differs(page.playlists, merged)) page.playlists = merged;
             page.state = merged.length === 0 ? "empty" : "ready";
+            if (done) done(true);
         });
     }
 
@@ -249,6 +259,12 @@ FocusScope {
     Component.onCompleted: page.load()
 
     MusicApi { id: helper; api: page.api }
+
+    DesktopLiveReload {
+        id: liveReload
+        families: ["playlists"]
+        reload: done => page.fetchPage(++page.generation, 0, [], done)
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -565,6 +581,7 @@ FocusScope {
     MusicEditPlaylistDialog {
         id: editDialog
         api: page.api
+        current: page.playlists.find(playlist => String(playlist.publicId || "") === editDialog.playlistPublicId) || ({})
         onUpdated: page.reloadAfterEdit()
     }
 }

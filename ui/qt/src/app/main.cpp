@@ -8,6 +8,7 @@
 #include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_api.h"
 #include "desktop/desktop_downloads.h"
+#include "desktop/desktop_live.h"
 #include "desktop/desktop_settings.h"
 #include "desktop/server_discovery.h"
 #include "playback/video_playback_engine.h"
@@ -124,6 +125,7 @@ int main(int argc, char *argv[])
     baander::desktop::DesktopSettings desktopSettings;
     baander::desktop::ServerDiscovery serverDiscovery;
     baander::desktop::DesktopDownloads desktopDownloads(&authController);
+    baander::desktop::DesktopLive desktopLive(&authController);
 
     QString modeError;
     const QString cliMode = baander::app::UiModeStore::parseCliMode(application.arguments(), nullptr, &modeError);
@@ -141,12 +143,13 @@ int main(int argc, char *argv[])
     if (useRenderContext) {
         controller.videoEngine().setRenderMode(baander::playback::VideoPlaybackEngine::VideoRenderMode::RenderContext);
     }
-    const auto syncDesktopSession = [&controller, &authController] {
+    const auto syncDesktopSession = [&controller, &authController, &desktopLive] {
         const bool signedIn = authController.isAuthenticated();
         controller.setDesktopSession(signedIn ? authController.apiClient() : nullptr,
                                      signedIn && !authController.publicId().isEmpty()
                                          ? authController.serverUrl() + QLatin1Char(' ') + authController.publicId()
-                                         : QString());
+                                         : QString(),
+                                     desktopLive.socket());
     };
     controller.setDesktopMode(uiMode.isDesktop());
     QObject::connect(&uiMode, &baander::app::UiModeStore::modeChanged, &controller,
@@ -156,6 +159,13 @@ int main(int argc, char *argv[])
                      &controller, syncDesktopSession);
     QObject::connect(&authController, &baander::desktop::DesktopAuthController::profileChanged,
                      &controller, syncDesktopSession);
+
+    QObject::connect(&desktopLive, &baander::desktop::DesktopLive::changed, &controller,
+                     [&controller, &uiMode](const QStringList &families) {
+                         if (uiMode.isDesktop() && families.contains(QStringLiteral("preferences"))) {
+                             controller.musicEngine().refreshPreferences();
+                         }
+                     });
 
     // The setting belongs to the desktop shell; TV mode keeps hardware decoding.
     const auto syncHardwareDecoding = [&controller, &uiMode, &desktopSettings] {
@@ -182,6 +192,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("desktopSettings"), &desktopSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("serverDiscovery"), &serverDiscovery);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopDownloads"), &desktopDownloads);
+    engine.rootContext()->setContextProperty(QStringLiteral("desktopLive"), &desktopLive);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &application,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);

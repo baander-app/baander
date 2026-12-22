@@ -7,6 +7,7 @@ qt_add_library(desktop STATIC
     desktop_auth_controller.cpp desktop_auth_controller.h
     desktop_api.cpp desktop_api.h
     desktop_downloads.cpp desktop_downloads.h
+    desktop_live.cpp desktop_live.h
     desktop_image_source.cpp desktop_image_source.h
     file_manager.cpp file_manager.h
 )

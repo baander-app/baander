@@ -4,6 +4,7 @@ qt_add_qml_module(desktop_shell
     VERSION 1.0
     QML_FILES
         DesktopContextPanel.qml
+        DesktopLiveOutage.qml
         DesktopNowPlayingBar.qml
         DesktopPlaybackState.qml
         DesktopResizeHandles.qml

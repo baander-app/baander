@@ -16,6 +16,7 @@ FocusScope {
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property var auth: null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var live: typeof desktopLive !== "undefined" ? desktopLive : null
     property bool isAdmin: false
     property bool contextPanelOpen: true
     property bool shortcutsOpen: false
@@ -35,6 +36,7 @@ FocusScope {
     property alias notificationsPanel: notificationsPanel
     property alias notificationCenter: notificationCenter
     property alias preferencesSync: preferencesSync
+    property alias liveOutage: liveOutage
     readonly property bool isSuperAdmin: {
         const auth = root.auth;
         if (!auth) return false;
@@ -68,6 +70,29 @@ FocusScope {
         id: notificationCenter
         api: root.api
         controller: root.controller
+    }
+
+    DesktopLiveReload {
+        id: notificationsReload
+        live: root.live
+        families: ["notifications"]
+        // A live read would drop the page the user has just asked for.
+        held: notificationCenter.loadingMore
+        reload: done => notificationCenter.follow(done)
+    }
+
+    DesktopLiveOutage {
+        id: liveOutage
+        readonly property string notice:
+            "Live updates unavailable. What you see may be out of date until the connection recovers."
+        live: root.live
+        shown: notificationsReload.shown
+        onNoticeDue: root.notify(liveOutage.notice, "warning")
+        onEntryDue: since => notificationCenter.outage = { since: since, isRead: false }
+        onEnded: {
+            toasts.dismiss(liveOutage.notice)
+            notificationCenter.outage = null
+        }
     }
 
     DesktopPreferencesSync {

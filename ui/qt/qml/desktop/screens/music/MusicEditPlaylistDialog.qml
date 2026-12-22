@@ -3,12 +3,19 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Owner metadata editor for a playlist: name, description and public visibility. */
+/**
+ * Owner metadata editor for a playlist: name, description and public visibility. A form without
+ * edits follows `current`; one with edits keeps them and lets the user choose when the playlist
+ * changes, because saving sends all three fields.
+ */
 Popup {
     id: root
     objectName: "musicEditPlaylistDialog"
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    /** The version the form's edits are based on. */
     property var playlist: ({})
+    /** The page's latest version of the playlist; empty while the page has none. */
+    property var current: ({})
     property string name: ""
     property string description: ""
     property bool isPublic: false
@@ -16,14 +23,22 @@ Popup {
     property string errorMessage: ""
 
     readonly property string playlistPublicId: String(root.playlist.publicId || "")
+    /** The version that arrived under unsaved edits, until the user chooses between the two. */
+    property var newer: null
+    readonly property bool conflict: root.newer !== null
 
     readonly property alias nameField: nameField
     readonly property alias descriptionField: descriptionField
     readonly property alias publicSwitch: publicSwitch
     readonly property alias saveButton: saveButton
     readonly property alias errorText: errorText
+    readonly property alias conflictNotice: conflictNotice
+    readonly property alias keepEditsButton: keepEditsButton
+    readonly property alias useServerButton: useServerButton
 
     signal updated()
+
+    onCurrentChanged: root.receive()
 
     width: parent && parent.width > 0 ? Math.min(520, parent.width - 48) : 520
     x: parent ? Math.round((parent.width - width) / 2) : 0
@@ -40,12 +55,34 @@ Popup {
         radius: DesktopTheme.radius.xl
     }
 
+    function fieldsOf(value) {
+        return JSON.stringify([String(value.name || ""), String(value.description || ""), value.isPublic === true]);
+    }
+
+    function adopt(playlist) {
+        root.playlist = playlist;
+        root.name = String(playlist.name || "");
+        root.description = String(playlist.description || "");
+        root.isPublic = playlist.isPublic === true;
+        root.newer = null;
+    }
+
+    function receive() {
+        if (!root.visible || root.busy || String(root.current.publicId || "") !== root.playlistPublicId) return;
+        const received = root.fieldsOf(root.current);
+        if (received === root.fieldsOf(root.playlist)) return;
+        const form = root.fieldsOf(root);
+        if (form === root.fieldsOf(root.playlist) || form === received) root.adopt(root.current);
+        else root.newer = root.current;
+    }
+
+    function keepEdits() {
+        root.playlist = root.newer;
+        root.newer = null;
+    }
+
     function openFor(playlist) {
-        const value = playlist || ({});
-        root.playlist = value;
-        root.name = String(value.name || "");
-        root.description = String(value.description || "");
-        root.isPublic = value.isPublic === true;
+        root.adopt(playlist || ({}));
         root.errorMessage = "";
         root.busy = false;
         root.open();
@@ -65,7 +102,7 @@ Popup {
             root.errorMessage = "Description must be 2000 characters or fewer.";
             return;
         }
-        if (root.busy) return;
+        if (root.busy || root.conflict) return;
         root.busy = true;
         root.errorMessage = "";
         helper.patch("/api/playlists/" + encodeURIComponent(root.playlistPublicId), {
@@ -76,6 +113,7 @@ Popup {
             root.busy = false;
             if (!helper.ok(response)) {
                 root.errorMessage = helper.errorMessage(response, "The playlist could not be updated.");
+                root.receive();
                 return;
             }
             root.updated();
@@ -142,6 +180,45 @@ Popup {
             }
         }
 
+        Column {
+            id: conflictNotice
+            objectName: "musicEditPlaylistConflict"
+            width: parent.width
+            visible: root.conflict
+            spacing: 8
+
+            DesktopText {
+                width: parent.width
+                text: "This playlist changed. Your edits are preserved."
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.popoverForeground
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            Row {
+                spacing: 8
+
+                DesktopButton {
+                    id: keepEditsButton
+                    objectName: "musicEditPlaylistKeepEdits"
+                    text: "Keep my edits"
+                    variant: "secondary"
+                    size: "sm"
+                    onClicked: root.keepEdits()
+                }
+
+                DesktopButton {
+                    id: useServerButton
+                    objectName: "musicEditPlaylistUseServer"
+                    text: "Use server values"
+                    variant: "secondary"
+                    size: "sm"
+                    onClicked: root.adopt(root.newer)
+                }
+            }
+        }
+
         DesktopText {
             id: errorText
             objectName: "musicEditPlaylistError"
@@ -170,7 +247,7 @@ Popup {
                 objectName: "musicEditPlaylistSave"
                 text: "Save"
                 variant: "primary"
-                enabled: !root.busy
+                enabled: !root.busy && !root.conflict
                 onClicked: root.save()
             }
         }

@@ -24,6 +24,12 @@ Item {
         if (index >= 0 && index < toastModel.count) toastModel.remove(index);
     }
 
+    function dismiss(text) {
+        for (let i = toastModel.count - 1; i >= 0; --i) {
+            if (toastModel.get(i).toastText === text) toastModel.remove(i);
+        }
+    }
+
     function clear() { toastModel.clear(); }
 
     ListModel {

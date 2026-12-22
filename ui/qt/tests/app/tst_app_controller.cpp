@@ -312,7 +312,7 @@ private slots:
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        FakeSessionServer server({});
+        FakeSessionServer server({{u"desktop"_s, u"access-desktop"_s}});
         const QString menuId = u"0190a4e2-7c1d-7000-8000-000000000001"_s;
         const auto menuSession = [&](const QString &status, const QJsonValue &title) {
             return QJsonObject{{u"data"_s, QJsonObject{
@@ -342,7 +342,16 @@ private slots:
         FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
         ApiClient api;
         signIn(api, keys, server);
-        controller.setDesktopSession(&api);
+        LiveSocket socket(&api);
+        socket.setWebSocketUrl(server.webSocketUrl());
+        socket.start();
+        QTRY_VERIFY(socket.isConnected() && server.latestSocket(u"desktop"_s) != nullptr);
+        QStringList watchedMenus;
+        connect(server.latestSocket(u"desktop"_s), &QWebSocket::textMessageReceived, this, [&](const QString &text) {
+            const QJsonObject message = QJsonDocument::fromJson(text.toUtf8()).object();
+            if (message.value(u"type"_s) == u"disc_menu.watch"_s) watchedMenus.append(message.value(u"sessionId"_s).toString());
+        });
+        controller.setDesktopSession(&api, {}, &socket);
         controller.setDesktopMode(true);
 
         QVariantMap movie{
@@ -360,6 +369,7 @@ private slots:
         controller.openDiscMenu(movie);
         QTRY_COMPARE_WITH_TIMEOUT(controller.discMenu().state(), u"menu"_s, 5000);
         QCOMPARE(menusOpened, 1);
+        QTRY_COMPARE(watchedMenus.value(0), menuId);
         QVERIFY(controller.discMenu().popupSupported());
         QVERIFY(controller.playerOpen());
 

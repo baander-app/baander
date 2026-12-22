@@ -564,9 +564,10 @@ void AppController::attachLiveSession(const QString &memberId)
     if (memberId == activeMember_.memberId()) bindActiveMemberClient(memberId);
 }
 
-void AppController::setDesktopSession(core::ApiClient *api, const QString &account)
+void AppController::setDesktopSession(core::ApiClient *api, const QString &account, core::LiveSocket *socket)
 {
     desktopAccount_ = account;
+    desktopSocket_ = socket;
     if (desktopApi_ == api) {
         if (desktopMode_) musicEngine_.setAccount(account);
         return;
@@ -642,8 +643,8 @@ void AppController::bindActiveMemberClient(const QString &memberId)
     videoEngine_.setApiClient(playbackApi);
     playerSession_.setApiClient(playbackApi);
     discMenu_.setApiClient(playbackApi);
-    core::MemberLiveSession *session = desktopMode_ ? nullptr : liveSessions_.session(memberId);
-    discMenu_.setLiveSocket(session != nullptr ? session->socket() : nullptr);
+    core::MemberLiveSession *session = liveSessions_.session(memberId);
+    discMenu_.setLiveSocket(desktopMode_ ? desktopSocket_.data() : session != nullptr ? session->socket() : nullptr);
     viewingClient_ = playbackApi != nullptr ? std::make_unique<core::ViewingClient>(playbackApi)
                                             : std::unique_ptr<core::ViewingClient>();
 }

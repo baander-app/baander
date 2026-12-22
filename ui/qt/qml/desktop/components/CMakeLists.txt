@@ -22,6 +22,7 @@ qt_add_qml_module(desktop_components
         DesktopIconButton.qml
         DesktopListRow.qml
         DesktopListView.qml
+        DesktopLiveReload.qml
         DesktopMenu.qml
         DesktopPanel.qml
         DesktopScrollArea.qml

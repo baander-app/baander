@@ -9,7 +9,7 @@ both and switches live between them without restarting playback or live sessions
 | Target and directory | Scope | Links |
 |---|---|---|
 | `core` (`src/core`) | API client, DPoP, key storage, sign-ins, socket, models, application identity | Qt Core |
-| `desktop` (`src/desktop`) | Desktop-mode server settings, first-party auth/session controller and authenticated QML API bridge | `core`, Qt Qml |
+| `desktop` (`src/desktop`) | Desktop-mode server settings, first-party auth/session controller, authenticated QML API bridge and live session | `core`, Qt Qml |
 | `playback` (`src/playback`) | libmpv video, music engine, delivery, refresh rate matching | `core` |
 | `typographycore` (`src/typography`) | bundled Geist and Noto variable fonts loaded from Qt resources | Qt Gui |
 | `input` (`src/input`) | HDMI-CEC, gamepad and remote keys, delivered as Qt key events | Qt Gui |
@@ -274,6 +274,7 @@ and opens it only from its button, never automatically. Wire the objects before 
 ```cpp
 engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
 engine.rootContext()->setContextProperty(QStringLiteral("desktopApi"), &desktopApi);
+engine.rootContext()->setContextProperty(QStringLiteral("desktopLive"), &desktopLive);
 ```
 
 `DesktopApi` wraps the session's `ApiClient` for QML screens. Its invokables are `get(path, callback)`,
@@ -771,6 +772,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopSkeleton`, `DesktopSpinner` | loading placeholder (`animated`) and rotating indicator (`running`) |
 | `DesktopEmptyState`, `DesktopErrorState` | `title`, `description`/`message`, `iconName`, `actionText`/`retryText`; `actionActivated()`/`retryRequested()`, `focusInitial()` |
 | `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem` |
+| `DesktopLiveReload` | reads a page again when its data `families` change; see [Live updates](#live-updates) |
 | `DesktopListRow`, `DesktopListView`, `DesktopTable` | clickable row (`title`, `subtitle`, `iconName`, `trailingText`, `selected`, `clicked()`), list helper with `model`/`delegate`/`emptyTitle`, table helper with `columns`/`rows`/`rowClicked(index)` |
 
 ### Equalizer, audio preferences and fullscreen lyrics
@@ -840,8 +842,8 @@ application per media type, and a notifications panel with unread badge, paginat
 "Desktop app" holds the settings of this installation (`DesktopSettings`, in `desktop.ini`): hardware decoding
 off makes mpv decode on the CPU from the next video on. TV mode always decodes in hardware when it can.
 The shell loads player/layout preferences and sidebar config at startup; notifications refresh on open,
-after actions and by explicit refresh because the shared controller currently exposes no notification live
-event source. Passkey management and TOTP setup are not exposed, matching the web client's paths.
+after actions and when the live session reports a change. Passkey management and TOTP setup are not exposed,
+matching the web client's paths.
 
 ### Movies, TV, people, search and desktop video player
 
@@ -881,6 +883,43 @@ yet and are shown as unavailable rather than simulated.
 `MpvPlayer::publishPosition()` coalesces libmpv's observed `time-pos` property changes into at most one `positionChanged` emission every 100 ms for QML bindings; `position()` still reads mpv's current property directly, and load, seek and stop discard any pending value so a jump is shown immediately. `tst_mpv` verifies the emission spacing and count.
 
 `DesktopArtwork` requests `Image.sourceSize` from its laid-out width and height times `Screen.devicePixelRatio` and enables Qt image caching, so grids and rows decode display-sized textures instead of full-resolution covers for every tile. `DesktopImageProvider` scales a decoded image to the requested size before inserting it in its source-and-size cache. `DesktopVisualizer` runs its 50 ms animation timer only while it is visible, active, playing and in particle mode; `DesktopLyricsOverlay` marks its background visualizer inactive while hidden, and response-based modes repaint on model or playback changes instead. `LyricsModel` skips the active-line search for empty synced lyrics and returns early for unchanged positions/states. `tst_qml` covers the visualizer's hidden and particle timer states and the artwork source size/cache binding.
+
+### Live updates
+
+`DesktopLive` (`src/desktop/desktop_live.h`) keeps one live session for the signed-in desktop account and is the
+context property `desktopLive`. It starts at sign-in, or once the account's address is verified, stops at sign-out
+and starts again for another account or server. The server names the data families that changed (`playlists`,
+`activity`, `notifications` and so on), never ids, so a page reads again what it shows. After a reset or a lost
+connection the session first reads `GET /api/live/recovery` or subscribes again, then announces every family.
+The object exposes `state` (`off`, `connecting`, `current`, `degraded`), `connected`, `ready`, `families` and the
+signal `changed(families)`. C++ clients of the same account share its socket through `socket()`; `sessionEnded()`
+tells them that a session stopped, which the socket itself does not report. The disc menu follows its revisions on
+that socket, and the music engine reads its preferences again when the `preferences` family changes.
+
+A page declares one `DesktopLiveReload` as a direct child:
+
+```qml
+DesktopLiveReload {
+    id: liveReload
+    families: ["playlists"]
+    held: page.editing
+    reload: done => page.fetch(done)
+}
+```
+
+It calls `reload` once for a burst of changes while the page is shown and marks a hidden page `stale`, so the page
+reads when it is shown again. The page keeps its content until the answer arrives and then calls `done(true)`; it
+calls `done(false)` when the read failed or it dropped the answer, and the read is repeated with a growing delay.
+While `held` is set, for unsaved edits or a write in progress, nothing is read and `newerAvailable` reports that the
+server has newer data. `sampleInterval` also reads at an interval while the page is shown, for data whose changes
+the server does not announce. `refused(response)` tells whether the account lost access, in which case the page must
+drop its content, and `differs(shown, answer)` whether an answer changes anything on screen.
+
+`DesktopLiveOutage` in the shell counts the time the session stays degraded while the window is on screen. After
+15 seconds the shell shows a notice, and after two minutes the notifications panel lists the outage; both go away
+on recovery. `tst_desktop_live` covers the session against a local HTTP and WebSocket server and the protocol
+fixtures in `tests/Fixtures/LiveUpdates`; `tst_desktop_live_reload.qml` and `tst_desktop_live_pages.qml` cover the
+helper, the pages that use it and the outage notices.
 
 ### Desktop tests
 

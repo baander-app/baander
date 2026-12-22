@@ -25,6 +25,7 @@ FocusScope {
     readonly property alias actionErrorLabel: actionErrorLabel
     readonly property alias notificationsRepeater: notificationsRepeater
     readonly property alias loadMoreButton: loadMoreButton
+    readonly property alias outageRow: outageRow
 
     signal closeRequested()
 
@@ -36,6 +37,12 @@ FocusScope {
     function closePanel() {
         root.closeRequested()
         if (root.center) root.center.closePanel()
+    }
+
+    function markAllRead() {
+        if (!root.center) return
+        root.center.markOutageRead()
+        if (root.center.unreadCount > 0) root.center.markAllRead()
     }
 
     function formatRelative(iso) {
@@ -97,8 +104,8 @@ FocusScope {
 
                 DesktopBadge {
                     Layout.alignment: Qt.AlignVCenter
-                    visible: root.center ? root.center.unreadCount > 0 : false
-                    text: root.center ? String(root.center.unreadCount) : "0"
+                    visible: root.center ? root.center.badgeCount > 0 : false
+                    text: root.center ? String(root.center.badgeCount) : "0"
                     variant: "danger"
                 }
 
@@ -106,11 +113,11 @@ FocusScope {
                     id: markAllButton
                     objectName: "desktopNotificationsMarkAll"
                     Layout.alignment: Qt.AlignVCenter
-                    visible: root.center ? root.center.unreadCount > 0 : false
+                    visible: root.center ? root.center.badgeCount > 0 : false
                     text: "Mark all read"
                     variant: "ghost"
                     size: "sm"
-                    onClicked: if (root.center) root.center.markAllRead()
+                    onClicked: root.markAllRead()
                 }
 
                 DesktopIconButton {
@@ -151,6 +158,21 @@ FocusScope {
                 Column {
                     width: parent.width
                     spacing: 6
+
+                    DesktopListRow {
+                        id: outageRow
+                        objectName: "desktopNotificationsOutage"
+                        readonly property var entry: root.center ? root.center.outage : null
+                        width: parent.width
+                        visible: outageRow.entry !== null
+                        iconName: "warning"
+                        title: "Live updates unavailable"
+                        subtitle: outageRow.entry
+                            ? "Since " + new Date(outageRow.entry.since).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+                            : ""
+                        selected: outageRow.entry !== null && !outageRow.entry.isRead
+                        onActivated: if (root.center) root.center.markOutageRead()
+                    }
 
                     DesktopText {
                         id: loadingLabel
@@ -197,7 +219,7 @@ FocusScope {
                         objectName: "desktopNotificationsEmpty"
                         width: parent.width
                         visible: root.center ? (!root.center.loading && root.center.errorMessage.length === 0
-                            && root.center.notifications.length === 0) : false
+                            && root.center.notifications.length === 0 && root.center.outage === null) : false
                         text: "No notifications"
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground

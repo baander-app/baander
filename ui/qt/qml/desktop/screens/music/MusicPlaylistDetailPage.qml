@@ -64,6 +64,7 @@ FocusScope {
     }
 
     readonly property alias apiHelper: helper
+    readonly property alias liveReload: liveReload
     readonly property alias player: player
     readonly property alias header: header
     readonly property alias playButton: playButton
@@ -101,32 +102,51 @@ FocusScope {
         else page.navigate("/music/playlists");
     }
 
-    function load() {
-        const generation = ++page.generation;
-        const id = page.publicId;
-        page.state = "loading";
-        page.errorMessage = "";
-        page.actionError = "";
+    function clear() {
         page.playlist = ({});
         page.songs = [];
         page.revision = "";
-        if (id.length === 0) {
+    }
+
+    function load() {
+        page.state = "loading";
+        page.errorMessage = "";
+        page.actionError = "";
+        page.clear();
+        if (page.publicId.length === 0) {
+            ++page.generation;
             page.errorMessage = "The playlist has no public id.";
             page.state = "error";
             return;
         }
-        helper.get("/api/playlists/" + encodeURIComponent(id), null, function(response) {
-            if (generation !== page.generation) return;
+        page.fetch(null);
+    }
+
+    /** With `done`, the read replaces what is shown only once it answers and keeps it when it fails. */
+    function fetch(done) {
+        const generation = ++page.generation;
+        helper.get("/api/playlists/" + encodeURIComponent(page.publicId), null, function(response) {
+            if (generation !== page.generation) {
+                if (done) done(false);
+                return;
+            }
             if (!helper.ok(response)) {
-                page.errorMessage = helper.errorMessage(response, "Playlist not found.");
-                page.state = "error";
+                const refused = liveReload.refused(response);
+                if (!done || refused || page.state === "loading") {
+                    page.clear();
+                    page.errorMessage = helper.errorMessage(response, "Playlist not found.");
+                    page.state = "error";
+                }
+                if (done) done(refused);
                 return;
             }
             const data = helper.payload(response) || ({});
-            page.playlist = data;
-            page.songs = Array.isArray(data.songs) ? data.songs : [];
+            const songs = Array.isArray(data.songs) ? data.songs : [];
+            if (liveReload.differs(page.playlist, data)) page.playlist = data;
+            if (liveReload.differs(page.songs, songs)) page.songs = songs;
             page.revision = data.revision ? String(data.revision) : "";
             page.state = "ready";
+            if (done) done(true);
         });
     }
 
@@ -206,6 +226,8 @@ FocusScope {
         page.mutationBusy = true;
         page.actionError = "";
         page.statusMessage = "";
+        // The order is applied without a new read, so an answer from before it must not land after it.
+        ++page.generation;
         helper.post("/api/playlists/" + encodeURIComponent(page.publicId) + "/reorder", {
             expectedRevision: page.revision,
             songIds: ids
@@ -291,6 +313,13 @@ FocusScope {
     MusicApi { id: helper; api: page.api }
     MusicPlayer { id: player; controller: page.controller; api: page.api }
 
+    DesktopLiveReload {
+        id: liveReload
+        families: ["playlists"]
+        held: page.mutationBusy || page.publicId.length === 0
+        reload: done => page.fetch(done)
+    }
+
     MusicShareDialog {
         id: shareDialog
         api: page.api
@@ -301,6 +330,7 @@ FocusScope {
     MusicEditPlaylistDialog {
         id: editDialog
         api: page.api
+        current: page.playlist
         onUpdated: page.handleUpdated()
     }
 

@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QNetworkRequest>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QUrlQuery>
 #include <QWebSocket>
@@ -121,8 +122,11 @@ void LiveSocket::stop()
 void LiveSocket::reconnectNow()
 {
     if (!running_) return;
+    const bool wasConnected = isConnected();
     clearSocket();
     reconnectTimer_.stop();
+    keepaliveTimer_.stop();
+    if (wasConnected) emit disconnected();
     connectNow();
 }
 
@@ -145,8 +149,11 @@ void LiveSocket::requestTicket()
     ticketPending_ = true;
     const int ticketGeneration = generation_;
     QList<QPair<QByteArray, QByteArray>> headers{{QByteArrayLiteral("Origin"), origin.toUtf8()}};
+    // The API client can outlive the socket.
+    QPointer<LiveSocket> self(this);
     api_->postJson(QStringLiteral("/api/ws/tickets"), QJsonObject{}, headers,
-                   [this, ticketGeneration](const ApiResponse &response) {
+                   [this, self, ticketGeneration](const ApiResponse &response) {
+        if (!self) return;
         ticketPending_ = false;
         if (!running_ || ticketGeneration != generation_) return;
         if (!response.ok) {

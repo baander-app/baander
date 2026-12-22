@@ -524,6 +524,22 @@
       }
     },
     {
+      "method": "get",
+      "path": "/api/live/recovery",
+      "request": [],
+      "responses": {
+        "200": [
+          "version",
+          "families",
+          "authorizationFingerprint",
+          "health.state",
+          "health.oldestPendingAgeMs"
+        ],
+        "401": [],
+        "403": []
+      }
+    },
+    {
       "method": "post",
       "path": "/api/devices",
       "request": [

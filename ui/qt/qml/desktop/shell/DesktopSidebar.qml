@@ -55,7 +55,7 @@ Rectangle {
         return sidebarModel.sectionsFor(root.router ? root.router.mediaMode : "music")
     }
     readonly property string activeNavRoute: root.resolveActiveNavRoute()
-    readonly property int unreadCount: root.notificationCenter ? root.notificationCenter.unreadCount : 0
+    readonly property int unreadCount: root.notificationCenter ? root.notificationCenter.badgeCount : 0
     readonly property var footerItems: {
         if (root.adminMode) {
             return [{ key: "backToApp", label: "Back to app", icon: "chevron-left", showIcon: true, action: "backToApp" }];

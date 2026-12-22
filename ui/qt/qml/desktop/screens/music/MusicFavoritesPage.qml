@@ -36,6 +36,7 @@ FocusScope {
     ]
 
     readonly property alias apiHelper: helper
+    readonly property alias liveReload: liveReload
     readonly property alias player: player
     readonly property alias tabs: tabs
     readonly property alias stateView: stateView
@@ -90,25 +91,46 @@ FocusScope {
     }
 
     function load() {
-        const generation = ++page.generation;
         page.state = "loading";
         page.errorMessage = "";
         page.actionError = "";
         page.items = [];
+        page.fetch(null);
+    }
+
+    /** With `done`, the read replaces what is shown only once it answers and keeps it when it fails. */
+    function fetch(done) {
+        const generation = ++page.generation;
         helper.get("/api/user/" + page.tab + "/loved", { page: page.pageNumber, limit: page.limit }, function(response) {
-            if (generation !== page.generation) return;
+            if (generation !== page.generation) {
+                if (done) done(false);
+                return;
+            }
             if (!helper.ok(response)) {
-                page.errorMessage = helper.errorMessage(response, "Could not load your favorite " + page.tab + ".");
-                page.state = "error";
+                const refused = liveReload.refused(response);
+                if (!done || refused || page.state === "loading") {
+                    page.items = [];
+                    page.errorMessage = helper.errorMessage(response, "Could not load your favorite " + page.tab + ".");
+                    page.state = "error";
+                }
+                if (done) done(refused);
                 return;
             }
             const raw = helper.arrayOf(helper.payload(response));
             const meta = helper.meta(response);
-            page.items = raw;
+            const lastPage = meta.last_page !== undefined ? Math.max(1, Number(meta.last_page)) : 1;
+            if (raw.length === 0 && page.pageNumber > lastPage) {
+                // The last favorite of the shown page is gone, and with it the page.
+                page.pageNumber = lastPage;
+                page.fetch(done);
+                return;
+            }
+            if (liveReload.differs(page.items, raw)) page.items = raw;
             page.pageNumber = meta.current_page !== undefined ? Number(meta.current_page) : page.pageNumber;
-            page.lastPage = meta.last_page !== undefined ? Math.max(1, Number(meta.last_page)) : 1;
+            page.lastPage = lastPage;
             page.total = meta.total !== undefined ? Number(meta.total) : raw.length;
             page.state = raw.length === 0 ? "empty" : "ready";
+            if (done) done(true);
         });
     }
 
@@ -160,7 +182,7 @@ FocusScope {
         page.unloveBusy = true;
         page.actionError = "";
         page.statusMessage = "";
-        const generation = ++page.generation;
+        ++page.generation;
         helper.remove("/api/user/" + kind + "/loved/" + encodeURIComponent(String(publicId)), function(response) {
             page.unloveBusy = false;
             if (!helper.ok(response)) {
@@ -168,7 +190,6 @@ FocusScope {
                 return;
             }
             page.statusMessage = "Removed from Favorites.";
-            page.generation = generation;
             page.load();
         });
     }
@@ -199,6 +220,13 @@ FocusScope {
 
     MusicApi { id: helper; api: page.api }
     MusicPlayer { id: player; controller: page.controller; api: page.api }
+
+    DesktopLiveReload {
+        id: liveReload
+        families: ["activity"]
+        held: page.unloveBusy
+        reload: done => page.fetch(done)
+    }
 
     MusicAddToPlaylistDialog {
         id: addDialog

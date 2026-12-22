@@ -1,10 +1,9 @@
 import QtQuick
 
 /**
- * Desktop notification state for the sidebar bell and notifications panel. AppController and
- * the shared live session expose no notification events yet, so the center refreshes on panel
- * open, after every read/delete action, and on explicit refresh; a future live notification
- * event source can call refresh().
+ * Desktop notification state for the sidebar bell and notifications panel. The center reads when
+ * the panel opens, after every read or delete action, and in `follow()` when the server reports a
+ * change.
  */
 QtObject {
     id: root
@@ -14,6 +13,9 @@ QtObject {
 
     property var notifications: []
     property int unreadCount: 0
+    /** The client's own entry for a long live-update outage, as `{ since, isRead }`, or null. */
+    property var outage: null
+    readonly property int badgeCount: root.unreadCount + (root.outage !== null && !root.outage.isRead ? 1 : 0)
     property string nextCursor: ""
     property bool loading: false
     property bool loadingMore: false
@@ -22,6 +24,8 @@ QtObject {
     property string actionError: ""
     property bool panelOpen: false
     property int loadedCount: 0
+    property int countSerial: 0
+    property int listSerial: 0
     property bool ready: false
 
     signal changed()
@@ -51,37 +55,69 @@ QtObject {
         else root.api.get("/api/notifications/", done)
     }
 
-    function loadUnreadCount() {
+    function loadUnreadCount(done) {
         if (!root.hasApi()) return
+        const serial = ++root.countSerial
         root.api.get("/api/notifications/unread-count", function(response) {
-            if (!response || !response.ok) return
-            const payload = response.data || {}
-            let count = 0
-            if (payload.data && typeof payload.data.count === "number") count = payload.data.count
-            else if (typeof payload.count === "number") count = payload.count
-            root.unreadCount = Math.max(0, count)
-            root.changed()
+            const usable = serial === root.countSerial && !!response && response.ok
+            if (usable) {
+                const payload = response.data || {}
+                let count = 0
+                if (payload.data && typeof payload.data.count === "number") count = payload.data.count
+                else if (typeof payload.count === "number") count = payload.count
+                root.unreadCount = Math.max(0, count)
+                root.changed()
+            }
+            if (done) done(usable)
         })
     }
 
-    function refreshList() {
+    /** Reads as many notifications again as are loaded. With `done`, a failed read keeps them silently. */
+    function refreshList(done) {
         if (!root.hasApi()) return
-        root.loading = true
-        root.errorMessage = ""
-        root.getList({ limit: 50 }, function(response) {
-            root.loading = false
+        if (!done) {
+            root.loading = true
+            root.errorMessage = ""
+        }
+        root.readPages(++root.listSerial, root.notifications.length, [], "", done)
+    }
+
+    function readPages(serial, wanted, rows, cursor, done) {
+        root.getList(cursor.length > 0 ? { limit: 50, cursor: cursor } : { limit: 50 }, function(response) {
+            if (serial !== root.listSerial) {
+                if (done) done(false)
+                return
+            }
             if (!response || !response.ok) {
-                root.errorMessage = root.errorText(response, "Could not load notifications.")
+                if (root.loading) root.errorMessage = root.errorText(response, "Could not load notifications.")
+                root.loading = false
                 root.changed()
+                if (done) done(false)
                 return
             }
             const payload = response.data || {}
-            root.notifications = Array.isArray(payload.data) ? payload.data : []
-            root.nextCursor = payload.nextCursor ? String(payload.nextCursor) : ""
+            const merged = root.mergeNotifications(rows, payload.data)
+            const nextCursor = payload.nextCursor ? String(payload.nextCursor) : ""
+            if (merged.length < wanted && nextCursor.length > 0) {
+                root.readPages(serial, wanted, merged, nextCursor, done)
+                return
+            }
+            root.loading = false
+            if (JSON.stringify(merged) !== JSON.stringify(root.notifications)) root.notifications = merged
+            root.nextCursor = nextCursor
             root.errorMessage = ""
             root.loadedCount = root.notifications.length
             root.changed()
+            if (done) done(true)
         })
+    }
+
+    function mergeNotifications(rows, incoming) {
+        const merged = rows.slice()
+        for (const item of Array.isArray(incoming) ? incoming : []) {
+            if (!merged.some(row => row && item && row.publicId === item.publicId)) merged.push(item)
+        }
+        return merged
     }
 
     function refresh() {
@@ -93,33 +129,41 @@ QtObject {
         root.refreshing = false
     }
 
+    /** Reads again what the bell and an open panel show, then calls `done(ok)`. */
+    function follow(done) {
+        if (!root.hasApi()) {
+            done(false)
+            return
+        }
+        root.loadUnreadCount(function(counted) {
+            if (counted && root.panelOpen) root.refreshList(done)
+            else done(counted)
+        })
+    }
+
     function loadMore() {
         if (!root.hasApi() || root.loadingMore || root.nextCursor.length === 0) return
         root.loadingMore = true
-        const query = { limit: 50, cursor: root.nextCursor }
-        root.getList(query, function(response) {
+        root.loading = false
+        const serial = ++root.listSerial
+        root.getList({ limit: 50, cursor: root.nextCursor }, function(response) {
             root.loadingMore = false
+            if (serial !== root.listSerial) return
             if (!response || !response.ok) {
                 root.errorMessage = root.errorText(response, "Could not load more notifications.")
                 root.changed()
                 return
             }
             const payload = response.data || {}
-            const incoming = Array.isArray(payload.data) ? payload.data : []
-            const merged = root.notifications.slice()
-            for (let i = 0; i < incoming.length; ++i) {
-                const item = incoming[i]
-                let exists = false
-                for (let j = 0; j < merged.length; ++j) {
-                    if (merged[j] && item && merged[j].publicId === item.publicId) { exists = true; break }
-                }
-                if (!exists) merged.push(item)
-            }
-            root.notifications = merged
+            root.notifications = root.mergeNotifications(root.notifications, payload.data)
             root.nextCursor = payload.nextCursor ? String(payload.nextCursor) : ""
             root.loadedCount = root.notifications.length
             root.changed()
         })
+    }
+
+    function markOutageRead() {
+        if (root.outage !== null) root.outage = { since: root.outage.since, isRead: true }
     }
 
     function openPanel() {

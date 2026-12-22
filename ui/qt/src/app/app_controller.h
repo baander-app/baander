@@ -322,10 +322,10 @@ public:
     Q_INVOKABLE void cancelRailPin();
 
     /**
-     * Supplies the signed-in desktop session's API client, which the engines use in desktop mode, and
-     * the account this device keeps the music queue for.
+     * Supplies the signed-in desktop session's API client, which the engines use in desktop mode, the
+     * account this device keeps the music queue for, and the account's live socket.
      */
-    void setDesktopSession(core::ApiClient *api, const QString &account = {});
+    void setDesktopSession(core::ApiClient *api, const QString &account = {}, core::LiveSocket *socket = nullptr);
 
     /**
      * Chooses whose account the shared engines use: the signed-in desktop session, or the active
@@ -463,6 +463,7 @@ private:
     QPointer<core::ApiClient> activeApi_;
     QPointer<core::ApiClient> desktopApi_;
     QString desktopAccount_;
+    QPointer<core::LiveSocket> desktopSocket_;
     bool desktopMode_ = false;
     QString route_ = QStringLiteral("signIn");
     QString returnRoute_;
