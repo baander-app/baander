@@ -2,7 +2,8 @@
 
 The rules Bånder's native clients share, as a C++23 library without Qt: how a request is
 signed and answered, how a session ends, what plays next, what a member may do. The Qt
-client in `ui/qt` calls its C++ classes. The [developer guide](../../docs-book/part-2-developer-guide/development/client-core.md)
+client in `ui/qt` calls its C++ classes, and clients in other languages use its C interface
+or, in Swift, the package on top of it. The [developer guide](../../docs-book/part-2-developer-guide/development/client-core.md)
 explains the layers and how a rule moves here from `ui/qt`.
 
 ## Build and test
@@ -19,7 +20,8 @@ node packages/baander-client-core/scripts/check-includes.mjs
 ```
 
 `-DBAANDER_CLIENT_SANITIZE=ON` adds the address and undefined-behaviour sanitizers.
-The Qt client's build includes the library and its tests.
+The Qt client's build includes the library and its tests. `swift test` in this folder builds
+the Swift package and runs its tests.
 
 ## Layout
 
@@ -33,6 +35,61 @@ The Qt client's build includes the library and its tests.
 | `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
 | `include/baander/client/members` | The PINs of the members of a shared device |
 | `include/baander/client/playback` | The music queue and its stored copy, who controls playback, and the titles of what plays |
+| `include/baander/client/app` | The client of one person, and the operations and states by name |
+| `include/baander_client.h` | The C interface, which `src/c` implements |
 | `src` | The implementation, in the same areas |
+| `Package.swift`, `swift` | The Swift package over the C interface, and its tests |
 | `tests` | doctest suites in the same areas; `tests/support` has the services in memory, `tests/stored` entries that an earlier client wrote |
 | `third_party` | nlohmann/json 3.12.0, used only by `src/base/json.cpp`, Project Nayuki's QR code generator 1.8.0, used only by `src/base/qr_code.cpp`, and doctest 2.5.3, used only by the tests |
+
+## Names
+
+A client in another language calls an operation or watches a state by its name. Parameters
+and values are JSON objects. Every operation can fail with `message`, a sentence to show, and
+`code`; `status`, `reason` and `retryAfterSeconds` are there when they are known.
+
+### States
+
+| Name | Value |
+|---|---|
+| `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
+| `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
+| `live.changes` | `families` of data to read again. It reports nothing before the first change |
+
+`account` is null or has `id`, `name`, `email`, `admin`, `superAdmin`, `guest`, `hasPassword`,
+`totpEnabled`, `awaitsVerification`, `pendingEmail` and `guestExpiresAt`. The other members of
+`session` that hold a step of their own:
+
+| Member | Value |
+|---|---|
+| `registration` | `open`, and `checked` once the server was asked |
+| `guestSetup` | `status` (`idle`, `checking`, `ready`, `refused` or `unreadable`), `name`, `refusal` (`invalid`, `used` or `expired`), `expiresAt` |
+| `device` | `state` (`idle`, `lookingUp`, `confirm`, `approved` or `denied`), `error`, `reason`, and `request` with `userCode`, `clientName`, `scopes` and `expiresAt` |
+| `access` | `state` (`idle`, `loading`, `consent`, `leaving`, `rejected`, `failed` or `unsafeRedirect`), `error`, `code`, `redirectUri`, and `request` with `clientName` and `scopes` |
+
+### Operations
+
+| Name | Parameters | Value |
+|---|---|---|
+| `server.set` | `address`, or an empty one for no server | `message` |
+| `session.login` | `email`, `password`, and `secondFactor` once `secondFactorRequired` is true | `message` |
+| `session.logout`, `session.refresh` | | `message` |
+| `session.register` | `name`, `email`, `password` | `message` |
+| `session.requestPasswordReset` | `email` | `message` |
+| `session.resetPassword` | `token`, `password` | `message` |
+| `session.verifyEmail` | `token` | `message` |
+| `session.resendVerificationEmail` | | `message` |
+| `session.inspectGuestSetup` | `token` | `message`, the guest's name |
+| `session.finishGuestSetup` | `token`, `email`, `password` | `message` |
+| `session.verifyDevice` | `userCode` | `message` |
+| `session.decideDevice` | `userCode`, `approve` | `message` |
+| `session.inspectAccess` | `clientId`, `requestUri` | `message` |
+| `session.decideAccess` | `clientId`, `requestUri`, `approve` | `message` |
+| `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
+| `live.pause`, `live.resume` | | nothing |
+| `library.albums` | those of the server's list: `page`, `limit`, `q`, `sort`, `order`, `genre`, `artistId` | the server's page |
+| `library.image` | `address` from a row of the server | bytes with their media type |
+
+An operation of `session` fails with `busy` while another one keeps `loading` true, and with
+`abandoned` when a logout, another account, another server or a newer call of the same name
+ends it early.

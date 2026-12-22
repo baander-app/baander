@@ -25,6 +25,12 @@ struct Failure
     bool explained = false;
 };
 
+/** A failure of the client's own. */
+Failure failure(std::string code, std::string message);
+
+/** `message` and `code`, and what is known of `status`, `reason` and `retryAfterSeconds`. */
+Json toJson(const Failure &failure);
+
 /** The failure in an answer that is not ok(). */
 Failure failureOf(const ApiAnswer &answer, WallTime now);
 

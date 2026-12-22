@@ -218,8 +218,9 @@ void AccountSession::refreshProfile()
     if (!key_) return refuse(RefreshProfile, "Sign in to refresh your profile.", "signInRequired");
     if (loading_) return;
     clearError();
+    take(loadingLane_, RefreshProfile);
     change(loading_, true, loadingChanged);
-    readProfile(operationLife_, false, [this](bool ok) {
+    readProfile(loadingLane_.life, false, [this](bool ok) {
         finish(RefreshProfile, ok, ok || !failure_ ? std::string() : failure_->message);
     });
 }
@@ -233,7 +234,7 @@ void AccountSession::refreshProfileSilently(std::function<void(bool ok)> done)
 void AccountSession::signIn(AccountOperation operation, std::string path, const Json &body, std::string welcome,
                             std::function<void(Failure)> refused)
 {
-    begin();
+    begin(operation);
     const KeyStorage::Status before = keys_.status();
     auto key = PendingKey::create(keys_, loop_);
     if (keys_.status() != before) keyStorageChanged();
@@ -264,7 +265,7 @@ void AccountSession::signIn(AccountOperation operation, std::string path, const 
 
 void AccountSession::adopt(SignIn &signIn, Tokens tokens, const Json &profile)
 {
-    if (key_) dropRequests();
+    if (key_) dropApprovals();
     api_.setKey(signIn.key.key());
     api_.setNonce(signIn.api.nonce());
     api_.setTokens(std::move(tokens));
@@ -340,11 +341,28 @@ void AccountSession::expire()
 void AccountSession::dropRequests()
 {
     signIn_.reset();
-    operationLife_.restart();
-    deviceLife_.restart();
-    clientLife_.restart();
+    abandon(loadingLane_);
+    dropApprovals();
+}
+
+void AccountSession::dropApprovals()
+{
+    abandon(deviceLane_);
+    abandon(clientLane_);
     if (device_.state == DeviceAuthorization::State::LookingUp) setDevice({});
     if (client_.state == ClientAuthorization::State::Loading) setClient({});
+}
+
+void AccountSession::abandon(Lane &lane)
+{
+    lane.life.restart();
+    if (const auto operation = std::exchange(lane.running, std::nullopt)) abandoned(*operation);
+}
+
+void AccountSession::take(Lane &lane, AccountOperation operation)
+{
+    abandon(lane);
+    lane.running = operation;
 }
 
 void AccountSession::login(const std::string &email, const std::string &password, const std::string &secondFactor,
@@ -369,9 +387,9 @@ void AccountSession::login(const std::string &email, const std::string &password
 void AccountSession::registerUser(const std::string &name, const std::string &email, const std::string &password)
 {
     if (loading_) return;
-    begin();
+    begin(Register);
     const Json body = Json::object({{"name", name}, {"email", email}, {"password", password}});
-    send(operationLife_, post("/api/auth/register", body, Credentials::None), [=, this](const ApiAnswer &answer) {
+    send(loadingLane_.life, post("/api/auth/register", body, Credentials::None), [=, this](const ApiAnswer &answer) {
         if (answer.ok()) {
             setRegistration({.open = true, .checked = true});
             return succeed(Register, noticeOf(answer, "Registration received. Check your email for the next step."));
@@ -393,9 +411,9 @@ void AccountSession::checkRegistrationOpen()
 void AccountSession::requestPasswordReset(const std::string &email)
 {
     if (loading_) return;
-    begin();
+    begin(RequestPasswordReset);
     const Json body = Json::object({{"email", email}});
-    send(operationLife_, post("/api/auth/password/reset-request", body, Credentials::None), [=, this](const ApiAnswer &answer) {
+    send(loadingLane_.life, post("/api/auth/password/reset-request", body, Credentials::None), [=, this](const ApiAnswer &answer) {
         if (!answer.ok()) return fail(RequestPasswordReset, failureOf(answer, loop_.wallNow()), [=, this] { requestPasswordReset(email); });
         succeed(RequestPasswordReset, noticeOf(answer, "If that address belongs to an account, a reset link is on its way. Check your inbox and spam folder."));
     });
@@ -407,9 +425,9 @@ void AccountSession::resetPassword(const std::string &token, const std::string &
     if (loading_) return;
     if (trimmed(token).empty()) return refuse(ResetPassword, kInvalidLink, "invalid_link");
     if (!isPasswordLength(password)) return refuse(ResetPassword, "Use 8 to 255 characters.", "password_length");
-    begin();
+    begin(ResetPassword);
     const Json body = Json::object({{"token", token}, {"password", password}});
-    send(operationLife_, post("/api/auth/password/reset", body, Credentials::None), [this](const ApiAnswer &answer) {
+    send(loadingLane_.life, post("/api/auth/password/reset", body, Credentials::None), [this](const ApiAnswer &answer) {
         if (answer.ok()) {
             // The server has ended every session of the account.
             if (key_) endRevokedSession();
@@ -431,10 +449,10 @@ void AccountSession::verifyEmail(const std::string &token)
     }
     if (loading_) return;
     if (trimmed(token).empty()) return refuse(VerifyEmail, kInvalidLink, "invalid_link");
-    begin();
+    begin(VerifyEmail);
     emailChanged_ = false;
     emailChangedChanged();
-    send(operationLife_, post("/api/auth/email/verify", Json::object({{"token", token}})), [this, again](const ApiAnswer &answer) {
+    send(loadingLane_.life, post("/api/auth/email/verify", Json::object({{"token", token}})), [this, again](const ApiAnswer &answer) {
         if (answer.ok()) {
             emailChanged_ = dataOf(answer)["emailChanged"].boolean();
             emailChangedChanged();
@@ -458,8 +476,8 @@ void AccountSession::resendVerificationEmail()
 {
     if (!key_) return refuse(ResendVerificationEmail, "Log in to request a new verification link.", "signInRequired");
     if (loading_) return;
-    begin();
-    send(operationLife_, bare("POST", "/api/auth/me/email/verification"), [this](const ApiAnswer &answer) {
+    begin(ResendVerificationEmail);
+    send(loadingLane_.life, bare("POST", "/api/auth/me/email/verification"), [this](const ApiAnswer &answer) {
         if (!answer.ok()) return fail(ResendVerificationEmail, failureOf(answer, loop_.wallNow()), [this] { resendVerificationEmail(); });
         succeed(ResendVerificationEmail, noticeOf(answer, "If your email address still needs verification, a new link is on its way. Check your inbox and spam folder."));
     });
@@ -477,14 +495,14 @@ void AccountSession::refuseGuestLink(AccountOperation operation)
 void AccountSession::guestSetupInspect(std::string_view token)
 {
     const std::string link(trimmed(token));
-    guestSetupLife_.restart();
+    take(guestSetupLane_, GuestSetupInspect);
     if (link.empty()) return refuseGuestLink(GuestSetupInspect);
     GuestSetup checking;
     checking.status = GuestSetup::Status::Checking;
     setGuestSetup(std::move(checking));
     clearError();
     const Json body = Json::object({{"token", link}});
-    send(guestSetupLife_, post("/api/auth/guest-setup/inspect", body, Credentials::None), [this, link](const ApiAnswer &answer) {
+    send(guestSetupLane_.life, post("/api/auth/guest-setup/inspect", body, Credentials::None), [this, link](const ApiAnswer &answer) {
         GuestSetup setup;
         if (answer.ok()) {
             const Json &data = dataOf(answer);
@@ -552,12 +570,12 @@ void AccountSession::retry()
 
 void AccountSession::setServer(std::expected<Url, std::string> server)
 {
-    if (!server) return refuse(SetServer, server.error(), {});
+    if (!server) return refuse(SetServer, server.error(), "server_address");
     const bool moved = *server != api_.server();
     if (moved) {
         dropRequests();
         registrationLife_.restart();
-        guestSetupLife_.restart();
+        abandon(guestSetupLane_);
         change(loading_, false, loadingChanged);
         if (key_) forgetSession();
         api_.setServer(std::move(*server));
@@ -579,7 +597,7 @@ void AccountSession::setServer(std::expected<Url, std::string> server)
 void AccountSession::verifyDeviceCode(std::string_view userCode)
 {
     const std::string code = deviceUserCode(userCode);
-    deviceLife_.restart();
+    take(deviceLane_, VerifyDeviceCode);
     if (code.size() != kDeviceCodeLength || !key_) {
         DeviceAuthorization device;
         device.error = key_ || code.size() != kDeviceCodeLength ? kWrongDeviceCode : "Sign in to connect a device.";
@@ -589,7 +607,7 @@ void AccountSession::verifyDeviceCode(std::string_view userCode)
     DeviceAuthorization lookingUp;
     lookingUp.state = DeviceAuthorization::State::LookingUp;
     setDevice(std::move(lookingUp));
-    send(deviceLife_, bare("GET", Query{{"user_code", code}}.appendedTo("/api/oauth/device/verify")), [this](const ApiAnswer &answer) {
+    send(deviceLane_.life, bare("GET", Query{{"user_code", code}}.appendedTo("/api/oauth/device/verify")), [this](const ApiAnswer &answer) {
         DeviceAuthorization device;
         if (answer.ok()) {
             const Json &data = dataOf(answer);
@@ -624,9 +642,9 @@ void AccountSession::decideDeviceAuthorization(std::string_view userCode, Author
         return report(DecideDeviceAuthorization, false, device.error);
     }
     setDevice(std::move(device));
-    deviceLife_.restart();
+    take(deviceLane_, DecideDeviceAuthorization);
     const Json body = Json::object({{"userCode", code}, {"decision", decision == AuthorizationDecision::Approve ? "approve" : "deny"}});
-    send(deviceLife_, post("/api/oauth/device/approve", body), [this](const ApiAnswer &answer) {
+    send(deviceLane_.life, post("/api/oauth/device/approve", body), [this](const ApiAnswer &answer) {
         DeviceAuthorization decided = device_;
         std::string message;
         if (answer.ok()) {
@@ -647,13 +665,13 @@ void AccountSession::decideDeviceAuthorization(std::string_view userCode, Author
 
 void AccountSession::resetDeviceAuthorization()
 {
-    deviceLife_.restart();
+    abandon(deviceLane_);
     setDevice({});
 }
 
 void AccountSession::lookupAuthorization(const std::string &clientId, const std::string &requestUri)
 {
-    clientLife_.restart();
+    take(clientLane_, LookupAuthorization);
     ClientAuthorization client;
     if (!key_) {
         client.state = ClientAuthorization::State::Failed;
@@ -670,7 +688,7 @@ void AccountSession::lookupAuthorization(const std::string &clientId, const std:
     client.state = ClientAuthorization::State::Loading;
     setClient(std::move(client));
     const std::string path = Query{{"client_id", clientId}, {"request_uri", requestUri}}.appendedTo("/api/oauth/authorize");
-    send(clientLife_, bare("GET", path), [this](const ApiAnswer &answer) {
+    send(clientLane_.life, bare("GET", path), [this](const ApiAnswer &answer) {
         if (!answer.ok()) return leaveForClient(LookupAuthorization, answer);
         const Json &json = answer.json();
         ClientAuthorization found;
@@ -705,18 +723,18 @@ void AccountSession::decideAuthorization(const std::string &clientId, const std:
         return report(DecideAuthorization, false, client.error);
     }
     setClient(std::move(client));
-    clientLife_.restart();
+    take(clientLane_, DecideAuthorization);
     const Json body = Json::object({
         {"client_id", clientId},
         {"request_uri", requestUri},
         {"decision", decision == AuthorizationDecision::Approve ? "approve" : "deny"},
     });
-    send(clientLife_, post("/api/oauth/authorize", body), [this](const ApiAnswer &answer) { leaveForClient(DecideAuthorization, answer); });
+    send(clientLane_.life, post("/api/oauth/authorize", body), [this](const ApiAnswer &answer) { leaveForClient(DecideAuthorization, answer); });
 }
 
 void AccountSession::resetAuthorization()
 {
-    clientLife_.restart();
+    abandon(clientLane_);
     setClient({});
 }
 
@@ -760,8 +778,9 @@ void AccountSession::send(const Scope &life, ApiRequest request, ApiClient::Call
     api_.send(std::move(request), life.callback(std::move(callback)));
 }
 
-void AccountSession::begin()
+void AccountSession::begin(AccountOperation operation)
 {
+    take(loadingLane_, operation);
     change(loading_, true, loadingChanged);
     clearError();
     clearNotice();
@@ -790,6 +809,9 @@ void AccountSession::finish(AccountOperation operation, bool ok, const std::stri
 void AccountSession::report(AccountOperation operation, bool ok, const std::string &message)
 {
     if (ok) retry_ = nullptr;
+    for (Lane *lane : {&loadingLane_, &guestSetupLane_, &deviceLane_, &clientLane_}) {
+        if (lane->running == operation) lane->running.reset();
+    }
     finished(operation, ok, message);
 }
 

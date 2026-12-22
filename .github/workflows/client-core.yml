@@ -89,3 +89,25 @@ jobs:
 
             -   name: Test
                 run: ctest --test-dir build -C Release --output-on-failure
+
+    apple:
+        name: Swift package
+        if: github.server_url == 'https://github.com'
+        runs-on: ${{ github.server_url == 'https://github.com' && 'macos-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 30
+        defaults:
+            run:
+                working-directory: packages/baander-client-core
+        steps:
+            -   name: Checkout
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Test on macOS
+                run: swift test
+
+            -   name: Build for Apple TV and its simulator
+                run: |
+                    for platform in 'tvOS' 'tvOS Simulator'; do
+                        xcodebuild build -quiet -scheme BaanderClient -destination "generic/platform=$platform" \
+                            -derivedDataPath .build/xcode CODE_SIGNING_ALLOWED=NO
+                    done

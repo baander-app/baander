@@ -106,6 +106,24 @@ seconds retryAfterOf(const HttpHeaders &headers, WallTime now)
     return std::max(seconds(1), std::chrono::floor<seconds>(*date - now));
 }
 
+Failure failure(std::string code, std::string message)
+{
+    Failure failure;
+    failure.message = std::move(message);
+    failure.code = std::move(code);
+    failure.explained = true;
+    return failure;
+}
+
+Json toJson(const Failure &failure)
+{
+    Json json = Json::object({{"message", failure.message}, {"code", failure.code}});
+    if (failure.status != 0) json.set("status", failure.status);
+    if (!failure.reason.empty()) json.set("reason", failure.reason);
+    if (failure.retryAfter.count() > 0) json.set("retryAfterSeconds", failure.retryAfter.count());
+    return json;
+}
+
 Failure failureOf(const ApiAnswer &answer, WallTime now)
 {
     Failure failure;

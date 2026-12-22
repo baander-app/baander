@@ -47,6 +47,7 @@ milliseconds Loop::randomBelow(milliseconds limit) const
 void Loop::post(Task task)
 {
     checkThread();
+    if (stopped_) return;
     tasks_.push_back(std::move(task));
     wake();
 }
@@ -55,6 +56,7 @@ Loop::TimerId Loop::startTimer(MonotonicTime due, Task task)
 {
     checkThread();
     const TimerId id = ++lastTimer_;
+    if (stopped_) return id;
     timers_.emplace(std::pair(due, id), std::move(task));
     dueById_.emplace(id, due);
     wake();
@@ -68,6 +70,17 @@ void Loop::stopTimer(TimerId id)
     if (due == dueById_.end()) return;
     timers_.erase({due->second, id});
     dueById_.erase(due);
+    wake();
+}
+
+void Loop::stop()
+{
+    checkThread();
+    stopped_ = true;
+    dueById_.clear();
+    // What a task holds may stop a timer when it goes.
+    const auto tasks = std::exchange(tasks_, {});
+    const auto timers = std::exchange(timers_, {});
     wake();
 }
 

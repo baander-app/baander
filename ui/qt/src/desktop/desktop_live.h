@@ -2,6 +2,7 @@
 
 #include "core/live_socket.h"
 
+#include "baander/client/live/account_live.h"
 #include "baander/client/live/live_updates.h"
 
 #include <QObject>
@@ -13,8 +14,7 @@ namespace baander::desktop {
 class DesktopAuthController;
 
 /**
- * The desktop account's live session: the client core's LiveUpdates, which run while an account is
- * signed in that may follow changes.
+ * The desktop account's live session, which the client core's AccountLive runs.
  *
  * Other clients of the account share `socket()`: they connect to its signals and send their own
  * messages on it. It is the same object for the controller's whole life.
@@ -49,11 +49,9 @@ signals:
     void sessionEnded();
 
 private:
-    void follow();
-
-    DesktopAuthController *auth_ = nullptr;
     core::LiveSocket socket_;
     client::LiveUpdates updates_;
+    client::AccountLive live_;
     client::Scope scope_;
 };
 

@@ -1,0 +1,74 @@
+#pragma once
+
+#include "c/platform_services.h"
+
+#include "baander/client/app/personal_client.h"
+#include "baander/client/app/registry.h"
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <vector>
+
+/**
+ * A client of the C interface. It lives until its last function has returned, because a callback may
+ * end it while the core's own functions are still on the stack.
+ */
+struct baander_client
+{
+public:
+    explicit baander_client(std::unique_ptr<baander::client::c::Platform> platform);
+    ~baander_client();
+    baander_client(const baander_client &) = delete;
+    baander_client &operator=(const baander_client &) = delete;
+
+    /** The first work of a client: it asks the app for its key stores and the stored session. */
+    void setUp();
+    std::int64_t start(std::string name, std::string parameters, baander::client::NamedCall call, bool watch);
+    void cancel(std::int64_t id);
+    void run();
+    /** Ends everything the app does for the client. Nothing is called after it but the release. */
+    void end();
+    void fault(std::int64_t id, std::string_view reason) noexcept;
+
+    baander::client::c::PlatformHttp &http() { return http_; }
+    baander::client::c::PlatformWebSocket &webSocket() { return webSocket_; }
+    baander::client::Storage &storage() { return storage_; }
+    const std::vector<std::unique_ptr<baander::client::c::PlatformKeyStore>> &keyStores() const { return keyStores_; }
+    baander::client::Registry &registry() { return registry_; }
+    baander::client::Loop &loop() { return loop_; }
+
+    /** Held by every function of the interface. The last one deletes a client that has ended. */
+    class Use
+    {
+    public:
+        explicit Use(baander_client &client) : client_(client) { ++client_.uses_; }
+        ~Use();
+        Use(const Use &) = delete;
+        Use &operator=(const Use &) = delete;
+
+    private:
+        baander_client &client_;
+    };
+
+private:
+    void dispatch(std::int64_t id, const std::string &name, const std::string &parameters, baander::client::NamedCall call, bool watch);
+    void report(std::int64_t id, bool last, const baander::client::NamedOutcome &outcome);
+    void emit(std::int64_t id, bool failed, const baander::client::Json &json, std::string_view body = {}, std::string_view bodyType = {});
+
+    std::unique_ptr<baander::client::c::Platform> platform_;
+    int uses_ = 0;
+    baander::client::c::PlatformHost host_;
+    baander::client::Loop loop_;
+    baander::client::c::PlatformLog log_;
+    baander::client::c::PlatformHttp http_;
+    baander::client::c::PlatformWebSocket webSocket_;
+    baander::client::c::PlatformStorage storage_;
+    std::vector<std::unique_ptr<baander::client::c::PlatformKeyStore>> keyStores_;
+    /** Made by the first run. It goes after the names, which refer to it. */
+    std::optional<baander::client::PersonalClient> person_;
+    baander::client::Registry registry_;
+    /** The calls and watches that have more to report. */
+    std::map<std::int64_t, baander::client::Connection> running_;
+};

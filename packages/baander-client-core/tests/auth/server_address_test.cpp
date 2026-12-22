@@ -1,5 +1,7 @@
 #include "baander/client/auth/server_address.h"
 
+#include "support/fake_storage.h"
+
 #include <doctest/doctest.h>
 
 using namespace baander::client;
@@ -47,4 +49,26 @@ TEST_CASE("a text that is no server address says what is wrong")
         CAPTURE(text);
         CHECK(refusal(text) == "The server address cannot carry a path.");
     }
+}
+
+TEST_CASE("the server of this device is stored as its origin")
+{
+    test::FakeStorage storage;
+    StoredServerAddress stored(storage);
+    CHECK(stored.load().value().text().empty());
+    CHECK(stored.save(" https://Music.baander.app/ ").value().text() == "https://music.baander.app");
+    CHECK(stored.load().value().text() == "https://music.baander.app");
+
+    CHECK_FALSE(stored.save("music"));
+    storage.writeFailure = "The disk is full.";
+    CHECK(stored.save("https://films.baander.app").error() == "The server address could not be saved: The disk is full.");
+    CHECK(stored.load().value().text() == "https://music.baander.app");
+
+    storage.writeFailure.clear();
+    CHECK(stored.save(" ").value().text().empty());
+    CHECK(storage.entries.empty());
+    storage.entries["server.json"] = "[";
+    CHECK(stored.load().value().text().empty());
+    storage.readFailure = "The disk is gone.";
+    CHECK(stored.load().error() == "The disk is gone.");
 }

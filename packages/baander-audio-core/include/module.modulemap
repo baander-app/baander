@@ -1,0 +1,4 @@
+// For Package.swift. Only C++ includes the header, so it needs no module of its own.
+module BaanderLoudness {
+    textual header "aac.h"
+}

@@ -95,6 +95,7 @@ public:
     ~DesktopAuthController() override;
 
     baander::core::ApiClient *apiClient() { return &api_; }
+    client::AccountSession &session() { return session_; }
     QString dataDirectory() const { return dataDirectory_; }
 
     bool isAuthenticated() const { return session_.isAuthenticated(); }

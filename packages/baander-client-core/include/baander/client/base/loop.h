@@ -60,6 +60,8 @@ public:
 
     /** Runs what is due. The app calls it when the host was asked to wake the loop. */
     void run();
+    /** Drops what waits and takes nothing more, for an app that ends the core inside one of its tasks. */
+    void stop();
     /** The time of the next timer, or now when a task waits. */
     std::optional<MonotonicTime> nextDue() const;
 
@@ -74,6 +76,7 @@ private:
     std::map<std::pair<MonotonicTime, TimerId>, Task> timers_;
     std::map<TimerId, MonotonicTime> dueById_;
     TimerId lastTimer_ = 0;
+    bool stopped_ = false;
     std::thread::id thread_ = std::this_thread::get_id();
 };
 

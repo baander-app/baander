@@ -242,6 +242,26 @@ TEST_CASE("a scope ends the callbacks made through it")
     }
 }
 
+TEST_CASE("a stopped loop runs nothing more")
+{
+    ManualLoop manual;
+    std::string order;
+    Timer held(manual.loop, [&] { order += 't'; });
+    manual.loop.post([&] {
+        order += 'a';
+        manual.loop.stop();
+        manual.loop.post([&] { order += 'c'; });
+        held.start(1ms);
+    });
+    // Its task owns a timer, which stops itself when the task goes.
+    auto owned = std::make_shared<Timer>(manual.loop, [&] { order += 'o'; });
+    owned->start(5ms);
+    manual.loop.post([&order, owned = std::move(owned)] { order += 'b'; });
+    manual.advance(10ms);
+    CHECK(order == "a");
+    CHECK_FALSE(manual.loop.nextDue());
+}
+
 TEST_CASE("a random time stays below its limit")
 {
     ManualLoop clock;

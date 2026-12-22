@@ -2,9 +2,8 @@
 
 `packages/baander-client-core` holds the rules that Bånder's native clients share. It is a
 C++23 library without Qt. The Qt client uses it today; the planned Apple TV app and later
-native clients use the same rules through a C interface, which does not exist yet. The rules
-still move from `ui/qt` into the library area by area, so both places hold client rules for
-now.
+native clients use the same rules through a C interface. The rules still move from `ui/qt`
+into the library area by area, so both places hold client rules for now.
 
 ## What belongs in the core
 
@@ -96,6 +95,45 @@ event loop. A debug build stops when another thread calls in.
   nothing.
 - A repeating `Timer` whose periods passed while the computer slept runs once.
 - A task may open a dialog that runs the app's event loop. The loop goes on inside it.
+
+## Clients in other languages
+
+`include/baander_client.h` is a C interface for Swift, Kotlin and C#. The app fills a table
+with its own functions for the platform services and creates a client with it. It starts an
+operation or watches a state by name and gets JSON back:
+
+```c
+int64_t albums = baander_client_call(client, name("library.albums"), json("{\"page\":1}"));
+int64_t session = baander_client_watch(client, name("session"), json(""));
+```
+
+Each value or failure arrives as an event with the id that the call returned. An event can
+carry bytes beside its JSON, such as a cover.
+
+- The core works inside `baander_client_run()` only. Every other function takes a note and
+  asks for a wake-up, so an app may call it from inside a callback.
+- An app reports what became of a request with the id the core gave it. A report for a
+  request that has ended or was cancelled does nothing and says so.
+- `baander_client_destroy()` cancels what is open and then releases the app's context, once.
+  Inside a callback the release waits until the core's own functions have returned.
+- No C++ exception leaves the library. A fault of the core is an event with the code
+  `internal_error`.
+
+`PersonalClient` puts together what one signed-in person needs and adds its names to a
+`Registry`; a new name goes into one of the files of `src/app` that it calls. The Qt client
+does not use the C interface, but it can use the same names. The
+[README of the package](../../../packages/baander-client-core/README.md#names) lists them.
+
+`Package.swift` builds the library and a Swift layer over the C interface for macOS, iOS and
+tvOS. The app implements `ClientServices` and uses `BaanderClient` on the main actor:
+
+```swift
+let page: AlbumPage = try await client.call("library.albums", ["page": 1])
+for try await session in client.watch("session", as: Session.self) { show(session) }
+```
+
+The Swift layer holds no rule. `swift test` runs its tests on macOS, and also on Linux with
+GCC 14's standard library installed.
 
 ## Portable C++
 

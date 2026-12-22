@@ -26,6 +26,13 @@ test('the audio core is allowed only for the loudness meter', () => {
     assert.equal(refused('#include <aac.h>', 'src/media/equalizer_chain.cpp'), 1);
 });
 
+test('the C interface has its own headers', () => {
+    assert.equal(refused('#include <stdint.h>', 'include/baander_client.h'), 0);
+    assert.equal(refused('#include <stdint.h>'), 1);
+    assert.equal(refused('#include "c/client.h"\n#include "baander_client.h"', 'src/c/interface.cpp'), 0);
+    assert.equal(refused('#include "c/client.h"'), 1);
+});
+
 test('what reaches the system or is missing on Apple systems is refused', () => {
     for (const line of [
         '#include <fstream>', '  #  include <mutex>', 'const auto now = std::chrono::steady_clock::now();',

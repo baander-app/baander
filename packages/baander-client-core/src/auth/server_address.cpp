@@ -1,5 +1,6 @@
 #include "baander/client/auth/server_address.h"
 
+#include "baander/client/base/json.h"
 #include "baander/client/base/text.h"
 
 #include <algorithm>
@@ -7,6 +8,8 @@
 namespace baander::client {
 
 namespace {
+
+constexpr std::string_view kEntry = "server.json";
 
 bool isHostName(std::string_view host)
 {
@@ -35,6 +38,25 @@ std::expected<Url, std::string> serverAddress(std::string_view text)
     }
     if (!url->path().empty() && url->path() != "/") return std::unexpected("The server address cannot carry a path.");
     return url->withPath("");
+}
+
+std::expected<Url, std::string> StoredServerAddress::load()
+{
+    const auto bytes = storage_.read(kEntry);
+    if (!bytes) return std::unexpected(bytes.error());
+    if (!*bytes) return Url();
+    return serverAddress(Json::parse(**bytes).value_or(Json())["address"].string()).value_or(Url());
+}
+
+std::expected<Url, std::string> StoredServerAddress::save(std::string_view text)
+{
+    const bool none = trimmed(text).empty();
+    auto address = none ? std::expected<Url, std::string>(Url()) : serverAddress(text);
+    if (!address) return address;
+    const auto stored = none ? storage_.remove(kEntry)
+                             : storage_.write(kEntry, Json::object({{"version", 1}, {"address", address->text()}}).dump());
+    if (!stored) return std::unexpected("The server address could not be saved: " + stored.error());
+    return address;
 }
 
 } // namespace baander::client

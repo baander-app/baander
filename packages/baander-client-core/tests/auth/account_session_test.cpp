@@ -66,6 +66,7 @@ struct Fixture
             finished.push_back({operation, ok, message});
             loadingWhenFinished = account->isLoading();
         }));
+        connections.push_back(account->abandoned.connect([this](AccountOperation operation) { abandoned.push_back(operation); }));
         connections.push_back(account->sessionExpired.connect([this] { ++expired; }));
         account->start(server);
     }
@@ -105,6 +106,7 @@ struct Fixture
     KeyStorage keys{{&files}};
     std::unique_ptr<AccountSession> account;
     std::vector<Finished> finished;
+    std::vector<AccountOperation> abandoned;
     bool loadingWhenFinished = true;
     int expired = 0;
     std::vector<Connection> connections;
@@ -278,7 +280,9 @@ TEST_CASE("the answer of a login that is no longer wanted changes nothing")
     auto &first = f.asked("/api/auth/login");
     f.account->login("ben@baander.app", "secret123");
     CHECK(f.http.count() == 1);
+    CHECK(f.abandoned.empty());
     f.account->logout();
+    CHECK(f.abandoned == std::vector{Login});
     CHECK(f.isIdle());
     CHECK(f.files.keys.empty());
 
@@ -747,7 +751,7 @@ TEST_CASE("another server gets nothing of the session, which returns with its ad
     }));
 
     f.account->setServer(std::unexpected("Enter a valid server address."));
-    CHECK(f.shown() == ": Enter a valid server address.");
+    CHECK(f.shown() == "server_address: Enter a valid server address.");
     CHECK(f.finished.back() == Finished{SetServer, false, "Enter a valid server address."});
     f.account->setServer(f.server);
     CHECK(signals.empty());
@@ -793,6 +797,7 @@ TEST_CASE("a move to another server ends what the first one was asked")
     f.account->login("anna@baander.app", "secret123");
     auto &login = f.http.last();
     f.account->setServer(*Url::parse("https://other.baander.app"));
+    CHECK(f.abandoned == std::vector{Login, GuestSetupInspect});
     CHECK(f.isIdle());
     CHECK(f.files.keys.empty());
     CHECK_FALSE(f.account->secondFactorRequired());
@@ -1011,4 +1016,20 @@ TEST_CASE("looking up a device does not end the loading of another operation")
     profile.answer(200, data(with(kAnna, "name", "Anna Berg")));
     CHECK(f.account->account().name == "Anna Berg");
     CHECK(f.isIdle());
+}
+
+TEST_CASE("an approval ends early for a newer one, a sign-in and a logout")
+{
+    Fixture f;
+    f.login();
+    f.account->verifyDeviceCode("ABCD-EFGH");
+    f.account->verifyDeviceCode("ABCD-EFGJ");
+    CHECK(f.abandoned == std::vector{VerifyDeviceCode});
+    f.account->lookupAuthorization("app", "urn:request");
+    f.login(kAnna, "ben");
+    CHECK(f.abandoned == std::vector{VerifyDeviceCode, VerifyDeviceCode, LookupAuthorization});
+    f.account->verifyDeviceCode("ABCD-EFGH");
+    f.asked("/api/oauth/device/verify").answer(200, data(Json::object({{"userCode", "ABCDEFGH"}})));
+    f.account->logout();
+    CHECK(f.abandoned.size() == 3);
 }

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(baander-client-core VERSION 0.1.0 LANGUAGES CXX)
+project(baander-client-core VERSION 0.1.0 LANGUAGES C CXX)
 
 option(BAANDER_CLIENT_BUILD_TESTS "Build the test suite" ON)
 option(BAANDER_CLIENT_SANITIZE "Build with the address and undefined-behaviour sanitizers" OFF)
@@ -11,6 +11,11 @@ add_library(baander-client STATIC
     src/api/failure.cpp
     src/api/query.cpp
     src/api/tokens.cpp
+    src/app/library_names.cpp
+    src/app/live_names.cpp
+    src/app/personal_client.cpp
+    src/app/registry.cpp
+    src/app/session_names.cpp
     src/auth/account_session.cpp
     src/auth/device_flow.cpp
     src/auth/device_identity.cpp
@@ -32,6 +37,10 @@ add_library(baander-client STATIC
     src/base/timer.cpp
     src/base/url.cpp
     src/base/uuid.cpp
+    src/c/client.cpp
+    src/c/interface.cpp
+    src/c/platform_services.cpp
+    src/live/account_live.cpp
     src/live/families.cpp
     src/live/live_message.cpp
     src/live/live_socket.cpp
@@ -70,7 +79,7 @@ add_library(baander-client STATIC
 add_library(baander::client ALIAS baander-client)
 target_compile_features(baander-client PUBLIC cxx_std_23)
 set_target_properties(baander-client PROPERTIES CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON)
-target_include_directories(baander-client PUBLIC include)
+target_include_directories(baander-client PUBLIC include PRIVATE src)
 target_include_directories(baander-client SYSTEM PRIVATE third_party)
 target_compile_options(baander-client PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic;-Wshadow;-Wconversion>

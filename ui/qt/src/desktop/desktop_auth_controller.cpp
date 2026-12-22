@@ -14,7 +14,6 @@
 namespace baander::desktop {
 
 using baander::core::toCore;
-using baander::core::toQt;
 
 namespace {
 
@@ -28,13 +27,6 @@ QString resolveDataDirectory(const QString &injected)
 client::Url serverOf(const DesktopServerConfig &config)
 {
     return core::urlToCore(config.baseUrl()).value_or(client::Url());
-}
-
-QStringList toQt(const std::vector<std::string> &texts)
-{
-    QStringList list;
-    for (const std::string &text : texts) list.append(core::toQt(text));
-    return list;
 }
 
 /** The name `operationFinished` has for it. */
@@ -146,7 +138,7 @@ void DesktopAuthController::initialize()
 QString DesktopAuthController::publicId() const { return core::toQt(session_.account().id); }
 QString DesktopAuthController::name() const { return core::toQt(session_.account().name); }
 QString DesktopAuthController::email() const { return core::toQt(session_.account().email); }
-QStringList DesktopAuthController::roles() const { return toQt(session_.account().roles); }
+QStringList DesktopAuthController::roles() const { return core::listToQt(session_.account().roles); }
 QString DesktopAuthController::emailVerifiedAt() const { return core::toQt(session_.account().emailVerifiedAt); }
 QString DesktopAuthController::pendingEmail() const { return core::toQt(session_.account().pendingEmail); }
 QString DesktopAuthController::guestExpiresAt() const { return core::toQt(session_.account().guestExpiresAt); }
@@ -222,7 +214,7 @@ QVariantMap DesktopAuthController::deviceRequest() const
         {QStringLiteral("userCode"), core::toQt(request->userCode)},
         {QStringLiteral("clientId"), core::toQt(request->clientId)},
         {QStringLiteral("clientName"), core::toQt(request->clientName)},
-        {QStringLiteral("scopes"), toQt(request->scopes)},
+        {QStringLiteral("scopes"), core::listToQt(request->scopes)},
         {QStringLiteral("expiresAt"), core::toQt(request->expiresAt)},
     };
 }
@@ -253,7 +245,7 @@ QVariantMap DesktopAuthController::authorizationRequest() const
         {QStringLiteral("clientId"), core::toQt(request->clientId)},
         {QStringLiteral("clientName"), core::toQt(request->clientName)},
         {QStringLiteral("clientType"), core::toQt(request->clientType)},
-        {QStringLiteral("scopes"), toQt(request->scopes)},
+        {QStringLiteral("scopes"), core::listToQt(request->scopes)},
         {QStringLiteral("redirectUri"), core::toQt(request->redirectUri)},
     };
 }

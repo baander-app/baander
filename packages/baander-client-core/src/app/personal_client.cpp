@@ -1,0 +1,27 @@
+#include "baander/client/app/personal_client.h"
+
+#include "baander/client/app/library_names.h"
+#include "baander/client/app/live_names.h"
+#include "baander/client/app/session_names.h"
+
+namespace baander::client {
+
+PersonalClient::PersonalClient(const Services &services, Registry &names)
+    : keys_(services.keyStores)
+    , server_(services.storage)
+    , session_(services.loop, services.http, services.http, services.storage, keys_, services.log)
+    , socket_(services.loop, session_.api(), services.webSocket)
+    , updates_(services.loop, session_.api(), socket_)
+    , live_(session_, updates_)
+{
+    addSessionNames(names, services.loop, session_, server_);
+    addLiveNames(names, services.loop, live_);
+    addLibraryNames(names, services.loop, session_.api());
+
+    keys_.probe();
+    const auto server = server_.load();
+    if (!server) services.log.warning("The stored server address could not be read: " + server.error());
+    session_.start(server.value_or(Url()));
+}
+
+} // namespace baander::client

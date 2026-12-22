@@ -256,6 +256,8 @@ public:
     Signal<> emailChangedChanged;
     /** The message is the failure's or the notice's. */
     Signal<AccountOperation, bool, const std::string &> finished;
+    /** Comes instead of `finished` when a logout, another account, another server or a newer request ends it early. */
+    Signal<AccountOperation> abandoned;
     /** The app opens this address, which leads back to the app that asked for access. */
     Signal<const std::string &> authorizationRedirectRequested;
     /** The server ended the session. */
@@ -265,6 +267,12 @@ public:
 
 private:
     struct SignIn;
+    /** Requests of which one runs at a time. */
+    struct Lane
+    {
+        std::optional<AccountOperation> running;
+        Scope life;
+    };
 
     void restore();
     void signIn(AccountOperation operation, std::string path, const Json &body, std::string welcome,
@@ -282,10 +290,14 @@ private:
     void expire();
     /** What was asked so far is of the past: its answers do nothing. */
     void dropRequests();
+    void dropApprovals();
+    void abandon(Lane &lane);
+    /** Makes the operation the one that runs in the lane. */
+    void take(Lane &lane, AccountOperation operation);
     void readProfile(const Scope &life, bool silent, std::function<void(bool ok)> done);
 
     void send(const Scope &life, ApiRequest request, ApiClient::Callback callback);
-    void begin();
+    void begin(AccountOperation operation);
     void succeed(AccountOperation operation, const std::string &notice);
     void fail(AccountOperation operation, const Failure &failure, std::function<void()> retry = {});
     /** Ends `loading` too, which an operation without it leaves alone. */
@@ -329,12 +341,12 @@ private:
     std::function<void()> retry_;
 
     std::unique_ptr<SignIn> signIn_;
-    /** Each ends when a newer request of its kind, a logout or another server makes the answer late. */
-    Scope operationLife_;
+    /** The operations that report `loading`. */
+    Lane loadingLane_;
+    Lane guestSetupLane_;
+    Lane deviceLane_;
+    Lane clientLane_;
     Scope registrationLife_;
-    Scope guestSetupLife_;
-    Scope deviceLife_;
-    Scope clientLife_;
     Scope scope_;
 };
 

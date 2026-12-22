@@ -1,0 +1,4 @@
+module BaanderClientCore {
+    header "baander_client.h"
+    export *
+}

@@ -4,6 +4,9 @@ add_executable(baander_client_tests
     api/failure_test.cpp
     api/query_test.cpp
     api/tokens_test.cpp
+    app/library_names_test.cpp
+    app/personal_client_test.cpp
+    app/registry_test.cpp
     auth/account_session_test.cpp
     auth/device_flow_test.cpp
     auth/device_identity_test.cpp
@@ -51,9 +54,10 @@ add_executable(baander_client_tests
     playback/playback_queue_test.cpp
     playback/song_lookup_test.cpp
     playback/video_title_test.cpp
+    c/services_test.cpp
 )
 target_link_libraries(baander_client_tests PRIVATE baander::client)
-target_include_directories(baander_client_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(baander_client_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ../src)
 target_include_directories(baander_client_tests SYSTEM PRIVATE ../third_party)
 target_compile_definitions(baander_client_tests PRIVATE
     BAANDER_REPOSITORY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/Fixtures"
@@ -62,3 +66,16 @@ target_compile_definitions(baander_client_tests PRIVATE
     DOCTEST_CONFIG_USE_STD_HEADERS)
 target_compile_options(baander_client_tests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 add_test(NAME baander_client COMMAND baander_client_tests)
+
+# An app in C, compiled as C.
+add_executable(baander_client_c_test c/interface_test.c)
+set_target_properties(baander_client_c_test PROPERTIES
+    C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF
+    # The C compiler can be of another make than the C++ one, which links.
+    POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(baander_client_c_test PRIVATE baander::client)
+target_compile_options(baander_client_c_test PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic;-Wshadow>)
+# strcpy and its kin are standard C.
+target_compile_definitions(baander_client_c_test PRIVATE $<$<C_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+add_test(NAME baander_client_c COMMAND baander_client_c_test)

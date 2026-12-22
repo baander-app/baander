@@ -38,6 +38,9 @@ const FORBIDDEN_NAMES = [
 /** The headers a file may use although they are forbidden elsewhere: a debug build stops with abort(). */
 const EXCEPTIONS = { 'src/base/loop.cpp': ['cstdlib'] };
 
+/** The headers of the C interface, which is C itself. */
+const C_HEADERS = { 'include/baander_client.h': ['stddef.h', 'stdint.h'] };
+
 function sources(directory) {
     return readdirSync(directory, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile() && /\.(?:h|cpp|c)$/.test(entry.name))
@@ -48,7 +51,7 @@ function sources(directory) {
 /** The reasons why this file breaks the boundary, each with its line. */
 export function violations(file, text) {
     const found = [];
-    const allowed = THIRD_PARTY[file] ?? [];
+    const allowed = [...(THIRD_PARTY[file] ?? []), ...(C_HEADERS[file] ?? [])];
     text.split('\n').forEach((line, index) => {
         const report = (reason) => found.push(`${file}:${index + 1}: ${reason}`);
         const include = /^\s*#\s*include\s*(?:<([^>]+)>|"([^"]+)")/.exec(line);
@@ -57,7 +60,7 @@ export function violations(file, text) {
             const reason = FORBIDDEN_HEADERS.get(header);
             if (reason && !EXCEPTIONS[file]?.includes(header)) report(`<${header}> is not allowed: ${reason}`);
             else if (!/^[a-z0-9_]+$/.test(header) && !allowed.includes(header)) report(`<${header}> is neither the standard library nor the core`);
-        } else if (include && !/^baander\/client\//.test(include[2]) && !/^baander_client\.h$/.test(include[2])) {
+        } else if (include && !/^(?:baander\/client\/|baander_client\.h$)/.test(include[2]) && !(file.startsWith('src/c/') && include[2].startsWith('c/'))) {
             report(`"${include[2]}" is not a header of the core`);
         }
         for (const [pattern, reason] of FORBIDDEN_NAMES) {

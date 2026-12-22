@@ -1,0 +1,51 @@
+#include "baander/client/app/library_names.h"
+
+#include "baander/client/api/query.h"
+
+#include <utility>
+
+namespace baander::client {
+
+namespace {
+
+constexpr std::size_t kMaximumImage = 20 * 1024 * 1024;
+
+using Read = std::function<NamedReply(const ApiAnswer &)>;
+
+Connection send(Loop &loop, ApiClient &api, ApiRequest request, Registry::Report report, Read read)
+{
+    const ApiClient::RequestId id = api.send(std::move(request), [&loop, report = std::move(report), read = std::move(read)](const ApiAnswer &answer) {
+        if (answer.ok()) report(read(answer));
+        else report(std::unexpected(failureOf(answer, loop.wallNow())));
+    });
+    return Connection([&api, id] { api.cancel(id); });
+}
+
+} // namespace
+
+void addLibraryNames(Registry &names, Loop &loop, ApiClient &api)
+{
+    names.addOperation("library.albums", [&loop, &api](const NamedCall &call, Registry::Report report) {
+        ApiRequest request;
+        request.path = withQuery("/api/albums/", call.parameters);
+        return send(loop, api, std::move(request), std::move(report),
+                    [](const ApiAnswer &answer) { return NamedReply{.value = answer.json()}; });
+    });
+    names.addOperation("library.image", [&loop, &api](const NamedCall &call, Registry::Report report) {
+        const auto address = Url::parse(call.parameters["address"].string());
+        const Url &server = api.server();
+        if (!address || address->text().empty() || server.resolved(*address).origin() != server.origin()) {
+            report(std::unexpected(failure("not_from_server", "The picture is not one of the server's.")));
+            return Connection();
+        }
+        ApiRequest request;
+        request.path = server.resolved(*address).text();
+        request.headers = {{"Accept", "image/*"}};
+        request.maximumBody = kMaximumImage;
+        return send(loop, api, std::move(request), std::move(report), [](const ApiAnswer &answer) {
+            return NamedReply{.body = answer.body, .bodyType = std::string(answer.header("Content-Type"))};
+        });
+    });
+}
+
+} // namespace baander::client

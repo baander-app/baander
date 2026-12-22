@@ -1,0 +1,149 @@
+#include "baander_client.h"
+
+#include "c/client.h"
+
+#include <exception>
+#include <string>
+#include <utility>
+
+using namespace baander::client;
+using namespace baander::client::c;
+
+namespace {
+
+/** Runs a function of the interface. No exception leaves it: the app hears of it as a fault. */
+template<class Result, class Function>
+Result entered(baander_client *client, Result fallback, Function function) noexcept
+{
+    if (client == nullptr) return fallback;
+    const baander_client::Use use(*client);
+    try {
+        return function();
+    } catch (const std::exception &exception) {
+        client->fault(0, exception.what());
+    } catch (...) {
+        client->fault(0, "unknown exception");
+    }
+    return fallback;
+}
+
+std::int32_t taken(bool known)
+{
+    return known ? BAANDER_DONE : BAANDER_MISSING;
+}
+
+HttpError errorOf(std::int32_t error)
+{
+    switch (error) {
+    case BAANDER_HTTP_COMPLETE: return HttpError::None;
+    case BAANDER_HTTP_TIMED_OUT: return HttpError::TimedOut;
+    case BAANDER_HTTP_INTERRUPTED: return HttpError::Interrupted;
+    case BAANDER_HTTP_INVALID: return HttpError::Invalid;
+    default: return HttpError::Unreachable;
+    }
+}
+
+std::string copied(baander_bytes bytes)
+{
+    return std::string(textOf(bytes));
+}
+
+} // namespace
+
+extern "C" {
+
+int32_t baander_client_interface(void)
+{
+    return BAANDER_CLIENT_INTERFACE;
+}
+
+void baander_output_write(baander_output *output, baander_bytes bytes)
+{
+    output->text.append(textOf(bytes));
+}
+
+baander_client *baander_client_create(const baander_platform *platform)
+{
+    try {
+        auto copy = copyOf(platform);
+        if (!copy) return nullptr;
+        auto client = std::make_unique<baander_client>(std::move(copy));
+        client->setUp();
+        return client.release();
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+void baander_client_destroy(baander_client *client)
+{
+    entered(client, 0, [client] { return client->end(), 0; });
+}
+
+void baander_client_run(baander_client *client)
+{
+    entered(client, 0, [client] { return client->run(), 0; });
+}
+
+int64_t baander_client_call(baander_client *client, baander_bytes name, baander_bytes parameters)
+{
+    return baander_client_call_with_body(client, name, parameters, {}, {});
+}
+
+int64_t baander_client_call_with_body(baander_client *client, baander_bytes name, baander_bytes parameters,
+                                      baander_bytes body, baander_bytes body_type)
+{
+    return entered(client, int64_t(0), [&] {
+        return client->start(copied(name), copied(parameters),
+                             {.parameters = {}, .body = copied(body), .bodyType = copied(body_type)}, false);
+    });
+}
+
+int64_t baander_client_watch(baander_client *client, baander_bytes name, baander_bytes parameters)
+{
+    return entered(client, int64_t(0), [&] { return client->start(copied(name), copied(parameters), {}, true); });
+}
+
+void baander_client_cancel(baander_client *client, int64_t id)
+{
+    entered(client, 0, [&] { return client->cancel(id), 0; });
+}
+
+int32_t baander_client_http_head(baander_client *client, int64_t request, int32_t status,
+                                 const baander_header *headers, size_t header_count)
+{
+    return entered(client, int32_t(BAANDER_MISSING), [&] {
+        HttpHead head{.status = status, .headers = {}};
+        for (size_t i = 0; i < header_count; ++i) head.headers.emplace_back(copied(headers[i].name), copied(headers[i].value));
+        return taken(client->http().head(request, std::move(head)));
+    });
+}
+
+int32_t baander_client_http_body(baander_client *client, int64_t request, baander_bytes bytes)
+{
+    return entered(client, int32_t(BAANDER_MISSING), [&] { return taken(client->http().body(request, textOf(bytes))); });
+}
+
+int32_t baander_client_http_done(baander_client *client, int64_t request, int32_t error, baander_bytes detail)
+{
+    return entered(client, int32_t(BAANDER_MISSING), [&] { return taken(client->http().done(request, errorOf(error), copied(detail))); });
+}
+
+int32_t baander_client_socket_opened(baander_client *client, int64_t socket)
+{
+    return entered(client, int32_t(BAANDER_MISSING), [&] { return taken(client->webSocket().opened(socket)); });
+}
+
+int32_t baander_client_socket_received(baander_client *client, int64_t socket, baander_bytes text)
+{
+    return entered(client, int32_t(BAANDER_MISSING), [&] { return taken(client->webSocket().received(socket, copied(text))); });
+}
+
+int32_t baander_client_socket_ended(baander_client *client, int64_t socket, int32_t failed, baander_bytes reason)
+{
+    return entered(client, int32_t(BAANDER_MISSING), [&] {
+        return taken(client->webSocket().ended(socket, {.failed = failed != 0, .reason = copied(reason)}));
+    });
+}
+
+} // extern "C"
