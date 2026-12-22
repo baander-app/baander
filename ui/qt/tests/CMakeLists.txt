@@ -296,6 +296,11 @@ target_link_libraries(tst_preview_integration PRIVATE core Qt6::Test Qt6::WebSoc
 add_test(NAME tst_preview_integration COMMAND tst_preview_integration)
 set_tests_properties(tst_preview_integration PROPERTIES TIMEOUT 240)
 
+qt_add_executable(tst_preview_desktop preview/tst_preview_desktop.cpp)
+target_link_libraries(tst_preview_desktop PRIVATE appsupport desktop core playback Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_preview_desktop COMMAND tst_preview_desktop)
+set_tests_properties(tst_preview_desktop PROPERTIES TIMEOUT 400)
+
 add_test(NAME tst_packaging COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/tests/check-packaging.sh")
 
 find_program(BAANDER_NODE_EXECUTABLE NAMES node nodejs)
@@ -317,7 +322,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_viewing_model tst_viewing_client tst_lyrics_model tst_qml tst_now_playing_integration tst_app_integration
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_local_playback tst_music_mpv
-    tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration
+    tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration tst_preview_desktop
     tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_api tst_desktop_live tst_desktop_auth_qml tst_fonts
     tst_device_identity tst_download_manifest tst_transfer_engine tst_desktop_downloads
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

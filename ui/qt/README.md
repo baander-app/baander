@@ -355,10 +355,10 @@ verification, and give a container host networking to reach the preview subdomai
 ```sh
 BAANDER_QT_PREVIEW_URL="$(make preview-url)" \
 SSL_CERT_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/baander/development/host-setup/ca/rootCA.pem" \
-QT_QPA_PLATFORM=offscreen ctest --test-dir ui/qt/build -R tst_preview_integration --output-on-failure
+QT_QPA_PLATFORM=offscreen ctest --test-dir ui/qt/build -R tst_preview --output-on-failure
 ```
 
-Without `BAANDER_QT_PREVIEW_URL` the test skips, so CI needs no running preview. When the
+Without `BAANDER_QT_PREVIEW_URL` the tests skip, so CI needs no running preview. When the
 preview has a populated catalog, the catalog test reads the visible albums and songs
 through the member API, marks an album as loved, records a play, creates a uniquely
 named playlist with one song, checks the Music home rows, grids, album artwork,
@@ -374,6 +374,17 @@ accepted send that switches members, or a watching-together group send. The TV e
 answers through a local test playback adapter rather than mpv or audio output, and the
 tests close their temporary browser endpoints. A preview without a visible song skips
 these send tests.
+
+`tst_preview_desktop` signs two installations of the desktop client in as `user@baander.test`. One renames a
+playlist and the other must hear of it. It then plays a film and a song through mpv without a picture or sound,
+checks the position and the play that the server recorded, and downloads the film and verifies its checksum. It
+removes its playlist, download, device and position again. The film tests skip unless the preview has this film:
+
+```sh
+make exec cmd="sh ui/qt/tests/preview/make-check-film.sh /storage/media/qt-check"
+make exec cmd="php bin/console app:e2e:ingest-video /storage/media/qt-check QtCheck qt-check"
+make exec cmd="php bin/console app:library:member:grant user@baander.test qt-check"
+```
 
 `ui/qt/build` is the build directory. Git ignores it, and the Docker build context leaves out all of `ui/qt`.
 

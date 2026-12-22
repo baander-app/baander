@@ -1,3 +1,4 @@
+#include "preview_origin.h"
 #include "preview_server_fixture.h"
 
 #include "core/active_member.h"
@@ -18,7 +19,6 @@
 #include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -27,9 +27,6 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QStringList>
-#include <QSslCertificate>
-#include <QSslConfiguration>
-#include <QSslSocket>
 #include <QTest>
 #include <QUuid>
 #include <QUrl>
@@ -501,54 +498,9 @@ private:
 
 void PreviewIntegrationTest::initTestCase()
 {
-    const QString rawUrl = qEnvironmentVariable("BAANDER_QT_PREVIEW_URL").trimmed();
-    if (rawUrl.isEmpty()) {
-        QSKIP("Set BAANDER_QT_PREVIEW_URL to the isolated preview URL from make preview-url.");
-    }
-
-    const QUrl url(rawUrl);
-    if (!url.isValid() || url.host().isEmpty()
-        || (url.scheme() != u"https"_s && url.scheme() != u"http"_s)) {
-        QFAIL("BAANDER_QT_PREVIEW_URL must be an absolute HTTP(S) preview origin.");
-    }
-    const QString host = url.host().toLower();
-    if (host == u"baander.test"_s || host == u"www.baander.test"_s
-        || host == u"baander.app"_s || host.endsWith(u".baander.app"_s)) {
-        QFAIL("Refusing the persistent or production host; pass the isolated preview subdomain from make preview-url.");
-    }
-    const bool previewSubdomain = host.endsWith(u".baander.test"_s) && host.size() > int(u".baander.test"_s.size());
-    const bool loopback = host == u"localhost"_s || host == u"127.0.0.1"_s || host == u"::1"_s;
-    if (!previewSubdomain && !loopback) {
-        QFAIL("BAANDER_QT_PREVIEW_URL must name an isolated *.baander.test preview or a loopback preview server.");
-    }
-    if (!loopback && url.scheme() != u"https"_s) {
-        QFAIL("A non-loopback preview origin must use https.");
-    }
-
-    const QString caFile = qEnvironmentVariable("SSL_CERT_FILE").trimmed();
-    if (!caFile.isEmpty()) {
-        const QFileInfo info(caFile);
-        if (!info.exists() || !info.isReadable()) {
-            QFAIL("SSL_CERT_FILE names a certificate file that cannot be read.");
-        }
-        const QList<QSslCertificate> certificates = QSslCertificate::fromPath(caFile);
-        if (certificates.isEmpty()) {
-            QFAIL("SSL_CERT_FILE does not contain a readable PEM certificate.");
-        }
-        QSslConfiguration configuration = QSslConfiguration::defaultConfiguration();
-        QList<QSslCertificate> authorities = configuration.caCertificates();
-        for (const QSslCertificate &certificate : certificates) authorities.append(certificate);
-        configuration.setCaCertificates(authorities);
-        configuration.setPeerVerifyMode(QSslSocket::VerifyPeer);
-        QSslConfiguration::setDefaultConfiguration(configuration);
-    } else if (!loopback) {
-        qWarning("SSL_CERT_FILE is not set; the preview certificate must be trusted by the system CA store.");
-    }
-
     QUrl origin;
-    origin.setScheme(url.scheme());
-    origin.setHost(url.host());
-    origin.setPort(url.port());
+    openPreview(origin);
+    if (origin.isEmpty()) return;
     fixture_ = std::make_unique<PreviewServerFixture>(origin);
     QVERIFY2(fixture_->isValid(), "Could not create the temporary preview fixture directory.");
     qInfo().noquote() << "Preview integration origin:" << origin.toString()

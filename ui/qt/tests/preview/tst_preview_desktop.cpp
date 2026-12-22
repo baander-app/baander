@@ -1,0 +1,242 @@
+#include "preview_origin.h"
+
+#include "../desktop/desktop_test_helpers.h"
+
+#include "app/app_controller.h"
+#include "desktop/desktop_downloads.h"
+#include "desktop/desktop_live.h"
+
+#include <QCryptographicHash>
+#include <QFile>
+#include <QJsonArray>
+#include <QSignalSpy>
+#include <QTest>
+#include <QUuid>
+
+using namespace Qt::StringLiterals;
+using namespace baander;
+using namespace baander::desktop;
+using namespace desktop_test;
+using preview_test::openPreview;
+
+namespace {
+
+constexpr int kTimeoutMs = 20'000;
+const QString kFilm = u"Qt Check Film"_s;
+
+/** One installation of the desktop client, signed in with its own key and data directory. */
+struct Installation : Fixture {
+    std::unique_ptr<DesktopAuthController> auth;
+
+    explicit Installation(const QUrl &server)
+    {
+        setServerUrl(server.toString());
+        auth = controller();
+    }
+
+    bool signIn() { return login(*auth, u"user@baander.test"_s, u"user"_s); }
+
+    core::ApiResponse request(const QByteArray &method, const QString &path, const QJsonObject &body = {})
+    {
+        core::ApiRequest request;
+        request.method = method;
+        request.path = path;
+        if (!body.isEmpty()) {
+            request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+            request.contentType = "application/json";
+        }
+        auto answer = std::make_shared<std::optional<core::ApiResponse>>();
+        auth->apiClient()->send(request, [answer](const core::ApiResponse &response) { *answer = response; });
+        waitUntil([&] { return answer->has_value(); }, kTimeoutMs);
+        return answer->value_or(core::ApiResponse{});
+    }
+
+    QJsonValue data(const QString &path) { return request("GET", path).json.object().value(u"data"_s); }
+};
+
+} // namespace
+
+/**
+ * The desktop client against an isolated preview server: two installations of one member, live
+ * updates, preferences, playback through mpv and a download.
+ */
+class PreviewDesktopTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        openPreview(origin_);
+        if (origin_.isEmpty()) return;
+        first_ = std::make_unique<Installation>(origin_);
+        second_ = std::make_unique<Installation>(origin_);
+        QVERIFY2(first_->signIn(), qPrintable(first_->auth->errorMessage()));
+        QVERIFY2(second_->signIn(), qPrintable(second_->auth->errorMessage()));
+
+        for (const QJsonValue &value : first_->data(u"/api/movies/"_s).toArray()) {
+            if (value.toObject().value(u"title"_s).toString() == kFilm) {
+                film_ = first_->data(u"/api/movies/"_s + value.toObject().value(u"publicId"_s).toString()).toObject();
+            }
+        }
+    }
+
+    void cleanupTestCase()
+    {
+        first_.reset();
+        second_.reset();
+    }
+
+    void aPlaylistChangedElsewhereIsAnnounced()
+    {
+        DesktopLive live(first_->auth.get());
+        QSignalSpy changed(&live, &DesktopLive::changed);
+        QTRY_COMPARE_WITH_TIMEOUT(live.state(), u"current"_s, kTimeoutMs);
+        QVERIFY(live.families().contains(u"playlists"_s));
+        const auto announced = [&](const QString &family) {
+            return std::any_of(changed.cbegin(), changed.cend(), [&](const QList<QVariant> &arguments) {
+                return arguments.first().toStringList().contains(family);
+            });
+        };
+
+        changed.clear();
+        const core::ApiResponse created = second_->request("POST", u"/api/playlists/"_s, {{u"name"_s, u"Qt check"_s}});
+        QVERIFY2(created.ok, created.body.constData());
+        const QString path = u"/api/playlists/"_s + created.json.object().value(u"publicId"_s).toString();
+        QTRY_VERIFY_WITH_TIMEOUT(announced(u"playlists"_s), kTimeoutMs);
+
+        changed.clear();
+        const core::ApiResponse renamed = second_->request("PATCH", path, {{u"name"_s, u"Qt check renamed"_s}});
+        QVERIFY2(renamed.ok, qPrintable(path + u": "_s + QString::fromUtf8(renamed.body)));
+        QTRY_VERIFY_WITH_TIMEOUT(announced(u"playlists"_s), kTimeoutMs);
+        QCOMPARE(first_->data(path).toObject().value(u"name"_s).toString(), u"Qt check renamed"_s);
+        QVERIFY(second_->request("DELETE", path).ok);
+    }
+
+    void theFilmPlaysAndLeavingItReportsThePosition()
+    {
+        if (film_.isEmpty()) QSKIP("The preview has no film named Qt Check Film; see ui/qt/README.md.");
+        const QString movieId = film_.value(u"publicId"_s).toString();
+        const QString videoId = film_.value(u"defaultVideoPublicId"_s).toString();
+        app::AppController controller(appOptions(*first_));
+        controller.videoEngine().setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s}});
+        controller.setDesktopSession(first_->auth->apiClient(), u"preview"_s);
+        controller.setDesktopMode(true);
+
+        const auto forgetPosition = qScopeGuard([&] {
+            first_->request("PUT", u"/api/activity/watched/movie/"_s + movieId, {{u"watched"_s, false}});
+        });
+        controller.playViewingItem({{u"titleKind"_s, u"movie"_s}, {u"titleId"_s, movieId}, {u"videoId"_s, videoId},
+                                    {u"title"_s, kFilm}, {u"positionSeconds"_s, 0.0}});
+        QTRY_VERIFY2_WITH_TIMEOUT(controller.videoEngine().position() > 0.5, qPrintable(controller.videoError()), 60'000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoSession().chapters().size(), 2, kTimeoutMs);
+        QCOMPARE(controller.videoSession().audioTracks().size(), 2);
+
+        controller.videoEngine().seek(40);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.videoEngine().position() > 41 && controller.videoEngine().waiting().isEmpty(), 60'000);
+        const double left = controller.videoEngine().position();
+        controller.requestLeavePlayer();
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().progressReporter()->pendingCount(), 0, kTimeoutMs);
+
+        double saved = -1;
+        for (const QJsonValue &value : first_->data(u"/api/user/continue-watching?kind=movie"_s).toObject().value(u"items"_s).toArray()) {
+            if (value.toObject().value(u"titleId"_s).toString() == movieId) {
+                saved = value.toObject().value(u"positionSeconds"_s).toDouble();
+            }
+        }
+        QVERIFY2(std::abs(saved - left) < 2, qPrintable(u"left at %1, saved %2"_s.arg(left).arg(saved)));
+    }
+
+    void aSongPlaysAndIsRecorded()
+    {
+        const QJsonArray songs = first_->data(u"/api/songs/?limit=5"_s).toArray();
+        if (songs.isEmpty()) QSKIP("The preview has no songs.");
+        const QJsonObject song = songs.first().toObject();
+        const QString songId = song.value(u"publicId"_s).toString();
+        app::AppController controller(appOptions(*first_));
+        controller.musicEngine().setMpvOptionOverrides({{u"ao"_s, u"null"_s}});
+        controller.setDesktopSession(first_->auth->apiClient(), u"preview"_s);
+        controller.setDesktopMode(true);
+
+        QVERIFY(controller.playbackQueue().startPlaylist(
+            u"check"_s, u"Check"_s,
+            {QVariantMap{{u"kind"_s, u"song"_s}, {u"publicId"_s, songId}, {u"title"_s, song.value(u"title"_s).toString()},
+                         {u"length"_s, song.value(u"length"_s).toDouble()}}}, 0));
+        QTRY_VERIFY2_WITH_TIMEOUT(controller.musicEngine().position() > 1,
+                                  qPrintable(controller.musicEngine().errorMessage()), 60'000);
+        QCOMPARE(controller.musicEngine().currentTrack().value(u"publicId"_s).toString(), songId);
+        QTRY_VERIFY_WITH_TIMEOUT(QJsonDocument(first_->data(u"/api/activity/history?limit=5"_s).toArray()).toJson().contains(songId.toUtf8()),
+                                 kTimeoutMs);
+    }
+
+    void theFilmDownloadsAndIsVerified()
+    {
+        if (film_.isEmpty()) QSKIP("The preview has no film named Qt Check Film; see ui/qt/README.md.");
+        const QString videoId = film_.value(u"defaultVideoPublicId"_s).toString();
+        DesktopDownloads downloads(first_->auth.get(), {.defaultFolder = first_->directory.filePath(u"Videos"_s)});
+        const core::ApiResponse device = first_->request("POST", u"/api/devices"_s,
+                                                         {{u"deviceId"_s, downloads.deviceId()}, {u"name"_s, u"Qt desktop check"_s}});
+        QVERIFY2(device.ok, device.body.constData());
+        QString deviceId;
+        for (const QJsonValue &value : first_->data(u"/api/devices"_s).toArray()) {
+            if (value.toObject().value(u"deviceId"_s).toString() == downloads.deviceId()) {
+                deviceId = value.toObject().value(u"publicId"_s).toString();
+            }
+        }
+        QVERIFY(!deviceId.isEmpty());
+        const auto forgetDevice = qScopeGuard([&] { first_->request("DELETE", u"/api/devices/"_s + deviceId); });
+
+        const core::ApiResponse created = first_->request("POST", u"/api/downloads"_s, {
+            {u"requestId"_s, QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            {u"video"_s, videoId},
+            {u"deviceId"_s, deviceId},
+            {u"device"_s, QJsonObject{{u"containers"_s, QJsonArray{u"mp4"_s, u"matroska"_s}},
+                                      {u"videoCodecs"_s, QJsonArray{u"h264"_s, u"hevc"_s, u"av1"_s}},
+                                      {u"audioCodecs"_s, QJsonArray{u"aac"_s, u"flac"_s, u"opus"_s}},
+                                      {u"maxBitDepth"_s, 10}, {u"screenClass"_s, u"desktop"_s}}},
+            {u"selection"_s, QJsonObject{{u"original"_s, true}}},
+        });
+        QVERIFY2(created.ok, created.body.constData());
+        const QString id = created.json.object().value(u"data"_s).toObject().value(u"id"_s).toString();
+        QVariantMap row;
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            row = first_->data(u"/api/downloads/"_s + id).toObject().toVariantMap();
+            return row.value(u"state"_s) == u"ready"_s;
+        }(), 120'000);
+
+        QSignalSpy confirmed(&downloads, &DesktopDownloads::fetchConfirmed);
+        QVERIFY(downloads.startTransfer(row, {{u"title"_s, kFilm}, {u"titleKind"_s, u"movie"_s},
+                                              {u"titleId"_s, film_.value(u"publicId"_s).toString()}}));
+        QTRY_COMPARE_WITH_TIMEOUT(downloads.download(id).value(u"status"_s).toString(), u"ready"_s, 60'000);
+        QTRY_COMPARE_WITH_TIMEOUT(confirmed.size(), 1, kTimeoutMs);
+
+        QFile file(downloads.download(id).value(u"path"_s).toString());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        QVERIFY(hash.addData(&file));
+        QCOMPARE(QString::fromLatin1(hash.result().toHex()), row.value(u"sha256"_s).toString());
+        QCOMPARE(first_->data(u"/api/downloads/"_s + id).toObject().value(u"state"_s).toString(), u"fetched"_s);
+
+        QVERIFY(downloads.remove(id));
+        QVERIFY(first_->request("DELETE", u"/api/downloads/"_s + id).ok);
+    }
+
+private:
+    static app::AppOptions appOptions(const Installation &installation)
+    {
+        app::AppOptions options;
+        options.dataDirectory = installation.directory.filePath(u"tv"_s);
+        options.boxConfigPath = installation.directory.filePath(u"box.conf"_s);
+        options.tpmProbe = [] { return core::TpmProbeResult::missing(); };
+        options.gamepadSourceFactory = [] { return std::unique_ptr<input::GamepadSource>(); };
+        return options;
+    }
+
+    QUrl origin_;
+    std::unique_ptr<Installation> first_;
+    std::unique_ptr<Installation> second_;
+    QJsonObject film_;
+};
+
+QTEST_GUILESS_MAIN(PreviewDesktopTest)
+#include "tst_preview_desktop.moc"
