@@ -7,6 +7,7 @@ export const LIVE_FAMILIES = [
   'account',
   'preferences',
   'devices',
+  'downloads',
   'sessions',
   'radio',
   'lyrics',

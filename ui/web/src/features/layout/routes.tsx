@@ -63,6 +63,7 @@ import { PartyLinkPage } from '../party/pages/PartyLinkPage'
 import { PartyInvitationsPage } from '../party/pages/PartyInvitationsPage'
 import { PartyRoomPage } from '../party/pages/PartyRoomPage'
 import { PartyRoomsPage } from '../party/pages/PartyRoomsPage'
+import { DownloadsPage } from '../downloads/pages/DownloadsPage'
 
 export const publicRoutes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
@@ -133,6 +134,7 @@ export const protectedRoutes: RouteObject[] = [
           { path: '/people/:publicId', element: <PersonDetailPage /> },
           { path: '/search', element: <SearchPage /> },
           { path: '/equalizer', element: <EqualizerPage /> },
+          { path: '/downloads', element: <DownloadsPage /> },
           { path: '/settings', element: <SettingsPage /> },
 
           // -- Party routes: the party link, the invitations a guest lands on after setup, and party rooms --

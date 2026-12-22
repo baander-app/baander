@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import styled from 'styled-components'
+import { Link } from 'react-router-dom'
+import { Button } from '@/shared/components/ui/button'
 import { Card, CardContent } from '@/shared/components/ui/card'
 import { Switch } from '@/shared/components/ui/switch'
 import { textRole } from '@/shared/theme'
@@ -100,6 +102,23 @@ function HardwareAccelerationSetting({ config }: { config: DesktopConfig }) {
   )
 }
 
+function DownloadsLink() {
+  if (!window.BaanderElectron?.downloads) return null
+  return (
+    <Card size="sm">
+      <Content>
+        <div>
+          <Label>Downloads</Label>
+          <Description>See your offline downloads, their folder and free space.</Description>
+        </div>
+        <Link to="/downloads">
+          <Button size="sm" variant="outline">Open downloads</Button>
+        </Link>
+      </Content>
+    </Card>
+  )
+}
+
 export function DesktopAppSection() {
   const config = window.BaanderElectron?.config
   if (!config) return null
@@ -108,6 +127,7 @@ export function DesktopAppSection() {
     <Section>
       <SectionTitle>Desktop app</SectionTitle>
       <HardwareAccelerationSetting config={config} />
+      <DownloadsLink />
     </Section>
   )
 }

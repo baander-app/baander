@@ -7,6 +7,8 @@ import { ProgressBar } from '@/shared/components/progress-bar'
 import type { VideoExtraResource } from '@/shared/api-client/gen/endpoints'
 import { textRole } from '@/shared/theme'
 import { formatDuration } from '@/shared/utils/format-duration'
+import { useDownloadItemActions } from '@/features/downloads/hooks/use-download-item-actions'
+import { hasDownloadBridge } from '@/features/downloads/services/download-bridge'
 import type { DetailPlaybackOptions } from './use-video-detail-playback'
 
 const Section = styled.section`
@@ -76,6 +78,25 @@ function videoExtraLabel(extra: VideoExtraResource) {
   return extra.kind.replaceAll('_', ' ').replace(/^./, initial => initial.toUpperCase())
 }
 
+function ExtraDownloadActions({ extra, title }: { extra: VideoExtraResource; title: string }) {
+  const download = useDownloadItemActions({ videoPublicId: extra.videoPublicId, title })
+  return (
+    <>
+      {download.downloadActions.map(action => (
+        <Action
+          key={action.label}
+          variant="ghost"
+          disabled={action.disabled}
+          onClick={action.run}
+        >
+          {action.label}
+        </Action>
+      ))}
+      {download.downloadDialog}
+    </>
+  )
+}
+
 interface ExtrasRowProps {
   extras: VideoExtraResource[]
   onPlay: (intent: DetailPlaybackOptions) => void
@@ -129,6 +150,7 @@ export function ExtrasRow({ extras, onPlay }: ExtrasRowProps) {
           <Play size={16} aria-hidden="true" />
           {action}
         </Action>
+        {hasDownloadBridge() ? <ExtraDownloadActions extra={extra} title={title} /> : null}
       </>
     )
   }

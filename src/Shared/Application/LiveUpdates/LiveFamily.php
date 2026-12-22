@@ -21,6 +21,7 @@ enum LiveFamily: string
     case Account = 'account';
     case Preferences = 'preferences';
     case Devices = 'devices';
+    case Downloads = 'downloads';
     case Sessions = 'sessions';
     case Radio = 'radio';
     case Lyrics = 'lyrics';

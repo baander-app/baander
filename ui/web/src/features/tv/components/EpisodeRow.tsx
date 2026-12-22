@@ -9,6 +9,7 @@ import { ContentText } from '@/shared/typography'
 import { focusVisibleRing, textRole } from '@/shared/theme'
 import { VideoActionMenu } from '@/features/catalog/components/VideoActionMenu'
 import { VideoArtwork } from '@/features/catalog/components/VideoArtwork'
+import { useDownloadItemActions } from '@/features/downloads/hooks/use-download-item-actions'
 
 const RowMenu = styled(VideoActionMenu)`
   min-height: 3rem;
@@ -65,10 +66,14 @@ export function EpisodeRow({ episode, watched, actions, onPlay }: EpisodeRowProp
   const version = episode.videos.find(video => video.publicId === episode.defaultVideoPublicId)
   const resume = (version?.positionSeconds ?? 0) > 0
   const playLabel = resume ? 'Resume' : 'Play'
+  const download = useDownloadItemActions({
+    videoPublicId: episode.defaultVideoPublicId ?? episode.videos[0]?.publicId ?? null,
+    title,
+  })
 
   return (
     <li>
-      <RowMenu label={`Options for ${title}`} actions={actions}>
+      <RowMenu label={`Options for ${title}`} actions={[...actions, ...download.downloadActions]}>
         <Still source={episode.stillUrl} wide />
         <Detail>
           <TitleLink to={`/tv/episodes/${episode.publicId}`}>
@@ -89,6 +94,7 @@ export function EpisodeRow({ episode, watched, actions, onPlay }: EpisodeRowProp
           </Button>
         ) : null}
       </RowMenu>
+      {download.downloadDialog}
     </li>
   )
 }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "families": ["catalog", "activity", "playlists", "libraries", "notifications", "account", "preferences", "devices", "sessions", "radio", "lyrics", "recommendations", "admin-users", "admin-settings", "admin-jobs", "admin-runtime", "admin-alerts", "admin-security", "admin-metadata", "admin-media", "deployment-definitions"],
+  "families": ["catalog", "activity", "playlists", "libraries", "notifications", "account", "preferences", "devices", "downloads", "sessions", "radio", "lyrics", "recommendations", "admin-users", "admin-settings", "admin-jobs", "admin-runtime", "admin-alerts", "admin-security", "admin-metadata", "admin-media", "deployment-definitions"],
   "scope_routes": {
     "user": {
       "kind": "user",
@@ -1556,6 +1556,41 @@
       "foreign_key": "library_id",
       "action": "CASCADE",
       "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "listening_sessions",
+      "child": "receiver_playback_grants",
+      "foreign_key": "session_id,user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "playback_destinations",
+      "child": "receiver_playback_grants",
+      "foreign_key": "destination_id,user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "receiver_playback_grants",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "companion_associations",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "companion_pairing_codes",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
     }
   ],
   "sources": [
@@ -1794,16 +1829,46 @@
       "reason": "Episode cast, guest and crew credits; the library-scoped TV and People views refresh them by 30-second visible sampling and catalog hints, without capture."
     },
     {
+      "table": "receiver_playback_grants",
+      "mapping": "src/Session/Infrastructure/Doctrine/Entity/ReceiverPlaybackGrantEntity.php",
+      "classification": "excluded",
+      "reason": "Hashed receiver capability tokens with expiry and renewal state; only the receiver routes read them and no client view shows the rows."
+    },
+    {
+      "table": "companion_pairing_codes",
+      "mapping": "src/Session/Infrastructure/Doctrine/Entity/CompanionPairingCodeEntity.php",
+      "classification": "excluded",
+      "reason": "One-use hashed companion pairing codes with an expiry; no client view shows the rows."
+    },
+    {
+      "table": "companion_associations",
+      "mapping": "src/Session/Infrastructure/Doctrine/Entity/CompanionAssociationEntity.php",
+      "classification": "excluded",
+      "reason": "Paired companion credentials, hashed and revoked by the companion and device management flows; no live client view shows them."
+    },
+    {
       "table": "offline_downloads",
       "mapping": "src/Download/Infrastructure/Doctrine/Entity/OfflineDownloadEntity.php",
-      "classification": "excluded",
-      "reason": "A member's offline downloads; no client view reads them yet, so their live family and capture triggers arrive with the first one."
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["state", "stage", "reason", "progress_percent", "file_bytes"],
+      "excluded_columns": ["id", "public_id", "user_id", "device_public_id", "video_id", "selection", "encoder_pin", "source_pin", "request_id", "estimate", "generation", "lease_holder", "lease_expires_at", "transfer_generation", "reserved_bytes", "sha256", "queued_at", "ready_at", "fetched_at", "purge_after", "created_at", "updated_at"],
+      "families": ["downloads"],
+      "scope_routes": ["user"],
+      "readers": ["src/Download/Infrastructure/Doctrine/OfflineDownloadRepository.php", "src/Download/Application/Service/DownloadListing.php"],
+      "response_cache": "authoritative-read"
     },
     {
       "table": "download_estimates",
       "mapping": "src/Download/Infrastructure/Doctrine/Entity/DownloadEstimateEntity.php",
-      "classification": "excluded",
-      "reason": "A member's download size estimates; no client view reads them yet, so their live family and capture triggers arrive with the first one."
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["state", "reason", "progress_percent"],
+      "excluded_columns": ["id", "public_id", "user_id", "video_id", "sample_key", "cache_key", "request", "result", "generation", "lease_holder", "lease_expires_at", "created_at", "updated_at"],
+      "families": ["downloads"],
+      "scope_routes": ["user"],
+      "readers": ["src/Download/Infrastructure/Doctrine/DownloadEstimateRepository.php"],
+      "response_cache": "authoritative-read"
     },
     {
       "table": "download_presets",

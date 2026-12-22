@@ -1,6 +1,7 @@
 import { adminLiveDescriptors } from '@/features/admin/live-descriptors'
 import { authLiveDescriptors } from '@/features/auth/live-descriptors'
 import { catalogLiveDescriptors } from '@/features/catalog/live-descriptors'
+import { downloadsLiveDescriptors } from '@/features/downloads/live-descriptors'
 import { libraryLiveDescriptors } from '@/features/library/live-descriptors'
 import { notificationLiveDescriptors } from '@/features/notification/live-descriptors'
 import { partyLiveDescriptors } from '@/features/party/live-descriptors'
@@ -15,6 +16,7 @@ export const LIVE_QUERY_DESCRIPTORS: readonly LiveQueryDescriptor[] = [
   ...adminLiveDescriptors,
   ...authLiveDescriptors,
   ...catalogLiveDescriptors,
+  ...downloadsLiveDescriptors,
   ...libraryLiveDescriptors,
   ...notificationLiveDescriptors,
   ...partyLiveDescriptors,

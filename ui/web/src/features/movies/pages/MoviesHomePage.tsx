@@ -61,24 +61,27 @@ function FeaturedMovie({ movie }: { movie: MovieResource }) {
   const artwork = useImageBlob(url?.startsWith('/api/') ? url : null)
   const source = url?.startsWith('/api/') ? artwork.src : url
   return (
-    <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
-      <Feature aria-label="Featured movie" $hasArtwork={!!source}>
-        {source ? <FeatureImage src={source} alt="" /> : null}
-        <FeatureCopy>
-          <div>
-            <FeatureTitle text={movie.title} language={movie.originalLanguage} textRole="title-lg" element="h2" />
-            <MovieDescription>
-              {[movie.year, movie.runtime ? `${movie.runtime} min` : null, movie.rating ? `${movie.rating.toFixed(1)} rating` : null].filter(Boolean).join(' · ')}
-            </MovieDescription>
-          </div>
-          {movie.overview || movie.summary ? <FeatureSummary>{movie.overview || movie.summary}</FeatureSummary> : null}
-          <MovieActions>
-            <MovieLink to={`/movies/${movie.publicId}`}>View movie</MovieLink>
-            <VideoMoreActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
-          </MovieActions>
-        </FeatureCopy>
-      </Feature>
-    </VideoContextActions>
+    <>
+      <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
+        <Feature aria-label="Featured movie" $hasArtwork={!!source}>
+          {source ? <FeatureImage src={source} alt="" /> : null}
+          <FeatureCopy>
+            <div>
+              <FeatureTitle text={movie.title} language={movie.originalLanguage} textRole="title-lg" element="h2" />
+              <MovieDescription>
+                {[movie.year, movie.runtime ? `${movie.runtime} min` : null, movie.rating ? `${movie.rating.toFixed(1)} rating` : null].filter(Boolean).join(' · ')}
+              </MovieDescription>
+            </div>
+            {movie.overview || movie.summary ? <FeatureSummary>{movie.overview || movie.summary}</FeatureSummary> : null}
+            <MovieActions>
+              <MovieLink to={`/movies/${movie.publicId}`}>View movie</MovieLink>
+              <VideoMoreActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
+            </MovieActions>
+          </FeatureCopy>
+        </Feature>
+      </VideoContextActions>
+      {menu.downloadDialog}
+    </>
   )
 }
 

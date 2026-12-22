@@ -294,7 +294,12 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
     setDiscMenu(current => (current?.stage === 'title' ? { ...current, stage: 'parked' } : current))
   }
 
-  const menu = useMovieItemActions({ movie: data, inDetail: true, onPlay: unplayable ? undefined : play })
+  const menu = useMovieItemActions({
+    movie: data,
+    inDetail: true,
+    onPlay: unplayable ? undefined : play,
+    downloadVideoPublicId: video?.publicId ?? null,
+  })
   const isWatched = menu.watched.pending?.data.watched ?? data.watched
 
   if (!movie) return null
@@ -391,6 +396,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
         onPlayFeature={play}
         titleSeconds={discTitleSeconds ?? undefined}
       />
+      {menu.downloadDialog}
     </>
   )
 }

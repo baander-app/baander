@@ -1,6 +1,7 @@
 import { adminLiveCoverage } from '@/features/admin/live-coverage'
 import { authLiveCoverage } from '@/features/auth/live-coverage'
 import { catalogLiveCoverage } from '@/features/catalog/live-coverage'
+import { downloadsLiveCoverage } from '@/features/downloads/live-coverage'
 import { equalizerLiveCoverage } from '@/features/equalizer/live-coverage'
 import { layoutLiveCoverage } from '@/features/layout/live-coverage'
 import { libraryLiveCoverage } from '@/features/library/live-coverage'
@@ -18,6 +19,7 @@ export const LIVE_COVERAGE = [
   ...adminLiveCoverage,
   ...authLiveCoverage,
   ...catalogLiveCoverage,
+  ...downloadsLiveCoverage,
   ...equalizerLiveCoverage,
   ...layoutLiveCoverage,
   ...libraryLiveCoverage,

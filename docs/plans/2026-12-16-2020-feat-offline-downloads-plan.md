@@ -1600,6 +1600,23 @@ Every handler validates its input, per the existing IPC security test.
 
 **Verification:** `cd ui/web && yarn typecheck && yarn lint && yarn test`.
 
+- As landed: the `downloads` live family captures member-scoped `offline_downloads`
+  state, stage, reason, progress and file bytes and `download_estimates` state,
+  reason and progress, with no hint for lease renewals; `download_presets` stays
+  excluded. `ui/web/src/features/downloads/` probes device decoding (full AV1 PQ/HLG
+  codec strings), resolves/registers the current device public ID, lists and follows
+  downloads with a 30s queued-row refresh, opens a choices/estimate/preset download
+  dialog with unavailable reasons and estimate warning, drains offline progress, and
+  shows totals, free space and the per-state row actions in a desktop-only `/downloads`
+  page. Movie, TV episode, extras and disc title item menus gain Download… and default
+  preset start actions, and a desktop Settings link opens the page. Subtitle choices
+  are editable in the dialog and stored in presets; the create-selection API has no
+  subtitle fields yet. Play opens the bridge's `baander-media:` URL in a temporary
+  dialog video until U19's offline player. Backend checks: unit LiveUpdates passed (37
+  tests); backend InitialSchemaMigrationTest and CommittedCaptureTest passed (60
+  tests). Web checks: yarn typecheck, yarn lint (0 errors, 15 existing warnings) and
+  yarn test passed (437 files, 5076 tests).
+
 ### U19. Desktop offline player and progress replay
 
 **Goal:** the desktop app plays its downloads with no connection, with the chosen tracks and chapters, and sends offline progress back when it reconnects.

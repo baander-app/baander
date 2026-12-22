@@ -69,34 +69,37 @@ export function MovieListItem({ movie, ...props }: MovieItemProps) {
   const image = movie.posterUrl?.startsWith('/api/') ? importedImage.src : movie.posterUrl
 
   return (
-    <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
-      <Row data-selected={menu.selected}>
-        <Cell>
-          <Poster
-            type="button"
-            data-movie-id={movie.publicId}
-            aria-label={`Preview ${movie.title}`}
-            aria-pressed={menu.selected}
-            onClick={menu.selectMovie}
-            onKeyDown={menu.handlePreviewKey}
-          >
-            {image ? <img src={image} alt="" loading="lazy" /> : <Film size={16} aria-hidden />}
-          </Poster>
-        </Cell>
-        <Cell>
-          <MovieLink
-            to={menu.detailUrl}
-            onClick={menu.captureDetailLink}
-          >
-            <ContentText textRole="body-sm" text={movie.title} language={movie.originalLanguage} />
-          </MovieLink>
-        </Cell>
-        <Cell>{movie.year ?? '—'}</Cell>
-        <Cell>{movie.rating?.toFixed(1) ?? '—'}</Cell>
-        <Cell>
-          <VideoMoreActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
-        </Cell>
-      </Row>
-    </VideoContextActions>
+    <>
+      <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
+        <Row data-selected={menu.selected}>
+          <Cell>
+            <Poster
+              type="button"
+              data-movie-id={movie.publicId}
+              aria-label={`Preview ${movie.title}`}
+              aria-pressed={menu.selected}
+              onClick={menu.selectMovie}
+              onKeyDown={menu.handlePreviewKey}
+            >
+              {image ? <img src={image} alt="" loading="lazy" /> : <Film size={16} aria-hidden />}
+            </Poster>
+          </Cell>
+          <Cell>
+            <MovieLink
+              to={menu.detailUrl}
+              onClick={menu.captureDetailLink}
+            >
+              <ContentText textRole="body-sm" text={movie.title} language={movie.originalLanguage} />
+            </MovieLink>
+          </Cell>
+          <Cell>{movie.year ?? '—'}</Cell>
+          <Cell>{movie.rating?.toFixed(1) ?? '—'}</Cell>
+          <Cell>
+            <VideoMoreActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
+          </Cell>
+        </Row>
+      </VideoContextActions>
+      {menu.downloadDialog}
+    </>
   )
 }

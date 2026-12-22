@@ -85,7 +85,7 @@ Forgetting a device cascades into its downloads with no early locks. A writer th
 
 ## Live Updates
 
-The download tables are not captured yet. No client view reads `offline_downloads` or `download_estimates` so far, so their live family and capture triggers arrive with the first view that does. `tests/Fixtures/LiveUpdates/capture-sources.json` lists all three tables as excluded, `download_presets` included.
+The `downloads` family captures the member-scoped rows of `offline_downloads` on `state`, `stage`, `reason`, `progress_percent` and `file_bytes`, and of `download_estimates` on `state`, `reason` and `progress_percent`. A lease renewal or another excluded column writes no hint, and the desktop downloads view refreshes from the family. `download_presets` stays excluded: only the member's own requests change it, and the download dialog reads the presets when it opens.
 
 ## Cross-Context Dependencies
 

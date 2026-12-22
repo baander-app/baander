@@ -26,6 +26,7 @@ import { ActiveVideoOverlay } from '@/features/catalog/components/ActiveVideoOve
 import { useVideoWatched } from '@/features/catalog/components/use-video-watched'
 import { useVideoDetailPlayback } from '@/features/catalog/components/use-video-detail-playback'
 import { usePartyItemActions } from '@/features/party/hooks/use-party-item-actions'
+import { useDownloadItemActions } from '@/features/downloads/hooks/use-download-item-actions'
 import { EpisodeRow } from '../components/EpisodeRow'
 import { SeasonTabs, UNSEASONED } from '../components/SeasonTabs'
 
@@ -287,58 +288,66 @@ function EpisodeDetail({ episode }: { episode: TvEpisodeResource }) {
   const playback = useVideoDetailPlayback()
   const partyActions = usePartyItemActions()
   const selection = episodePlay(episode)
+  const download = useDownloadItemActions({
+    videoPublicId: episode.defaultVideoPublicId ?? episode.videos[0]?.publicId ?? null,
+    title: episode.name,
+  })
   const isWatched = watched.pending?.data.watched ?? episode.watched
   const episodeNumber = episode.episodeNumber ?? episode.absoluteNumber
 
   return (
-    <Container>
-      <BackLink to={seriesPath(episode.seriesPublicId)}>
-        <ContentText text={episode.seriesName} textRole="body-sm" />
-      </BackLink>
-      <Header>
-        <Still source={episode.stillUrl} wide />
-        <Copy>
-          <VideoActionMenu
-            label={`Options for ${episode.name}`}
-            actions={[
-              ...partyActions(episodeForParty(episode), selection === null),
-              ...watched.actions({ kind: 'episode', publicId: episode.publicId }),
-            ]}
-          >
-            <ContentText text={episode.name} textRole="title-lg" element="h1" />
-          </VideoActionMenu>
-          <EpisodeMetadata>
-            {episode.seasonNumber === null ? null : `Season ${episode.seasonNumber} · `}
-            {episodeNumber === null ? episode.airDate : `Episode ${episodeNumber}`}
-          </EpisodeMetadata>
-          {episode.overview ? <ContentText text={episode.overview} textRole="body" element="p" /> : null}
-          {isWatched ? <EpisodeMetadata>Watched</EpisodeMetadata> : null}
-          {!isWatched && episode.progress ? <ProgressBar value={episode.progress * 100} label="Progress" /> : null}
-          {selection ? (
-            <div>
-              <Button onClick={() => playback.play(selection)}>
-                <Play size={18} aria-hidden="true" />
-                {selection.startSeconds > 0 ? 'Resume' : 'Play'}
-              </Button>
-            </div>
-          ) : null}
-          <MetadataAttribution provider={episode.metadataSource} />
-        </Copy>
-      </Header>
-      {playback.error ? <PlaybackError role="alert">{playback.error}</PlaybackError> : null}
-      <WorkPeople kind="episode" publicId={episode.publicId} />
-      {playback.active ? (
-        <MoviePlayerOverlay
-          title={playback.active.title}
-          videoId={playback.active.videoId}
-          sourceDuration={playback.active.duration ?? undefined}
-          startSeconds={playback.active.startSeconds}
-          artwork={playback.active.artwork}
-          onClose={playback.close}
-          onLeave={playback.leave}
-        />
-      ) : null}
-    </Container>
+    <>
+      <Container>
+        <BackLink to={seriesPath(episode.seriesPublicId)}>
+          <ContentText text={episode.seriesName} textRole="body-sm" />
+        </BackLink>
+        <Header>
+          <Still source={episode.stillUrl} wide />
+          <Copy>
+            <VideoActionMenu
+              label={`Options for ${episode.name}`}
+              actions={[
+                ...partyActions(episodeForParty(episode), selection === null),
+                ...watched.actions({ kind: 'episode', publicId: episode.publicId }),
+                ...download.downloadActions,
+              ]}
+            >
+              <ContentText text={episode.name} textRole="title-lg" element="h1" />
+            </VideoActionMenu>
+            <EpisodeMetadata>
+              {episode.seasonNumber === null ? null : `Season ${episode.seasonNumber} · `}
+              {episodeNumber === null ? episode.airDate : `Episode ${episodeNumber}`}
+            </EpisodeMetadata>
+            {episode.overview ? <ContentText text={episode.overview} textRole="body" element="p" /> : null}
+            {isWatched ? <EpisodeMetadata>Watched</EpisodeMetadata> : null}
+            {!isWatched && episode.progress ? <ProgressBar value={episode.progress * 100} label="Progress" /> : null}
+            {selection ? (
+              <div>
+                <Button onClick={() => playback.play(selection)}>
+                  <Play size={18} aria-hidden="true" />
+                  {selection.startSeconds > 0 ? 'Resume' : 'Play'}
+                </Button>
+              </div>
+            ) : null}
+            <MetadataAttribution provider={episode.metadataSource} />
+          </Copy>
+        </Header>
+        {playback.error ? <PlaybackError role="alert">{playback.error}</PlaybackError> : null}
+        <WorkPeople kind="episode" publicId={episode.publicId} />
+        {playback.active ? (
+          <MoviePlayerOverlay
+            title={playback.active.title}
+            videoId={playback.active.videoId}
+            sourceDuration={playback.active.duration ?? undefined}
+            startSeconds={playback.active.startSeconds}
+            artwork={playback.active.artwork}
+            onClose={playback.close}
+            onLeave={playback.leave}
+          />
+        ) : null}
+      </Container>
+      {download.downloadDialog}
+    </>
   )
 }
 

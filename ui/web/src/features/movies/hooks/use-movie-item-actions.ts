@@ -8,6 +8,7 @@ import { apiPath } from '@/shared/api-client/api-path'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
 import { usePartyItemActions } from '@/features/party/hooks/use-party-item-actions'
+import { useDownloadItemActions } from '@/features/downloads/hooks/use-download-item-actions'
 import { MovieActionContext, type MovieCardData } from '../movie-action-context'
 import { invalidateMovieViews } from '../movie-queries'
 
@@ -24,7 +25,13 @@ export function useMovieItemActions({
   inDetail = false,
   onPlay,
   playLabel,
-}: MovieItemProps & { inDetail?: boolean; onPlay?: () => void; playLabel?: 'Play' | 'Resume' }) {
+  downloadVideoPublicId,
+}: MovieItemProps & {
+  inDetail?: boolean
+  onPlay?: () => void
+  playLabel?: 'Play' | 'Resume'
+  downloadVideoPublicId?: string | null
+}) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [writing, setWriting] = useState(false)
   const navigate = useNavigate()
@@ -34,6 +41,10 @@ export function useMovieItemActions({
   const client = useQueryClient()
   const watched = useVideoWatched()
   const partyActions = usePartyItemActions()
+  const download = useDownloadItemActions({
+    videoPublicId: downloadVideoPublicId ?? movie.defaultVideoPublicId ?? movie.videos?.[0]?.publicId ?? null,
+    title: movie.title,
+  })
   const detailUrl = `/movies/${movie.publicId}`
   const favorite = useQuery({
     queryKey: ['/api/user/movies/loved/state', movie.publicId],
@@ -86,6 +97,7 @@ export function useMovieItemActions({
     ...(!inDetail ? [{ label: 'Open details', run: openDetail }] : []),
     ...(movie.defaultVideoPublicId ? partyActions({ type: 'video', id: movie.defaultVideoPublicId }) : []),
     ...watched.actions({ kind: 'movie', publicId: movie.publicId }, movie.defaultVideoPublicId === null),
+    ...download.downloadActions,
     {
       label: favorite.isError ? 'Favorite status unavailable' : favorite.data ? 'Remove from Favorites' : 'Add to Favorites',
       disabled: writing || favorite.data === undefined,
@@ -112,5 +124,15 @@ export function useMovieItemActions({
     }] : []),
   ]
 
-  return { actions, detailUrl, captureDetailLink, handlePreviewKey, selected, selectMovie, setMenuOpen, watched }
+  return {
+    actions,
+    downloadDialog: download.downloadDialog,
+    detailUrl,
+    captureDetailLink,
+    handlePreviewKey,
+    selected,
+    selectMovie,
+    setMenuOpen,
+    watched,
+  }
 }

@@ -91,34 +91,37 @@ export function MovieGridItem({ movie, ...props }: MovieItemProps) {
   const image = movie.posterUrl?.startsWith('/api/') ? importedImage.src : movie.posterUrl
 
   return (
-    <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
-      <Card data-selected={menu.selected}>
-        <Poster
-          type="button"
-          data-movie-id={movie.publicId}
-          aria-label={`Preview ${movie.title}`}
-          aria-pressed={menu.selected}
-          onClick={menu.selectMovie}
-          onKeyDown={menu.handlePreviewKey}
-        >
-          {image ? <PosterImage src={image} alt="" loading="lazy" /> : <Film size={28} aria-hidden />}
-        </Poster>
-        <Caption>
-          <div>
-            <Title
-              to={menu.detailUrl}
-              onClick={menu.captureDetailLink}
-            >
-              <ContentText textRole="body-sm" text={movie.title} language={movie.originalLanguage} />
-            </Title>
-            <Metadata>
-              {movie.year != null && <span>{movie.year}</span>}
-              {movie.rating != null && <span>{movie.rating.toFixed(1)}</span>}
-            </Metadata>
-          </div>
-          <VideoMoreActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
-        </Caption>
-      </Card>
-    </VideoContextActions>
+    <>
+      <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
+        <Card data-selected={menu.selected}>
+          <Poster
+            type="button"
+            data-movie-id={movie.publicId}
+            aria-label={`Preview ${movie.title}`}
+            aria-pressed={menu.selected}
+            onClick={menu.selectMovie}
+            onKeyDown={menu.handlePreviewKey}
+          >
+            {image ? <PosterImage src={image} alt="" loading="lazy" /> : <Film size={28} aria-hidden />}
+          </Poster>
+          <Caption>
+            <div>
+              <Title
+                to={menu.detailUrl}
+                onClick={menu.captureDetailLink}
+              >
+                <ContentText textRole="body-sm" text={movie.title} language={movie.originalLanguage} />
+              </Title>
+              <Metadata>
+                {movie.year != null && <span>{movie.year}</span>}
+                {movie.rating != null && <span>{movie.rating.toFixed(1)}</span>}
+              </Metadata>
+            </div>
+            <VideoMoreActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
+          </Caption>
+        </Card>
+      </VideoContextActions>
+      {menu.downloadDialog}
+    </>
   )
 }

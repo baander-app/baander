@@ -40,15 +40,18 @@ function MoviePreview({ movie }: { movie: MovieResource }) {
   const summary = movie.overview || movie.summary
 
   return (
-    <VideoActionMenu label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen}>
-      <Preview>
-        {image && <img src={image} alt="" />}
-        <ContentText element="h2" textRole="title" text={movie.title} language={movie.originalLanguage} />
-        {movie.year != null && <ContentText textRole="caption" text={String(movie.year)} />}
-        {summary && <ContentText textRole="body" text={summary} language={movie.originalLanguage} />}
-        <DetailLink to={menu.detailUrl}>Open details</DetailLink>
-      </Preview>
-    </VideoActionMenu>
+    <>
+      <VideoActionMenu label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen}>
+        <Preview>
+          {image && <img src={image} alt="" />}
+          <ContentText element="h2" textRole="title" text={movie.title} language={movie.originalLanguage} />
+          {movie.year != null && <ContentText textRole="caption" text={String(movie.year)} />}
+          {summary && <ContentText textRole="body" text={summary} language={movie.originalLanguage} />}
+          <DetailLink to={menu.detailUrl}>Open details</DetailLink>
+        </Preview>
+      </VideoActionMenu>
+      {menu.downloadDialog}
+    </>
   )
 }
 

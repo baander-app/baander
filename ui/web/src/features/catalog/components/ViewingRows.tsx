@@ -133,12 +133,15 @@ function MovieViewingActions({ item, children, play }: { item: ViewingItem; chil
   })
 
   return (
-    <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
-      <div>
-        {children}
-        <VideoMoreActions label={`Options for ${item.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
-      </div>
-    </VideoContextActions>
+    <>
+      <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
+        <div>
+          {children}
+          <VideoMoreActions label={`Options for ${item.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
+        </div>
+      </VideoContextActions>
+      {menu.downloadDialog}
+    </>
   )
 }
 
