@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/api_client.h"
+#include "core/bridge/convert.h"
 #include "core/playback_authority.h"
 #include "core/playback_queue.h"
 #include "playback/audio_analysis.h"
@@ -22,7 +23,6 @@
 #include <QMap>
 #include <QObject>
 #include <QPointer>
-#include <QRandomGenerator>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -192,7 +192,7 @@ public:
     QString radioStationId() const { return radioStationId_; }
     bool muted() const { return localPlayback_ && playerPreferences_.muted; }
     bool shuffle() const { return localPlayback_ && playerPreferences_.shuffle; }
-    QString repeat() const { return repeatModeName(repeatMode()); }
+    QString repeat() const { return core::toQt(client::repeatModeName(repeatMode())); }
     bool recovering() const { return recovery_.isWorking(); }
 
     Q_INVOKABLE void setMuted(bool muted);

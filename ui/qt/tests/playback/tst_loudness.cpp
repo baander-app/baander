@@ -1,4 +1,3 @@
-#include "playback/equalizer_chain.h"
 #include "playback/loudness_measure.h"
 
 #include <QDataStream>
@@ -52,6 +51,49 @@ std::vector<float> sine(float amplitude, double seconds, int sampleRate, int cha
     return samples;
 }
 
+quint16 crc(const QByteArray &data, int bits, quint16 polynomial)
+{
+    quint32 value = 0;
+    for (const char byte : data) {
+        value ^= static_cast<quint32>(static_cast<quint8>(byte)) << (bits - 8);
+        for (int bit = 0; bit < 8; ++bit) value = (value << 1) ^ ((value >> (bits - 1)) & 1 ? polynomial : 0u);
+    }
+    return static_cast<quint16>(value & ((1u << bits) - 1));
+}
+
+/** One FLAC frame of uncompressed 16-bit samples at 48 kHz, with the same sound on the first two channels only. */
+QByteArray flacFrame(int number, int channels, const std::vector<float> &sound)
+{
+    QByteArray frame;
+    QDataStream stream(&frame, QIODevice::WriteOnly);
+    // A blocksize of its own (0111) at 48 kHz (1010), then the channels and 16 bits a sample (100).
+    stream << quint16(0xFFF8) << quint8(0x7A) << quint8((channels - 1) << 4 | 0x08);
+    stream << quint8(number) << quint16(sound.size() - 1);
+    stream << quint8(crc(frame, 8, 0x07));
+    for (int channel = 0; channel < channels; ++channel) {
+        stream << quint8(0x02);
+        for (const float sample : sound) stream << qint16(channel < 2 ? std::lround(sample * 32767.0f) : 0);
+    }
+    stream << crc(frame, 16, 0x8005);
+    return frame;
+}
+
+/** A FLAC file whose header says stereo and whose second half is in 5.1. */
+QByteArray flacThatWidens(const std::vector<float> &sound, int blockSize)
+{
+    const int frames = static_cast<int>(sound.size()) / blockSize;
+    QByteArray file("fLaC");
+    QDataStream stream(&file, QIODevice::Append);
+    // One STREAMINFO block: block sizes, unknown frame sizes, then rate, channels, bits and length, and no checksum.
+    stream << quint32(0x80000022) << quint16(blockSize) << quint16(blockSize) << quint32(0) << quint16(0);
+    stream << (quint64(48000) << 44 | quint64(1) << 41 | quint64(15) << 36 | quint64(frames) * quint64(blockSize)) << quint64(0) << quint64(0);
+    for (int number = 0; number < frames; ++number) {
+        const auto start = sound.begin() + number * blockSize;
+        file += flacFrame(number, number < frames / 2 ? 2 : 6, {start, start + blockSize});
+    }
+    return file;
+}
+
 } // namespace
 
 class LoudnessMeasureTest : public QObject
@@ -59,39 +101,6 @@ class LoudnessMeasureTest : public QObject
     Q_OBJECT
 
 private slots:
-    void measuresMinusEightLufsWithAudioCoreMeter()
-    {
-        const int rate = 48000;
-        const double amplitude = std::pow(10.0, -8.0 / 20.0);
-        const std::vector<float> samples = sine(static_cast<float>(amplitude), 3.0, rate, 2);
-        const LoudnessMeasurement result = measureLoudnessPcm(samples.data(), static_cast<qint64>(samples.size() / 2),
-                                                              rate, 2, u"s16"_s);
-        QVERIFY(result.valid);
-        QVERIFY2(std::abs(result.integratedLufs + 8.0) < 0.1,
-                 qPrintable(u"integrated %1 LUFS"_s.arg(result.integratedLufs)));
-        QVERIFY2(std::abs(result.samplePeakDbfs + 8.0) < 0.1,
-                 qPrintable(u"sample peak %1 dBFS"_s.arg(result.samplePeakDbfs)));
-        QVERIFY(result.truePeakDbtp >= result.samplePeakDbfs - 0.01);
-        QCOMPARE(result.sampleRate, rate);
-        QCOMPARE(result.channels, 2);
-
-        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
-        preferences.eqEnabled = false;
-        preferences.normalizationEnabled = true;
-        preferences.targetLufs = -14;
-        const FilterGraph graph = EqualizerChain::build(preferences, result, rate);
-        QVERIFY2(std::abs(graph.normalizationGainDb + 6.0) < 0.1,
-                 qPrintable(u"gain %1 dB"_s.arg(graph.normalizationGainDb)));
-        QVERIFY(graph.hasLimiter);
-    }
-
-    void rejectsShortOrInvalidPcm()
-    {
-        const std::vector<float> shortSignal = sine(0.2f, 0.1, 48000, 2);
-        QVERIFY(!measureLoudnessPcm(shortSignal.data(), static_cast<qint64>(shortSignal.size() / 2), 48000, 2).valid);
-        QVERIFY(!measureLoudnessPcm(nullptr, 0, 48000, 2).valid);
-    }
-
     void cachesMeasurementsOnTheBox()
     {
         QTemporaryDir directory;
@@ -147,6 +156,22 @@ private slots:
         QCOMPARE(measurement.sampleRate, rate);
         QCOMPARE(measurement.channels, 2);
         QVERIFY(measurement.sampleFormat.contains(u"s16"_s));
+    }
+
+    void aFileThatChangesItsChannelsIsMeasuredWhole()
+    {
+        if (!FfmpegLoudnessMeasurer::available()) QSKIP("Exported FFmpeg libraries are not linked.", SkipSingle);
+        QTemporaryDir directory;
+        QFile file(directory.filePath(u"wider.flac"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(flacThatWidens(sine(static_cast<float>(std::pow(10.0, -8.0 / 20.0)), 4.0, 48000, 1), 4096));
+        file.close();
+
+        const LoudnessMeasurement measurement = FfmpegLoudnessMeasurer().measure(file.fileName());
+        QVERIFY(measurement.valid);
+        QCOMPARE(measurement.channels, 2);
+        QVERIFY2(std::abs(measurement.integratedLufs + 8.0) < 0.15,
+                 qPrintable(u"decoded integrated %1 LUFS"_s.arg(measurement.integratedLufs)));
     }
 };
 

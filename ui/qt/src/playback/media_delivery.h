@@ -2,38 +2,22 @@
 
 #include "core/api_client.h"
 
+#include "baander/client/media/delivery.h"
+
 #include <QJsonObject>
-#include <QObject>
 #include <QString>
-#include <QStringList>
-#include <QUrl>
 
 #include <functional>
 #include <optional>
 
 namespace baander::playback {
 
-/** What a destination plays back, as the delivery endpoint accepts it. */
-struct DestinationCapabilities
+struct DestinationCapabilities : client::DestinationCapabilities
 {
-    QStringList containers;
-    QStringList videoCodecs;
-    QStringList audioCodecs;
-    QStringList passthroughAudioCodecs;
-    QStringList transports;
-    QStringList pixelFormats;
-    std::optional<int> maxWidth;
-    std::optional<int> maxHeight;
-    std::optional<int> maxAudioChannels;
-    int maxBitDepth = 8;
-    bool supportsHdr = false;
-    bool selectsTracksInFile = false;
-
-    /** The TV box capability profile: mpv decoders, passthrough codecs and ten-bit HDR. */
+    /** mpv's decoders on a TV box or a computer, with passthrough codecs and ten-bit HDR. */
     static DestinationCapabilities tvBox();
     /** The track formats mpv decodes from the file as it is. */
     static DestinationCapabilities music();
-    QJsonObject toJson() const;
 };
 
 struct MediaDeliveryRequest
@@ -52,10 +36,6 @@ struct MediaDeliveryRequest
     bool subtitleBurnIn = false;
     bool sourcePlaybackFailed = false;
     QString party;
-
-    /** Disc titles are copied at the Source tier so passthrough audio stays in the file. */
-    std::optional<QString> effectiveQualityTier() const;
-    QJsonObject toJson(const DestinationCapabilities &capabilities) const;
 };
 
 struct MediaDeliverySelection
@@ -66,16 +46,9 @@ struct MediaDeliverySelection
     std::optional<int> audioStreamIndex;
 };
 
-enum class DeliveryKind {
-    Original,
-    Cached,
-    Copy,
-    Encoded,
-    Incompatible,
-};
+using DeliveryKind = client::DeliveryKind;
 
 QString deliveryKindName(DeliveryKind kind);
-std::optional<DeliveryKind> deliveryKindFromName(const QString &name);
 
 struct MediaDelivery
 {
@@ -83,16 +56,13 @@ struct MediaDelivery
     DeliveryKind kind = DeliveryKind::Incompatible;
     QString reason;
     QString url;
-    QString requestId;
-    QString jobId;
-    QString sessionId;
     QString selectedSubtitleKey;
     QString subtitleDelivery;
     std::optional<bool> sourceQualityAvailable;
     std::optional<MediaDeliverySelection> selection;
 
-    bool hasPlayableUrl() const;
-    bool requiresSigning() const { return kind == DeliveryKind::Encoded || kind == DeliveryKind::Copy; }
+    bool hasPlayableUrl() const { return !url.isEmpty(); }
+    bool requiresSigning() const { return client::needsSigning(kind); }
     /** Unix epoch milliseconds at which the URL's `exp` signature stops being accepted. */
     std::optional<qint64> urlExpiresAtMs() const;
 };
@@ -100,6 +70,7 @@ struct MediaDelivery
 struct MediaDeliveryOutcome
 {
     bool ok = false;
+    /** 0 when no answer came. */
     int status = 0;
     MediaDelivery delivery;
     QString error;
@@ -111,24 +82,17 @@ QString refusalReason(const QJsonObject &body);
 /** What the listener reads about media that cannot play for the `reason` of a delivery. */
 QString incompatibilityText(const QString &reason);
 
-/** Parses a delivery response and validates the fields the player loads and selects with. */
-MediaDeliveryOutcome parseMediaDeliveryResponse(const core::ApiResponse &response, const QString &expectedRequestId);
-MediaDeliveryOutcome parseMediaDeliveryJson(const QJsonObject &json, const QString &expectedRequestId, int status = 200);
-
-/** Negotiates delivery for one member through `POST /api/stream/delivery`. */
-class DeliveryNegotiator : public QObject
+/** The client core's negotiateDelivery() for one member's client. */
+class DeliveryNegotiator
 {
-    Q_OBJECT
-
 public:
     using Callback = std::function<void(const MediaDeliveryOutcome &)>;
 
-    explicit DeliveryNegotiator(core::ApiClient *api, QObject *parent = nullptr);
+    explicit DeliveryNegotiator(core::ApiClient *api) : api_(api) {}
 
+    /** The callback comes after this has returned, except without a client. */
     void negotiate(const MediaDeliveryRequest &request, const DestinationCapabilities &capabilities,
                    Callback callback) const;
-
-    static QString path() { return QStringLiteral("/api/stream/delivery"); }
 
 private:
     core::ApiClient *api_ = nullptr;

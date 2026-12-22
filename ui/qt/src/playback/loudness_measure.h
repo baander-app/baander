@@ -1,18 +1,15 @@
 #pragma once
 
-#include <QJsonObject>
-#include <QList>
-#include <QMap>
+#include "baander/client/media/loudness.h"
+
 #include <QMetaType>
 #include <QString>
 
-#include <cstdint>
-#include <functional>
-#include <memory>
 #include <optional>
 
 namespace baander::playback {
 
+/** The client core's Loudness in Qt's types; not valid when nothing could be measured. */
 struct LoudnessMeasurement
 {
     bool valid = false;
@@ -23,15 +20,11 @@ struct LoudnessMeasurement
     int channels = 0;
     QString sampleFormat;
 
-    QJsonObject toJson() const;
-    static std::optional<LoudnessMeasurement> fromJson(const QJsonObject &json);
+    static LoudnessMeasurement fromCore(const std::optional<client::Loudness> &loudness);
+    std::optional<client::Loudness> toCore() const;
 };
 
-/** Measures BS.1770-4 integrated loudness, sample peak and true peak of interleaved float PCM. */
-LoudnessMeasurement measureLoudnessPcm(const float *interleaved, qint64 frames, int sampleRate,
-                                       int channels, const QString &sampleFormat = {});
-
-/** Decodes one track's audio and feeds Bånder Audio Core's loudness meter. */
+/** Decodes one track's audio and measures it. */
 class LoudnessMeasurer
 {
 public:
@@ -51,7 +44,7 @@ public:
     LoudnessMeasurement measure(const QString &url) override;
 };
 
-/** Persistent per-member box cache of measured track loudness. */
+/** The client core's LoudnessCache in a file of this device. */
 class LoudnessCache
 {
 public:
@@ -66,11 +59,11 @@ public:
     void store(const QString &trackId, const LoudnessMeasurement &measurement);
     void remove(const QString &trackId);
     void clear();
-    int count() const { return entries_.size(); }
+    int count() const { return static_cast<int>(entries_.size()); }
 
 private:
     QString path_;
-    QMap<QString, LoudnessMeasurement> entries_;
+    client::LoudnessCache entries_;
 };
 
 } // namespace baander::playback

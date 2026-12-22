@@ -31,6 +31,29 @@ add_library(baander-client STATIC
     src/live/live_message.cpp
     src/live/live_socket.cpp
     src/live/live_updates.cpp
+    src/media/audio_outputs.cpp
+    src/media/audio_settings.cpp
+    src/media/delivery.cpp
+    src/media/display_mode.cpp
+    src/media/download_capabilities.cpp
+    src/media/episode_flow.cpp
+    src/media/equalizer_chain.cpp
+    src/media/language.cpp
+    src/media/loudness.cpp
+    src/media/lyrics.cpp
+    src/media/music_preferences.cpp
+    src/media/music_recovery.cpp
+    src/media/playback_information.cpp
+    src/media/player_preferences_sync.cpp
+    src/media/queue_navigation.cpp
+    src/media/series_track_preferences.cpp
+    src/media/signed_url.cpp
+    src/media/stream_signing.cpp
+    src/media/subtitle_assets.cpp
+    src/media/track_choice.cpp
+    src/media/viewing.cpp
+    src/media/viewing_client.cpp
+    src/media/viewing_progress.cpp
 )
 add_library(baander::client ALIAS baander-client)
 target_compile_features(baander-client PUBLIC cxx_std_23)
@@ -40,10 +63,26 @@ target_include_directories(baander-client SYSTEM PRIVATE third_party)
 target_compile_options(baander-client PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic;-Wshadow;-Wconversion>
     $<$<CXX_COMPILER_ID:MSVC>:/W4;/utf-8>)
+# The equalizer has the same coefficients on processors with a fused multiply-add as on others.
+target_compile_options(baander-client PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
+
+# Audio Core has the loudness meter. An app that uses the library too adds it before this package.
+if(NOT TARGET baander-audio-core)
+    foreach(part ENCODER DECODER TESTS TOOLS)
+        set(BAC_AAC_BUILD_${part} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
+        # Otherwise it builds for two processors, with the vector code of this one.
+        set(CMAKE_OSX_ARCHITECTURES "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+    add_subdirectory(../baander-audio-core baander-audio-core EXCLUDE_FROM_ALL)
+endif()
+target_link_libraries(baander-client PRIVATE baander-audio-core)
 
 if(BAANDER_CLIENT_SANITIZE)
     target_compile_options(baander-client PUBLIC -fsanitize=address,undefined -fno-sanitize-recover=all)
     target_link_options(baander-client PUBLIC -fsanitize=address,undefined)
+    target_compile_options(baander-audio-core PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
 endif()
 
 if(BAANDER_CLIENT_BUILD_TESTS)

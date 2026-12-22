@@ -31,6 +31,13 @@ client::Json jsonToCore(const QJsonValue &value)
     }
 }
 
+std::vector<std::string> listToCore(const QStringList &texts)
+{
+    std::vector<std::string> list;
+    for (const QString &text : texts) list.push_back(toCore(text));
+    return list;
+}
+
 QJsonValue jsonToQt(const client::Json &json)
 {
     if (json.isBool()) return json.boolean();
@@ -48,6 +55,13 @@ QJsonValue jsonToQt(const client::Json &json)
         return object;
     }
     return QJsonValue::Null;
+}
+
+QStringList listToQt(const std::vector<std::string> &texts)
+{
+    QStringList list;
+    for (const std::string &text : texts) list.append(toQt(text));
+    return list;
 }
 
 } // namespace baander::core

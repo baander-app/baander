@@ -10,7 +10,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const THIRD_PARTY = { 'src/base/json.cpp': ['nlohmann/json.hpp'] };
+const THIRD_PARTY = {
+    'src/base/json.cpp': ['nlohmann/json.hpp'],
+    // The loudness meter of packages/baander-audio-core.
+    'src/media/loudness.cpp': ['aac.h'],
+};
 
 const FORBIDDEN_HEADERS = new Map([
     ...['filesystem', 'fstream', 'iostream', 'random', 'cstdlib', 'csignal', 'ctime'].map((name) => [

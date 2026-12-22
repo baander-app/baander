@@ -329,7 +329,8 @@ private slots:
         QVERIFY2(upNextOk, qPrintable(upNextError));
         QCOMPARE(upNextItems.size(), 1);
         QCOMPARE(upNextItems.at(0).titleKind, u"episode"_s);
-        QCOMPARE(upNextItems.at(0).episodeLabel(), u"S02 E05"_s);
+        QCOMPARE(upNextItems.at(0).seasonNumber.value_or(0), 2);
+        QCOMPARE(upNextItems.at(0).episodeNumber.value_or(0), 5);
         QCOMPARE(upNextItems.at(0).seriesTitle, u"Severance"_s);
 
         QCOMPARE(server.requests().size(), 2);
@@ -390,7 +391,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(detailDone, 5000);
         QVERIFY2(detailOk, qPrintable(detailError));
         QCOMPARE(detail.movie.publicId, u"movie-arrival"_s);
-        QCOMPARE(movieResumeSeconds(detail.movie), 2525.0);
+        QCOMPARE(detail.movie.videos.at(0).positionSeconds.value_or(0), 2525.0);
         QCOMPARE(detail.credits.size(), 1);
         QCOMPARE(detail.credits.at(0).name, u"Amy Adams"_s);
         QCOMPARE(detail.credits.at(0).characterName, u"Louise Banks"_s);
@@ -468,10 +469,10 @@ private slots:
         QCOMPARE(detail.initialSeasonPublicId, u"season-2"_s);
         QCOMPARE(detail.episodes.size(), 2);
         QCOMPARE(detail.credits.size(), 1);
-        const QList<Episode> seasonTwo = episodesForSeason(detail.episodes, detail.initialSeasonPublicId);
-        QCOMPARE(seasonTwo.size(), 1);
-        QCOMPARE(seasonTwo.at(0).name, u"Troy"_s);
-        QCOMPARE(seasonTwo.at(0).resumeSeconds(), 1200.0);
+        const Episode &troy = detail.episodes.at(1);
+        QCOMPARE(troy.name, u"Troy"_s);
+        QCOMPARE(troy.seasonPublicId, u"season-2"_s);
+        QCOMPARE(troy.videos.at(0).positionSeconds.value_or(0), 1200.0);
 
         QCOMPARE(server.requests().size(), 4);
         for (const auto &request : server.requests()) {

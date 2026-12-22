@@ -2,6 +2,9 @@
 
 #include "core/viewing_model.h"
 
+#include "baander/client/media/playback_information.h"
+#include "baander/client/media/track_choice.h"
+
 #include <QJsonObject>
 #include <QList>
 #include <QString>
@@ -58,15 +61,7 @@ struct PlaybackChapter
     QString title;
 };
 
-/** A sheet of video frames, one every `interval` seconds, in rows of `columns` cells of equal size. */
-struct TimelinePreview
-{
-    double interval = 0;
-    int width = 0;
-    int height = 0;
-    int columns = 0;
-    int count = 0;
-};
+using TimelinePreview = client::TimelinePreview;
 
 struct VideoPlaybackInformation
 {
@@ -88,7 +83,6 @@ struct AudioChoice
 
 struct AudioSelection
 {
-    bool valid = false;
     int version = 0;
     std::optional<AudioChoice> choice;
     QString effectiveTrackKey;
@@ -106,7 +100,6 @@ struct SubtitleChoice
 
 struct SubtitleSelection
 {
-    bool valid = false;
     int version = 0;
     std::optional<SubtitleChoice> choice;
     QString effectiveTrackKey;
@@ -116,7 +109,6 @@ struct SubtitleSelection
 struct IntroSegment
 {
     QString episodePublicId;
-    QString type = QStringLiteral("intro");
     double start = 0;
     double end = 0;
 };
@@ -126,9 +118,6 @@ struct EpisodeSuccessor
     bool valid = false;
     QString sourceEpisodeId;
     QString sourceVideoId;
-    QString fileHash;
-    QString fileEndSourceEpisodeId;
-    std::optional<double> sourceDurationSeconds;
     std::optional<double> creditsStartSeconds;
     std::optional<core::ViewingItem> successor;
     std::optional<core::ViewingItem> fileEndSuccessor;
@@ -142,8 +131,8 @@ VideoPlaybackInformation parseVideoPlaybackInformation(const QJsonObject &root);
  */
 VideoPlaybackInformation filePlaybackInformation(const QVariantList &tracks, const QVariantList &chapters,
                                                  double duration);
-std::optional<AudioSelection> parseAudioSelection(const QJsonObject &root);
-std::optional<SubtitleSelection> parseSubtitleSelection(const QJsonObject &root);
+AudioSelection selectionToQt(const client::AudioSelection &selection);
+SubtitleSelection selectionToQt(const client::SubtitleSelection &selection);
 QList<IntroSegment> parseIntroSegments(const QJsonObject &root);
 std::optional<EpisodeSuccessor> parseEpisodeSuccessor(const QJsonObject &root);
 std::optional<bool> parseUserSettingBoolean(const QJsonObject &root, const QString &key);

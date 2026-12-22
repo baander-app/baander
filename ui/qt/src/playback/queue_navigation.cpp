@@ -1,72 +1,47 @@
 #include "playback/queue_navigation.h"
 
-#include <QRandomGenerator>
-#include <QVariantMap>
+#include "core/bridge/convert.h"
+#include "core/bridge/qt_loop_host.h"
 
-#include <algorithm>
-#include <numeric>
+#include <QVariantMap>
 
 namespace baander::playback {
 
-QString repeatModeName(RepeatMode mode)
+namespace {
+
+client::AvailableAt availableIn(const QVariantList &queue)
 {
-    switch (mode) {
-    case RepeatMode::Off: return QStringLiteral("off");
-    case RepeatMode::All: return QStringLiteral("all");
-    case RepeatMode::One: return QStringLiteral("one");
-    }
-    return QStringLiteral("off");
+    return [&queue](int index) { return isAvailable(queue.at(index)); };
 }
+
+} // namespace
 
 RepeatMode repeatModeFromName(const QString &name)
 {
-    if (name == QStringLiteral("all")) return RepeatMode::All;
-    if (name == QStringLiteral("one")) return RepeatMode::One;
-    return RepeatMode::Off;
+    return client::repeatModeFromName(core::toCore(name));
 }
 
 bool isAvailable(const QVariant &track)
 {
-    return track.toMap().value(QStringLiteral("available"), true).toBool();
+    // The one field the core reads, instead of the whole track.
+    const QString field = QStringLiteral("available");
+    return client::isAvailable(core::jsonToCore(QJsonObject{{field, QJsonValue::fromVariant(track.toMap().value(field))}}));
 }
 
-QList<int> shuffledOrder(qsizetype length, int first, QRandomGenerator &random)
+QList<int> shuffledOrder(qsizetype length, int first)
 {
-    QList<int> order(length);
-    std::iota(order.begin(), order.end(), 0);
-    auto rest = order.begin();
-    if (first >= 0 && first < length) {
-        std::rotate(order.begin(), order.begin() + first, order.begin() + first + 1);
-        ++rest;
-    }
-    std::shuffle(rest, order.end(), random);
-    return order;
+    const std::vector<int> order = client::shuffledOrder(static_cast<int>(length), first, core::appLoop());
+    return {order.begin(), order.end()};
 }
 
 int nextIndex(const QVariantList &queue, int current, RepeatMode repeat, const QList<int> &order)
 {
-    QList<int> candidates = order;
-    if (candidates.isEmpty()) {
-        candidates.resize(queue.size());
-        std::iota(candidates.begin(), candidates.end(), 0);
-    }
-    const auto following = candidates.begin() + (candidates.indexOf(current) + 1);
-    if (repeat == RepeatMode::All) std::rotate(candidates.begin(), following, candidates.end());
-    else candidates.erase(candidates.begin(), following);
-    const auto next = std::ranges::find_if(candidates, [&queue](int index) {
-        return index >= 0 && index < queue.size() && isAvailable(queue.at(index));
-    });
-    return next == candidates.end() ? -1 : *next;
+    return client::nextIndex(static_cast<int>(queue.size()), current, repeat, {order.begin(), order.end()}, availableIn(queue));
 }
 
 int previousIndex(const QVariantList &queue, int current)
 {
-    const int length = static_cast<int>(queue.size());
-    for (int offset = 1; offset <= length; ++offset) {
-        const int index = (std::max(current, 0) - offset + length) % length;
-        if (isAvailable(queue.at(index))) return index;
-    }
-    return -1;
+    return client::previousIndex(static_cast<int>(queue.size()), current, availableIn(queue));
 }
 
 } // namespace baander::playback

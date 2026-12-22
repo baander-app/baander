@@ -159,10 +159,6 @@ qt_add_executable(tst_catalog_models core/tst_catalog_models.cpp)
 target_link_libraries(tst_catalog_models PRIVATE core Qt6::Test)
 add_test(NAME tst_catalog_models COMMAND tst_catalog_models)
 
-qt_add_executable(tst_viewing_model core/tst_viewing_model.cpp)
-target_link_libraries(tst_viewing_model PRIVATE core Qt6::Test)
-add_test(NAME tst_viewing_model COMMAND tst_viewing_model)
-
 qt_add_executable(tst_viewing_client core/tst_viewing_client.cpp)
 target_link_libraries(tst_viewing_client PRIVATE core Qt6::Test)
 add_test(NAME tst_viewing_client COMMAND tst_viewing_client)
@@ -410,7 +406,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client tst_party_client
     tst_watch_together tst_playback_overlay tst_desktop_image_provider tst_input_mapping tst_input_manager
     tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_engine_playback_adapter tst_ui_mode_store tst_desktop_integration tst_catalog_models
-    tst_viewing_model tst_viewing_client tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration
+    tst_viewing_client tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_local_playback tst_music_mpv tst_music_party tst_party_sync tst_audio_outputs tst_audio_analysis
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration tst_preview_desktop

@@ -188,23 +188,6 @@ private slots:
         QCOMPARE(native.value(u"hdrDisplay"_s).toBool(), true);
         QCOMPARE(native.value(u"screenClass"_s).toString(), u"desktop"_s);
     }
-
-    void downloadsWithoutNativeOutputHaveNoHdrOrDolbyVision()
-    {
-        const OutputCapabilities hdr{.compositorColorManagement = true, .vulkan = true};
-        const QVariantMap embedded = downloadDeviceCapabilities(
-            {u"hevc"_s}, hdr, {.longestPixels = 1366, .longestPoints = 1366, .nativeOutput = false});
-        QCOMPARE(embedded.value(u"hdrDisplay"_s).toBool(), false);
-        QVERIFY(embedded.value(u"dolbyVisionProfiles"_s).toList().isEmpty());
-        // A smaller display still gets 1080p files, which mpv scales down.
-        QCOMPARE(embedded.value(u"maxWidth"_s).toInt(), 1920);
-
-        const QVariantMap sdr = downloadDeviceCapabilities({u"h264"_s}, {}, {.longestPixels = 3840, .longestPoints = 3840});
-        QCOMPARE(sdr.value(u"hdrDisplay"_s).toBool(), false);
-        QVERIFY(sdr.value(u"dolbyVisionProfiles"_s).toList().isEmpty());
-        QVERIFY(sdr.value(u"tenBitVideoCodecs"_s).toStringList().isEmpty());
-        QCOMPARE(sdr.value(u"screenClass"_s).toString(), u"tv_2160p"_s);
-    }
 };
 
 QTEST_GUILESS_MAIN(OutputOptionsTest)

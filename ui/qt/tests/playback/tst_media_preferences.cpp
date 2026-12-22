@@ -57,7 +57,7 @@ class MediaPreferencesTest : public QObject
     Q_OBJECT
 
 private slots:
-    void parsesPlaybackInformationTracksAndSelections()
+    void parsesPlaybackInformation()
     {
         const VideoPlaybackInformation information = parseVideoPlaybackInformation(informationRoot());
         QVERIFY(information.valid);
@@ -78,33 +78,6 @@ private slots:
         QVERIFY(information.subtitleTracks.first().isText);
         QCOMPARE(information.chapters.size(), 1);
         QVERIFY(!information.preview.has_value());
-
-        const auto audio = parseAudioSelection(QJsonObject{{u"data"_s, QJsonObject{
-            {u"version"_s, 4},
-            {u"choice"_s, QJsonObject{{u"language"_s, u"eng"_s}, {u"channels"_s, 6}, {u"commentary"_s, false}}},
-            {u"effectiveTrackKey"_s, u"a-eng"_s},
-            {u"source"_s, u"series"_s},
-        }}});
-        QVERIFY(audio.has_value());
-        QCOMPARE(audio->version, 4);
-        QVERIFY(audio->choice.has_value());
-        QCOMPARE(audio->choice->language, u"eng"_s);
-        QCOMPARE(audio->effectiveTrackKey, u"a-eng"_s);
-        QCOMPARE(audio->source, u"series"_s);
-
-        const auto subtitles = parseSubtitleSelection(QJsonObject{{u"data"_s, QJsonObject{
-            {u"version"_s, 2},
-            {u"choice"_s, QJsonObject{
-                {u"mode"_s, u"track"_s}, {u"language"_s, u"eng"_s}, {u"forced"_s, false},
-                {u"sdh"_s, true}, {u"title"_s, u"English SDH"_s},
-            }},
-            {u"effectiveTrackKey"_s, QJsonValue::Null},
-            {u"source"_s, u"series"_s},
-        }}});
-        QVERIFY(subtitles.has_value());
-        QVERIFY(subtitles->choice.has_value());
-        QVERIFY(subtitles->choice->sdh.value());
-        QVERIFY(subtitles->effectiveTrackKey.isEmpty());
     }
 
     void parsesSidecarTrackFontKeysAndMissingIndex()
@@ -142,63 +115,10 @@ private slots:
         QCOMPARE(track.listingRevision, u"listing-rev"_s);
     }
 
-    void timelinePreviewNeedsAReadySheetWithFrames()
-    {
-        const auto previewOf = [](const QJsonObject &preview) {
-            QJsonObject root = informationRoot();
-            QJsonObject data = root.value(u"data"_s).toObject();
-            data.insert(u"preview"_s, preview);
-            root.insert(u"data"_s, data);
-            return parseVideoPlaybackInformation(root).preview;
-        };
-        QJsonObject sheet{
-            {u"state"_s, u"ready"_s}, {u"url"_s, u"/api/videos/video-1/timeline-preview"_s},
-            {u"interval"_s, 9.5}, {u"width"_s, 160}, {u"height"_s, 90},
-            {u"columns"_s, 10}, {u"count"_s, 42},
-        };
-        const auto ready = previewOf(sheet);
-        QVERIFY(ready.has_value());
-        QCOMPARE(ready->interval, 9.5);
-        QCOMPARE(ready->width, 160);
-        QCOMPARE(ready->height, 90);
-        QCOMPARE(ready->columns, 10);
-        QCOMPARE(ready->count, 42);
-        for (const QString &state : {u"pending"_s, u"failed"_s, u"unavailable"_s}) {
-            sheet.insert(u"state"_s, state);
-            QVERIFY(!previewOf(sheet).has_value());
-        }
-        sheet.insert(u"state"_s, u"ready"_s);
-        sheet.insert(u"count"_s, 0);
-        QVERIFY(!previewOf(sheet).has_value());
-        sheet.insert(u"count"_s, 42);
-        sheet.insert(u"interval"_s, 0);
-        QVERIFY(!previewOf(sheet).has_value());
-    }
-
-    void effectiveTrackKeyAppliesSubstituteWithoutChangingRememberedChoice()
-    {
-        const VideoPlaybackInformation information = parseVideoPlaybackInformation(informationRoot());
-        SubtitleSelection selection;
-        selection.valid = true;
-        selection.version = 4;
-        selection.choice = SubtitleChoice{u"track"_s, u"eng"_s, false, true, u"English SDH"_s};
-        selection.effectiveTrackKey = u"s-eng"_s;
-        selection.source = u"series_substitute"_s;
-
-        const auto track = resolveSubtitleTrack(information, selection);
-        QVERIFY(track.has_value());
-        QCOMPARE(track->key, u"s-eng"_s);
-        QCOMPARE(track->index.value(), 3);
-        QCOMPARE(selection.choice->language, u"eng"_s);
-        QVERIFY(selection.choice->sdh.value());
-        QCOMPARE(selection.source, u"series_substitute"_s);
-    }
-
     void commentaryIsNotPickedUnlessChoiceAsks()
     {
         const VideoPlaybackInformation information = parseVideoPlaybackInformation(informationRoot());
         AudioSelection sourceDefault;
-        sourceDefault.valid = true;
         sourceDefault.effectiveTrackKey.clear();
         const auto chosen = resolveAudioTrack(information, sourceDefault);
         QVERIFY(chosen.has_value());
@@ -206,7 +126,6 @@ private slots:
         QVERIFY(!chosen->isCommentary);
 
         AudioSelection commentaryDefault;
-        commentaryDefault.valid = true;
         commentaryDefault.effectiveTrackKey.clear();
         AudioChoice choice;
         choice.language = u"eng"_s;

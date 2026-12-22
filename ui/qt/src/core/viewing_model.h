@@ -1,10 +1,10 @@
 #pragma once
 
+#include "baander/client/media/viewing_client.h"
+
 #include <QDateTime>
-#include <QJsonObject>
 #include <QList>
 #include <QString>
-#include <QStringList>
 
 #include <optional>
 
@@ -23,19 +23,6 @@ struct ViewingItem
     std::optional<int> episodeNumber;
     double positionSeconds = 0;
     std::optional<QDateTime> lastPlayedAt;
-    std::optional<QDateTime> expiresAt;
-
-    bool isMovie() const { return titleKind == QStringLiteral("movie"); }
-    bool isEpisode() const { return titleKind == QStringLiteral("episode"); }
-    bool isResumable() const { return positionSeconds > 0; }
-    /** "S01 E02" for a numbered episode, empty otherwise. */
-    QString episodeLabel() const;
-};
-
-struct ViewingPage
-{
-    QList<ViewingItem> items;
-    std::optional<int> nextOffset;
     std::optional<QDateTime> expiresAt;
 };
 
@@ -134,9 +121,6 @@ struct Episode
     bool watched = false;
     std::optional<double> progress;
     QList<VideoFile> videos;
-
-    QString episodeLabel() const;
-    double resumeSeconds() const;
 };
 
 struct MovieDetail
@@ -153,45 +137,11 @@ struct SeriesDetail
     QString initialSeasonPublicId;
 };
 
-/** Parse the envelope of /api/user/continue-watching and /api/user/up-next. */
-ViewingPage parseViewingPage(const QJsonObject &root);
-
-/** Parse one ViewingRowResource object; empty when it lacks a title id, video id or known kind. */
-std::optional<ViewingItem> viewingItemFromJson(const QJsonObject &object);
-
-/** Parse a single resource object or its `data` envelope. */
-std::optional<Movie> movieFromJson(const QJsonObject &object);
-std::optional<Movie> parseMovieDetail(const QJsonObject &root);
-QList<Movie> parseMoviesPage(const QJsonObject &root);
-
-std::optional<Series> seriesFromJson(const QJsonObject &object);
-std::optional<Series> parseSeriesDetail(const QJsonObject &root);
-QList<Series> parseSeriesPage(const QJsonObject &root);
-
-std::optional<Episode> episodeFromJson(const QJsonObject &object);
-QList<Episode> parseEpisodesPage(const QJsonObject &root);
-
-std::optional<Credit> creditFromJson(const QJsonObject &object);
-QList<Credit> parseCreditsPage(const QJsonObject &root);
-
-/** The video a movie or episode plays by default: its named default, else its first version. */
-QString defaultVideoId(const QString &preferredId, const QList<VideoFile> &videos);
-double defaultVideoPosition(const QString &preferredId, const QList<VideoFile> &videos);
-double movieResumeSeconds(const Movie &movie);
-
-/**
- * The season a series detail opens on: the season of the member's next episode when it has one,
- * else the first numbered season, then unseasoned episodes, then the first listed season.
- * Returns "unseasoned" for episodes without a season.
- */
-inline constexpr QLatin1StringView unseasonedSeasonId{"unseasoned"};
-QString seasonPublicIdForNextEpisode(const Series &series, const ViewingItem &nextEpisode);
-QString initialSeriesSeasonPublicId(const Series &series, const std::optional<ViewingItem> &nextEpisode = std::nullopt);
-
-/** Episodes shown on a season tab; `seasonPublicId` may be "unseasoned". */
-QList<Episode> episodesForSeason(const QList<Episode> &episodes, const QString &seasonPublicId);
-
-/** Rounds seconds to mm:ss, or hh:mm:ss from one hour, as the web client does. */
-QString formatMediaDuration(double seconds);
+ViewingItem itemToQt(const client::ViewingItem &item);
+client::ViewingItem itemToCore(const ViewingItem &item);
+Movie movieToQt(const client::Movie &movie);
+Series seriesToQt(const client::Series &series);
+MovieDetail detailToQt(const client::MovieDetail &detail);
+SeriesDetail detailToQt(const client::SeriesDetail &detail);
 
 } // namespace baander::core

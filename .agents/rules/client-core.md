@@ -8,7 +8,8 @@ explains the design.
   the server, how its answer is read, states and their changes, permissions, and the facts
   and sentences a screen shows. Drawing, navigation, input, windows and operating system
   services stay in the app.
-- The core includes the standard library and its own headers only. `node
+- The core includes the standard library and its own headers only, and in
+  `src/media/loudness.cpp` the loudness meter of `packages/baander-audio-core`. `node
   packages/baander-client-core/scripts/check-includes.mjs` checks this. A rule that needs
   the network, a file, a key, a clock or a player asks for it through an interface in
   `include/baander/client/platform`.

@@ -59,31 +59,6 @@ class LyricsModelTest : public QObject
     Q_OBJECT
 
 private slots:
-    void parsesLrcTimestampsOffsetsAndSortsLines()
-    {
-        const QString lrc = u"\n"_s
-            u"[ti:Waterloo]\n"_s
-            u"[offset:500]\n"_s
-            u"[00:20.00]Second line\n"_s
-            u"[00:10.50][00:30.25]Repeated line\n"_s
-            u"[ar:ABBA]\n"_s
-            u"malformed line\n"_s;
-        const QList<LyricLine> lines = parseLrcLyrics(lrc);
-        QCOMPARE(lines.size(), 3);
-        QCOMPARE(lines.at(0).content, u"Repeated line"_s);
-        QCOMPARE(lines.at(0).timestamp, 11.0);
-        QCOMPARE(lines.at(1).content, u"Second line"_s);
-        QCOMPARE(lines.at(1).timestamp, 20.5);
-        QCOMPARE(lines.at(2).content, u"Repeated line"_s);
-        QCOMPARE(lines.at(2).timestamp, 30.75);
-
-        const QList<LyricLine> shifted = parseLrcLyrics(u"[00:10.00]Line\n"_s);
-        QCOMPARE(shifted.size(), 1);
-        QVERIFY(qAbs(shifted.at(0).timestamp - 9.85) < 0.0001);
-        QCOMPARE(lyricLineIndexForPosition(shifted, 9.0), -1);
-        QCOMPARE(lyricLineIndexForPosition(shifted, 10.0), 0);
-    }
-
     void loadsSyncedLyricsAndTracksCurrentLine()
     {
         Fixture fixture;
@@ -166,7 +141,10 @@ private slots:
                 {u"syncedLyrics"_s, QJsonValue::Null},
             });
             if (mode == 2) return jsonResponse(404, QJsonValue::Null);
-            return jsonResponse(500, QJsonValue::Null);
+            if (mode == 3) return jsonResponse(500, QJsonValue::Null);
+            LocalHttpServer::Response silent;
+            silent.status = 500;
+            return silent;
         });
         LyricsModel model(&fixture.api);
 
@@ -192,6 +170,11 @@ private slots:
         QTRY_COMPARE(model.state(), u"error"_s);
         QCOMPARE(model.errorMessage(), u"Lyrics failed"_s);
         QCOMPARE(model.songId(), u"song-error"_s);
+
+        mode = 4;
+        model.reload();
+        QTRY_COMPARE(model.state(), u"error"_s);
+        QCOMPARE(model.errorMessage(), u"The lyrics could not be loaded."_s);
     }
 
     void clearAndMissingApiClientReportPredictableState()

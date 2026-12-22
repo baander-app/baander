@@ -322,7 +322,7 @@ void MusicEngine::toggleShuffle()
     if (!localPlayback_) return;
     PlayerPreferences preferences = playerPreferences_;
     preferences.shuffle = !preferences.shuffle;
-    if (preferences.shuffle) preferences.repeat = repeatModeName(RepeatMode::Off);
+    if (preferences.shuffle) preferences.repeat = core::toQt(client::repeatModeName(RepeatMode::Off));
     changePlayerPreferences(preferences);
 }
 
@@ -334,7 +334,7 @@ void MusicEngine::toggleRepeat()
         : current == RepeatMode::All                   ? RepeatMode::One
                                                        : RepeatMode::Off;
     PlayerPreferences preferences = playerPreferences_;
-    preferences.repeat = repeatModeName(next);
+    preferences.repeat = core::toQt(client::repeatModeName(next));
     if (next != RepeatMode::Off) preferences.shuffle = false;
     changePlayerPreferences(preferences);
 }
@@ -357,7 +357,7 @@ RepeatMode MusicEngine::repeatMode() const
 void MusicEngine::reshuffle()
 {
     shuffleOrder_ = shuffle() && queue_ != nullptr
-        ? shuffledOrder(queue_->queue().size(), queue_->currentIndex(), *QRandomGenerator::global())
+        ? shuffledOrder(queue_->queue().size(), queue_->currentIndex())
         : QList<int>{};
 }
 

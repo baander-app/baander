@@ -1,5 +1,7 @@
 #pragma once
 
+#include "baander/client/media/music_preferences.h"
+
 #include <QJsonObject>
 #include <QList>
 #include <QString>
@@ -26,11 +28,7 @@ struct EqualizerFilter
     bool operator==(const EqualizerFilter &other) const = default;
 };
 
-/**
- * The member's audio settings from `GET /api/user/audio-preferences/`. The box applies the
- * full processing chain: EQ and preamp, compressor, stereo matrix, crossfeed, loudness
- * contour, master gain and loudness normalisation in the saved stage order.
- */
+/** The client core's AudioPreferences in Qt's types, with the names the server uses. */
 struct MusicAudioPreferences
 {
     static QStringList defaultChainOrder()
@@ -61,16 +59,18 @@ struct MusicAudioPreferences
     bool loudnessContourEnabled = false;
     QStringList chainOrder = defaultChainOrder();
     QString preset = QStringLiteral("FLAT");
+    QString visualizerMode = QStringLiteral("spectrum");
 
     static MusicAudioPreferences defaults();
     static MusicAudioPreferences fromPayload(const QJsonObject &payload);
     QJsonObject toPayload() const;
+    client::AudioPreferences toCore() const;
     QStringList unavailableSettings() const;
 
     bool operator==(const MusicAudioPreferences &other) const = default;
 };
 
-/** The member's player settings from `GET /api/user/player-preferences/` that music uses. */
+/** The client core's PlayerPreferences in Qt's types. */
 struct PlayerPreferences
 {
     bool crossfadeEnabled = false;

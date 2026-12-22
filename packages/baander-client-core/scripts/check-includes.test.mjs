@@ -20,6 +20,12 @@ test('a third-party header is allowed only where it is wrapped', () => {
     assert.equal(refused('#include <nlohmann/json.hpp>'), 1);
 });
 
+test('the audio core is allowed only for the loudness meter', () => {
+    assert.equal(refused('#include <aac.h>', 'src/media/loudness.cpp'), 0);
+    assert.equal(refused('#include <decoder.h>', 'src/media/loudness.cpp'), 1);
+    assert.equal(refused('#include <aac.h>', 'src/media/equalizer_chain.cpp'), 1);
+});
+
 test('what reaches the system or is missing on Apple systems is refused', () => {
     for (const line of [
         '#include <fstream>', '  #  include <mutex>', 'const auto now = std::chrono::steady_clock::now();',

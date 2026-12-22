@@ -2,30 +2,16 @@
 
 #include "core/api_client.h"
 
-#include <QList>
+#include "baander/client/media/lyrics.h"
+
 #include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
 
+#include <vector>
+
 namespace baander::core {
-
-/** One timed lyric line parsed from an LRC document. */
-struct LyricLine
-{
-    double timestamp = 0;
-    QString content;
-};
-
-/**
- * Parses LRC text into timestamp-ordered lines. The [offset:] tag, when present, shifts every
- * line by that many milliseconds; otherwise lines are shifted by defaultOffsetSeconds, matching
- * the web player's lyric synchronizer.
- */
-QList<LyricLine> parseLrcLyrics(const QString &text, double defaultOffsetSeconds = -0.15);
-
-/** Index of the last line at or before seconds, or -1 before the first line. */
-int lyricLineIndexForPosition(const QList<LyricLine> &lines, double seconds);
 
 /**
  * Cached lyrics for the song now playing. It fetches `/api/songs/{publicId}/lyrics` through
@@ -63,7 +49,7 @@ public:
     QString syncedLyrics() const { return syncedLyrics_; }
     QStringList plainLines() const { return plainLines_; }
     QVariantList lines() const { return lineVariants_; }
-    bool hasSyncedLyrics() const { return !syncedLines_.isEmpty(); }
+    bool hasSyncedLyrics() const { return !syncedLines_.empty(); }
     bool hasPlainLyrics() const { return !plainLyrics_.trimmed().isEmpty(); }
     bool isInstrumental() const { return instrumental_; }
     QString source() const { return source_; }
@@ -98,7 +84,7 @@ private:
     QString plainLyrics_;
     QString syncedLyrics_;
     QStringList plainLines_;
-    QList<LyricLine> syncedLines_;
+    std::vector<client::LyricLine> syncedLines_;
     QVariantList lineVariants_;
     bool instrumental_ = false;
     QString source_;

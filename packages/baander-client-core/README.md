@@ -8,7 +8,8 @@ explains the layers and how a rule moves here from `ui/qt`.
 ## Build and test
 
 CMake 3.25 and a compiler with C++23 and its standard library: GCC 14, Clang 18 with
-libc++, Xcode 16 or Visual Studio 2022. There is nothing else to install.
+libc++, Xcode 16 or Visual Studio 2022. The build takes the loudness meter from
+`packages/baander-audio-core`; there is nothing else to install.
 
 ```sh
 cmake -S packages/baander-client-core -B packages/baander-client-core/cmake-build -G Ninja
@@ -29,6 +30,7 @@ The Qt client's build includes the library and its tests.
 | `include/baander/client/auth` | DPoP proofs, the choice of a key store, stored sessions and members, pending logouts |
 | `include/baander/client/api` | Requests to the server, tokens and failures |
 | `include/baander/client/live` | The live connection and what a change on the server makes stale |
+| `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
 | `src` | The implementation, in the same areas |
 | `tests` | doctest suites in the same areas; `tests/support` has the services in memory, `tests/stored` entries that an earlier client wrote |
 | `third_party` | nlohmann/json 3.12.0, used only by `src/base/json.cpp`, and doctest 2.5.3, used only by the tests |

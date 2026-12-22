@@ -2,8 +2,6 @@
 
 #include "core/api_client.h"
 
-#include <QJsonObject>
-#include <QObject>
 #include <QString>
 #include <QStringList>
 
@@ -29,25 +27,18 @@ struct EncodedSignRequest
     bool refresh = false;
     QStringList jobIds;
     QString attachedSet;
-
-    QString manifestPath() const;
-    QJsonObject toJson() const;
 };
 
 struct EncodedSignResult
 {
     bool ok = false;
+    /** 0 when no answer came. */
     int status = 0;
     QString error;
     QString refusalReason;
     QString url;
-    QString requestId;
-    QString jobId;
     QString sessionId;
     QStringList jobIds;
-    int generation = 0;
-    int revision = 0;
-    double position = 0;
     double duration = 0;
     double startTime = 0;
     bool hasStartTime = false;
@@ -56,29 +47,28 @@ struct EncodedSignResult
     QString renditionSet;
     /** What the server still does before the stream is ready, also in a refusal; empty when it names none. */
     QString preparationStage;
+    /** 0 when the address does not say. */
     qint64 expiresAtMs = 0;
 
     bool ended() const { return status == 410; }
 };
 
-class EncodedStreamSigner : public QObject
+/** The client core's signStream() for one member's client. */
+class EncodedStreamSigner
 {
-    Q_OBJECT
-
 public:
     using Callback = std::function<void(const EncodedSignResult &)>;
 
-    explicit EncodedStreamSigner(core::ApiClient *api, QObject *parent = nullptr);
+    explicit EncodedStreamSigner(core::ApiClient *api) : api_(api) {}
 
+    /** The callback comes after this has returned, except without a client. */
     void sign(const EncodedSignRequest &request, Callback callback) const;
-
-    static QString path() { return QStringLiteral("/api/stream/sign"); }
 
 private:
     core::ApiClient *api_ = nullptr;
 };
 
-EncodedSignResult parseEncodedSignResponse(const core::ApiResponse &response);
+/** 0 for an address without an `exp`. */
 qint64 signedUrlExpiresAtMs(const QString &url);
 
 } // namespace baander::playback

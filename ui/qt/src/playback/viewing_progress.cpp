@@ -1,199 +1,51 @@
 #include "playback/viewing_progress.h"
 
-#include <QMetaObject>
-#include <QUrl>
+#include "core/bridge/convert.h"
+#include "core/bridge/qt_loop_host.h"
 
-#include <algorithm>
-#include <cmath>
-#include <memory>
+#include <utility>
 
 namespace baander::playback {
 
 ViewingProgressReporter::ViewingProgressReporter(QObject *parent)
     : QObject(parent)
-    , clock_([] { return QDateTime::currentDateTimeUtc(); })
+    , progress_(core::appLoop(), [this](const client::ProgressReport &report, std::function<void(bool taken)> done) { send(report, std::move(done)); })
 {
+    scope_.connect(progress_.reported, [this](const client::ProgressReport &report) { emit reportQueued(core::objectToQt(report.body)); });
 }
 
 void ViewingProgressReporter::configure(const QString &videoId, const QString &titleKind,
                                         const QString &titleId, const QString &sourceGeneration,
                                         core::ApiClient *api)
 {
-    videoId_ = videoId;
-    titleKind_ = titleKind;
-    titleId_ = titleId;
-    sourceGeneration_ = sourceGeneration;
     api_ = api;
-    lastSample_.reset();
-    wasPlaying_ = false;
-    playedMilliseconds_ = 0;
-}
-
-void ViewingProgressReporter::setSender(Sender sender)
-{
-    sender_ = std::move(sender);
-}
-
-void ViewingProgressReporter::setClock(Clock clock)
-{
-    clock_ = clock ? std::move(clock) : Clock([] { return QDateTime::currentDateTimeUtc(); });
-}
-
-void ViewingProgressReporter::setOnline(bool online)
-{
-    if (online_ == online) {
-        if (online) flushQueue();
-        return;
-    }
-    online_ = online;
-    if (online_) flushQueue();
+    progress_.watch({
+        .videoId = core::toCore(videoId),
+        .titleKind = core::toCore(titleKind),
+        .titleId = core::toCore(titleId),
+        .sourceGeneration = core::toCore(sourceGeneration),
+    });
 }
 
 QString ViewingProgressReporter::progressPath(const QString &videoId)
 {
-    return QStringLiteral("/api/activity/videos/%1/progress").arg(QString::fromLatin1(QUrl::toPercentEncoding(videoId)));
+    return core::toQt(client::progressRequest({.videoId = core::toCore(videoId), .body = {}}).path);
 }
 
-QList<QJsonObject> ViewingProgressReporter::pendingReports() const
+client::WallTime ViewingProgressReporter::now() const
 {
-    QList<QJsonObject> reports;
-    for (const QueuedReport &queued : queue_) reports.append(queued.body);
-    return reports;
+    return clock_ ? client::WallTime(client::milliseconds(clock_().toMSecsSinceEpoch())) : core::appLoop().wallNow();
 }
 
-QDateTime ViewingProgressReporter::nextReportedAt()
-{
-    QDateTime now = clock_();
-    if (!now.isValid()) now = QDateTime::currentDateTimeUtc();
-    now = now.toUTC();
-    if (lastReportedAt_ && now <= *lastReportedAt_) {
-        now = lastReportedAt_->addMSecs(1);
-    }
-    lastReportedAt_ = now;
-    return now;
-}
-
-void ViewingProgressReporter::tick(double positionSeconds, bool playing)
-{
-    if (!isConfigured()) {
-        lastSample_.reset();
-        wasPlaying_ = false;
-        playedMilliseconds_ = 0;
-        return;
-    }
-    const QDateTime now = clock_().toUTC();
-    if (lastSample_) {
-        if (wasPlaying_ && playing) {
-            const qint64 elapsed = lastSample_->msecsTo(now);
-            if (elapsed > 0) playedMilliseconds_ += elapsed;
-        }
-    }
-    lastSample_ = now;
-    wasPlaying_ = playing;
-    if (playing && playedMilliseconds_ >= kProgressIntervalMs) {
-        playedMilliseconds_ = 0;
-        action(QStringLiteral("progress"), positionSeconds);
-    }
-}
-
-QJsonObject ViewingProgressReporter::buildReport(const QString &action, double positionSeconds)
-{
-    QJsonObject body;
-    body.insert(QStringLiteral("titleKind"), titleKind_);
-    body.insert(QStringLiteral("titleId"), titleId_);
-    body.insert(QStringLiteral("positionSeconds"), positionSeconds);
-    body.insert(QStringLiteral("action"), action);
-    if (!sourceGeneration_.isEmpty()) body.insert(QStringLiteral("sourceGeneration"), sourceGeneration_);
-    body.insert(QStringLiteral("reportedAt"), nextReportedAt().toString(Qt::ISODateWithMs));
-    return body;
-}
-
-void ViewingProgressReporter::action(const QString &action, double positionSeconds)
-{
-    if (!isConfigured()) return;
-    if (!std::isfinite(positionSeconds) || positionSeconds < 0) return;
-    if (action != QStringLiteral("progress")) playedMilliseconds_ = 0;
-    const QJsonObject body = buildReport(action, positionSeconds);
-    queue_.append(QueuedReport{videoId_, body});
-    emit reportQueued(body);
-    emit pendingChanged();
-    flushQueue();
-}
-
-void ViewingProgressReporter::scheduleFlush()
-{
-    if (flushScheduled_) return;
-    flushScheduled_ = true;
-    QMetaObject::invokeMethod(this, [this] {
-        flushScheduled_ = false;
-        flushQueue();
-    }, Qt::QueuedConnection);
-}
-
-void ViewingProgressReporter::flush()
-{
-    flushQueue();
-}
-
-void ViewingProgressReporter::discardPending()
-{
-    ++queueSerial_;
-    inFlight_ = false;
-    if (queue_.isEmpty()) return;
-    queue_.clear();
-    emit pendingChanged();
-}
-
-void ViewingProgressReporter::send(const QString &videoId, const QJsonObject &body,
-                                   std::function<void(bool ok, const QString &error)> done)
+void ViewingProgressReporter::send(const client::ProgressReport &report, std::function<void(bool taken)> done)
 {
     if (sender_) {
-        sender_(videoId, body, std::move(done));
-        return;
+        sender_(core::toQt(report.videoId), core::objectToQt(report.body), [done = std::move(done)](bool ok, const QString &) { done(ok); });
+    } else if (api_ != nullptr) {
+        api_->coreClient().send(client::progressRequest(report), [done = std::move(done)](const client::ApiAnswer &answer) { done(answer.ok()); });
+    } else {
+        done(false);
     }
-    if (api_ == nullptr) {
-        if (done) done(false, QStringLiteral("No progress transport is available."));
-        return;
-    }
-    api_->postJson(progressPath(videoId), body,
-                   [done = std::move(done)](const core::ApiResponse &response) {
-                       if (!done) return;
-                       if (response.ok) {
-                           done(true, {});
-                       } else {
-                           QString error = response.error;
-                           if (error.isEmpty() && response.json.isObject()) {
-                               const QJsonValue message = response.json.object().value(QStringLiteral("error")).toObject().value(QStringLiteral("message"));
-                               if (message.isString()) error = message.toString();
-                           }
-                           if (error.isEmpty()) error = QStringLiteral("Progress report failed with status %1.").arg(response.status);
-                           done(false, error);
-                       }
-                   });
-}
-
-void ViewingProgressReporter::flushQueue()
-{
-    if (!online_ || inFlight_ || queue_.isEmpty()) return;
-    inFlight_ = true;
-    const QueuedReport item = queue_.first();
-    auto completed = std::make_shared<bool>(false);
-    send(item.videoId, item.body, [this, completed, serial = queueSerial_](bool ok, const QString &error) {
-        if (*completed || serial != queueSerial_) return;
-        *completed = true;
-        inFlight_ = false;
-        if (!queue_.isEmpty()) {
-            const QJsonObject sent = queue_.first().body;
-            if (ok) {
-                queue_.removeFirst();
-                emit reportSent(sent);
-                emit pendingChanged();
-                scheduleFlush();
-            } else {
-                emit reportFailed(sent, error);
-            }
-        }
-    });
 }
 
 } // namespace baander::playback

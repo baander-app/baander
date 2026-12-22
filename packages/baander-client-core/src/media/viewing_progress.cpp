@@ -1,0 +1,85 @@
+#include "baander/client/media/viewing_progress.h"
+
+#include "baander/client/base/url.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace baander::client {
+
+ApiRequest progressRequest(const ProgressReport &report)
+{
+    return jsonRequest("POST", "/api/activity/videos/" + percentEncoded(report.videoId) + "/progress", report.body);
+}
+
+void ViewingProgress::watch(WatchedTitle title)
+{
+    title_ = std::move(title);
+    lastTick_.reset();
+    wasPlaying_ = false;
+    played_ = {};
+}
+
+void ViewingProgress::setOnline(bool online)
+{
+    online_ = online;
+    flush();
+}
+
+void ViewingProgress::tick(double positionSeconds, bool playing, WallTime now)
+{
+    if (lastTick_ && wasPlaying_ && playing) played_ += std::max(milliseconds(0), now - *lastTick_);
+    lastTick_ = now;
+    wasPlaying_ = playing;
+    if (playing && played_ >= kInterval) report("progress", positionSeconds, now);
+}
+
+void ViewingProgress::report(std::string_view action, double positionSeconds, WallTime now)
+{
+    if (title_.videoId.empty() || !std::isfinite(positionSeconds) || positionSeconds < 0) return;
+    played_ = {};
+    // The server drops a report that has the same time as the one before it.
+    if (lastReport_) now = std::max(now, *lastReport_ + milliseconds(1));
+    lastReport_ = now;
+    Json body = Json::object({
+        {"titleKind", title_.titleKind},
+        {"titleId", title_.titleId},
+        {"positionSeconds", positionSeconds},
+        {"action", action},
+        {"reportedAt", isoTime(now)},
+    });
+    if (!title_.sourceGeneration.empty()) body.set("sourceGeneration", title_.sourceGeneration);
+    const ProgressReport report{.videoId = title_.videoId, .body = std::move(body)};
+    pending_.push_back(report);
+    // A listener may destroy this.
+    auto send = scope_.callback([this] { flush(); });
+    reported(report);
+    send();
+}
+
+void ViewingProgress::flush()
+{
+    if (!online_ || sending_ != 0 || pending_.empty()) return;
+    sending_ = ++lastSent_;
+    const ProgressReport report = pending_.front();
+    sender_(report, scope_.callback([this, id = sending_](bool taken) { answered(id, taken); }));
+}
+
+void ViewingProgress::answered(std::uint64_t id, bool taken)
+{
+    if (id != sending_) return;
+    sending_ = 0;
+    if (!taken) return;
+    pending_.pop_front();
+    // A sender that answers at once would otherwise send the whole queue inside one call.
+    scope_.post(loop_, [this] { flush(); });
+}
+
+void ViewingProgress::discardPending()
+{
+    pending_.clear();
+    sending_ = 0;
+}
+
+} // namespace baander::client

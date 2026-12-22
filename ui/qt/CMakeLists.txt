@@ -25,15 +25,6 @@ enable_testing()
 
 include(cmake/BaanderQtMedia.cmake)
 
-# Bånder Audio Core supplies the BS.1770 loudness meter; its CMake keeps exact floating-point
-# arithmetic (-ffp-contract=off, no regrouping flags) for every GCC and Clang build.
-set(BAC_AAC_BUILD_ENCODER OFF CACHE BOOL "" FORCE)
-set(BAC_AAC_BUILD_DECODER OFF CACHE BOOL "" FORCE)
-set(BAC_AAC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(BAC_AAC_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../packages/baander-audio-core"
-    "${CMAKE_BINARY_DIR}/baander-audio-core" EXCLUDE_FROM_ALL)
-
 # The client core holds the rules this app shares with other clients; its tests run with this app's.
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../packages/baander-client-core"
     "${CMAKE_BINARY_DIR}/baander-client-core")

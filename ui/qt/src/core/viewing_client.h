@@ -11,11 +11,7 @@
 
 namespace baander::core {
 
-/**
- * Reads a signed-in member's viewing rows and movie and series catalog through an authenticated
- * ApiClient. The client owning the token chain stays with the caller, so one repository can be
- * built per active member.
- */
+/** The client core's ViewingClient for one member's client, which stays with the caller. */
 class ViewingClient : public QObject
 {
     Q_OBJECT
@@ -29,30 +25,16 @@ public:
 
     explicit ViewingClient(ApiClient *api, QObject *parent = nullptr);
 
-    ApiClient *apiClient() const { return api_; }
-
     void fetchContinueWatching(const QString &kind, ViewingCallback callback);
     void fetchUpNext(ViewingCallback callback);
-
     void fetchMovies(MoviesCallback callback);
-    void fetchMovie(const QString &publicId,
-                    std::function<void(bool ok, const Movie &movie, const QString &error)> callback);
-    void fetchMovieCredits(const QString &publicId,
-                           std::function<void(bool ok, const QList<Credit> &credits, const QString &error)> callback);
     void fetchMovieDetail(const QString &publicId, MovieDetailCallback callback);
-
     void fetchSeries(SeriesCallback callback);
-    void fetchSeriesDetailById(const QString &publicId,
-                               std::function<void(bool ok, const Series &series, const QString &error)> callback);
-    void fetchSeriesEpisodes(const QString &publicId, const QString &seasonPublicId, bool unseasoned,
-                             std::function<void(bool ok, const QList<Episode> &episodes, const QString &error)> callback);
-    void fetchSeriesCredits(const QString &publicId,
-                            std::function<void(bool ok, const QList<Credit> &credits, const QString &error)> callback);
     void fetchSeriesDetail(const QString &publicId, const std::optional<ViewingItem> &nextEpisode,
                            SeriesDetailCallback callback);
 
 private:
-    ApiClient *api_ = nullptr;
+    client::ViewingClient viewing_;
 };
 
 } // namespace baander::core

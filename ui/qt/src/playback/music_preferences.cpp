@@ -1,148 +1,55 @@
 #include "playback/music_preferences.h"
 
+#include "core/bridge/convert.h"
+
 #include <QJsonArray>
 #include <QJsonValue>
 
-#include <algorithm>
-#include <cmath>
-
 namespace baander::playback {
-
-namespace {
-
-QList<EqualizerBand> flatBands()
-{
-    QList<EqualizerBand> bands;
-    for (int i = 0; i < 10; ++i) bands.append(EqualizerBand{});
-    return bands;
-}
-
-bool boolValue(const QJsonValue &value, bool fallback)
-{
-    return value.isBool() ? value.toBool() : fallback;
-}
-
-double numberValue(const QJsonValue &value, double fallback)
-{
-    if (!value.isDouble()) return fallback;
-    const double number = value.toDouble();
-    return std::isfinite(number) ? number : fallback;
-}
-
-QString choiceValue(const QJsonValue &value, const QStringList &choices, const QString &fallback)
-{
-    if (!value.isString()) return fallback;
-    const QString text = value.toString();
-    return choices.contains(text) ? text : fallback;
-}
-
-} // namespace
 
 MusicAudioPreferences MusicAudioPreferences::defaults()
 {
-    MusicAudioPreferences preferences;
-    preferences.bands = flatBands();
-    return preferences;
+    return fromPayload({});
 }
 
 MusicAudioPreferences MusicAudioPreferences::fromPayload(const QJsonObject &payload)
 {
-    MusicAudioPreferences preferences = defaults();
-    const bool versioned = payload.contains(QStringLiteral("schemaVersion"));
-    preferences.eqEnabled = boolValue(payload.value(QStringLiteral("enabled")), preferences.eqEnabled);
-    preferences.eqMode = versioned
-        ? choiceValue(payload.value(QStringLiteral("eqMode")),
-                      {QStringLiteral("graphic"), QStringLiteral("parametric")}, preferences.eqMode)
-        : QStringLiteral("graphic");
-    preferences.preampDb = versioned ? numberValue(payload.value(QStringLiteral("preampDb")), 0.0) : 0.0;
-    preferences.preset = payload.value(QStringLiteral("preset")).toString(preferences.preset);
-
-    if (versioned) {
-        const QJsonArray filters = payload.value(QStringLiteral("filters")).toArray();
-        QList<EqualizerFilter> parsed;
-        for (const QJsonValue &entry : filters) {
-            if (!entry.isObject() || parsed.size() >= 15) continue;
-            const QJsonObject object = entry.toObject();
-            EqualizerFilter filter;
-            filter.enabled = boolValue(object.value(QStringLiteral("enabled")), true);
-            filter.type = choiceValue(object.value(QStringLiteral("type")),
-                                      {QStringLiteral("peaking"), QStringLiteral("lowshelf"),
-                                       QStringLiteral("highshelf")},
-                                      QStringLiteral("peaking"));
-            filter.frequency = numberValue(object.value(QStringLiteral("frequency")), 1000.0);
-            filter.gain = numberValue(object.value(QStringLiteral("gain")), 0.0);
-            filter.q = numberValue(object.value(QStringLiteral("q")), 0.7);
-            parsed.append(filter);
-        }
-        preferences.filters = parsed;
+    // The core's payload has every field, each within its range.
+    const QJsonObject complete = core::objectToQt(client::AudioPreferences::fromPayload(core::jsonToCore(payload)).toPayload());
+    MusicAudioPreferences preferences;
+    for (const QJsonValue &value : complete.value(QStringLiteral("filters")).toArray()) {
+        const QJsonObject filter = value.toObject();
+        preferences.filters.append({.enabled = filter.value(QStringLiteral("enabled")).toBool(),
+                                    .type = filter.value(QStringLiteral("type")).toString(),
+                                    .frequency = filter.value(QStringLiteral("frequency")).toDouble(),
+                                    .gain = filter.value(QStringLiteral("gain")).toDouble(),
+                                    .q = filter.value(QStringLiteral("q")).toDouble()});
     }
-
-    const QJsonArray bands = payload.value(QStringLiteral("bands")).toArray();
-    QList<EqualizerBand> parsedBands;
-    for (const QJsonValue &entry : bands) {
-        if (parsedBands.size() >= 10) break;
-        EqualizerBand band;
-        if (entry.isObject()) {
-            const QJsonObject object = entry.toObject();
-            band.gain = numberValue(object.value(QStringLiteral("gain")), 0.0);
-            band.q = numberValue(object.value(QStringLiteral("q")), 0.7);
-        } else if (entry.isDouble()) {
-            band.gain = numberValue(entry, 0.0);
-        }
-        parsedBands.append(band);
+    for (const QJsonValue &value : complete.value(QStringLiteral("bands")).toArray()) {
+        const QJsonObject band = value.toObject();
+        preferences.bands.append({.gain = band.value(QStringLiteral("gain")).toDouble(), .q = band.value(QStringLiteral("q")).toDouble()});
     }
-    if (parsedBands.size() == 10) {
-        preferences.bands = parsedBands;
-    }
-
-    preferences.compressionEnabled = boolValue(payload.value(QStringLiteral("compressionEnabled")),
-                                               preferences.compressionEnabled);
-    preferences.compressorThreshold = numberValue(payload.value(QStringLiteral("compressorThreshold")),
-                                                  preferences.compressorThreshold);
-    preferences.compressorRatio = numberValue(payload.value(QStringLiteral("compressorRatio")),
-                                              preferences.compressorRatio);
-    preferences.compressorKnee = numberValue(payload.value(QStringLiteral("compressorKnee")),
-                                             preferences.compressorKnee);
-    preferences.compressorAttack = numberValue(payload.value(QStringLiteral("compressorAttack")),
-                                               preferences.compressorAttack);
-    preferences.compressorRelease = numberValue(payload.value(QStringLiteral("compressorRelease")),
-                                                preferences.compressorRelease);
-    preferences.masterGain = numberValue(payload.value(QStringLiteral("masterGain")), preferences.masterGain);
-    preferences.normalizationEnabled = boolValue(payload.value(QStringLiteral("normalizationEnabled")),
-                                                 preferences.normalizationEnabled);
-    preferences.targetLufs = numberValue(payload.value(QStringLiteral("targetLufs")), preferences.targetLufs);
-    preferences.stereoEnabled = boolValue(payload.value(QStringLiteral("stereoEnabled")),
-                                          preferences.stereoEnabled);
-    preferences.stereoWidth = numberValue(payload.value(QStringLiteral("stereoWidth")), preferences.stereoWidth);
-    preferences.stereoMode = choiceValue(payload.value(QStringLiteral("stereoMode")),
-                                         {QStringLiteral("normal"), QStringLiteral("mid"), QStringLiteral("side")},
-                                         preferences.stereoMode);
-    preferences.crossfeedEnabled = boolValue(payload.value(QStringLiteral("crossfeedEnabled")),
-                                             preferences.crossfeedEnabled);
-    preferences.crossfeedPreset = choiceValue(payload.value(QStringLiteral("crossfeedPreset")),
-                                              {QStringLiteral("light"), QStringLiteral("normal"), QStringLiteral("heavy")},
-                                              preferences.crossfeedPreset);
-    preferences.loudnessContourEnabled = boolValue(payload.value(QStringLiteral("loudnessContourEnabled")),
-                                                   preferences.loudnessContourEnabled);
-    const QJsonArray chain = payload.value(QStringLiteral("chainOrder")).toArray();
-    const QStringList order = MusicAudioPreferences::defaultChainOrder();
-    if (chain.size() == order.size()) {
-        QStringList parsed;
-        bool valid = true;
-        for (const QJsonValue &entry : chain) {
-            if (!entry.isString()) {
-                valid = false;
-                break;
-            }
-            const QString module = entry.toString();
-            if (!order.contains(module) || parsed.contains(module)) {
-                valid = false;
-                break;
-            }
-            parsed.append(module);
-        }
-        if (valid) preferences.chainOrder = parsed;
-    }
+    preferences.eqEnabled = complete.value(QStringLiteral("enabled")).toBool();
+    preferences.eqMode = complete.value(QStringLiteral("eqMode")).toString();
+    preferences.preampDb = complete.value(QStringLiteral("preampDb")).toDouble();
+    preferences.preset = complete.value(QStringLiteral("preset")).toString();
+    preferences.visualizerMode = complete.value(QStringLiteral("visualizerMode")).toString();
+    preferences.compressionEnabled = complete.value(QStringLiteral("compressionEnabled")).toBool();
+    preferences.compressorThreshold = complete.value(QStringLiteral("compressorThreshold")).toDouble();
+    preferences.compressorRatio = complete.value(QStringLiteral("compressorRatio")).toDouble();
+    preferences.compressorKnee = complete.value(QStringLiteral("compressorKnee")).toDouble();
+    preferences.compressorAttack = complete.value(QStringLiteral("compressorAttack")).toDouble();
+    preferences.compressorRelease = complete.value(QStringLiteral("compressorRelease")).toDouble();
+    preferences.masterGain = complete.value(QStringLiteral("masterGain")).toDouble();
+    preferences.normalizationEnabled = complete.value(QStringLiteral("normalizationEnabled")).toBool();
+    preferences.targetLufs = complete.value(QStringLiteral("targetLufs")).toDouble();
+    preferences.stereoEnabled = complete.value(QStringLiteral("stereoEnabled")).toBool();
+    preferences.stereoWidth = complete.value(QStringLiteral("stereoWidth")).toDouble();
+    preferences.stereoMode = complete.value(QStringLiteral("stereoMode")).toString();
+    preferences.crossfeedEnabled = complete.value(QStringLiteral("crossfeedEnabled")).toBool();
+    preferences.crossfeedPreset = complete.value(QStringLiteral("crossfeedPreset")).toString();
+    preferences.loudnessContourEnabled = complete.value(QStringLiteral("loudnessContourEnabled")).toBool();
+    preferences.chainOrder = complete.value(QStringLiteral("chainOrder")).toVariant().toStringList();
     return preferences;
 }
 
@@ -175,6 +82,7 @@ QJsonObject MusicAudioPreferences::toPayload() const
         {QStringLiteral("enabled"), eqEnabled},
         {QStringLiteral("bands"), bandArray},
         {QStringLiteral("preset"), preset},
+        {QStringLiteral("visualizerMode"), visualizerMode},
         {QStringLiteral("compressionEnabled"), compressionEnabled},
         {QStringLiteral("compressorThreshold"), compressorThreshold},
         {QStringLiteral("compressorRatio"), compressorRatio},
@@ -194,6 +102,11 @@ QJsonObject MusicAudioPreferences::toPayload() const
     };
 }
 
+client::AudioPreferences MusicAudioPreferences::toCore() const
+{
+    return client::AudioPreferences::fromPayload(core::jsonToCore(toPayload()));
+}
+
 QStringList MusicAudioPreferences::unavailableSettings() const
 {
     // Every processing stage has a lavfi implementation in MusicEngine.
@@ -202,38 +115,31 @@ QStringList MusicAudioPreferences::unavailableSettings() const
 
 PlayerPreferences PlayerPreferences::defaults()
 {
-    return PlayerPreferences{};
+    return {};
 }
 
 PlayerPreferences PlayerPreferences::fromPayload(const QJsonObject &payload)
 {
-    PlayerPreferences preferences = defaults();
-    preferences.crossfadeEnabled = boolValue(payload.value(QStringLiteral("crossfadeEnabled")),
-                                             preferences.crossfadeEnabled);
-    preferences.crossfadeDuration = std::clamp(numberValue(payload.value(QStringLiteral("crossfadeDuration")),
-                                                           preferences.crossfadeDuration), 0.0, 12.0);
-    preferences.volume = std::clamp(numberValue(payload.value(QStringLiteral("volume")), preferences.volume),
-                                    0.0, 1.0);
-    preferences.muted = boolValue(payload.value(QStringLiteral("muted")), preferences.muted);
-    preferences.replayGainEnabled = boolValue(payload.value(QStringLiteral("replayGainEnabled")),
-                                               preferences.replayGainEnabled);
-    preferences.repeat = choiceValue(payload.value(QStringLiteral("repeat")),
-                                     {QStringLiteral("off"), QStringLiteral("all"), QStringLiteral("one")},
-                                     preferences.repeat);
-    preferences.shuffle = boolValue(payload.value(QStringLiteral("shuffle")), preferences.shuffle);
-    return preferences;
+    const auto preferences = client::PlayerPreferences::fromPayload(core::jsonToCore(payload));
+    return {.crossfadeEnabled = preferences.crossfadeEnabled,
+            .crossfadeDuration = preferences.crossfadeDuration,
+            .volume = preferences.volume,
+            .muted = preferences.muted,
+            .replayGainEnabled = preferences.replayGainEnabled,
+            .repeat = core::toQt(client::repeatModeName(preferences.repeat)),
+            .shuffle = preferences.shuffle};
 }
 
 QJsonObject PlayerPreferences::toPayload() const
 {
-    return {
-        {QStringLiteral("shuffle"), shuffle},
-        {QStringLiteral("repeat"), repeat},
-        {QStringLiteral("volume"), volume},
-        {QStringLiteral("muted"), muted},
-        {QStringLiteral("crossfadeEnabled"), crossfadeEnabled},
-        {QStringLiteral("crossfadeDuration"), crossfadeDuration},
-    };
+    return core::objectToQt(client::PlayerPreferences{.crossfadeEnabled = crossfadeEnabled,
+                                                      .crossfadeDuration = crossfadeDuration,
+                                                      .volume = volume,
+                                                      .muted = muted,
+                                                      .replayGainEnabled = replayGainEnabled,
+                                                      .repeat = client::repeatModeFromName(core::toCore(repeat)),
+                                                      .shuffle = shuffle}
+                                .toPayload());
 }
 
 } // namespace baander::playback

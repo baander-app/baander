@@ -8,9 +8,10 @@
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <memory>
 
 using namespace Qt::StringLiterals;
 using namespace baander::core;
@@ -134,105 +135,6 @@ private slots:
         QCOMPARE(fixture.server.requests().size(), 2);
     }
 
-    void saveConflictReloadsOnceAndRetriesWithReloadedVersion()
-    {
-        Fixture fixture;
-        int audioReads = 0;
-        int audioPuts = 0;
-        QList<int> putVersions;
-        QList<QString> putKeys;
-        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
-            if (request.path == "/api/user/audio-track-preferences") {
-                ++audioReads;
-                return jsonResponse(200, audioReads == 1
-                    ? audioSelection(u"eng"_s, 3, u"a-eng"_s, u"series"_s)
-                    : audioSelection(u"eng"_s, 4, u"a-eng"_s, u"series"_s));
-            }
-            if (request.path == "/api/user/subtitle-preferences") {
-                return jsonResponse(200, subtitleSelection(u"eng"_s, 1, u"s-eng"_s, u"source"_s));
-            }
-            if (request.path == "/api/user/audio-track-preferences/series" && request.method == "PUT") {
-                ++audioPuts;
-                const QJsonObject body = requestBody(request);
-                putVersions.append(body.value(u"expectedVersion"_s).toInt());
-                putKeys.append(body.value(u"trackKey"_s).toString());
-                if (audioPuts == 1) {
-                    return jsonResponse(409, QJsonObject{{u"error"_s, QJsonObject{{u"message"_s, u"Preference version conflict."_s}}}});
-                }
-                return jsonResponse(200, audioSelection(u"dan"_s, 5, u"a1-da"_s, u"series"_s));
-            }
-            return jsonResponse(404, QJsonObject{});
-        });
-        SeriesTrackPreferences preferences(&fixture.api);
-        preferences.configure(u"video-1"_s, u"episode-1"_s);
-        bool loaded = false;
-        preferences.load([&](bool ok, const QString &) { loaded = ok; });
-        QTRY_VERIFY(loaded);
-
-        bool saved = false;
-        bool saveOk = false;
-        QString saveError;
-        preferences.saveAudio(u"a1-da"_s, [&](bool ok, const QString &error) {
-            saved = true;
-            saveOk = ok;
-            saveError = error;
-        });
-        QTRY_VERIFY(saved);
-        QVERIFY2(saveOk, qPrintable(saveError));
-        QVERIFY(saveError.isEmpty());
-        QCOMPARE(audioPuts, 2);
-        QCOMPARE(audioReads, 2);
-        QCOMPARE(putVersions, QList<int>({3, 4}));
-        QCOMPARE(putKeys, QList<QString>({u"a1-da"_s, u"a1-da"_s}));
-        QCOMPARE(preferences.audio().version, 5);
-        QCOMPARE(preferences.audio().effectiveTrackKey, u"a1-da"_s);
-        QVERIFY(preferences.audio().choice.has_value());
-        QCOMPARE(preferences.audio().choice->language, u"dan"_s);
-    }
-
-    void secondConflictAfterReloadReportsErrorWithoutAnotherRetry()
-    {
-        Fixture fixture;
-        int audioReads = 0;
-        int audioPuts = 0;
-        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
-            if (request.path == "/api/user/audio-track-preferences") {
-                ++audioReads;
-                return jsonResponse(200, audioSelection(u"eng"_s, audioReads == 1 ? 1 : 2, u"a-eng"_s, u"series"_s));
-            }
-            if (request.path == "/api/user/subtitle-preferences") {
-                return jsonResponse(200, subtitleSelection(u"eng"_s, 1, u"s-eng"_s, u"source"_s));
-            }
-            if (request.path == "/api/user/audio-track-preferences/series" && request.method == "PUT") {
-                ++audioPuts;
-                return jsonResponse(409, QJsonObject{{u"error"_s, QJsonObject{{u"message"_s, u"Conflict again."_s}}}});
-            }
-            return jsonResponse(404, QJsonObject{});
-        });
-        SeriesTrackPreferences preferences(&fixture.api);
-        preferences.configure(u"video-1"_s, u"episode-1"_s);
-        bool loaded = false;
-        preferences.load([&](bool ok, const QString &) { loaded = ok; });
-        QTRY_VERIFY(loaded);
-
-        bool saved = false;
-        bool saveOk = true;
-        QString saveError;
-        preferences.saveAudio(u"a1-da"_s, [&](bool ok, const QString &error) {
-            saved = true;
-            saveOk = ok;
-            saveError = error;
-        });
-        QTRY_VERIFY(saved);
-        QVERIFY(!saveOk);
-        QVERIFY(!saveError.isEmpty());
-        QCOMPARE(audioPuts, 2);
-        QCOMPARE(audioReads, 2);
-        QTest::qWait(150);
-        QCOMPARE(audioPuts, 2);
-        QVERIFY(!preferences.hasPendingSaves());
-    }
-
     void savingOffSendsNullSubtitleTrackKey()
     {
         Fixture fixture;
@@ -279,6 +181,27 @@ private slots:
         QVERIFY(preferences.subtitle().effectiveTrackKey.isEmpty());
         QVERIFY(preferences.subtitle().choice.has_value());
         QCOMPARE(preferences.subtitle().choice->mode, u"off"_s);
+    }
+
+    void aDeletedClientLeavesNoSaveBehind()
+    {
+        auto fixture = std::make_unique<Fixture>();
+        SeriesTrackPreferences preferences(&fixture->api);
+        preferences.configure(u"video-1"_s, u"episode-1"_s);
+        preferences.saveAudio(u"a-dan"_s);
+        QVERIFY(preferences.hasPendingSaves());
+        fixture.reset();
+        QVERIFY(!preferences.hasPendingSaves());
+        bool idle = false;
+        preferences.whenIdle([&] { idle = true; });
+        QVERIFY(idle);
+
+        Fixture next;
+        preferences.setApiClient(&next.api);
+        preferences.saveAudio(u"a-dan"_s);
+        QTRY_COMPARE(next.server.requests().size(), 1);
+        QCOMPARE(next.server.requests().first().target,
+                 QByteArrayLiteral("/api/user/audio-track-preferences/series?videoId=video-1&episodeId=episode-1"));
     }
 };
 

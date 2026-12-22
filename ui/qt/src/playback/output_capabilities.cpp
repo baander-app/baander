@@ -1,15 +1,16 @@
 #include "playback/output_capabilities.h"
 
+#include "core/bridge/convert.h"
 #include "core/identity.h"
 #include "playback/media_delivery.h"
 #include "playback/mpv_player.h"
+
+#include "baander/client/media/download_capabilities.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QLibrary>
 #include <QProcessEnvironment>
-
-#include <algorithm>
 
 namespace baander::playback {
 
@@ -115,34 +116,13 @@ QStringList mpvDecoderCodecs()
 QVariantMap downloadDeviceCapabilities(const QStringList &decoderCodecs, const OutputCapabilities &output,
                                        const DownloadDisplay &display)
 {
-    constexpr int kSmallestFrame = 1920;
-    constexpr int kLargeScreenPoints = 3000;
-    const auto decoded = [&decoderCodecs](QStringList codecs) {
-        codecs.removeIf([&decoderCodecs](const QString &codec) { return !decoderCodecs.contains(codec); });
-        return codecs;
-    };
-    // FFmpeg's decoders of these codecs take 10 bits and every transfer function.
-    const QStringList tenBit = decoded({QStringLiteral("hevc"), QStringLiteral("av1"), QStringLiteral("vvc")});
-    const bool hdr = display.nativeOutput && output.hdrAvailable();
-    const bool dolbyVision = display.nativeOutput && decoderCodecs.contains(QStringLiteral("hevc"));
-    const int frame = std::max(display.longestPixels, kSmallestFrame);
-    const DestinationCapabilities player = DestinationCapabilities::tvBox();
-    return {
-        {QStringLiteral("containers"), player.containers},
-        {QStringLiteral("videoCodecs"), decoded(player.videoCodecs)},
-        {QStringLiteral("audioCodecs"), decoded(player.audioCodecs)},
-        {QStringLiteral("maxWidth"), frame},
-        {QStringLiteral("maxHeight"), frame},
-        {QStringLiteral("maxBitDepth"), player.maxBitDepth},
-        {QStringLiteral("pixelFormats"), player.pixelFormats},
-        {QStringLiteral("tenBitVideoCodecs"), tenBit},
-        {QStringLiteral("pqVideoCodecs"), tenBit},
-        {QStringLiteral("hlgVideoCodecs"), tenBit},
-        {QStringLiteral("dolbyVisionProfiles"), dolbyVision ? QVariantList{5, 7, 8} : QVariantList()},
-        {QStringLiteral("hdrDisplay"), hdr},
-        {QStringLiteral("screenClass"), display.longestPoints >= kLargeScreenPoints
-                                            ? QStringLiteral("tv_2160p") : QStringLiteral("desktop")},
-    };
+    const client::Json device = client::downloadCapabilities(DestinationCapabilities::tvBox(), core::listToCore(decoderCodecs), {
+        .longestPixels = display.longestPixels,
+        .longestPoints = display.longestPoints,
+        .nativeOutput = display.nativeOutput,
+        .hdr = output.hdrAvailable(),
+    });
+    return core::objectToQt(device).toVariantMap();
 }
 
 QString defaultMpvInputConfPath()

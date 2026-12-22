@@ -19,6 +19,28 @@ add_executable(baander_client_tests
     live/live_message_test.cpp
     live/live_socket_test.cpp
     live/live_updates_test.cpp
+    media/audio_outputs_test.cpp
+    media/audio_settings_test.cpp
+    media/delivery_test.cpp
+    media/display_mode_test.cpp
+    media/download_capabilities_test.cpp
+    media/episode_flow_test.cpp
+    media/equalizer_chain_test.cpp
+    media/language_test.cpp
+    media/loudness_test.cpp
+    media/lyrics_test.cpp
+    media/music_preferences_test.cpp
+    media/music_recovery_test.cpp
+    media/playback_information_test.cpp
+    media/player_preferences_sync_test.cpp
+    media/queue_navigation_test.cpp
+    media/series_track_preferences_test.cpp
+    media/stream_signing_test.cpp
+    media/subtitle_assets_test.cpp
+    media/track_choice_test.cpp
+    media/viewing_client_test.cpp
+    media/viewing_progress_test.cpp
+    media/viewing_test.cpp
 )
 target_link_libraries(baander_client_tests PRIVATE baander::client)
 target_include_directories(baander_client_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

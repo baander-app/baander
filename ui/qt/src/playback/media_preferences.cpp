@@ -1,146 +1,141 @@
 #include "playback/media_preferences.h"
 
-#include <QJsonArray>
-#include <QJsonValue>
-#include <QLocale>
+#include "core/bridge/convert.h"
+
+#include "baander/client/media/episode_flow.h"
+#include "baander/client/media/playback_information.h"
 
 #include <algorithm>
-#include <cmath>
 
 namespace baander::playback {
 
 namespace {
 
-QJsonObject dataObject(const QJsonObject &root)
+QualityChoiceOption qualityToQt(const client::QualityChoice &choice)
 {
-    const QJsonValue data = root.value(QStringLiteral("data"));
-    return data.isObject() ? data.toObject() : root;
+    return {.id = core::toQt(choice.id), .label = core::toQt(choice.label), .width = choice.width, .height = choice.height};
 }
 
-QString stringValue(const QJsonObject &object, const QString &key)
+AudioTrackOption audioToQt(const client::AudioTrack &track)
 {
-    const QJsonValue value = object.value(key);
-    return value.isString() ? value.toString() : QString();
+    return {
+        .key = core::toQt(track.key),
+        .index = track.index,
+        .language = core::toQt(track.language),
+        .title = core::toQt(track.title),
+        .codec = core::toQt(track.codec),
+        .channels = track.channels,
+        .isDefault = track.isDefault,
+        .isCommentary = track.isCommentary,
+    };
 }
 
-std::optional<int> optionalInt(const QJsonObject &object, const QString &key)
+client::AudioTrack trackToCore(const AudioTrackOption &track)
 {
-    const QJsonValue value = object.value(key);
-    if (value.isDouble()) return value.toInt();
-    return std::nullopt;
+    return {
+        .key = core::toCore(track.key),
+        .index = track.index,
+        .language = core::toCore(track.language),
+        .title = core::toCore(track.title),
+        .codec = core::toCore(track.codec),
+        .channels = track.channels,
+        .isDefault = track.isDefault,
+        .isCommentary = track.isCommentary,
+    };
 }
 
-std::optional<double> optionalNumber(const QJsonObject &object, const QString &key)
+SubtitleTrackOption subtitleToQt(const client::SubtitleTrack &track)
 {
-    const QJsonValue value = object.value(key);
-    if (!value.isDouble()) return std::nullopt;
-    const double number = value.toDouble();
-    if (!std::isfinite(number)) return std::nullopt;
-    return number;
+    return {
+        .key = core::toQt(track.key),
+        .sourceKind = core::toQt(track.sourceKind),
+        .listingRevision = core::toQt(track.listingRevision),
+        .fontKeys = core::listToQt(track.fontKeys),
+        .index = track.index,
+        .language = core::toQt(track.language),
+        .title = core::toQt(track.title),
+        .codec = core::toQt(track.codec),
+        .isDefault = track.isDefault,
+        .isForced = track.isForced,
+        .isSdh = track.isSdh,
+        .isText = track.isText,
+    };
 }
 
-std::optional<QString> optionalString(const QJsonObject &object, const QString &key)
+client::SubtitleTrack trackToCore(const SubtitleTrackOption &track)
 {
-    const QJsonValue value = object.value(key);
-    if (value.isString()) return value.toString();
-    return std::nullopt;
+    return {
+        .key = core::toCore(track.key),
+        .sourceKind = core::toCore(track.sourceKind),
+        .listingRevision = core::toCore(track.listingRevision),
+        .fontKeys = core::listToCore(track.fontKeys),
+        .index = track.index,
+        .language = core::toCore(track.language),
+        .title = core::toCore(track.title),
+        .codec = core::toCore(track.codec),
+        .isDefault = track.isDefault,
+        .isForced = track.isForced,
+        .isSdh = track.isSdh,
+        .isText = track.isText,
+    };
 }
 
-std::optional<bool> optionalBool(const QJsonObject &object, const QString &key)
+client::AudioSelection selectionToCore(const AudioSelection &selection)
 {
-    const QJsonValue value = object.value(key);
-    if (value.isBool()) return value.toBool();
-    return std::nullopt;
+    return {
+        .version = selection.version,
+        .choice = selection.choice.transform([](const AudioChoice &choice) {
+            return client::AudioChoice{.language = core::toCore(choice.language), .channels = choice.channels, .commentary = choice.commentary};
+        }),
+        .effectiveTrackKey = core::toCore(selection.effectiveTrackKey),
+        .source = core::toCore(selection.source),
+    };
+}
+
+client::SubtitleSelection selectionToCore(const SubtitleSelection &selection)
+{
+    return {
+        .version = selection.version,
+        .choice = selection.choice.transform([](const SubtitleChoice &choice) {
+            return client::SubtitleChoice{
+                .mode = core::toCore(choice.mode),
+                .language = choice.language.transform(core::toCore),
+                .forced = choice.forced,
+                .sdh = choice.sdh,
+                .title = choice.title.transform(core::toCore),
+            };
+        }),
+        .effectiveTrackKey = core::toCore(selection.effectiveTrackKey),
+        .source = core::toCore(selection.source),
+    };
+}
+
+/** The track that `choose` picks among the converted ones. */
+template<class Option, class Choose>
+std::optional<Option> trackOf(const QList<Option> &options, Choose choose)
+{
+    std::vector<decltype(trackToCore(options.first()))> tracks;
+    for (const Option &option : options) tracks.push_back(trackToCore(option));
+    const auto *track = choose(tracks);
+    return track == nullptr ? std::nullopt : std::optional(options.at(track - tracks.data()));
 }
 
 } // namespace
 
 VideoPlaybackInformation parseVideoPlaybackInformation(const QJsonObject &root)
 {
-    VideoPlaybackInformation information;
-    const QJsonObject data = dataObject(root);
-    if (!data.contains(QStringLiteral("audioTracks")) || !data.contains(QStringLiteral("subtitleTracks"))) {
-        return information;
-    }
-    information.valid = true;
-
-    const QJsonArray qualities = data.value(QStringLiteral("qualityChoices")).toArray();
-    for (const QJsonValue &value : qualities) {
-        if (!value.isObject()) continue;
-        const QJsonObject object = value.toObject();
-        QualityChoiceOption choice;
-        choice.id = stringValue(object, QStringLiteral("id"));
-        if (choice.id.isEmpty()) continue;
-        choice.label = stringValue(object, QStringLiteral("label"));
-        if (choice.label.isEmpty()) choice.label = choice.id;
-        choice.width = optionalInt(object, QStringLiteral("width")).value_or(0);
-        choice.height = optionalInt(object, QStringLiteral("height")).value_or(0);
-        information.qualityChoices.append(choice);
-    }
-
-    const QJsonArray audio = data.value(QStringLiteral("audioTracks")).toArray();
-    for (const QJsonValue &value : audio) {
-        if (!value.isObject()) continue;
-        const QJsonObject object = value.toObject();
-        AudioTrackOption track;
-        track.key = stringValue(object, QStringLiteral("key"));
-        if (track.key.isEmpty()) continue;
-        track.index = optionalInt(object, QStringLiteral("index"));
-        track.language = stringValue(object, QStringLiteral("language"));
-        track.title = stringValue(object, QStringLiteral("title"));
-        track.codec = stringValue(object, QStringLiteral("codec"));
-        track.channels = optionalInt(object, QStringLiteral("channels")).value_or(0);
-        track.isDefault = optionalBool(object, QStringLiteral("isDefault")).value_or(false);
-        track.isCommentary = optionalBool(object, QStringLiteral("isCommentary")).value_or(false);
-        information.audioTracks.append(track);
-    }
-
-    const QJsonArray subtitles = data.value(QStringLiteral("subtitleTracks")).toArray();
-    for (const QJsonValue &value : subtitles) {
-        if (!value.isObject()) continue;
-        const QJsonObject object = value.toObject();
-        SubtitleTrackOption track;
-        track.key = stringValue(object, QStringLiteral("key"));
-        if (track.key.isEmpty()) continue;
-        track.sourceKind = stringValue(object, QStringLiteral("sourceKind"));
-        track.listingRevision = stringValue(object, QStringLiteral("listingRevision"));
-        for (const QJsonValue &font : object.value(QStringLiteral("fontKeys")).toArray()) {
-            if (font.isString() && !font.toString().isEmpty()) track.fontKeys.append(font.toString());
-        }
-        track.index = optionalInt(object, QStringLiteral("index"));
-        track.language = stringValue(object, QStringLiteral("language"));
-        track.title = stringValue(object, QStringLiteral("title"));
-        track.codec = stringValue(object, QStringLiteral("codec"));
-        track.isDefault = optionalBool(object, QStringLiteral("isDefault")).value_or(false);
-        track.isForced = optionalBool(object, QStringLiteral("isForced")).value_or(false);
-        track.isSdh = optionalBool(object, QStringLiteral("isSdh")).value_or(false);
-        track.isText = optionalBool(object, QStringLiteral("isText")).value_or(true);
-        information.subtitleTracks.append(track);
-    }
-
-    const QJsonArray chapters = data.value(QStringLiteral("chapters")).toArray();
-    for (const QJsonValue &value : chapters) {
-        if (!value.isObject()) continue;
-        const QJsonObject object = value.toObject();
-        PlaybackChapter chapter;
-        chapter.start = optionalNumber(object, QStringLiteral("start")).value_or(0);
-        chapter.end = optionalNumber(object, QStringLiteral("end")).value_or(chapter.start);
-        chapter.title = stringValue(object, QStringLiteral("title"));
-        information.chapters.append(chapter);
-    }
-
-    const QJsonObject sheet = data.value(QStringLiteral("preview")).toObject();
-    TimelinePreview preview;
-    preview.interval = optionalNumber(sheet, QStringLiteral("interval")).value_or(0);
-    preview.width = sheet.value(QStringLiteral("width")).toInt();
-    preview.height = sheet.value(QStringLiteral("height")).toInt();
-    preview.columns = sheet.value(QStringLiteral("columns")).toInt();
-    preview.count = sheet.value(QStringLiteral("count")).toInt();
-    if (stringValue(sheet, QStringLiteral("state")) == QStringLiteral("ready") && preview.interval > 0
-        && preview.width > 0 && preview.height > 0 && preview.columns > 0 && preview.count > 0) {
-        information.preview = preview;
-    }
-    return information;
+    const auto information = client::readPlaybackInformation(core::jsonToCore(root));
+    if (!information) return {};
+    return {
+        .valid = true,
+        .qualityChoices = core::listToQt(information->qualityChoices, qualityToQt),
+        .audioTracks = core::listToQt(information->audioTracks, audioToQt),
+        .subtitleTracks = core::listToQt(information->subtitleTracks, subtitleToQt),
+        .chapters = core::listToQt(information->chapters, [](const client::Chapter &chapter) {
+            return PlaybackChapter{.start = chapter.start, .end = chapter.end, .title = core::toQt(chapter.title)};
+        }),
+        .preview = information->preview,
+    };
 }
 
 VideoPlaybackInformation filePlaybackInformation(const QVariantList &tracks, const QVariantList &chapters,
@@ -193,239 +188,91 @@ VideoPlaybackInformation filePlaybackInformation(const QVariantList &tracks, con
     return information;
 }
 
-std::optional<AudioSelection> parseAudioSelection(const QJsonObject &root)
+AudioSelection selectionToQt(const client::AudioSelection &selection)
 {
-    const QJsonObject data = dataObject(root);
-    if (data.isEmpty() || !data.contains(QStringLiteral("version"))
-        || !data.contains(QStringLiteral("effectiveTrackKey"))) {
-        return std::nullopt;
-    }
-    AudioSelection selection;
-    selection.valid = true;
-    selection.version = optionalInt(data, QStringLiteral("version")).value_or(0);
-    selection.effectiveTrackKey = stringValue(data, QStringLiteral("effectiveTrackKey"));
-    selection.source = stringValue(data, QStringLiteral("source"));
-    if (selection.source.isEmpty()) selection.source = QStringLiteral("source");
-    const QJsonValue choice = data.value(QStringLiteral("choice"));
-    if (choice.isObject()) {
-        const QJsonObject object = choice.toObject();
-        AudioChoice parsed;
-        parsed.language = stringValue(object, QStringLiteral("language"));
-        parsed.channels = optionalInt(object, QStringLiteral("channels")).value_or(1);
-        parsed.commentary = optionalBool(object, QStringLiteral("commentary")).value_or(false);
-        selection.choice = parsed;
-    }
-    return selection;
+    return {
+        .version = selection.version,
+        .choice = selection.choice.transform([](const client::AudioChoice &choice) {
+            return AudioChoice{.language = core::toQt(choice.language), .channels = choice.channels, .commentary = choice.commentary};
+        }),
+        .effectiveTrackKey = core::toQt(selection.effectiveTrackKey),
+        .source = core::toQt(selection.source),
+    };
 }
 
-std::optional<SubtitleSelection> parseSubtitleSelection(const QJsonObject &root)
+SubtitleSelection selectionToQt(const client::SubtitleSelection &selection)
 {
-    const QJsonObject data = dataObject(root);
-    if (data.isEmpty() || !data.contains(QStringLiteral("version"))
-        || !data.contains(QStringLiteral("effectiveTrackKey"))) {
-        return std::nullopt;
-    }
-    SubtitleSelection selection;
-    selection.valid = true;
-    selection.version = optionalInt(data, QStringLiteral("version")).value_or(0);
-    selection.effectiveTrackKey = stringValue(data, QStringLiteral("effectiveTrackKey"));
-    selection.source = stringValue(data, QStringLiteral("source"));
-    if (selection.source.isEmpty()) selection.source = QStringLiteral("source");
-    const QJsonValue choice = data.value(QStringLiteral("choice"));
-    if (choice.isObject()) {
-        const QJsonObject object = choice.toObject();
-        SubtitleChoice parsed;
-        parsed.mode = stringValue(object, QStringLiteral("mode"));
-        if (parsed.mode.isEmpty()) parsed.mode = QStringLiteral("off");
-        parsed.language = optionalString(object, QStringLiteral("language"));
-        parsed.forced = optionalBool(object, QStringLiteral("forced"));
-        parsed.sdh = optionalBool(object, QStringLiteral("sdh"));
-        parsed.title = optionalString(object, QStringLiteral("title"));
-        selection.choice = parsed;
-    }
-    return selection;
+    return {
+        .version = selection.version,
+        .choice = selection.choice.transform([](const client::SubtitleChoice &choice) {
+            return SubtitleChoice{
+                .mode = core::toQt(choice.mode),
+                .language = choice.language.transform(core::toQt),
+                .forced = choice.forced,
+                .sdh = choice.sdh,
+                .title = choice.title.transform(core::toQt),
+            };
+        }),
+        .effectiveTrackKey = core::toQt(selection.effectiveTrackKey),
+        .source = core::toQt(selection.source),
+    };
 }
 
 QList<IntroSegment> parseIntroSegments(const QJsonObject &root)
 {
-    const QJsonObject data = dataObject(root);
-    const QJsonArray segments = data.value(QStringLiteral("segments")).toArray();
-    QList<IntroSegment> result;
-    for (const QJsonValue &value : segments) {
-        if (!value.isObject()) continue;
-        const QJsonObject object = value.toObject();
-        IntroSegment segment;
-        segment.episodePublicId = stringValue(object, QStringLiteral("episodePublicId"));
-        segment.type = stringValue(object, QStringLiteral("type"));
-        if (segment.type != QStringLiteral("intro")) continue;
-        const auto start = optionalNumber(object, QStringLiteral("start"));
-        const auto end = optionalNumber(object, QStringLiteral("end"));
-        if (!start || !end || *start < 0 || *end <= *start) continue;
-        segment.start = *start;
-        segment.end = *end;
-        result.append(segment);
-    }
-    return result;
+    return core::listToQt(client::readIntroSegments(core::jsonToCore(root)), [](const client::IntroSegment &segment) {
+        return IntroSegment{.episodePublicId = core::toQt(segment.episodePublicId), .start = segment.start, .end = segment.end};
+    });
 }
 
 std::optional<EpisodeSuccessor> parseEpisodeSuccessor(const QJsonObject &root)
 {
-    const QJsonObject data = dataObject(root);
-    if (data.isEmpty() || !data.contains(QStringLiteral("sourceEpisodeId"))) return std::nullopt;
-    EpisodeSuccessor successor;
-    successor.valid = true;
-    successor.sourceEpisodeId = stringValue(data, QStringLiteral("sourceEpisodeId"));
-    successor.sourceVideoId = stringValue(data, QStringLiteral("sourceVideoId"));
-    successor.fileHash = stringValue(data, QStringLiteral("fileHash"));
-    successor.fileEndSourceEpisodeId = stringValue(data, QStringLiteral("fileEndSourceEpisodeId"));
-    successor.sourceDurationSeconds = optionalNumber(data, QStringLiteral("sourceDurationSeconds"));
-    successor.creditsStartSeconds = optionalNumber(data, QStringLiteral("creditsStartSeconds"));
-    successor.successorStartSeconds = optionalNumber(data, QStringLiteral("successorStartSeconds"));
-    const QJsonValue next = data.value(QStringLiteral("successor"));
-    if (next.isObject()) successor.successor = core::viewingItemFromJson(next.toObject());
-    const QJsonValue fileEnd = data.value(QStringLiteral("fileEndSuccessor"));
-    if (fileEnd.isObject()) successor.fileEndSuccessor = core::viewingItemFromJson(fileEnd.toObject());
-    return successor;
+    return client::readEpisodeSuccessor(core::jsonToCore(root)).transform([](const client::EpisodeSuccessor &successor) {
+        return EpisodeSuccessor{
+            .valid = true,
+            .sourceEpisodeId = core::toQt(successor.sourceEpisodeId),
+            .sourceVideoId = core::toQt(successor.sourceVideoId),
+            .creditsStartSeconds = successor.creditsStartSeconds,
+            .successor = successor.successor.transform(core::itemToQt),
+            .fileEndSuccessor = successor.fileEndSuccessor.transform(core::itemToQt),
+            .successorStartSeconds = successor.successorStartSeconds,
+        };
+    });
 }
 
 std::optional<bool> parseUserSettingBoolean(const QJsonObject &root, const QString &key)
 {
-    const QJsonValue data = root.value(QStringLiteral("data"));
-    const QJsonArray entries = data.isArray() ? data.toArray() : QJsonArray{data.toObject()};
-    for (const QJsonValue &value : entries) {
-        if (!value.isObject()) continue;
-        const QJsonObject entry = value.toObject();
-        if (entry.value(QStringLiteral("key")).toString() != key) continue;
-        const QJsonValue setting = entry.value(QStringLiteral("value"));
-        if (setting.isBool()) return setting.toBool();
-    }
-    return std::nullopt;
+    return client::readUserSwitch(core::jsonToCore(root), core::toCore(key));
 }
 
-std::optional<AudioTrackOption> resolveAudioTrack(const VideoPlaybackInformation &information,
-                                                  const AudioSelection &selection)
+std::optional<AudioTrackOption> resolveAudioTrack(const VideoPlaybackInformation &information, const AudioSelection &selection)
 {
-    const bool allowCommentary = selection.choice && selection.choice->commentary;
-    const auto findKey = [&](const QString &key) -> std::optional<AudioTrackOption> {
-        if (key.isEmpty()) return std::nullopt;
-        for (const AudioTrackOption &track : information.audioTracks) {
-            if (track.key != key) continue;
-            if (track.isCommentary && !allowCommentary) return std::nullopt;
-            return track;
-        }
-        return std::nullopt;
-    };
-    if (const auto resolved = findKey(selection.effectiveTrackKey)) return resolved;
-
-    const AudioTrackOption *defaultTrack = nullptr;
-    const AudioTrackOption *firstTrack = nullptr;
-    const AudioTrackOption *defaultNonCommentary = nullptr;
-    const AudioTrackOption *firstNonCommentary = nullptr;
-    for (const AudioTrackOption &track : information.audioTracks) {
-        if (firstTrack == nullptr) firstTrack = &track;
-        if (track.isDefault && defaultTrack == nullptr) defaultTrack = &track;
-        if (track.isCommentary) continue;
-        if (firstNonCommentary == nullptr) firstNonCommentary = &track;
-        if (track.isDefault) defaultNonCommentary = &track;
-    }
-    const AudioTrackOption *chosen = nullptr;
-    if (allowCommentary) {
-        chosen = defaultTrack != nullptr ? defaultTrack : firstTrack;
-    } else {
-        chosen = defaultNonCommentary != nullptr ? defaultNonCommentary : firstNonCommentary;
-    }
-    if (chosen == nullptr) return std::nullopt;
-    return *chosen;
+    return trackOf(information.audioTracks, [&](const auto &tracks) { return client::chosenTrack(tracks, selectionToCore(selection)); });
 }
 
-std::optional<SubtitleTrackOption> resolveSubtitleTrack(const VideoPlaybackInformation &information,
-                                                        const SubtitleSelection &selection)
+std::optional<SubtitleTrackOption> resolveSubtitleTrack(const VideoPlaybackInformation &information, const SubtitleSelection &selection)
 {
-    if (selection.effectiveTrackKey.isEmpty()) return std::nullopt;
-    for (const SubtitleTrackOption &track : information.subtitleTracks) {
-        if (track.key == selection.effectiveTrackKey) return track;
-    }
-    return std::nullopt;
+    return trackOf(information.subtitleTracks, [&](const auto &tracks) { return client::chosenTrack(tracks, selectionToCore(selection)); });
 }
 
-namespace {
-
-/** ISO 639-1 and both ISO 639-2 forms compare equal; an empty or unknown code gives AnyLanguage. */
-QLocale::Language languageOf(const QString &code)
+std::optional<AudioTrackOption> discAudioTrack(const VideoPlaybackInformation &information, int stream, const QString &language)
 {
-    const QString primary = code.trimmed().section(QLatin1Char('-'), 0, 0);
-    return primary.isEmpty() ? QLocale::AnyLanguage : QLocale::codeToLanguage(primary);
+    return trackOf(information.audioTracks, [&](const auto &tracks) { return client::discTrack(tracks, stream, core::toCore(language)); });
 }
 
-/**
- * The track that plays a disc's logical stream. The stream number is the track's place in the
- * list when the disc declares every stream; a track of another language there means the list
- * skips an undeclared stream, so the stream is counted among the tracks of its own language.
- */
-template<typename Track>
-std::optional<Track> discStreamTrack(const QList<Track> &tracks, int stream, const QString &language)
+std::optional<SubtitleTrackOption> discSubtitleTrack(const VideoPlaybackInformation &information, int stream, const QString &language)
 {
-    if (stream < 0) return std::nullopt;
-    const std::optional<Track> placed = stream < tracks.size() ? std::optional<Track>(tracks.at(stream))
-                                                               : std::nullopt;
-    const QLocale::Language wanted = languageOf(language);
-    if (wanted == QLocale::AnyLanguage) return placed;
-    if (placed) {
-        const QLocale::Language found = languageOf(placed->language);
-        if (found == wanted || found == QLocale::AnyLanguage) return placed;
-    }
-    QList<Track> sameLanguage;
-    int before = 0;
-    for (int i = 0; i < tracks.size(); ++i) {
-        if (languageOf(tracks.at(i).language) != wanted) continue;
-        if (i < stream) ++before;
-        sameLanguage.append(tracks.at(i));
-    }
-    if (sameLanguage.isEmpty()) return placed;
-    return sameLanguage.at(std::min<qsizetype>(before, sameLanguage.size() - 1));
-}
-
-} // namespace
-
-std::optional<AudioTrackOption> discAudioTrack(const VideoPlaybackInformation &information, int stream,
-                                               const QString &language)
-{
-    return discStreamTrack(information.audioTracks, stream, language);
-}
-
-std::optional<SubtitleTrackOption> discSubtitleTrack(const VideoPlaybackInformation &information, int stream,
-                                                     const QString &language)
-{
-    QList<SubtitleTrackOption> embedded;
-    for (const SubtitleTrackOption &track : information.subtitleTracks) {
-        if (track.sourceKind == QStringLiteral("embedded")) embedded.append(track);
-    }
-    return discStreamTrack(embedded, stream, language);
+    return trackOf(information.subtitleTracks, [&](const auto &tracks) { return client::discTrack(tracks, stream, core::toCore(language)); });
 }
 
 QString audioTrackLabel(const AudioTrackOption &track)
 {
-    QString label = track.title.trimmed();
-    if (label.isEmpty()) label = track.language.trimmed().toUpper();
-    if (label.isEmpty()) label = track.key;
-    QStringList details;
-    if (!track.codec.isEmpty()) details.append(track.codec.toUpper());
-    if (track.channels > 0) details.append(QStringLiteral("%1 ch").arg(track.channels));
-    if (track.isCommentary) details.append(QStringLiteral("Commentary"));
-    if (!details.isEmpty()) label += QStringLiteral(" · ") + details.join(QStringLiteral(" · "));
-    return label;
+    return core::toQt(client::audioTrackLabel(trackToCore(track)));
 }
 
 QString subtitleTrackLabel(const SubtitleTrackOption &track)
 {
-    QString label = track.title.trimmed();
-    if (label.isEmpty()) label = track.language.trimmed().toUpper();
-    if (label.isEmpty()) label = track.key;
-    QStringList details;
-    if (track.isForced) details.append(QStringLiteral("Forced"));
-    if (track.isSdh) details.append(QStringLiteral("SDH"));
-    if (!details.isEmpty()) label += QStringLiteral(" · ") + details.join(QStringLiteral(" · "));
-    return label;
+    return core::toQt(client::subtitleTrackLabel(trackToCore(track)));
 }
 
 } // namespace baander::playback
