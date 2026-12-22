@@ -305,9 +305,14 @@ private slots:
         DeviceFlow flow(&api, fixture.keyStorage, fixture.memberStore);
         flow.setTimeScale(0.005);
         QSignalSpy deniedSpy(&flow, &DeviceFlow::codeDenied);
+        // The first code lasts a few milliseconds, less than a busy machine needs between two polls.
+        QStringList codes;
+        connect(&flow, &DeviceFlow::codeChanged, &flow, [&] {
+            if (!flow.userCode().isEmpty() && !codes.contains(flow.userCode())) codes.append(flow.userCode());
+        });
         flow.startNewMemberSignIn();
-        QTRY_VERIFY_WITH_TIMEOUT(flow.userCode() == u"DENY-ONE"_s, 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(flow.userCode() == u"DENY-TWO"_s, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(flow.userCode() == u"DENY-TWO"_s, 5000);
+        QCOMPARE(codes, (QStringList{u"DENY-ONE"_s, u"DENY-TWO"_s}));
 
         QCOMPARE(deniedSpy.count(), 1);
         QCOMPARE(*authorizeCount, 2);
