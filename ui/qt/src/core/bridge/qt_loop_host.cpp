@@ -2,6 +2,9 @@
 
 #include "core/bridge/continuous_clock.h"
 
+#include <QCoreApplication>
+#include <QObject>
+#include <QPointer>
 #include <QRandomGenerator>
 
 #include <algorithm>
@@ -50,6 +53,19 @@ void QtLoopHost::wakeAt(std::optional<client::MonotonicTime> time)
     wake_ = time;
     if (!time) return timer_.stop();
     timer_.start(std::clamp(*time - monotonicNow(), client::milliseconds(0), kLongestWait));
+}
+
+client::Loop &appLoop()
+{
+    struct Holder : QObject
+    {
+        using QObject::QObject;
+        QtLoopHost host;
+    };
+    // It goes with the application, and a test program can have several one after another.
+    static QPointer<Holder> holder;
+    if (!holder) holder = new Holder(QCoreApplication::instance());
+    return holder->host.loop();
 }
 
 } // namespace baander::core

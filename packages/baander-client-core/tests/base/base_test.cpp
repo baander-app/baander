@@ -67,6 +67,16 @@ TEST_CASE("text")
     CHECK(validUtf8("€😀") == "€😀");
 }
 
+TEST_CASE("the date of an HTTP header")
+{
+    CHECK(parseHttpTime("Tue, 22 Dec 2026 21:45:00 GMT") == parseIsoTime("2026-12-22T21:45:00Z"));
+    CHECK(parseHttpTime("Sun, 01 Feb 2026 00:00:09 GMT") == parseIsoTime("2026-02-01T00:00:09Z"));
+    for (const char *text : {"", "Tue, 22 Dec 2026 21:45:00 CET", "Tue, 31 Feb 2026 21:45:00 GMT", "Tue, 22 anF 2026 21:45:00 GMT",
+                             "Tue, 22 Dec 2026 24:45:00 GMT", "Tue, 2x Dec 2026 21:45:00 GMT"}) {
+        CHECK_FALSE(parseHttpTime(text));
+    }
+}
+
 TEST_CASE("iso times")
 {
     CHECK(isoTime(WallTime(milliseconds(0))) == "1970-01-01T00:00:00.000Z");

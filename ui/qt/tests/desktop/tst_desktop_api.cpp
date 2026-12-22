@@ -418,7 +418,7 @@ private slots:
         const QVariantMap failure = lastResponse(responses);
         QVERIFY(!failure.value(u"ok"_s).toBool());
         QCOMPARE(failure.value(u"status"_s).toInt(), 0);
-        QVERIFY(failure.value(u"error"_s).toString().contains(u"No signed-in"_s));
+        QVERIFY(failure.value(u"error"_s).toString().contains(u"not signed in"_s));
     }
 
     void theServerIsProbedWithoutAnAccount()

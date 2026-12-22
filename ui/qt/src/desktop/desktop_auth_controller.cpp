@@ -319,7 +319,7 @@ bool DesktopAuthController::adoptAuthResponse(const QJsonObject &root, const QSt
     }
     QString tokenError;
     const auto tokens = baander::core::tokenPairFromFirstPartyJson(
-        root, QDateTime::currentDateTimeUtc(), {}, &tokenError);
+        root, QDateTime::currentDateTimeUtc(), &tokenError);
     if (!tokens) {
         if (error != nullptr) {
             *error = tokenError.isEmpty() ? QStringLiteral("The sign-in answer had no tokens.") : tokenError;

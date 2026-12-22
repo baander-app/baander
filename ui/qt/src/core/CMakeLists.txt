@@ -3,6 +3,7 @@ qt_add_library(core STATIC
     device_identity.cpp device_identity.h
     bridge/continuous_clock.cpp bridge/continuous_clock.h
     bridge/convert.cpp bridge/convert.h
+    bridge/qt_http.cpp bridge/qt_http.h
     bridge/qt_loop_host.cpp bridge/qt_loop_host.h
     secure_file.cpp secure_file.h
     key_store.cpp key_store.h

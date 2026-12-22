@@ -1,0 +1,50 @@
+#pragma once
+
+#include "baander/client/base/json.h"
+#include "baander/client/platform/http.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace baander::client {
+
+/** Why a request never left the client. */
+enum class NotSent {
+    None,
+    NoServer,
+    SignedOut,
+    /** Another account signed in before the request went out. */
+    AccountChanged,
+    /** The key is missing or refused to sign. */
+    KeyFailed,
+};
+
+/** What came of a request. */
+struct ApiAnswer
+{
+    /** 0 when no answer came. */
+    int status = 0;
+    HttpHeaders headers;
+    /** Empty when a sink took it. */
+    std::string body;
+    HttpError error = HttpError::None;
+    NotSent notSent = NotSent::None;
+    /** What the system or the key said about the error. */
+    std::string detail;
+    /** Where a redirect that was not followed leads. */
+    std::string movedTo;
+
+    bool ok() const { return error == HttpError::None && status >= 200 && status < 300; }
+    std::string_view header(std::string_view name) const { return headerValue(headers, name); }
+    /** The body, parsed on first use; null when it is not JSON. */
+    const Json &json() const;
+    /** The code of an OAuth error answer, empty for another one. */
+    std::string oauthError() const { return json()["error"].string(); }
+    std::string oauthErrorDescription() const { return json()["error_description"].string(); }
+
+private:
+    mutable std::optional<Json> json_;
+};
+
+} // namespace baander::client

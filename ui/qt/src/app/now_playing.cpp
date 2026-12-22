@@ -21,17 +21,12 @@ namespace {
 /** Positions of a running player arrive late by up to about a second. */
 constexpr double kJumpSeconds = 1.5;
 constexpr int kArtworkPixels = 512;
+constexpr qsizetype kMaxArtworkBytes = 20 * 1024 * 1024;
 
 bool isActive(const QString &state)
 {
     return state == QStringLiteral("playing") || state == QStringLiteral("loading")
         || state == QStringLiteral("negotiating");
-}
-
-bool sameOrigin(const QUrl &left, const QUrl &right)
-{
-    constexpr auto kPath = QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment | QUrl::RemoveUserInfo;
-    return left.adjusted(kPath) == right.adjusted(kPath);
 }
 
 } // namespace
@@ -251,9 +246,9 @@ void NowPlaying::readArtwork(const QString &source)
     if (source.isEmpty() || api == nullptr) return;
     core::ApiRequest request;
     request.path = source;
-    // A radio station's logo lies on the station's own host, which gets no credentials.
-    request.authenticated = request.dpop = sameOrigin(api->baseUrl().resolved(QUrl(source)), api->baseUrl());
     request.headers = {{QByteArrayLiteral("Accept"), QByteArrayLiteral("image/*")}};
+    // A radio station's logo comes from whatever host the station names.
+    request.maximumBody = kMaxArtworkBytes;
     api->send(request, [self = QPointer(this), source](const core::ApiResponse &response) {
         if (self && self->artworkSource_ == source && response.ok) self->storeArtwork(response.body);
     });

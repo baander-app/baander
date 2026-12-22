@@ -1,5 +1,9 @@
 add_executable(baander_client_tests
     main.cpp
+    api/api_client_test.cpp
+    api/failure_test.cpp
+    api/query_test.cpp
+    api/tokens_test.cpp
     auth/dpop_proof_test.cpp
     auth/signature_format_test.cpp
     base/base_test.cpp

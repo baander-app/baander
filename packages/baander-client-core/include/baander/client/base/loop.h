@@ -61,9 +61,11 @@ public:
     /** The time of the next timer, or now when a task waits. */
     std::optional<MonotonicTime> nextDue() const;
 
+    /** Stops a debug build that is on another thread than the loop's. */
+    void checkThread() const;
+
 private:
     void wake();
-    void checkThread() const;
 
     LoopHost &host_;
     std::deque<Task> tasks_;

@@ -32,8 +32,6 @@ PendingLogouts::PendingLogouts(QString directory, core::KeyStorage &keys, QObjec
     , directory_(std::move(directory))
     , keys_(keys)
 {
-    // A followed redirect would carry the refresh token to whatever address the answer names.
-    network_.setRedirectPolicy(QNetworkRequest::ManualRedirectPolicy);
     network_.setTransferTimeout(kRequestTimeout);
     retry_.setSingleShot(true);
     connect(&retry_, &QTimer::timeout, this, &PendingLogouts::startPass);

@@ -6,6 +6,11 @@ option(BAANDER_CLIENT_BUILD_TESTS "Build the test suite" ON)
 option(BAANDER_CLIENT_SANITIZE "Build with the address and undefined-behaviour sanitizers" OFF)
 
 add_library(baander-client STATIC
+    src/api/answer.cpp
+    src/api/api_client.cpp
+    src/api/failure.cpp
+    src/api/query.cpp
+    src/api/tokens.cpp
     src/auth/dpop_proof.cpp
     src/auth/signature_format.cpp
     src/base/encoding.cpp

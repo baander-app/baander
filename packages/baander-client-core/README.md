@@ -27,6 +27,7 @@ The Qt client's build includes the library and its tests.
 | `include/baander/client/base` | JSON, text, addresses, times, hashing, the loop, timers, signals and scopes |
 | `include/baander/client/platform` | What the app supplies |
 | `include/baander/client/auth` | DPoP proofs |
+| `include/baander/client/api` | Requests to the server, tokens and failures |
 | `src` | The implementation, in the same areas |
 | `tests` | doctest suites in the same areas; `tests/support` has the services in memory |
 | `third_party` | nlohmann/json 3.12.0, used only by `src/base/json.cpp`, and doctest 2.5.3, used only by the tests |

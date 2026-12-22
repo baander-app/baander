@@ -1,0 +1,34 @@
+#pragma once
+
+#include "baander/client/api/answer.h"
+#include "baander/client/base/time.h"
+
+#include <string>
+
+namespace baander::client {
+
+/** Why a request failed, in the server's words where it gave any. */
+struct Failure
+{
+    /** One or more sentences to show. */
+    std::string message;
+    /**
+     * The server's code. Without its answer: `server_unreachable`, `server_timeout`,
+     * `connection_lost`, `answer_too_large`, `answer_invalid`, `server_moved`, `no_server`,
+     * `signed_out`, `account_changed` or `key_failed`.
+     */
+    std::string code;
+    std::string reason;
+    int status = 0;
+    seconds retryAfter{0};
+    /** Whether the message says more than the status, so that a screen's own sentence is no better. */
+    bool explained = false;
+};
+
+/** The failure in an answer that is not ok(). */
+Failure failureOf(const ApiAnswer &answer, WallTime now);
+
+/** The time a `Retry-After` header asks to wait, as seconds or as a date; 0 without one. */
+seconds retryAfterOf(const HttpHeaders &headers, WallTime now);
+
+} // namespace baander::client

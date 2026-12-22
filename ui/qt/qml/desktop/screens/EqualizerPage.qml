@@ -201,7 +201,7 @@ FocusScope {
         return {
             ok: false, status: 0, data: null,
             error: "The desktop API bridge is not connected.",
-            errorCode: "bridge_unavailable", errorReason: "", retryAfterSeconds: 0, networkError: 1
+            errorCode: "bridge_unavailable", errorReason: "", retryAfterSeconds: 0, networkError: true
         };
     }
 

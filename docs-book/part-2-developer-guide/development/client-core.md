@@ -25,10 +25,23 @@ interface for each of these and hands it over:
 |---|---|
 | `LoopHost` | a clock that counts sleep, the time of day, random bytes and a wake-up |
 | `DpopKey` | a private key that signs, wherever the platform keeps it |
+| `Http` | one request at a time, with its head before its body; a body can go to a sink of the app, such as a file or a player's buffer, without passing through the core |
 
 `ui/qt/src/core/bridge` has the Qt client's side, and the conversions between Qt's types and
-the core's. The interfaces for HTTP, WebSocket, storage and the player follow with the rules
-that need them.
+the core's. The interfaces for WebSocket, storage and the player follow with the rules that
+need them.
+
+## Requests
+
+`ApiClient` sends every request to the server. It signs with a fresh DPoP proof, keeps the
+server's next nonce, and refreshes an expired access token once for all requests that wait
+for it. A request whose address belongs to another server gets no credentials. A request
+with credentials or a body is never redirected: a 3xx answer is a failure that names the new
+address, because a redirect would carry the token or the password there.
+
+`failureOf` turns an answer that is not ok into a `Failure`: the server's message where it
+gave one, else a sentence about what happened, with a code such as `server_unreachable`.
+Every client shows that message.
 
 ## One thread and one loop
 

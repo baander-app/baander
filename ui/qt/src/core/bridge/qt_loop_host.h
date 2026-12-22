@@ -25,4 +25,7 @@ private:
     client::Loop loop_{*this};
 };
 
+/** The loop of the application's main thread, which every core object of the app shares. */
+client::Loop &appLoop();
+
 } // namespace baander::core

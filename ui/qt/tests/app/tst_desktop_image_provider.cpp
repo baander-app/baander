@@ -1,0 +1,154 @@
+#include "app/desktop_image_provider.h"
+#include "core/file_key_store.h"
+#include "desktop/desktop_auth_controller.h"
+#include "desktop/desktop_image_source.h"
+
+#include "../core/local_http_server.h"
+#include "../desktop/desktop_test_helpers.h"
+
+#include <QBuffer>
+#include <QImage>
+#include <QTest>
+#include <QThread>
+
+#include <memory>
+
+using namespace Qt::StringLiterals;
+using namespace baander;
+using namespace desktop_test;
+
+namespace {
+
+QByteArray png(const QSize &size)
+{
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return bytes;
+}
+
+/** What the engine does with one image: it asks from a thread of its own and keeps the response until it is finished. */
+struct Asked
+{
+    std::unique_ptr<QQuickImageResponse> response;
+    int finished = 0;
+
+    QSize size() const
+    {
+        const std::unique_ptr<QQuickTextureFactory> texture(response->textureFactory());
+        return texture ? texture->textureSize() : QSize();
+    }
+};
+
+} // namespace
+
+class DesktopImageProviderTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        fixture_ = std::make_unique<Fixture>();
+        server_ = std::make_unique<LocalHttpServer>();
+        fixture_->setServerUrl(server_->baseUrl().toString());
+        auth_ = fixture_->controller();
+        core::FileKeyStore keys(fixture_->directory.filePath(u"keys"_s));
+        auth_->apiClient()->setDpopKey(keys.create(u"member"_s));
+        core::TokenPair tokens;
+        tokens.accessToken = u"access"_s;
+        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
+        auth_->apiClient()->setTokens(tokens);
+        provider_ = std::make_unique<app::DesktopImageProvider>(auth_.get());
+    }
+
+    void cleanup()
+    {
+        provider_.reset();
+        auth_.reset();
+        server_.reset();
+        fixture_.reset();
+    }
+
+    void loadsWithTheSessionsCredentialsFromAnotherThread()
+    {
+        server_->setHandler([](const LocalHttpServer::Request &) { return LocalHttpServer::Response{200, {}, png({64, 32})}; });
+        const auto cover = ask(u"/api/images/cover/file"_s, {32, 32});
+        QTRY_COMPARE(cover->finished, 1);
+        QCOMPARE(cover->response->errorString(), QString());
+        QCOMPARE(cover->size(), QSize(32, 16));
+        QCOMPARE(server_->requests().size(), 1);
+        QCOMPARE(server_->requests().first().headers.value("authorization"), "DPoP access");
+        QCOMPARE(server_->requests().first().headers.value("accept"), "image/*");
+
+        // The same size comes from memory, another size from the server.
+        const auto again = ask(u"/api/images/cover/file"_s, {32, 32});
+        QTRY_COMPARE(again->finished, 1);
+        QCOMPARE(again->size(), QSize(32, 16));
+        QCOMPARE(server_->requests().size(), 1);
+        const auto larger = ask(u"/api/images/cover/file"_s, {});
+        QTRY_COMPARE(larger->finished, 1);
+        QCOMPARE(larger->size(), QSize(64, 32));
+        QCOMPARE(server_->requests().size(), 2);
+    }
+
+    void aFailureSaysWhy()
+    {
+        server_->setHandler([](const LocalHttpServer::Request &request) {
+            return request.path == "/api/images/gone/file" ? LocalHttpServer::Response{404, {}, {}}
+                                                           : LocalHttpServer::Response{200, {}, "no image"};
+        });
+        const auto gone = ask(u"/api/images/gone/file"_s, {});
+        QTRY_COMPARE(gone->finished, 1);
+        QCOMPARE(gone->response->errorString(), u"The server answered with status 404."_s);
+        const auto text = ask(u"/api/images/text/file"_s, {});
+        QTRY_COMPARE(text->finished, 1);
+        QCOMPARE(text->response->errorString(), u"The image data could not be decoded."_s);
+        const auto broken = askId(u"not base64!"_s, {});
+        QTRY_COMPARE(broken->finished, 1);
+        QVERIFY(!broken->response->errorString().isEmpty());
+    }
+
+    void aCancelledImageStillFinishesSoThatTheEngineDeletesIt()
+    {
+        server_->setHandler([](const LocalHttpServer::Request &) { return LocalHttpServer::Response{200, {}, png({8, 8}), 200}; });
+        const auto early = ask(u"/api/images/early/file"_s, {});
+        early->response->cancel();
+        QTRY_COMPARE(early->finished, 1);
+        QCOMPARE(server_->requests().size(), 0);
+
+        const auto late = ask(u"/api/images/late/file"_s, {});
+        QTRY_COMPARE(server_->requests().size(), 1);
+        late->response->cancel();
+        QTRY_COMPARE(late->finished, 1);
+        QCOMPARE(late->size(), QSize());
+    }
+
+private:
+    std::shared_ptr<Asked> ask(const QString &path, const QSize &size)
+    {
+        return askId(desktop::desktopImageSource(path).mid(u"image://desktop/"_s.size()), size);
+    }
+
+    std::shared_ptr<Asked> askId(const QString &id, const QSize &size)
+    {
+        auto asked = std::make_shared<Asked>();
+        const std::unique_ptr<QThread> thread(QThread::create([&] { asked->response.reset(provider_->requestImageResponse(id, size)); }));
+        thread->start();
+        thread->wait();
+        // Nothing has run on this thread since, so no signal is missed.
+        connect(asked->response.get(), &QQuickImageResponse::finished, this, [asked = asked.get()] { ++asked->finished; });
+        return asked;
+    }
+
+    std::unique_ptr<Fixture> fixture_;
+    std::unique_ptr<LocalHttpServer> server_;
+    std::unique_ptr<desktop::DesktopAuthController> auth_;
+    std::unique_ptr<app::DesktopImageProvider> provider_;
+};
+
+QTEST_MAIN(DesktopImageProviderTest)
+#include "tst_desktop_image_provider.moc"

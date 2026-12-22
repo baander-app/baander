@@ -102,6 +102,29 @@ std::optional<WallTime> parseIsoTime(std::string_view text)
     return reader.ok() && reader.atEnd() ? std::optional(time) : std::nullopt;
 }
 
+std::optional<WallTime> parseHttpTime(std::string_view text)
+{
+    using namespace std::chrono;
+    constexpr std::string_view kMonths = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    constexpr std::size_t kLength = std::string_view("Tue, 22 Dec 2026 21:45:00 GMT").size();
+    if (text.size() != kLength || text.substr(3, 2) != ", " || !text.ends_with(" GMT")) return std::nullopt;
+    const std::size_t m = kMonths.find(text.substr(8, 3));
+    if (m == std::string_view::npos || m % 3 != 0) return std::nullopt;
+    Reader reader(text.substr(5));
+    const int d = reader.digits(2);
+    for (int i = 0; i < 5; ++i) reader.take();
+    const int y = reader.digits(4);
+    reader.expect(" ");
+    const int h = reader.digits(2);
+    reader.expect(":");
+    const int min = reader.digits(2);
+    reader.expect(":");
+    const int s = reader.digits(2);
+    const year_month_day date{year(y), month(static_cast<unsigned>(m / 3 + 1)), day(static_cast<unsigned>(d))};
+    if (!reader.ok() || !date.ok() || h > 23 || min > 59 || s > 60) return std::nullopt;
+    return sys_days(date) + hours(h) + minutes(min) + seconds(s);
+}
+
 std::string isoTime(WallTime time)
 {
     using namespace std::chrono;

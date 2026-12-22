@@ -77,7 +77,6 @@ private:
                  const QVariantMap &query, const QJSValue &callback);
     int sendRequest(const baander::core::ApiRequest &request, const QJSValue &callback);
     int deliverLocalResponse(const QVariantMap &response, const QJSValue &callback);
-    static QString pathWithQuery(const QString &path, const QVariantMap &query);
     static QVariantMap responseMap(const baander::core::ApiResponse &response, bool sessionChanged);
 
     DesktopAuthController *auth_ = nullptr;

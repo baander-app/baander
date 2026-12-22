@@ -8,6 +8,8 @@
 #include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -28,14 +30,6 @@ QJsonObject proofClaims(const LocalHttpServer::Request &request)
     return QJsonDocument::fromJson(decoded(parts.at(1))).object();
 }
 
-QJsonObject proofHeader(const LocalHttpServer::Request &request)
-{
-    const QString proof = QString::fromUtf8(request.headers.value("dpop"));
-    const QStringList parts = proof.split(u'.');
-    if (parts.size() != 3) return {};
-    return QJsonDocument::fromJson(decoded(parts.at(0))).object();
-}
-
 } // namespace
 
 class ApiClientTest : public QObject
@@ -43,119 +37,6 @@ class ApiClientTest : public QObject
     Q_OBJECT
 
 private slots:
-    void nonceChallengeRetriesOnceWithNewNonce()
-    {
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        FileKeyStore store(directory.path());
-        const auto key = store.create(u"member-a"_s);
-        QVERIFY(key != nullptr);
-
-        LocalHttpServer server;
-        auto calls = std::make_shared<int>(0);
-        server.setHandler([calls](const LocalHttpServer::Request &) {
-            ++(*calls);
-            if (*calls == 1) {
-                return LocalHttpServer::Response{
-                    400,
-                    {{"DPoP-Nonce", "nonce-1"}, {"Content-Type", "application/json"}},
-                    "{\"error\":\"use_dpop_nonce\",\"error_description\":\"Authorization server requires nonce in DPoP proof.\"}",
-                };
-            }
-            return LocalHttpServer::Response{200, {{"Content-Type", "application/json"}}, "{\"answer\":42}"};
-        });
-
-        ApiClient client;
-        client.setBaseUrl(server.baseUrl());
-        client.setDpopKey(key);
-        TokenPair tokens;
-        tokens.accessToken = u"access-token"_s;
-        tokens.refreshToken = u"refresh-token"_s;
-        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
-        client.setTokens(tokens);
-
-        bool done = false;
-        ApiResponse result;
-        client.get(u"/api/example"_s, [&](const ApiResponse &response) {
-            result = response;
-            done = true;
-        });
-        QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
-
-        QVERIFY(result.ok);
-        QCOMPARE(result.status, 200);
-        QCOMPARE(result.json.object().value(u"answer"_s).toInt(), 42);
-        QCOMPARE(client.dpopNonce(), u"nonce-1"_s);
-
-        QCOMPARE(server.requests().size(), 2);
-        const auto &first = server.requests().at(0);
-        const auto &second = server.requests().at(1);
-        QCOMPARE(first.method, QByteArrayLiteral("GET"));
-        QCOMPARE(second.method, QByteArrayLiteral("GET"));
-        QCOMPARE(QString::fromUtf8(first.path), u"/api/example"_s);
-        QCOMPARE(QString::fromUtf8(second.path), u"/api/example"_s);
-        QCOMPARE(QString::fromUtf8(first.headers.value("authorization")), u"DPoP access-token"_s);
-        QCOMPARE(QString::fromUtf8(second.headers.value("authorization")), u"DPoP access-token"_s);
-
-        const QJsonObject firstClaims = proofClaims(first);
-        const QJsonObject secondClaims = proofClaims(second);
-        QVERIFY(!firstClaims.contains(u"nonce"_s));
-        QCOMPARE(secondClaims.value(u"nonce"_s).toString(), u"nonce-1"_s);
-        QCOMPARE(firstClaims.value(u"htm"_s).toString(), u"GET"_s);
-        QCOMPARE(secondClaims.value(u"htm"_s).toString(), u"GET"_s);
-        const QString expectedHtu = server.baseUrl().toString() + u"/api/example"_s;
-        QCOMPARE(firstClaims.value(u"htu"_s).toString(), expectedHtu);
-        QCOMPARE(secondClaims.value(u"htu"_s).toString(), expectedHtu);
-        QCOMPARE(firstClaims.value(u"ath"_s).toString(), dpopAccessTokenHash(u"access-token"_s));
-        QCOMPARE(secondClaims.value(u"ath"_s).toString(), dpopAccessTokenHash(u"access-token"_s));
-        QCOMPARE(proofHeader(first).value(u"typ"_s).toString(), u"dpop+jwt"_s);
-        QCOMPARE(proofHeader(first).value(u"alg"_s).toString(), u"EdDSA"_s);
-    }
-
-    void nonceChallengeRetriesOnlyOnce()
-    {
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        FileKeyStore store(directory.path());
-        const auto key = store.create(u"member-b"_s);
-        QVERIFY(key != nullptr);
-
-        LocalHttpServer server;
-        auto calls = std::make_shared<int>(0);
-        server.setHandler([calls](const LocalHttpServer::Request &) {
-            ++(*calls);
-            const QByteArray nonce = QByteArray("nonce-") + QByteArray::number(*calls);
-            return LocalHttpServer::Response{
-                400,
-                {{"DPoP-Nonce", nonce}, {"Content-Type", "application/json"}},
-                "{\"error\":\"use_dpop_nonce\",\"error_description\":\"Authorization server requires nonce in DPoP proof.\"}",
-            };
-        });
-
-        ApiClient client;
-        client.setBaseUrl(server.baseUrl());
-        client.setDpopKey(key);
-        TokenPair tokens;
-        tokens.accessToken = u"access-token"_s;
-        tokens.refreshToken = u"refresh-token"_s;
-        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
-        client.setTokens(tokens);
-
-        bool done = false;
-        ApiResponse result;
-        client.get(u"/api/example"_s, [&](const ApiResponse &response) {
-            result = response;
-            done = true;
-        });
-        QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
-
-        QVERIFY(!result.ok);
-        QCOMPARE(result.status, 400);
-        QCOMPARE(server.requests().size(), 2);
-        QCOMPARE(client.dpopNonce(), u"nonce-2"_s);
-        QCOMPARE(proofClaims(server.requests().at(1)).value(u"nonce"_s).toString(), u"nonce-1"_s);
-    }
-
     void expiredAccessTokenRefreshesOnceAndConcurrentRequestsWait()
     {
         QTemporaryDir directory;
@@ -243,122 +124,6 @@ private slots:
         }
     }
 
-    void validAccessTokenDoesNotRefresh()
-    {
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        FileKeyStore store(directory.path());
-        const auto key = store.create(u"member-d"_s);
-        QVERIFY(key != nullptr);
-
-        LocalHttpServer server;
-        server.setHandler([](const LocalHttpServer::Request &) {
-            return LocalHttpServer::Response{200, {{"Content-Type", "application/json"}}, "{\"ok\":true}"};
-        });
-
-        ApiClient client;
-        client.setBaseUrl(server.baseUrl());
-        client.setDpopKey(key);
-        TokenPair tokens;
-        tokens.accessToken = u"access-valid"_s;
-        tokens.refreshToken = u"refresh-valid"_s;
-        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
-        client.setTokens(tokens);
-
-        bool done = false;
-        ApiResponse result;
-        client.get(u"/api/example"_s, [&](const ApiResponse &response) {
-            result = response;
-            done = true;
-        });
-        QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
-
-        QVERIFY(result.ok);
-        QCOMPARE(server.requests().size(), 1);
-        QCOMPARE(QString::fromUtf8(server.requests().at(0).path), u"/api/example"_s);
-        QCOMPARE(QString::fromUtf8(server.requests().at(0).headers.value("authorization")), u"DPoP access-valid"_s);
-    }
-
-    void aRefusedRequestIsNotRepeatedForTheNextAccount()
-    {
-        QTemporaryDir directory;
-        FileKeyStore store(directory.path());
-        LocalHttpServer server;
-        ApiClient client;
-        TokenPair next;
-        next.accessToken = u"access-next"_s;
-        next.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
-        const auto nextKey = store.create(u"member-next"_s);
-        server.setHandler([&](const LocalHttpServer::Request &) {
-            client.setDpopKey(nextKey);
-            client.setTokens(next);
-            return LocalHttpServer::Response{401, {}, {}};
-        });
-        client.setBaseUrl(server.baseUrl());
-        client.setDpopKey(store.create(u"member-first"_s));
-        TokenPair first = next;
-        first.accessToken = u"access-first"_s;
-        client.setTokens(first);
-
-        QList<ApiResponse> answers;
-        client.postJson(u"/api/activity/play"_s, {}, [&](const ApiResponse &response) { answers.append(response); });
-        QTRY_COMPARE(answers.size(), 1);
-        QVERIFY(!answers.first().ok);
-        QCOMPARE(answers.first().status, 0);
-        QCOMPARE(server.requests().size(), 1);
-    }
-
-    void aLateRefreshChangesNothingForTheNextAccount_data()
-    {
-        QTest::addColumn<int>("status");
-        QTest::newRow("renewed") << 200;
-        QTest::newRow("rejected") << 401;
-    }
-
-    void aLateRefreshChangesNothingForTheNextAccount()
-    {
-        QFETCH(int, status);
-        QTemporaryDir directory;
-        FileKeyStore store(directory.path());
-        LocalHttpServer server;
-        ApiClient client;
-        client.setFirstPartyRefresh(true);
-        client.setBaseUrl(server.baseUrl());
-        TokenPair next;
-        next.accessToken = u"access-next"_s;
-        next.refreshToken = u"refresh-next"_s;
-        next.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
-        const auto nextKey = store.create(u"member-next"_s);
-        server.setHandler([&](const LocalHttpServer::Request &request) {
-            if (request.path != "/api/auth/refresh") return LocalHttpServer::Response{200, {}, "{}"};
-            client.setDpopKey(nextKey);
-            client.setTokens(next);
-            return LocalHttpServer::Response{status, {{"Content-Type", "application/json"}},
-                                             "{\"data\":{\"accessToken\":\"access-first\",\"refreshToken\":\"refresh-first\","
-                                             "\"expiresIn\":3600}}"};
-        });
-        client.setDpopKey(store.create(u"member-first"_s));
-        TokenPair expired = next;
-        expired.accessToken = u"access-expired"_s;
-        expired.expiresAt = QDateTime::currentDateTimeUtc().addSecs(-60);
-        client.setTokens(expired);
-        QSignalSpy rejected(&client, &ApiClient::refreshRejected);
-        QSignalSpy changed(&client, &ApiClient::tokensChanged);
-
-        QList<ApiResponse> answers;
-        client.get(u"/api/example"_s, [&](const ApiResponse &response) { answers.append(response); });
-        QTRY_COMPARE(answers.size(), 1);
-        QVERIFY(!answers.first().ok);
-        client.get(u"/api/example"_s, [&](const ApiResponse &response) { answers.append(response); });
-        QTRY_COMPARE(answers.size(), 2);
-        QVERIFY(answers.last().ok);
-        QCOMPARE(server.requests().size(), 2);
-        QCOMPARE(server.requests().last().headers.value("authorization"), QByteArrayLiteral("DPoP access-next"));
-        QCOMPARE(client.tokens().accessToken, u"access-next"_s);
-        QCOMPARE(rejected.size(), 0);
-        QCOMPARE(changed.size(), 0);
-    }
-
     void onlyAServerThatTakesRequestsIsLive()
     {
         auto server = std::make_unique<LocalHttpServer>();
@@ -389,24 +154,6 @@ private slots:
         server.reset();
         check();
         QTRY_COMPARE(answers, (QList<bool>{true, false, false, false}));
-    }
-
-    void aRequestWithATimeoutDoesNotWaitForASilentServer()
-    {
-        QTcpServer silent;
-        QVERIFY(silent.listen(QHostAddress::LocalHost));
-        ApiClient client;
-        client.setBaseUrl(QUrl(u"http://127.0.0.1:%1"_s.arg(silent.serverPort())));
-        ApiRequest request;
-        request.path = u"/live"_s;
-        request.authenticated = false;
-        request.dpop = false;
-        request.timeoutMs = 100;
-        QList<ApiResponse> answers;
-        client.send(request, [&](const ApiResponse &response) { answers.append(response); });
-        QTRY_COMPARE_WITH_TIMEOUT(answers.size(), 1, 3000);
-        QVERIFY(!answers.first().ok);
-        QCOMPARE(answers.first().status, 0);
     }
 
     void streamsOnlyTheBodyOfASuccessfulAnswer()
@@ -479,6 +226,71 @@ private slots:
         QCOMPARE(answers.first().status, 503);
         QCOMPARE(answers.first().oauthError(), u"busy"_s);
         QCOMPARE(server.requests().size(), 1);
+    }
+
+    void aStreamDroppedInsideItsBodyClosesTheConnection()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        bool closed = false;
+        connect(&server, &QTcpServer::newConnection, this, [&] {
+            QTcpSocket *socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                if (!socket->readAll().contains("\r\n\r\n")) return;
+                socket->write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npart");
+            });
+            connect(socket, &QTcpSocket::disconnected, this, [&closed] { closed = true; });
+        });
+        QTemporaryDir directory;
+        FileKeyStore store(directory.path());
+        ApiClient client;
+        client.setBaseUrl(QUrl(u"http://127.0.0.1:%1"_s.arg(server.serverPort())));
+        client.setDpopKey(store.create(u"member-g"_s));
+        TokenPair tokens;
+        tokens.accessToken = u"access"_s;
+        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
+        client.setTokens(tokens);
+
+        QByteArray received;
+        int answers = 0;
+        auto stream = client.stream(u"/api/stream/track?id=song-1"_s);
+        connect(stream.get(), &ApiStream::received, this, [&](const QByteArray &bytes) {
+            received += bytes;
+            stream.reset();
+        });
+        connect(stream.get(), &ApiStream::finished, this, [&] { ++answers; });
+        QTRY_VERIFY(closed);
+        QCOMPARE(received, "part");
+        QCOMPARE(answers, 0);
+    }
+
+    void aRefusalCarriesTheServersReason()
+    {
+        LocalHttpServer server;
+        server.setHandler([](const LocalHttpServer::Request &) {
+            return LocalHttpServer::Response{429, {{"Retry-After", "7"}, {"Content-Type", "application/json"}},
+                                             "{\"error\":{\"code\":\"busy\",\"message\":\"Too many requests.\"}}"};
+        });
+        ApiClient client;
+        client.setBaseUrl(server.baseUrl());
+        ApiRequest request;
+        request.path = u"/api/a"_s;
+        request.authenticated = request.dpop = false;
+        QList<ApiResponse> answers;
+        const auto collect = [&](const ApiResponse &response) { answers.append(response); };
+        client.send(request, collect);
+        QTRY_COMPARE(answers.size(), 1);
+        QCOMPARE(answers.first().error, u"Too many requests."_s);
+        QCOMPARE(answers.first().failure.code, "busy");
+        QCOMPARE(answers.first().failure.retryAfter, std::chrono::seconds(7));
+
+        // Without an answer the text is the system's, which callers put behind a sentence of their own.
+        client.setBaseUrl(QUrl(u"http://127.0.0.1:1"_s));
+        client.send(request, collect);
+        QTRY_COMPARE(answers.size(), 2);
+        QCOMPARE(answers.last().status, 0);
+        QCOMPARE(answers.last().error, u"Connection refused"_s);
+        QCOMPARE(answers.last().failure.message, "The server cannot be reached: Connection refused");
     }
 };
 

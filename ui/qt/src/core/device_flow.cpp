@@ -317,7 +317,7 @@ void DeviceFlow::handlePoll(const ApiResponse &response)
     }
     if (response.ok) {
         QString parseError;
-        const auto pair = tokenPairFromJson(response.json.object(), QDateTime::currentDateTimeUtc(), {}, &parseError);
+        const auto pair = tokenPairFromJson(response.json.object(), QDateTime::currentDateTimeUtc(), &parseError);
         if (!pair) {
             fail(parseError.isEmpty() ? QStringLiteral("The token response is incomplete.") : parseError);
             return;

@@ -1,7 +1,10 @@
 #include "desktop/desktop_api.h"
 
+#include "core/bridge/convert.h"
 #include "desktop/desktop_error.h"
 #include "desktop/desktop_image_source.h"
+
+#include "baander/client/api/query.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -13,9 +16,7 @@
 #include <QQmlEngine>
 #include <QUuid>
 #include <QUrl>
-#include <QUrlQuery>
 #include <QVariantList>
-#include <QStringList>
 
 namespace baander::desktop {
 
@@ -66,7 +67,7 @@ QVariantMap failureMap(const QString &message, const QString &code)
         {QStringLiteral("errorCode"), code},
         {QStringLiteral("errorReason"), QString()},
         {QStringLiteral("retryAfterSeconds"), 0},
-        {QStringLiteral("networkError"), 0},
+        {QStringLiteral("networkError"), false},
     };
 }
 
@@ -113,33 +114,6 @@ bool DesktopApi::isAuthenticated() const
     return isReady();
 }
 
-QString DesktopApi::pathWithQuery(const QString &path, const QVariantMap &query)
-{
-    if (query.isEmpty()) return path;
-    QUrl url(path);
-    QUrlQuery urlQuery(url);
-    for (auto it = query.begin(); it != query.end(); ++it) {
-        const QString key = it.key();
-        const QVariant value = it.value();
-        if (!value.isValid() || value.isNull()) continue;
-        if (value.typeId() == QMetaType::QVariantList || value.typeId() == QMetaType::QStringList) {
-            const QVariantList list = value.toList();
-            for (const QVariant &entry : list) {
-                if (entry.isValid() && !entry.isNull()) {
-                    urlQuery.addQueryItem(key, entry.toString());
-                }
-            }
-        } else if (value.typeId() == QMetaType::Bool) {
-            urlQuery.addQueryItem(key, value.toBool() ? QStringLiteral("true") : QStringLiteral("false"));
-        } else {
-            urlQuery.addQueryItem(key, value.toString());
-        }
-    }
-    url.setQuery(urlQuery);
-    const QString encoded = url.toString(QUrl::FullyEncoded);
-    return encoded.isEmpty() ? path : encoded;
-}
-
 QVariantMap DesktopApi::responseMap(const ApiResponse &response, bool sessionChanged)
 {
     QVariantMap map;
@@ -147,7 +121,7 @@ QVariantMap DesktopApi::responseMap(const ApiResponse &response, bool sessionCha
     map.insert(QStringLiteral("status"), response.status);
     map.insert(QStringLiteral("data"),
                response.json.isNull() ? QVariant() : desktopImageVariant(response.json.toVariant()));
-    map.insert(QStringLiteral("networkError"), response.networkError);
+    map.insert(QStringLiteral("networkError"), !response.ok && response.status == 0);
     if (response.ok && !sessionChanged) {
         map.insert(QStringLiteral("error"), QString());
         map.insert(QStringLiteral("errorCode"), QString());
@@ -349,7 +323,7 @@ int DesktopApi::dispatch(const QString &method, const QString &path, const QVari
 {
     ApiRequest request;
     request.method = method.toLatin1();
-    request.path = pathWithQuery(path, query);
+    request.path = core::toQt(client::withQuery(core::toCore(path), core::jsonToCore(QJsonObject::fromVariantMap(query))));
     if (!body.isEmpty()) {
         const QJsonObject object = QJsonObject::fromVariantMap(body);
         request.body = QJsonDocument(object).toJson(QJsonDocument::Compact);

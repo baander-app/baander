@@ -23,7 +23,7 @@ QtObject {
             errorCode: code || "bridge_unavailable",
             errorReason: "",
             retryAfterSeconds: 0,
-            networkError: 1
+            networkError: true
         };
     }
 
