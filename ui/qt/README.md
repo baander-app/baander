@@ -43,7 +43,9 @@ progress bar while an encoded EVENT playlist grows, seeks an encoded stream thro
 waits for the worker's new generation, heartbeats and pauses its transcode session while loaded, and cancels it
 on stop or failure, selects embedded tracks by FFmpeg stream index, reports viewing progress at the web player's cadence
 (offline reports stay queued with their original `reportedAt`), matches the output refresh rate through a
-`DisplayModeController` backend, and renegotiates when a signature expires or an encoded stream ends. An independent sidecar subtitle
+`DisplayModeController` backend, and renegotiates when a signature expires or a stream breaks off. A title ends within
+the last ten seconds of its length; it stays loaded, so Play starts it again. A stream that stops earlier is fetched
+again from that position, and playback fails when the new stream brings nothing further. An independent sidecar subtitle
 is fetched through the signed subtitle-asset route instead of the delivery URL: the engine signs
 `/api/videos/{videoPublicId}/subtitle-assets/{key}/sign`, retries `503` preparation answers, stores the VTT or ASS
 script and any attached ASS fonts in a temporary directory for the playback lifetime, and loads it into mpv with
@@ -408,8 +410,9 @@ these send tests.
 playlist and the other must hear of it, and also of a song that `admin@baander.test` renames and protects. It then
 plays a film and a song through mpv without a picture or sound, checks the position and the play that the server
 recorded, moves a song from one installation to the other and back, and downloads the film and verifies its checksum.
-It removes its playlist, download, device and position and restores the song's title again. The film tests skip unless
-the preview has this film:
+It plays that file signed out and expects the film to be marked as watched after the next sign-in. It removes its
+playlist, download, device and position and restores the song's title again. The film tests skip unless the preview
+has this film:
 
 ```sh
 make exec cmd="sh ui/qt/tests/preview/make-check-film.sh /storage/media/qt-check"
@@ -1017,8 +1020,22 @@ computer. A row shows the server's state until the file arrives and the transfer
 of that state: cancel, save, pause, resume, try again, show in the file manager, delete. A download of this computer
 that the server has finished starts its transfer by itself, once, while the page is open. Deleting asks first, then
 removes the file and the server's copy. The card at the top shows the folder, the space the downloads take and the
-free space, and changes the folder for later downloads. While the account is signed out, the page lists the files on
-this computer.
+free space, and changes the folder for later downloads. While nobody is signed in, the page lists the files on this
+computer. When several accounts have files there, it asks whose to show.
+
+Play opens a finished file in the desktop video player through `AppController::playDownload(entry)`, which needs
+neither a server nor an account. `VideoPlaybackEngine` loads the file by its path, without a delivery or heartbeats,
+and `VideoPlayerSession` lists the audio tracks, subtitles and chapters that mpv finds in it. Playback starts at the
+beginning, and there is no quality to choose. The engine announces the position with `fileProgressed` after every 30
+seconds played, on pause and stop, and at the end. `main.cpp` passes it to `desktopDownloads.reportProgress()`, which
+keeps the newest report of each video with the time it was observed. The reports wait until the file's account is
+signed in and are never sent for another one. A network failure keeps a report. A refusal that cannot succeed later,
+such as 404 for a deleted video, drops it with a notice.
+
+At start `DesktopRoot` calls `desktopApi.probeServer(callback)` once, which sends `GET /live` and waits up to five
+seconds. If the server does not answer or is shutting down, the downloads page opens: in the shell for a signed-in
+account, otherwise in place of the sign-in until its "Sign in" button is used. "Open downloads" on the sign-in screen
+opens the same page.
 
 `DownloadDialog` starts a download. It offers the choices the server returns for this computer's capabilities
 (`desktopDownloads.deviceCapabilities()`: the codecs mpv decodes and the connected screens), with the server's reason

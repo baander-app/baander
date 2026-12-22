@@ -13,6 +13,7 @@ AuthPage {
     signal registerRequested()
     signal forgotPasswordRequested()
     signal changeServerRequested()
+    signal downloadsRequested()
     property alias emailInput: emailField
     property alias passwordInput: passwordField
     property alias totpInput: totpField
@@ -88,6 +89,13 @@ AuthPage {
             alignCenter: true
             text: "Create an account"
             onClicked: root.registerRequested()
+        }
+
+        AuthLink {
+            objectName: "loginDownloadsLink"
+            alignCenter: true
+            text: "Open downloads"
+            onClicked: root.downloadsRequested()
         }
 
         Rectangle {

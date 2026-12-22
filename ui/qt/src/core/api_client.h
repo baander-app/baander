@@ -60,6 +60,8 @@ struct ApiRequest {
     bool authenticated = true;
     bool dpop = true;
     QList<QPair<QByteArray, QByteArray>> headers;
+    /** Fails the request when nothing is transferred for this long; 0 waits as long as the system does. */
+    int timeoutMs = 0;
 };
 
 /**
@@ -134,6 +136,11 @@ public:
     void postJson(const QString &path, const QJsonObject &body,
                   const QList<QPair<QByteArray, QByteArray>> &headers, Callback callback);
     void putJson(const QString &path, const QJsonObject &body, Callback callback);
+    /**
+     * Asks whether the server takes requests, with no account needed. One that is unreachable,
+     * silent for five seconds or shutting down does not.
+     */
+    void checkLive(std::function<void(bool live)> done);
     /** Starts an authenticated streaming GET once the caller has returned to the event loop. */
     std::unique_ptr<ApiStream> stream(const QString &path);
 

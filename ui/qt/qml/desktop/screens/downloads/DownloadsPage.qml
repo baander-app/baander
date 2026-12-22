@@ -6,7 +6,8 @@ import Baander.Desktop.Components
 /**
  * The member's downloads: rows of `GET /api/downloads` joined with the files on this computer, the
  * downloads folder and its space. A download of this computer that the server has finished starts
- * its transfer by itself. Signed out, or with the server unreachable, the files here stay listed.
+ * its transfer by itself. Signed out, or with the server unreachable, the files here stay listed
+ * and play; when several accounts have files here, a signed-out page asks whose to show.
  */
 FocusScope {
     id: root
@@ -35,6 +36,8 @@ FocusScope {
         && ["queued", "preparing", "paused"].indexOf(root.deleteTarget.view) >= 0
 
     readonly property bool online: root.downloads !== null && root.downloads.online
+    readonly property bool accountShown: root.downloads !== null && root.downloads.account.userId !== undefined
+    readonly property bool accountChoice: !root.online && root.downloads !== null && root.downloads.accounts.length > 1
     readonly property var localRows: root.downloads !== null ? root.downloads.downloads : []
     readonly property var rows: root.joinRows()
     /** The list's model holds IDs only, so a changed row keeps its delegate and focus. */
@@ -50,6 +53,8 @@ FocusScope {
     readonly property alias dialog: downloadDialog
     readonly property alias deleteDialog: deleteDialog
     readonly property alias rowRepeater: rowRepeater
+
+    signal signInRequested()
 
     anchors.fill: parent
     activeFocusOnTab: true
@@ -192,7 +197,8 @@ FocusScope {
     }
 
     function act(row, action) {
-        if (action === "pause") root.downloads.pause(row.id);
+        if (action === "play") root.controller.playDownload(row.local);
+        else if (action === "pause") root.downloads.pause(row.id);
         else if (action === "resume") root.downloads.resume(row.id);
         else if (action === "reveal") root.downloads.reveal(row.id);
         else if (action === "fetch") root.downloads.startTransfer(row.server, {});
@@ -237,8 +243,8 @@ FocusScope {
         if (!row) return "";
         if (root.cancelling) return "The server stops preparing “" + row.title + "”.";
         if (!row.local) return "The server deletes its copy of “" + row.title + "”.";
-        if (row.view === "missing") return "“" + row.title + "” leaves the list, and the server deletes its copy.";
-        return "“" + row.title + "” is deleted from this computer, and the server deletes its copy.";
+        return "“" + row.title + "” " + (row.view === "missing" ? "leaves the list" : "is deleted from this computer")
+            + (row.server ? ", and the server deletes its copy." : ".");
     }
 
     function openByVideoId() {
@@ -316,10 +322,69 @@ FocusScope {
                 color: DesktopTheme.color.foreground
             }
 
+            Row {
+                width: parent.width
+                visible: !root.online
+                spacing: 12
+
+                DesktopText {
+                    objectName: "downloadsOffline"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, parent.width - signInButton.width - parent.spacing)
+                    text: "Sign in to see downloads that the server prepares."
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.mutedForeground
+                    fit: "wrap"
+                }
+
+                DesktopButton {
+                    id: signInButton
+                    objectName: "downloadsSignIn"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Sign in"
+                    size: "sm"
+                    onClicked: root.signInRequested()
+                }
+            }
+
+            DesktopCard {
+                objectName: "downloadAccounts"
+                width: parent.width
+                visible: root.accountChoice
+                title: "Choose an account"
+
+                Column {
+                    width: parent.width
+                    spacing: 8
+
+                    DesktopText {
+                        width: parent.width
+                        text: "Pick the account whose downloads you want to see on this computer."
+                        typeRole: DesktopTheme.text.bodySm
+                        color: DesktopTheme.color.mutedForeground
+                        fit: "wrap"
+                    }
+
+                    Repeater {
+                        model: root.accountChoice ? root.downloads.accounts : []
+                        delegate: DesktopButton {
+                            readonly property bool chosen: root.accountShown
+                                && root.downloads.account.userId === modelData.userId
+                                && root.downloads.account.serverOrigin === modelData.serverOrigin
+                            objectName: "downloadAccount-" + index
+                            width: Math.min(implicitWidth, parent.width)
+                            text: modelData.userId + " · " + modelData.serverOrigin
+                            variant: chosen ? "secondary" : "outline"
+                            onClicked: root.downloads.selectAccount(modelData.serverOrigin, modelData.userId)
+                        }
+                    }
+                }
+            }
+
             DesktopCard {
                 objectName: "downloadStorage"
                 width: parent.width
-                visible: root.downloads !== null
+                visible: root.accountShown
 
                 Column {
                     width: parent.width
@@ -382,16 +447,6 @@ FocusScope {
                 }
             }
 
-            DesktopText {
-                objectName: "downloadsOffline"
-                width: parent.width
-                visible: !root.online
-                text: "Sign in to see downloads that the server prepares."
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.mutedForeground
-                fit: "wrap"
-            }
-
             DesktopErrorState {
                 objectName: "downloadsError"
                 width: parent.width
@@ -415,8 +470,10 @@ FocusScope {
             DesktopText {
                 objectName: "downloadsEmpty"
                 width: parent.width
-                visible: root.listState === "ready" && root.rows.length === 0
-                text: "No downloads yet. Choose Download in the menu of a movie, an episode or an extra."
+                visible: root.listState === "ready" && root.rows.length === 0 && (root.accountShown || !root.accountChoice)
+                text: root.online ? "No downloads yet. Choose Download in the menu of a movie, an episode or an extra."
+                    : root.accountShown ? "This account has no downloads on this computer."
+                    : "No account has downloads on this computer."
                 typeRole: DesktopTheme.text.body
                 color: DesktopTheme.color.mutedForeground
                 fit: "wrap"

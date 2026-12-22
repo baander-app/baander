@@ -315,6 +315,8 @@ public:
     Q_INVOKABLE void playMovieVideo(const QString &videoId, double startSeconds);
     Q_INVOKABLE void playEpisodeVideo(const QString &videoId, double startSeconds);
     Q_INVOKABLE void playViewingItem(const QVariantMap &item);
+    /** Plays the file of a finished entry of DesktopDownloads, which needs neither a server nor an account. */
+    Q_INVOKABLE void playDownload(const QVariantMap &download);
     /**
      * Opens the menu of a disc version. The request names the film as playViewingItem does, with
      * positionSeconds as the place its own playback resumes at. Its extras list pairs a videoId

@@ -93,6 +93,7 @@ TestCase {
                     { id: "720p", label: "720p" }
                 ]
                 property string selectedQualityKey: "auto"
+                property bool playsLocalFile: false
                 property string qualityMessage: ""
                 property string deliveryKind: "original"
                 property bool sourceQualityAvailable: false
@@ -658,6 +659,12 @@ TestCase {
             verify(!settings.subtitleBackgroundCombo.enabled);
         }
 
+        // The server makes the other qualities, so a downloaded file and a disc title have one.
+        controller.videoSession.playsLocalFile = true;
+        verify(!settings.qualityCombo.visible);
+        verify(settings.audioCombo.visible);
+        controller.videoSession.playsLocalFile = false;
+        verify(settings.qualityCombo.visible);
         controller.discMenu.titlePlaying = true;
         verify(!settings.qualityCombo.visible);
         controller.playerOpen = false;

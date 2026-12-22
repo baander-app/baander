@@ -141,6 +141,7 @@ FocusScope {
         && root.discMenu.accepting === true
     readonly property bool discTitlePlaying: root.discMenu !== null
         && root.discMenu.titlePlaying === true
+    readonly property bool localFilePlaying: root.session !== null && root.session.playsLocalFile === true
     readonly property bool hasError: root.errorMessage.length > 0
     readonly property var audioOptions: root.buildAudioOptions()
     readonly property var subtitleOptions: root.buildSubtitleOptions()

@@ -184,6 +184,7 @@ MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities, const Q
     options.insert(QStringLiteral("input-vo-keyboard"), QStringLiteral("yes"));
     if (!inputConfPath.isEmpty()) options.insert(QStringLiteral("input-conf"), inputConfPath);
     options.insert(QStringLiteral("keep-open"), QStringLiteral("yes"));
+    options.insert(QStringLiteral("keep-open-pause"), QStringLiteral("no"));
     options.insert(QStringLiteral("wayland-app-id"), core::identity::appId.toString());
     options.insert(QStringLiteral("x11-name"), core::identity::appId.toString());
     options.insert(QStringLiteral("title"), core::identity::displayName.toString());

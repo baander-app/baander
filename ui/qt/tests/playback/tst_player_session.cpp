@@ -236,6 +236,7 @@ public:
     double duration() const override { return duration_; }
     bool isPaused() const override { return paused_; }
     QVariantList tracks() const override { return {}; }
+    QVariant property(const QString &name) const override { return values.value(name); }
     QString propertyString(const QString &name) const override { return strings.value(name); }
     double propertyDouble(const QString &name, double fallback) const override
     {
@@ -261,6 +262,7 @@ public:
 
     QMap<QString, QString> initializedOptions;
     QMap<QString, QString> strings;
+    QMap<QString, QVariant> values;
     QMap<QString, double> doubles;
     QList<LoadCall> loads;
     QList<QPair<QString, int>> selections;
@@ -711,6 +713,36 @@ private slots:
         QVERIFY(!fixture.session.countdownVisible());
         QCOMPARE(fixture.session.videoId(), u"video-1"_s);
         QCOMPARE(fixture.deliveryRequests.size(), 1);
+    }
+
+    void leavingTheEndAgainStopsTheCountdown()
+    {
+        Fixture fixture;
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
+        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
+        const QJsonObject next = viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s);
+        QJsonObject successor = successorData(u"ep-1"_s, u"video-1"_s, 110.0, next);
+        successor.insert(u"fileEndSuccessor"_s, next);
+        fixture.upNext.insert(u"ep-1|video-1"_s, successor);
+
+        fixture.session.setCountdownDurationMs(60'000);
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.backend->emitEndAt(120, 120);
+        QTRY_COMPARE(fixture.engine.state(), u"ended"_s);
+        QTRY_VERIFY(fixture.session.countdownVisible());
+
+        fixture.engine.seek(20);
+        QTRY_VERIFY(!fixture.session.countdownVisible());
+        fixture.engine.resume();
+        fixture.backend->emitPosition(25);
+        QTest::qWait(50);
+        QVERIFY(!fixture.session.countdownVisible());
+        QCOMPARE(fixture.session.videoId(), u"video-1"_s);
     }
 
     void skipIntroAppearsAndSkipsToItsEnd()
@@ -1259,6 +1291,90 @@ private slots:
         fixture.session.startOver();
         QCOMPARE(fixture.backend->seeks.last(), 0.0);
         QCOMPARE(fixture.session.resumedAt(), 0.0);
+    }
+
+    void aDownloadedFileListsItsOwnTracksAndAsksTheServerNothing()
+    {
+        Fixture fixture;
+        fixture.session.setApiClient(nullptr);
+        fixture.engine.setApiClient(nullptr);
+        fixture.backend->values.insert(u"chapter-list"_s, QVariantList{
+            QVariantMap{{u"time"_s, 0.0}, {u"title"_s, u"Opening"_s}},
+            QVariantMap{{u"time"_s, 90.0}, {u"title"_s, QString()}},
+        });
+        VideoPlaybackRequest request = episodeRequest();
+        request.localFile = u"/home/member/Videos/Baander/Episode 1.mkv"_s;
+        request.downloadId = u"dl_episode"_s;
+        fixture.session.open(request);
+        QCOMPARE(fixture.session.state(), u"ready"_s);
+        QCOMPARE(fixture.session.errorMessage(), QString());
+        QVERIFY(fixture.session.playsLocalFile());
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.backend->loads.last().url, request.localFile);
+        QCOMPARE(fixture.session.informationState(), u"loading"_s);
+        QVERIFY(fixture.session.qualityChoices().isEmpty());
+
+        const auto track = [](int index, const QString &type, const QVariantMap &raw) {
+            QVariantMap mpv = raw;
+            mpv.insert(u"id"_s, index);
+            mpv.insert(u"type"_s, type);
+            mpv.insert(u"ff-index"_s, index);
+            return mpv;
+        };
+        emit fixture.backend->tracksChanged(normalizeTrackList({
+            track(0, u"video"_s, {{u"codec"_s, u"h264"_s}, {u"selected"_s, true}}),
+            track(1, u"audio"_s, {{u"codec"_s, u"eac3"_s}, {u"lang"_s, u"eng"_s}, {u"demux-channel-count"_s, 6}}),
+            track(2, u"audio"_s, {{u"codec"_s, u"aac"_s}, {u"lang"_s, u"dan"_s}, {u"demux-channel-count"_s, 2},
+                                  {u"default"_s, true}, {u"selected"_s, true}}),
+            track(3, u"sub"_s, {{u"codec"_s, u"subrip"_s}, {u"lang"_s, u"dan"_s}, {u"hearing-impaired"_s, true}}),
+            track(4, u"sub"_s, {{u"codec"_s, u"hdmv_pgs_subtitle"_s}, {u"title"_s, u"Signs"_s}, {u"forced"_s, true}}),
+            track(0, u"sub"_s, {{u"codec"_s, u"subrip"_s}, {u"external"_s, true}}),
+        }));
+        QCOMPARE(fixture.session.informationState(), u"ready"_s);
+        const auto labels = [](const QVariantList &tracks) {
+            QStringList names;
+            for (const QVariant &entry : tracks) names.append(entry.toMap().value(u"label"_s).toString());
+            return names;
+        };
+        QCOMPARE(labels(fixture.session.audioTracks()), (QStringList{u"ENG · EAC3 · 6 ch"_s, u"DAN · AAC · 2 ch"_s}));
+        QCOMPARE(fixture.session.selectedAudioKey(), u"2"_s);
+        QCOMPARE(labels(fixture.session.subtitleTracks()), (QStringList{u"DAN · SDH"_s, u"Signs · Forced"_s}));
+        QVERIFY(fixture.session.subtitleTracks().at(0).toMap().value(u"isText"_s).toBool());
+        QVERIFY(!fixture.session.subtitleTracks().at(1).toMap().value(u"isText"_s).toBool());
+        QCOMPARE(fixture.session.selectedSubtitleKey(), u"off"_s);
+        QCOMPARE(fixture.session.chapters(), (QVariantList{
+            QVariantMap{{u"start"_s, 0.0}, {u"end"_s, 90.0}, {u"title"_s, u"Opening"_s}},
+            QVariantMap{{u"start"_s, 90.0}, {u"end"_s, 120.0}, {u"title"_s, QString()}},
+        }));
+
+        QVERIFY(fixture.session.selectAudioTrack(u"1"_s));
+        QVERIFY(fixture.session.selectSubtitleTrack(u"3"_s));
+        QCOMPARE(fixture.backend->selections.last(), qMakePair(u"sub"_s, 3));
+        fixture.backend->emitPosition(40);
+        emit fixture.backend->endFile(u"error"_s);
+        QCOMPARE(fixture.engine.state(), u"error"_s);
+        fixture.backend->selections.clear();
+        QVERIFY(fixture.session.retry());
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.backend->loads.last().start, 40.0);
+        QCOMPARE(fixture.session.selectedAudioKey(), u"1"_s);
+        QCOMPARE(fixture.session.selectedSubtitleKey(), u"3"_s);
+        QCOMPARE(fixture.backend->selections,
+                 (QList<QPair<QString, int>>{{u"audio"_s, 1}, {u"sub"_s, 3}}));
+
+        QTest::qWait(50);
+        QVERIFY(fixture.server.requests().isEmpty());
+
+        // A title from the server afterwards is an ordinary one again.
+        fixture.session.setApiClient(&fixture.api);
+        fixture.engine.setApiClient(&fixture.api);
+        fixture.info.insert(u"video-1"_s, information(QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)}, QJsonArray{}));
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QVERIFY(!fixture.session.playsLocalFile());
+        QCOMPARE(fixture.session.selectedAudioKey(), u"a1-en"_s);
+        emit fixture.backend->tracksChanged({});
+        QCOMPARE(fixture.session.audioTracks().size(), 1);
     }
 
     void trackTimingLastsForTheTitleOnly()

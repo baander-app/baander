@@ -63,6 +63,8 @@ class VideoPlayerSession : public QObject
     Q_PROPERTY(QVariantMap timelinePreview READ timelinePreview NOTIFY informationChanged)
     /** Where the title was picked up, until the viewer dismisses it or starts over; 0 for the beginning. */
     Q_PROPERTY(double resumedAt READ resumedAt NOTIFY resumedAtChanged)
+    /** Whether the title is a file on this device: its tracks and chapters come from the file itself. */
+    Q_PROPERTY(bool playsLocalFile READ playsLocalFile NOTIFY stateChanged)
     /** A problem that leaves playback running, such as a subtitle that could not be shown. */
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 
@@ -142,6 +144,7 @@ public:
     QVariantList chapters() const { return chapters_; }
     QVariantMap timelinePreview() const { return timelinePreview_; }
     double resumedAt() const { return resumedAt_; }
+    bool playsLocalFile() const { return !baseRequest_.localFile.isEmpty(); }
 
     // Read-only diagnostics for callers and tests.
     const AudioSelection &audioSelection() const { return audioSelection_; }
@@ -168,6 +171,9 @@ private:
     void openWith(const VideoPlaybackRequest &request, const std::optional<QString> &audioKey,
                   const std::optional<QString> &subtitleKey);
     void launchLoads(int generation);
+    void openFile();
+    /** Follows what the engine finds in a local file, which takes the place of the server's information. */
+    void readFile();
     void loadInformation(std::function<void()> done);
     void setInformation(const VideoPlaybackInformation &information, const QString &state);
     void applyOpeningTracks();
@@ -253,7 +259,6 @@ private:
     QString nextEpisodeId_;
     QString nextVideoId_;
     double nextStartPosition_ = 0;
-    bool ended_ = false;
     bool advancing_ = false;
     QTimer countdownTimer_;
 

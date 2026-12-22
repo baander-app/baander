@@ -19,6 +19,7 @@ FocusScope {
         : (!root.auth || !root.auth.serverUrl || root.auth.serverUrl.length === 0 ? "server" : "login")
     readonly property Item currentPage: pageLoader.item
 
+    signal downloadsRequested()
     signal authenticated()
     signal continueRequested()
     signal changeEmailRequested()
@@ -190,6 +191,7 @@ FocusScope {
             onRegisterRequested: root.openRegister()
             onForgotPasswordRequested: root.openForgotPassword()
             onChangeServerRequested: root.openServerSetup()
+            onDownloadsRequested: root.downloadsRequested()
         }
     }
 

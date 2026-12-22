@@ -304,7 +304,13 @@ TestCase {
         root.openLogin();
         wait(0);
         compare(root.currentPage.objectName, "loginScreen");
+
+        downloadsSpy.target = root;
+        findChild(root.currentPage, "loginDownloadsLink").clicked();
+        compare(downloadsSpy.count, 1);
     }
+
+    SignalSpy { id: downloadsSpy; signalName: "downloadsRequested" }
 
     function test_register_forgot_reset_screens() {
         const stub = makeStub();

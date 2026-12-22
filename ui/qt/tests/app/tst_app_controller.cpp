@@ -336,6 +336,56 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(reports, QStringList{u"access-second pause"_s}, 5000);
     }
 
+    void aDownloadPlaysSignedOutAndKeepsItsPositionWhenTheAccountChanges()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        FakeSessionServer server({});
+        QList<QByteArray> paths;
+        server.extraHandler = [&paths](const LocalHttpServer::Request &request) {
+            paths.append(request.path);
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.setDesktopMode(true);
+        QSignalSpy progressed(&controller.videoEngine(), &VideoPlaybackEngine::fileProgressed);
+        const QVariantMap download{
+            {u"downloadId"_s, u"dl_arrival"_s},
+            {u"videoPublicId"_s, u"video-movie-arrival"_s},
+            {u"titleKind"_s, u"movie"_s},
+            {u"titleId"_s, u"movie-arrival"_s},
+            {u"title"_s, u"Arrival"_s},
+            {u"path"_s, u"/home/member/Videos/Baander/Arrival.mp4"_s},
+        };
+        controller.playDownload(download);
+        QVERIFY(controller.playerOpen());
+        QCOMPARE(controller.videoError(), QString());
+        QCOMPARE(controller.videoEngine().state(), u"playing"_s);
+        QCOMPARE(controller.videoEngine().title(), u"Arrival"_s);
+        QVERIFY(controller.videoSession().playsLocalFile());
+        controller.videoEngine().seek(60);
+        controller.requestLeavePlayer();
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
+        QCOMPARE(progressed.size(), 1);
+        QCOMPARE(QVariantList(progressed.last()), (QVariantList{u"dl_arrival"_s, 60.0, u"pause"_s}));
+
+        controller.playDownload(download);
+        controller.videoEngine().seek(90);
+        FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
+        ApiClient api;
+        signIn(api, keys, server);
+        controller.setDesktopSession(&api);
+        QVERIFY(!controller.playerOpen());
+        QCOMPARE(progressed.size(), 2);
+        QCOMPARE(progressed.last().at(1).toDouble(), 90.0);
+        QTest::qWait(50);
+        for (const QByteArray &path : paths) {
+            QVERIFY(!path.startsWith("/api/stream"));
+            QVERIFY(!path.endsWith("/progress"));
+        }
+    }
+
     void desktopModeAnswersTvSendsAsBusy()
     {
         QTemporaryDir directory;

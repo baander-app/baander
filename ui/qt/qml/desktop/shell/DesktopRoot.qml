@@ -16,6 +16,8 @@ FocusScope {
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property Component authComponent: null
+    /** Signed out, the files on this computer take the place of the sign-in. */
+    property bool downloadsOpen: false
 
     readonly property bool authenticated: root.auth !== null && root.auth !== undefined
         && root.auth.authenticated === true
@@ -43,6 +45,16 @@ FocusScope {
 
     onAdmittedChanged: if (root.admitted && desktopShell && desktopShell.ready) desktopShell.loadAccount()
 
+    onAuthenticatedChanged: root.downloadsOpen = false
+    Component.onCompleted: {
+        if (!root.api || !root.auth || root.auth.hasServerUrl !== true) return;
+        root.api.probeServer(function(live) {
+            if (live) return;
+            if (root.authenticated) desktopShell.replace("/downloads");
+            else root.downloadsOpen = true;
+        });
+    }
+
     function switchToTv() { desktopShell.switchToTv(); }
     function switchToDesktop() { desktopShell.switchToDesktop(); }
     function notify(text, kind) { desktopShell.notify(text, kind); }
@@ -53,8 +65,42 @@ FocusScope {
         objectName: "desktopAuthLoader"
         anchors.fill: parent
         active: !root.admitted
-        visible: active
+        visible: active && !downloadsLoader.active
         sourceComponent: root.authComponent
+    }
+
+    Connections {
+        target: authLoader.item
+        ignoreUnknownSignals: true
+        function onDownloadsRequested() { root.downloadsOpen = true; }
+    }
+
+    Loader {
+        id: downloadsLoader
+        objectName: "desktopSignedOutDownloads"
+        anchors.fill: parent
+        active: root.downloadsOpen && !root.authenticated
+        sourceComponent: FocusScope {
+            DownloadsPage {
+                id: downloadsPage
+                objectName: "signedOutDownloadsPage"
+                controller: root.controller
+                api: root.api
+                onSignInRequested: root.downloadsOpen = false
+                Component.onCompleted: focusInitial()
+            }
+
+            Connections {
+                target: downloadsPage.downloads
+                ignoreUnknownSignals: true
+                function onActionFailed(message) { toasts.notify(message, "error"); }
+            }
+
+            DesktopToastOverlay {
+                id: toasts
+                anchors.fill: parent
+            }
+        }
     }
 
     FocusScope {

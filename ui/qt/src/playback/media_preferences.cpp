@@ -143,6 +143,56 @@ VideoPlaybackInformation parseVideoPlaybackInformation(const QJsonObject &root)
     return information;
 }
 
+VideoPlaybackInformation filePlaybackInformation(const QVariantList &tracks, const QVariantList &chapters,
+                                                 double duration)
+{
+    static const QStringList imageCodecs{QStringLiteral("hdmv_pgs_subtitle"), QStringLiteral("dvd_subtitle"),
+                                         QStringLiteral("dvb_subtitle"), QStringLiteral("xsub")};
+    VideoPlaybackInformation information;
+    information.valid = !tracks.isEmpty();
+    for (const QVariant &value : tracks) {
+        const QVariantMap map = value.toMap();
+        // An external track counts its streams from zero again.
+        if (map.value(QStringLiteral("external")).toBool()) continue;
+        const QString type = map.value(QStringLiteral("type")).toString();
+        const int index = map.value(QStringLiteral("ffIndex")).toInt();
+        const QVariantMap raw = map.value(QStringLiteral("raw")).toMap();
+        const QString codec = map.value(QStringLiteral("codec")).toString();
+        if (type == QStringLiteral("audio")) {
+            information.audioTracks.append({
+                .key = QString::number(index),
+                .index = index,
+                .language = map.value(QStringLiteral("language")).toString(),
+                .title = map.value(QStringLiteral("title")).toString(),
+                .codec = codec,
+                .channels = map.value(QStringLiteral("demuxChannelCount")).toInt(),
+                .isDefault = raw.value(QStringLiteral("default")).toBool(),
+                .isCommentary = raw.value(QStringLiteral("commentary")).toBool(),
+            });
+        } else if (type == QStringLiteral("sub")) {
+            information.subtitleTracks.append({
+                .key = QString::number(index),
+                .sourceKind = QStringLiteral("embedded"),
+                .index = index,
+                .language = map.value(QStringLiteral("language")).toString(),
+                .title = map.value(QStringLiteral("title")).toString(),
+                .codec = codec,
+                .isDefault = raw.value(QStringLiteral("default")).toBool(),
+                .isForced = map.value(QStringLiteral("forced")).toBool(),
+                .isSdh = map.value(QStringLiteral("hearingImpaired")).toBool(),
+                .isText = !imageCodecs.contains(codec),
+            });
+        }
+    }
+    for (const QVariant &value : chapters) {
+        const QVariantMap map = value.toMap();
+        const double start = map.value(QStringLiteral("time")).toDouble();
+        if (!information.chapters.isEmpty()) information.chapters.last().end = start;
+        information.chapters.append({start, std::max(start, duration), map.value(QStringLiteral("title")).toString()});
+    }
+    return information;
+}
+
 std::optional<AudioSelection> parseAudioSelection(const QJsonObject &root)
 {
     const QJsonObject data = dataObject(root);

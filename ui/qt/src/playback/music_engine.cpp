@@ -119,13 +119,7 @@ MusicEngine::MusicEngine(QObject *parent)
             done(false);
             return;
         }
-        core::ApiRequest request;
-        request.path = QStringLiteral("/live");
-        request.authenticated = false;
-        request.dpop = false;
-        api_->send(request, [done = std::move(done)](const core::ApiResponse &response) {
-            done(response.ok && !response.json.object().value(QStringLiteral("draining")).toBool());
-        });
+        api_->checkLive(std::move(done));
     });
     connect(&recovery_, &MusicRecovery::workingChanged, this, &MusicEngine::recoveringChanged);
     connect(&recovery_, &MusicRecovery::loadRequested, this, &MusicEngine::loadCurrentTrack);

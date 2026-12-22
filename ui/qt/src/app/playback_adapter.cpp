@@ -76,7 +76,8 @@ QString EnginePlaybackAdapter::loadedKind() const
     // The session loads preferences and tracks before the engine starts.
     const bool opensVideo = playerSession_ != nullptr && playerSession_->state() == QStringLiteral("loading");
     if (opensVideo || (videoEngine_ != nullptr && videoEngine_->state() != QStringLiteral("idle"))) {
-        const bool onlyHere = !opensVideo && (videoEngine_->presentationActive() || videoEngine_->isDiscTitle());
+        const bool onlyHere = (playerSession_ != nullptr && playerSession_->playsLocalFile())
+                              || (!opensVideo && (videoEngine_->presentationActive() || videoEngine_->isDiscTitle()));
         return onlyHere ? QString() : QStringLiteral("video");
     }
     if (musicEngine_ != nullptr && musicEngine_->state() != QStringLiteral("idle") && !musicEngine_->isRadioActive()) {
@@ -134,7 +135,7 @@ PlaybackObservation EnginePlaybackAdapter::observe()
             result.observedState = QStringLiteral("unknown");
         } else if (state == QStringLiteral("playing") && !videoEngine_->paused()) {
             result.observedState = QStringLiteral("playing");
-        } else if (state == QStringLiteral("paused")) {
+        } else if (state == QStringLiteral("paused") || state == QStringLiteral("ended")) {
             result.observedState = QStringLiteral("paused");
         } else if (state == QStringLiteral("loading") || state == QStringLiteral("negotiating")) {
             result.observedState = QStringLiteral("unknown");

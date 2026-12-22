@@ -300,9 +300,10 @@ private slots:
         here.music().stop();
     }
 
-    void theFilmDownloadsAndIsVerified()
+    void theFilmDownloadsAndPlaysWithoutASession()
     {
         if (film_.isEmpty()) QSKIP("The preview has no film named Qt Check Film; see ui/qt/README.md.");
+        const QString movieId = film_.value(u"publicId"_s).toString();
         const QString videoId = film_.value(u"defaultVideoPublicId"_s).toString();
         DesktopDownloads downloads(first_->auth.get(), {.defaultFolder = first_->directory.filePath(u"Videos"_s)});
         const core::ApiResponse device = first_->request("POST", u"/api/devices"_s,
@@ -337,7 +338,7 @@ private slots:
 
         QSignalSpy confirmed(&downloads, &DesktopDownloads::fetchConfirmed);
         QVERIFY(downloads.startTransfer(row, {{u"title"_s, kFilm}, {u"titleKind"_s, u"movie"_s},
-                                              {u"titleId"_s, film_.value(u"publicId"_s).toString()}}));
+                                              {u"titleId"_s, movieId}}));
         QTRY_COMPARE_WITH_TIMEOUT(downloads.download(id).value(u"status"_s).toString(), u"ready"_s, 60'000);
         QTRY_COMPARE_WITH_TIMEOUT(confirmed.size(), 1, kTimeoutMs);
 
@@ -347,6 +348,33 @@ private slots:
         QVERIFY(hash.addData(&file));
         QCOMPARE(QString::fromLatin1(hash.result().toHex()), row.value(u"sha256"_s).toString());
         QCOMPARE(first_->data(u"/api/downloads/"_s + id).toObject().value(u"state"_s).toString(), u"fetched"_s);
+
+        const auto watched = [&] {
+            return first_->data(u"/api/movies/"_s + movieId).toObject().value(u"watched"_s).toBool();
+        };
+        const auto setUnwatched = [&] {
+            return first_->request("PUT", u"/api/activity/watched/movie/"_s + movieId, {{u"watched"_s, false}}).ok;
+        };
+        QVERIFY(setUnwatched());
+        QVERIFY(!watched());
+        first_->auth->logout();
+        QVERIFY(waitUntil([&] { return !first_->auth->isAuthenticated() && !first_->auth->isLoading(); }, kTimeoutMs));
+        {
+            app::AppController controller(appOptions(*first_));
+            controller.videoEngine().setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s}});
+            controller.setDesktopMode(true);
+            connect(&controller.videoEngine(), &playback::VideoPlaybackEngine::fileProgressed,
+                    &downloads, &DesktopDownloads::reportProgress);
+            controller.playDownload(downloads.download(id));
+            QTRY_VERIFY2_WITH_TIMEOUT(controller.videoEngine().position() > 0.5, qPrintable(controller.videoError()), kTimeoutMs);
+            QCOMPARE(controller.videoSession().audioTracks().size(), 2);
+            QCOMPARE(controller.videoSession().chapters().size(), 2);
+            controller.videoEngine().seek(controller.videoEngine().duration() - 1);
+            QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"ended"_s, kTimeoutMs);
+        }
+        QVERIFY2(first_->signIn(), qPrintable(first_->auth->errorMessage()));
+        QTRY_VERIFY_WITH_TIMEOUT(watched(), kTimeoutMs);
+        QVERIFY(setUnwatched());
 
         QVERIFY(downloads.remove(id));
         QVERIFY(first_->request("DELETE", u"/api/downloads/"_s + id).ok);

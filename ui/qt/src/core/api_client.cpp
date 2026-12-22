@@ -319,6 +319,18 @@ void ApiClient::putJson(const QString &path, const QJsonObject &body, Callback c
     send(request, std::move(callback));
 }
 
+void ApiClient::checkLive(std::function<void(bool live)> done)
+{
+    ApiRequest request;
+    request.path = QStringLiteral("/live");
+    request.authenticated = false;
+    request.dpop = false;
+    request.timeoutMs = 5000;
+    send(request, [done = std::move(done)](const ApiResponse &response) {
+        done(response.ok && !response.json.object().value(QStringLiteral("draining")).toBool());
+    });
+}
+
 std::unique_ptr<ApiStream> ApiClient::stream(const QString &path)
 {
     std::unique_ptr<ApiStream> stream(new ApiStream);
@@ -365,6 +377,7 @@ void ApiClient::startRequest(const std::shared_ptr<RequestState> &state)
     for (const auto &header : state->request.headers) {
         networkRequest.setRawHeader(header.first, header.second);
     }
+    networkRequest.setTransferTimeout(state->request.timeoutMs);
     if (!state->request.contentType.isEmpty()) {
         networkRequest.setHeader(QNetworkRequest::ContentTypeHeader,
                                  QString::fromLatin1(state->request.contentType));

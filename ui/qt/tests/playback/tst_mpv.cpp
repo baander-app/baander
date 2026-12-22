@@ -1,7 +1,12 @@
 #include "playback/mpv_player.h"
 #include "playback/output_capabilities.h"
 #include "playback/video_playback_engine.h"
+#include "playback/video_player_session.h"
 
+#include "core/api_client.h"
+#include "core/file_key_store.h"
+
+#include "../core/local_http_server.h"
 #include "media_http_server.h"
 
 #include <QDir>
@@ -9,6 +14,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -49,6 +57,31 @@ QMap<QString, QString> mpvTestOptions(const QString &inputConf = {})
     options.insert(QStringLiteral("config"), QStringLiteral("no"));
     options.insert(QStringLiteral("fullscreen"), QStringLiteral("no"));
     return options;
+}
+
+/** Writes a six-second film with two audio tracks, two subtitle tracks and two chapters. */
+QString makeFilm(const QTemporaryDir &directory)
+{
+    const QHash<QString, QByteArray> files{
+        {u"first.srt"_s, "1\n00:00:00,500 --> 00:00:02,000\nHeptapods\n"},
+        {u"second.srt"_s, "1\n00:00:00,500 --> 00:00:02,000\nHeptapoder\n"},
+        {u"chapters.txt"_s, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=4\ntitle=Opening\n"
+                            "[CHAPTER]\nTIMEBASE=1/1\nSTART=4\nEND=6\ntitle=Ending\n"},
+    };
+    for (auto it = files.cbegin(); it != files.cend(); ++it) {
+        QFile file(directory.filePath(it.key()));
+        if (!file.open(QIODevice::WriteOnly) || file.write(it.value()) != it.value().size()) return {};
+    }
+    QProcess ffmpeg;
+    ffmpeg.setWorkingDirectory(directory.path());
+    ffmpeg.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    ffmpeg.start(QStringLiteral(BAANDER_QT_FFMPEG),
+                 u"-v error -f lavfi -i testsrc2=s=320x180:r=24:d=6 -f lavfi -i sine=440:d=6 -f lavfi -i sine=880:d=6 "
+                 "-i first.srt -i second.srt -i chapters.txt -map 0:v -map 1:a -map 2:a -map 3:s -map 4:s "
+                 "-map_metadata 5 -map_chapters 5 -c:v mpeg4 -c:a aac -c:s mov_text "
+                 "-metadata:s:a:0 language=eng -metadata:s:a:1 language=dan "
+                 "-metadata:s:s:0 language=eng -metadata:s:s:1 language=dan film.mp4"_s.split(u' '));
+    return ffmpeg.waitForFinished() && ffmpeg.exitCode() == 0 ? directory.filePath(u"film.mp4"_s) : QString();
 }
 
 } // namespace
@@ -393,6 +426,155 @@ private slots:
         engine.setAudioOffsetMs(-300);
         QCOMPARE(player->propertyDouble(u"audio-delay"_s, 0.0), -0.3);
         engine.stop();
+    }
+
+    void aDownloadedFilmPlaysItsTracksSubtitlesAndChaptersWithoutAnAccount()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString film = makeFilm(directory);
+        QVERIFY(!film.isEmpty());
+
+        VideoPlaybackEngine engine;
+        auto backend = std::make_unique<MpvPlayer>();
+        MpvPlayer *player = backend.get();
+        engine.setBackend(std::move(backend));
+        engine.setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s},
+                                      {u"config"_s, u"no"_s}, {u"fullscreen"_s, u"no"_s}});
+        VideoPlayerSession session;
+        session.setEngine(&engine);
+        QSignalSpy progressed(&engine, &VideoPlaybackEngine::fileProgressed);
+        const auto playing = [player](const QString &type) {
+            for (const QVariant &entry : player->tracks()) {
+                const QVariantMap track = entry.toMap();
+                if (track.value(u"type"_s) == type && track.value(u"selected"_s).toBool()) {
+                    return track.value(u"lang"_s).toString();
+                }
+            }
+            return QString();
+        };
+        const auto keyOf = [](const QVariantList &tracks, const QString &language) {
+            for (const QVariant &entry : tracks) {
+                const QVariantMap track = entry.toMap();
+                if (track.value(u"language"_s) == language) return track.value(u"key"_s).toString();
+            }
+            return QString();
+        };
+
+        VideoPlaybackRequest request;
+        request.videoId = u"video-arrival"_s;
+        request.title = u"Arrival"_s;
+        request.titleKind = u"episode"_s;
+        request.titleId = u"episode-arrival"_s;
+        request.localFile = film;
+        request.downloadId = u"dl_arrival"_s;
+        session.open(request);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(session.informationState(), u"ready"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"eng"_s, 5000);
+        QCOMPARE(session.audioTracks().size(), 2);
+        QCOMPARE(session.audioTracks().at(1).toMap().value(u"label"_s).toString(), u"DAN · AAC · 1 ch"_s);
+        QTRY_COMPARE(session.selectedAudioKey(), keyOf(session.audioTracks(), u"eng"_s));
+        QCOMPARE(session.subtitleTracks().size(), 2);
+        QCOMPARE(session.selectedSubtitleKey(), u"off"_s);
+        QTRY_COMPARE(playing(u"sub"_s), QString());
+        QCOMPARE(session.chapters(), (QVariantList{
+            QVariantMap{{u"start"_s, 0.0}, {u"end"_s, 4.0}, {u"title"_s, u"Opening"_s}},
+            QVariantMap{{u"start"_s, 4.0}, {u"end"_s, 6.0}, {u"title"_s, u"Ending"_s}},
+        }));
+
+        QVERIFY(session.selectAudioTrack(keyOf(session.audioTracks(), u"dan"_s)));
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"dan"_s, 5000);
+        QVERIFY(session.selectSubtitleTrack(keyOf(session.subtitleTracks(), u"dan"_s)));
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"sub"_s), u"dan"_s, 5000);
+        QVERIFY(session.notice().isEmpty());
+
+        // Opened again after a failure, the film keeps the chosen tracks.
+        QVERIFY(session.retry());
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"dan"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(playing(u"sub"_s), u"dan"_s, 5000);
+
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 5000);
+        engine.seek(5.5);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"ended"_s, 10000);
+        QCOMPARE(progressed.last().at(0).toString(), u"dl_arrival"_s);
+        QVERIFY(std::abs(progressed.last().at(1).toDouble() - 6.0) < 0.2);
+        QCOMPARE(progressed.last().at(2).toString(), u"end"_s);
+        const qsizetype reports = progressed.size();
+        engine.togglePause();
+        QTRY_VERIFY_WITH_TIMEOUT(engine.state() == u"playing"_s && player->position() > 0.2 && player->position() < 4, 5000);
+        QCOMPARE(progressed.size(), reports);
+
+        QVERIFY(QFile::remove(film));
+        session.open(request);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"error"_s, 5000);
+        QCOMPARE(engine.errorMessage(), u"The offline file could not be played."_s);
+        QCOMPARE(progressed.last().at(2).toString(), u"pause"_s);
+    }
+
+    void aStreamedFilmEndsAndStartsAgain()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QFile film(makeFilm(directory));
+        QVERIFY(film.open(QIODevice::ReadOnly));
+        MediaHttpServer media(film.readAll());
+        LocalHttpServer server;
+        server.setHandler([&media](const LocalHttpServer::Request &request) {
+            const QJsonObject body = QJsonDocument::fromJson(request.body).object();
+            const QJsonObject answer{{u"kind"_s, u"original"_s}, {u"url"_s, media.url(u"/film.mp4"_s)},
+                                     {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                                     {u"reason"_s, QJsonValue::Null}};
+            return LocalHttpServer::Response{
+                200, {{QByteArrayLiteral("Content-Type"), QByteArrayLiteral("application/json")}},
+                QJsonDocument(answer).toJson()};
+        });
+        baander::core::FileKeyStore keys(directory.filePath(u"keys"_s));
+        const auto key = keys.create(u"key-a"_s);
+        QVERIFY(key != nullptr);
+        baander::core::ApiClient api;
+        api.setBaseUrl(server.baseUrl());
+        api.setClientId(u"baander_desktop_001"_s);
+        api.setDpopKey(key);
+        baander::core::TokenPair tokens;
+        tokens.accessToken = u"access"_s;
+        tokens.refreshToken = u"refresh"_s;
+        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
+        api.setTokens(tokens);
+
+        VideoPlaybackEngine engine;
+        engine.setApiClient(&api);
+        auto backend = std::make_unique<MpvPlayer>();
+        MpvPlayer *player = backend.get();
+        engine.setBackend(std::move(backend));
+        engine.setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s},
+                                      {u"config"_s, u"no"_s}, {u"fullscreen"_s, u"no"_s}});
+        QStringList actions;
+        engine.setProgressSender([&](const QString &, const QJsonObject &body,
+                                     std::function<void(bool, const QString &)> done) {
+            actions.append(body.value(u"action"_s).toString());
+            done(true, {});
+        });
+        QSignalSpy finished(&engine, &VideoPlaybackEngine::finished);
+
+        VideoPlaybackRequest request;
+        request.videoId = u"video-arrival"_s;
+        request.titleKind = u"movie"_s;
+        request.titleId = u"movie-arrival"_s;
+        engine.play(request);
+        QTRY_VERIFY_WITH_TIMEOUT(player->position() > 0.2, 5000);
+        engine.seek(5.5);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"ended"_s, 5000);
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(std::abs(engine.position() - 6.0) < 0.2);
+        QCOMPARE(actions.last(), u"end"_s);
+        QCOMPARE(actions.count(u"pause"_s), 0);
+
+        engine.togglePause();
+        QTRY_VERIFY_WITH_TIMEOUT(engine.state() == u"playing"_s && player->position() > 0.2 && player->position() < 4, 5000);
+        QCOMPARE(finished.size(), 1);
     }
 
     void enginePresentationEndsLoopsAndFailsWithNullOutput()

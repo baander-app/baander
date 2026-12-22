@@ -36,7 +36,8 @@ struct Server {
     /** Answers to progress reports by video; 200 for a video without one. */
     QHash<QString, int> progressStatus;
 
-    Server()
+    explicit Server(quint16 port = 0)
+        : http(port)
     {
         http.setHandler([this](const LocalHttpServer::Request &request) {
             if (request.path == "/api/auth/login") {
@@ -322,6 +323,34 @@ private slots:
         QVERIFY(waitUntil([&] { return downloads.accounts().isEmpty(); }));
         QCOMPARE(server.sent("/progress").last().path, "/api/activity/videos/kept/progress");
         QCOMPARE(dropped.size(), 1);
+    }
+
+    void aReportThatFoundNoServerIsSentWhenItReturns()
+    {
+        auto server = std::make_unique<Server>();
+        const quint16 port = server->http.port();
+        Device device(server->http.baseUrl());
+        auto auth = device.controller();
+        QVERIFY(login(*auth));
+        DesktopDownloads downloads(auth.get(), device.downloadOptions(50));
+        QSignalSpy dropped(&downloads, &DesktopDownloads::progressDropped);
+        QVERIFY(downloads.startTransfer(serverRow(), kTitle));
+        QVERIFY(waitReady(downloads));
+        QVERIFY(waitUntil([&] { return server->sent("/fetched").size() == 1; }));
+
+        server.reset();
+        QVERIFY(downloads.reportProgress(kDownload, 5400, u"end"_s));
+        const QDateTime after = QDateTime::currentDateTimeUtc();
+        QTest::qWait(150);
+        QVERIFY(dropped.isEmpty());
+
+        server = std::make_unique<Server>(port);
+        QVERIFY(waitUntil([&] { return server->sent("/progress").size() == 1; }));
+        const QJsonObject body = bodyOf(server->sent("/progress").first());
+        QCOMPARE(body.value(u"action"_s).toString(), u"end"_s);
+        QVERIFY(QDateTime::fromString(body.value(u"reportedAt"_s).toString(), Qt::ISODateWithMs) <= after);
+        QTest::qWait(150);
+        QCOMPARE(server->sent("/progress").size(), 1);
     }
 
     void signedOutDeviceShowsTheOnlyAccountOrTheChosenOne()

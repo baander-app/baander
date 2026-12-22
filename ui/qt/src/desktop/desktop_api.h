@@ -61,6 +61,8 @@ public:
      */
     Q_INVOKABLE int upload(const QString &path, const QString &fieldName, const QUrl &fileUrl,
                            const QJSValue &callback = QJSValue());
+    /** Answers `callback` with whether the configured server takes requests; needs no signed-in account. */
+    Q_INVOKABLE void probeServer(const QJSValue &callback);
     Q_INVOKABLE QString imageSource(const QString &url) const;
     Q_INVOKABLE void reset();
 

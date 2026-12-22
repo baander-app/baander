@@ -259,6 +259,7 @@ add_test(NAME tst_playback_engine COMMAND tst_playback_engine)
 
 qt_add_executable(tst_mpv playback/tst_mpv.cpp)
 target_link_libraries(tst_mpv PRIVATE playback core Qt6::Gui Qt6::Test)
+target_compile_definitions(tst_mpv PRIVATE BAANDER_QT_FFMPEG="${BAANDER_QT_MEDIA_PREFIX_RESOLVED}/bin/ffmpeg")
 add_test(NAME tst_mpv COMMAND tst_mpv)
 
 qt_add_executable(tst_mpv_resilience playback/tst_mpv_resilience.cpp)

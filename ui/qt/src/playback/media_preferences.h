@@ -6,6 +6,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QVariantList>
 
 #include <optional>
 
@@ -135,6 +136,12 @@ struct EpisodeSuccessor
 };
 
 VideoPlaybackInformation parseVideoPlaybackInformation(const QJsonObject &root);
+/**
+ * What mpv found in a file: its embedded tracks from normalizeTrackList(), whose keys are the FFmpeg
+ * stream indexes, and its chapter-list, in which a chapter ends where the next one starts.
+ */
+VideoPlaybackInformation filePlaybackInformation(const QVariantList &tracks, const QVariantList &chapters,
+                                                 double duration);
 std::optional<AudioSelection> parseAudioSelection(const QJsonObject &root);
 std::optional<SubtitleSelection> parseSubtitleSelection(const QJsonObject &root);
 QList<IntroSegment> parseIntroSegments(const QJsonObject &root);

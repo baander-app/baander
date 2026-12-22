@@ -1339,8 +1339,8 @@ bool AppController::videoHasDiscMenu(const QString &videoId) const
 void AppController::startVideoPlayback(playback::VideoPlaybackRequest request, bool discMenu)
 {
     if (request.videoId.isEmpty()) return;
-    // A disc menu and what it plays exist only on this device.
-    if (desktopMode_ && !discMenu && !request.discTitle) {
+    // A disc menu, what it plays and a downloaded file exist only on this device.
+    if (desktopMode_ && !discMenu && !request.discTitle && request.localFile.isEmpty()) {
         core::PlaybackIntent intent;
         intent.action = core::PlaybackIntent::Action::Load;
         intent.media = videoMedia(request.videoId, request.titleKind, request.titleId);
@@ -1435,6 +1435,18 @@ void AppController::playViewingItem(const QVariantMap &item)
     if (!request) return;
     discExtras_.clear();
     startAfterAccessCheck(*request);
+}
+
+void AppController::playDownload(const QVariantMap &download)
+{
+    playback::VideoPlaybackRequest request;
+    request.videoId = download.value(QStringLiteral("videoPublicId")).toString();
+    request.titleKind = download.value(QStringLiteral("titleKind")).toString();
+    request.titleId = download.value(QStringLiteral("titleId")).toString();
+    request.title = download.value(QStringLiteral("title")).toString();
+    request.localFile = download.value(QStringLiteral("path")).toString();
+    request.downloadId = download.value(QStringLiteral("downloadId")).toString();
+    startVideoPlayback(request);
 }
 
 void AppController::openDiscMenu(const QVariantMap &item)

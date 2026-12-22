@@ -284,6 +284,13 @@ int DesktopApi::upload(const QString &path, const QString &fieldName, const QUrl
     return sendRequest(request, callback);
 }
 
+void DesktopApi::probeServer(const QJSValue &callback)
+{
+    auth_->apiClient()->checkLive([self = QPointer(this), callback](bool live) {
+        if (self) callback.call({QJSValue(live)});
+    });
+}
+
 QString DesktopApi::imageSource(const QString &url) const
 {
     return desktopImageSource(url);

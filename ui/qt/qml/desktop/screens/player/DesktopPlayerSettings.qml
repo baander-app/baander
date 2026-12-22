@@ -130,7 +130,7 @@ Column {
     Choice {
         id: qualityChoice
         objectName: "desktopPlayerQuality"
-        visible: !root.player.discTitlePlaying
+        visible: !root.player.discTitlePlaying && !root.player.localFilePlaying
         enabled: root.player.qualityOptions.length > 1
         label: "Quality"
         options: root.player.qualityOptions

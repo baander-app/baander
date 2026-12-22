@@ -64,6 +64,9 @@ struct VideoPlaybackRequest
     int audioOffsetMs = 0;
     QString sourceGeneration;
     QString party;
+    /** Path of a downloaded file that plays without the server; `downloadId` names it in fileProgressed(). */
+    QString localFile;
+    QString downloadId;
 
     static VideoPlaybackRequest fromVariantMap(const QVariantMap &map);
 };
@@ -140,7 +143,6 @@ public:
     void setInputConfPath(const QString &path) { inputConfPath_ = path; }
     void setClock(std::function<QDateTime()> clock);
     void setProgressSender(ViewingProgressReporter::Sender sender);
-    void setAutoRenegotiateOnEncodedEnd(bool enabled) { renegotiateOnEncodedEnd_ = enabled; }
     /** Sets how often an active encoded stream renews its session sign of life; tests shorten it. */
     void setEncodedHeartbeatIntervalMs(int milliseconds);
 
@@ -214,6 +216,10 @@ public:
     bool isDiscTitle() const { return request_.discTitle; }
     int presentationSequence() const { return presentationSequence_; }
     bool presentationLoop() const { return presentationLoop_; }
+    /** Whether the title is a file on this device, for which the engine asks and tells the server nothing. */
+    bool playsLocalFile() const { return !presentationActive_ && !request_.localFile.isEmpty(); }
+    /** The loaded file's chapters as mpv lists them, maps of `time` and `title`. */
+    QVariantList chapters() const;
 
 signals:
     void stateChanged();
@@ -239,6 +245,8 @@ signals:
     void waitingChanged();
     void presentationEnded(int sequence);
     void presentationFailed(int sequence);
+    /** Where a local file was observed to be: `action` is `pause`, also while it plays on, or `end`. */
+    void fileProgressed(const QString &downloadId, double positionSeconds, const QString &action);
 
 private:
     enum class DeliveryPurpose {
@@ -310,6 +318,9 @@ private:
     void onBackendTracks(const QVariantList &tracks);
     void onBackendEndFile(const QString &reason);
     void onBackendProperty(const QString &name, const QVariant &value);
+    void finish(double position);
+    /** Reports to the server, or with fileProgressed() while a local file plays. */
+    ViewingProgressReporter &activeReporter() { return playsLocalFile() ? fileReporter_ : reporter_; }
     void fail(const QString &message);
     void clearExpiryTimer();
 
@@ -350,6 +361,7 @@ private:
     int encodedHeartbeatIntervalMs_ = 30000;
     std::function<QDateTime()> clock_;
     ViewingProgressReporter reporter_;
+    ViewingProgressReporter fileReporter_;
     std::unique_ptr<DisplayModeController> displayModeController_;
     QString displayId_;
     bool refreshRateMatchingEnabled_ = true;
@@ -375,7 +387,9 @@ private:
     DeliveryPurpose pendingPurpose_ = DeliveryPurpose::Initial;
     double pendingResumePosition_ = 0;
     bool pendingResumePaused_ = false;
-    bool renegotiateOnEncodedEnd_ = true;
+    /** Where the current file was loaded, and how many files in a row ended there without playing on. */
+    double loadedAt_ = 0;
+    int barrenLoads_ = 0;
     bool trackSelectionPending_ = false;
     bool stopping_ = false;
     QStringList encodedJobIds_;

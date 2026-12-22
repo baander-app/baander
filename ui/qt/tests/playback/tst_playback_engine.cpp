@@ -14,6 +14,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimeZone>
 #include <QUrl>
 
 using namespace Qt::StringLiterals;
@@ -56,7 +57,7 @@ public:
         loads.append(LoadCall{url, startSeconds, paused});
         position_ = startSeconds;
         paused_ = paused;
-        emit fileLoaded();
+        if (loadsAtOnce) emit fileLoaded();
         return true;
     }
 
@@ -163,6 +164,14 @@ public:
         emit durationChanged(duration);
     }
 
+    /** What mpv reports at the end of a file that keep-open leaves loaded. */
+    void emitEof(double position)
+    {
+        position_ = position;
+        emit positionChanged(position_);
+        emit propertyChanged(u"eof-reached"_s, true);
+    }
+
     void emitEndAt(double position, const QString &reason, double duration)
     {
         position_ = position;
@@ -177,6 +186,7 @@ public:
     QStringList observed;
     int initializeCount = 0;
     int stopCount = 0;
+    bool loadsAtOnce = true;
     bool selectResult = true;
     bool addSubtitleResult = true;
     QList<LoadCall> loads;
@@ -263,6 +273,14 @@ VideoPlaybackRequest videoRequest(const QString &videoId = u"video-arrival"_s)
     request.titleKind = u"movie"_s;
     request.titleId = u"movie-arrival"_s;
     request.requestId = u"11111111-1111-4111-8111-111111111111"_s;
+    return request;
+}
+
+VideoPlaybackRequest fileRequest()
+{
+    VideoPlaybackRequest request = videoRequest();
+    request.localFile = u"/home/member/Videos/Baander/Arrival.mp4"_s;
+    request.downloadId = u"dl_arrival"_s;
     return request;
 }
 
@@ -1533,7 +1551,9 @@ private slots:
         QCOMPARE(fixture.engine.position(), 40.0);
         fixture.backend->emitPosition(40);
         fixture.engine.pause();
-        fixture.backend->emitEndAt(40, u"eof"_s, 120);
+        fixture.engine.resume();
+        fixture.backend->emitDuration(120);
+        fixture.backend->emitEof(119.9);
         QTRY_COMPARE(reports.size(), 3);
         QCOMPARE(reports.at(0).value(u"action"_s).toString(), u"seek"_s);
         QCOMPARE(reports.at(0).value(u"positionSeconds"_s).toDouble(), 40.0);
@@ -1541,6 +1561,232 @@ private slots:
         QCOMPARE(reports.at(1).value(u"positionSeconds"_s).toDouble(), 40.0);
         QCOMPARE(reports.at(2).value(u"action"_s).toString(), u"end"_s);
         QCOMPARE(reports.at(2).value(u"positionSeconds"_s).toDouble(), 120.0);
+    }
+
+    void aStreamedTitleEndsOnceAndCanBeWatchedAgain()
+    {
+        EngineFixture fixture;
+        QDateTime now = QDateTime::fromSecsSinceEpoch(4102444800 - 3600, QTimeZone::UTC);
+        fixture.engine.setClock([&now] { return now; });
+        QStringList actions;
+        fixture.engine.setProgressSender([&](const QString &, const QJsonObject &body,
+                                             std::function<void(bool, const QString &)> done) {
+            actions.append(body.value(u"action"_s).toString());
+            done(true, {});
+        });
+        fixture.server.setHandler(originalDelivery);
+        QSignalSpy finished(&fixture.engine, &VideoPlaybackEngine::finished);
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.backend->emitDuration(120);
+        // The audio of this film goes on for some seconds after its picture.
+        fixture.backend->emitEof(115);
+        QCOMPARE(fixture.engine.state(), u"ended"_s);
+        QVERIFY(fixture.engine.paused());
+        QVERIFY(fixture.backend->isPaused());
+        QCOMPARE(fixture.engine.position(), 120.0);
+        QCOMPARE(finished.size(), 1);
+        QTRY_COMPARE(actions, QStringList{u"end"_s});
+
+        fixture.engine.togglePause();
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.position(), 0.0);
+        QVERIFY(!fixture.backend->isPaused());
+        QCOMPARE(fixture.backend->loads.size(), 1);
+
+        // Nothing renews the URL after the end, so watching again fetches a new one.
+        fixture.backend->emitEof(119.9);
+        QCOMPARE(finished.size(), 2);
+        now = now.addSecs(7200);
+        fixture.engine.togglePause();
+        QCOMPARE(fixture.engine.state(), u"negotiating"_s);
+        QTRY_COMPARE(fixture.backend->loads.size(), 2);
+        QCOMPARE(fixture.backend->loads.last().start, 0.0);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QVERIFY(!fixture.engine.paused());
+    }
+
+    void replacingTheFileOfAPausedTitleDoesNotEndIt()
+    {
+        EngineFixture fixture;
+        QStringList actions;
+        fixture.engine.setProgressSender([&](const QString &, const QJsonObject &body,
+                                             std::function<void(bool, const QString &)> done) {
+            actions.append(body.value(u"action"_s).toString());
+            done(true, {});
+        });
+        fixture.server.setHandler(originalDelivery);
+        QSignalSpy finished(&fixture.engine, &VideoPlaybackEngine::finished);
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.backend->emitDuration(3600);
+        fixture.backend->emitPosition(300);
+        fixture.engine.pause();
+        emit fixture.backend->endFile(u"stop"_s);
+        QCOMPARE(fixture.engine.state(), u"paused"_s);
+        QCOMPARE(fixture.engine.position(), 300.0);
+        QCOMPARE(finished.size(), 0);
+        QTRY_COMPARE(actions, QStringList{u"pause"_s});
+    }
+
+    void aStreamThatBreaksOffIsFetchedAgainUntilItStopsMoving()
+    {
+        EngineFixture fixture;
+        QStringList actions;
+        fixture.engine.setProgressSender([&](const QString &, const QJsonObject &body,
+                                             std::function<void(bool, const QString &)> done) {
+            actions.append(body.value(u"action"_s).toString());
+            done(true, {});
+        });
+        fixture.server.setHandler(originalDelivery);
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.backend->emitDuration(3600);
+        fixture.backend->emitEof(120);
+        QCOMPARE(fixture.engine.state(), u"negotiating"_s);
+        QTRY_COMPARE(fixture.backend->loads.size(), 2);
+        QCOMPARE(fixture.backend->loads.last().start, 120.0);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+
+        fixture.backend->emitEof(120.2);
+        QTRY_COMPARE(fixture.backend->loads.size(), 3);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.backend->emitEof(120.2);
+        QCOMPARE(fixture.engine.state(), u"error"_s);
+        QCOMPARE(fixture.engine.errorMessage(), u"The server stopped sending this video before its end."_s);
+        QVERIFY(!actions.contains(u"end"_s));
+    }
+
+    void aDownloadedFilePlaysWithoutTheServerAndReportsWhereItIs()
+    {
+        EngineFixture fixture;
+        fixture.engine.setApiClient(nullptr);
+        QDateTime now = QDateTime::currentDateTimeUtc();
+        fixture.engine.setClock([&now] { return now; });
+        int sentToServer = 0;
+        fixture.engine.setProgressSender([&](const QString &, const QJsonObject &,
+                                             std::function<void(bool, const QString &)> done) {
+            ++sentToServer;
+            done(true, {});
+        });
+        QSignalSpy progressed(&fixture.engine, &VideoPlaybackEngine::fileProgressed);
+        const auto lastProgress = [&progressed] {
+            return progressed.isEmpty() ? QVariantList() : QVariantList(progressed.last());
+        };
+        const auto progress = [](double position, const QString &action) {
+            return QVariantList{u"dl_arrival"_s, position, action};
+        };
+
+        fixture.engine.play(fileRequest());
+        QCOMPARE(fixture.engine.errorMessage(), QString());
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QVERIFY(fixture.engine.playsLocalFile());
+        QCOMPARE(fixture.backend->loads.size(), 1);
+        QCOMPARE(fixture.backend->loads.first().url, fileRequest().localFile);
+        QVERIFY(fixture.engine.deliveryKind().isEmpty());
+        QVERIFY(!fixture.engine.selectQualityTier(u"720p"_s));
+        fixture.backend->emitDuration(120);
+
+        fixture.backend->emitPosition(40);
+        fixture.engine.pause();
+        QCOMPARE(progressed.size(), 1);
+        QCOMPARE(lastProgress(), progress(40, u"pause"_s));
+        fixture.engine.seek(50);
+        QCOMPARE(lastProgress(), progress(50, u"pause"_s));
+
+        // The position of a skip in a film that plays on follows with the next regular report.
+        fixture.engine.resume();
+        fixture.engine.seek(60);
+        QCOMPARE(progressed.size(), 2);
+        fixture.backend->emitPosition(60);
+        now = now.addSecs(31);
+        fixture.backend->emitPosition(91);
+        QCOMPARE(progressed.size(), 3);
+        QCOMPARE(lastProgress(), progress(91, u"pause"_s));
+
+        fixture.backend->emitEof(119.9);
+        QCOMPARE(fixture.engine.state(), u"ended"_s);
+        QCOMPARE(progressed.size(), 4);
+        QCOMPARE(lastProgress(), progress(120, u"end"_s));
+        QCOMPARE(sentToServer, 0);
+        QVERIFY(fixture.server.requests().isEmpty());
+    }
+
+    void aFinishedFileCanBeWatchedAgain()
+    {
+        EngineFixture fixture;
+        fixture.engine.setApiClient(nullptr);
+        QSignalSpy progressed(&fixture.engine, &VideoPlaybackEngine::fileProgressed);
+        fixture.engine.play(fileRequest());
+        fixture.backend->emitDuration(120);
+        fixture.backend->emitEof(119.9);
+        QCOMPARE(fixture.engine.state(), u"ended"_s);
+        QVERIFY(fixture.engine.paused());
+
+        fixture.engine.togglePause();
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.position(), 0.0);
+        QVERIFY(!fixture.backend->isPaused());
+        // The start of a second viewing does not replace the report of the first one's end.
+        QCOMPARE(progressed.size(), 1);
+
+        fixture.backend->emitEof(119.9);
+        fixture.engine.seek(30);
+        QCOMPARE(fixture.engine.state(), u"paused"_s);
+        fixture.engine.togglePause();
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.position(), 30.0);
+    }
+
+    void aSubtitleChosenBeforeTheTracksAreKnownIsSelectedWithThem()
+    {
+        EngineFixture fixture;
+        fixture.engine.setApiClient(nullptr);
+        VideoPlaybackRequest request = fileRequest();
+        request.subtitleStreamIndex = 3;
+        fixture.backend->selectResult = false;
+        fixture.engine.play(request);
+        fixture.backend->selections.clear();
+        fixture.backend->selectResult = true;
+        emit fixture.backend->tracksChanged({});
+        QCOMPARE(fixture.backend->selections, (QList<QPair<QString, int>>{{u"sub"_s, 3}}));
+        emit fixture.backend->tracksChanged({});
+        QCOMPARE(fixture.backend->selections.size(), 1);
+    }
+
+    void aFileThatCannotBePlayedFailsAndKeepsItsProgress()
+    {
+        EngineFixture fixture;
+        fixture.engine.setApiClient(nullptr);
+        QSignalSpy progressed(&fixture.engine, &VideoPlaybackEngine::fileProgressed);
+        fixture.backend->loadsAtOnce = false;
+        fixture.engine.play(fileRequest());
+        fixture.engine.pause();
+        emit fixture.backend->endFile(u"error"_s);
+        QCOMPARE(fixture.engine.state(), u"error"_s);
+        QCOMPARE(fixture.engine.errorMessage(), u"The offline file could not be played."_s);
+        fixture.engine.stop();
+        // Nothing was watched, and a report of the start would replace the one kept from before.
+        QVERIFY(progressed.isEmpty());
+    }
+
+    void stoppingAFileKeepsWhereItWasLeft()
+    {
+        EngineFixture fixture;
+        fixture.engine.setApiClient(nullptr);
+        QSignalSpy progressed(&fixture.engine, &VideoPlaybackEngine::fileProgressed);
+        fixture.engine.play(fileRequest());
+        fixture.backend->emitPosition(70);
+        fixture.engine.stop();
+        QCOMPARE(progressed.size(), 1);
+        QCOMPARE(progressed.first().at(1).toDouble(), 70.0);
+
+        // A disc menu's own video afterwards is not the file.
+        fixture.engine.playPresentation(QUrl(u"baander://menu"_s), false, 1);
+        QVERIFY(!fixture.engine.playsLocalFile());
+        fixture.backend->emitPosition(5);
+        fixture.engine.stop();
+        QCOMPARE(progressed.size(), 1);
     }
 
     void sidecarSubtitleLoadsWithFontsOffsetAndReplacesOldTrack()

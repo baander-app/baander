@@ -56,6 +56,8 @@ TestCase {
         id: fakeDownloadsComponent
         QtObject {
             property bool online: true
+            property var account: ({ serverOrigin: "https://media.baander.app", userId: "alice" })
+            property var accounts: [account]
             property var downloads: []
             property string folder: "/home/member/Downloads/Bånder"
             property double totalBytes: 1610612736
@@ -79,6 +81,10 @@ TestCase {
             function resume(id) { return log("resume", id); }
             function reveal(id) { return log("reveal", id); }
             function setFolder(url) { return log("setFolder", String(url)); }
+            function selectAccount(origin, user) {
+                account = accounts.find(entry => entry.serverOrigin === origin && entry.userId === user);
+                log("selectAccount", user);
+            }
             function refresh() { log("refresh", ""); }
             function remove(id) {
                 downloads = downloads.filter(entry => entry.downloadId !== id);
@@ -94,6 +100,14 @@ TestCase {
             property var families: ["downloads"]
             signal changed(var families)
             function isFamily(family) { return families.indexOf(family) >= 0; }
+        }
+    }
+
+    Component {
+        id: fakeControllerComponent
+        QtObject {
+            property var played: []
+            function playDownload(entry) { played = played.concat([entry]); }
         }
     }
 
@@ -309,7 +323,7 @@ TestCase {
               state: "Not saved", status: "The downloaded file does not match the server’s checksum",
               actions: ["retryTransfer", "delete"] },
             { tag: "saved", server: server("fetched"), local: localEntry("a", "ready"), state: "On this computer", status: "",
-              actions: ["reveal", "delete"] },
+              actions: ["play", "reveal", "delete"] },
             { tag: "missing", server: readyRow("a", { state: "fetched" }), local: localEntry("a", "missing"),
               state: "File missing", status: "The file is no longer in /home/member/Downloads/Bånder",
               actions: ["fetch", "delete"] },
@@ -452,12 +466,80 @@ TestCase {
         const page = openPage({}, { online: false, downloads: [localEntry("a", "ready")] });
         compare(page.api.requests.length, 0);
         compare(page.rowIds, ["a"]);
-        compare(rowOf(page, "a").actions.map(action => action[0]), ["reveal", "delete"]);
+        compare(rowOf(page, "a").actions.map(action => action[0]), ["play", "reveal", "delete"]);
         verify(findChild(page, "downloadsOffline").visible);
         press(rowOf(page, "a"), "downloadAction-delete");
+        compare(page.deleteDialog.message, "“Night Signal” is deleted from this computer.");
         page.deleteDialog.accept();
         compare(page.downloads.called("remove"), ["a"]);
         compare(page.api.requests.length, 0);
+    }
+
+    function test_play_hands_the_file_to_the_player_data() {
+        return [{ tag: "signed in", online: true }, { tag: "signed out", online: false }];
+    }
+
+    function test_play_hands_the_file_to_the_player(data) {
+        const page = openPage({ "GET /api/downloads": ok([serverRow("a", "fetched")]) },
+                              { online: data.online, downloads: [localEntry("a", "ready")] },
+                              { controller: create(fakeControllerComponent) });
+        press(rowOf(page, "a"), "downloadAction-play");
+        compare(page.controller.played.length, 1);
+        compare(page.controller.played[0].downloadId, "a");
+        compare(page.controller.played[0].path, "/home/member/Downloads/Bånder/Night Signal.mp4");
+    }
+
+    function test_signed_out_the_accounts_with_downloads_can_be_chosen() {
+        const alice = { serverOrigin: "https://media.baander.app", userId: "alice" };
+        const bob = { serverOrigin: "https://home.baander.app", userId: "bob" };
+        const page = openPage({}, { online: false, account: {}, accounts: [alice, bob] });
+        const chooser = part(page, "downloadAccounts");
+        verify(chooser.visible);
+        // Until one is chosen there is nothing to say about downloads or their size.
+        verify(!part(page, "downloadsEmpty").visible);
+        verify(!part(page, "downloadStorage").visible);
+        compare(part(chooser, "downloadAccount-1").text, "bob · https://home.baander.app");
+
+        press(chooser, "downloadAccount-1");
+        compare(page.downloads.called("selectAccount"), ["bob"]);
+        page.downloads.downloads = [localEntry("b", "ready")];
+        compare(page.rowIds, ["b"]);
+        verify(part(page, "downloadStorage").visible);
+        // The other account stays one press away.
+        verify(chooser.visible);
+        press(chooser, "downloadAccount-0");
+        compare(page.downloads.account.userId, "alice");
+    }
+
+    function test_the_accounts_are_not_offered_when_there_is_no_choice_data() {
+        const alice = { serverOrigin: "https://media.baander.app", userId: "alice" };
+        const bob = { serverOrigin: "https://home.baander.app", userId: "bob" };
+        return [
+            { tag: "signed in", online: true, account: alice, accounts: [alice, bob],
+              empty: "No downloads yet. Choose Download in the menu of a movie, an episode or an extra." },
+            { tag: "one account", online: false, account: alice, accounts: [alice],
+              empty: "This account has no downloads on this computer." },
+            { tag: "no account", online: false, account: {}, accounts: [], empty: "No account has downloads on this computer." }
+        ];
+    }
+
+    function test_the_accounts_are_not_offered_when_there_is_no_choice(data) {
+        const page = openPage({}, { online: data.online, account: data.account, accounts: data.accounts });
+        verify(!part(page, "downloadAccounts").visible);
+        verify(part(page, "downloadsEmpty").visible);
+        compare(part(page, "downloadsEmpty").text, data.empty);
+    }
+
+    SignalSpy { id: signInSpy; signalName: "signInRequested" }
+
+    function test_signed_out_the_page_leads_to_the_sign_in() {
+        const page = openPage({}, { online: false });
+        signInSpy.target = page;
+        signInSpy.clear();
+        press(page, "downloadsSignIn");
+        compare(signInSpy.count, 1);
+        page.downloads.online = true;
+        verify(!part(page, "downloadsSignIn").visible);
     }
 
     function test_a_failed_read_can_be_repeated_and_a_filter_shows_one_device() {

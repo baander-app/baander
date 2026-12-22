@@ -30,7 +30,7 @@ Rectangle {
     readonly property var actions: root.actionsOf(root.view)
     readonly property bool narrow: root.width < 620
 
-    /** One of `pause`, `resume`, `fetch`, `retryTransfer`, `retry`, `reveal`, `delete` and `dismiss`. */
+    /** One of `play`, `pause`, `resume`, `fetch`, `retryTransfer`, `retry`, `reveal`, `delete` and `dismiss`. */
     signal requested(string action)
 
     implicitHeight: content.implicitHeight + 28
@@ -60,7 +60,7 @@ Rectangle {
         case "transferPaused": return [["resume", "Resume"], ["delete", "Delete"]];
         case "transferFailed": return [["retryTransfer", "Try again"], ["delete", "Delete"]];
         case "missing": return (fetchable ? [["fetch", "Save again"]] : []).concat([["delete", "Remove"]]);
-        case "saved": return [["reveal", "Show in folder"], ["delete", "Delete"]];
+        case "saved": return [["play", "Play"], ["reveal", "Show in folder"], ["delete", "Delete"]];
         case "failed": return [["retry", "Try again"], ["dismiss", "Hide"]];
         default: return [["dismiss", "Hide"]];
         }

@@ -355,6 +355,56 @@ private slots:
         QCOMPARE(changed.size(), 0);
     }
 
+    void onlyAServerThatTakesRequestsIsLive()
+    {
+        auto server = std::make_unique<LocalHttpServer>();
+        bool draining = false;
+        int status = 200;
+        server->setHandler([&](const LocalHttpServer::Request &) {
+            return LocalHttpServer::Response{status, {{"Content-Type", "application/json"}},
+                                             draining ? "{\"status\":\"ok\",\"draining\":true}" : "{\"status\":\"ok\"}"};
+        });
+        // Nobody is signed in and there is no key to prove anything with.
+        ApiClient client;
+        client.setBaseUrl(server->baseUrl());
+        QList<bool> answers;
+        const auto check = [&] { client.checkLive([&](bool live) { answers.append(live); }); };
+
+        check();
+        QTRY_COMPARE(answers, QList<bool>{true});
+        QCOMPARE(server->requests().first().path, "/live");
+        QVERIFY(!server->requests().first().headers.contains("authorization"));
+        QVERIFY(!server->requests().first().headers.contains("dpop"));
+        draining = true;
+        check();
+        QTRY_COMPARE(answers, (QList<bool>{true, false}));
+        draining = false;
+        status = 503;
+        check();
+        QTRY_COMPARE(answers, (QList<bool>{true, false, false}));
+        server.reset();
+        check();
+        QTRY_COMPARE(answers, (QList<bool>{true, false, false, false}));
+    }
+
+    void aRequestWithATimeoutDoesNotWaitForASilentServer()
+    {
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        ApiClient client;
+        client.setBaseUrl(QUrl(u"http://127.0.0.1:%1"_s.arg(silent.serverPort())));
+        ApiRequest request;
+        request.path = u"/live"_s;
+        request.authenticated = false;
+        request.dpop = false;
+        request.timeoutMs = 100;
+        QList<ApiResponse> answers;
+        client.send(request, [&](const ApiResponse &response) { answers.append(response); });
+        QTRY_COMPARE_WITH_TIMEOUT(answers.size(), 1, 3000);
+        QVERIFY(!answers.first().ok);
+        QCOMPARE(answers.first().status, 0);
+    }
+
     void streamsOnlyTheBodyOfASuccessfulAnswer()
     {
         QTemporaryDir directory;

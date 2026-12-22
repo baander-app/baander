@@ -189,6 +189,9 @@ int main(int argc, char *argv[])
                          }
                      });
 
+    QObject::connect(&controller.videoEngine(), &baander::playback::VideoPlaybackEngine::fileProgressed,
+                     &desktopDownloads, &baander::desktop::DesktopDownloads::reportProgress);
+
     // The setting belongs to the desktop shell; TV mode keeps hardware decoding.
     const auto syncHardwareDecoding = [&controller, &uiMode, &desktopSettings] {
         controller.videoEngine().setHardwareDecodingEnabled(!uiMode.isDesktop()

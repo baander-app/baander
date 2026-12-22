@@ -38,7 +38,7 @@ VideoPlayerSession::VideoPlayerSession(QObject *parent)
     connect(&countdownTimer_, &QTimer::timeout, this, [this] {
         if (!countdownActive_ || !engine_) return;
         const QString engineState = engine_->state();
-        const bool ended = ended_ || engineState == QStringLiteral("ended");
+        const bool ended = engineState == QStringLiteral("ended");
         const bool playing = engineState == QStringLiteral("playing") && !engine_->paused();
         if (!ended && !playing) return;
         countdownRemainingMs_ = std::max(0, countdownRemainingMs_ - countdownTimer_.interval());
@@ -78,10 +78,6 @@ void VideoPlayerSession::connectEngine()
     connect(engine_, &VideoPlaybackEngine::durationChanged, this, &VideoPlayerSession::onEngineState);
     connect(engine_, &VideoPlaybackEngine::pausedChanged, this, &VideoPlayerSession::onEngineState);
     connect(engine_, &VideoPlaybackEngine::stateChanged, this, &VideoPlayerSession::onEngineState);
-    connect(engine_, &VideoPlaybackEngine::finished, this, [this] {
-        ended_ = true;
-        updatePlaybackUi();
-    });
     connect(engine_, &VideoPlaybackEngine::qualityTierChanged, this,
             [this] { syncQualityFromEngine(); });
     connect(engine_, &VideoPlaybackEngine::qualityTierFallback, this, [this](const QString &) {
@@ -91,6 +87,8 @@ void VideoPlayerSession::connectEngine()
         emit qualityChanged();
     });
     connect(engine_, &VideoPlaybackEngine::deliveryChanged, this, &VideoPlayerSession::qualityChanged);
+    connect(engine_, &VideoPlaybackEngine::tracksChanged, this, &VideoPlayerSession::readFile);
+    connect(engine_, &VideoPlaybackEngine::durationChanged, this, &VideoPlayerSession::readFile);
     connect(engine_, &VideoPlaybackEngine::subtitleFailed, this, &VideoPlayerSession::onSubtitleFailed);
     connect(engine_->progressReporter(), &ViewingProgressReporter::reportQueued, this,
             [this](const QJsonObject &body) {
@@ -162,7 +160,6 @@ void VideoPlayerSession::openWith(const VideoPlaybackRequest &request, const std
     nextVideoId_.clear();
     nextStartPosition_ = 0;
     countdownCancelled_ = false;
-    ended_ = false;
     advancing_ = false;
     activeIntroIndex_.reset();
     skippedIntroKey_.clear();
@@ -180,7 +177,8 @@ void VideoPlayerSession::openWith(const VideoPlaybackRequest &request, const std
     videoId_ = request.videoId;
     titleKind_ = request.titleKind.isEmpty() ? QStringLiteral("movie") : request.titleKind;
     titleId_ = request.titleId;
-    episodeId_ = titleKind_ == QStringLiteral("episode") ? titleId_ : QString();
+    // The episode's saved track choices, intro and successor are the server's to tell.
+    episodeId_ = titleKind_ == QStringLiteral("episode") && !playsLocalFile() ? titleId_ : QString();
     if (title_.isEmpty()) title_ = titleId_;
     if (watchTogetherReporter_ != nullptr) {
         watchTogetherReporter_->beginTitle(videoId_, titleKind_, titleId_, episodeId_);
@@ -216,6 +214,10 @@ void VideoPlayerSession::openWith(const VideoPlaybackRequest &request, const std
         engine_->setSubtitleOffsetMs(baseRequest_.subtitleOffsetMs);
         engine_->setAudioOffsetMs(baseRequest_.audioOffsetMs);
     }
+    if (playsLocalFile()) {
+        openFile();
+        return;
+    }
     if (api_ == nullptr) {
         fail(QStringLiteral("No authenticated API client is available."));
         return;
@@ -228,6 +230,45 @@ void VideoPlayerSession::openWith(const VideoPlaybackRequest &request, const std
     preferences_->configure(videoId_, episodeId_);
     if (engine_) engine_->awaitStart(playedPosition_);
     launchLoads(generation_);
+}
+
+void VideoPlayerSession::openFile()
+{
+    state_ = QStringLiteral("ready");
+    emit stateChanged();
+    if (engine_ == nullptr) return;
+    VideoPlaybackRequest prepared = baseRequest_;
+    prepared.title = title_;
+    if (chosenAudioKey_) {
+        prepared.audioStreamIndex = chosenAudioKey_->toInt();
+        selectedAudioKey_ = *chosenAudioKey_;
+    }
+    selectedSubtitleKey_ = chosenSubtitleKey_.value_or(QStringLiteral("off"));
+    prepared.subtitleStreamIndex = selectedSubtitleKey_ == QStringLiteral("off") ? -1 : selectedSubtitleKey_.toInt();
+    engine_->play(prepared);
+}
+
+void VideoPlayerSession::readFile()
+{
+    if (!playsLocalFile() || !engine_->playsLocalFile()) return;
+    const QVariantList tracks = engine_->tracks();
+    const VideoPlaybackInformation information =
+        filePlaybackInformation(tracks, engine_->chapters(), engine_->duration());
+    if (!information.valid) return;
+    if (chosenAudioKey_) {
+        selectedAudioKey_ = *chosenAudioKey_;
+    } else {
+        for (const QVariant &value : tracks) {
+            const QVariantMap track = value.toMap();
+            if (track.value(QStringLiteral("type")).toString() == QStringLiteral("audio")
+                && track.value(QStringLiteral("selected")).toBool()) {
+                selectedAudioKey_ = track.value(QStringLiteral("ffIndex")).toString();
+            }
+        }
+    }
+    setInformation(information, QStringLiteral("ready"));
+    rebuildTrackLists();
+    emit tracksChanged();
 }
 
 void VideoPlayerSession::setInformation(const VideoPlaybackInformation &information, const QString &state)
@@ -577,9 +618,8 @@ void VideoPlayerSession::updatePlaybackUi()
     const double position = engine_->position();
     const double duration = engine_->duration();
     const QString engineState = engine_->state();
-    if (engineState == QStringLiteral("ended")) ended_ = true;
     const bool playing = engineState == QStringLiteral("playing") && !engine_->paused();
-    const bool running = playing || ended_ || engineState == QStringLiteral("ended");
+    const bool running = playing || engineState == QStringLiteral("ended");
     updateIntro(position, duration, playing);
     updateCountdown(position, duration, running);
 }
@@ -630,7 +670,7 @@ void VideoPlayerSession::updateCountdown(double position, double duration, bool 
         stopCountdown();
         return;
     }
-    const bool naturalEnd = ended_ || (engine_ && engine_->state() == QStringLiteral("ended"));
+    const bool naturalEnd = engine_ && engine_->state() == QStringLiteral("ended");
     const std::optional<core::ViewingItem> &candidate = naturalEnd
         ? successor_->fileEndSuccessor : successor_->successor;
     if (!candidate) {

@@ -421,6 +421,39 @@ private slots:
         QVERIFY(failure.value(u"error"_s).toString().contains(u"No signed-in"_s));
     }
 
+    void theServerIsProbedWithoutAnAccount()
+    {
+        Fixture fixture;
+        auto server = std::make_unique<LocalHttpServer>();
+        server->setHandler([](const LocalHttpServer::Request &) {
+            return jsonResponse(200, QJsonObject{{u"status"_s, u"ok"_s}});
+        });
+        fixture.setServerUrl(server->baseUrl().toString());
+        auto controller = fixture.controller();
+        DesktopApi api(controller.get());
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(u"desktopApi"_s, &api);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+            import QtQml
+            QtObject {
+                property list<bool> answers: []
+                function probe() { desktopApi.probeServer(live => answers.push(live)); }
+            }
+        )"), QUrl(u"qrc:/test/desktopApiProbe.qml"_s));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.create());
+        const auto answers = [&object] { return object->property("answers").value<QList<bool>>(); };
+
+        QVERIFY(QMetaObject::invokeMethod(object.get(), "probe"));
+        QTRY_COMPARE(answers(), QList<bool>{true});
+        QCOMPARE(server->requests().size(), 1);
+        QCOMPARE(server->requests().first().path, "/live");
+        server.reset();
+        QVERIFY(QMetaObject::invokeMethod(object.get(), "probe"));
+        QTRY_COMPARE(answers(), (QList<bool>{true, false}));
+    }
+
     void qmlCallbackReceivesResponse()
     {
         Fixture fixture;
