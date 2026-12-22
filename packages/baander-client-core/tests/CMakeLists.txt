@@ -41,6 +41,7 @@ add_executable(baander_client_tests
     media/viewing_client_test.cpp
     media/viewing_progress_test.cpp
     media/viewing_test.cpp
+    members/pin_store_test.cpp
     playback/music_queue_store_test.cpp
     playback/playback_authority_test.cpp
     playback/playback_queue_test.cpp

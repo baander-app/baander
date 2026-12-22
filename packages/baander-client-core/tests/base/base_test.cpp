@@ -16,6 +16,13 @@ TEST_CASE("base64url")
     CHECK(base64UrlEncode("foobar") == "Zm9vYmFy");
     CHECK(base64UrlEncode("\xFB\xFF") == "-_8");
     CHECK(base64Encode("fo") == "Zm8=");
+    CHECK(base64Decode("Zm8=") == "fo");
+    CHECK(base64Decode("+/8=") == "\xFB\xFF");
+    CHECK(base64Decode("") == "");
+    for (const char *text : {"Zm8", "Zm8==", "Z===", "Zm8=Zm8=", "-_8="}) {
+        CAPTURE(text);
+        CHECK_FALSE(base64Decode(text));
+    }
     CHECK(base64UrlDecode("-_8") == "\xFB\xFF");
     CHECK(base64UrlDecode("") == "");
     for (const char *text : {"Zg==", "Z", "Zm+v", "Zm 8", "Zmæ"}) {

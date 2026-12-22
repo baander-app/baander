@@ -29,6 +29,7 @@ interface for each of these and hands it over:
 | `Storage` | small named entries that only this user can read, such as `session.json` |
 | `Log` | a line in the app's log, which never holds a token or a key |
 | `WebSocket` | one connection for text messages, with an origin and a size limit |
+| `PinHasher` | Argon2id, for a client that several members share |
 | `Http` | one request at a time, with its head before its body; a body can go to a sink of the app, such as a file or a player's buffer, without passing through the core |
 
 `ui/qt/src/core/bridge` has the Qt client's side, and the conversions between Qt's types and

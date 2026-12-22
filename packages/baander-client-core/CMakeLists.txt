@@ -54,6 +54,7 @@ add_library(baander-client STATIC
     src/media/viewing.cpp
     src/media/viewing_client.cpp
     src/media/viewing_progress.cpp
+    src/members/pin_store.cpp
     src/playback/music_queue_store.cpp
     src/playback/playback_authority.cpp
     src/playback/playback_queue.cpp

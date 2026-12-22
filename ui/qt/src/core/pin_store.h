@@ -1,35 +1,23 @@
 #pragma once
 
-#include <QByteArray>
-#include <QDateTime>
+#include "core/bridge/openssl_pin_hasher.h"
+#include "core/bridge/qt_storage.h"
+
+#include "baander/client/base/scope.h"
+#include "baander/client/members/pin_store.h"
+
 #include <QObject>
 #include <QString>
 
-#include <functional>
-#include <optional>
-
 namespace baander::core {
 
-/**
- * Per-member entry PINs kept as salted Argon2id hashes in 0600 files beside the member store.
- * Five wrong attempts lock only that member's entry for 60 seconds, and the lock persists
- * across restarts. Changing an existing PIN requires the current PIN; clearing one is reserved
- * for the phone re-approval flow in PinService or member removal.
- */
+/** The PINs of the client core's PinStore, in 0600 files beside the member store. */
 class PinStore : public QObject
 {
     Q_OBJECT
 
 public:
-    static constexpr int kMinLength = 4;
-    static constexpr int kMaxLength = 12;
-    static constexpr int kMaxFailedAttempts = 5;
-    static constexpr int kLockoutSeconds = 60;
-    static constexpr quint32 kMemoryKiB = 19456;
-    static constexpr quint32 kIterations = 2;
-    static constexpr quint32 kLanes = 1;
-    static constexpr int kSaltBytes = 16;
-    static constexpr int kHashBytes = 32;
+    static constexpr int kMaxFailedAttempts = client::PinStore::kAttempts;
 
     enum class Status {
         Ok,
@@ -46,17 +34,17 @@ public:
         Status status = Status::Error;
         int remainingAttempts = kMaxFailedAttempts;
         int lockedForSeconds = 0;
+        /** What to show, empty when all is well. */
         QString error;
 
         bool ok() const { return status == Status::Ok; }
     };
 
-    explicit PinStore(QString directory = {}, QObject *parent = nullptr);
+    /** The directory is the `pins` one of the data directory, as for the member store. */
+    explicit PinStore(const QString &directory = {}, QObject *parent = nullptr);
 
-    QString directory() const { return directory_; }
+    QString directory() const { return storage_.path("pins"); }
     QString pinFilePath(const QString &memberId) const;
-
-    static bool isValidPin(const QString &pin);
 
     bool hasPin(const QString &memberId) const;
     Result verifyPin(const QString &memberId, const QString &pin);
@@ -69,31 +57,14 @@ public:
     bool isLocked(const QString &memberId, int *lockedForSeconds = nullptr) const;
     int remainingAttempts(const QString &memberId) const;
 
-    void setClock(std::function<QDateTime()> clock);
-
 signals:
     void pinChanged(const QString &memberId);
 
 private:
-    struct Stored
-    {
-        QByteArray salt;
-        QByteArray hash;
-        quint32 memoryKiB = kMemoryKiB;
-        quint32 iterations = kIterations;
-        quint32 lanes = kLanes;
-        int failedAttempts = 0;
-        qint64 lockedUntilMs = 0;
-    };
-
-    bool readStored(const QString &memberId, Stored &stored, bool *found, QString *error) const;
-    bool saveStored(const QString &memberId, const Stored &stored, QString *error) const;
-    Result verifyStored(const QString &memberId, Stored &stored, const QString &pin, bool *matched);
-    std::optional<QByteArray> derive(const QString &pin, const Stored &stored, QString *error) const;
-    QDateTime now() const;
-
-    QString directory_;
-    std::function<QDateTime()> clock_;
+    QtPrivateStorage storage_;
+    OpenSslPinHasher hasher_;
+    client::PinStore pins_;
+    client::Scope scope_;
 };
 
 } // namespace baander::core

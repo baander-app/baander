@@ -141,11 +141,11 @@ private slots:
         QCOMPARE(json.value(u"version"_s).toInt(), 1);
         const QByteArray salt = QByteArray::fromBase64(json.value(u"salt"_s).toString().toLatin1());
         const QByteArray hash = QByteArray::fromBase64(json.value(u"hash"_s).toString().toLatin1());
-        QCOMPARE(salt.size(), PinStore::kSaltBytes);
-        QCOMPARE(hash.size(), PinStore::kHashBytes);
-        QCOMPARE(json.value(u"memoryKiB"_s).toInt(), int(PinStore::kMemoryKiB));
-        QCOMPARE(json.value(u"iterations"_s).toInt(), int(PinStore::kIterations));
-        QCOMPARE(json.value(u"lanes"_s).toInt(), int(PinStore::kLanes));
+        QCOMPARE(salt.size(), 16);
+        QCOMPARE(hash.size(), 32);
+        QCOMPARE(json.value(u"memoryKiB"_s).toInt(), 19456);
+        QCOMPARE(json.value(u"iterations"_s).toInt(), 2);
+        QCOMPARE(json.value(u"lanes"_s).toInt(), 1);
 
         PinStore::Result checked = fixture.pins.verifyPin(u"member-a"_s, u"2468"_s);
         QVERIFY(checked.ok());
@@ -169,48 +169,44 @@ private slots:
         QVERIFY(fixture.pins.verifyPin(u"member-a"_s, u"1357"_s).ok());
     }
 
-    void fiveWrongPinsLockOnlyThatMemberForSixtySeconds()
+    void aPinThatAnEarlierClientStoredOpensAndCountsAttempts()
     {
         Fixture fixture;
-        QVERIFY(fixture.directory.isValid());
-        QVERIFY(fixture.pins.setPin(u"member-a"_s, u"2468"_s).ok());
-        QVERIFY(fixture.pins.setPin(u"member-b"_s, u"1357"_s).ok());
+        const QString path = fixture.pins.pinFilePath(u"member-a"_s);
+        QCOMPARE(QFileInfo(path).fileName(),
+                 QString::fromLatin1(QCryptographicHash::hash("member-a", QCryptographicHash::Sha256).toHex()) + u".pin.json"_s);
+        QVERIFY(QDir().mkpath(fixture.pins.directory()));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        // The hash is that of `openssl kdf` for 2468.
+        file.write(R"({"failedAttempts":3,"hash":"vSdHQQQF+jv/cr4HmJdJDivzBYR1IeFEQnDy7/Sixb8=","iterations":2,"lanes":1,"lockedUntilMs":0,"memoryKiB":19456,"salt":"AAECAwQFBgcICQoLDA0ODw==","version":1})");
+        file.close();
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
 
-        QDateTime now = QDateTime::fromString(u"2026-12-18T12:00:00Z"_s, Qt::ISODate);
-        QVERIFY(now.isValid());
-        fixture.pins.setClock([&] { return now; });
-
-        for (int attempt = 1; attempt <= 4; ++attempt) {
-            const PinStore::Result result = fixture.pins.verifyPin(u"member-a"_s, u"0000"_s);
-            QCOMPARE(result.status, PinStore::Status::Wrong);
-            QCOMPARE(result.remainingAttempts, 5 - attempt);
-        }
-        const PinStore::Result fifth = fixture.pins.verifyPin(u"member-a"_s, u"0000"_s);
-        QCOMPARE(fifth.status, PinStore::Status::Locked);
-        QCOMPARE(fifth.lockedForSeconds, 60);
-        QCOMPARE(fifth.remainingAttempts, 0);
-
-        const PinStore::Result correctWhileLocked = fixture.pins.verifyPin(u"member-a"_s, u"2468"_s);
-        QCOMPARE(correctWhileLocked.status, PinStore::Status::Locked);
-        QCOMPARE(correctWhileLocked.lockedForSeconds, 60);
-        int lockedSeconds = 0;
-        QVERIFY(fixture.pins.isLocked(u"member-a"_s, &lockedSeconds));
-        QCOMPARE(lockedSeconds, 60);
-        QVERIFY(fixture.pins.verifyPin(u"member-b"_s, u"1357"_s).ok());
-
-        now = now.addSecs(30);
-        QCOMPARE(fixture.pins.verifyPin(u"member-a"_s, u"2468"_s).lockedForSeconds, 30);
-        now = now.addSecs(29);
-        QCOMPARE(fixture.pins.verifyPin(u"member-a"_s, u"2468"_s).lockedForSeconds, 1);
-        now = now.addSecs(1);
-        const PinStore::Result afterLock = fixture.pins.verifyPin(u"member-a"_s, u"0000"_s);
-        QCOMPARE(afterLock.status, PinStore::Status::Wrong);
-        QCOMPARE(afterLock.remainingAttempts, 4);
+        QSignalSpy changed(&fixture.pins, &PinStore::pinChanged);
+        QCOMPARE(fixture.pins.remainingAttempts(u"member-a"_s), 2);
         QVERIFY(fixture.pins.verifyPin(u"member-a"_s, u"2468"_s).ok());
+        QCOMPARE(fixture.pins.remainingAttempts(u"member-a"_s), 5);
+        for (int attempt = 0; attempt < 5; ++attempt) fixture.pins.verifyPin(u"member-a"_s, u"0000"_s);
+        int seconds = 0;
+        QVERIFY(fixture.pins.isLocked(u"member-a"_s, &seconds));
+        QVERIFY(seconds > 55 && seconds <= 60);
+        QCOMPARE(fixture.pins.verifyPin(u"member-a"_s, u"2468"_s).status, PinStore::Status::Locked);
 
-        PinStore reopened(fixture.pins.directory());
-        reopened.setClock([&] { return now; });
-        QVERIFY(reopened.verifyPin(u"member-a"_s, u"2468"_s).ok());
+        QCOMPARE(changed.size(), 0);
+        QVERIFY(fixture.pins.erasePin(u"member-a"_s));
+        QVERIFY(!QFile::exists(path));
+        QCOMPARE(changed.size(), 1);
+    }
+
+    void aPinFileThatLeadsNowhereStillGuards()
+    {
+        Fixture fixture;
+        QVERIFY(QDir().mkpath(fixture.pins.directory()));
+        QVERIFY(QFile::link(u"/nowhere/at/all"_s, fixture.pins.pinFilePath(u"member-a"_s)));
+        QVERIFY(fixture.pins.hasPin(u"member-a"_s));
+        QCOMPARE(fixture.pins.verifyPin(u"member-a"_s, u"2468"_s).status, PinStore::Status::Error);
+        QCOMPARE(fixture.pins.setPin(u"member-a"_s, u"2468"_s).status, PinStore::Status::Error);
     }
 
     void clearingPinRequiresPhoneReapproval()

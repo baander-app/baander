@@ -4,32 +4,6 @@
 
 namespace baander::core {
 
-namespace {
-
-QString describePinFailure(const PinStore::Result &result)
-{
-    switch (result.status) {
-    case PinStore::Status::InvalidPin:
-        return QStringLiteral("A PIN is 4 to 12 digits.");
-    case PinStore::Status::Wrong:
-        if (result.remainingAttempts > 0) {
-            return QStringLiteral("That PIN is incorrect. %1 attempts left.").arg(result.remainingAttempts);
-        }
-        return QStringLiteral("That PIN is incorrect.");
-    case PinStore::Status::Locked:
-        return QStringLiteral("Locked for %1 seconds.").arg(result.lockedForSeconds);
-    case PinStore::Status::NoPin:
-        return QStringLiteral("This member has no PIN.");
-    case PinStore::Status::Error:
-        return result.error.isEmpty() ? QStringLiteral("The PIN could not be checked.") : result.error;
-    case PinStore::Status::Ok:
-        break;
-    }
-    return {};
-}
-
-} // namespace
-
 MemberSettingsModel::MemberSettingsModel(MemberStore &store, PinStore &pins, PinService &pinService,
                                          KeyStorage &keyStorage, QObject *parent)
     : QObject(parent)
@@ -111,7 +85,7 @@ bool MemberSettingsModel::applyPinResult(const PinStore::Result &result)
         emit changed();
         return true;
     }
-    setErrorMessage(describePinFailure(result));
+    setErrorMessage(result.error);
     emit changed();
     return false;
 }

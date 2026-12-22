@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 
 namespace baander::core {
 
@@ -16,7 +17,8 @@ QString QtPrivateStorage::path(std::string_view name) const
 std::expected<std::optional<std::string>, std::string> QtPrivateStorage::read(std::string_view name)
 {
     const QString file = path(name);
-    if (!QFile::exists(file)) return std::nullopt;
+    // A link that leads nowhere is an entry that cannot be read.
+    if (const QFileInfo info(file); !info.exists() && !info.isSymLink()) return std::nullopt;
     QString error;
     const auto contents = readPrivateFile(file, &error);
     if (!contents) return std::unexpected(toCore(error));

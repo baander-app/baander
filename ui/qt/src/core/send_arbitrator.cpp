@@ -8,32 +8,6 @@
 
 namespace baander::core {
 
-namespace {
-
-QString describePinFailure(const PinStore::Result &result)
-{
-    switch (result.status) {
-    case PinStore::Status::InvalidPin:
-        return QStringLiteral("A PIN is 4 to 12 digits.");
-    case PinStore::Status::Wrong:
-        if (result.remainingAttempts > 0) {
-            return QStringLiteral("That PIN is incorrect. %1 attempts left.").arg(result.remainingAttempts);
-        }
-        return QStringLiteral("That PIN is incorrect.");
-    case PinStore::Status::Locked:
-        return QStringLiteral("Locked for %1 seconds.").arg(result.lockedForSeconds);
-    case PinStore::Status::NoPin:
-        return QStringLiteral("This member has no PIN.");
-    case PinStore::Status::Error:
-        return result.error.isEmpty() ? QStringLiteral("The PIN could not be checked.") : result.error;
-    case PinStore::Status::Ok:
-        break;
-    }
-    return {};
-}
-
-} // namespace
-
 SendArbitrator::SendArbitrator(MemberStore &store, ActiveMember &active, MemberLiveSessions *sessions,
                                PinStore &pins, QObject *parent)
     : QObject(parent)
@@ -487,7 +461,7 @@ bool SendArbitrator::verifyRailPin(const QString &memberId, const QString &pin)
         emit railPinCleared(memberId);
         return true;
     }
-    railPinErrorMessage_ = describePinFailure(result);
+    railPinErrorMessage_ = result.error;
     railPinLockedForSeconds_ = result.lockedForSeconds;
     emit railPinChanged();
     return false;

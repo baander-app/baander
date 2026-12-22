@@ -26,28 +26,6 @@ QString resolveDataDirectory(const QString &configured)
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 }
 
-QString describePinFailure(const core::PinStore::Result &result)
-{
-    switch (result.status) {
-    case core::PinStore::Status::InvalidPin:
-        return QStringLiteral("A PIN is 4 to 12 digits.");
-    case core::PinStore::Status::Wrong:
-        if (result.remainingAttempts > 0) {
-            return QStringLiteral("That PIN is incorrect. %1 attempts left.").arg(result.remainingAttempts);
-        }
-        return QStringLiteral("That PIN is incorrect.");
-    case core::PinStore::Status::Locked:
-        return QStringLiteral("Locked for %1 seconds.").arg(result.lockedForSeconds);
-    case core::PinStore::Status::NoPin:
-        return QStringLiteral("This member has no PIN.");
-    case core::PinStore::Status::Error:
-        return result.error.isEmpty() ? QStringLiteral("The PIN could not be checked.") : result.error;
-    case core::PinStore::Status::Ok:
-        break;
-    }
-    return {};
-}
-
 bool looksUnreachable(const QString &error)
 {
     const QString lowered = error.toLower();
@@ -563,7 +541,7 @@ void AppController::submitPickerPin(const QString &memberId, const QString &pin)
         emit pickerPinResult(true, {}, result.remainingAttempts, 0);
         return;
     }
-    emit pickerPinResult(false, describePinFailure(result), result.remainingAttempts,
+    emit pickerPinResult(false, result.error, result.remainingAttempts,
                         result.lockedForSeconds);
 }
 

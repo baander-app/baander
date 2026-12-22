@@ -6,6 +6,7 @@ qt_add_library(core STATIC
     bridge/qt_http.cpp bridge/qt_http.h
     bridge/qt_storage.cpp bridge/qt_storage.h
     bridge/qt_loop_host.cpp bridge/qt_loop_host.h
+    bridge/openssl_pin_hasher.cpp bridge/openssl_pin_hasher.h
     bridge/qt_web_socket.cpp bridge/qt_web_socket.h
     secure_file.cpp secure_file.h
     key_store.cpp key_store.h
