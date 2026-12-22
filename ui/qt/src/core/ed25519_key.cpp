@@ -1,6 +1,8 @@
 #include "core/ed25519_key.h"
 
-#include "core/base64url.h"
+#include "core/bridge/convert.h"
+
+#include "baander/client/base/encoding.h"
 
 #include <QByteArray>
 
@@ -56,16 +58,14 @@ using PkeyPtr = std::unique_ptr<EVP_PKEY, PkeyDeleter>;
 
 } // namespace
 
-Ed25519DpopKey::Ed25519DpopKey(evp_pkey_st *key, KeyBackend backend)
+Ed25519DpopKey::Ed25519DpopKey(evp_pkey_st *key)
     : key_(key)
-    , backend_(backend)
 {
     unsigned char raw[32];
     size_t rawLength = sizeof(raw);
     if (key_ != nullptr && EVP_PKEY_get_raw_public_key(key_, raw, &rawLength) == 1
         && rawLength == sizeof(raw)) {
-        publicX_ = base64UrlEncode(QByteArrayView(reinterpret_cast<const char *>(raw),
-                                                  static_cast<qsizetype>(rawLength)));
+        publicX_ = client::base64UrlEncode({reinterpret_cast<const char *>(raw), rawLength});
     }
 }
 
@@ -74,8 +74,7 @@ Ed25519DpopKey::~Ed25519DpopKey()
     if (key_ != nullptr) EVP_PKEY_free(key_);
 }
 
-std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::fromOwnedEvp(evp_pkey_st *key,
-                                                             KeyBackend backend, QString *error)
+std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::fromOwnedEvp(evp_pkey_st *key, QString *error)
 {
     if (key == nullptr || EVP_PKEY_is_a(key, "ED25519") != 1) {
         if (key != nullptr) EVP_PKEY_free(key);
@@ -89,10 +88,10 @@ std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::fromOwnedEvp(evp_pkey_st *key,
         setError(error, QStringLiteral("Could not read the Ed25519 public key."));
         return nullptr;
     }
-    return std::shared_ptr<Ed25519DpopKey>(new Ed25519DpopKey(key, backend));
+    return std::shared_ptr<Ed25519DpopKey>(new Ed25519DpopKey(key));
 }
 
-std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::generate(KeyBackend backend, QString *error)
+std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::generate(QString *error)
 {
     std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> context(
         EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, nullptr), &EVP_PKEY_CTX_free);
@@ -105,11 +104,10 @@ std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::generate(KeyBackend backend, QSt
         setError(error, QStringLiteral("Could not generate an Ed25519 key: %1").arg(opensslError()));
         return nullptr;
     }
-    return fromOwnedEvp(rawKey, backend, error);
+    return fromOwnedEvp(rawKey, error);
 }
 
-std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::fromPkcs8Der(QByteArrayView der, KeyBackend backend,
-                                                              QString *error)
+std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::fromPkcs8Der(QByteArrayView der, QString *error)
 {
     if (der.isEmpty()) {
         setError(error, QStringLiteral("The Ed25519 key data is empty."));
@@ -130,11 +128,10 @@ std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::fromPkcs8Der(QByteArrayView der,
         setError(error, QStringLiteral("Could not decode the PKCS#8 Ed25519 key: %1").arg(opensslError()));
         return nullptr;
     }
-    return fromOwnedEvp(rawKey, backend, error);
+    return fromOwnedEvp(rawKey, error);
 }
 
-std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::fromPem(QByteArrayView pem, KeyBackend backend,
-                                                        QString *error)
+std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::fromPem(QByteArrayView pem, QString *error)
 {
     if (pem.isEmpty()) {
         setError(error, QStringLiteral("The Ed25519 key data is empty."));
@@ -150,7 +147,7 @@ std::shared_ptr<Ed25519DpopKey> Ed25519DpopKey::fromPem(QByteArrayView pem, KeyB
         setError(error, QStringLiteral("Could not read the Ed25519 key: %1").arg(opensslError()));
         return nullptr;
     }
-    return fromOwnedEvp(rawKey, backend, error);
+    return fromOwnedEvp(rawKey, error);
 }
 
 QByteArray Ed25519DpopKey::pkcs8Der(QString *error) const
@@ -197,42 +194,26 @@ QByteArray Ed25519DpopKey::pem(QString *error) const
     return QByteArray(buffer->data, static_cast<qsizetype>(buffer->length));
 }
 
-QJsonObject Ed25519DpopKey::publicJwk() const
+client::Json Ed25519DpopKey::publicJwk() const
 {
-    return QJsonObject{
-        {QStringLiteral("kty"), QStringLiteral("OKP")},
-        {QStringLiteral("crv"), QStringLiteral("Ed25519")},
-        {QStringLiteral("x"), publicX_},
-    };
+    return client::Json::object({{"kty", "OKP"}, {"crv", "Ed25519"}, {"x", publicX_}});
 }
 
-QByteArray Ed25519DpopKey::sign(QByteArrayView signingInput, QString *error)
+std::expected<std::string, std::string> Ed25519DpopKey::sign(std::string_view input)
 {
-    if (key_ == nullptr || publicX_.isEmpty()) {
-        setError(error, QStringLiteral("The Ed25519 key is not loaded."));
-        return {};
-    }
+    if (key_ == nullptr || publicX_.empty()) return std::unexpected("The Ed25519 key is not loaded.");
     MdContextPtr context(EVP_MD_CTX_new());
-    if (!context) {
-        setError(error, QStringLiteral("Could not allocate an OpenSSL signing context."));
-        return {};
-    }
+    if (!context) return std::unexpected("Could not allocate an OpenSSL signing context.");
     if (EVP_DigestSignInit(context.get(), nullptr, nullptr, nullptr, key_) != 1) {
-        setError(error, QStringLiteral("Could not initialize Ed25519 signing: %1").arg(opensslError()));
-        return {};
+        return std::unexpected("Could not initialize Ed25519 signing: " + toCore(opensslError()));
     }
-    QByteArray signature(64, '\0');
-    size_t signatureLength = static_cast<size_t>(signature.size());
-    const unsigned char empty = 0;
-    const unsigned char *data = signingInput.isEmpty()
-                                    ? &empty
-                                    : reinterpret_cast<const unsigned char *>(signingInput.data());
-    if (EVP_DigestSign(context.get(), reinterpret_cast<unsigned char *>(signature.data()),
-                       &signatureLength, data, static_cast<size_t>(signingInput.size())) != 1) {
-        setError(error, QStringLiteral("Could not sign with the Ed25519 key: %1").arg(opensslError()));
-        return {};
+    std::string signature(64, '\0');
+    size_t length = signature.size();
+    if (EVP_DigestSign(context.get(), reinterpret_cast<unsigned char *>(signature.data()), &length,
+                       reinterpret_cast<const unsigned char *>(input.data()), input.size()) != 1) {
+        return std::unexpected("Could not sign with the Ed25519 key: " + toCore(opensslError()));
     }
-    signature.resize(static_cast<qsizetype>(signatureLength));
+    signature.resize(length);
     return signature;
 }
 

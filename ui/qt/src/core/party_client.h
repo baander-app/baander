@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/api_client.h"
+#include "core/bridge/continuous_clock.h"
 #include "core/live_socket.h"
 
 #include <QHash>
@@ -16,9 +17,6 @@
 #include <optional>
 
 namespace baander::core {
-
-/** Milliseconds on a clock that also runs while the computer sleeps, unlike QElapsedTimer's. */
-qint64 continuousMilliseconds();
 
 /**
  * Estimates the server's clock from requests for its time. Of the last samples the one with the

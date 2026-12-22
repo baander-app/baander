@@ -96,7 +96,7 @@ std::shared_ptr<DpopKey> WinCredKeyStorage::create(const QString &keyId, QString
         setError(error, QStringLiteral("A key id is required."));
         return nullptr;
     }
-    const auto key = Ed25519DpopKey::generate(KeyBackend::WinCred, error);
+    const auto key = Ed25519DpopKey::generate(error);
     if (!key) return nullptr;
     const QByteArray der = key->pkcs8Der(error);
     if (der.isEmpty()) return nullptr;
@@ -151,7 +151,7 @@ std::shared_ptr<DpopKey> WinCredKeyStorage::load(const QString &keyId, QString *
         setError(error, QStringLiteral("The Windows Credential Manager item did not hold key data."));
         return nullptr;
     }
-    return Ed25519DpopKey::fromPkcs8Der(der, KeyBackend::WinCred, error);
+    return Ed25519DpopKey::fromPkcs8Der(der, error);
 }
 
 bool WinCredKeyStorage::remove(const QString &keyId, QString *error)

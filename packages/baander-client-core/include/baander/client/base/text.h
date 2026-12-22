@@ -1,0 +1,22 @@
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace baander::client {
+
+/** The text with every byte sequence that is not UTF-8 replaced by U+FFFD. */
+std::string validUtf8(std::string_view text);
+
+/** Without ASCII white space at either end. */
+std::string_view trimmed(std::string_view text);
+/** ASCII letters only; other bytes stay as they are. */
+std::string lowered(std::string_view text);
+std::string uppered(std::string_view text);
+bool equalsIgnoringCase(std::string_view left, std::string_view right);
+
+std::vector<std::string_view> split(std::string_view text, char separator);
+std::string join(const std::vector<std::string> &parts, std::string_view separator);
+
+} // namespace baander::client

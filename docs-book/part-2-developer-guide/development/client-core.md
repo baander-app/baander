@@ -1,0 +1,65 @@
+# Client Core
+
+`packages/baander-client-core` holds the rules that Bånder's native clients share. It is a
+C++23 library without Qt. The Qt client uses it today; the planned Apple TV app and later
+native clients use the same rules through a C interface, which does not exist yet. The rules
+still move from `ui/qt` into the library area by area, so both places hold client rules for
+now.
+
+## What belongs in the core
+
+A rule belongs in the core when a second client would need the same answer: how a request is
+signed, when a token is refreshed, which track plays next, whether a member may do
+something, and the sentence a failure shows. Drawing, navigation, input, windows, decoding
+and everything the operating system supplies stay in the app.
+
+Write a new client rule in the core, with its tests, and call it from the app. Do not add a
+server route to QML or to a Qt class when the core can own the request.
+
+## Platform services
+
+The core opens no connection, reads no file and asks no clock. The app implements a small
+interface for each of these and hands it over:
+
+| Interface | The app supplies |
+|---|---|
+| `LoopHost` | a clock that counts sleep, the time of day, random bytes and a wake-up |
+| `DpopKey` | a private key that signs, wherever the platform keeps it |
+
+`ui/qt/src/core/bridge` has the Qt client's side, and the conversions between Qt's types and
+the core's. The interfaces for HTTP, WebSocket, storage and the player follow with the rules
+that need them.
+
+## One thread and one loop
+
+An app calls the core from one thread. `Loop` keeps the core's tasks and timers, and the app
+calls `Loop::run()` when it was asked to. In the Qt client `QtLoopHost` does that from the
+event loop. A debug build stops when another thread calls in.
+
+- An answer never arrives inside the call that asked for it.
+- An object makes its callbacks through its `Scope`. When the object goes, its callbacks do
+  nothing.
+- A repeating `Timer` whose periods passed while the computer slept runs once.
+- A task may open a dialog that runs the app's event loop. The loop goes on inside it.
+
+## Portable C++
+
+GCC with libstdc++, Clang with libc++, Apple Clang and MSVC build the library.
+`scripts/check-includes.mjs` refuses headers and names that reach the operating system or
+that Apple's standard library lacks, such as `std::move_only_function`. Reading a number with
+a fraction goes through `Json`, because `std::from_chars` cannot do it on Apple's older
+systems.
+
+JSON is the core's own `Json`. Reading the wrong type gives the default and a missing member
+gives null, so an answer from the server can be read without a check at each step.
+
+## Moving a rule out of the Qt client
+
+1. Run the class's Qt tests. When the class does something on purpose that no test covers,
+   write that Qt test first.
+2. Write the rule in the core, with its cases as doctest cases. They use the services in
+   `tests/support` and move the clock by hand, so no test waits.
+3. Let the Qt class forward to the core. It keeps its name, properties and signals while QML
+   or other C++ uses it. Its Qt tests pass unchanged.
+4. Delete the Qt class when nothing uses it, and the Qt tests whose cases the core now has.
+   Name the core test in the commit.

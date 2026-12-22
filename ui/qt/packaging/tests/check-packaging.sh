@@ -48,6 +48,8 @@ require_file "$packaging_dir/../src/app/input.conf"
 require_file "$packaging_dir/../fonts/licenses/Geist-OFL.txt"
 require_file "$packaging_dir/../fonts/licenses/Noto-OFL.txt"
 require_file "$packaging_dir/../icons/Lucide-LICENSE.txt"
+require_file "$packaging_dir/../src/core/qrcodegen/NOTICE.md"
+require_file "$packaging_dir/../../../packages/baander-client-core/third_party/nlohmann/LICENSE.MIT"
 
 bash -n "$packaging_dir/build-rpm.sh" || fail "build-rpm.sh syntax"
 for script in \
@@ -132,6 +134,8 @@ for text in \
     "%{_datadir}/licenses/baander-tv/Geist-OFL.txt" \
     "%{_datadir}/licenses/baander-tv/Noto-OFL.txt" \
     "%{_datadir}/licenses/baander-tv/Lucide-LICENSE.txt" \
+    "%{_datadir}/licenses/baander-tv/nlohmann-json-LICENSE.txt" \
+    "%{_datadir}/licenses/baander-tv/qrcodegen-NOTICE.md" \
     "%{_datadir}/licenses/baander-tv" \
     "%{_sysconfdir}/sddm.conf.d/10-baander-autologin.conf" \
     "%{_localstatedir}/lib/baander/.config/baander/box.conf" \
@@ -240,6 +244,8 @@ for text in \
     "Geist-OFL.txt" \
     "Noto-OFL.txt" \
     "Lucide-LICENSE.txt" \
+    "nlohmann-json-LICENSE.txt" \
+    "qrcodegen-NOTICE.md" \
     "qt-media-provenance.txt" \
     "--sign-identity" \
     "--notary-profile" \
@@ -260,6 +266,8 @@ for text in \
     "Geist-OFL.txt" \
     "Noto-OFL.txt" \
     "Lucide-LICENSE.txt" \
+    "nlohmann-json-LICENSE.txt" \
+    "qrcodegen-NOTICE.md" \
     "[switch]\$Installer" \
     "[string]\$Version" \
     "[string]\$Windeployqt" \

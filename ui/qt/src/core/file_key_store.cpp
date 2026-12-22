@@ -60,7 +60,7 @@ std::shared_ptr<DpopKey> FileKeyStore::create(const QString &keyId, QString *err
         return nullptr;
     }
 
-    const auto key = Ed25519DpopKey::generate(KeyBackend::File, error);
+    const auto key = Ed25519DpopKey::generate(error);
     if (!key) return nullptr;
     const QByteArray encoded = key->pem(error);
     if (encoded.isEmpty()) return nullptr;
@@ -72,7 +72,7 @@ std::shared_ptr<DpopKey> FileKeyStore::load(const QString &keyId, QString *error
 {
     const auto contents = readPrivateFile(keyFilePath(keyId), error);
     if (!contents) return nullptr;
-    return Ed25519DpopKey::fromPem(*contents, KeyBackend::File, error);
+    return Ed25519DpopKey::fromPem(*contents, error);
 }
 
 bool FileKeyStore::remove(const QString &keyId, QString *error)

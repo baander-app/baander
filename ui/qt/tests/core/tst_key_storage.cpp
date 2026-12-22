@@ -1,12 +1,13 @@
-#include "core/base64url.h"
+#include "core/bridge/convert.h"
 #include "core/dpop_proof.h"
 #include "core/ed25519_key.h"
 #include "core/file_key_store.h"
 #include "core/key_storage.h"
 #include "core/keychain_key_storage.h"
-#include "core/signature_format.h"
 #include "core/tpm_key_store.h"
 #include "core/wincred_key_storage.h"
+
+#include "baander/client/auth/signature_format.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -29,6 +30,11 @@ using namespace Qt::StringLiterals;
 using namespace baander::core;
 
 namespace {
+
+QByteArray decoded(const QString &part)
+{
+    return QByteArray::fromBase64(part.toLatin1(), QByteArray::Base64UrlEncoding);
+}
 
 bool verifyEd25519(const QByteArray &publicRaw, const QByteArray &signingInput, const QByteArray &signature)
 {
@@ -54,15 +60,15 @@ bool dpopProofVerifiesAgainstExportedJwk(DpopKey &key)
     const QString proof = buildDpopProof(key, "GET", QUrl(u"https://baander.app/api/test"_s));
     const QStringList parts = proof.split(QLatin1Char('.'));
     if (parts.size() != 3) return false;
-    const QJsonObject header = QJsonDocument::fromJson(base64UrlDecode(parts.at(0))).object();
+    const QJsonObject header = QJsonDocument::fromJson(decoded(parts.at(0))).object();
     if (header.value(u"alg"_s).toString() != u"EdDSA"_s) return false;
     const QJsonObject jwk = header.value(u"jwk"_s).toObject();
     if (jwk.value(u"kty"_s).toString() != u"OKP"_s
         || jwk.value(u"crv"_s).toString() != u"Ed25519"_s || jwk.contains(u"d"_s)) {
         return false;
     }
-    const QByteArray publicRaw = base64UrlDecode(jwk.value(u"x"_s).toString());
-    const QByteArray signature = base64UrlDecode(parts.at(2));
+    const QByteArray publicRaw = decoded(jwk.value(u"x"_s).toString());
+    const QByteArray signature = decoded(parts.at(2));
     const QByteArray signingInput = (parts.at(0) + QLatin1Char('.') + parts.at(1)).toLatin1();
     return publicRaw.size() == 32 && signature.size() == 64
         && verifyEd25519(publicRaw, signingInput, signature);
@@ -71,21 +77,9 @@ bool dpopProofVerifiesAgainstExportedJwk(DpopKey &key)
 class FakeKey final : public DpopKey
 {
 public:
-    explicit FakeKey(KeyBackend backend)
-        : backend_(backend)
-    {
-    }
-
-    KeyBackend backend() const override { return backend_; }
-    QString algorithm() const override { return backend_ == KeyBackend::Tpm ? u"ES256"_s : u"EdDSA"_s; }
-    QJsonObject publicJwk() const override { return QJsonObject{{u"kty"_s, u"fake"_s}}; }
-    QByteArray sign(QByteArrayView input, QString *) override
-    {
-        return QByteArrayLiteral("signed:") + QByteArray(input.data(), input.size());
-    }
-
-private:
-    KeyBackend backend_;
+    std::string algorithm() const override { return "EdDSA"; }
+    baander::client::Json publicJwk() const override { return {}; }
+    std::expected<std::string, std::string> sign(std::string_view input) override { return "signed:" + std::string(input); }
 };
 
 class FakeStore final : public KeyStore
@@ -117,7 +111,7 @@ public:
             if (error != nullptr) *error = u"exists"_s;
             return nullptr;
         }
-        auto key = std::make_shared<FakeKey>(backend_);
+        auto key = std::make_shared<FakeKey>();
         keys_.insert(keyId, key);
         return key;
     }
@@ -182,8 +176,7 @@ private slots:
         QString error;
         const auto key = store.create(u"member-a"_s, &error);
         QVERIFY2(key != nullptr, qPrintable(error));
-        QCOMPARE(key->backend(), KeyBackend::File);
-        QCOMPARE(key->algorithm(), u"EdDSA"_s);
+        QCOMPARE(key->algorithm(), std::string("EdDSA"));
 
         const QString path = store.keyFilePath(u"member-a"_s);
         struct stat st {};
@@ -191,18 +184,18 @@ private slots:
         QCOMPARE(st.st_mode & 07777, 0600);
         QVERIFY(store.contains(u"member-a"_s));
 
-        const QJsonObject jwk = key->publicJwk();
+        const QJsonObject jwk = objectToQt(key->publicJwk());
         QCOMPARE(jwk.value(u"kty"_s).toString(), u"OKP"_s);
         QCOMPARE(jwk.value(u"crv"_s).toString(), u"Ed25519"_s);
         QVERIFY(!jwk.value(u"x"_s).toString().isEmpty());
 
         const auto loaded = store.load(u"member-a"_s, &error);
         QVERIFY2(loaded != nullptr, qPrintable(error));
-        QCOMPARE(loaded->publicJwk(), jwk);
-        const QByteArray signature = loaded->sign("signing-input");
+        QVERIFY(loaded->publicJwk() == key->publicJwk());
+        const std::string signature = loaded->sign("signing-input").value();
         QCOMPARE(signature.size(), 64);
-        QCOMPARE(loaded->sign("signing-input"), signature);
-        QCOMPARE(key->sign("signing-input"), signature);
+        QVERIFY(loaded->sign("signing-input") == signature);
+        QVERIFY(key->sign("signing-input") == signature);
 
         QVERIFY(store.create(u"member-a"_s, &error) == nullptr);
         QVERIFY(!error.isEmpty());
@@ -225,34 +218,28 @@ private slots:
         QVERIFY2(error.contains(u"permissions"_s), qPrintable(error));
     }
 
-    void ecdsaDerSignatureConvertsToRawRS()
+    /** The key and the signature are those of RFC 8032, section 7.1, test 2. */
+    void fileBackendReadsTheStoredForm()
     {
-        QByteArray r(32, '\0');
-        r[0] = static_cast<char>(0x80);
-        for (int i = 1; i < 32; ++i) r[i] = static_cast<char>(i);
-        QByteArray der;
-        der.append(char(0x30));
-        der.append(char(38));
-        der.append(char(0x02));
-        der.append(char(33));
-        der.append(char(0x00));
-        der.append(r);
-        der.append(char(0x02));
-        der.append(char(0x01));
-        der.append(char(0x01));
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        FileKeyStore store(directory.path());
+        const QByteArray der = QByteArray::fromHex("302e020100300506032b657004220420"
+                                                   "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"_ba);
+        QFile file(store.keyFilePath(u"member-stored"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
+        file.write("-----BEGIN PRIVATE KEY-----\n" + der.toBase64() + "\n-----END PRIVATE KEY-----\n");
+        file.close();
 
         QString error;
-        const auto raw = ecdsaDerToRaw(der, 32, &error);
-        QVERIFY2(raw.has_value(), qPrintable(error));
-        QCOMPARE(raw->size(), 64);
-        QCOMPARE(raw->left(32), r);
-        QByteArray expectedS(32, '\0');
-        expectedS[31] = '\1';
-        QCOMPARE(raw->mid(32), expectedS);
-
-        const auto converted = ecdsaDerToRaw(der + QByteArrayLiteral("\0"), 32, &error);
-        QVERIFY(!converted.has_value());
-        QVERIFY(!error.isEmpty());
+        const auto key = store.load(u"member-stored"_s, &error);
+        QVERIFY2(key != nullptr, qPrintable(error));
+        QCOMPARE(decoded(toQt(key->publicJwk()["x"].string())).toHex(),
+                 "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"_ba);
+        QCOMPARE(bytesToQt(key->sign("\x72").value()).toHex(),
+                 "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
+                 "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"_ba);
     }
 
     void ecdsaOpenSslSignatureConvertsToRawRS()
@@ -277,11 +264,10 @@ private slots:
         QCOMPARE(EVP_DigestSignFinal(context.get(), reinterpret_cast<unsigned char *>(der.data()), &length), 1);
         der.resize(static_cast<qsizetype>(length));
 
-        QString error;
-        const auto raw = ecdsaDerToRaw(der, 32, &error);
-        QVERIFY2(raw.has_value(), qPrintable(error));
-        QCOMPARE(raw->size(), 64);
-        QVERIFY(*raw != QByteArray(64, '\0'));
+        const auto raw = baander::client::ecdsaDerToRaw(bytesToCore(der), 32);
+        QVERIFY2(raw.has_value(), raw ? "" : raw.error().c_str());
+        QCOMPARE(raw->size(), 64uz);
+        QVERIFY(*raw != std::string(64, '\0'));
     }
 
     void backendSelectionUsesFileWhenNoTpmExists()
@@ -301,7 +287,6 @@ private slots:
         const auto key = storage.createKey(u"member-c"_s, &chosen, &error);
         QVERIFY2(key != nullptr, qPrintable(error));
         QVERIFY(chosen == KeyBackend::File);
-        QVERIFY(key->backend() == KeyBackend::File);
         QVERIFY(fileStore.contains(u"member-c"_s));
         QVERIFY(!tpmStore.contains(u"member-c"_s));
     }
@@ -322,7 +307,6 @@ private slots:
         const auto key = storage.createKey(u"member-d"_s, &chosen);
         QVERIFY(key != nullptr);
         QVERIFY(chosen == KeyBackend::Tpm);
-        QVERIFY(key->backend() == KeyBackend::Tpm);
         QVERIFY(tpmStore.contains(u"member-d"_s));
         QVERIFY(!fileStore.contains(u"member-d"_s));
     }
@@ -369,8 +353,7 @@ private slots:
         QString error;
         const auto loaded = storage.loadKey(u"existing-member"_s, KeyBackend::Tpm, &error);
         QVERIFY2(loaded != nullptr, qPrintable(error));
-        QVERIFY(loaded->backend() == KeyBackend::Tpm);
-        QVERIFY(loaded->sign("request").startsWith("signed:"));
+        QVERIFY(loaded->sign("request").value() == "signed:request");
 
         KeyBackend chosen = KeyBackend::Tpm;
         const auto fresh = storage.createKey(u"new-member"_s, &chosen);
@@ -382,27 +365,26 @@ private slots:
     void ed25519Pkcs8DerAndPemRoundTripVerifyDpopProofs()
     {
         QString error;
-        const auto key = Ed25519DpopKey::generate(KeyBackend::Keychain, &error);
+        const auto key = Ed25519DpopKey::generate(&error);
         QVERIFY2(key != nullptr, qPrintable(error));
-        QCOMPARE(key->algorithm(), u"EdDSA"_s);
+        QCOMPARE(key->algorithm(), std::string("EdDSA"));
         QVERIFY(dpopProofVerifiesAgainstExportedJwk(*key));
 
         const QByteArray der = key->pkcs8Der(&error);
         QVERIFY2(!der.isEmpty(), qPrintable(error));
-        const auto loadedDer = Ed25519DpopKey::fromPkcs8Der(der, KeyBackend::WinCred, &error);
+        const auto loadedDer = Ed25519DpopKey::fromPkcs8Der(der, &error);
         QVERIFY2(loadedDer != nullptr, qPrintable(error));
-        QCOMPARE(loadedDer->backend(), KeyBackend::WinCred);
-        QCOMPARE(loadedDer->publicJwk(), key->publicJwk());
-        QCOMPARE(loadedDer->sign("input"), key->sign("input"));
+        QVERIFY(loadedDer->publicJwk() == key->publicJwk());
+        QVERIFY(loadedDer->sign("input") == key->sign("input"));
         QVERIFY(dpopProofVerifiesAgainstExportedJwk(*loadedDer));
 
         const QByteArray pem = key->pem(&error);
         QVERIFY2(!pem.isEmpty(), qPrintable(error));
-        const auto loadedPem = Ed25519DpopKey::fromPem(pem, KeyBackend::File, &error);
+        const auto loadedPem = Ed25519DpopKey::fromPem(pem, &error);
         QVERIFY2(loadedPem != nullptr, qPrintable(error));
-        QCOMPARE(loadedPem->publicJwk(), key->publicJwk());
+        QVERIFY(loadedPem->publicJwk() == key->publicJwk());
 
-        QVERIFY(Ed25519DpopKey::fromPkcs8Der(QByteArrayLiteral("not a key"), KeyBackend::Keychain, &error) == nullptr);
+        QVERIFY(Ed25519DpopKey::fromPkcs8Der(QByteArrayLiteral("not a key"), &error) == nullptr);
         QVERIFY(!error.isEmpty());
     }
 
@@ -436,7 +418,6 @@ private slots:
         const auto key = keychain.createKey(u"member-keychain"_s, &chosen, &error);
         QVERIFY2(key != nullptr, qPrintable(error));
         QVERIFY(chosen == KeyBackend::Keychain);
-        QVERIFY(key->backend() == KeyBackend::Keychain);
         QVERIFY(keychainStore.contains(u"member-keychain"_s));
         QVERIFY(!fileStore.contains(u"member-keychain"_s));
         QCOMPARE(keychainStore.backendName(), u"macos-keychain"_s);
@@ -455,7 +436,6 @@ private slots:
         QVERIFY2(fallback != nullptr, qPrintable(error));
         QVERIFY(error.isEmpty());
         QVERIFY(chosen == KeyBackend::File);
-        QVERIFY(fallback->backend() == KeyBackend::File);
         QVERIFY(fileStore.contains(u"member-fallback"_s));
         QVERIFY(keychain.status().newKeyBackend == KeyBackend::File);
         QVERIFY(keychain.status().summary.contains(u"macos-keychain unavailable"_s));
@@ -523,16 +503,15 @@ private slots:
         QString error;
         const auto key = store.generateKey(keyId, &error);
         QVERIFY2(key != nullptr, qPrintable(error));
-        QCOMPARE(key->backend(), KeyBackend::Keychain);
-        QCOMPARE(key->algorithm(), u"EdDSA"_s);
+        QCOMPARE(key->algorithm(), std::string("EdDSA"));
         QVERIFY(dpopProofVerifiesAgainstExportedJwk(*key));
         QVERIFY(store.contains(keyId));
 
         KeychainKeyStorage second(service);
         const auto loaded = second.loadKey(keyId, &error);
         QVERIFY2(loaded != nullptr, qPrintable(error));
-        QCOMPARE(loaded->publicJwk(), key->publicJwk());
-        QCOMPARE(loaded->sign("same-input"), key->sign("same-input"));
+        QVERIFY(loaded->publicJwk() == key->publicJwk());
+        QVERIFY(loaded->sign("same-input") == key->sign("same-input"));
         QVERIFY(dpopProofVerifiesAgainstExportedJwk(*loaded));
 
         const auto rotated = store.generateKey(keyId, &error);
@@ -540,7 +519,7 @@ private slots:
         QVERIFY(rotated->publicJwk() != key->publicJwk());
         const auto reloaded = second.loadKey(keyId, &error);
         QVERIFY2(reloaded != nullptr, qPrintable(error));
-        QCOMPARE(reloaded->publicJwk(), rotated->publicJwk());
+        QVERIFY(reloaded->publicJwk() == rotated->publicJwk());
 
         QVERIFY2(store.deleteKey(keyId, &error), qPrintable(error));
         QVERIFY(!store.contains(keyId));
@@ -563,16 +542,15 @@ private slots:
         QString error;
         const auto key = store.generateKey(keyId, &error);
         QVERIFY2(key != nullptr, qPrintable(error));
-        QCOMPARE(key->backend(), KeyBackend::WinCred);
-        QCOMPARE(key->algorithm(), u"EdDSA"_s);
+        QCOMPARE(key->algorithm(), std::string("EdDSA"));
         QVERIFY(dpopProofVerifiesAgainstExportedJwk(*key));
         QVERIFY(store.contains(keyId));
 
         WinCredKeyStorage second;
         const auto loaded = second.loadKey(keyId, &error);
         QVERIFY2(loaded != nullptr, qPrintable(error));
-        QCOMPARE(loaded->publicJwk(), key->publicJwk());
-        QCOMPARE(loaded->sign("same-input"), key->sign("same-input"));
+        QVERIFY(loaded->publicJwk() == key->publicJwk());
+        QVERIFY(loaded->sign("same-input") == key->sign("same-input"));
         QVERIFY(dpopProofVerifiesAgainstExportedJwk(*loaded));
 
         const auto rotated = store.generateKey(keyId, &error);
@@ -580,7 +558,7 @@ private slots:
         QVERIFY(rotated->publicJwk() != key->publicJwk());
         const auto reloaded = second.loadKey(keyId, &error);
         QVERIFY2(reloaded != nullptr, qPrintable(error));
-        QCOMPARE(reloaded->publicJwk(), rotated->publicJwk());
+        QVERIFY(reloaded->publicJwk() == rotated->publicJwk());
 
         QVERIFY2(store.deleteKey(keyId, &error), qPrintable(error));
         QVERIFY(!store.contains(keyId));

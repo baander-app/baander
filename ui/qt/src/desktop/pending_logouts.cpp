@@ -132,7 +132,7 @@ void PendingLogouts::sendNext()
         current_ = queue_.takeFirst();
         const auto key = keys_.loadKey(current_.keyId, current_.keyBackend);
         // The client reports a proof it cannot sign the same way as a lost connection.
-        if (!key || key->sign("logout").isEmpty()) {
+        if (!key || !key->sign("logout")) {
             remove(current_);
             continue;
         }

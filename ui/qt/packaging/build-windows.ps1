@@ -142,6 +142,8 @@ $licenseFiles = @(
     @{ Source = (Join-Path $repoRoot "ui\qt\fonts\licenses\Geist-OFL.txt"); Name = "Geist-OFL.txt" },
     @{ Source = (Join-Path $repoRoot "ui\qt\fonts\licenses\Noto-OFL.txt"); Name = "Noto-OFL.txt" },
     @{ Source = (Join-Path $repoRoot "ui\qt\icons\Lucide-LICENSE.txt"); Name = "Lucide-LICENSE.txt" },
+    @{ Source = (Join-Path $repoRoot "packages\baander-client-core\third_party\nlohmann\LICENSE.MIT"); Name = "nlohmann-json-LICENSE.txt" },
+    @{ Source = (Join-Path $repoRoot "ui\qt\src\core\qrcodegen\NOTICE.md"); Name = "qrcodegen-NOTICE.md" },
     @{ Source = $provenance; Name = "qt-media-provenance.txt" }
 )
 foreach ($item in $licenseFiles) {
@@ -149,7 +151,7 @@ foreach ($item in $licenseFiles) {
         Copy-Item -LiteralPath $item.Source -Destination (Join-Path $licenseDir $item.Name) -Force
     }
 }
-foreach ($requiredLicense in @("LICENSE.md", "Geist-OFL.txt", "Noto-OFL.txt", "Lucide-LICENSE.txt", "qt-media-provenance.txt")) {
+foreach ($requiredLicense in @("LICENSE.md", "Geist-OFL.txt", "Noto-OFL.txt", "Lucide-LICENSE.txt", "nlohmann-json-LICENSE.txt", "qrcodegen-NOTICE.md", "qt-media-provenance.txt")) {
     if (-not (Test-Path -LiteralPath (Join-Path $licenseDir $requiredLicense) -PathType Leaf)) {
         Fail "missing license file $requiredLicense"
     }

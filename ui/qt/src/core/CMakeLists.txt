@@ -1,10 +1,11 @@
 qt_add_library(core STATIC
     identity.cpp identity.h
     device_identity.cpp device_identity.h
-    base64url.cpp base64url.h
+    bridge/continuous_clock.cpp bridge/continuous_clock.h
+    bridge/convert.cpp bridge/convert.h
+    bridge/qt_loop_host.cpp bridge/qt_loop_host.h
     secure_file.cpp secure_file.h
     key_store.cpp key_store.h
-    signature_format.cpp signature_format.h
     ed25519_key.cpp ed25519_key.h
     file_key_store.cpp file_key_store.h
     tpm_key_store.cpp tpm_key_store.h
@@ -52,7 +53,7 @@ qt_add_library(core STATIC
     viewing_client.cpp viewing_client.h
 )
 target_include_directories(core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(core PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets PRIVATE OpenSSL::Crypto)
+target_link_libraries(core PUBLIC baander::client Qt6::Core Qt6::Network Qt6::WebSockets PRIVATE OpenSSL::Crypto)
 
 # The TPM key store is built when tpm2-tss is available; otherwise the file backend is the only one.
 find_package(PkgConfig QUIET)

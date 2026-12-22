@@ -1,7 +1,9 @@
 #include "core/tpm_key_store.h"
 
-#include "core/base64url.h"
+#include "core/bridge/convert.h"
 #include "core/secure_file.h"
+
+#include "baander/client/base/encoding.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -319,28 +321,27 @@ public:
 
     ~TpmDpopKey() override = default;
 
-    KeyBackend backend() const override { return KeyBackend::Tpm; }
-    QString algorithm() const override { return QStringLiteral("ES256"); }
+    std::string algorithm() const override { return "ES256"; }
 
-    QJsonObject publicJwk() const override
+    client::Json publicJwk() const override
     {
-        return QJsonObject{
-            {QStringLiteral("kty"), QStringLiteral("EC")},
-            {QStringLiteral("crv"), QStringLiteral("P-256")},
-            {QStringLiteral("x"), base64UrlEncode(x_)},
-            {QStringLiteral("y"), base64UrlEncode(y_)},
-        };
+        return client::Json::object({
+            {"kty", "EC"},
+            {"crv", "P-256"},
+            {"x", client::base64UrlEncode(bytesToCore(x_))},
+            {"y", client::base64UrlEncode(bytesToCore(y_))},
+        });
     }
 
-    QByteArray sign(QByteArrayView signingInput, QString *error) override
+    std::expected<std::string, std::string> sign(std::string_view input) override
     {
         if (!connection_ || connection_->ctx == nullptr || handle_ == ESYS_TR_NONE) {
-            setError(error, QStringLiteral("The TPM key is not loaded."));
-            return {};
+            return std::unexpected("The TPM key is not loaded.");
         }
         QByteArray signature;
-        if (!signWithTpm(connection_->ctx, handle_, signingInput, signature, error)) return {};
-        return signature;
+        QString error;
+        if (!signWithTpm(connection_->ctx, handle_, input, signature, &error)) return std::unexpected(toCore(error));
+        return signature.toStdString();
     }
 
 private:

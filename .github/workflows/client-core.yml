@@ -1,0 +1,87 @@
+name: Client core
+
+# Builds and tests packages/baander-client-core without Qt on every compiler its clients use. The
+# Qt client's build in ci.yaml runs the same tests inside the client.
+
+on:
+    push:
+        branches:
+            - master
+        paths:
+            - 'packages/baander-client-core/**'
+            - '.github/workflows/client-core.yml'
+    pull_request:
+        types: [ opened, synchronize, reopened ]
+        paths:
+            - 'packages/baander-client-core/**'
+            - '.github/workflows/client-core.yml'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: client-core-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    linux:
+        name: linux, ${{ matrix.name }}
+        if: github.server_url == 'https://github.com'
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 20
+        # The distribution qt-client-quality builds in; its image carries no git.
+        container:
+            image: registry.opensuse.org/opensuse/tumbleweed@sha256:93a8cf2588d0ce056299f8d3524d6eccccf28eb85bbeb30546916e1f6046020a
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    -   name: GCC and libstdc++
+                        packages: gcc-c++
+                        flags: -DCMAKE_BUILD_TYPE=Release
+                    -   name: Clang and libc++, sanitizers
+                        packages: clang libc++-devel libc++abi-devel lld
+                        flags: -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS=-stdlib=libc++ -DBAANDER_CLIENT_SANITIZE=ON
+        steps:
+            -   name: Install the toolchain
+                run: zypper --non-interactive install --no-recommends git-core tar gzip cmake ninja nodejs-default ${{ matrix.packages }}
+
+            -   name: Checkout
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Boundary
+                run: |
+                    node packages/baander-client-core/scripts/check-includes.mjs
+                    node --test packages/baander-client-core/scripts/check-includes.test.mjs
+
+            -   name: Build
+                run: |
+                    cmake -S packages/baander-client-core -B build -G Ninja ${{ matrix.flags }}
+                    cmake --build build
+
+            -   name: Test
+                run: ctest --test-dir build --output-on-failure
+
+    other:
+        name: ${{ matrix.os }}
+        if: github.server_url == 'https://github.com'
+        runs-on: ${{ github.server_url == 'https://github.com' && matrix.os || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    -   os: macos-latest
+                    -   os: windows-2022
+        steps:
+            -   name: Checkout
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Build
+                run: |
+                    cmake -S packages/baander-client-core -B build -DCMAKE_BUILD_TYPE=Release
+                    cmake --build build --config Release
+
+            -   name: Test
+                run: ctest --test-dir build -C Release --output-on-failure

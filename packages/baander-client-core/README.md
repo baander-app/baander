@@ -1,0 +1,32 @@
+# Bånder client core
+
+The rules Bånder's native clients share, as a C++23 library without Qt: how a request is
+signed and answered, how a session ends, what plays next, what a member may do. The Qt
+client in `ui/qt` calls its C++ classes. The [developer guide](../../docs-book/part-2-developer-guide/development/client-core.md)
+explains the layers and how a rule moves here from `ui/qt`.
+
+## Build and test
+
+CMake 3.25 and a compiler with C++23 and its standard library: GCC 14, Clang 18 with
+libc++, Xcode 16 or Visual Studio 2022. There is nothing else to install.
+
+```sh
+cmake -S packages/baander-client-core -B packages/baander-client-core/cmake-build -G Ninja
+cmake --build packages/baander-client-core/cmake-build
+ctest --test-dir packages/baander-client-core/cmake-build --output-on-failure
+node packages/baander-client-core/scripts/check-includes.mjs
+```
+
+`-DBAANDER_CLIENT_SANITIZE=ON` adds the address and undefined-behaviour sanitizers.
+The Qt client's build includes the library and its tests.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `include/baander/client/base` | JSON, text, addresses, times, hashing, the loop, timers, signals and scopes |
+| `include/baander/client/platform` | What the app supplies |
+| `include/baander/client/auth` | DPoP proofs |
+| `src` | The implementation, in the same areas |
+| `tests` | doctest suites in the same areas; `tests/support` has the services in memory |
+| `third_party` | nlohmann/json 3.12.0, used only by `src/base/json.cpp`, and doctest 2.5.3, used only by the tests |

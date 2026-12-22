@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/api_client.h"
-#include "core/base64url.h"
 #include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_api.h"
 
@@ -43,7 +42,7 @@ inline QJsonObject proofClaims(const LocalHttpServer::Request &request)
     const QString proof = QString::fromUtf8(request.headers.value(QByteArrayLiteral("dpop")));
     const QStringList parts = proof.split(QLatin1Char('.'));
     if (parts.size() != 3) return {};
-    return QJsonDocument::fromJson(baander::core::base64UrlDecode(parts.at(1))).object();
+    return QJsonDocument::fromJson(QByteArray::fromBase64(parts.at(1).toLatin1(), QByteArray::Base64UrlEncoding)).object();
 }
 
 inline QJsonObject proofHeader(const LocalHttpServer::Request &request)
@@ -51,7 +50,7 @@ inline QJsonObject proofHeader(const LocalHttpServer::Request &request)
     const QString proof = QString::fromUtf8(request.headers.value(QByteArrayLiteral("dpop")));
     const QStringList parts = proof.split(QLatin1Char('.'));
     if (parts.size() != 3) return {};
-    return QJsonDocument::fromJson(baander::core::base64UrlDecode(parts.at(0))).object();
+    return QJsonDocument::fromJson(QByteArray::fromBase64(parts.at(0).toLatin1(), QByteArray::Base64UrlEncoding)).object();
 }
 
 inline QJsonObject profileJson(const QString &publicId = QStringLiteral("user_00000000000000001"),

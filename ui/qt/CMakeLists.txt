@@ -34,6 +34,10 @@ set(BAC_AAC_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../packages/baander-audio-core"
     "${CMAKE_BINARY_DIR}/baander-audio-core" EXCLUDE_FROM_ALL)
 
+# The client core holds the rules this app shares with other clients; its tests run with this app's.
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../packages/baander-client-core"
+    "${CMAKE_BINARY_DIR}/baander-client-core")
+
 # core, downloads and playback stay free of QML so that their Qt Tests run without a scene graph.
 add_subdirectory(src/core)
 add_subdirectory(src/downloads)

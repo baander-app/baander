@@ -1,4 +1,3 @@
-#include "core/base64url.h"
 #include "core/dpop_proof.h"
 #include "core/file_key_store.h"
 
@@ -16,6 +15,11 @@ using namespace baander::core;
 
 namespace {
 
+QByteArray decoded(const QString &part)
+{
+    return QByteArray::fromBase64(part.toLatin1(), QByteArray::Base64UrlEncoding);
+}
+
 struct DecodedProof {
     QJsonObject header;
     QJsonObject claims;
@@ -26,13 +30,13 @@ struct DecodedProof {
 DecodedProof decodeProof(const QString &proof)
 {
     const QStringList parts = proof.split(u'.');
-    DecodedProof decoded;
-    if (parts.size() != 3) return decoded;
-    decoded.header = QJsonDocument::fromJson(base64UrlDecode(parts.at(0))).object();
-    decoded.claims = QJsonDocument::fromJson(base64UrlDecode(parts.at(1))).object();
-    decoded.signingInput = (parts.at(0) + u'.' + parts.at(1)).toLatin1();
-    decoded.signature = base64UrlDecode(parts.at(2));
-    return decoded;
+    if (parts.size() != 3) return {};
+    return {
+        .header = QJsonDocument::fromJson(decoded(parts.at(0))).object(),
+        .claims = QJsonDocument::fromJson(decoded(parts.at(1))).object(),
+        .signingInput = (parts.at(0) + u'.' + parts.at(1)).toLatin1(),
+        .signature = decoded(parts.at(2)),
+    };
 }
 
 bool verifyEd25519(const QByteArray &publicRaw, const QByteArray &signingInput, const QByteArray &signature)
@@ -95,7 +99,7 @@ private slots:
         QCOMPARE(decoded.claims.value(u"ath"_s).toString(), QString::fromLatin1(expectedAth));
         QVERIFY(!decoded.claims.contains(u"nonce"_s));
 
-        const QByteArray publicRaw = base64UrlDecode(jwk.value(u"x"_s).toString());
+        const QByteArray publicRaw = ::decoded(jwk.value(u"x"_s).toString());
         QCOMPARE(publicRaw.size(), 32);
         QVERIFY(verifyEd25519(publicRaw, decoded.signingInput, decoded.signature));
 

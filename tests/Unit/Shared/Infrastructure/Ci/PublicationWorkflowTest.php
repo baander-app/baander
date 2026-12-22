@@ -1024,7 +1024,7 @@ SH;
     {
         $projectDir = dirname(__DIR__, 5);
         $pullRequestWorkflows = array_filter(self::documents($projectDir), static fn(array $entry, string $path): bool => str_starts_with($path, '.github/workflows/') && isset($entry['document']['on']['pull_request']), ARRAY_FILTER_USE_BOTH) |> array_keys(...);
-        self::assertSame(['.github/workflows/audio-core.yml', '.github/workflows/ci.yaml', '.github/workflows/dsp-analysis.yaml', '.github/workflows/qt-media-cross.yaml', '.github/workflows/website.yaml'], $pullRequestWorkflows);
+        self::assertSame(['.github/workflows/audio-core.yml', '.github/workflows/client-core.yml', '.github/workflows/ci.yaml', '.github/workflows/dsp-analysis.yaml', '.github/workflows/qt-media-cross.yaml', '.github/workflows/website.yaml'], $pullRequestWorkflows);
         foreach ($pullRequestWorkflows as $path) {
             foreach ($this->workflow(basename($path))['jobs'] as $jobName => $job) {
                 $matrix = $job['strategy']['matrix']['include'][0] ?? [];

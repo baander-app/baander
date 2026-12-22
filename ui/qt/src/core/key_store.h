@@ -1,8 +1,7 @@
 #pragma once
 
-#include <QByteArray>
-#include <QByteArrayView>
-#include <QJsonObject>
+#include "baander/client/platform/keys.h"
+
 #include <QString>
 
 #include <memory>
@@ -23,17 +22,7 @@ QString keyBackendName(KeyBackend backend);
 /** Parses canonical names and legacy aliases (tpm, keychain, wincred) into a key backend. */
 std::optional<KeyBackend> keyBackendFromName(const QString &name);
 
-/** A loaded DPoP private key. Signing returns the raw JWS signature (Ed25519 or ES256 r||s). */
-class DpopKey
-{
-public:
-    virtual ~DpopKey() = default;
-
-    virtual KeyBackend backend() const = 0;
-    virtual QString algorithm() const = 0;
-    virtual QJsonObject publicJwk() const = 0;
-    virtual QByteArray sign(QByteArrayView signingInput, QString *error = nullptr) = 0;
-};
+using client::DpopKey;
 
 /** Creates, loads and removes DPoP keys for member key ids. */
 class KeyStore

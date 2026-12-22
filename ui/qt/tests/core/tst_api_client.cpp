@@ -1,5 +1,4 @@
 #include "core/api_client.h"
-#include "core/base64url.h"
 #include "core/file_key_store.h"
 
 #include "local_http_server.h"
@@ -16,12 +15,17 @@ using namespace baander::core;
 
 namespace {
 
+QByteArray decoded(const QString &part)
+{
+    return QByteArray::fromBase64(part.toLatin1(), QByteArray::Base64UrlEncoding);
+}
+
 QJsonObject proofClaims(const LocalHttpServer::Request &request)
 {
     const QString proof = QString::fromUtf8(request.headers.value("dpop"));
     const QStringList parts = proof.split(u'.');
     if (parts.size() != 3) return {};
-    return QJsonDocument::fromJson(base64UrlDecode(parts.at(1))).object();
+    return QJsonDocument::fromJson(decoded(parts.at(1))).object();
 }
 
 QJsonObject proofHeader(const LocalHttpServer::Request &request)
@@ -29,7 +33,7 @@ QJsonObject proofHeader(const LocalHttpServer::Request &request)
     const QString proof = QString::fromUtf8(request.headers.value("dpop"));
     const QStringList parts = proof.split(u'.');
     if (parts.size() != 3) return {};
-    return QJsonDocument::fromJson(base64UrlDecode(parts.at(0))).object();
+    return QJsonDocument::fromJson(decoded(parts.at(0))).object();
 }
 
 } // namespace

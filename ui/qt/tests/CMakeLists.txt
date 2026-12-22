@@ -6,6 +6,10 @@ qt_add_executable(tst_device_identity core/tst_device_identity.cpp)
 target_link_libraries(tst_device_identity PRIVATE core Qt6::Test)
 add_test(NAME tst_device_identity COMMAND tst_device_identity)
 
+qt_add_executable(tst_client_bridge core/tst_client_bridge.cpp)
+target_link_libraries(tst_client_bridge PRIVATE core Qt6::Test)
+add_test(NAME tst_client_bridge COMMAND tst_client_bridge)
+
 qt_add_executable(tst_dpop_proof core/tst_dpop_proof.cpp)
 target_link_libraries(tst_dpop_proof PRIVATE core Qt6::Test OpenSSL::Crypto)
 add_test(NAME tst_dpop_proof COMMAND tst_dpop_proof)

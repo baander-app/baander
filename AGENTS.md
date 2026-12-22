@@ -194,7 +194,9 @@ Read [architecture rules](.agents/rules/architecture-rules.md) and the relevant
 `ddd-*.md` reference in `.agents/rules/` for backend changes; add
 [admin and console rules](.agents/rules/admin-cli-parity.md) for admin routes,
 console commands, long-running jobs or state inside the web server; read
-[frontend rules](.agents/rules/frontend.md) and `ui/DESIGN.md` for web changes.
+[frontend rules](.agents/rules/frontend.md) and `ui/DESIGN.md` for web changes; read
+[client core rules](.agents/rules/client-core.md) for native client changes: rules that a
+second client would share go into `packages/baander-client-core`, never into QML.
 Treat documented exceptions narrowly; existing violations and baselines authorize no
 new ones. Project skills, rules, agents and hooks live in `.agents/` (`.claude/skills`
 and `.claude/agents` link to it); edit them only there. Hooks are registered in the

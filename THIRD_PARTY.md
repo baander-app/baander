@@ -15,6 +15,10 @@ notices belonging to bundled or installed dependencies.
   encoder's allocation design follows the Fraunhofer FDK AAC encoder and
   3GPP TS 26.403 as published references without copying their code. The
   Node-API binding depends on `node-addon-api` (MIT) and `node-gyp` (MIT).
+- `packages/baander-client-core` bundles nlohmann/json 3.12.0 (MIT), which is compiled
+  into every client, and doctest 2.5.3 (MIT), which only its tests use. Their licenses
+  are beside them in `third_party`. The Qt client bundles Project Nayuki's QR code
+  generator (MIT, [notice](ui/qt/src/core/qrcodegen/NOTICE.md)).
 - The Qt client's exported media prefix is built from this repository's own FFmpeg
   8.1 build in `docker/ffmpeg/` (including libbac, libfdk-aac, libplacebo, OpenSSL and
   the configured GPL and non-free options) and libmpv 0.42.0 built with `-Dgpl=false`

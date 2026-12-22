@@ -184,7 +184,7 @@ std::shared_ptr<DpopKey> KeychainKeyStorage::create(const QString &keyId, QStrin
         setError(error, QStringLiteral("A key id is required."));
         return nullptr;
     }
-    const auto key = Ed25519DpopKey::generate(KeyBackend::Keychain, error);
+    const auto key = Ed25519DpopKey::generate(error);
     if (!key) return nullptr;
     const QByteArray der = key->pkcs8Der(error);
     if (der.isEmpty()) return nullptr;
@@ -249,7 +249,7 @@ std::shared_ptr<DpopKey> KeychainKeyStorage::load(const QString &keyId, QString 
     const CFDataRef data = static_cast<CFDataRef>(result);
     const QByteArray der(reinterpret_cast<const char *>(CFDataGetBytePtr(data)),
                          static_cast<qsizetype>(CFDataGetLength(data)));
-    return Ed25519DpopKey::fromPkcs8Der(der, KeyBackend::Keychain, error);
+    return Ed25519DpopKey::fromPkcs8Der(der, error);
 }
 
 bool KeychainKeyStorage::remove(const QString &keyId, QString *error)

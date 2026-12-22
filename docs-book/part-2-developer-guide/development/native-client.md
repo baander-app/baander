@@ -5,7 +5,8 @@ and hosts two shells over the same `AppController`: a resizable desktop window w
 the web app's layout, and a full-screen TV shell driven by a remote. Switching shells
 changes which window is visible; playback, the queue, lyrics and live sessions stay in
 the process. The [client README](../../../ui/qt/README.md) describes the layers,
-engines, builds and packaging in detail.
+engines, builds and packaging in detail. Rules that other native clients will share move
+into the [client core](client-core.md).
 
 ## Build and start
 
