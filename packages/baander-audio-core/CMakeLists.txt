@@ -12,7 +12,13 @@ endif()
 project(baander-audio-core VERSION 0.2.0 LANGUAGES C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    # CMake has no C++26 for this compiler yet and refuses to configure when
+    # it is required.  Without that it takes the newest mode, as binding.gyp does.
+    set(CMAKE_CXX_STANDARD_REQUIRED OFF)
+else()
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+endif()
 
 option(BAC_AAC_BUILD_ENCODER "Build AAC encoder" ON)
 option(BAC_AAC_BUILD_DECODER "Build AAC decoder" ON)
