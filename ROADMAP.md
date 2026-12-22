@@ -12,26 +12,24 @@ verification.
 
 ## Next
 
-In this order (2026-12-17; [Master CI](#master-ci) names the jobs that fail on master):
+In this order (2026-12-22):
 
-1. U11 of the
-   [test runner consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
-   job selection in `ci.yaml`. It waits for a passing scheduled full run and for a
-   third replay (`php scripts/test.php select --replay 50`) once the newest 50 push
-   runs all have a base that contains `a012f55a2`. The replay of 2026-12-16 put the
-   saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
-   already contained it; the plan stops below a tenth.
-2. Offline downloads with quality control, as the
-   [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. Members can
-   request, list, cancel and retry downloads (U11), transfer a prepared file with resume
-   and confirm its fetch, and let the purge remove files after the grace period or
-   unfetched days (U12). Device presets save, rename, delete and start a download in one
-   action (U13); downloads are held while a live start waits for its first picture, the
-   desktop app lists and plays its files offline and replays their progress (U18, U19),
-   and profile 5 sources convert through libplacebo on lavapipe (U22's code half). Next:
-   U20 to U21 (measurements and docs). Open from U22: the stored encoder
-   pin leaves out the tone-map path (a deviation from KTD21), and the operator guide does
-   not yet describe the Vulkan devices downloads use.
+1. Get [master CI](#master-ci) passing again. Its `build` job has failed since
+   `46f822ab3`, so no backend, browser or drill job has run on GitHub since then.
+2. Offline downloads with quality control
+   ([plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)): U20, the
+   calibration and measurements, then U21, the docs. Open beside them: the stored
+   encoder pin leaves out the tone-map path (a deviation from KTD21); the operator guide
+   does not describe the Vulkan devices downloads use; the desktop smoke run (`yarn
+   test:smoke`) and a browser run have not covered the download service, page and
+   offline player (U17 to U19).
+3. U11 of the [test runner
+   consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
+   job selection in `ci.yaml`. It waits for a passing scheduled full run and for a third
+   replay (`php scripts/test.php select --replay 50`) once the newest 50 push runs all
+   have a base that contains `a012f55a2`. The replay of 2026-12-16 put the saving at
+   2.6% of check-job minutes, and at 13.9% over the six runs whose base already
+   contained it; the plan stops below a tenth.
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
 names what waits on the owner.
@@ -42,12 +40,8 @@ The owner answered the open decisions and reviews on 2026-12-16; the answers tha
 for work are in their area sections, marked "owner, 2026-12-16". Waiting on the owner:
 
 - Rotate the Docker Hub token (`DOCKERHUB_TOKEN`) exposed in chat.
-- Make the five `ghcr.io/baander-app/mirror-*` packages public once CI has first
-  created them; `mirror-php`, the proxy test image's PHP base, joined on 2026-12-17.
-  GHCR creates them private, so until then fork runs pull the drills' images from
-  Docker Hub.
-- Make `baander-worker`, `baander-operator` and `baander-postgres` public in GHCR
-  if their first publication creates them private.
+- Make `baander-worker` and `baander-operator` public in GHCR if their first publication
+  creates them private.
 - Keep or remove `FFmpegAdapter::analyzeAudioLoudness`, `encodeAudioInitSegment`,
   `encodeAudioSegment` and `extractSubtitleTrack`, the transcode storage port's audio
   and track resolvers, and two-pass measured loudness
@@ -83,32 +77,58 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-Run 49895830430 on `433ad31e4` passed every job; run 50103551933 on `ee35f5c32` failed
-seven. Since then `9cbabd0e8` added the Favorites fixture to the pool-safe SQL scan, and
-the commit that wrote this entry fixed the two-command harness's readiness wait,
-`CooperativeLoopHostTest`'s fixed 1.1 s stop, `InitialSchemaMigrationTest`'s list of
-seven new migrations and `ApplicationBuildContractTest`'s match on the FFmpeg package
-list; no GitHub run has checked them yet. Open failures:
+The last run that passed every job is 49895830430 on `433ad31e4` (2026-12-16). Run
+51066866280 on `c42f66151` (2026-12-22) failed these jobs, and its red `build` job
+skipped every job that needs the CI image:
+
+- `build` and `production-image`: the capability gate requires `libvvenc` since
+  `46f822ab3`, and the pinned FFmpeg image (`sha256:29a74416…`) lacks it. No newer image
+  can be pinned until the "Build FFmpeg Image" workflow passes. Its last run,
+  50661110757, stopped at the Qt media prefix cache step, where `hashFiles` failed.
+- `production-image-arm64`: the pinned FFmpeg image has no ARM64 manifest.
+- `frontend-quality`: `ui/electron/yarn.lock` holds an old hash of
+  `@baander/audio-core`, so the immutable install refuses it.
+- `qt-client-quality`: the registry no longer serves the pinned openSUSE Tumbleweed
+  digest, which `qt-release.yaml` pins too.
+- The Public website workflow, red since `0f4aaa09e` (run 51066866089): at 390 px
+  `/features/native-client/` is wider than the viewport, and the home page wraps
+  differently in the fallback fonts.
+
+Hidden behind the red `build` job. These four tests failed locally on `c42f66151`:
+
+- `InstantBindConventionTest`: `OfflineDownloadRepository` and
+  `DownloadEstimateRepository` bind `DATETIMETZ_IMMUTABLE` in six places.
+- `PgroongaCleanupConventionTest`: `StaleAlbumsReadQueryTest` runs `ANALYZE` without
+  clearing leftovers first.
+- `PythonBoundaryTest`: `qt-media-build.sh`, `qt-media-check.sh`, `qt-media-cross.yaml`
+  and `qt-release.yaml` call Python without a classification.
+- `OpenApiSpecTest::test_movie_spec_parameters_preserve_the_complete_published_contract`.
+
+These failed in run 50554944593 on `18f424344`, the last to reach them, and have not
+been rerun:
+
+- `RevokedSocketReconcilerProbeTest::testEachTickReleasesThePooledServicesItsCoroutineTook`.
+- `SegmentEncoderSparseMediaTest`, the H.264 paced publication case.
+- Lane `stack-2`: a ParaTest worker ended without a result file after all 508 tests.
+- `two-command-deployment` in `worker-chromium`: "Timed out waiting for resuming after
+  web-restart to decode from the recovered position".
+
+Open from earlier runs:
 
 - `web-runtime-drills` (run 49852262924 on `398d70e8e`): "The health monitor did not
-  report PostgreSQL unhealthy while it was stopped." A connect to the stopped
-  container's address hung worker 0 for up to about 135 s; `e32931ec7` bounds it at 10 s
-  and sizes the wait to one bounded connect. The hold never occurred in 24 local runs,
-  so only CI runs without the failure confirm the fix; runs 49895830430 and
-  50025639622, both on `433ad31e4`, passed `web-runtime-drills`.
-- `PartyDeletionLockOrderTest::testTwoDeletionsWhoseUsersQueuedTheItemsPlayingInEachOthersPartiesBothCommit`
-  (run 49822643091 on `b5820dcdd`, lane `stack-1`) and the since-deleted
-  `FavoriteAddRaceTest` (scheduled run 50025639622 on `433ad31e4`, lane `stack-1`) saw
-  the child wait on a `relation` lock where they expected another test session's lock.
-  The lock-wait observers now count only a wait a client backend of the test holds
-  (`tests/Fixtures/Shared/BlockedLockWait::awaitTestSession`), and a timeout names the
-  last wait and its blockers. `LockWaitObserverTest` shows an autovacuum worker can
-  cause such a wait, but no failing run recorded its blocker, so the CI cause stays
-  unverified. Nine probes still accept any lock wait: `EqDeviceProfileWriteTest`,
+  report PostgreSQL unhealthy while it was stopped." `e32931ec7` bounds the connect that
+  caused it at 10 s. The hold never occurred in 24 local runs, so only CI runs without
+  the failure confirm the fix; runs 49895830430, 50025639622 and 50554944593 passed the
+  job.
+- Nine lock-wait probes accept any lock wait instead of one that a client backend of the
+  test holds (`tests/Fixtures/Shared/BlockedLockWait::awaitTestSession`), so an
+  autovacuum worker can satisfy them: `EqDeviceProfileWriteTest`,
   `IntroDecisionStoreTest`, `PartyCreationLimitRaceTest`,
   `PushSubscriptionRemovalTransactionTest`, `SchedulerManualOccurrenceRecorderTest`,
   `SchedulerWorkerRunnerTest`, `SuperAdminRemovalRaceTest`, `UserDisableRaceTest` and
-  `VersionedPreferencesWriterTest`.
+  `VersionedPreferencesWriterTest`. The cause of the CI failures that led to the
+  stricter probe (runs 49822643091 and 50025639622) stays unverified, because neither
+  recorded its blocker.
 
 Seen before and not reproduced:
 
@@ -165,20 +185,19 @@ Open:
   `AUTH_EXTRA_ORIGINS`. The bundle configurator needs a runtime origin policy; its
   compile-time expression still receives the unresolved `csv:` placeholder.
 - **Features.** No server-side LAN discovery responder exists; a responder and native
-  clients should keep the desktop discovery bounds and origin rules. Also separate
-  work: binding personal-access pushes to an owner-held secret, a member-visible list
-  of devices and app grants with revocation, and a web TOTP settings screen (TOTP setup
-  and disable are API-only).
+  clients should keep the desktop discovery bounds and origin rules. Also separate work:
+  binding personal-access pushes to an owner-held secret, and a web TOTP settings screen
+  (TOTP setup and disable are API-only).
 - **Typed roles, permissions and scopes.** Owner decision, 2026-11-22: plan a separate
   refactor of role, permission, OAuth-scope and authentication-attribute strings into
   enums, with permission-path builders whose scope the plan settles. Keep the
   `security.yaml` strings and test that they agree with the enums.
-- **OAuth acceptance.** The [PAR plan](docs/plans/2026-11-19-1148-feat-oauth-pushed-authorization-requests-plan.md)
-  and [hardening plan](docs/plans/2026-11-19-2119-fix-auth-security-hardening-plan.md)
-  lack final-revision acceptance: browser CSP, step-up registration and web TOTP
-  sign-in were untested when the preview could not start. A delegated token cannot
-  revoke itself through first-party `/oauth/revoke`; third-party RFC 7009 revocation is
-  separate work.
+- **OAuth acceptance.** The [PAR
+  plan](docs/plans/2026-11-19-1148-feat-oauth-pushed-authorization-requests-plan.md) and
+  [hardening plan](docs/plans/2026-11-19-2119-fix-auth-security-hardening-plan.md) lack
+  final-revision acceptance: browser CSP, step-up registration and web TOTP sign-in were
+  untested when the preview could not start. Third-party RFC 7009 revocation is separate
+  work.
 - **Post-quantum follow-ups.** The pushed authorization request identifier is stored
   unhashed. Web Push accepts the legacy `aesgcm` encoding when a client names it.
   `RedisClientFactory` parses only `redis://`, while worker validation accepts
@@ -262,8 +281,7 @@ Open recommendations:
 ## Watch parties and jams
 
 The [plan](docs/plans/2026-12-12-1322-feat-party-experience-plan.md) landed on
-2026-12-13. Still owed for its Definition of Done: the typography census on the final
-result and the manual iOS background check.
+2026-12-13. Still owed for its Definition of Done: the manual iOS background check.
 
 Server:
 
@@ -287,8 +305,9 @@ Server:
   inside that window.
 - The acting super admin of an administrator end or removal is recorded only in the
   log.
-- A member with no following device renews no lease and shows as away after 60 s.
-  Every web join and start claims a device at once, so only other clients reach this.
+- A member with no following device renews no lease and shows as away after 60 s. Every
+  web join and start claims a device at once; the Qt desktop client sends no `deviceId`
+  when it joins, starts or returns, so its members reach this.
 - Not built: a way for an invitee to decline an invitation, and a cap on invitations
   per party.
 - `WebSocketController::handlePartyJoin` tests for the base `NotFoundException`,
@@ -305,9 +324,9 @@ Web app:
 - Invite people is not offered while a disc-menu title plays, because the party would
   play the video file by ID instead of the disc session.
 - No live topic carries parties: the admin Parties page and a room's link page read
-  every 5 s while visible. The room link preview names no owner, so the room page reads
-  the user's room list to tell whether they own it. The user list does not carry
-  `party.may_host`; the row menu reads it when it opens.
+  every 5 s while visible. The room link preview carries the owner's name but not their
+  ID, so the room page reads the user's room list to tell whether they own it. The user
+  list does not carry `party.may_host`; the row menu reads it when it opens.
 
 Sync and browser checks:
 
@@ -435,11 +454,12 @@ and `git show 7b91099f8:ROADMAP.md`.
   rebuild still links, was screened on 13 of about 25 candidate diffs. Whether upstream
   holds fixes for the two CVEs outside the public libbluray repository, and whether its
   1.5.2 release tarball bundles libudfread, is unknown.
-- **Not run.** A real disc, a fuzzer, any AArch64 build. Not measured: the parked
-  menu children's connection reserve against PgBouncer. No test walks the real
-  100,000-entry backup limit (the tests use a smaller limit through the same
-  parameter). No encode ran at the frames the source-quality rule now admits, and
-  x265's own signalled level was not compared with the declared one.
+- **Not run.** A real disc, a fuzzer, an AArch64 build of the disc runtime or the worker
+  image (only the FFmpeg image has built on ARM64). Not measured: the parked menu
+  children's connection reserve against PgBouncer. No test walks the real 100,000-entry
+  backup limit (the tests use a smaller limit through the same parameter). No encode ran
+  at the frames the source-quality rule now admits, and x265's own signalled level was
+  not compared with the declared one.
 - **Not compared.** `c5649d6f2` (a Blu-ray menu session's scratch cap, and
   `DiscMenuFiles::remove()` and `bytes()` on an unreadable directory) was not checked
   against findings S1 and S3.
@@ -467,17 +487,17 @@ and `git show 7b91099f8:ROADMAP.md`.
 
 ### Playback waiting feedback
 
-The plan (`git show 9b382b06b:docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md`) is
-delivered; a reload ends the stream (owner decision, 2026-12-13).
+Open from the plan (`git show
+9b382b06b:docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md`). A reload
+ends the stream (owner decision, 2026-12-13).
 
-- **Slot record, open edges.** The media worker records its slot holders
-  (`bd68226c9`); the stageless 503 was never reproduced on a live instance before or
-  after. `oldestSlotHolder` may choose a session that holds no slot, such as a lapsed
-  accepted row waiting for re-admission, and ending it frees nothing for the start.
-  The runner still launches a child for a pending row past its deadline, which is
-  refused at its claim but holds a slot until it exits, so a client that retries at
-  once can meet its own previous children; refusing stale rows before the launch is a
-  change of its own.
+- **Slot record, open edges.** The stageless 503 was never reproduced on a live
+  instance, before or after the slot record (`bd68226c9`). `oldestSlotHolder` may choose
+  a session that holds no slot, such as a lapsed accepted row waiting for re-admission,
+  and ending it frees nothing for the start. The runner still launches a child for a
+  pending row past its deadline, which is refused at its claim but holds a slot until it
+  exits, so a client that retries at once can meet its own previous children; refusing
+  stale rows before the launch is a change of its own.
 - The two-command drill copies only the log of the replacement web container, so the
   server's record of the reloads is lost; Chromium's release there is inferred from
   the new session starting within about 5 s.
@@ -506,13 +526,13 @@ delivered; a reload ends the stream (owner decision, 2026-12-13).
   slot, repeated browser timings on NVMe and HDD, and the remaining CI-image checks. A
   matched Plex comparison needs an equivalent local setup.
 - **Growing presentations.** A crashed or offline tab keeps ownership until the
-  30-second registration expiry and "Play here anyway". Siblings encoding below
-  playback speed are not offered; each join replaces one attachment. Inferred end
-  reasons can label a cancelled, still-shared job expired and restart it. EOF
-  restoration holds 250 ms with a one-second backstop because hls.js EOF is not visible
-  to the hook. Same-user incarnation IDs can mark that incarnation's commands shown,
-  blocking settlement. The player hook has over 1,100 lines and about twenty manual
-  restart resets. Finished sessions wait for the 24-hour cache sweep, not job cleanup.
+  30-second registration expiry and "Play here anyway". Siblings encoding below playback
+  speed are not offered; each join replaces one attachment. Inferred end reasons can
+  label a cancelled, still-shared job expired and restart it. EOF restoration holds 250
+  ms with a one-second backstop because hls.js EOF is not visible to the hook. Same-user
+  incarnation IDs can mark that incarnation's commands shown, blocking settlement. The
+  player hook has over 3,200 lines and many manual restart resets. Finished sessions
+  wait for the 24-hour cache sweep, not job cleanup.
 - **A browser runner that went away.** Hidden-tab throttling can age a close proof past
   60 s, which then needs the override after the 30-second expiry. Crashes, kills and
   discarded mobile pages send no report. Only two of five Firefox cases passed (a close
@@ -538,6 +558,8 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - The browser's own caption menu: no shipped route exposes the native controls.
 - Safari native HLS: needs a real Safari result.
 - Physical AirPlay, Chromecast and DLNA: needs visible burn-in on each receiver family.
+  The Cast sender and the companion request only the original file, so they must first
+  request HLS with the selected subtitle.
 - Qualification boundaries, not selected work: untested DASH browser and subtitle
   configurations, full live FFmpeg DASH EOF, formal CMAF, interactive audio switching,
   and the native pressure observer, which still assumes the old HLS muxer. Variable-rate
@@ -550,14 +572,15 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 
 ### Media capacity and hardware
 
-- **Bitrate per codec.** The H.266 plan adds a bitrate factor per codec and
-  implementation on the encoder profile, measured, with the environment value as an
-  override: tier bitrates are one table today, so H.264 output gets HEVC-sized
-  bitrates. `HW_BITRATE_MULTIPLIER` scales hardware stream encodes again
-  (`c39a895c1`), but the HLS and DASH manifests' `BANDWIDTH`, the HEVC level check and
-  the transcode admission's target bitrate still read the table rates.
-- At the owner-selected eight software slots the reference host sustains about two
-  1080p libx264 encodes; operators using software video must lower the slots.
+- **Bitrate per codec.** H.266 landed (`46f822ab3`) without the bitrate factor planned
+  with it. Tier bitrates are one table for every codec, so H.264, AV1 and H.266 output
+  gets HEVC-sized bitrates. Add a measured factor per codec and implementation to the
+  encoder profile, with the environment value as an override. `HW_BITRATE_MULTIPLIER`
+  scales only hardware stream encodes; the HLS and DASH manifests' `BANDWIDTH`, the HEVC
+  level check and the transcode admission's target bitrate still read the table rates.
+- At the owner-selected eight software slots the reference host sustains about two 1080p
+  libx264 encodes; operators using software video must lower the slots. The figure
+  predates libx264's six threads (`68a240fe9`); rerun the capacity drill.
 - Not run: the 8-video/12-audio worker load proof (it needs a live deployment) and
   the hardware NVENC, QSV and AMF checks; NVIDIA runtime acceptance of the
   device-request shape is untested. NVENC HDR tone-maps through the hybrid software
@@ -577,46 +600,46 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - A racing progress write can prevent recording an encode failure. Warm-up predicts
   about 40% host cost per 1080p stream against about 21% measured for full encodes.
 - Functional tests bypass transaction pooling, so only worker drills expose its
-  incompatibilities. `HostCpus` and the boot-row fingerprint constraint have no direct
-  tests. Development Compose sets no `oom_score_adj`.
+  incompatibilities. `HostCpus` has no direct test. Development Compose sets no
+  `oom_score_adj`.
 - Existing Debian 13 volumes need `REINDEX` and a collation-version refresh; later
   PGroonga checks covered the persistent instance only.
 - Recheck stream-copy pacing at the next FFmpeg major version, and the unverified claim
   that FFmpeg 8's `-shortest` buffers ten seconds
   ([pacing solution](docs/solutions/performance-issues/pace-a-stream-copy-with-a-read-rate-burst-counted-from-the-seek-boundary.md)).
-- GitHub reported 172 Dependabot alerts on the default branch on 2026-12-16 (2
-  critical, 107 high, 53 moderate, 10 low); they need an inventory by package and
-  reachability.
+- GitHub reported 171 Dependabot alerts on the default branch on 2026-12-22 (2 critical,
+  107 high, 52 moderate, 10 low); they need an inventory by package and reachability.
 
 ### Playback destinations and notifications
 
-The [plan](docs/plans/2026-11-01-1840-feat-playback-destinations-and-notifications-plan.md)
-keeps Chromecast sender/receiver adapters, physical qualification, Cast registration and
-hosting for local and remote servers, and physical receiver burn-in. The companion must
-not claim or acknowledge browser endpoints: browser music and video run independently of
-it. Available hardware is Linux, an iPhone 13 and an Apple TV 4K; no Android device or
-suitable Chromecast or DLNA receiver is identified, and AirPlay hardware acceptance is
-outstanding.
+The
+[plan](docs/plans/2026-11-01-1840-feat-playback-destinations-and-notifications-plan.md)
+keeps the sender gaps listed below, Cast registration, CI and packaging, and physical
+qualification with receiver burn-in. The companion must not claim or acknowledge browser
+endpoints: browser music and video run independently of it. Available hardware is Linux,
+an iPhone 13 and an Apple TV 4K; no Android device or suitable Chromecast or DLNA
+receiver is identified, and AirPlay hardware acceptance is outstanding.
 
-- **Subsonic-compatible API.** The read and playback adapter under `/rest/` landed
-  with an app-specific encrypted password, token and legacy password authentication,
-  catalog browsing, search, stars, scrobbles, original and transcoded streams, and
-  library-scoped isolation; see the
-  [operator guide](docs-book/part-1-operator-guide/media/subsonic-api.md). Open:
-  playlist/queue management, API-key authentication, and qualification with real
-  client applications and AirPlay, Chromecast or DLNA receivers.
-- **Receiver media grants, DLNA companion and Cast sender.** Scoped, revocable
-  receiver grants deliver tracks, video and grant-checked HLS routes without browser
-  credentials, with narrow renewal tokens for the CAF receiver; the paired Linux
-  companion in `packages/baander-cast-companion` connects outbound over a dedicated
-  WebSocket, discovers DLNA renderers, runs their playback controls and proxies known
-  receiver resources over a LAN-scoped HTTP server. The web app and local
-  companion add Cast sender paths through the custom CAF receiver in
-  `ui/cast-receiver`, configured with `VITE_CAST_RECEIVER_APP_ID` and
-  `--cast-app-id`; the deployment serves the receiver from `/cast-receiver/`. Open:
-  Cast Developer Console registration, physical DLNA/Chromecast/AirPlay receiver
-  qualification, and receiver hardware burn-in.
+- **Subsonic-compatible API** ([operator
+  guide](docs-book/part-1-operator-guide/media/subsonic-api.md)). Open: playlist and
+  queue management, API-key authentication, and qualification with real client
+  applications and AirPlay, Chromecast or DLNA receivers.
+- **Receiver casting** ([qualification
+  guide](docs-book/part-2-developer-guide/casting-qualification.md)). Open in the code,
+  found by reading and not by a run:
+  - Neither sender falls back to HLS or a rendition when the receiver cannot play the
+    original file.
+  - The browser Cast sender casts one item, without its queue, and the web app offers
+    only "Stop casting": no pause, seek or volume.
+  - The sender reads receiver errors from a field the receiver does not set.
+  - The companion advances its queue for songs only.
+  - `packages/baander-cast-companion` and `ui/cast-receiver` have no CI job, the
+    companion image has not been built or run, and `THIRD_PARTY.md` leaves out its Go
+    dependencies.
+  - `VITE_CAST_RECEIVER_APP_ID` needs a custom web build.
 
+  Open outside the code: Cast Developer Console registration, and physical DLNA,
+  Chromecast and AirPlay qualification with burn-in on receiver hardware.
 - Queue authorization checks tracks one by one; assess a bounded Catalog batch
   contract that keeps the per-item checks.
 - Safari has no automatic local recovery; ordinary playback works. A first reload once
@@ -629,13 +652,14 @@ outstanding.
   under the source's key that commit after the move keep naming the deleted artist. A
   pre-merge play write can overwrite the folded count or lose the source album. Merges
   and account deletion now take a member's plays and loves in one order; three cases
-  stay unverified: rows inserted after those lock statements fall outside the locks,
-  the recommendation and `watched_marks` moves take no such order, and an item deletion
-  takes a member's plays and loves in index-scan order while account deletion locks
-  them in ID order. An album deletion removes its songs in one cascading statement, so
+  stay unverified: rows inserted after those lock statements fall outside the locks, the
+  recommendation and `watched_marks` moves take no such order, and an item deletion
+  takes a member's plays and loves in index-scan order while account deletion locks them
+  in ID order. An album deletion removes its songs in one cascading statement, so
   whether it locks a love before a play depends on the order of the referential-action
-  triggers. No race test sets an artist's love against an artist merge or deletion;
-  `LoveSetRaceTest` covers the album case, which takes the same lock.
+  triggers. `ArtistMergeRaceTest` covers a love of the merge's target; no race test sets
+  a love of the artist that a merge or deletion removes. `LoveSetRaceTest` covers that
+  case for albums, which takes the same lock.
 - **Library file identity.** `MusicScanner` and `MovieScanner` identify a catalog item
   across libraries by a 64-bit xxh3 of the whole file, over bytes an outside party
   writes; a reviewer reasoned, without running it, that it admits a same-length second
@@ -647,9 +671,9 @@ outstanding.
   Provider-wide filmographies need visibility rules, and further MusicBrainz recording,
   release and work relationships need mapping and precedence rules
   ([people and credits](docs-book/part-1-operator-guide/media/library-management.md#people-and-credits)).
-- **Lyrics.** The owner decided on 2026-11-18 to expose stored `.lrc` lyrics (the
-  panel reads only LRCLIB output): plan the application change, then the website's
-  lyrics page, scene and pictures.
+- **Lyrics.** The owner decided on 2026-11-18 to expose stored `.lrc` lyrics. Subsonic's
+  `getLyrics` returns them; the panel still reads only LRCLIB output. Plan that change,
+  then the website's lyrics page, scene and pictures.
 - **Matching.** Old queued lyrics jobs without the queued flag fail decoding on upgrade
   and hold songs a day; running bulk fetches are lost until later. Unchanged-count
   review albums are not resubmitted ("Ten Thousand Fists" needs a manual choice among
@@ -681,10 +705,10 @@ outstanding.
 - **Separate deferred work.** Album identity across directories (`app:album:merge`
   handles duplicates); catalog-wide hash identity for files in several libraries;
   non-ASCII genre slugs and Unicode-normalization artist duplicates (none seen in real
-  libraries); the forced-sync rename and wrong-ID path (unreachable today);
-  stale-copy album and cover edits; unlocked repair of known songs; stale
-  `credits` marks on artist deletion; one failed request ending an import's other
-  matches; movie deletion gaps.
+  libraries); the forced-sync rename and wrong-ID path (unreachable today); stale-copy
+  album and cover edits; unlocked repair of known songs; stale `credits` marks on artist
+  deletion; one failed request ending an import's other matches; movie deletion gaps,
+  uploaded posters and backdrops left behind included (`MovieArtworkStore`).
 - **Refactoring candidates.** The import handler and `PreparedSong`; a shared provider
   User-Agent; duplicated candidate ranking; `nextRequestDueAt()`'s requested-row scan;
   the LRCLIB sleep closure against `SleeperInterface`; the eight-argument
@@ -697,9 +721,9 @@ outstanding.
   restart, and against real dockerd timing; whether 64 MiB covers real final
   collections; the full-text merge on the production image's SQLite. The tier-off idle
   write rate needs a tier-off host to measure.
-- **Warnings logged twice.** `app:serve` and `messenger:consume` may write each
-  warning twice to the container stream, once through `stdout` and once through
-  `console`. Inferred from the configuration; no preview checked it.
+- **Warnings logged twice.** `messenger:consume` and the `app:serve` master process may
+  write each warning twice to the container stream, once through `stdout` and once
+  through `console`. Inferred from the configuration; no preview checked them.
 - **Health checks behind PgBouncer.** A Swoole worker's PostgreSQL I/O does not yield
   (the coroutine hooks cover only curl and `proc_open`), so worker 0's health check
   blocks its other requests and timers while it waits. In a deployment the web server
@@ -764,12 +788,25 @@ outstanding.
   Desktop Docker CLI, so their `stop --cleanup` exits 127 and their volumes stay.
 - **Source installation.** It uses the rendered 16 GB PostgreSQL profile with 35
   connections; check that direct host tools fit its four direct connections.
-- **Turnkey Compose.** The local-image path passed the 2026-12-20 run recorded in
-  [Installation](docs-book/part-1-operator-guide/getting-started/installation.md#turnkey-docker-compose-2026-12-20):
-  start, account sign-in, scan and worker ingestion, original and transcoded audio
-  playback, stop and restart. Open: pull the published images (the catalog FFmpeg
-  digest and the Forgejo FFmpeg tag still lack `libvvenc`), build and run the ARM64
-  images, and exercise the hardware options through the turnkey environment.
+- **Turnkey Compose.** The Compose file and the one-command installer have run with
+  local images only
+  ([record](docs-book/part-1-operator-guide/getting-started/installation.md#turnkey-docker-compose-2026-12-20)).
+  Open: pull the published images (the catalog FFmpeg digest and the Forgejo FFmpeg tag
+  still lack `libvvenc`); fetch `install.sh` and the Compose file over the network;
+  build and run the ARM64 images; exercise the hardware options through the turnkey
+  environment; sign in with a browser; run an upgrade, a backup and a restore.
+
+## Native Qt client
+
+The [10-foot mode plan](docs/plans/2026-12-17-1919-feat-qt-client-10-foot-mode-plan.md)
+stays open for its hardware checks. Open:
+
+- Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
+  attached, as the [TV box guide](docs-book/part-1-operator-guide/tv-box/README.md)
+  describes. HDR output, hardware decoding, passthrough, bit-perfect audio, CEC,
+  gamepad, TPM and kiosk boot have not run on real hardware.
+- The macOS and Windows packages have not been built, signed, notarized or run on those
+  systems.
 
 ## Development environment and tooling
 
@@ -814,8 +851,8 @@ outstanding.
   a service. The PhpStorm page's menu paths and shortcuts were not checked in an IDE.
   The `builder-swoole` stage comment still mentions io_uring, which its `configure`
   call does not enable.
-- **Not run since landing.** The tmpfs PECL scratch (`50de4f5bd`) in a `dev-operator`
-  build. `.worktreeinclude` in worktrees made by `claude --worktree` or the
+- **Not run since landing.** A `dev-operator` image build since the tmpfs PECL scratch
+  (`50de4f5bd`). `.worktreeinclude` in worktrees made by `claude --worktree` or the
   EnterWorktree tool.
 
 ## Tests and CI
@@ -835,15 +872,11 @@ outstanding.
   voter images as `registry-backup-quality` and could restore its BuildKit cache entry
   (the backup job took 13.4 min with an exact hit in run 49857952674, against 25.3 min
   before the cache). `production-image` keeps no build log on success, so its stage
-  times are unknown; a `--log` and an artifact upload would show them. The `build`
-  job's comment that GitHub's hosted Docker lacks the containerd image store is out of
-  date. Outside the lanes a backend run spends about 25 s in discovery, 55 s in
-  finalize (each lane's `.cov` is loaded three times) and 60 s tearing down stacks.
-- **Docker Hub pulls.** GitHub's `build` job copies the drills' five Docker Hub images
-  to `ghcr.io/baander-app/mirror-*`, and the check jobs pull the copies that hold their
-  source's digest. No run has done it yet: that `imagetools create` keeps each index
-  digest, and that the check jobs' `packages: read` reads the private copies, are
-  unverified. Forgejo still pulls them from Docker Hub.
+  times are unknown; a `--log` and an artifact upload would show them. Outside the lanes
+  a backend run spends about 25 s in discovery, 55 s in finalize (each lane's `.cov` is
+  loaded three times) and 60 s tearing down stacks.
+- **Docker Hub pulls.** Forgejo still pulls the drills' images from Docker Hub; GitHub's
+  check jobs use the `ghcr.io/baander-app/mirror-*` copies.
 - **Baselines.** `frontend-quality` saves its coverage baseline and Yarn cache without
   the head-of-`master` check.
 - **Forgejo.** No run of the split graph has been read, and no single-job re-run on
@@ -931,14 +964,13 @@ outstanding.
   changes are unsaved. The admin bell's relative-time helper has no date fallback after
   30 days; consolidating it changes old rows.
 - **Gaps the feature pages found.** Player: no shuffle or repeat controls or state
-  despite the S and R keys, no crossfade control, and the player cover request answers
-  403. Playlists: no remove or reorder, an album add takes only its first track,
-  numbering starts at zero, creation does not refresh the page, collaborators show
-  public IDs, and the share switch thumb overhangs. Library: five of fifteen sample
-  albums list tracks out of order, Recently Added sorts by title, and album double-click
-  fails with the side panel closed. Destination rename does not change the registered
-  browser name. Admin: a clipped AAC select, seven cells in six columns, overprecise job
-  durations, and library types offered without scanners.
+  despite the S and R keys, and no crossfade control. Playlists: no remove or reorder,
+  an album add takes only its first track, numbering starts at zero, creation does not
+  refresh the page, collaborators show public IDs, and the share switch thumb overhangs.
+  Library: five of fifteen sample albums list tracks out of order, Recently Added sorts
+  by title, and album double-click fails with the side panel closed. Destination rename
+  does not change the registered browser name. Admin: a clipped AAC select, seven cells
+  in six columns, overprecise job durations, and library types offered without scanners.
 - **Website.** SVG marks inside `<img>` are unchecked in Firefox and Safari. The package
   inventory page waits for a per-package snapshot refreshed with the shipped images and
   a rule for Debian copyright-text license declarations. Hero text, search description
@@ -951,13 +983,12 @@ outstanding.
   retry the load as `ui/web/tests/e2e/auth/passkey-fixtures.ts` does.
 - **Feature-page copy.** Describe radio subscriptions; link the radio and account
   entries to documents that support their full claims; move or replace the fourth
-  equalizer slide's device-profile claim. Documentation mismatches: video device
-  transfer has no maintained documentation; radio sync uses only subscribed countries
-  and the app never calls refresh; ingestion already queues the cover extraction
-  described as a post-scan step. Capture gaps: an intermittent sign-in timeout, the
-  playlist-create scene untested in final form, hardcoded browser names, no WebKit, and
-  `INSTANCE` fixture execution not tied to the browser `--base-url`; the font-arrival
-  precondition once failed in eleven runs.
+  equalizer slide's device-profile claim. Documentation mismatches: radio sync uses only
+  subscribed countries and the web app never calls refresh; ingestion already queues the
+  cover extraction described as a post-scan step. Capture gaps: an intermittent sign-in
+  timeout, the playlist-create scene untested in final form, hardcoded browser names, no
+  WebKit, and `INSTANCE` fixture execution not tied to the browser `--base-url`; the
+  font-arrival precondition once failed in eleven runs.
 - **Diagrams.** Mermaid helper tests cover the three original flowcharts, not sequence
   diagrams' fonts and markers; the browser page list is not checked against every
   Mermaid page. Browser coverage lacks two figures on one page, an OS theme change
@@ -972,8 +1003,9 @@ outstanding.
 
 ## Documentation
 
-- Four Prometheus gauges and the notification events `AlbumCreated`,
-  `TranscodeJobCompleted` and `TranscodeJobFailed` are documented but never emitted.
+- Four Prometheus gauges are documented but never emitted. The events `AlbumCreated`,
+  `TranscodeJobCompleted` and `TranscodeJobFailed` have notification categories, but no
+  code raises them.
 - `app:album:duplicates` requires a library UUID that no command prints.
 - **Response envelope audit** (owner, 2026-12-16: a separate contract audit). The 201
   audit fixed the radio star and subscribe answers, and the schemas of login, passkey
@@ -1001,14 +1033,14 @@ outstanding.
   hardware.
 - The concurrent-import solution's point 2 cites a removed assigner; historical
   solutions still describe the removed task transport and combined consumer.
-- Recheck the dated version list in the postgres-remediation Doctrine reference.
 
 ## Dependencies
 
-- `predis/predis` 3.8.1, `sebastian/comparator` 8.4.1 and `web-auth/webauthn-lib`
-  5.3.19 are newer than the locks with nothing holding them back, so the next full
-  update takes them. The online full dependency check has not run since the last
-  update.
+- The advisory run of 2026-12-22 (51052467985) fails on advisories for `twig/twig` and
+  `league/commonmark` (Composer) and `plist` (`ui/electron`), and on newer digests for
+  `buildpack-deps:trixie`, `debian:trixie-slim`, `php:8.5.14-zts-trixie`,
+  `php:8.5.14-zts-alpine3.24` and `postgres:18-trixie`. The online full dependency check
+  has not run since the update of 2026-12-17.
 - The upgrade checker reports seven Swoole fork findings and one Redis limiter
   evidence gap; review the fork and the Composer reading in
   [the inventory](packages/swoole-bundle/upstream-review.json). Unconfigured-session
@@ -1017,13 +1049,11 @@ outstanding.
   `tspyphp*` bridge functions exist nowhere (upstream v3.43-4549, the Docker build,
   history), and the PHP 8.5 FFI probe fails rather than skips. A C++ bridge and its CI
   need their own scope.
-- Six operator-dependent tooling cases and the registry's thread, fuzz, container and
-  backup modes are separately unqualified.
-- Web dependencies follow the
-  [maintenance guide](docs-book/part-2-developer-guide/contributing/contributing.md#javascript-dependency-maintenance);
-  the last inventory left 22 site advisories that need incompatible transitive
-  releases, a moderate minimatch in web lint (fixed in v11), and three dash.js peer
-  warnings.
+- Six operator-dependent tooling cases are separately unqualified.
+- Web dependencies follow the [maintenance
+  guide](docs-book/part-2-developer-guide/contributing/contributing.md#javascript-dependency-maintenance);
+  the last inventory left site advisories that need incompatible transitive releases,
+  which policy exceptions cover, and three dash.js peer warnings.
 
 ## Audio Core and codecs
 
@@ -1049,21 +1079,21 @@ limits and follow-ups, not authorization to resume old work.
   plan and a fourth held-out set. Server lossless renditions and wrapper FLAC support
   are separate plans. ARM and MSVC speed is unmeasured. Until `audio-core-v0.2.0`
   publishes, installs build from source and `aac-native-v0.2.0` stays held.
-- **Release.** Check the release and prebuild remote state before rerunning: four
-  prebuilds, SHA256SUMS and a clean desktop fetch are unqualified, as are macOS NEON,
-  the Windows binding and changed-cache-key CI. No manual visual acceptance followed
-  the rename.
-- **Decoding defaults** (owner, 2026-12-17: the
-  [decision note](docs/verification/audio-decoding-defaults.md)'s recommended options).
-  The [plan](docs/plans/2026-12-17-1938-feat-audio-decoding-defaults-plan.md) implements
-  the three decisions and three defects the note's measurements found beside them: the
-  offline download audio path never forces the selected decoder, `aac_latm` sources
-  never get the selected implementation (forcing `libbac` decodes them to silence), and
-  the 8-channel stereo `pan` drops the FLC/FRC and TFL/TFR pairs. It also lifts
-  `libfdk_aac`'s fold of 8-channel streams to 5.1 by backporting six upstream FFmpeg
-  commits, and makes 5.1 output configuration 6, which fdk-aac decodes. Open beside
-  it: under the `ffmpeg` setting, an AAC rendition of a source that is neither stereo nor
-  5.1 (6.1, for example) still carries a PCE that fdk-aac refuses with error 5.
+- **Release.** Tag `audio-core-v0.2.0` is pushed but has no GitHub release: its run
+  (43478502093) failed when the `darwin-arm64` job got no runner. Rerun it, commit the
+  SHA256SUMS lines to `prebuilds.sha256`, and qualify a clean desktop fetch.
+  Changed-cache-key CI is unqualified. No manual visual acceptance followed the rename.
+- **Decoding defaults** (owner, 2026-12-17: the [decision
+  note](docs/verification/audio-decoding-defaults.md)'s recommended options). Open in
+  the [plan](docs/plans/2026-12-17-1938-feat-audio-decoding-defaults-plan.md): Audio
+  Core reports each channel's speaker and `libbac` labels frames from it (U2, U3);
+  `libbac` trims and drains the surround delay (U4); `libbac_latm`, and `aac_latm`
+  sources through the selected implementation (U5, U13; forcing `libbac` decodes them to
+  silence); `libfdk_aac` decodes 8 channels instead of folding them to 5.1 (U6); 5.1
+  output as configuration 6 (U8); the FFmpeg image build and pin (U9); one decoder rule
+  that offline downloads also follow (U12); the docs (U14). Open beside it: under the
+  `ffmpeg` setting, an AAC rendition of a source that is neither stereo nor 5.1 (6.1,
+  for example) still carries a PCE that fdk-aac refuses with error 5.
 - **Equalizer profiles** ([plan](docs/plans/2026-11-29-1700-feat-equalizer-profiles-and-output-assignments-plan.md)):
   acceptance waits on the coverage run and the live-updates suite under
   [Tests and CI](#tests-and-ci) and [Web app and website](#web-app-and-website).
@@ -1078,13 +1108,11 @@ limits and follow-ups, not authorization to resume old work.
 - **Start-up and enrollment.** `relay/cpp/server.cpp` prints one generic refusal for a
   weak key, a weak password and a missing group alike. `relay/tools/issue_enrollment.py`
   accepts any key of 32 to 4096 bytes.
-- **Not verified.** The voter image's rqlited was probed once, with no test; the
-  cluster contract asserts the group against the release binary only. Not run: the
-  registry's `--nodes 5`, and a test of the registry's own client against a real
-  voter. ML-DSA certificates wait on an end-to-end test with rqlite. The registry's
-  rclone is built with `tlssha1=1`.
-- The [nightly](relay/README.md#nightly-qualification-and-retained-diagnostics) is
-  verified locally; hosted activation and a scheduled run are not.
+- **Not verified.** The voter image's rqlited was probed once, with no test. The cluster
+  contract asserts the key-exchange group against the release binary only, with the
+  `openssl` tool as client, so no test asserts the group the registry's own client
+  negotiates with a real voter. ML-DSA certificates wait on an end-to-end test with
+  rqlite. The registry's rclone is built with `tlssha1=1`.
 
 ## Registry release acceptance
 
@@ -1131,11 +1159,12 @@ budgets; container limits or a brief local smoke cannot meet them.
   [AGENTS.md](AGENTS.md).
 - Forgejo acceptance is deferred (owner, 2026-11-05), and on 2026-12-16 the owner said
   to ignore Forgejo. Set aside with it: `ci.yaml` points Forgejo at the FFmpeg image
-  tagged `7aa5172fb` (2026-11-26), which predates the disc title inputs. Dual-forge
-  acceptance needs all gates green on one `master` revision, a pull request through
-  each forge and a scheduled nightly on each. Unverified: Forgejo 15's workflow-token
-  `permissions`, workspace mounts of socket-launched containers on hosted runners, and
-  hosted backend memory and disk.
-- Host sizes: the 1 GB claim was withdrawn on 2026-12-11, so no size below 4 GB
-  carries a claim; the 8 and 16 GB household qualification is deferred; ARM64 and the
-  Raspberry Pi are outside the plans.
+  tagged `7aa5172fb` (2026-11-26), which predates the disc title inputs and `libvvenc`.
+  Dual-forge acceptance needs all gates green on one `master` revision, a pull request
+  through each forge and a scheduled nightly on each. Unverified: Forgejo 15's
+  workflow-token `permissions`, workspace mounts of socket-launched containers on hosted
+  runners, and hosted backend memory and disk.
+- Host sizes: the 1 GB claim was withdrawn on 2026-12-11, so no size below 4 GB carries
+  a claim; the 8 and 16 GB household qualification is deferred; ARM64 and Raspberry Pi
+  hardware qualification is outside the plans; the ARM64 images are open under
+  [Deployment and host sizes](#deployment-and-host-sizes).

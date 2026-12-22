@@ -342,9 +342,8 @@ It runs the existing `fuzz` recipe with five voters for both partition/failover 
 isolated binary restore, then the parser fuzzer and its ASan negative control. The
 job has a 45-minute timeout on both forges. Each forge activates schedules from its
 default branch, and GitHub suspends a public repository's schedules after 60 days
-without repository activity. No hosted scheduled run has been observed on either
-forge yet; activation and observation remain pending a later authorized push and
-merge.
+without repository activity. GitHub's scheduled run of 2026-12-22 passed; no
+scheduled run on Forgejo has been observed.
 
 To repeat the nightly recipe inside a runner provisioned as described above,
 install `clang-19` and `libclang-rt-19-dev` along with the native build tools, then
