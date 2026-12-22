@@ -122,33 +122,40 @@ Popup {
     }
 
     function load() {
-        const generation = ++root.generation;
         root.state = "loading";
         root.errorMessage = "";
         if (!root.api || root.songId.length === 0) {
+            ++root.generation;
             root.state = "error";
             root.errorMessage = "Lyrics are not available.";
             return;
         }
+        root.read(null);
+    }
+
+    /** With `done`, the read keeps what is shown when it fails. */
+    function read(done) {
+        const generation = ++root.generation;
         root.api.get("/api/songs/" + encodeURIComponent(root.songId) + "/lyrics", function(response) {
-            if (generation !== root.generation) return;
-            if (!response || response.ok !== true) {
-                if (response && response.status === 404) {
-                    root.state = "empty";
-                    return;
-                }
-                root.state = "error";
-                root.errorMessage = response && response.error
-                    ? String(response.error) : "Could not load lyrics.";
+            if (generation !== root.generation) {
+                if (done) done(false);
                 return;
             }
-            const body = response.data && response.data.data !== undefined ? response.data.data : response.data;
-            const data = body && typeof body === "object" ? body : {};
+            const missing = response && response.status === 404;
+            const failed = !missing && !helper.ok(response);
+            if (failed && root.state !== "loading") {
+                if (done) done(false);
+                return;
+            }
+            const data = helper.ok(response) ? helper.payload(response) || {} : {};
             root.plainLyrics = String(data.plainLyrics || "");
             root.source = String(data.source || "");
             root.instrumental = data.isInstrumental === true;
-            root.lines = root.parseLrc(String(data.syncedLyrics || ""));
-            root.state = (root.hasLyrics || root.instrumental) ? "ready" : "empty";
+            const lines = root.parseLrc(String(data.syncedLyrics || ""));
+            if (liveReload.differs(root.lines, lines)) root.lines = lines;
+            root.errorMessage = failed ? helper.errorMessage(response, "Could not load lyrics.") : "";
+            root.state = failed ? "error" : (root.hasLyrics || root.instrumental ? "ready" : "empty");
+            if (done) done(!failed);
         });
     }
 
@@ -200,6 +207,13 @@ Popup {
         id: contentColumn
         spacing: 10
         width: root.width - root.leftPadding - root.rightPadding
+
+        DesktopLiveReload {
+            id: liveReload
+            families: ["lyrics"]
+            held: root.writing.length > 0 || root.songId.length === 0
+            reload: done => root.read(done)
+        }
 
         Row {
             width: parent.width

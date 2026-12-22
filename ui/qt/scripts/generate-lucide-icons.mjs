@@ -99,6 +99,7 @@ export const ICONS = {
   'map-pin': 'map-pin',
   tag: 'tag',
   'sliders-horizontal': 'sliders-horizontal',
+  stop: 'square',
   avatar: 'circle-user',
   help: 'circle-help',
   loader: 'loader-circle',

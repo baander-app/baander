@@ -1,4 +1,5 @@
 import QtQuick
+import Baander.Desktop.Components
 
 /**
  * Read/write projection of the shared AppController playback objects (PlaybackQueue,
@@ -24,6 +25,8 @@ QtObject {
     readonly property var party: controller && controller.party ? controller.party : null
     readonly property bool remote: root.session !== null && root.session.remote === true
         && !(root.party !== null && root.party.playsHere === true)
+        // A radio stream always plays here, and the engine keeps its controls.
+        && !(root.musicEngine !== null && root.musicEngine.radioActive === true)
     /** Another device plays a video, which has no previous or next track. */
     readonly property bool remoteVideo: root.remote && root.session.remoteKind === "video"
 
@@ -45,6 +48,10 @@ QtObject {
         }
         return queueTrack;
     }
+    /** `track` is a radio station, which has no position, neighbours or lyrics. */
+    readonly property bool radio: !root.videoActive && root.track.isRadio === true
+    /** The station with its logo, country and genres, which `track` leaves out. */
+    readonly property var station: root.radio && DesktopRadio.stationId === root.track.stationId ? DesktopRadio.station : null
     readonly property string trackId: {
         const item = root.track;
         return item && item.publicId ? String(item.publicId) : (item && item.songId ? String(item.songId) : "")
@@ -60,6 +67,7 @@ QtObject {
     readonly property string artist: {
         if (root.remoteVideo) return "Video";
         if (root.videoActive) return "Video";
+        if (root.station) return DesktopRadio.describe(root.station);
         const item = root.track;
         if (item && item.artistName) return String(item.artistName);
         if (item && item.artist) return String(item.artist);
@@ -88,9 +96,11 @@ QtObject {
         if (item.albumCoverUrl) return String(item.albumCoverUrl);
         if (item.coverImage && item.coverImage.url) return String(item.coverImage.url);
         if (item.posterUrl) return String(item.posterUrl);
+        if (root.station && root.station.logo) return String(root.station.logo);
         return "";
     }
-    readonly property string sourceTitle: playbackQueue && playbackQueue.sourceTitle ? String(playbackQueue.sourceTitle) : ""
+    readonly property string artworkIcon: root.radio ? "radio" : (root.videoActive || root.remoteVideo ? "movies" : "music")
+    readonly property string sourceTitle: !root.radio && playbackQueue && playbackQueue.sourceTitle ? String(playbackQueue.sourceTitle) : ""
     readonly property var queueTracks: playbackQueue && playbackQueue.queue ? playbackQueue.queue : []
     readonly property int queueCount: queueTracks ? queueTracks.length : 0
     readonly property int currentIndex: {
@@ -244,6 +254,10 @@ QtObject {
             if (videoEngine && typeof videoEngine.togglePause === "function") videoEngine.togglePause();
             return;
         }
+        if (root.station && DesktopRadio.state === "failed") {
+            DesktopRadio.play(root.station);
+            return;
+        }
         if (musicEngine && typeof musicEngine.togglePause === "function") {
             musicEngine.togglePause();
             return;
@@ -320,6 +334,10 @@ QtObject {
         if (!lyricsModel || typeof lyricsModel.load !== "function") return;
         const id = root.trackId;
         if (id.length === 0) return;
+        if (root.radio) {
+            if (typeof lyricsModel.clear === "function") lyricsModel.clear();
+            return;
+        }
         const loadedId = lyricsModel.songId !== undefined ? String(lyricsModel.songId) : "";
         const state = lyricsModel.state !== undefined ? String(lyricsModel.state) : "";
         if (loadedId !== id || state === "idle") lyricsModel.load(id);
@@ -333,6 +351,6 @@ QtObject {
     function reloadLyrics() {
         if (!lyricsModel) return;
         if (typeof lyricsModel.reload === "function") lyricsModel.reload();
-        else if (typeof lyricsModel.load === "function" && root.trackId.length > 0) lyricsModel.load(root.trackId);
+        else if (typeof lyricsModel.load === "function" && root.trackId.length > 0 && !root.radio) lyricsModel.load(root.trackId);
     }
 }

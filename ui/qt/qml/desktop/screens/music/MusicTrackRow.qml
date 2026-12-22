@@ -3,8 +3,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Song row with a selectable number, artwork, title/subtitle, duration and conditional
- * actions (favorite, details, add to playlist, remove and playlist reorder controls).
+ * Song row with a number, artwork, title and subtitle, duration and conditional actions (favorite, details, add to
+ * playlist, remove and playlist reorder controls). Return, Enter or Space activates it. With `selects` a click shows
+ * the song in the context panel and a double click activates the row; without it a click activates the row.
  */
 FocusScope {
     id: root
@@ -14,6 +15,8 @@ FocusScope {
     property string songId: ""
     property string artworkSource: ""
     property string durationText: ""
+    /** A note before the duration, such as the number of plays. */
+    property string detailText: ""
     property string badgeText: ""
     property bool available: true
     property bool loved: false
@@ -25,7 +28,9 @@ FocusScope {
     property bool showMoveDown: false
     property bool canMoveUp: true
     property bool canMoveDown: true
-    property bool selected: false
+    property bool selects: false
+    /** Names the row to `DesktopPageScrollArea`. */
+    property string positionKey: String(root.contextItem.publicId || "")
     property var songData: ({})
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
@@ -43,6 +48,9 @@ FocusScope {
     readonly property alias moveUpButton: moveUpButton
     readonly property alias moveDownButton: moveDownButton
     readonly property alias activateArea: activateMouse
+    readonly property alias playButton: indexCell.playButton
+    readonly property bool playing: itemContextMenu.player.isCurrent(String(root.contextItem.publicId || ""))
+    readonly property bool selected: DesktopSelection.shows("song", String(root.contextItem.publicId || ""))
     readonly property alias contextMenu: itemContextMenu
 
     signal activated()
@@ -65,10 +73,28 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         radius: DesktopTheme.radius.md
-        color: root.selected ? DesktopTheme.color.highlight
-            : (activateMouse.containsMouse ? DesktopTheme.color.secondary : "transparent")
+        color: root.playing ? Qt.alpha(DesktopTheme.color.primary, 0.1)
+            : (root.selected ? DesktopTheme.color.highlight
+                : (pointer.hovered ? DesktopTheme.color.secondary : "transparent"))
         border.width: root.activeFocus ? DesktopTheme.focus.ringWidth : 0
         border.color: DesktopTheme.focus.ringColor
+    }
+
+    HoverHandler { id: pointer }
+
+    MusicItemArea {
+        id: activateMouse
+        anchors.fill: parent
+        kind: root.selects ? "song" : ""
+        publicId: String(root.contextItem.publicId || "")
+        onActivated: root.activate()
+        onPlayRequested: root.activate()
+        onMenuRequested: (x, y) => itemContextMenu.openFor(x, y, "song", root.contextItem)
+    }
+
+    DesktopSelectionMark {
+        visible: root.selected
+        radius: DesktopTheme.radius.md
     }
 
     Row {
@@ -77,15 +103,17 @@ FocusScope {
         anchors.rightMargin: 6
         spacing: 10
 
-        DesktopText {
+        MusicSongIndex {
+            id: indexCell
             visible: root.numberText.length > 0
             width: 30
             height: parent.height
-            text: root.numberText
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.mutedForeground
-            horizontalAlignment: Text.AlignRight
-            verticalAlignment: Text.AlignVCenter
+            number: root.numberText
+            songTitle: root.title
+            available: root.available
+            playing: root.playing
+            pointed: pointer.hovered
+            onPlayRequested: root.activate()
         }
 
         DesktopArtwork {
@@ -101,22 +129,12 @@ FocusScope {
         }
 
         Item {
-            id: activateArea
             width: Math.max(0, parent.width - (root.numberText.length > 0 ? 40 : 10)
                 - (artwork.visible ? artwork.width + parent.spacing : 0)
+                - (detailLabel.visible ? detailLabel.width + parent.spacing : 0)
                 - (durationLabel.visible ? durationLabel.width : 0)
                 - actionRow.width - parent.spacing * 3)
             height: parent.height
-
-            MouseArea {
-                id: activateMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.activate()
-                // Without a handler the second press of a double click counts as another click.
-                onDoubleClicked: {}
-            }
 
             Column {
                 anchors.verticalCenter: parent.verticalCenter
@@ -133,7 +151,8 @@ FocusScope {
                         text: root.title
                         typeRole: DesktopTheme.text.bodySm
                         fontWeight: 500
-                        color: root.available ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
+                        color: root.playing ? DesktopTheme.color.accentText
+                            : (root.available ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
                         elide: Text.ElideRight
                     }
 
@@ -163,10 +182,19 @@ FocusScope {
         }
 
         DesktopText {
+            id: detailLabel
+            visible: root.detailText.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.detailText
+            typeRole: DesktopTheme.text.caption
+            color: DesktopTheme.color.mutedForeground
+        }
+
+        DesktopText {
             id: durationLabel
             visible: root.durationText.length > 0
             anchors.verticalCenter: parent.verticalCenter
-            width: 48
+            width: Math.max(48, implicitWidth)
             text: root.durationText
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground
@@ -240,17 +268,6 @@ FocusScope {
                 variant: "ghost"
                 onClicked: root.removeRequested()
             }
-        }
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.RightButton
-        z: 200
-        onPressed: function(mouse) {
-            if (mouse.button !== Qt.RightButton) return;
-            root.contextMenu.openFor(mouse.x, mouse.y, "song", root.contextItem);
-            mouse.accepted = true;
         }
     }
 

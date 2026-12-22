@@ -2,6 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
+/** The start page of music: starred stations, suggestions, recent plays, new albums and playlists, each on its own. */
 FocusScope {
     id: page
     objectName: "musicHomePage"
@@ -16,310 +17,121 @@ FocusScope {
     property string title: "Music"
     property string subtitle: "Recently played, new music and playlists."
 
-    property string state: "loading"
-    property string errorMessage: ""
-    property string actionError: ""
-    property var rows: []
-    property int generation: 0
-    property int pending: 0
-    property int failures: 0
+    readonly property var forYouSongs: forYouRead.rows.filter(entry => entry.song && entry.song.public_id)
+    readonly property var recentPlays: recentRead.rows.filter(entry => entry.songTitle || entry.albumTitle)
 
-    readonly property alias apiHelper: helper
-    readonly property alias player: player
-    readonly property alias contentScroll: contentScroll
-    readonly property alias rowsColumn: rowsColumn
+    readonly property alias radioRow: radioRow
+    readonly property alias forYouRow: forYouRow
+    readonly property alias recentRow: recentRow
+    readonly property alias addedRow: addedRow
+    readonly property alias playlistRow: playlistRow
+    readonly property alias albumRow: albumRow
     readonly property alias stateView: stateView
+    readonly property alias contentScroll: contentScroll
+    readonly property bool loading: radioRow.loading || [forYouRead, recentRead, addedRead, playlistRead, albumRead]
+        .some(read => read.loading)
+    readonly property bool empty: ![radioRow, forYouRow, recentRow, addedRow, playlistRow, albumRow].some(row => row.shown)
 
     function param(name) {
-        if (!page.params || page.params[name] === undefined) return "";
-        return String(page.params[name]);
+        return page.params && page.params[name] !== undefined ? String(page.params[name]) : "";
     }
 
-    function focusInitial() {
-        if (page.state === "ready") page.forceActiveFocus();
-        else stateView.focusInitial();
-    }
+    function focusInitial() { page.forceActiveFocus(); }
 
-    function navigate(path) {
-        if (page.router && typeof page.router.navigate === "function") page.router.navigate(path);
-    }
-
-    function albumArtwork(album) {
-        const cover = album && album.coverImage;
-        return cover && cover.url ? String(cover.url) : "";
-    }
-
-    function albumSubtitle(album) {
-        const artists = album && Array.isArray(album.artists) ? album.artists : [];
-        const names = [];
-        for (let i = 0; i < artists.length; ++i) {
-            const artist = artists[i];
-            if (artist && artist.name) names.push(String(artist.name));
-            else if (typeof artist === "string" && artist.length > 0) names.push(artist);
-        }
-        if (names.length > 0) return names.join(", ");
-        if (album && album.year) return String(album.year);
-        return album && album.type ? String(album.type) : "";
-    }
-
-    function albumItem(album) {
+    function forYouSong(entry) {
         return {
-            kind: "album",
-            publicId: String(album && album.publicId ? album.publicId : ""),
-            title: String(album && album.title ? album.title : "Untitled"),
-            subtitle: page.albumSubtitle(album),
-            subtitle2: album && album.year ? String(album.year) : "",
-            artwork: page.albumArtwork(album),
-            badge: "",
-            contextKind: album && album.publicId ? "album" : "",
-            contextItem: album || ({})
+            publicId: String(entry.song.public_id),
+            title: String(entry.song.title || "Unknown"),
+            albumId: String(entry.song.album_id || ""),
+            length: entry.song.length,
+            available: entry.song.available === true
         };
     }
 
-    function recentItem(entry) {
-        const songTitle = entry && entry.songTitle ? String(entry.songTitle) : "";
-        const albumTitle = entry && entry.albumTitle ? String(entry.albumTitle) : "";
-        const artistName = entry && entry.artistName ? String(entry.artistName) : "";
-        const cover = entry && entry.coverImage;
+    function recentSong(entry) {
         return {
-            kind: "recent",
-            publicId: String(entry && (entry.songPublicId || entry.albumPublicId || entry.publicId) || ""),
-            songPublicId: String(entry && entry.songPublicId ? entry.songPublicId : ""),
-            albumPublicId: String(entry && entry.albumPublicId ? entry.albumPublicId : ""),
-            songTitle: songTitle,
-            artistName: artistName,
-            available: entry ? entry.songAvailable !== false : false,
-            title: songTitle.length > 0 ? songTitle : (albumTitle.length > 0 ? albumTitle : "Unknown"),
-            subtitle: artistName.length > 0 ? artistName : albumTitle,
-            subtitle2: albumTitle.length > 0 && artistName.length > 0 ? albumTitle : "",
-            artwork: cover && cover.url ? String(cover.url) : "",
-            badge: entry && entry.songAvailable === false ? "Unavailable" : "",
-            contextKind: entry && entry.songPublicId ? "song" : "",
-            contextItem: ({
-                publicId: String(entry && entry.songPublicId ? entry.songPublicId : ""),
-                title: songTitle,
-                artistName: artistName,
-                albumName: albumTitle,
-                albumId: String(entry && entry.albumPublicId ? entry.albumPublicId : ""),
-                available: entry ? entry.songAvailable !== false : false
-            })
+            publicId: String(entry.songPublicId || ""),
+            title: String(entry.songTitle || ""),
+            artistName: String(entry.artistName || ""),
+            albumName: String(entry.albumTitle || ""),
+            albumId: String(entry.albumPublicId || ""),
+            coverImage: entry.coverImage,
+            available: entry.songAvailable !== false
         };
     }
 
-    function playlistItem(playlist) {
-        const description = playlist && playlist.description ? String(playlist.description) : "";
-        const count = playlist && playlist.songCount !== undefined ? Number(playlist.songCount) : 0;
+    function recentAlbum(entry) {
         return {
-            kind: "playlist",
-            publicId: String(playlist && playlist.publicId ? playlist.publicId : ""),
-            title: String(playlist && playlist.name ? playlist.name : "Playlist"),
-            subtitle: description.length > 0 ? description : (count === 1 ? "1 song" : count + " songs"),
-            subtitle2: "",
-            artwork: "",
-            badge: playlist && playlist.isSmart === true ? "Smart" : ""
+            publicId: String(entry.albumPublicId || ""),
+            title: String(entry.albumTitle || ""),
+            artists: entry.artistName ? [{ name: String(entry.artistName) }] : [],
+            coverImage: entry.coverImage
         };
     }
 
-    function forYouItem(entry) {
-        const song = entry && entry.song ? entry.song : {};
-        return {
-            kind: "forYou",
-            publicId: String(song.public_id || ""),
-            title: String(song.title || "Unknown"),
-            subtitle: String(entry && entry.explanation ? entry.explanation : "Recommended for you"),
-            subtitle2: "",
-            artwork: "",
-            available: song.available === true,
-            badge: song.available === true ? "" : "Unavailable",
-            contextKind: song.public_id ? "song" : "",
-            contextItem: ({
-                publicId: String(song.public_id || ""),
-                title: String(song.title || "Unknown"),
-                artistName: String(song.artistName || ""),
-                albumName: String(song.albumName || ""),
-                albumId: String(song.albumId || song.albumPublicId || ""),
-                available: song.available === true
-            })
-        };
-    }
-
-    function load() {
-        const generation = ++page.generation;
-        page.state = "loading";
-        page.errorMessage = "";
-        page.actionError = "";
-        page.rows = [];
-        page.pending = 4;
-        page.failures = 0;
-
-        let albums = [];
-        let recentlyPlayed = [];
-        let playlists = [];
-        let forYou = [];
-
-        function finishRow(success, response, fallback) {
-            if (generation !== page.generation) return;
-            if (!success) {
-                page.failures += 1;
-                if (page.errorMessage.length === 0) page.errorMessage = helper.errorMessage(response, fallback);
-            }
-            page.pending -= 1;
-            if (page.pending > 0) return;
-            if (page.failures > 0) {
-                page.state = "error";
-                return;
-            }
-            const nextRows = [];
-            if (recentlyPlayed.length > 0) {
-                nextRows.push({
-                    id: "recentlyPlayed",
-                    title: "Recently Played",
-                    actionRoute: "/music/browse?view=activity",
-                    items: recentlyPlayed
-                });
-            }
-            if (forYou.length > 0) {
-                nextRows.push({
-                    id: "forYou",
-                    title: "For You",
-                    actionRoute: "/music/browse?view=discover",
-                    items: forYou
-                });
-            }
-            if (albums.length > 0) {
-                nextRows.push({
-                    id: "recentlyAdded",
-                    title: "Recently Added",
-                    actionRoute: "/music/albums",
-                    items: albums.slice(0, 8)
-                });
-            }
-            if (playlists.length > 0) {
-                nextRows.push({
-                    id: "playlists",
-                    title: "Playlists",
-                    actionRoute: "/music/playlists",
-                    items: playlists
-                });
-            }
-            if (albums.length > 0) {
-                nextRows.push({
-                    id: "albums",
-                    title: "Albums",
-                    actionRoute: "/music/albums",
-                    items: albums.slice(0, 16)
-                });
-            }
-            page.rows = nextRows;
-            page.state = nextRows.length === 0 ? "empty" : "ready";
-        }
-
-        helper.get("/api/albums/", { page: 1, limit: 20, sort: "title", order: "asc" }, function(response) {
-            if (generation !== page.generation) return;
-            if (helper.ok(response)) {
-                const raw = helper.arrayOf(helper.payload(response));
-                for (let i = 0; i < raw.length; ++i) albums.push(page.albumItem(raw[i]));
-                finishRow(true, response, "");
-            } else {
-                finishRow(false, response, "Recently added albums could not be loaded.");
-            }
-        });
-
-        helper.get("/api/activity/history", { limit: 10, offset: 0 }, function(response) {
-            if (generation !== page.generation) return;
-            if (helper.ok(response)) {
-                const raw = helper.arrayOf(helper.payload(response));
-                for (let i = 0; i < raw.length; ++i) {
-                    const item = page.recentItem(raw[i]);
-                    if (item.title.length > 0 && item.title !== "Unknown") recentlyPlayed.push(item);
-                }
-                finishRow(true, response, "");
-            } else {
-                finishRow(false, response, "Recently played could not be loaded.");
-            }
-        });
-
-        helper.get("/api/playlists/", { limit: 100, offset: 0 }, function(response) {
-            if (generation !== page.generation) return;
-            if (helper.ok(response)) {
-                const raw = helper.arrayOf(helper.payload(response));
-                for (let i = 0; i < raw.length; ++i) playlists.push(page.playlistItem(raw[i]));
-                finishRow(true, response, "");
-            } else {
-                finishRow(false, response, "Playlists could not be loaded.");
-            }
-        });
-
-        helper.get("/api/recommendations/for-you", { limit: 12 }, function(response) {
-            if (generation !== page.generation) return;
-            if (helper.ok(response)) {
-                const raw = helper.arrayOf(helper.payload(response));
-                for (let i = 0; i < raw.length; ++i) {
-                    const item = page.forYouItem(raw[i]);
-                    if (item.publicId.length > 0) forYou.push(item);
-                }
-                finishRow(true, response, "");
-            } else {
-                finishRow(false, response, "Recommendations could not be loaded.");
-            }
-        });
-    }
-
-    function activateItem(item) {
-        if (!item) return;
-        page.actionError = "";
-        if (item.kind === "album") {
-            page.navigate("/music/albums/" + encodeURIComponent(item.publicId));
-        } else if (item.kind === "playlist") {
-            page.navigate("/music/playlists/" + encodeURIComponent(item.publicId));
-        } else if (item.kind === "recent") {
-            if (item.albumPublicId.length > 0) page.navigate("/music/albums/" + encodeURIComponent(item.albumPublicId));
-            else if (item.songPublicId.length > 0) page.navigate("/music/songs/" + encodeURIComponent(item.songPublicId));
-        } else if (item.kind === "forYou") {
-            if (!item.available) {
-                page.actionError = "This recommended song is unavailable.";
-                return;
-            }
-            if (!player.playTrack({ publicId: item.publicId, title: item.title, available: true })) {
-                page.actionError = player.lastError;
-            }
-        }
-    }
-
-    function playItem(item) {
-        if (!item) return;
-        page.actionError = "";
-        if (item.kind === "recent" && item.songPublicId.length > 0) {
-            if (!item.available) {
-                page.actionError = "This song is unavailable.";
-                return;
-            }
-            if (!player.playTrack({
-                publicId: item.songPublicId,
-                title: item.songTitle,
-                artistName: item.artistName,
-                available: true
-            })) {
-                page.actionError = player.lastError;
-            }
-        } else if (item.kind === "forYou") {
-            page.activateItem(item);
-        } else if (item.kind === "album") {
-            page.activateItem(item);
-        }
-    }
-
-    Component.onCompleted: page.load()
-
-    MusicApi {
-        id: helper
+    DesktopLiveRead {
+        id: starredRead
         api: page.api
+        path: "/api/radio/starred"
+        families: ["radio"]
+        failure: "Your starred stations could not be loaded."
+        Component.onCompleted: load()
     }
 
-    MusicPlayer {
-        id: player
-        controller: page.controller
+    RadioStations {
+        id: stations
         api: page.api
+        ids: starredRead.value !== null ? starredRead.rows.map(row => String(row.stationId)) : null
+    }
+
+    DesktopLiveRead {
+        id: forYouRead
+        api: page.api
+        path: "/api/recommendations/for-you"
+        query: ({ limit: 12 })
+        families: ["recommendations"]
+        failure: "Recommendations could not be loaded."
+        Component.onCompleted: load()
+    }
+
+    DesktopLiveRead {
+        id: recentRead
+        api: page.api
+        path: "/api/activity/history"
+        query: ({ limit: 10, offset: 0 })
+        families: ["activity"]
+        failure: "Recently played music could not be loaded."
+        Component.onCompleted: load()
+    }
+
+    DesktopLiveRead {
+        id: addedRead
+        api: page.api
+        path: "/api/albums/"
+        query: ({ page: 1, limit: 8, sort: "added", order: "desc" })
+        families: ["catalog"]
+        failure: "Recently added albums could not be loaded."
+        Component.onCompleted: load()
+    }
+
+    DesktopLiveRead {
+        id: playlistRead
+        api: page.api
+        path: "/api/playlists/"
+        query: ({ limit: 100, offset: 0 })
+        families: ["playlists"]
+        failure: "Playlists could not be loaded."
+        Component.onCompleted: load()
+    }
+
+    DesktopLiveRead {
+        id: albumRead
+        api: page.api
+        path: "/api/albums/"
+        query: ({ page: 1, limit: 16, sort: "title", order: "asc" })
+        families: ["catalog"]
+        failure: "Albums could not be loaded."
+        Component.onCompleted: load()
     }
 
     Rectangle {
@@ -327,138 +139,220 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
-    Item {
+    MusicStatePanel {
+        id: stateView
         anchors.fill: parent
         anchors.margins: 24
-        visible: page.state !== "ready"
+        visible: page.empty
+        state: "empty"
+        emptyTitle: "Your library is empty"
+        emptyDescription: "Add your music library to get started."
+    }
 
-        MusicStatePanel {
-            id: stateView
-            anchors.fill: parent
-            state: page.state === "empty" ? "empty" : (page.state === "error" ? "error" : "loading")
-            errorMessage: page.errorMessage
-            loadingText: "Loading your music..."
-            emptyTitle: "Your library is empty"
-            emptyDescription: "Add your music library to get started."
-            onRetryRequested: page.load()
+    DesktopPageScrollArea {
+        id: contentScroll
+        anchors.fill: parent
+        router: page.router
+        ready: !page.loading
+        visible: !page.empty
+
+        Column {
+            id: content
+            x: 24
+            y: 24
+            width: Math.max(0, contentScroll.availableWidth - 48)
+            spacing: 32
+            bottomPadding: 24
+
+            MusicPageHeader {
+                width: parent.width
+                title: page.title
+                subtitle: page.subtitle
+
+                DesktopButton {
+                    text: "Albums"
+                    size: "sm"
+                    variant: "secondary"
+                    onClicked: page.router.navigate("/music/albums")
+                }
+            }
+
+            MusicHomeRow {
+                id: radioRow
+                objectName: "musicHomeRow-radio"
+                width: parent.width
+                title: "Radio Stations"
+                route: "/music/radio"
+                router: page.router
+                items: stations.rows
+                loading: starredRead.loading || stations.loading
+                errorMessage: starredRead.errorMessage || stations.errorMessage
+                onRetryRequested: {
+                    if (starredRead.errorMessage.length > 0) starredRead.load();
+                    else stations.load();
+                }
+                delegate: MusicCoverCard {
+                    readonly property var station: JSON.parse(model.json)
+                    readonly property string positionKey: "radio-" + station.publicId
+                    objectName: "musicHomeStation-" + index
+                    width: 164
+                    height: implicitHeight
+                    title: String(station.name || "Unknown station")
+                    subtitle: DesktopRadio.describe(station)
+                    artworkSource: String(station.logo || "")
+                    iconName: "radio"
+                    marked: DesktopRadio.stationId === station.publicId
+                    badgeText: marked ? DesktopRadio.statusText : ""
+                    onActivated: DesktopRadio.play(station)
+                }
+            }
+
+            MusicHomeRow {
+                id: forYouRow
+                objectName: "musicHomeRow-forYou"
+                width: parent.width
+                title: "For You"
+                route: "/music/browse?view=discover"
+                router: page.router
+                items: page.forYouSongs
+                keyField: "target_id"
+                loading: forYouRead.loading
+                errorMessage: forYouRead.errorMessage
+                onRetryRequested: forYouRead.load()
+                delegate: MusicCoverCard {
+                    id: forYouCard
+                    readonly property var entry: JSON.parse(model.json)
+                    readonly property string positionKey: "forYou-" + entry.song.public_id
+                    objectName: "musicHomeSuggestion-" + index
+                    width: 164
+                    height: implicitHeight
+                    contextKind: "song"
+                    contextItem: page.forYouSong(entry)
+                    api: page.api
+                    controller: page.controller
+                    router: page.router
+                    auth: page.auth
+                    title: contextItem.title
+                    subtitle: String(entry.explanation || "Recommended for you")
+                    iconName: "sparkles"
+                    dimmed: !contextItem.available
+                    badgeText: dimmed ? "Unavailable" : ""
+                    onActivated: forYouCard.contextMenu.play("song", contextItem)
+                }
+            }
+
+            MusicHomeRow {
+                id: recentRow
+                objectName: "musicHomeRow-recent"
+                width: parent.width
+                title: "Recently Played"
+                route: "/music/browse?view=activity"
+                router: page.router
+                items: page.recentPlays
+                loading: recentRead.loading
+                errorMessage: recentRead.errorMessage
+                onRetryRequested: recentRead.load()
+                delegate: MusicCoverCard {
+                    readonly property var entry: JSON.parse(model.json)
+                    readonly property var song: page.recentSong(entry)
+                    readonly property string positionKey: "recent-" + entry.publicId
+                    objectName: "musicHomeRecent-" + index
+                    width: 164
+                    height: implicitHeight
+                    contextKind: song.publicId.length > 0 ? "song" : "album"
+                    contextItem: song.publicId.length > 0 ? song : page.recentAlbum(entry)
+                    selectKind: song.albumId.length > 0 ? "album" : contextKind
+                    selectId: song.albumId || song.publicId
+                    api: page.api
+                    controller: page.controller
+                    router: page.router
+                    auth: page.auth
+                    title: song.title || song.albumName
+                    subtitle: song.artistName || song.albumName
+                    subtitle2: song.artistName.length > 0 ? song.albumName : ""
+                    artworkSource: song.coverImage && song.coverImage.url ? String(song.coverImage.url) : ""
+                    iconName: "albums"
+                    dimmed: !song.available
+                    badgeText: song.available ? "" : "Unavailable"
+                    onActivated: page.router.navigate("/music/" + selectKind + "s/" + encodeURIComponent(selectId))
+                }
+            }
+
+            MusicHomeRow {
+                id: addedRow
+                objectName: "musicHomeRow-added"
+                width: parent.width
+                title: "Recently Added"
+                route: "/music/albums"
+                router: page.router
+                items: addedRead.rows
+                loading: addedRead.loading
+                errorMessage: addedRead.errorMessage
+                onRetryRequested: addedRead.load()
+                delegate: albumCard
+            }
+
+            MusicHomeRow {
+                id: playlistRow
+                objectName: "musicHomeRow-playlists"
+                width: parent.width
+                title: "Playlists"
+                route: "/music/playlists"
+                router: page.router
+                items: playlistRead.rows
+                loading: playlistRead.loading
+                errorMessage: playlistRead.errorMessage
+                onRetryRequested: playlistRead.load()
+                delegate: MusicCoverCard {
+                    readonly property var playlist: JSON.parse(model.json)
+                    readonly property string positionKey: "playlist-" + playlist.publicId
+                    objectName: "musicHomePlaylist-" + index
+                    width: 164
+                    height: implicitHeight
+                    title: String(playlist.name || "Playlist")
+                    subtitle: playlist.description
+                        || (playlist.songCount === 1 ? "1 song" : (playlist.songCount || 0) + " songs")
+                    iconName: "playlists"
+                    badgeText: playlist.isSmart === true ? "Smart" : ""
+                    onActivated: page.router.navigate("/music/playlists/" + encodeURIComponent(playlist.publicId))
+                }
+            }
+
+            MusicHomeRow {
+                id: albumRow
+                objectName: "musicHomeRow-albums"
+                width: parent.width
+                title: "Albums"
+                route: "/music/albums"
+                router: page.router
+                items: albumRead.rows
+                loading: albumRead.loading
+                errorMessage: albumRead.errorMessage
+                onRetryRequested: albumRead.load()
+                delegate: albumCard
+            }
         }
     }
 
-    DesktopScrollArea {
-        id: contentScroll
-        anchors.fill: parent
-        anchors.topMargin: 24
-        visible: page.state === "ready"
+    Component {
+        id: albumCard
+        MusicCatalogCard {
+            width: 164
+            kind: "album"
+            item: JSON.parse(model.json)
+            subtitle2: String(item.year || "")
+            api: page.api
+            controller: page.controller
+            router: page.router
+            auth: page.auth
+        }
+    }
 
-        Column {
-            x: 24
-            width: Math.max(0, contentScroll.availableWidth - 48)
-            spacing: 22
-
-            Item {
-                width: parent.width
-                height: Math.max(48, headerContent.implicitHeight)
-
-                MusicPageHeader {
-                    id: headerContent
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    title: page.title
-                    subtitle: page.subtitle
-
-                    DesktopButton {
-                        text: "Albums"
-                        size: "sm"
-                        variant: "secondary"
-                        onClicked: page.navigate("/music/albums")
-                    }
-                }
-
-                DesktopText {
-                    visible: page.actionError.length > 0
-                    width: parent.width
-                    text: page.actionError
-                    typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
-                }
-            }
-
-            Column {
-                id: rowsColumn
-                width: parent.width
-                spacing: 22
-
-                Repeater {
-                    model: page.rows
-
-                    delegate: Column {
-                        readonly property var row: modelData || ({ items: [] })
-                        width: rowsColumn.width
-                        spacing: 8
-
-                        Item {
-                            width: parent.width
-                            height: 28
-
-                            DesktopText {
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: String(row.title || "")
-                                typeRole: DesktopTheme.text.subtitle
-                                color: DesktopTheme.color.foreground
-                            }
-
-                            DesktopButton {
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: String(row.actionRoute || "").length > 0
-                                text: "See all"
-                                size: "sm"
-                                variant: "ghost"
-                                onClicked: page.navigate(String(row.actionRoute))
-                            }
-                        }
-
-                        ListView {
-                            id: rowList
-                            objectName: "musicHomeRow-" + String(row.id || "")
-                            width: parent.width
-                            height: 252
-                            orientation: ListView.Horizontal
-                            spacing: 14
-                            clip: true
-                            model: row.items || []
-                            boundsBehavior: Flickable.StopAtBounds
-
-                            delegate: MusicCoverCard {
-                                objectName: "musicHomeCard-" + String(row.id || "") + "-" + index
-                                width: 164
-                                height: implicitHeight
-                                contextKind: String(modelData.contextKind || "")
-                                contextItem: modelData.contextItem || ({})
-                                api: page.api
-                                controller: page.controller
-                                router: page.router
-                                auth: page.auth
-                                title: String(modelData.title || "")
-                                subtitle: String(modelData.subtitle || "")
-                                subtitle2: String(modelData.subtitle2 || "")
-                                artworkSource: String(modelData.artwork || "")
-                                iconName: modelData.kind === "playlist" ? "playlists"
-                                    : (modelData.kind === "forYou" ? "sparkles" : "albums")
-                                badgeText: String(modelData.badge || "")
-                                dimmed: modelData.available === false
-                                onActivated: page.activateItem(modelData)
-                                onPlayRequested: page.playItem(modelData)
-                            }
-                        }
-                    }
-                }
-                Item { width: 1; height: 12 }
-            }
+    Connections {
+        target: DesktopSelection
+        function onSaved(kind, item) {
+            if (kind !== "album") return;
+            for (const read of [addedRead, albumRead]) read.merge(item);
         }
     }
 }

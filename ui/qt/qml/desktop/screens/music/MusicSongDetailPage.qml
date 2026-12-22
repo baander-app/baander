@@ -2,6 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
+/** A song with its technical facts and a way to its album. */
 FocusScope {
     id: page
     objectName: "musicSongDetailPage"
@@ -16,20 +17,8 @@ FocusScope {
     property string title: "Song"
     property string subtitle: "Song details and playback information."
 
-    property string state: "loading"
-    property string errorMessage: ""
-    property var song: ({})
-    property bool loved: false
-    property bool loveKnown: false
-    property bool loveBusy: false
-    property string actionError: ""
-    property string statusMessage: ""
-    property int generation: 0
-    property bool songDone: false
-    property bool loveDone: false
-    property bool songFailed: false
-
     readonly property string publicId: page.param("publicId")
+    readonly property var song: songRead.value || ({})
     readonly property bool available: page.song.available !== false
     readonly property string songTitle: String(page.song.title || "Song")
     readonly property string artistName: String(page.song.artistName || "")
@@ -48,12 +37,12 @@ FocusScope {
         const parts = [];
         if (page.song.track !== undefined && page.song.track !== null) parts.push("Track " + String(page.song.track));
         if (page.song.disc !== undefined && page.song.disc !== null) parts.push("Disc " + String(page.song.disc));
-        if (page.song.bitrate !== undefined && page.song.bitrate !== null) parts.push(String(page.song.bitrate) + " bps");
+        if (page.song.bitrate > 0) parts.push(Math.round(page.song.bitrate / 1000) + " kbps");
         if (page.song.explicit === true) parts.push("Explicit");
         return parts.join(" · ");
     }
 
-    readonly property alias apiHelper: helper
+    readonly property alias read: songRead
     readonly property alias player: player
     readonly property alias header: header
     readonly property alias playButton: playButton
@@ -63,130 +52,46 @@ FocusScope {
     readonly property alias addDialog: addDialog
 
     function param(name) {
-        if (!page.params || page.params[name] === undefined) return "";
-        return String(page.params[name]);
+        return page.params && page.params[name] !== undefined ? String(page.params[name]) : "";
     }
 
     function focusInitial() {
-        if (page.state === "ready") page.forceActiveFocus();
-        else stateView.focusInitial();
-    }
-
-    function navigate(path) {
-        if (page.router && typeof page.router.navigate === "function") page.router.navigate(path);
+        if (stateView.visible) stateView.focusInitial();
+        else page.forceActiveFocus();
     }
 
     function goBack() {
-        if (page.router && typeof page.router.back === "function" && page.router.canGoBack === true) page.router.back();
-        else page.navigate("/music/songs");
+        if (page.router.canGoBack === true) page.router.back();
+        else page.router.navigate("/music/songs");
     }
 
-    function maybeFinish() {
-        if (!page.songDone || !page.loveDone) return;
-        page.state = page.songFailed ? "error" : "ready";
-    }
-
-    function load() {
-        const generation = ++page.generation;
-        const id = page.publicId;
-        page.state = "loading";
-        page.errorMessage = "";
-        page.actionError = "";
-        page.statusMessage = "";
-        page.song = ({});
-        page.loved = false;
-        page.loveKnown = false;
-        page.songDone = false;
-        page.loveDone = false;
-        page.songFailed = false;
-        if (id.length === 0) {
-            page.errorMessage = "The song has no public id.";
-            page.state = "error";
-            return;
-        }
-        helper.get("/api/songs/" + encodeURIComponent(id), null, function(response) {
-            if (generation !== page.generation) return;
-            page.songDone = true;
-            if (!helper.ok(response)) {
-                page.songFailed = true;
-                page.errorMessage = helper.errorMessage(response, "Failed to load song.");
-            } else {
-                page.song = helper.payload(response) || ({});
-            }
-            page.maybeFinish();
-        });
-        helper.get("/api/user/songs/loved/state", { songIds: id }, function(response) {
-            if (generation !== page.generation) return;
-            page.loveDone = true;
-            if (helper.ok(response)) {
-                const data = helper.payload(response) || ({});
-                page.loved = data[id] === true;
-                page.loveKnown = true;
-            }
-            page.maybeFinish();
-        });
-    }
-
-    function extras() {
-        const artistList = page.song && Array.isArray(page.song.artists) ? page.song.artists : [];
-        return {
+    function play() {
+        if (!player.playTrack(page.song, {
             artworkUrl: "",
             albumName: page.albumName,
             albumId: page.albumId,
             albumLanguage: String(page.song.albumLanguage || ""),
             artistName: page.artistName,
-            artists: artistList
-        };
+            artists: helper.arrayOf(page.song.artists)
+        })) DesktopToasts.error(player.lastError);
     }
 
-    function play() {
-        page.actionError = "";
-        page.statusMessage = "";
-        if (!page.available) {
-            page.actionError = "This song is unavailable.";
-            return;
-        }
-        if (!player.playTrack(page.song, page.extras())) page.actionError = player.lastError;
-    }
-
-    function toggleLove() {
-        if (page.loveBusy || !page.loveKnown || page.publicId.length === 0) return;
-        const target = !page.loved;
-        page.loveBusy = true;
-        page.actionError = "";
-        page.statusMessage = "";
-        const path = "/api/user/songs/loved/" + encodeURIComponent(page.publicId);
-        const generation = ++page.generation;
-        function finish(response) {
-            if (generation !== page.generation) return;
-            page.loveBusy = false;
-            if (!helper.ok(response)) {
-                page.actionError = helper.errorMessage(response, "Could not update Favorites. Try again.");
-                return;
-            }
-            page.loved = target;
-            page.statusMessage = target ? "Added to Favorites." : "Removed from Favorites.";
-        }
-        if (target) helper.put(path, {}, finish);
-        else helper.remove(path, finish);
-    }
-
-    function openAlbum() {
-        if (page.albumId.length > 0) page.navigate("/music/albums/" + encodeURIComponent(page.albumId));
-    }
-
-    function openAddDialog() {
-        if (page.publicId.length === 0) return;
-        addDialog.openFor(page.publicId, page.songTitle);
-    }
-
-    Component.onCompleted: page.load()
+    Component.onCompleted: songRead.load()
 
     Connections {
         target: DesktopSelection
         function onSaved(kind, item) {
-            if (kind === "song" && item.publicId === page.publicId) page.song = Object.assign({}, page.song, item);
+            if (kind !== "song" || item.publicId !== page.publicId || songRead.value === null) return;
+            songRead.show(Object.assign({}, page.song, item), songRead.meta);
         }
+    }
+
+    DesktopLiveRead {
+        id: songRead
+        api: page.api
+        path: page.publicId.length > 0 ? "/api/songs/" + encodeURIComponent(page.publicId) : ""
+        families: ["catalog"]
+        failure: "Could not load the song."
     }
 
     MusicApi { id: helper; api: page.api }
@@ -195,9 +100,7 @@ FocusScope {
     MusicAddToPlaylistDialog {
         id: addDialog
         api: page.api
-        onAdded: function(playlistPublicId, playlistName) {
-            page.statusMessage = "Added to " + playlistName + ".";
-        }
+        onAdded: (playlistPublicId, playlistName) => DesktopToasts.success("Added to " + playlistName + ".")
     }
 
     Rectangle {
@@ -205,26 +108,31 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
-    Item {
+    DesktopItemContextMenu {
+        id: headerMenu
+        objectName: "musicSongHeaderMenu"
+        parent: header
+        api: page.api
+        controller: page.controller
+        router: page.router
+        auth: page.auth
+    }
+
+    MusicReadState {
+        id: stateView
         anchors.fill: parent
         anchors.margins: 24
-        visible: page.state !== "ready"
-
-        MusicStatePanel {
-            id: stateView
-            anchors.fill: parent
-            state: page.state === "error" ? "error" : "loading"
-            errorMessage: page.errorMessage
-            loadingText: "Loading song..."
-            onRetryRequested: page.load()
-        }
+        read: songRead
+        empty: songRead.value === null
+        loadingText: "Loading song…"
+        emptyTitle: "Song not found"
     }
 
     Column {
         anchors.fill: parent
         anchors.margins: 24
         spacing: 14
-        visible: page.state === "ready"
+        visible: !stateView.visible
 
         MusicPageHeader {
             id: header
@@ -233,6 +141,7 @@ FocusScope {
             title: page.songTitle
             subtitle: page.detailsLine
             onBackRequested: page.goBack()
+            onMenuRequested: (x, y) => headerMenu.openFor(x, y, "song", page.song)
 
             DesktopButton {
                 id: playButton
@@ -245,15 +154,12 @@ FocusScope {
                 onClicked: page.play()
             }
 
-            DesktopButton {
+            MusicLoveButton {
                 id: loveButton
                 objectName: "musicSongLove"
-                text: !page.loveKnown ? "Favorite" : (page.loved ? "Unfavorite" : "Favorite")
-                iconName: "star"
-                size: "sm"
-                variant: page.loved ? "primary" : "outline"
-                enabled: page.loveKnown && !page.loveBusy
-                onClicked: page.toggleLove()
+                api: page.api
+                kind: "song"
+                publicId: page.publicId
             }
 
             DesktopButton {
@@ -273,26 +179,21 @@ FocusScope {
                 iconName: "playlists"
                 size: "sm"
                 variant: "secondary"
-                onClicked: page.openAddDialog()
+                onClicked: addDialog.openFor(page.publicId, page.songTitle)
             }
-        }
 
-        DesktopText {
-            visible: page.actionError.length > 0
-            width: parent.width
-            text: page.actionError
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
-
-        DesktopText {
-            visible: page.statusMessage.length > 0
-            width: parent.width
-            text: page.statusMessage
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.success
+            DesktopIconButton {
+                id: menuButton
+                objectName: "musicSongMenu"
+                iconName: "more"
+                tooltip: "Options for " + page.songTitle
+                size: "iconSm"
+                variant: "ghost"
+                onClicked: {
+                    const corner = menuButton.mapToItem(header, 0, menuButton.height + 4);
+                    headerMenu.openFor(corner.x, corner.y, "song", page.song);
+                }
+            }
         }
 
         DesktopCard {
@@ -312,10 +213,11 @@ FocusScope {
                 }
 
                 DesktopTextLink {
+                    objectName: "musicSongAlbumLink"
                     visible: page.albumName.length > 0
-                    text: page.albumName.length > 0 ? page.albumName : "View album"
+                    text: page.albumName
                     iconName: "albums"
-                    onClicked: page.openAlbum()
+                    onClicked: page.router.navigate("/music/albums/" + encodeURIComponent(page.albumId))
                 }
 
                 DesktopText {

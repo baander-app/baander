@@ -162,6 +162,9 @@ TestCase {
         };
     }
 
+    /** The application's client, which pages find under this name. */
+    property var desktopApi: null
+
     function createShell(options) {
         const extra = options || ({});
         const host = createTemporaryObject(hostComponent, testCase.Window.window.contentItem, {
@@ -170,6 +173,7 @@ TestCase {
         const controller = createTemporaryObject(controllerComponent, testCase);
         const api = createTemporaryObject(apiComponent, testCase);
         api.routes = Object.assign(baseRoutes(), extra.routes || {});
+        testCase.desktopApi = api;
         const live = createTemporaryObject(liveComponent, testCase);
         const settings = createTemporaryObject(settingsComponent, testCase);
         const auth = createTemporaryObject(authComponent, testCase);
@@ -179,9 +183,6 @@ TestCase {
         verify(shell !== null);
         tryVerify(() => shell.routeView.currentScreen !== null);
         wait(0);
-        // Pages read the application's client. Without one the page shows an error, and focuses its button.
-        shell.routeView.currentScreen.api = api;
-        shell.routeView.currentScreen.load();
         shell.focusInitial();
         return { host: host, controller: controller, engine: controller.musicEngine, queue: controller.playbackQueue,
                  api: api, live: live, settings: settings, auth: auth, shell: shell };

@@ -585,6 +585,16 @@
       }
     },
     {
+      "method": "get",
+      "path": "/api/artists/{publicId}/person",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId"
+        ]
+      }
+    },
+    {
       "method": "post",
       "path": "/api/artists/{publicId}/cover",
       "request": [

@@ -19,6 +19,25 @@ qt_add_qml_module(desktop_screens
         metadata/MetadataField.qml
         metadata/MetadataEditor.qml
         music/MusicBrowsePage.qml
+        music/MusicCardRow.qml
+        music/MusicHomeRow.qml
+        music/MusicBrowseGrid.qml
+        music/MusicBrowseList.qml
+        music/MusicBrowseTimeline.qml
+        music/MusicBrowseActivity.qml
+        music/MusicBrowseDiscover.qml
+        music/MusicReadState.qml
+        music/MusicLoveButton.qml
+        music/MusicAlbumFacts.qml
+        music/MusicLoadMore.qml
+        music/MusicItemArea.qml
+        music/MusicSongIndex.qml
+        music/MusicCatalogItem.qml
+        music/MusicCatalogCard.qml
+        music/MusicCatalogRow.qml
+        music/MusicCatalogPage.qml
+        music/play-requests.js
+        music/MusicListColumns.qml
         music/MusicListHeader.qml
         music/MusicListRow.qml
         music/MusicBrowserColumn.qml
@@ -32,6 +51,8 @@ qt_add_qml_module(desktop_screens
         media/DesktopPageScrollArea.qml
         media/DesktopLiveRead.qml
         media/DesktopRowModel.qml
+        media/DesktopPagedRead.qml
+        media/DesktopViewMemory.qml
         media/DesktopTile.qml
         media/DesktopTextLink.qml
         media/DesktopBackLink.qml
@@ -79,7 +100,9 @@ qt_add_qml_module(desktop_screens
         music/MusicSmartRuleEditor.qml
         music/MusicStatePanel.qml
         music/MusicTrackRow.qml
+        radio/RadioStationList.qml
         radio/RadioStationRow.qml
+        radio/RadioStations.qml
         movies/MoviesHomePage.qml
         movies/MoviesBrowsePage.qml
         movies/MoviesGenresPage.qml

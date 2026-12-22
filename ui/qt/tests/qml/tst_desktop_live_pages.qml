@@ -57,6 +57,14 @@ TestCase {
     Component { id: playlistsComponent; MusicPlaylistsPage { anchors.fill: parent } }
     Component { id: playlistComponent; MusicPlaylistDetailPage { anchors.fill: parent } }
     Component { id: favoritesComponent; MusicFavoritesPage { anchors.fill: parent } }
+    Component { id: homeComponent; MusicHomePage { anchors.fill: parent } }
+    Component { id: albumsComponent; MusicAlbumsPage { anchors.fill: parent } }
+    Component { id: albumComponent; MusicAlbumDetailPage { anchors.fill: parent } }
+    Component { id: artistComponent; MusicArtistDetailPage { anchors.fill: parent } }
+    Component { id: songComponent; MusicSongDetailPage { anchors.fill: parent } }
+    Component { id: genresComponent; MusicGenresPage { anchors.fill: parent } }
+    Component { id: songsComponent; MusicSongsPage { anchors.fill: parent } }
+    Component { id: browseComponent; MusicBrowsePage { anchors.fill: parent } }
     Component { id: shellComponent; DesktopShell { anchors.fill: parent } }
 
     function ok(data) {
@@ -100,6 +108,64 @@ TestCase {
 
     function song(id) {
         return { publicId: id, title: "Song " + id, artistName: "Artist", albumName: "Album", available: true, length: 60 }
+    }
+
+    /** The live session and the client, which pages find under these names. */
+    property var desktopLive: null
+    property var desktopApi: null
+
+    function cleanup() {
+        testCase.desktopLive = null
+        testCase.desktopApi = null
+    }
+
+    function test_music_pages_follow_their_families_data() {
+        const browse = (view, families) => ({ tag: "browse " + view, page: browseComponent, query: { view: view }, families: families })
+        return [
+            { tag: "home", page: homeComponent, families: {
+                catalog: ["/api/albums/"], activity: ["/api/activity/history"], playlists: ["/api/playlists/"],
+                recommendations: ["/api/recommendations/for-you"], radio: ["/api/radio/starred"] } },
+            { tag: "albums", page: albumsComponent, families: { catalog: ["/api/albums/", "/api/genres/"] } },
+            { tag: "album", page: albumComponent, families: {
+                catalog: ["/api/albums/item1", "/api/albums/item1/duplicates"], activity: ["/api/user/albums/loved/state"] } },
+            { tag: "artist", page: artistComponent, families: {
+                catalog: ["/api/artists/item1", "/api/albums/", "/api/artists/item1/person"],
+                activity: ["/api/user/artists/loved/state"] } },
+            { tag: "song", page: songComponent, families: {
+                catalog: ["/api/songs/item1"], activity: ["/api/user/songs/loved/state"] } },
+            { tag: "genres", page: genresComponent, families: { catalog: ["/api/genres/"] } },
+            { tag: "songs", page: songsComponent, families: {
+                catalog: ["/api/genres/", "/api/artists/", "/api/albums/", "/api/songs/"] } },
+            browse("grid", { catalog: ["/api/albums/"] }),
+            browse("list", { catalog: ["/api/songs/"] }),
+            browse("timeline", { catalog: ["/api/albums/"] }),
+            browse("activity", { activity: ["/api/activity/history"] }),
+            browse("discover", { recommendations: ["/api/recommendations/"] })
+        ]
+    }
+
+    function test_music_pages_follow_their_families(data) {
+        const paths = Object.values(data.families).reduce((all, some) => all.concat(some), [])
+        const routes = {}
+        for (const path of paths) {
+            routes["GET " + path] = ok(path.includes("item1") ? { publicId: "item1", title: "Item" } : { data: [], meta: { total: 0 } })
+        }
+        const api = makeApi(routes)
+        testCase.desktopApi = api
+        const live = makeLive()
+        live.families = Object.keys(data.families)
+        testCase.desktopLive = live
+        const page = createTemporaryObject(data.page, testCase.host, {
+            auth: { publicId: "viewer1", isAdmin: true }, router: { query: data.query || {} }, params: { publicId: "item1" }
+        })
+        verify(page !== null)
+        for (const path of paths) tryVerify(() => api.count("GET " + path) > 0, 1000, path)
+        wait(150)
+        for (const family of live.families) {
+            const before = data.families[family].map(path => api.count("GET " + path))
+            live.changed([family])
+            data.families[family].forEach((path, i) => tryVerify(() => api.count("GET " + path) > before[i], 1500, family + " " + path))
+        }
     }
 
     function test_the_playlists_list_follows_changes_quietly() {

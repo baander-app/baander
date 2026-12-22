@@ -75,6 +75,12 @@ FocusScope {
         id: router
     }
 
+    DesktopRadioController {
+        id: radioController
+        api: root.api
+        controller: root.controller
+    }
+
     DesktopNotificationCenter {
         id: notificationCenter
         api: root.api
@@ -152,12 +158,14 @@ FocusScope {
         DesktopTooltipLayer.host = tooltipHost
         DesktopToasts.host = root
         DesktopSelection.host = root
+        DesktopRadio.host = radioController
         root.ready = true
     }
     Component.onDestruction: {
         if (DesktopTooltipLayer.host === tooltipHost) DesktopTooltipLayer.host = null
         if (DesktopToasts.host === root) DesktopToasts.host = null
         if (DesktopSelection.host === root) DesktopSelection.host = null
+        if (DesktopRadio.host === radioController) DesktopRadio.host = null
     }
 
     /** Drops what the shell shows of the account before, and reads it for the one admitted now. */
@@ -295,6 +303,7 @@ FocusScope {
     }
 
     function selectPlayingAlbum() {
+        if (root.playback.radio) return false;
         const track = root.playback.track || {};
         const albumId = track.albumPublicId || track.albumId;
         if (albumId) root.selectItem("album", String(albumId));

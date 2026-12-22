@@ -173,7 +173,7 @@ Rectangle {
                         height: 140
                         radius: DesktopTheme.radius.lg
                         source: playback.artworkSource
-                        iconName: playback.videoActive ? "movies" : "music"
+                        iconName: playback.artworkIcon
                         iconSize: 42
                     }
 

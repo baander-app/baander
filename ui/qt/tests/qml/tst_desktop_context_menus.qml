@@ -340,6 +340,8 @@ TestCase {
         verify(entryIndex(menuRoot, "goToArtist") >= 0);
         verify(entryIndex(menuRoot, "lyrics") >= 0);
         compare(menuRoot.playlists.length, 1);
+        const keysOf = id => menuRoot.menuModel[entryIndex(menuRoot, id)].shortcut;
+        compare(["play", "lyrics", "info"].map(keysOf), ["Space", "L", "I"]);
 
         menuRoot.menu.close();
         triggerMenuId(menuRoot, "playNext");

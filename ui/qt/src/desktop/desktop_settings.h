@@ -31,6 +31,10 @@ public:
     int contextPanelWidth() const { return contextPanelWidth_; }
     /** False, with the value unchanged, when the settings file cannot be written. */
     Q_INVOKABLE bool setContextPanelWidth(int width);
+    /** What a page of `account` saved under `name`, as JSON text; empty when it saved nothing. */
+    Q_INVOKABLE QString viewState(const QString &account, const QString &name) const;
+    /** False when the settings file cannot be written. */
+    Q_INVOKABLE bool setViewState(const QString &account, const QString &name, const QString &json);
 
 signals:
     void hardwareDecodingChanged();

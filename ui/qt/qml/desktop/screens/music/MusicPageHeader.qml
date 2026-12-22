@@ -4,7 +4,7 @@ import Baander.Desktop.Components
 
 /**
  * Page heading shared by the music screens: optional back button, title, subtitle and a
- * right-aligned action row supplied as children.
+ * right-aligned action row supplied as children. A right click on it asks for the menu of the page's item.
  */
 Item {
     id: root
@@ -14,6 +14,7 @@ Item {
     default property alias actions: actionRow.data
 
     signal backRequested()
+    signal menuRequested(real x, real y)
 
     readonly property alias titleRow: titleRow
     readonly property alias actionRow: actionRow
@@ -36,6 +37,12 @@ Item {
     implicitHeight: root.actionsInline
         ? Math.max(44, Math.max(titleColumn.implicitHeight, actionRow.implicitHeight))
         : titleColumn.implicitHeight + 10 + actionRow.implicitHeight
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        onPressed: mouse => root.menuRequested(mouse.x, mouse.y)
+    }
 
     Row {
         id: titleRow

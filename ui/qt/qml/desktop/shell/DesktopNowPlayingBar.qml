@@ -6,7 +6,8 @@ import Baander.Desktop.Components
 /**
  * Bottom now-playing bar bound to the shared PlaybackQueue, MusicEngine and VideoPlaybackEngine
  * through DesktopPlaybackState. The centre display holds the footer's recessed well; queue,
- * lyrics, context and fullscreen buttons sit beside the volume control.
+ * lyrics, context and fullscreen buttons sit beside the volume control. A radio station has its state
+ * and a Stop button in place of the position.
  */
 Rectangle {
     id: root
@@ -29,6 +30,8 @@ Rectangle {
     property alias volumeButton: volumeButton
     property alias contextButton: contextButton
     property alias destinationMenu: destinationMenu
+    property alias radioStatus: radioStatus
+    property alias stopRadioButton: stopRadioButton
 
     signal queueRequested()
     signal lyricsRequested()
@@ -102,7 +105,7 @@ Rectangle {
                     accessibleName: "Shuffle"
                     size: "icon"
                     variant: playback.shuffle ? "secondary" : "ghost"
-                    enabled: !playback.videoActive && !playback.remoteVideo
+                    enabled: !playback.videoActive && !playback.remoteVideo && !playback.radio
                     onClicked: playback.toggleShuffle()
                 }
 
@@ -114,7 +117,7 @@ Rectangle {
                     tooltip: "Previous"
                     size: "icon"
                     variant: "ghost"
-                    enabled: playback.hasTrack && !playback.videoActive && !playback.remoteVideo
+                    enabled: playback.hasTrack && !playback.videoActive && !playback.remoteVideo && !playback.radio
                     onClicked: root.playPrevious()
                 }
 
@@ -142,7 +145,7 @@ Rectangle {
                     tooltip: "Next"
                     size: "icon"
                     variant: "ghost"
-                    enabled: playback.hasTrack && !playback.videoActive && !playback.remoteVideo
+                    enabled: playback.hasTrack && !playback.videoActive && !playback.remoteVideo && !playback.radio
                     onClicked: root.playNext()
                 }
 
@@ -156,7 +159,7 @@ Rectangle {
                     accessibleName: "Repeat"
                     size: "icon"
                     variant: playback.repeat !== "off" ? "secondary" : "ghost"
-                    enabled: !playback.videoActive && !playback.remoteVideo
+                    enabled: !playback.videoActive && !playback.remoteVideo && !playback.radio
                     onClicked: playback.toggleRepeat()
                 }
             }
@@ -193,7 +196,7 @@ Rectangle {
                         Layout.preferredHeight: 48
                         Layout.alignment: Qt.AlignVCenter
                         source: playback.artworkSource
-                        iconName: playback.videoActive || playback.remoteVideo ? "movies" : "music"
+                        iconName: playback.artworkIcon
                         iconSize: 18
                     }
 
@@ -230,6 +233,7 @@ Rectangle {
 
                         RowLayout {
                             id: progressRow
+                            visible: !playback.radio
                             Layout.fillWidth: true
                             Layout.preferredHeight: 18
                             spacing: 12
@@ -266,6 +270,32 @@ Rectangle {
                                 color: DesktopTheme.color.mutedForeground
                             }
                         }
+
+                        DesktopText {
+                            id: radioStatus
+                            objectName: "nowPlayingRadioStatus"
+                            visible: playback.radio
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 18
+                            text: DesktopRadio.statusText
+                            typeRole: DesktopTheme.text.label
+                            color: DesktopRadio.state === "failed" ? DesktopTheme.color.destructive
+                                : (DesktopRadio.state === "playing" ? DesktopTheme.color.accentText
+                                : DesktopTheme.color.mutedForeground)
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+
+                    DesktopIconButton {
+                        id: stopRadioButton
+                        objectName: "nowPlayingRadioStop"
+                        visible: playback.radio
+                        Layout.alignment: Qt.AlignVCenter
+                        iconName: "stop"
+                        tooltip: "Stop radio"
+                        size: "icon"
+                        variant: "ghost"
+                        onClicked: DesktopRadio.stop()
                     }
                 }
             }

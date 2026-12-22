@@ -57,7 +57,7 @@ Item {
         return {
             title: String(item.songTitle || item.albumTitle || "Unknown"),
             subtitle: String(item.artistName || ""),
-            time: root.relativeTime(item.lastPlayedAt),
+            time: DesktopRelativeTime.format(item.lastPlayedAt),
             artwork: String((item.coverImage && item.coverImage.url) || ""),
             path: album.length > 0 ? "/music/albums/" + encodeURIComponent(album)
                 : (song.length > 0 ? "/music/songs/" + encodeURIComponent(song) : "")
@@ -72,17 +72,6 @@ Item {
             artwork: String(item.posterUrl || ""),
             path: "/movies/" + encodeURIComponent(String(item.publicId))
         };
-    }
-
-    function relativeTime(iso) {
-        const then = iso ? Date.parse(String(iso)) : NaN;
-        if (isNaN(then)) return "";
-        const minutes = Math.floor((Date.now() - then) / 60000);
-        if (minutes < 1) return "just now";
-        if (minutes < 60) return minutes + "m ago";
-        if (minutes < 24 * 60) return Math.floor(minutes / 60) + "h ago";
-        if (minutes < 7 * 24 * 60) return Math.floor(minutes / (24 * 60)) + "d ago";
-        return new Date(then).toLocaleDateString(Qt.locale(), Locale.ShortFormat);
     }
 
     MusicApi { id: helper; api: root.api }

@@ -85,7 +85,7 @@ private slots:
         QCOMPARE(server_->device(u"TV"_s)->observed, u"playing"_s);
     }
 
-    void aRadioStationPlaysHereBesideTheOtherDevice()
+    void aRadioStationPlaysHereAndPausesTheOtherDevice()
     {
         server_->addDevice(u"Kitchen"_s);
         Desktop desktop(*server_, directory_->path());
@@ -100,9 +100,12 @@ private slots:
         QVERIFY(!desktop.session().isRemote());
         QCOMPARE(desktop.controller->playbackAuthority().owner(), PlaybackAuthority::Owner::Local);
         QCOMPARE(desktop.queue().sourceTitle(), u"Gold"_s);
+        QTRY_COMPARE(server_->device(u"Kitchen"_s)->observed, u"paused"_s);
+        QVERIFY(desktop.music().isRadioActive());
         desktop.music().togglePause();
         QCOMPARE(desktop.music().state(), u"paused"_s);
-        QCOMPARE(server_->device(u"Kitchen"_s)->observed, u"playing"_s);
+        desktop.music().togglePause();
+        QCOMPARE(server_->device(u"Kitchen"_s)->observed, u"paused"_s);
 
         desktop.music().stop();
         QTRY_VERIFY(desktop.session().isRemote());

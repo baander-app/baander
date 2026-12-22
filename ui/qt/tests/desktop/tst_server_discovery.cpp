@@ -251,6 +251,21 @@ private slots:
         QCOMPARE(DesktopSettings(file).contextPanelWidth(), 480);
     }
 
+    void keepsTheViewsOfEachAccount()
+    {
+        QTemporaryDir directory;
+        const QString file = directory.filePath(u"desktop.ini"_s);
+        const QString columns = u"{\"order\":[\"#\",\"year\",\"title\"],\"widths\":{\"title\":420}}"_s;
+        {
+            DesktopSettings settings(file);
+            QCOMPARE(settings.viewState(u"member-1"_s, u"songList"_s), QString());
+            QVERIFY(settings.setViewState(u"member-1"_s, u"songList"_s, columns));
+        }
+        DesktopSettings restarted(file);
+        QCOMPARE(restarted.viewState(u"member-1"_s, u"songList"_s), columns);
+        QCOMPARE(restarted.viewState(u"member-2"_s, u"songList"_s), QString());
+    }
+
     void keepsTheValueWhenItCannotBeSaved()
     {
         QTemporaryDir directory;
@@ -258,6 +273,7 @@ private slots:
         DesktopSettings settings(directory.path());
         QVERIFY(!settings.setHardwareDecoding(false));
         QVERIFY(settings.hardwareDecoding());
+        QVERIFY(!settings.setViewState(u"member-1"_s, u"songList"_s, u"{}"_s));
     }
 };
 

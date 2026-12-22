@@ -66,6 +66,11 @@ Item {
         root.changed();
     }
 
+    /** Puts the new values of a saved item into its row of an answer that is a list. */
+    function merge(item) {
+        if (root.value !== null) root.show(helper.withSaved(root.value, item), root.meta);
+    }
+
     function fetch(done) {
         const generation = ++root.generation;
         if (root.path.length === 0 || !helper.available) {

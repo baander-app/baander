@@ -4,9 +4,8 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Cascading Genre / Artist / Album columns over the catalog index routes with the song
- * table below, matching the web ColumnBrowserView: an equal three-column split over a
- * draggable 4 px divider, a "Songs" header bar and the web table columns.
+ * Genre, artist and album columns that narrow each other, above the songs that match. The divider between them can be
+ * dragged, a double click on it restores the even split, and this device keeps its place for the account.
  */
 FocusScope {
     id: root
@@ -15,32 +14,30 @@ FocusScope {
     property var router: null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
 
-    property var genres: []
-    property var artists: []
-    property var albums: []
-    property var songs: []
+    readonly property var genres: root.sortedByLabel(genresRead.rows
+        .map(genre => ({ id: String(genre.publicId || genre.slug || genre.name || ""),
+                         slug: String(genre.slug || genre.name || ""), label: String(genre.name || "") }))
+        .filter(genre => genre.id.length > 0))
+    readonly property var artists: root.sortedByLabel(artistsRead.rows
+        .map(artist => ({ id: String(artist.publicId || ""), label: String(artist.name || "") }))
+        .filter(artist => artist.id.length > 0 && artist.label.length > 0))
+    readonly property var albums: root.sortedByLabel(albumsRead.rows
+        .map(album => ({ id: String(album.publicId || ""), label: String(album.title || "Untitled"),
+                         sublabel: root.albumArtistNames(album) || String(album.year || ""),
+                         artworkUrl: album.coverImage && album.coverImage.url ? String(album.coverImage.url) : "" }))
+        .filter(album => album.id.length > 0))
+    readonly property alias songs: songsRead.rows
+
     property string selectedGenreId: ""
-    property string selectedGenreSlug: ""
     property string selectedArtistId: ""
     property string selectedAlbumId: ""
-    property string selectedAlbumTitle: ""
+    /** The names stay while a new read no longer lists the selected item. */
+    property string selectedGenreSlug: ""
     property string selectedArtistName: ""
+    property string selectedAlbumTitle: ""
 
-    property bool genresLoading: false
-    property bool artistsLoading: false
-    property bool albumsLoading: false
-    property bool songsLoading: false
-    property string genresError: ""
-    property string artistsError: ""
-    property string albumsError: ""
-    property string songsError: ""
-
-    property int genresGeneration: 0
-    property int artistsGeneration: 0
-    property int albumsGeneration: 0
-    property int songsGeneration: 0
-
-    property real columnSplitPx: -1
+    /** The height of the upper columns; -1 for the even split. */
+    property real columnSplitPx: Number(views.recall("columnSplit", -1)) || -1
     property string focusedColumn: "genre"
     property int focusedSongIndex: 0
 
@@ -54,46 +51,22 @@ FocusScope {
         }
         return Math.max(root.minPane, Math.round(available * 0.5));
     }
-    readonly property string currentTrackId: {
-        if (!root.controller) return "";
-        const engine = root.controller.musicEngine;
-        if (engine && engine.currentTrack && engine.currentTrack.publicId) {
-            return String(engine.currentTrack.publicId);
-        }
-        const queue = root.controller.playbackQueue;
-        if (queue && queue.currentTrack && queue.currentTrack.publicId) {
-            return String(queue.currentTrack.publicId);
-        }
-        return "";
-    }
     readonly property var columnFocusOrder: ["genre", "artist", "album", "song"]
 
-    readonly property alias apiHelper: helper
     readonly property alias player: player
     readonly property alias genreColumn: genreColumn
     readonly property alias artistColumn: artistColumn
     readonly property alias albumColumn: albumColumn
     readonly property alias songsList: songsList
-    readonly property alias addDialog: addDialog
     readonly property alias handle: resizeHandle
     readonly property alias songsHeader: songHeaderBar
     readonly property alias songTableHeader: songTableHeaderItem
 
-    onSongsChanged: {
-        if (root.songs.length === 0) root.focusedSongIndex = 0;
-        else root.focusedSongIndex = Math.max(0, Math.min(root.focusedSongIndex, root.songs.length - 1));
-    }
+    onSongsChanged: root.focusedSongIndex = Math.max(0, Math.min(root.focusedSongIndex, root.songs.length - 1))
+    onFocusedSongIndexChanged: songsList.positionViewAtIndex(root.focusedSongIndex, ListView.Contain)
 
-    function parseArray(value) {
-        return Array.isArray(value) ? value : [];
-    }
-
-    function genreLabel(genre) {
-        return String(genre && genre.name ? genre.name : "");
-    }
-
-    function artistLabel(artist) {
-        return String(artist && artist.name ? artist.name : "");
+    function sortedByLabel(rows) {
+        return rows.sort((a, b) => a.label.localeCompare(b.label));
     }
 
     function albumArtistNames(album) {
@@ -107,129 +80,36 @@ FocusScope {
         return names.join(", ");
     }
 
-    function albumArtwork(album) {
-        const cover = album && album.coverImage;
-        return cover && cover.url ? String(cover.url) : "";
-    }
-
-    function loadGenres() {
-        const generation = ++root.genresGeneration;
-        root.genresLoading = true;
-        root.genresError = "";
-        helper.get("/api/genres/", null, function(response) {
-            if (generation !== root.genresGeneration) return;
-            root.genresLoading = false;
-            if (!helper.ok(response)) {
-                root.genresError = helper.errorMessage(response, "Could not load genres.");
-                return;
-            }
-            const raw = root.parseArray(helper.payload(response));
-            const out = [];
-            for (let i = 0; i < raw.length; ++i) {
-                const item = raw[i] || {};
-                const id = String(item.publicId || item.slug || item.name || "");
-                if (id.length === 0) continue;
-                out.push({
-                    id: id,
-                    slug: String(item.slug || item.name || ""),
-                    label: root.genreLabel(item)
-                });
-            }
-            out.sort(function(a, b) { return a.label.localeCompare(b.label); });
-            root.genres = out;
-        });
+    /** The entry of a column with the ID, or an empty object. */
+    function entryOf(entries, id) {
+        return entries.find(entry => entry.id === id) || {};
     }
 
     function loadArtists() {
-        const generation = ++root.artistsGeneration;
-        root.artistsLoading = true;
-        root.artistsError = "";
-        const query = { limit: 100, sort: "name", order: "asc" };
-        if (root.selectedGenreSlug.length > 0) query.genre = root.selectedGenreSlug;
-        helper.get("/api/artists/", query, function(response) {
-            if (generation !== root.artistsGeneration) return;
-            root.artistsLoading = false;
-            if (!helper.ok(response)) {
-                root.artistsError = helper.errorMessage(response, "Could not load artists.");
-                return;
-            }
-            const raw = root.parseArray(helper.payload(response));
-            const out = [];
-            for (let i = 0; i < raw.length; ++i) {
-                const item = raw[i] || {};
-                const id = String(item.publicId || "");
-                const label = root.artistLabel(item);
-                if (id.length === 0 || label.length === 0) continue;
-                out.push({ id: id, label: label });
-            }
-            out.sort(function(a, b) { return a.label.localeCompare(b.label); });
-            root.artists = out;
-        });
+        artistsRead.query = Object.assign({ limit: 100, sort: "name", order: "asc" },
+            root.selectedGenreSlug.length > 0 ? { genre: root.selectedGenreSlug } : {});
+        artistsRead.load();
     }
 
     function loadAlbums() {
-        const generation = ++root.albumsGeneration;
-        root.albumsLoading = true;
-        root.albumsError = "";
-        const query = { limit: 100, sort: "title", order: "asc" };
-        if (root.selectedArtistId.length > 0) query.artistId = root.selectedArtistId;
-        helper.get("/api/albums/", query, function(response) {
-            if (generation !== root.albumsGeneration) return;
-            root.albumsLoading = false;
-            if (!helper.ok(response)) {
-                root.albumsError = helper.errorMessage(response, "Could not load albums.");
-                return;
-            }
-            const raw = root.parseArray(helper.payload(response));
-            const out = [];
-            for (let i = 0; i < raw.length; ++i) {
-                const item = raw[i] || {};
-                const id = String(item.publicId || "");
-                const label = String(item.title || "Untitled");
-                if (id.length === 0) continue;
-                const artists = root.albumArtistNames(item);
-                const sublabel = artists.length > 0 ? artists : (item.year ? String(item.year) : "");
-                out.push({
-                    id: id,
-                    label: label,
-                    sublabel: sublabel,
-                    artworkUrl: root.albumArtwork(item)
-                });
-            }
-            out.sort(function(a, b) { return a.label.localeCompare(b.label); });
-            root.albums = out;
-        });
+        albumsRead.query = Object.assign({ limit: 100, sort: "title", order: "asc" },
+            root.selectedArtistId.length > 0 ? { artistId: root.selectedArtistId } : {});
+        albumsRead.load();
     }
 
     function loadSongs() {
-        const generation = ++root.songsGeneration;
-        root.songsLoading = true;
-        root.songsError = "";
-        const query = { limit: 100 };
-        if (root.selectedAlbumId.length > 0) query.albumId = root.selectedAlbumId;
-        if (root.selectedGenreSlug.length > 0) query.genres = root.selectedGenreSlug;
-        if (root.selectedArtistId.length > 0 && root.selectedAlbumId.length === 0) query.artistId = root.selectedArtistId;
-        helper.get("/api/songs/", query, function(response) {
-            if (generation !== root.songsGeneration) return;
-            root.songsLoading = false;
-            if (!helper.ok(response)) {
-                root.songsError = helper.errorMessage(response, "Could not load songs.");
-                return;
-            }
-            root.songs = root.parseArray(helper.payload(response));
-        });
+        songsRead.query = Object.assign({ limit: 100 },
+            root.selectedAlbumId.length > 0 ? { albumId: root.selectedAlbumId }
+                : (root.selectedArtistId.length > 0 ? { artistId: root.selectedArtistId } : {}),
+            root.selectedGenreSlug.length > 0 ? { genres: root.selectedGenreSlug } : {});
+        root.focusedSongIndex = 0;
+        songsRead.load();
     }
 
     function selectGenre(id) {
         if (root.selectedGenreId === id) return;
         root.selectedGenreId = id;
-        root.selectedGenreSlug = "";
-        for (let i = 0; i < root.genres.length; ++i) {
-            if (String(root.genres[i].id) === String(id)) {
-                root.selectedGenreSlug = String(root.genres[i].slug || "");
-                break;
-            }
-        }
+        root.selectedGenreSlug = root.entryOf(root.genres, id).slug || "";
         root.selectedArtistId = "";
         root.selectedArtistName = "";
         root.selectedAlbumId = "";
@@ -242,13 +122,7 @@ FocusScope {
     function selectArtist(id) {
         if (root.selectedArtistId === id) return;
         root.selectedArtistId = id;
-        root.selectedArtistName = "";
-        for (let i = 0; i < root.artists.length; ++i) {
-            if (String(root.artists[i].id) === String(id)) {
-                root.selectedArtistName = String(root.artists[i].label || "");
-                break;
-            }
-        }
+        root.selectedArtistName = root.entryOf(root.artists, id).label || "";
         root.selectedAlbumId = "";
         root.selectedAlbumTitle = "";
         root.loadAlbums();
@@ -258,18 +132,8 @@ FocusScope {
     function selectAlbum(id) {
         if (root.selectedAlbumId === id) return;
         root.selectedAlbumId = id;
-        root.selectedAlbumTitle = "";
-        for (let i = 0; i < root.albums.length; ++i) {
-            if (String(root.albums[i].id) === String(id)) {
-                root.selectedAlbumTitle = String(root.albums[i].label || "");
-                break;
-            }
-        }
+        root.selectedAlbumTitle = root.entryOf(root.albums, id).label || "";
         root.loadSongs();
-    }
-
-    function selectGenreId(id) {
-        root.selectGenre(String(id || ""));
     }
 
     function playSong(index) {
@@ -290,25 +154,6 @@ FocusScope {
         if (!player.playSongFromList(sourceId, name, root.songs, index, extras)) {
             DesktopToasts.error(player.lastError);
         }
-    }
-
-    function openSongDetails(index) {
-        const song = root.songs[index];
-        if (!song || !song.publicId || !root.router) return;
-        root.router.navigate("/music/songs/" + encodeURIComponent(String(song.publicId)));
-    }
-
-    function openAddDialog(index) {
-        const song = root.songs[index];
-        if (!song || !song.publicId) return;
-        addDialog.openFor(String(song.publicId), String(song.title || ""));
-    }
-
-    function reloadAll() {
-        root.loadGenres();
-        root.loadArtists();
-        root.loadAlbums();
-        root.loadSongs();
     }
 
     function focusColumn(column) {
@@ -357,15 +202,23 @@ FocusScope {
         root.forceActiveFocus();
     }
 
-    Component.onCompleted: root.reloadAll()
+    function splitAt(pixels) {
+        root.columnSplitPx = pixels;
+        views.remember("columnSplit", pixels);
+    }
+
+    Component.onCompleted: {
+        genresRead.load();
+        root.loadArtists();
+        root.loadAlbums();
+        root.loadSongs();
+    }
 
     Connections {
         target: DesktopSelection
         function onSaved(kind, item) {
-            // A new model scrolls the list to its start.
-            const scrolled = songsList.contentY;
-            helper.updateSaved(root, kind + "s", item);
-            songsList.contentY = scrolled;
+            const read = { album: albumsRead, artist: artistsRead, song: songsRead }[kind];
+            if (read) read.merge(item);
         }
     }
 
@@ -405,20 +258,47 @@ FocusScope {
         }
     }
 
-    MusicApi {
-        id: helper
-        api: root.api
-    }
-
     MusicPlayer {
         id: player
         controller: root.controller
         api: root.api
     }
 
-    MusicAddToPlaylistDialog {
-        id: addDialog
+    DesktopViewMemory {
+        id: views
+        auth: root.auth
+    }
+
+    DesktopLiveRead {
+        id: genresRead
         api: root.api
+        path: "/api/genres/"
+        families: ["catalog"]
+        failure: "Could not load genres."
+    }
+
+    DesktopLiveRead {
+        id: artistsRead
+        api: root.api
+        path: "/api/artists/"
+        families: ["catalog"]
+        failure: "Could not load artists."
+    }
+
+    DesktopLiveRead {
+        id: albumsRead
+        api: root.api
+        path: "/api/albums/"
+        families: ["catalog"]
+        failure: "Could not load albums."
+    }
+
+    DesktopLiveRead {
+        id: songsRead
+        api: root.api
+        path: "/api/songs/"
+        families: ["catalog"]
+        failure: "Could not load songs."
     }
 
     Rectangle {
@@ -446,12 +326,12 @@ FocusScope {
                         title: "Genre"
                         items: root.genres
                         selectedId: root.selectedGenreId
-                        loading: root.genresLoading
-                        errorMessage: root.genresError
+                        loading: genresRead.loading
+                        errorMessage: genresRead.errorMessage
                         isFocused: root.focusedColumn === "genre"
                         onFocused: root.focusColumn("genre")
                         onItemSelected: function(id) { root.selectGenre(id); }
-                        onRetryRequested: root.loadGenres()
+                        onRetryRequested: genresRead.load()
                     }
 
                     MusicBrowserColumn {
@@ -462,12 +342,12 @@ FocusScope {
                         title: "Artist"
                         items: root.artists
                         selectedId: root.selectedArtistId
-                        loading: root.artistsLoading
-                        errorMessage: root.artistsError
+                        loading: artistsRead.loading
+                        errorMessage: artistsRead.errorMessage
                         isFocused: root.focusedColumn === "artist"
                         onFocused: root.focusColumn("artist")
                         onItemSelected: function(id) { root.selectArtist(id); }
-                        onRetryRequested: root.loadArtists()
+                        onRetryRequested: artistsRead.load()
                     }
 
                     MusicBrowserColumn {
@@ -478,12 +358,12 @@ FocusScope {
                         title: "Album"
                         items: root.albums
                         selectedId: root.selectedAlbumId
-                        loading: root.albumsLoading
-                        errorMessage: root.albumsError
+                        loading: albumsRead.loading
+                        errorMessage: albumsRead.errorMessage
                         isFocused: root.focusedColumn === "album"
                         onFocused: root.focusColumn("album")
                         onItemSelected: function(id) { root.selectAlbum(id); }
-                        onRetryRequested: root.loadAlbums()
+                        onRetryRequested: albumsRead.load()
                     }
                 }
             }
@@ -522,9 +402,12 @@ FocusScope {
                         const available = Math.max(root.minPane, root.height - root.minPane - root.handleHeight);
                         root.columnSplitPx = Math.max(root.minPane, Math.min(point.y, available));
                     }
-                    onReleased: dragging = false
+                    onReleased: {
+                        dragging = false;
+                        views.remember("columnSplit", root.columnSplitPx);
+                    }
                     onCanceled: dragging = false
-                    onDoubleClicked: root.columnSplitPx = -1
+                    onDoubleClicked: root.splitAt(-1)
                 }
             }
 
@@ -662,20 +545,20 @@ FocusScope {
 
                     DesktopSpinner {
                         anchors.centerIn: parent
-                        visible: root.songsLoading
+                        visible: songsRead.loading
                         width: 22
                         height: 22
                     }
 
                     Column {
                         anchors.centerIn: parent
-                        visible: !root.songsLoading && root.songsError.length > 0
+                        visible: !songsRead.loading && songsRead.errorMessage.length > 0
                         spacing: 6
 
                         DesktopText {
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: Math.min(implicitWidth, 360)
-                            text: root.songsError
+                            text: songsRead.errorMessage
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.destructive
                             wrapMode: Text.WordWrap
@@ -684,17 +567,18 @@ FocusScope {
                         }
 
                         DesktopButton {
+                            objectName: "columnBrowserSongsRetry"
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "Retry"
                             size: "sm"
                             variant: "ghost"
-                            onClicked: root.loadSongs()
+                            onClicked: songsRead.load()
                         }
                     }
 
                     DesktopText {
                         anchors.centerIn: parent
-                        visible: !root.songsLoading && root.songsError.length === 0 && root.songs.length === 0
+                        visible: !songsRead.loading && songsRead.errorMessage.length === 0 && root.songs.length === 0
                         text: "No songs"
                         typeRole: DesktopTheme.text.body
                         color: DesktopTheme.color.mutedForeground
@@ -704,30 +588,26 @@ FocusScope {
                         id: songsList
                         objectName: "columnBrowserSongs"
                         anchors.fill: parent
-                        visible: !root.songsLoading && root.songsError.length === 0
+                        visible: !songsRead.loading && songsRead.errorMessage.length === 0
                         clip: true
                         spacing: 0
-                        model: root.songs
+                        model: DesktopRowModel { items: root.songs }
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                         delegate: MusicColumnSongRow {
                             objectName: "columnBrowserSong-" + index
                             width: songsList.width
-                            song: modelData || ({})
+                            song: JSON.parse(model.json)
                             songIndex: index
-                            playing: root.currentTrackId.length > 0
-                                && String(modelData.publicId || "") === root.currentTrackId
                             focusedRow: root.focusedColumn === "song" && root.focusedSongIndex === index
                             api: root.api
                             controller: root.controller
                             router: root.router
                             auth: root.auth
-                            onSelected: {
-                                root.focusedColumn = "song";
+                            onFocusRequested: {
+                                root.focusColumn("song");
                                 root.focusedSongIndex = songIndex;
-                                root.forceActiveFocus();
-                                DesktopSelection.follow("song", String(modelData.publicId));
                             }
                             onPlayRequested: root.playSong(songIndex)
                         }

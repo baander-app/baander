@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
+/** The member's playlists and those shared with them, with a form for a new one. */
 FocusScope {
     id: page
     objectName: "musicPlaylistsPage"
@@ -436,8 +437,10 @@ FocusScope {
                 onRetryRequested: page.load()
             }
 
-            DesktopScrollArea {
+            DesktopPageScrollArea {
                 anchors.fill: parent
+                router: page.router
+                ready: page.state === "ready"
                 visible: page.state === "ready"
 
                 Column {
@@ -447,12 +450,12 @@ FocusScope {
                     spacing: 4
 
                     Repeater {
-                        model: page.playlists
+                        model: DesktopRowModel { items: page.playlists }
 
                         delegate: FocusScope {
                             id: playlistRow
-                            readonly property var playlist: modelData || ({})
-                            readonly property string playlistId: String(playlist.publicId || "")
+                            readonly property var playlist: JSON.parse(model.json)
+                            readonly property string positionKey: String(playlist.publicId || "")
                             readonly property bool owner: page.isOwner(playlist)
                             readonly property bool shared: page.isShared(playlist)
                             objectName: "musicPlaylistRow-" + index
@@ -487,49 +490,56 @@ FocusScope {
                                     }
                                 }
 
-                                Row {
+                                Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: parent.width
-                                    spacing: 8
-
-                                    DesktopText {
-                                        width: Math.min(implicitWidth, parent.width - badges.width - 8)
-                                        text: String(playlist.name || "Playlist")
-                                        typeRole: DesktopTheme.text.bodySm
-                                        fontWeight: 500
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
+                                    spacing: 2
 
                                     Row {
-                                        id: badges
-                                        spacing: 6
+                                        width: parent.width
+                                        spacing: 8
 
-                                        DesktopBadge {
-                                            visible: playlistRow.shared
-                                            text: "Shared with you"
-                                            variant: "info"
+                                        DesktopText {
+                                            width: Math.min(implicitWidth, parent.width - badges.width - 8)
+                                            text: String(playlist.name || "Playlist")
+                                            typeRole: DesktopTheme.text.bodySm
+                                            fontWeight: 500
+                                            color: DesktopTheme.color.foreground
+                                            elide: Text.ElideRight
                                         }
 
-                                        DesktopBadge {
-                                            visible: playlist.isSmart === true
-                                            text: "Smart"
-                                            variant: "outline"
+                                        Row {
+                                            id: badges
+                                            spacing: 6
+
+                                            DesktopBadge {
+                                                visible: playlistRow.shared
+                                                text: "Shared with you"
+                                                variant: "info"
+                                            }
+
+                                            DesktopBadge {
+                                                visible: playlist.isSmart === true
+                                                text: "Smart"
+                                                variant: "outline"
+                                            }
                                         }
+                                    }
+
+                                    DesktopText {
+                                        width: parent.width
+                                        text: page.playlistMeta(playlist)
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.mutedForeground
+                                        elide: Text.ElideRight
                                     }
                                 }
                             }
 
-                            DesktopText {
-                                anchors.left: parent.left
-                                anchors.leftMargin: 10
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 8
-                                width: Math.max(0, parent.width - rowActions.width - 30)
-                                text: page.playlistMeta(playlist)
-                                typeRole: DesktopTheme.text.caption
-                                color: DesktopTheme.color.mutedForeground
-                                elide: Text.ElideRight
+                            Keys.onPressed: event => {
+                                if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space) return;
+                                page.openPlaylist(playlist);
+                                event.accepted = true;
                             }
 
                             Row {

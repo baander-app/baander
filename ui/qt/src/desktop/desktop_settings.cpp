@@ -7,6 +7,11 @@ namespace {
 const QString kHardwareDecoding = QStringLiteral("hardwareDecoding");
 const QString kContextPanelWidth = QStringLiteral("contextPanelWidth");
 
+QString viewKey(const QString &account, const QString &name)
+{
+    return QStringLiteral("views/") + account + QLatin1Char('/') + name;
+}
+
 } // namespace
 
 DesktopSettings::DesktopSettings(const QString &settingsFile, QObject *parent)
@@ -38,6 +43,16 @@ bool DesktopSettings::setContextPanelWidth(int width)
     contextPanelWidth_ = width;
     emit contextPanelWidthChanged();
     return true;
+}
+
+QString DesktopSettings::viewState(const QString &account, const QString &name) const
+{
+    return settings_->value(viewKey(account, name)).toString();
+}
+
+bool DesktopSettings::setViewState(const QString &account, const QString &name, const QString &json)
+{
+    return save(viewKey(account, name), json);
 }
 
 bool DesktopSettings::save(const QString &key, const QVariant &value)

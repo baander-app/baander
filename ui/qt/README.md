@@ -760,17 +760,19 @@ plain text or synced lines). Clicking a synced line seeks to it, and the active 
 scrolls, for four seconds after the last scroll. `DesktopDetailsView` shows the album, artist, song or movie that was
 selected last, and the playing track while nothing is selected. `DesktopSelection.select(kind, publicId)` selects one
 and opens the tab, as the "Get Info" menu entry and a click on a movie's poster do; `DesktopSelection.follow(kind,
-publicId)` leaves the panel as it is, as opening an item's page and clicking a song in the column browser do.
-`DesktopSelection.shows(kind, publicId)` tells whether the tab holds an item. The movie cards and list rows mark that
-movie with an accent on their left edge; their title, or Return or Space, opens the movie's page. An administrator
-edits an album, artist or song in the same tab; see [Metadata editing](#metadata-editing).
+publicId)` leaves the panel as it is, as opening an item's page does.
+`DesktopSelection.shows(kind, publicId)` tells whether the tab holds an item. The movie and music cards and list rows
+mark that item with an accent on their left edge; the title of a movie, album or artist, or Return or Space, opens its
+page. An administrator edits an album, artist or song in the same tab; see [Metadata editing](#metadata-editing).
 Dragging the panel's left edge sets its width between 240 and 600 px, which `DesktopSettings` keeps. In a window
 narrower than 1100 px the panel closes, and opening it there lays it over the page without changing the saved layout.
 Escape closes the panel while it has focus or covers the page.
 The now-playing bar binds artwork, title, artist, transport, shuffle, repeat, progress, volume, mute, queue, lyrics,
 context-panel and fullscreen controls to the shared `AppController` playback objects through `DesktopPlaybackState`.
 It shows "Reconnecting…" in place of the position while the engine recovers a track, and the engine's error in place
-of the artist.
+of the artist. `DesktopPlaybackState.track` is what plays, a song or a radio station; a station has `isRadio` and
+`stationId`. For a station the bar shows its country and genres, its state and a Stop button, and turns off shuffle,
+previous, next and repeat.
 `DesktopToastOverlay` shows dismissible toasts, each for four seconds. Pages, menus and helpers raise one through the
 `DesktopToasts` singleton, which `DesktopShell` hosts: `failure(response, fallback)` shows the server's message of a
 failed `desktopApi` response, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client.
@@ -879,6 +881,8 @@ separate popup surface over the fullscreen shell.
 | `DesktopSelection` | singleton with `select(kind, publicId)`, `follow(kind, publicId)` and `shows(kind, publicId)` for the album, artist, song or movie in the context panel, `edit(kind, publicId)` for its metadata form and the signal `saved(kind, item)` |
 | `DesktopFact` | a `label` above its `value`, or a dash when it has none |
 | `DesktopToasts` | singleton with `failure(response, fallback)`, `success(text)`, `error(text)`, `show(text, kind)` |
+| `DesktopRadio` | singleton for the chosen radio station: `station`, `stationId`, `state`, `statusText`, `play(station)`, `stop()`, `toggle(station)`; see [Radio](#radio-party-media-homes-and-downloads) |
+| `DesktopRelativeTime` | singleton with `format(iso)`, a time as "2h ago", and as a date after a week |
 | `DesktopUuid` | singleton with `create()`, a version 4 UUID for request IDs |
 | `DesktopSkeleton`, `DesktopSpinner` | loading placeholder (`animated`) and rotating indicator (`running`) |
 | `DesktopEmptyState`, `DesktopErrorState` | `title`, `description`/`message`, `iconName`, `actionText`/`retryText`; `actionActivated()`/`retryRequested()`, `focusInitial()` |
@@ -910,15 +914,24 @@ loading/empty/instrumental/error/retry states. The fullscreen overlay's visualiz
 
 ### Music library screens
 
-The Music routes under `qml/desktop/screens/music/` provide home rows (recently played, For You, recently
-added, playlists and albums), album/artist/song/genre grids and detail pages with search, sort, filters,
+The Music routes under `qml/desktop/screens/music/` provide home rows (starred radio stations, For You, recently
+played, recently added and playlists), album/artist/song/genre grids and detail pages with search, sort, filters,
 paging, loves and add-to-playlist, browse modes (grid, list, column browser, timeline, activity and discover),
 playlist creation, editing, deletion, song add/remove/reorder, sharing/collaborator actions and smart-playlist
-creation, and songs/albums/artists favorites. Playback actions use the shared `PlaybackQueue.startPlaylist()`
-and `playAt()`, with `/api/activity/play` reporting, so queue/now-playing/lyrics follow navigation. The
-smart-playlist detail is read-only because the playlist detail endpoint does not return rules and PATCH cannot
-edit them; adding/appending to a non-empty queue is not exposed by `PlaybackQueue` yet, so screens start a
-playlist or play a row. Music radio stays in the extras wave.
+creation, and songs/albums/artists favorites. Each home row reads for itself and shows its own failure with a Retry
+button. Playback actions use the shared `PlaybackQueue.startPlaylist()` and `playAt()`, with `/api/activity/play`
+reporting, so queue/now-playing/lyrics follow navigation. The smart-playlist detail is read-only because the playlist
+detail endpoint does not return rules and PATCH cannot edit them.
+
+`MusicItemArea` is the pointer of every music card and row: a click selects the item, a double click plays it and a
+right click opens `DesktopItemContextMenu`. The panel opens after the double-click interval, so that the second click
+still meets the same card. A card's title, or Return or Space, opens the page of an album or artist; Return plays a
+song. In a playlist a click selects the song and plays from it.
+
+`DesktopViewMemory` keeps choices of the signed-in account on this device through `DesktopSettings::viewState()` and
+`setViewState()`: the browse mode, cards or list for albums and artists, the split of the column browser, and the
+order, widths and visibility of the song list's columns (`MusicListColumns`). The search, genre, order and page number
+of albums and artists are in the route instead, so Back finds them again.
 
 ### Metadata editing
 
@@ -1056,7 +1069,9 @@ requests one.
 ### Radio, party, media homes and downloads
 
 `MusicRadioPage` lists countries and subscriptions, stations with search/country filters, starring and a starred
-tab, starts/stops radio sessions and plays the chosen stream through the shared engine. Podcasts, Concerts and
+tab. `DesktopRadioController` in the shell plays the chosen station, so it goes on while other pages are open. It
+takes the most reliable stream first and the next one when a stream fails, and starts and stops the server's radio
+session. Pages and the player bar reach it through `DesktopRadio`. Podcasts, Concerts and
 Ebooks have recent-item home pages backed by `/api/user/recent` because the server has no richer media endpoints.
 Party invitations, rooms and session pages cover previews, joining, requests, host controls, queue skip/move/remove,
 step out/return, leave and recap playlist saving; the pages refresh by polling and manual reload, and host
@@ -1135,7 +1150,7 @@ server has newer data. `sampleInterval` also reads at an interval while the page
 the server does not announce. `refused(response)` tells whether the account lost access, in which case the page must
 drop its content, and `differs(shown, answer)` whether an answer changes anything on screen.
 
-The movie, TV, people and search pages declare one `DesktopLiveRead` per server read, which holds the
+The movie, TV, people, search, music and radio pages declare one `DesktopLiveRead` per server read, which holds the
 `DesktopLiveReload` and the answer:
 
 ```qml
@@ -1152,7 +1167,9 @@ DesktopLiveRead {
 
 `load()` shows the loading state; `refresh()` and live changes keep the content until the answer arrives. `value`,
 `rows`, `meta`, `loading`, `errorMessage` and `notFound` hold the result, and `show(value, meta)` takes over the
-answer of the page's own write. When the shown page no longer exists, the read goes to the last one. A `Repeater`
+answer of the page's own write. `merge(item)` puts a saved item into its row. When the shown page no longer exists, the
+read goes to the last one. `DesktopPagedRead` is its counterpart for a list that grows with "Load more" or on
+scrolling: `more()` appends the next page, and a live change reads as many pages again as are shown. A `Repeater`
 over such a list takes a `DesktopRowModel`, which keeps the delegate of every item the new list still holds, with its
 focus, open menu and artwork. A delegate takes its item from `JSON.parse(model.json)`. `denied` tells a refusal (403)
 from other errors.
@@ -1249,7 +1266,9 @@ session state plus persisted mode, and checks that closing either window request
 `tst_desktop_shell.qml` (shell layout, media selector, navigation, footer, context panel, now-playing bar, toasts
 and every route manifest entry), `tst_desktop_shell_controls.qml` (shortcuts, quick search, queue edits, details,
 lyrics, panel size and recent items), `tst_desktop_metadata.qml` (the metadata form), `tst_desktop_lyrics_dialog.qml`,
-`tst_desktop_album_duplicates.qml`, `tst_desktop_title_bar.qml` (frameless title-bar dragging, window
+`tst_desktop_album_duplicates.qml`, `tst_desktop_music_library.qml`, `tst_desktop_music_browse.qml` and
+`tst_desktop_music_playlists.qml` (the music pages), `tst_desktop_radio_player.qml` (the station beyond its page),
+`tst_desktop_title_bar.qml` (frameless title-bar dragging, window
 controls, maximize toggle and resize grips), `tst_typography.qml` (role metadata, script rules, input rules, mono
 tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings mode action),
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `FakeServer.qml` is the API of a page test: it

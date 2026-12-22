@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.DesktopTheme
+import Baander.Desktop.Components
 import Baander.Desktop.Screens
 
 TestCase {
@@ -477,6 +478,41 @@ TestCase {
         verify(!page.addSongButton.visible);
         page.playButton.activate();
         compare(controller.playbackQueue.calls.length, 3);
+    }
+
+    Component {
+        id: selectionHostComponent
+        QtObject {
+            property var opened: []
+            function selectItem(kind, publicId) { opened = opened.concat([kind + " " + publicId]); }
+        }
+    }
+
+    function test_a_click_on_a_playlist_song_selects_it_and_plays_from_there() {
+        const songs = [1, 2, 3].map(n => ({ publicId: "s" + n, title: "Song " + n, available: n !== 2, length: 100 }));
+        const controller = createController();
+        const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
+            api: createApi({ "GET /api/playlists/pl1": ok(envelope({ publicId: "pl1", name: "Trip", ownerPublicId: "viewer2", songs: songs })) }),
+            controller: controller, router: createRouter(), auth: createAuth("viewer1"), params: { publicId: "pl1" }
+        });
+        tryCompare(page, "state", "ready");
+        const host = createTemporaryObject(selectionHostComponent, testCase);
+        DesktopSelection.host = host;
+        const click = function(index) {
+            const row = page.trackRepeater.itemAt(index);
+            waitForItemPolished(row.parent);
+            mouseClick(row, 200, row.height / 2);
+        };
+        compare(page.trackRepeater.itemAt(0).subtitle, "Unknown artist");
+        click(2);
+        click(1);
+        DesktopSelection.host = null;
+        compare(host.opened, ["song s3", "song s2"]);
+        const calls = controller.playbackQueue.calls;
+        compare(calls.length, 1);
+        compare(calls[0].tracks.map(track => track.publicId), ["s1", "s3"]);
+        compare(calls[0].index, 1);
+        compare(page.actionError, "This song is unavailable.");
     }
 
     function test_playlist_detail_leave_and_error_retry() {

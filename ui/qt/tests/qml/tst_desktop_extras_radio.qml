@@ -1,6 +1,8 @@
 import QtQuick
 import QtTest
+import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Desktop.Shell
 
 TestCase {
     id: testCase
@@ -9,356 +11,267 @@ TestCase {
     width: 1280
     height: 900
 
-    function create(component, properties) {
-        return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
-    }
-
-    function response(ok, status, data) {
-        const map = { ok: ok, status: status, data: data, error: ok ? "" : "Request failed" };
-        if (!ok) {
-            map.error = "Request failed";
-            map.errorCode = "ERR";
-            map.errorReason = "";
-            map.retryAfterSeconds = 0;
-            map.networkError = 0;
-        }
-        return map;
-    }
-
-    function errorResponse(status, message, reason) {
-        return {
-            ok: false, status: status, data: null, error: message,
-            errorCode: "ERR", errorReason: reason || "", retryAfterSeconds: 0, networkError: 0
-        };
-    }
-
     Component {
-        id: fakeApiComponent
+        id: apiComponent
         QtObject {
             property var calls: []
-            property var handler: null
-            function dispatch(method, path, body, query, callback) {
-                const record = { method: method, path: path, body: body || {}, query: query || {} };
-                calls = calls.concat([record]);
-                let answer = { ok: false, status: 404, data: null, error: "No handler", errorCode: "ERR", errorReason: "", retryAfterSeconds: 0, networkError: 0 };
-                if (handler) answer = handler(method, path, body || {}, query || {}) || answer;
-                if (callback && typeof callback === "function") callback(answer);
+            /** Answers by "METHOD path": rows, a function of the body, or a number for a failure with that status. */
+            property var routes: ({})
+            function invoke(method, path, input, callback) {
+                calls = calls.concat([{ method: method, path: path, input: input }]);
+                const route = routes[method + " " + path];
+                const answer = typeof route === "function" ? route(input) : route;
+                if (answer === undefined || typeof answer === "number") {
+                    callback({ ok: false, status: answer || 404, error: "The service is away." });
+                    return;
+                }
+                const rows = path.endsWith("/stations") ? answer.slice(input.offset, input.offset + input.limit) : answer;
+                callback({ ok: true, status: 200, data: { data: rows, meta: { total: answer.length } } });
             }
-            function get(path, callback) { dispatch("GET", path, {}, {}, callback); }
-            function getWithQuery(path, query, callback) { dispatch("GET", path, {}, query || {}, callback); }
-            function post(path, body, callback) { dispatch("POST", path, body || {}, {}, callback); }
-            function patch(path, body, callback) { dispatch("PATCH", path, body || {}, {}, callback); }
-            function remove(path, body, callback) { dispatch("DELETE", path, body || {}, {}, callback); }
-            function del(path, body, callback) { dispatch("DELETE", path, body || {}, {}, callback); }
+            function getWithQuery(path, query, callback) { invoke("GET", path, query, callback); }
+            function post(path, body, callback) { invoke("POST", path, body, callback); }
+            function remove(path, body, callback) { invoke("DELETE", path, body, callback); }
+            function made(method, path) { return calls.filter(call => call.method === method && call.path === path); }
         }
     }
 
     Component {
-        id: fakeControllerComponent
+        id: controllerComponent
         QtObject {
             property QtObject musicEngine: QtObject {
-                property var playCalls: []
-                property int stopCalls: 0
-                property bool playResult: true
+                property bool radioActive: false
+                property var currentTrack: ({})
                 property string state: "idle"
-                property string errorMessage: ""
-                property string lastPlayedUrl: ""
-                function playRadioStream(url, title, stationId, artworkUrl) {
-                    playCalls = playCalls.concat([{ url: url, title: title, stationId: stationId, artworkUrl: artworkUrl }]);
-                    lastPlayedUrl = url;
-                    if (playResult) {
-                        state = "playing";
-                        errorMessage = "";
-                    } else {
-                        errorMessage = "The stream is unavailable.";
-                    }
-                    return playResult;
+                property var streams: []
+                function playRadioStream(url, title, stationId) {
+                    streams = streams.concat([url]);
+                    radioActive = true;
+                    currentTrack = { publicId: "radio:" + stationId, title: title, isRadio: true, stationId: stationId };
+                    state = "playing";
+                    return true;
                 }
                 function stopRadioStream() {
-                    stopCalls += 1;
+                    radioActive = false;
+                    currentTrack = {};
                     state = "idle";
                 }
-                function stop() { stopCalls += 1; state = "idle"; }
             }
         }
     }
 
+    Component { id: radioComponent; DesktopRadioController {} }
     Component {
-        id: fakeAuthComponent
+        id: toastsComponent
         QtObject {
-            property bool authenticated: true
-            property string publicId: "user-1"
-            property bool guest: false
+            property string text: ""
+            function notify(text) { this.text = text; }
+        }
+    }
+    Component { id: pageComponent; MusicRadioPage {} }
+
+    Component {
+        id: liveComponent
+        QtObject {
+            property bool ready: true
+            property var families: ["radio"]
+            signal changed(var families)
+            function isFamily(family) { return families.indexOf(family) >= 0; }
         }
     }
 
-    Component {
-        id: fakeRouterComponent
-        QtObject {
-            property string path: "/music/radio"
-            property var navigations: []
-            function navigate(path) { navigations = navigations.concat([path]); this.path = path; }
-            function replace(path) { navigations = navigations.concat([path]); this.path = path; }
-        }
-    }
-
-    Component {
-        id: radioPageComponent
-        MusicRadioPage {}
-    }
-
-    readonly property string logo: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-
-    function station(id, name, country, streams) {
+    function station(id, name, country) {
         return {
-            publicId: id, sourceId: "src-1", externalId: "ext-" + id, name: name,
-            country: country, language: "Danish", genres: ["Pop"], tags: [],
-            streams: streams || [{ url: "https://stream.example/" + id, format: "mp3", bitrate: 128, reliability: 1.0 }],
-            logo: testCase.logo, website: null, lastCheckedAt: null, createdAt: "2026-01-01T00:00:00Z",
-            updatedAt: "2026-01-01T00:00:00Z"
+            publicId: id, name: name, country: country, language: "Danish", genres: ["Pop"], logo: null,
+            streams: [{ url: "https://stream.baander.app/" + id, format: "mp3", bitrate: 128, reliability: 1 }]
         };
     }
 
-    function makePage(api, controller, router) {
-        return create(radioPageComponent, {
-            api: api,
-            controller: controller,
-            auth: create(fakeAuthComponent),
-            router: router || create(fakeRouterComponent)
-        });
+    readonly property var everyStation: [station("st-1", "Radio One", "DK"), station("st-2", "Radio Two", "SE"), station("st-3", "Radio Three", "DK")]
+
+    function createPage(routes) {
+        const state = {
+            subscriptions: [{ publicId: "sub-1", sourceId: "src-1", countryCode: "DK" }],
+            starred: [{ stationId: "st-1" }, { stationId: "gone" }]
+        };
+        const api = createTemporaryObject(apiComponent, testCase);
+        api.routes = Object.assign({
+            "GET /api/radio/countries": [{ code: "SE", name: "Sweden", station_count: 9 }, { code: "DK", name: "Denmark", station_count: 5 }],
+            "GET /api/radio/subscriptions": () => state.subscriptions,
+            "POST /api/radio/subscriptions": body => {
+                state.subscriptions = state.subscriptions.concat([{ publicId: "sub-2", sourceId: "src-2", countryCode: body.countryCode }]);
+                return [];
+            },
+            "DELETE /api/radio/subscriptions/DK": () => { state.subscriptions = []; return []; },
+            "POST /api/radio/subscriptions/DK/refresh": [],
+            "GET /api/radio/starred": () => state.starred,
+            "POST /api/radio/starred": body => { state.starred = state.starred.concat([{ stationId: body.stationId }]); return []; },
+            "DELETE /api/radio/starred/st-1": () => { state.starred = []; return []; },
+            "GET /api/radio/stations": query => query.publicIds
+                ? everyStation.filter(row => query.publicIds.split(",").indexOf(row.publicId) >= 0)
+                : everyStation.filter(row => (!query.country || row.country === query.country)
+                    && (!query.q || row.name.indexOf(query.q) >= 0)),
+            "POST /api/radio/session/start": [],
+            "POST /api/radio/session/stop": []
+        }, routes || {});
+        const controller = createTemporaryObject(controllerComponent, testCase);
+        DesktopRadio.host = createTemporaryObject(radioComponent, testCase, { api: api, controller: controller });
+        const toasts = createTemporaryObject(toastsComponent, testCase);
+        DesktopToasts.host = toasts;
+        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, { api: api, controller: controller });
+        return { api: api, engine: controller.musicEngine, page: page, toasts: toasts, state: state };
     }
 
-    function test_countries_subscriptions_filter_and_refresh() {
-        const api = create(fakeApiComponent);
-        const controller = create(fakeControllerComponent);
-        let subscriptions = [
-            { publicId: "sub-1", userId: "user-1", sourceId: "src-1", countryCode: "DK", lastSyncedAt: null, createdAt: "2026-01-01T00:00:00Z" }
-        ];
-        let refreshCalls = 0;
-        const countries = [
-            { code: "DK", name: "Denmark", station_count: 5 },
-            { code: "SE", name: "Sweden", station_count: 3 }
-        ];
-        api.handler = function(method, path, body, query) {
-            if (method === "GET" && path === "/api/radio/countries") return response(true, 200, { data: countries });
-            if (method === "GET" && path === "/api/radio/subscriptions") return response(true, 200, { data: subscriptions });
-            if (method === "GET" && path === "/api/radio/starred") return response(true, 200, { data: [] });
-            if (method === "POST" && path === "/api/radio/subscriptions") {
-                const created = { publicId: "sub-2", userId: "user-1", sourceId: "src-2", countryCode: body.countryCode, lastSyncedAt: null, createdAt: "2026-01-01T00:00:00Z" };
-                subscriptions = subscriptions.concat([created]);
-                return response(true, 201, { data: created });
-            }
-            if (method === "DELETE" && path === "/api/radio/subscriptions/DK") {
-                subscriptions = subscriptions.filter(function(sub) { return sub.countryCode !== "DK"; });
-                return response(true, 204, null);
-            }
-            if (method === "POST" && path === "/api/radio/subscriptions/SE/refresh") {
-                refreshCalls += 1;
-                return response(true, 200, { data: { synced: "queued" } });
-            }
-            return errorResponse(404, "Unexpected " + method + " " + path);
-        };
-        const page = makePage(api, controller);
-        verify(page !== null);
-        wait(0);
-        compare(page.routeName, "music.radio");
-        compare(page.countriesState, "ready");
-        compare(page.countries.length, 2);
-        compare(page.subscriptionsState, "ready");
-        compare(page.isSubscribed("DK"), true);
-        compare(page.visibleCountries[0].code, "DK");
-        compare(page.countriesRepeater.count, 2);
-
-        page.countryFilter = "swe";
-        wait(0);
-        compare(page.visibleCountries.length, 1);
-        compare(page.visibleCountries[0].code, "SE");
-        page.countryFilter = "";
-        wait(0);
-
-        page.toggleCountrySubscription("DK");
-        wait(0);
-        const deleteCall = api.calls.filter(function(c) { return c.method === "DELETE"; })[0];
-        verify(deleteCall !== undefined);
-        compare(deleteCall.path, "/api/radio/subscriptions/DK");
-        compare(deleteCall.body.sourceId, "src-1");
-        compare(page.isSubscribed("DK"), false);
-        verify(page.notice.indexOf("Unsubscribed") >= 0);
-
-        page.toggleCountrySubscription("SE");
-        wait(0);
-        const postSub = api.calls.filter(function(c) { return c.method === "POST" && c.path === "/api/radio/subscriptions"; })[0];
-        verify(postSub !== undefined);
-        compare(postSub.body.countryCode, "SE");
-        compare(page.isSubscribed("SE"), true);
-
-        page.refreshCountry("SE");
-        wait(0);
-        compare(refreshCalls, 1);
-        const refreshCall = api.calls.filter(function(c) { return c.path === "/api/radio/subscriptions/SE/refresh"; })[0];
-        verify(refreshCall !== undefined);
-        compare(refreshCall.method, "POST");
-        verify(page.notice.indexOf("queued") >= 0);
+    function cleanup() {
+        DesktopRadio.host = null;
+        DesktopToasts.host = null;
     }
 
-    function test_countries_error_and_empty_states() {
-        const api = create(fakeApiComponent);
-        const controller = create(fakeControllerComponent);
-        api.handler = function(method, path) {
-            if (path === "/api/radio/countries") return errorResponse(500, "Radio service unavailable");
-            if (path === "/api/radio/subscriptions") return response(true, 200, { data: [] });
-            if (path === "/api/radio/starred") return response(true, 200, { data: [] });
-            return errorResponse(404, "unexpected");
-        };
-        const page = makePage(api, controller);
-        wait(0);
-        compare(page.countriesState, "error");
-        compare(page.countriesError, "Radio service unavailable");
-        compare(page.state, "error");
-        verify(page.countriesErrorState.visible);
-
-        api.handler = function(method, path) {
-            if (path === "/api/radio/countries") return response(true, 200, { data: [] });
-            if (path === "/api/radio/subscriptions") return response(true, 200, { data: [] });
-            if (path === "/api/radio/starred") return response(true, 200, { data: [] });
-            return errorResponse(404, "unexpected");
-        };
-        page.loadCountries();
-        wait(0);
-        compare(page.countriesState, "ready");
-        compare(page.countries.length, 0);
-        verify(page.countriesEmptyState.visible);
+    function test_subscribed_countries_come_first_and_the_filter_narrows_them() {
+        const f = createPage();
+        compare(f.page.visibleCountries.map(country => country.code), ["DK", "SE"]);
+        compare(f.page.countriesRepeater.count, 2);
+        f.page.countryFilter = "swe";
+        compare(f.page.visibleCountries.map(country => country.code), ["SE"]);
+        f.page.countryFilter = "nowhere";
+        verify(f.page.countriesEmptyState.visible);
+        compare(f.page.countriesEmptyState.title, "No countries match your filter.");
     }
 
-    function test_stations_search_star_play_stop_and_starred_tab() {
-        const api = create(fakeApiComponent);
-        const controller = create(fakeControllerComponent);
-        const stationOne = station("st-1", "Radio One", "DK", [
-            { url: "https://stream.example/one-low", format: "mp3", bitrate: 64, reliability: 0.4 },
-            { url: "https://stream.example/one-high", format: "aac", bitrate: 192, reliability: 0.9 }
-        ]);
-        const stationTwo = station("st-2", "Radio Two", "SE");
-        const stationThree = station("st-3", "No Streams", "DK", []);
-        let starred = [{ userId: "user-1", stationId: "st-1", starredAt: "2026-01-01T00:00:00Z" }];
-        const allStations = [stationOne, stationTwo, stationThree];
-        api.handler = function(method, path, body, query) {
-            if (method === "GET" && path === "/api/radio/countries") return response(true, 200, { data: [{ code: "DK", name: "Denmark", station_count: 3 }] });
-            if (method === "GET" && path === "/api/radio/subscriptions") return response(true, 200, { data: [{ publicId: "sub-1", countryCode: "DK", sourceId: "src-1" }] });
-            if (method === "GET" && path === "/api/radio/starred") return response(true, 200, { data: starred });
-            if (method === "GET" && path === "/api/radio/stations") {
-                if (query.publicIds) {
-                    const wanted = String(query.publicIds).split(",");
-                    return response(true, 200, { data: allStations.filter(function(item) { return wanted.indexOf(item.publicId) >= 0; }), meta: { total: wanted.length, limit: query.limit, offset: 0 } });
-                }
-                let rows = allStations.slice();
-                if (query.country) rows = rows.filter(function(item) { return item.country === query.country; });
-                if (query.q) {
-                    const needle = String(query.q).toLowerCase();
-                    rows = rows.filter(function(item) { return item.name.toLowerCase().indexOf(needle) >= 0; });
-                }
-                return response(true, 200, { data: rows, meta: { total: rows.length, limit: query.limit, offset: query.offset || 0 } });
-            }
-            if (method === "POST" && path === "/api/radio/starred") {
-                starred = starred.concat([{ userId: "user-1", stationId: body.stationId, starredAt: "2026-01-02T00:00:00Z" }]);
-                return response(true, 201, { data: starred[starred.length - 1] });
-            }
-            if (method === "DELETE" && path === "/api/radio/starred/st-2") {
-                starred = starred.filter(function(item) { return item.stationId !== "st-2"; });
-                return response(true, 204, null);
-            }
-            if (method === "POST" && path === "/api/radio/session/start") return response(true, 200, { data: { stationId: body.stationId, streamUrl: body.streamUrl } });
-            if (method === "POST" && path === "/api/radio/session/stop") return response(true, 200, { data: null });
-            return errorResponse(404, "Unexpected " + method + " " + path);
-        };
-        const page = makePage(api, controller);
-        wait(0);
-        compare(page.countriesState, "ready");
-        compare(page.starredState, "ready");
+    function test_subscribe_unsubscribe_and_update_the_stations() {
+        const f = createPage();
+        findChild(f.page, "radioCountrySubscribe-SE").activate();
+        compare(f.api.made("POST", "/api/radio/subscriptions")[0].input, { countryCode: "SE" });
+        compare(f.page.subscribedCodes, ["DK", "SE"]);
 
-        page.selectTab("stations");
-        wait(0);
-        compare(page.stationsState, "ready");
-        compare(page.stationRepeater.count, 3);
-        compare(page.stations[0].publicId, "st-1");
+        findChild(f.page, "radioCountryRefresh-DK").activate();
+        compare(f.api.made("POST", "/api/radio/subscriptions/DK/refresh").length, 1);
+        compare(f.toasts.text, "The stations of Denmark are being updated.");
 
-        page.stationQuery = "Two";
-        wait(0);
-        page.loadStations();
-        wait(0);
-        compare(page.stations.length, 1);
-        compare(page.stations[0].publicId, "st-2");
-        const searchCall = api.calls.filter(function(c) { return c.path === "/api/radio/stations" && c.query.q === "Two"; })[0];
-        verify(searchCall !== undefined);
-        compare(page.stationsState, "ready");
+        findChild(f.page, "radioCountrySubscribe-DK").activate();
+        compare(f.api.made("DELETE", "/api/radio/subscriptions/DK")[0].input, { sourceId: "src-1" });
+        compare(f.page.subscribedCodes, []);
+    }
 
-        page.stationQuery = "";
-        page.stationCountry = "DK";
-        page.loadStations();
-        wait(0);
-        compare(page.stations.length, 2);
-        verify(api.calls.some(function(c) { return c.path === "/api/radio/stations" && c.query.country === "DK"; }));
-        page.stationsState = "idle";
-        page.stationCountry = "";
-        page.selectTab("stations");
-        page.loadStations();
-        wait(0);
-        compare(page.stations.length, 3);
+    function test_a_refused_subscription_says_so() {
+        const f = createPage({ "POST /api/radio/subscriptions": 500 });
+        findChild(f.page, "radioCountrySubscribe-SE").activate();
+        verify(f.toasts.text.indexOf("The service is away.") >= 0, f.toasts.text);
+        compare(f.page.pendingCountry, "");
+        compare(f.page.subscribedCodes, ["DK"]);
+    }
 
-        compare(page.isStarred("st-1"), true);
-        page.toggleStar("st-2");
-        wait(0);
-        compare(page.isStarred("st-2"), true);
-        const starCall = api.calls.filter(function(c) { return c.method === "POST" && c.path === "/api/radio/starred"; })[0];
-        verify(starCall !== undefined);
-        compare(starCall.body.stationId, "st-2");
-        page.toggleStar("st-2");
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "DELETE" && c.path === "/api/radio/starred/st-2"; }));
-        compare(page.isStarred("st-2"), false);
+    function test_failed_subscriptions_are_shown_and_read_again() {
+        const f = createPage({ "GET /api/radio/subscriptions": 500 });
+        verify(f.page.subscriptionsNotice.visible);
+        // The countries stay in place, but which of them are subscribed is unknown.
+        compare(f.page.countriesRepeater.count, 2);
+        verify(!findChild(f.page, "radioCountrySubscribe-DK").enabled);
 
-        page.selectTab("starred");
-        wait(0);
-        compare(page.starredStationsState, "ready");
-        compare(page.starredStations.length, 1);
-        compare(page.starredStations[0].publicId, "st-1");
-        verify(api.calls.some(function(c) { return c.path === "/api/radio/stations" && c.query.publicIds === "st-1"; }));
-        compare(page.starredRepeater.count, 1);
+        f.api.routes = Object.assign({}, f.api.routes, { "GET /api/radio/subscriptions": f.state.subscriptions });
+        findChild(f.page, "radioSubscriptionsRetry").activate();
+        verify(!f.page.subscriptionsNotice.visible);
+        compare(f.page.subscribedCodes, ["DK"]);
+        verify(findChild(f.page, "radioCountrySubscribe-DK").enabled);
+    }
 
-        page.togglePlayStation(stationOne);
-        wait(0);
-        const engine = controller.musicEngine;
-        compare(engine.playCalls.length, 1);
-        compare(engine.playCalls[0].url, "https://stream.example/one-high");
-        compare(engine.playCalls[0].title, "Radio One");
-        compare(engine.playCalls[0].stationId, "st-1");
-        compare(engine.playCalls[0].artworkUrl, testCase.logo);
-        compare(page.playing, true);
-        compare(page.activeStation.publicId, "st-1");
-        verify(page.activeStationCard.visible);
-        const startSession = api.calls.filter(function(c) { return c.path === "/api/radio/session/start"; })[0];
-        verify(startSession !== undefined);
-        compare(startSession.body.stationId, "st-1");
-        compare(startSession.body.streamUrl, "https://stream.example/one-high");
+    function test_failed_countries_offer_a_retry() {
+        const f = createPage({ "GET /api/radio/countries": 500 });
+        verify(f.page.countriesErrorState.visible);
+        compare(f.page.countriesErrorState.message, "The service is away.");
+        f.api.routes = Object.assign({}, f.api.routes, { "GET /api/radio/countries": [] });
+        f.page.countriesErrorState.retryRequested();
+        verify(f.page.countriesEmptyState.visible);
+        compare(f.page.countriesEmptyState.title, "No countries available.");
+    }
 
-        page.togglePlayStation(stationOne);
-        wait(0);
-        compare(engine.stopCalls, 1);
-        compare(page.playing, false);
-        compare(page.activeStation, null);
-        verify(api.calls.some(function(c) { return c.path === "/api/radio/session/stop"; }));
+    function test_stations_are_searched_and_picked_by_country() {
+        const f = createPage();
+        compare(f.api.made("GET", "/api/radio/stations").length, 0);
+        f.page.selectTab("stations");
+        tryCompare(f.page.stationsList, "count", 3);
+        findChild(f.page, "radioStationCountry-DK").activate();
+        tryCompare(f.page.stationsList, "count", 2);
+        findChild(f.page, "radioStationSearch").text = "Three";
+        tryCompare(f.page.stationsList, "count", 1);
+        const queries = f.api.made("GET", "/api/radio/stations").map(call => call.input);
+        compare(queries[queries.length - 1], { limit: 200, offset: 0, country: "DK", q: "Three" });
+        findChild(f.page, "radioStationSearch").text = "Four";
+        tryVerify(() => f.page.stationsEmptyState.visible);
+    }
 
-        page.playStation(stationThree);
-        wait(0);
-        verify(page.actionError.indexOf("no streams") >= 0);
-        compare(page.allStreamsFailed, true);
-        compare(engine.playCalls.length, 1);
+    function test_the_stations_of_a_large_country_are_read_as_the_list_scrolls() {
+        const many = Array.from({ length: 250 }, (_, index) => station("st-" + index, "Radio " + index, "DK"));
+        const f = createPage({ "GET /api/radio/stations": many });
+        f.page.selectTab("stations");
+        tryCompare(f.page.stationsList, "count", 200);
+        f.page.stationsList.positionViewAtEnd();
+        tryCompare(f.page.stationsList, "count", 250);
+        verify(f.page.stationsList.contentY > 0);
+        verify(f.page.stations.complete);
+    }
 
-        engine.playResult = false;
-        page.playStation(stationTwo);
-        wait(0);
-        verify(page.actionError.length > 0);
-        compare(page.playing, false);
-        compare(page.allStreamsFailed, true);
-        compare(page.streamError, "The stream is unavailable.");
+    function test_star_and_unstar_a_station() {
+        const f = createPage();
+        f.page.selectTab("starred");
+        tryCompare(f.page.starredList, "count", 1);
+        compare(f.api.made("GET", "/api/radio/stations")[0].input.publicIds, "st-1,gone");
+
+        f.page.selectTab("stations");
+        tryCompare(f.page.stationsList, "count", 3);
+        tryVerify(() => f.page.stationsList.itemAtIndex(1) !== null);
+        const second = f.page.stationsList.itemAtIndex(1);
+        compare(second.starButton.text, "Star station");
+        second.starButton.activate();
+        compare(f.api.made("POST", "/api/radio/starred")[0].input, { stationId: "st-2" });
+        compare(second.starButton.text, "Unstar station");
+        f.page.selectTab("starred");
+        tryCompare(f.page.starredList, "count", 2);
+        tryVerify(() => f.page.starredList.itemAtIndex(0) !== null);
+
+        f.page.starredList.itemAtIndex(0).starButton.activate();
+        compare(f.api.made("DELETE", "/api/radio/starred/st-1").length, 1);
+        tryCompare(f.page.starredList, "count", 1);
+    }
+
+    function test_no_starred_stations() {
+        const f = createPage({ "GET /api/radio/starred": [] });
+        f.page.selectTab("starred");
+        tryVerify(() => f.page.starredEmptyState.visible);
+        compare(f.page.starredEmptyState.title, "No starred stations yet.");
+    }
+
+    function test_a_row_plays_and_stops_its_station() {
+        const f = createPage();
+        f.page.selectTab("stations");
+        tryCompare(f.page.stationsList, "count", 3);
+        const first = f.page.stationsList.itemAtIndex(0);
+        const second = f.page.stationsList.itemAtIndex(1);
+        compare(first.playButton.text, "Play");
+        first.playButton.activate();
+        compare(f.engine.streams, ["https://stream.baander.app/st-1"]);
+        compare(first.playButton.text, "Stop");
+        compare(findChild(first, "radioStationStatus").text, "LIVE");
+        verify(!second.active);
+        second.playButton.activate();
+        verify(!first.active);
+        second.playButton.activate();
+        compare(f.engine.radioActive, false);
+        compare(second.playButton.text, "Play");
+    }
+
+    function test_a_change_on_the_server_keeps_the_rows() {
+        const f = createPage();
+        const live = createTemporaryObject(liveComponent, testCase);
+        f.page.selectTab("stations");
+        tryCompare(f.page.stationsList, "count", 3);
+        const first = f.page.stationsList.itemAtIndex(0);
+        for (const part of [f.page.starredRead, f.page.stations]) {
+            Array.from(part.children).filter(child => child.live !== undefined).forEach(child => child.live = live);
+        }
+        f.state.starred = [{ stationId: "st-3" }];
+        live.changed(["radio"]);
+        tryVerify(() => f.page.stationsList.itemAtIndex(2).starred);
+        verify(!first.starred);
+        verify(f.page.stationsList.itemAtIndex(0) === first);
     }
 }

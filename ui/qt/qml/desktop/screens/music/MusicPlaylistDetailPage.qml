@@ -2,6 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
+/** A playlist with its songs. A click on a song shows it in the context panel and plays the playlist from there. */
 FocusScope {
     id: page
     objectName: "musicPlaylistDetailPage"
@@ -399,6 +400,7 @@ FocusScope {
                 iconName: "play"
                 size: "sm"
                 variant: "primary"
+                visible: page.songs.some(song => song.available !== false)
                 onClicked: page.playAll()
             }
         }
@@ -506,8 +508,10 @@ FocusScope {
             color: DesktopTheme.color.border
         }
 
-        DesktopScrollArea {
+        DesktopPageScrollArea {
             id: contentScroll
+            router: page.router
+            ready: page.state === "ready"
             width: parent.width
             height: Math.max(120, parent.height - header.height - 132)
 
@@ -527,11 +531,11 @@ FocusScope {
 
                 Repeater {
                     id: trackRepeater
-                    model: page.songs
+                    model: DesktopRowModel { items: page.songs }
 
                     delegate: MusicTrackRow {
                         readonly property int songIndex: index
-                        readonly property var song: modelData || ({})
+                        readonly property var song: JSON.parse(model.json)
                         objectName: "musicPlaylistTrack-" + index
                         width: parent ? parent.width : 0
                         songData: song
@@ -541,9 +545,7 @@ FocusScope {
                         auth: page.auth
                         numberText: String(song.position !== undefined && song.position !== null ? Number(song.position) + 1 : index + 1)
                         title: String(song.title || song.publicId || "Unknown")
-                        subtitle: [song.artistName, song.albumName].filter(function(v) {
-                            return v !== undefined && v !== null && String(v).length > 0;
-                        }).join(" · ")
+                        subtitle: [song.artistName || "Unknown artist", song.albumName].filter(part => part).join(" · ")
                         durationText: player.formatDuration(song.length)
                         available: song.available !== false
                         badgeText: song.available === false ? "Unavailable" : ""
@@ -553,7 +555,10 @@ FocusScope {
                         showMoveDown: page.canEditSongs
                         canMoveUp: songIndex > 0
                         canMoveDown: songIndex < page.songs.length - 1
-                        onActivated: page.playFrom(songIndex)
+                        onActivated: {
+                            DesktopSelection.select("song", String(song.publicId || ""));
+                            page.playFrom(songIndex);
+                        }
                         onDetailsRequested: page.openSongDetails(songIndex)
                         onRemoveRequested: page.removeSong(songIndex)
                         onMoveUpRequested: page.reorderSong(songIndex, songIndex - 1)

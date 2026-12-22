@@ -73,6 +73,7 @@ TestCase {
     Component {
         id: fakeControllerComponent
         QtObject {
+            property QtObject musicEngine: QtObject { property var currentTrack: ({}) }
             property QtObject playbackQueue: QtObject {
                 property var queue: []
                 property int currentIndex: 0
@@ -133,6 +134,71 @@ TestCase {
         }
     }
 
+    /** The shell's part in a selection, which marks the item the details panel holds. */
+    Component {
+        id: selectionHostComponent
+        QtObject {
+            property QtObject contextPanel: QtObject {
+                property QtObject details: QtObject {
+                    property string kind: ""
+                    property string publicId: ""
+                }
+            }
+            function followItem(kind, publicId) {
+                contextPanel.details.kind = kind;
+                contextPanel.details.publicId = publicId;
+            }
+            function selectItem(kind, publicId) { followItem(kind, publicId); }
+        }
+    }
+
+    /** Stands for the settings of this device, which pages find under this name. */
+    property QtObject desktopSettings: QtObject {
+        property var kept: ({})
+        function viewState(account, name) { return kept[account + "/" + name] || ""; }
+        function setViewState(account, name, value) { kept[account + "/" + name] = value; }
+    }
+
+    property var selection: null
+    property var toasts: null
+
+    function init() {
+        testCase.desktopSettings.kept = {};
+        testCase.selection = createTemporaryObject(selectionHostComponent, testCase);
+        testCase.toasts = createTemporaryObject(toastHostComponent, testCase);
+        DesktopSelection.host = testCase.selection;
+        DesktopToasts.host = testCase.toasts;
+    }
+
+    function cleanup() {
+        DesktopSelection.host = null;
+        DesktopToasts.host = null;
+    }
+
+    function openBrowse(routes, view) {
+        return createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
+            api: createApi(routes), controller: createController(), router: createRouter(view ? { view: view } : {}),
+            auth: createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
+        });
+    }
+
+    function songRow(view, index) {
+        waitForItemPolished(view.list);
+        return view.list.itemAtIndex(index);
+    }
+
+    readonly property var songRoutes: ({
+        "GET /api/songs/": function(body, query) {
+            const page = query.cursor ? Number(query.cursor) : 0;
+            const songs = [];
+            for (let i = page * 100; i < page * 100 + 100; ++i) {
+                songs.push({ publicId: "song" + i, title: "Song " + i, artistName: "Artist", albumName: "Album",
+                             albumId: "album1", available: i !== 2, length: 200, year: 2001, bitrate: 320000 });
+            }
+            return ok(envelope(songs, { next_cursor: page < 2 ? String(page + 1) : null, has_next_page: page < 2, total: 300 }));
+        }
+    })
+
     Component { id: songsComponent; MusicSongsPage { anchors.fill: parent } }
     Component { id: browseComponent; MusicBrowsePage { anchors.fill: parent } }
 
@@ -186,11 +252,11 @@ TestCase {
         compare(browser.genreColumn.listView.count, 3);
         compare(browser.songsList.count, 2);
         compare(browser.genreColumn.rows[0].isAll, true);
-        const shell = createTemporaryObject(selectionHostComponent, testCase);
-        DesktopSelection.host = shell;
-        browser.songsList.itemAtIndex(1).selected();
-        DesktopSelection.host = null;
-        compare(shell.followed, ["song", "song2"]);
+        const second = browser.songsList.itemAtIndex(1);
+        waitForItemPolished(browser.songsList);
+        mouseClick(second, 100, 10);
+        compare(testCase.selection.contextPanel.details.publicId, "song2");
+        compare(controller.playbackQueue.calls.length, 0);
         compare(browser.focusedSongIndex, 1);
         verify(Math.abs(browser.genreColumn.width - browser.width / 3) <= 1);
         verify(browser.topHeight > 0 && browser.topHeight < browser.height);
@@ -217,18 +283,8 @@ TestCase {
         compare(controller.playbackQueue.calls[0].id, "album1");
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
 
-        const toasts = createTemporaryObject(toastHostComponent, testCase);
-        DesktopToasts.host = toasts;
         browser.playSong(1);
-        DesktopToasts.host = null;
-        compare(toasts.shown, ["This song is unavailable."]);
-
-        browser.openSongDetails(0);
-        compare(router.navigations[router.navigations.length - 1], "/music/songs/song1");
-        browser.openAddDialog(0);
-        wait(0);
-        verify(browser.addDialog.opened);
-        browser.addDialog.close();
+        compare(testCase.toasts.shown, ["This song is unavailable."]);
 
         browser.albumColumn.selectIndex(0);
         wait(0);
@@ -245,14 +301,6 @@ TestCase {
         verify(api.lastRequest("GET", "/api/artists/").query.genre === undefined);
     }
 
-    Component {
-        id: selectionHostComponent
-        QtObject {
-            property var followed: []
-            function followItem(kind, publicId) { followed = [kind, publicId]; }
-        }
-    }
-
     function test_songs_column_browser_surfaces_load_errors_and_retry() {
         const routes = {
             "GET /api/genres/": failure(500, "Genres down"),
@@ -267,201 +315,218 @@ TestCase {
         });
         wait(0);
         const browser = page.columnBrowser;
-        compare(browser.genresError, "Genres down");
-        compare(browser.songsError, "Songs down");
+        compare(browser.genreColumn.errorMessage, "Genres down");
+        compare(browser.artistColumn.errorMessage, "Artists down");
+        verify(findChild(browser, "columnBrowserSongsRetry").visible);
         routes["GET /api/songs/"] = ok(envelope([
             { publicId: "song1", title: "Song One", available: true }
         ], { next_cursor: null, has_next_page: false, total: 1 }));
         api.routes = routes;
-        browser.loadSongs();
-        wait(0);
-        compare(browser.songsError, "");
+        findChild(browser, "columnBrowserSongsRetry").activate();
         compare(browser.songs.length, 1);
+        compare(browser.genreColumn.errorMessage, "Genres down");
     }
 
-    function test_browse_modes_grid_list_timeline_activity_discover_and_columns() {
-        const api = createApi({
-            "GET /api/genres/": ok(envelope([{ publicId: "g1", name: "Rock", slug: "rock" }])),
-            "GET /api/artists/": ok(envelope([{ publicId: "artist1", name: "Artist One" }], { current_page: 1, last_page: 1 })),
+    function test_grid_reads_more_albums_on_request() {
+        const page = openBrowse({
             "GET /api/albums/": function(body, query) {
-                if (query.sort === "year") {
-                    return ok(envelope([
-                        { publicId: "album90", title: "Nineties", year: 1999, artists: [] },
-                        { publicId: "album00", title: "Noughties", year: 2005, artists: [] },
-                        { publicId: "albumNoYear", title: "No Year", year: null, artists: [] }
-                    ], { current_page: 1, last_page: 1, per_page: 100, total: 3 }));
-                }
-                const pageNumber = Number(query.page) || 1;
-                return ok(envelope(
-                    pageNumber === 1
-                        ? [{ publicId: "album1", title: "Album One", year: 2020, artists: [{ name: "Artist One" }], coverImage: { url: "http://baander.app/a1.jpg" } }]
-                        : [{ publicId: "album2", title: "Album Two", year: 2021, artists: [] }],
-                    { current_page: pageNumber, last_page: 2, per_page: 24, total: 2 }
-                ));
-            },
-            "GET /api/songs/": function(body, query) {
-                if (query.cursor === "cursor1") {
-                    return ok(envelope([
-                        { publicId: "song3", title: "Song Three", artistName: "Artist One", albumName: "Album One", albumId: "album1", available: true, length: 100 }
-                    ], { next_cursor: null, prev_cursor: "cursor0", has_next_page: false, has_previous_page: true, total: 3, per_page: 100, stale_cursor: false }));
-                }
-                return ok(envelope([
-                    { publicId: "song1", title: "Song One", artistName: "Artist One", albumName: "Album One", albumId: "album1", available: true, length: 200 },
-                    { publicId: "song2", title: "Song Two", artistName: "Artist Two", albumName: "Album Two", albumId: "album2", available: true, length: 180 }
-                ], { next_cursor: "cursor1", prev_cursor: null, has_next_page: true, has_previous_page: false, total: 3, per_page: 100, stale_cursor: false }));
-            },
-            "GET /api/activity/history": function(body, query) {
-                const offset = Number(query.offset) || 0;
-                const now = new Date().toISOString();
-                if (offset === 0) {
-                    return ok(envelope([
-                        { publicId: "act1", songId: "song1", songTitle: "Played One", artistName: "Artist One", albumName: "Album One", albumId: "album1", songAvailable: true, playCount: 3, lastPlayedAt: now, createdAt: now }
-                    ], { total: 2, limit: 50, offset: 0 }));
-                }
-                return ok(envelope([
-                    { publicId: "act2", songId: "song2", songTitle: "Played Two", artistName: "Artist Two", albumName: "Album Two", albumId: "album2", songAvailable: true, playCount: 1, lastPlayedAt: "2020-01-01T00:00:00Z", createdAt: "2020-01-01T00:00:00Z" }
-                ], { total: 2, limit: 50, offset: 1 }));
-            },
+                return ok(envelope([{ publicId: "album" + query.page, title: "Album " + query.page, artists: [] }],
+                                   { current_page: query.page, last_page: 2, per_page: 24, total: 2 }));
+            }
+        });
+        compare(page.title, "Browse Music");
+        compare(page.viewMode, "grid");
+        compare(page.view.cards.count, 1);
+        verify(page.view.loadMore.button.visible);
+        page.view.loadMore.button.activate();
+        compare(page.view.cards.count, 2);
+        verify(!page.view.loadMore.visible);
+    }
+
+    function test_song_list_sorts_from_its_header_and_reads_on_near_its_end() {
+        const page = openBrowse(testCase.songRoutes, "list");
+        const view = page.view;
+        const query = () => page.api.lastRequest("GET", "/api/songs/").query;
+        const count = findChild(page, "musicBrowseListCount");
+        compare(count.text, "300 songs");
+        tryVerify(() => Math.abs((count.y + count.height / 2) - count.parent.height / 2) < 1.5, 1000,
+                  "list count label must be vertically centered in the filter row");
+        compare(view.read.rows.length, 100);
+        compare(songRow(view, 0).height, 32);
+
+        view.list.positionViewAtEnd();
+        tryVerify(() => view.read.rows.length === 200);
+        compare(query().cursor, "1");
+
+        const year = findChild(view.header, "musicListHeader-year");
+        mouseClick(year, 10, 10);
+        compare([query().sort, query().order], ["year", "asc"]);
+        compare(view.read.rows.length, 100);
+        mouseClick(year, 10, 10);
+        compare([query().sort, query().order], ["year", "desc"]);
+        mouseClick(year, 10, 10);
+        compare([query().sort, query().order], ["title", "asc"]);
+
+        view.sortCombo.selectIndex(1);
+        compare(query().sort, "artist");
+        view.orderCombo.selectIndex(1);
+        compare(query().order, "desc");
+    }
+
+    function test_song_list_rows_select_play_and_mark_the_song_that_plays() {
+        const page = openBrowse(testCase.songRoutes, "list");
+        const calls = page.controller.playbackQueue.calls;
+        const rows = [0, 1, 2].map(index => songRow(page.view, index));
+
+        mouseClick(rows[1], 100, 10);
+        verify(rows[1].selected);
+        verify(!rows[0].selected);
+        compare(calls.length, 0);
+        mouseDoubleClickSequence(rows[1], 100, 10);
+        compare(calls.length, 1);
+        compare(calls[0].tracks[calls[0].index].publicId, "song1");
+
+        rows[0].forceActiveFocus();
+        keyClick(Qt.Key_Down);
+        verify(rows[1].activeFocus);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Return);
+        compare(calls.length, 1);
+        compare(testCase.toasts.shown, ["This song is unavailable."]);
+
+        page.controller.musicEngine.currentTrack = { publicId: "song1" };
+        verify(rows[1].playing);
+        verify(!rows[0].playing);
+
+        mouseClick(rows[0], 40, 20, Qt.RightButton);
+        compare(rows[0].contextMenu.menu.opened, true);
+        rows[0].contextMenu.menu.close();
+    }
+
+    function test_columns_and_view_return_after_a_restart() {
+        const before = openBrowse(testCase.songRoutes);
+        compare(before.viewMode, "grid");
+        before.setViewMode("list");
+        const header = before.view.header;
+        const shown = () => header.layout.shown.map(column => column.id);
+        waitForItemPolished(header);
+        compare(shown(), ["#", "title", "artist", "album", "year", "duration"]);
+
+        header.columnMenu.showAt(10, 10);
+        const toggles = header.columnMenu.contentItem;
+        tryVerify(() => findChild(toggles, "musicListColumnToggle-bitrate") !== null);
+        findChild(toggles, "musicListColumnToggle-year").toggle();
+        findChild(toggles, "musicListColumnToggle-bitrate").toggle();
+        header.columnMenu.close();
+        compare(shown(), ["#", "title", "artist", "album", "duration", "bitrate"]);
+        tryVerify(() => !header.columnMenu.visible);
+
+        // The edge follows the pointer, so the drag is given in the header's coordinates.
+        const edge = findChild(header, "musicListResize-artist");
+        const width = header.layout.fitted.artist;
+        waitForItemPolished(edge.parent.parent);
+        const grip = edge.mapToItem(header, 3, 10).x;
+        mousePress(header, grip, 10);
+        for (const step of [10, 25, 40]) mouseMove(header, grip + step, 10, -1, Qt.LeftButton);
+        mouseRelease(header, grip + 40, 10);
+        verify(Math.abs(header.layout.fitted.artist - width - 40) <= 1, header.layout.fitted.artist + " from " + width);
+
+        const artist = findChild(header, "musicListHeader-artist");
+        mouseDrag(artist, 20, 10, 190, 0, Qt.LeftButton, Qt.NoModifier, 20);
+        tryCompare(header.layout, "order",
+                   ["#", "title", "album", "artist", "duration", "bitrate", "year", "genre", "format", "createdAt"]);
+        findChild(header, "musicListHeader-bitrate").forceActiveFocus();
+        keyClick(Qt.Key_Left, Qt.ControlModifier);
+        const order = ["#", "title", "album", "artist", "bitrate", "duration"];
+        compare(shown(), order);
+        const widths = header.layout.fitted;
+
+        const after = openBrowse(testCase.songRoutes);
+        compare(after.viewMode, "list");
+        compare(after.view.columns.shown.map(column => column.id), order);
+        waitForItemPolished(after.view.header);
+        for (const id of order) compare(Math.round(after.view.columns.fitted[id]), Math.round(widths[id]), id);
+    }
+
+    function test_timeline_groups_albums_by_decade_and_collapses_one() {
+        const page = openBrowse({
+            "GET /api/albums/": ok(envelope([
+                { publicId: "album90", title: "Nineties", year: 1999, artists: [] },
+                { publicId: "album00", title: "Noughties", year: 2005, artists: [] },
+                { publicId: "albumNoYear", title: "No Year", year: null, artists: [] }
+            ], { current_page: 1, last_page: 1, per_page: 100, total: 3 }))
+        }, "timeline");
+        const view = page.view;
+        compare(view.decades.map(decade => decade.label), ["2000s", "1990s", "Unknown"]);
+        const decade = view.decadeRows.itemAt(0);
+        waitForItemPolished(decade.parent);
+        const height = decade.height;
+        mouseClick(decade.toggleButton);
+        verify(!decade.open);
+        tryVerify(() => decade.height < height / 2);
+        verify(view.decadeRows.itemAt(1).open);
+        decade.toggleButton.forceActiveFocus();
+        keyClick(Qt.Key_Space);
+        verify(decade.open);
+        tryCompare(decade, "height", height);
+    }
+
+    function test_activity_says_when_and_how_often_a_song_was_played() {
+        const now = new Date();
+        const history = [
+            { publicId: "act1", songId: "song1", songTitle: "Played One", artistName: "Artist One", albumTitle: "Album One", albumId: "album1", songAvailable: true, playCount: 3, lastPlayedAt: now.toISOString(), createdAt: now.toISOString() },
+            { publicId: "act2", songId: "song2", songTitle: "Played Two", artistName: "Artist Two", albumTitle: "Album Two", albumId: "album2", songAvailable: true, playCount: 1, lastPlayedAt: "2020-01-01T00:00:00Z", createdAt: "2020-01-01T00:00:00Z" },
+            { publicId: "act3", songId: null, movieId: "movie1", songTitle: null, songAvailable: false, playCount: 1, lastPlayedAt: "2020-01-01T00:00:00Z", createdAt: "2020-01-01T00:00:00Z" }
+        ];
+        const page = openBrowse({
+            "GET /api/activity/history": (body, query) => ok(envelope(history.slice(query.offset || 0, (query.offset || 0) + 1),
+                                                                      { total: 3, limit: 50, offset: query.offset || 0 }))
+        }, "activity");
+        const view = page.view;
+        compare(view.groups.map(group => group.label), ["Today"]);
+        view.loadMore.button.activate();
+        view.loadMore.button.activate();
+        compare(page.api.lastRequest("GET", "/api/activity/history").query.offset, 2);
+        compare(view.groups.map(group => [group.label, group.items.length]), [["Today", 1], ["Older", 1]]);
+        verify(!view.loadMore.visible);
+
+        const row = findChild(page, "musicActivityRow-act1");
+        compare(row.subtitle, "Artist One · Album One");
+        compare(row.detailText, "3 plays");
+        compare(row.durationText, DesktopRelativeTime.format(now.toISOString()));
+        waitForItemPolished(row.parent);
+        mouseDoubleClickSequence(row, 200, 20);
+        compare(page.controller.playbackQueue.calls.length, 1);
+        compare(page.controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
+    }
+
+    function test_discover_groups_recommendations_by_their_source() {
+        const page = openBrowse({
             "GET /api/recommendations/": ok(envelope([
                 { public_id: "rec1", name: "default", source_type: "album", source_id: "album1", sourceName: "Album One", target_type: "album", target_id: "album2", targetTitle: "Album Two", targetArtistName: "Artist Two", coverImageUrl: "http://baander.app/rec.jpg", position: 2 },
                 { public_id: "rec2", name: "default", source_type: "album", source_id: "album1", sourceName: "Album One", target_type: "artist", target_id: "artist2", targetTitle: "Artist Two", position: 1 }
             ]))
-        });
-        const controller = createController();
-        const router = createRouter();
-        const page = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
-        });
-        wait(0);
-        compare(page.title, "Browse Music");
-        compare(page.viewMode, "grid");
-        compare(page.state, "ready");
-        compare(page.albums.length, 1);
-        verify(page.gridLoadMore.visible);
-        page.gridLoadMore.activate();
-        wait(0);
-        compare(page.albums.length, 2);
-        verify(!page.gridLoadMore.visible);
+        }, "discover");
+        const cards = page.view.clusterRows.itemAt(0).cards.list;
+        compare(page.view.clusterRows.count, 1);
+        waitForItemPolished(cards);
+        mouseClick(cards.itemAtIndex(0).titleText);
+        mouseClick(cards.itemAtIndex(1).titleText);
+        compare(page.router.navigations, ["/music/artists/artist2", "/music/albums/album2"]);
 
-        page.setViewMode("list");
-        wait(0);
-        compare(page.state, "ready");
-        compare(page.songs.length, 2);
-        const songCountLabel = findChild(page, "musicBrowseListCount");
-        verify(songCountLabel !== null);
-        verify(songCountLabel.visible);
-        verify(Math.abs((songCountLabel.y + songCountLabel.height / 2) - songCountLabel.parent.height / 2) < 1.5,
-               "list count label must be vertically centered in the filter row");
-        verify(page.listLoadMore.visible);
-        page.listLoadMore.activate();
-        wait(0);
-        compare(page.songs.length, 3);
-        compare(api.lastRequest("GET", "/api/songs/").query.cursor, "cursor1");
-        page.sortCombo.selectIndex(1);
-        wait(0);
-        compare(api.lastRequest("GET", "/api/songs/").query.sort, "artist");
-        page.orderCombo.selectIndex(1);
-        wait(0);
-        compare(api.lastRequest("GET", "/api/songs/").query.order, "desc");
-
-        const listHeader = page.listHeader;
-        compare(listHeader.orderedColumns().length, 6);
-        listHeader.columnMenu.showAt(10, 10);
-        wait(0);
-        compare(listHeader.columnMenu.opened, true);
-        const yearToggle = findChild(listHeader.columnMenu.contentItem, "musicListColumnToggle-year");
-        verify(yearToggle !== null);
-        yearToggle.toggle();
-        wait(0);
-        compare(page.visibleColumns.indexOf("year"), -1);
-        compare(listHeader.orderedColumns().length, 5);
-        yearToggle.toggle();
-        wait(0);
-        verify(page.visibleColumns.indexOf("year") >= 0);
-        listHeader.columnMenu.close();
-        page.sortByField("year");
-        wait(0);
-        compare(api.lastRequest("GET", "/api/songs/").query.sort, "year");
-        const listRow = findChild(page, "musicBrowseSongRow-0");
-        verify(listRow !== null);
-        mouseClick(listRow, 40, 20, Qt.RightButton);
-        wait(0);
-        compare(listRow.contextMenu.menu.opened, true);
-        listRow.contextMenu.menu.close();
-
-        page.setViewMode("timeline");
-        wait(0);
-        compare(page.state, "ready");
-        compare(page.timelineAlbums.length, 3);
-        compare(page.timelineGroups.length, 3);
-        compare(page.timelineGroups[0].label, "2000s");
-        compare(page.timelineGroups[1].label, "1990s");
-        compare(page.timelineGroups[2].label, "Unknown");
-
-        page.setViewMode("activity");
-        wait(0);
-        compare(page.state, "ready");
-        compare(page.activityEntries.length, 1);
-        compare(page.activityGroups[0].label, "Today");
-        verify(page.activityLoadMore.visible);
-        page.activityLoadMore.activate();
-        wait(0);
-        compare(page.activityEntries.length, 2);
-        compare(api.lastRequest("GET", "/api/activity/history").query.offset, 1);
-        verify(!page.activityLoadMore.visible);
-        page.playActivityEntry(page.activityEntries[0]);
-        compare(controller.playbackQueue.calls.length, 1);
-        compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
-
-        page.setViewMode("discover");
-        wait(0);
-        compare(page.state, "ready");
-        compare(page.recommendations.length, 2);
-        compare(page.discoverClusters.length, 1);
-        compare(page.discoverClusters[0].sourceName, "Album One");
-        compare(page.discoverClusters[0].items[0].target_id, "artist2");
-        page.openRecommendation(page.discoverClusters[0].items[0]);
-        compare(router.navigations[router.navigations.length - 1], "/music/artists/artist2");
-        page.openRecommendation(page.discoverClusters[0].items[1]);
-        compare(router.navigations[router.navigations.length - 1], "/music/albums/album2");
+        const read = page.api.requests.length;
+        verify(page.refreshButton.visible);
         page.refreshButton.activate();
-        wait(0);
-        compare(page.state, "ready");
-
-        page.setViewMode("columns");
-        wait(0);
-        verify(page.columnsLoader.item !== null);
-        compare(page.columnsLoader.item.genres.length, 1);
+        compare(page.api.requests.length, read + 1);
     }
 
-    function test_browse_error_retry_and_initial_view_query() {
-        const routes = {
-            "GET /api/albums/": failure(503, "Catalog unavailable"),
-            "GET /api/songs/": ok(envelope([], { next_cursor: null, has_next_page: false, total: 0 }))
-        };
-        const api = createApi(routes);
-        const page = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
-            api: api, controller: createController(), router: createRouter({ view: "grid" }),
-            auth: createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
-        });
-        wait(0);
-        compare(page.viewMode, "grid");
-        compare(page.state, "error");
-        compare(page.errorMessage, "Catalog unavailable");
-        verify(page.stateView.errorState.visible);
-        routes["GET /api/albums/"] = ok(envelope([], { current_page: 1, last_page: 1, per_page: 24, total: 0 }));
-        api.routes = routes;
-        page.stateView.errorState.retryButton.activate();
-        wait(0);
-        compare(page.state, "empty");
-        verify(page.stateView.emptyState.visible);
-
-        const listPage = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
-            api: api, controller: createController(), router: createRouter({ view: "list" }),
-            auth: createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
-        });
-        wait(0);
-        compare(listPage.viewMode, "list");
-        compare(listPage.state, "empty");
+    function test_browse_shows_a_failure_with_retry_and_an_empty_library() {
+        const page = openBrowse({ "GET /api/albums/": failure(503, "Catalog unavailable") }, "grid");
+        const state = page.view.stateView;
+        verify(state.errorState.visible);
+        compare(state.errorMessage, "Catalog unavailable");
+        page.api.routes = { "GET /api/albums/": ok(envelope([], { current_page: 1, last_page: 1, per_page: 24, total: 0 })) };
+        state.errorState.retryButton.activate();
+        verify(state.emptyState.visible);
     }
 }

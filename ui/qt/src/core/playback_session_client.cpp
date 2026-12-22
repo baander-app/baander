@@ -550,8 +550,11 @@ void PlaybackSessionClient::updateOwner()
         holding_ = holds;
         if (!holds) authority_->release(PlaybackAuthority::Owner::Remote);
         else authority_->take(PlaybackAuthority::Owner::Remote, [this](const PlaybackIntent &intent) {
-            // Only this device can play it, so it starts here beside the other device.
-            if (intent.start) return false;
+            // Only this device can play it, so it starts here and the other device pauses.
+            if (intent.start) {
+                if (isPlaying()) control({.action = PlaybackIntent::Action::Pause});
+                return false;
+            }
             control(intent);
             return true;
         });

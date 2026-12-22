@@ -1,4 +1,5 @@
 import QtQuick
+import "play-requests.js" as PlayRequests
 
 /**
  * Music playback entry points over the shared AppController playback contract: the screens
@@ -57,7 +58,15 @@ QtObject {
         return tracks;
     }
 
+    /** Whether the song is the one in the player, on this device or on the one it controls. */
+    function isCurrent(songId) {
+        const engine = root.controller ? root.controller.musicEngine : null;
+        const track = engine ? engine.currentTrack : null;
+        return songId.length > 0 && !!track && track.publicId === songId;
+    }
+
     function playTracks(sourceId, name, tracks, startIndex) {
+        PlayRequests.begin();
         root.lastError = "";
         const list = Array.isArray(tracks) ? tracks : [];
         if (list.length === 0) {

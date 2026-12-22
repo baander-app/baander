@@ -3,10 +3,7 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/**
- * One cascading column of the music column browser, matching the web BrowserColumn:
- * an "All" option, 32 px rows, optional cover thumbnail and a right-aligned secondary label.
- */
+/** One column of the music column browser: an "All" option, then a row per item with its cover and second name. */
 FocusScope {
     id: root
     property string title: ""
@@ -16,12 +13,7 @@ FocusScope {
     property string errorMessage: ""
     property bool isFocused: false
 
-    readonly property var rows: {
-        const list = [{ id: "", label: "All", isAll: true }];
-        const source = Array.isArray(root.items) ? root.items : [];
-        for (let i = 0; i < source.length; ++i) list.push(source[i]);
-        return list;
-    }
+    readonly property var rows: [{ id: "", label: "All", isAll: true }].concat(root.items)
     readonly property alias listView: list
 
     signal itemSelected(string id)
@@ -30,6 +22,11 @@ FocusScope {
 
     implicitWidth: 220
     implicitHeight: 220
+
+    onLoadingChanged: if (root.loading) list.positionViewAtBeginning()
+    onSelectedIdChanged: {
+        list.positionViewAtIndex(root.rows.findIndex(row => row.id === root.selectedId), ListView.Contain);
+    }
 
     function selectIndex(index) {
         if (index < 0 || index >= root.rows.length) return;
@@ -143,13 +140,16 @@ FocusScope {
                     visible: !root.loading && root.errorMessage.length === 0
                     clip: true
                     spacing: 0
-                    model: root.rows
+                    model: DesktopRowModel {
+                        items: root.rows
+                        keyField: "id"
+                    }
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                     delegate: FocusScope {
                         id: entry
-                        readonly property var entryData: modelData || ({})
+                        readonly property var entryData: JSON.parse(model.json)
                         readonly property string entryId: String(entryData.id !== undefined ? entryData.id : "")
                         readonly property bool isAll: entryData.isAll === true
                         readonly property bool selected: isAll ? root.selectedId.length === 0

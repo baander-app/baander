@@ -17,8 +17,10 @@ QtObject {
     readonly property var lyricsModel: controller && controller.lyricsModel !== undefined ? controller.lyricsModel : null
 
     readonly property var session: root.controller && root.controller.playbackSession ? root.controller.playbackSession : null
+    /** A radio station, which this device plays itself and which has no lyrics. */
+    readonly property bool radio: root.musicEngine !== null && root.musicEngine.radioActive === true
     /** Another device plays: the state is that device's, and the engine hands it the controls. */
-    readonly property bool remote: root.session !== null && root.session.remote === true
+    readonly property bool remote: !root.radio && root.session !== null && root.session.remote === true
 
     readonly property var queueTrack: playbackQueue && playbackQueue.currentTrack ? playbackQueue.currentTrack : ({})
     readonly property var track: {
@@ -239,7 +241,7 @@ QtObject {
     function syncLyrics() {
         if (!root.lyricsModel || typeof root.lyricsModel.load !== "function") return;
         const id = root.trackId;
-        if (id.length === 0) return;
+        if (id.length === 0 || root.radio) return;
         const loadedId = root.lyricsModel.songId !== undefined ? String(root.lyricsModel.songId) : "";
         const state = root.lyricsModel.state !== undefined ? String(root.lyricsModel.state) : "";
         if (loadedId !== id || state === "idle") root.lyricsModel.load(id);

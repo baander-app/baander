@@ -2,6 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
+/** The member's favorite songs, albums and artists, one tab each. The tab and the page number are part of the route. */
 FocusScope {
     id: page
     objectName: "musicFavoritesPage"
@@ -28,6 +29,7 @@ FocusScope {
     property int limit: 48
     property int generation: 0
     property bool unloveBusy: false
+    property bool selfNavigating: false
 
     readonly property var tabModel: [
         { key: "songs", label: "Songs", icon: "songs" },
@@ -40,8 +42,8 @@ FocusScope {
     readonly property alias player: player
     readonly property alias tabs: tabs
     readonly property alias stateView: stateView
-    readonly property alias songsList: songsList
-    readonly property alias itemsFlow: itemsFlow
+    readonly property alias songRows: songRows
+    readonly property alias cards: cards
     readonly property alias prevButton: prevButton
     readonly property alias nextButton: nextButton
     readonly property alias pageLabel: pageLabel
@@ -63,31 +65,26 @@ FocusScope {
         if (page.router && typeof page.router.navigate === "function") page.router.navigate(path);
     }
 
-    function artistNames(album) {
-        const list = album && Array.isArray(album.artists) ? album.artists : [];
-        const names = [];
-        for (let i = 0; i < list.length; ++i) {
-            const entry = list[i];
-            if (entry && entry.name) names.push(String(entry.name));
-            else if (typeof entry === "string" && entry.length > 0) names.push(entry);
+    /** Takes the tab and the page number from the route. */
+    function open() {
+        const query = page.router && page.router.query ? page.router.query : {};
+        page.tab = page.tabModel.some(tab => tab.key === query.tab) ? query.tab : "songs";
+        page.pageNumber = Math.max(1, Math.trunc(Number(query.page)) || 1);
+        page.load();
+    }
+
+    /** Shows a page of a tab and puts both into the route. */
+    function show(tab, number) {
+        page.tab = tab;
+        page.pageNumber = number;
+        page.statusMessage = "";
+        page.selfNavigating = true;
+        try {
+            page.navigate("/music/favorites?tab=" + tab + (number > 1 ? "&page=" + number : ""));
+        } finally {
+            page.selfNavigating = false;
         }
-        return names.join(", ");
-    }
-
-    function artworkOf(album) {
-        const cover = album && album.coverImage;
-        return cover && cover.url ? String(cover.url) : "";
-    }
-
-    function subtitleOf(album) {
-        const names = page.artistNames(album);
-        return names.length > 0 ? names : (album && album.year ? String(album.year) : "");
-    }
-
-    function singularTab() {
-        if (page.tab === "albums") return "album";
-        if (page.tab === "artists") return "artist";
-        return "song";
+        page.load();
     }
 
     function load() {
@@ -135,21 +132,15 @@ FocusScope {
     }
 
     function selectTab(key) {
-        const next = ["songs", "albums", "artists"].indexOf(String(key)) >= 0 ? String(key) : "songs";
-        if (page.tab === next) return;
-        page.tab = next;
-        page.pageNumber = 1;
+        if (page.tab === key) return;
         page.lastPage = 1;
         page.total = 0;
-        page.statusMessage = "";
-        page.load();
+        page.show(key, 1);
     }
 
     function changePage(delta) {
         const next = Math.max(1, Math.min(page.lastPage, page.pageNumber + delta));
-        if (next === page.pageNumber) return;
-        page.pageNumber = next;
-        page.load();
+        if (next !== page.pageNumber) page.show(page.tab, next);
     }
 
     function playSong(index) {
@@ -194,28 +185,17 @@ FocusScope {
         });
     }
 
-    function openAlbum(album) {
-        if (!album || !album.publicId) return;
-        page.navigate("/music/albums/" + encodeURIComponent(String(album.publicId)));
+    Component.onCompleted: page.open()
+
+    Connections {
+        target: page.router
+        ignoreUnknownSignals: true
+        function onRouteChanged() { if (!page.selfNavigating) page.open(); }
     }
 
-    function openArtist(artist) {
-        if (!artist || !artist.publicId) return;
-        page.navigate("/music/artists/" + encodeURIComponent(String(artist.publicId)));
-    }
-
-    Component.onCompleted: {
-        if (page.router && page.router.query) {
-            if (page.router.query.tab) {
-                const tab = String(page.router.query.tab);
-                if (["songs", "albums", "artists"].indexOf(tab) >= 0) page.tab = tab;
-            }
-            if (page.router.query.page) {
-                const number = Math.trunc(Number(page.router.query.page));
-                if (isFinite(number) && number >= 1) page.pageNumber = number;
-            }
-        }
-        page.load();
+    Connections {
+        target: DesktopSelection
+        function onSaved(kind, item) { if (kind + "s" === page.tab) helper.updateSaved(page, "items", item); }
     }
 
     MusicApi { id: helper; api: page.api }
@@ -292,95 +272,93 @@ FocusScope {
                 visible: page.state !== "ready"
                 state: page.state === "empty" ? "empty" : (page.state === "error" ? "error" : "loading")
                 errorMessage: page.errorMessage
-                loadingText: "Loading favorite " + page.tab + "..."
+                loadingText: "Loading favorite " + page.tab + "…"
                 emptyTitle: page.emptyTitle()
-                emptyDescription: "Favorite items appear here."
+                emptyDescription: ({
+                    songs: "Favorite a song from its menu to find it here.",
+                    albums: "Favorite an album from its menu or page to find it here.",
+                    artists: "Favorite an artist from its menu or page to find it here."
+                })[page.tab]
                 onRetryRequested: page.load()
             }
 
-            DesktopScrollArea {
+            DesktopPageScrollArea {
                 anchors.fill: parent
                 visible: page.state === "ready"
+                router: page.router
+                ready: page.state !== "loading"
 
                 Column {
-                    width: Math.max(0, parent.width)
+                    width: parent.width
                     spacing: 14
+                    topPadding: 6
+                    bottomPadding: 12
 
-                    ListView {
-                        id: songsList
+                    Column {
+                        id: songColumn
                         objectName: "musicFavoritesSongs"
                         visible: page.tab === "songs"
                         width: parent.width
-                        height: Math.max(120, page.items.length * 54)
-                        interactive: false
-                        clip: true
                         spacing: 2
-                        model: page.tab === "songs" ? page.items : []
 
-                        delegate: MusicTrackRow {
-                            readonly property int songIndex: index
-                            objectName: "musicFavoriteSong-" + index
-                            width: songsList.width
-                            songData: modelData || ({})
-                            api: page.api
-                            controller: page.controller
-                            router: page.router
-                            auth: page.auth
-                            numberText: String((page.pageNumber - 1) * page.limit + index + 1)
-                            title: String(modelData.title || "Unknown")
-                            subtitle: [modelData.artistName, modelData.albumName].filter(function(v) {
-                                return v !== undefined && v !== null && String(v).length > 0;
-                            }).join(" · ")
-                            durationText: player.formatDuration(modelData.length)
-                            available: modelData.available !== false
-                            badgeText: modelData.available === false ? "Unavailable" : ""
-                            loved: true
-                            showLove: true
-                            showAdd: true
-                            showDetails: true
-                            onActivated: page.playSong(songIndex)
-                            onLovedToggled: page.unlove("songs", modelData.publicId)
-                            onAddRequested: page.openAddDialog(songIndex)
-                            onDetailsRequested: page.openSongDetails(songIndex)
+                        Repeater {
+                            id: songRows
+                            model: DesktopRowModel { items: page.tab === "songs" ? page.items : [] }
+
+                            delegate: MusicTrackRow {
+                                readonly property var song: JSON.parse(model.json)
+                                objectName: "musicFavoriteSong-" + index
+                                width: songColumn.width
+                                selects: true
+                                songData: song
+                                api: page.api
+                                controller: page.controller
+                                router: page.router
+                                auth: page.auth
+                                numberText: String((page.pageNumber - 1) * page.limit + index + 1)
+                                title: String(song.title || "Unknown")
+                                subtitle: [song.artistName, song.albumName].filter(part => part).join(" · ")
+                                durationText: player.formatDuration(song.length)
+                                available: song.available !== false
+                                badgeText: song.available === false ? "Unavailable" : ""
+                                loved: true
+                                showLove: true
+                                showAdd: true
+                                showDetails: true
+                                onActivated: page.playSong(index)
+                                onLovedToggled: page.unlove("songs", song.publicId)
+                                onAddRequested: page.openAddDialog(index)
+                                onDetailsRequested: page.openSongDetails(index)
+                            }
                         }
                     }
 
                     Flow {
-                        id: itemsFlow
                         objectName: "musicFavoritesItems"
                         visible: page.tab !== "songs"
                         width: parent.width
                         spacing: 16
 
                         Repeater {
-                            model: page.tab === "songs" ? [] : page.items
+                            id: cards
+                            model: DesktopRowModel { items: page.tab === "songs" ? [] : page.items }
 
                             delegate: Column {
-                                readonly property var item: modelData || ({})
-                                readonly property bool albumTab: page.tab === "albums"
+                                id: favorite
+                                readonly property var item: JSON.parse(model.json)
+                                readonly property alias card: card
                                 width: 168
                                 spacing: 4
 
-                                MusicCoverCard {
+                                MusicCatalogCard {
+                                    id: card
                                     objectName: page.tab + "FavoriteCard-" + index
-                                    width: 168
-                                    height: implicitHeight
-                                    contextKind: page.tab === "albums" ? "album" : "artist"
-                                    contextItem: item
+                                    kind: page.tab === "artists" ? "artist" : "album"
+                                    item: favorite.item
                                     api: page.api
                                     controller: page.controller
                                     router: page.router
                                     auth: page.auth
-                                    title: page.tab === "albums"
-                                        ? String(item.title || "Untitled")
-                                        : String(item.name || "Unknown artist")
-                                    subtitle: page.tab === "albums" ? page.subtitleOf(item) : String(item.disambiguation || item.type || "")
-                                    artworkSource: page.tab === "albums" ? page.artworkOf(item) : ""
-                                    iconName: page.tab === "albums" ? "albums" : "artists"
-                                    onActivated: {
-                                        if (page.tab === "albums") page.openAlbum(item);
-                                        else page.openArtist(item);
-                                    }
                                 }
 
                                 DesktopButton {
@@ -391,7 +369,7 @@ FocusScope {
                                     size: "sm"
                                     variant: "ghost"
                                     enabled: !page.unloveBusy
-                                    onClicked: page.unlove(page.tab, item.publicId)
+                                    onClicked: page.unlove(page.tab, favorite.item.publicId)
                                 }
                             }
                         }

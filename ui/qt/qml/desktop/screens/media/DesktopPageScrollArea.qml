@@ -64,6 +64,14 @@ DesktopScrollArea {
         root.tabbed = event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab;
     }
 
+    // Not for a click or a window that returns: both focus a card where the member scrolled to.
+    Window.onActiveFocusItemChanged: {
+        const item = root.Window.activeFocusItem;
+        if (!root.tabbed || !item) return;
+        root.tabbed = false;
+        root.reveal(item);
+    }
+
     onReadyChanged: {
         if (root.ready || !root.settled) return;
         root.pending = root.position();
@@ -76,16 +84,6 @@ DesktopScrollArea {
     }
 
     resources: [
-        Connections {
-            target: root.Window.window
-            // Not for a click or a window that returns: both focus a card where the member scrolled to.
-            function onActiveFocusItemChanged() {
-                const item = root.Window.activeFocusItem;
-                if (!root.tabbed || !item) return;
-                root.tabbed = false;
-                root.reveal(item);
-            }
-        },
         Connections {
             target: root.router
             ignoreUnknownSignals: true

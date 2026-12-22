@@ -59,9 +59,23 @@ TestCase {
         DesktopToasts.host = f.toasts;
         f.page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem,
                                        { api: f.api, auth: f.auth, router: f.router, params: { publicId: "album-1" } });
-        tryCompare(f.page, "state", "ready");
+        tryVerify(() => f.page.read.value !== null);
         f.notice = findChild(f.page, "musicDuplicateNotice");
+        if (f.auth.isAdmin) tryVerify(() => f.notice.read.generation > 0 && !f.notice.read.loading);
         return f;
+    }
+
+    Component {
+        id: liveComponent
+        QtObject {
+            property bool ready: true
+            property var families: ["catalog"]
+            signal changed(var families)
+        }
+    }
+
+    function findReload(read) {
+        return Array.from(read.children).find(child => child.newerAvailable !== undefined);
     }
 
     function openMerge(f) {
@@ -74,10 +88,23 @@ TestCase {
 
     function test_the_notice_counts_the_other_albums_and_can_be_dismissed() {
         const f = openPage();
-        verify(f.notice.visible);
+        verify(f.notice.shown);
         compare(f.notice.text, "2 potential duplicates found for this album. Review and merge if needed.");
         findChild(f.notice, "musicDuplicateDismiss").activate();
-        verify(!f.notice.visible);
+        verify(!f.notice.shown);
+    }
+
+    function test_the_notice_follows_the_library() {
+        const f = openPage({ routes: { [duplicates]: ok([]) } });
+        compare(f.notice.height, 0);
+        const reload = findReload(f.notice.read);
+        reload.live = createTemporaryObject(liveComponent, testCase);
+        f.api.routes = Object.assign({}, f.api.routes, {
+            [duplicates]: ok([{ albums: [{ publicId: "album-1", title: "Gold" }, { publicId: "album-2", title: "Gold" }] }])
+        });
+        reload.live.changed(["catalog"]);
+        tryVerify(() => f.notice.shown);
+        verify(f.notice.height > 0);
     }
 
     function test_nothing_shows_without_duplicates_or_when_the_read_fails_data() {
@@ -86,13 +113,13 @@ TestCase {
 
     function test_nothing_shows_without_duplicates_or_when_the_read_fails(data) {
         const f = openPage({ routes: { [duplicates]: data.answer } });
-        verify(!f.notice.visible);
+        verify(!f.notice.shown);
         compare(f.toasts.shown, []);
     }
 
     function test_a_member_neither_sees_nor_reads_duplicates() {
         const f = openPage({ isAdmin: false });
-        verify(!f.notice.visible);
+        verify(!f.notice.shown);
         compare(f.api.sent(duplicates).length, 0);
     }
 

@@ -1,6 +1,7 @@
 import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import "music/play-requests.js" as PlayRequests
 
 /**
  * Right-click menu for music items, shared by the column browser, track rows and cover cards.
@@ -37,10 +38,14 @@ Item {
 
     property var menuModel: []
 
+    /** The longest queue a playback session accepts. */
+    readonly property int queueLimit: 10000
+
     readonly property alias menu: menuPopup
     readonly property alias addDialog: addDialog
     readonly property alias lyricsDialog: lyricsDialog
     readonly property alias party: partyHelper
+    readonly property alias player: player
 
     function stringValue(value) {
         return value === undefined || value === null ? "" : String(value);
@@ -132,7 +137,7 @@ Item {
     }
 
     function pushDetails(entries) {
-        entries.push({ id: "info", label: "Get Info" });
+        entries.push({ id: "info", label: "Get Info", shortcut: "I" });
         if (root.auth && root.auth.isAdmin === true) entries.push({ id: "edit", label: "Edit Metadata" });
     }
 
@@ -161,7 +166,7 @@ Item {
         if (k === "song") {
             const song = songData();
             const available = song.available;
-            entries.push({ id: "play", label: "Play", shortcut: "", enabled: available });
+            entries.push({ id: "play", label: "Play", shortcut: "Space", enabled: available });
             entries.push({ id: "playNext", label: "Play Next", enabled: available });
             entries.push({ id: "playLast", label: "Play Last", enabled: available });
             entries.push({ separator: true });
@@ -174,7 +179,7 @@ Item {
             for (let i = 0; i < songParty.length; ++i) entries.push(songParty[i]);
             entries.push({ separator: true });
             entries.push({ id: "favorite", label: favoriteLabel(), enabled: favoriteEnabled() });
-            entries.push({ id: "lyrics", label: "Lyrics" });
+            entries.push({ id: "lyrics", label: "Lyrics", shortcut: "L" });
             entries.push({ separator: true });
             root.pushDetails(entries);
             return entries;
@@ -377,9 +382,21 @@ Item {
         if (!queued) DesktopToasts.error("Could not add to the queue.");
     }
 
+    /** Plays an item without its menu, as a double click on its card or row does. */
+    function play(itemKind, item, shuffle) {
+        root.kind = itemKind;
+        root.contextItem = item;
+        if (itemKind === "album") root.playAlbum(shuffle === true);
+        else if (itemKind === "artist") root.playArtist(shuffle === true);
+        else root.playSong();
+    }
+
     function playSong() {
         const song = songData();
-        if (!song.available) return;
+        if (!song.available) {
+            DesktopToasts.error("This song is unavailable.");
+            return;
+        }
         if (!player.playTrack(song, songExtras(song))) DesktopToasts.error(player.lastError);
     }
 
@@ -409,7 +426,9 @@ Item {
 
     function playAlbum(shuffle) {
         const album = albumData();
+        const request = PlayRequests.begin();
         root.fetchAlbumSongs(function(songs) {
+            if (!PlayRequests.isLatest(request)) return;
             if (!player.playAll(album.publicId, album.title, songs, albumExtras(album), shuffle)) {
                 DesktopToasts.error(player.lastError);
             }
@@ -468,16 +487,19 @@ Item {
         });
     }
 
-    /** Calls back with the artist's songs; a failed read shows its toast and ends the action. */
+    /**
+     * Calls back with the artist's songs, and whether there are more than a queue holds. A failed read shows its
+     * toast and ends the action.
+     */
     function fetchArtistSongs(artist, callback) {
         const rows = [];
         if (!root.api || artist.publicId.length === 0) {
-            callback(rows);
+            callback(rows, false);
             return;
         }
-        const next = function(cursor, pages) {
-            if (pages >= 100 || artist.publicId.length === 0) {
-                callback(rows);
+        const next = function(cursor) {
+            if (rows.length >= root.queueLimit) {
+                callback(rows, true);
                 return;
             }
             const query = { artistId: artist.publicId, limit: 100 };
@@ -492,20 +514,24 @@ Item {
                 const meta = helper.meta(response);
                 const nextCursor = meta.next_cursor ? String(meta.next_cursor) : "";
                 if (meta.has_next_page === true && nextCursor.length > 0 && nextCursor !== cursor) {
-                    next(nextCursor, pages + 1);
+                    next(nextCursor);
                     return;
                 }
-                callback(rows);
+                callback(rows, false);
             });
         };
-        next("", 0);
+        next("");
     }
 
     function playArtist(shuffle) {
         const artist = artistData();
-        root.fetchArtistSongs(artist, function(songs) {
+        const request = PlayRequests.begin();
+        root.fetchArtistSongs(artist, function(songs, truncated) {
+            if (!PlayRequests.isLatest(request)) return;
             if (!player.playAll(artist.publicId, artist.name, songs, { artistName: artist.name, artworkUrl: artist.artworkUrl }, shuffle)) {
                 DesktopToasts.error(player.lastError);
+            } else if (truncated) {
+                DesktopToasts.show("A queue holds at most 10,000 songs, so the artist's later songs were left out.", "info");
             }
         });
     }

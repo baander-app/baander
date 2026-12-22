@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
+/** The genres of the library, which open the albums of a genre. An administrator can add one. */
 FocusScope {
     id: page
     objectName: "musicGenresPage"
@@ -17,11 +18,8 @@ FocusScope {
     property string title: "Genres"
     property string subtitle: "Browse music by genre."
 
-    property string state: "loading"
-    property string errorMessage: ""
-    property string actionError: ""
-    property var genres: []
-    property int generation: 0
+    readonly property var genres: genresRead.rows.filter(genre => genre.slug || genre.publicId)
+        .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
     property bool createOpen: false
     property string newName: ""
     property string newSlug: ""
@@ -44,52 +42,19 @@ FocusScope {
         return false;
     }
 
-    readonly property alias apiHelper: helper
+    readonly property alias read: genresRead
+    readonly property alias cards: cards
     readonly property alias stateView: stateView
-    readonly property alias genresFlow: genresFlow
     readonly property alias createButton: createButton
     readonly property alias createDialog: createDialog
 
     function param(name) {
-        if (!page.params || page.params[name] === undefined) return "";
-        return String(page.params[name]);
+        return page.params && page.params[name] !== undefined ? String(page.params[name]) : "";
     }
 
     function focusInitial() {
-        if (page.state === "ready") page.forceActiveFocus();
-        else stateView.focusInitial();
-    }
-
-    function navigate(path) {
-        if (page.router && typeof page.router.navigate === "function") page.router.navigate(path);
-    }
-
-    function load() {
-        const generation = ++page.generation;
-        page.state = "loading";
-        page.errorMessage = "";
-        page.actionError = "";
-        page.genres = [];
-        helper.get("/api/genres/", null, function(response) {
-            if (generation !== page.generation) return;
-            if (!helper.ok(response)) {
-                page.errorMessage = helper.errorMessage(response, "Could not load genres.");
-                page.state = "error";
-                return;
-            }
-            const raw = helper.arrayOf(helper.payload(response));
-            const out = [];
-            for (let i = 0; i < raw.length; ++i) {
-                const item = raw[i] || {};
-                if (!item.slug && !item.publicId) continue;
-                out.push(item);
-            }
-            out.sort(function(a, b) {
-                return String(a.name || "").localeCompare(String(b.name || ""));
-            });
-            page.genres = out;
-            page.state = out.length === 0 ? "empty" : "ready";
-        });
+        if (stateView.visible) stateView.focusInitial();
+        else page.forceActiveFocus();
     }
 
     function slugFromName(name) {
@@ -122,7 +87,6 @@ FocusScope {
         page.createError = "";
         const body = { name: name, slug: slug };
         if (page.newMbid.trim().length > 0) body.mbid = page.newMbid.trim();
-        const generation = page.generation;
         helper.post("/api/genres/", body, function(response) {
             page.createBusy = false;
             if (!helper.ok(response)) {
@@ -131,19 +95,27 @@ FocusScope {
             }
             createDialog.close();
             page.createOpen = false;
-            page.load();
+            genresRead.refresh();
         });
     }
 
     function openGenre(genre) {
         const slug = String(genre && (genre.slug || genre.name) ? (genre.slug || genre.name) : "");
         if (slug.length === 0) return;
-        page.navigate("/music/albums?genre=" + encodeURIComponent(slug));
+        page.router.navigate("/music/albums?genre=" + encodeURIComponent(slug));
     }
 
-    Component.onCompleted: page.load()
+    Component.onCompleted: genresRead.load()
 
     MusicApi { id: helper; api: page.api }
+
+    DesktopLiveRead {
+        id: genresRead
+        api: page.api
+        path: "/api/genres/"
+        families: ["catalog"]
+        failure: "Could not load genres."
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -172,47 +144,40 @@ FocusScope {
             }
         }
 
-        DesktopText {
-            visible: page.actionError.length > 0
-            width: parent.width
-            text: page.actionError
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
-
         Item {
             width: parent.width
             height: Math.max(120, parent.height - 48)
 
-            MusicStatePanel {
+            MusicReadState {
                 id: stateView
                 anchors.fill: parent
-                visible: page.state !== "ready"
-                state: page.state === "empty" ? "empty" : (page.state === "error" ? "error" : "loading")
-                errorMessage: page.errorMessage
-                loadingText: "Loading genres..."
+                read: genresRead
+                loadingText: "Loading genres…"
                 emptyTitle: "No genres found"
                 emptyDescription: "Genres appear when music with genre tags is scanned."
-                onRetryRequested: page.load()
             }
 
-            DesktopScrollArea {
+            DesktopPageScrollArea {
                 anchors.fill: parent
-                visible: page.state === "ready"
+                visible: !stateView.visible
+                router: page.router
+                ready: !genresRead.loading
 
                 Flow {
-                    id: genresFlow
                     objectName: "musicGenresFlow"
                     width: parent.width
                     spacing: 14
 
                     Repeater {
-                        model: page.genres
+                        id: cards
+                        model: DesktopRowModel {
+                            items: page.genres
+                            keyField: "slug"
+                        }
 
                         delegate: FocusScope {
-                            readonly property var genre: modelData || ({})
+                            readonly property var genre: JSON.parse(model.json)
+                            readonly property string positionKey: String(genre.slug || genre.publicId)
                             objectName: "musicGenreCard-" + index
                             width: 200
                             height: 84

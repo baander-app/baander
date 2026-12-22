@@ -10,7 +10,6 @@ FocusScope {
     id: root
     property var song: ({})
     property int songIndex: 0
-    property bool playing: false
     property bool focusedRow: false
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
@@ -19,10 +18,12 @@ FocusScope {
 
     readonly property alias contextMenu: itemContextMenu
     readonly property alias rowMouse: rowMouse
+    readonly property bool playing: itemContextMenu.player.isCurrent(String(root.song.publicId || ""))
     readonly property bool available: root.song ? root.song.available !== false : false
     readonly property string title: root.song && root.song.title ? String(root.song.title) : "Unknown"
 
-    signal selected()
+    /** A click on the row moves the list's cursor to it. */
+    signal focusRequested()
     signal playRequested()
 
     implicitHeight: 32
@@ -48,23 +49,25 @@ FocusScope {
             : (root.focusedRow
                 ? Qt.rgba(DesktopTheme.color.highlight.r, DesktopTheme.color.highlight.g,
                           DesktopTheme.color.highlight.b, 0.2)
-                : (rowMouse.containsMouse
+                : (pointer.hovered
                     ? Qt.rgba(DesktopTheme.color.highlight.r, DesktopTheme.color.highlight.g,
                               DesktopTheme.color.highlight.b, 0.4)
                     : "transparent"))
     }
 
-    MouseArea {
+    HoverHandler { id: pointer }
+
+    MusicItemArea {
         id: rowMouse
         anchors.fill: parent
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton
-        cursorShape: Qt.ArrowCursor
-        onClicked: root.selected()
-        onDoubleClicked: {
-            if (root.available) root.playRequested();
-        }
+        kind: "song"
+        publicId: String(root.song.publicId || "")
+        onClicked: mouse => { if (mouse.button === Qt.LeftButton) root.focusRequested(); }
+        onPlayRequested: root.playRequested()
+        onMenuRequested: (x, y) => itemContextMenu.openFor(x, y, "song", root.song)
     }
+
+    DesktopSelectionMark { visible: rowMouse.selected }
 
     Row {
         id: row
@@ -72,40 +75,15 @@ FocusScope {
         anchors.leftMargin: 8
         anchors.rightMargin: 8
 
-        Item {
+        MusicSongIndex {
             width: 40
             height: row.height
-
-            DesktopText {
-                visible: !root.playing && !rowMouse.containsMouse
-                anchors.right: parent.right
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                text: String(root.songIndex + 1)
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-            }
-
-            DesktopIcon {
-                visible: root.playing
-                anchors.centerIn: parent
-                name: "play"
-                size: 10
-                filled: true
-                color: DesktopTheme.color.accentText
-            }
-
-            DesktopIconButton {
-                visible: !root.playing && rowMouse.containsMouse
-                anchors.centerIn: parent
-                iconName: "play"
-                tooltip: "Play " + root.title
-                accessibleName: "Play " + root.title
-                size: "iconXs"
-                variant: "ghost"
-                enabled: root.available
-                onClicked: root.playRequested()
-            }
+            number: String(root.songIndex + 1)
+            songTitle: root.title
+            available: root.available
+            playing: root.playing
+            pointed: pointer.hovered
+            onPlayRequested: root.playRequested()
         }
 
         DesktopText {
@@ -161,17 +139,6 @@ FocusScope {
     readonly property real quarterWidth: Math.max(0,
         Math.min(Math.round(row.width * 0.25), Math.floor(Math.max(0, row.width - 104) / 2)))
     readonly property real titleWidth: Math.max(0, row.width - 40 - 64 - quarterWidth * 2)
-
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.RightButton
-        z: 200
-        onPressed: function(mouse) {
-            if (mouse.button !== Qt.RightButton) return;
-            root.contextMenu.openFor(mouse.x, mouse.y, "song", root.song || ({}));
-            mouse.accepted = true;
-        }
-    }
 
     DesktopItemContextMenu {
         id: itemContextMenu

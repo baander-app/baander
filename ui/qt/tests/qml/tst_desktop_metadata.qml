@@ -190,7 +190,7 @@ TestCase {
     function test_an_edited_title_is_saved_alone_and_shows_in_details_and_on_the_page() {
         const f = createShell();
         const page = openPage(f, "/music/albums/album-9", "music.album");
-        page.load();
+        page.read.load();
         tryCompare(page, "albumTitle", "Arrival");
         findChild(page, "musicAlbumEdit").activate();
         compare(f.shell.activeContextTab, "details");
@@ -216,16 +216,16 @@ TestCase {
     function test_lists_and_track_rows_show_the_saved_item() {
         const f = createShell();
         const page = openPage(f, "/music/albums", "music.albums");
-        page.loadAlbums();
-        compare(page.albums[0].title, "Arrival");
+        page.load();
+        compare(page.rows[0].title, "Arrival");
         DesktopSelection.edit("album", "album-9");
         tryVerify(() => findChild(f.panel, "metadataEditor") !== null);
         type(f, "title", "Arrivals");
-        tryVerify(() => page.albums[0].title === "Arrivals");
-        compare(page.albums[0].artists[0].name, "ABBA");
+        tryVerify(() => page.rows[0].title === "Arrivals");
+        compare(page.rows[0].artists[0].name, "ABBA");
 
         const album = openPage(f, "/music/albums/album-9", "music.album");
-        album.load();
+        album.read.load();
         DesktopSelection.edit("song", "song-91");
         tryVerify(() => findChild(f.panel, "metadataField-track") !== null);
         type(f, "title", "Dancing King");
@@ -234,7 +234,7 @@ TestCase {
 
     function test_a_long_song_list_stays_where_it_is_scrolled_data() {
         return [{ tag: "column browser", path: "/music/songs", name: "music.songs", list: "columnBrowserSongs",
-                  load: page => page.columnBrowser.reloadAll() },
+                  load: page => page.columnBrowser.loadSongs() },
                 { tag: "browse list", path: "/music/browse", name: "music.browse", list: "musicBrowseSongList",
                   load: page => page.setViewMode("list") }];
     }
@@ -249,8 +249,9 @@ TestCase {
         tryVerify(() => list.count >= 200);
         list.contentY = 1600;
         DesktopSelection.saved("song", { publicId: "song-60", title: "Waterloo" });
-        compare(list.model[60].title, "Waterloo");
-        compare(list.model[60].artistName, "ABBA");
+        const saved = JSON.parse(list.model.get(60).json);
+        compare(saved.title, "Waterloo");
+        compare(saved.artistName, "ABBA");
         wait(50);
         compare(list.contentY, 1600);
     }
@@ -412,7 +413,7 @@ TestCase {
     function test_a_match_shows_on_the_album_page() {
         const f = createShell();
         const page = openPage(f, "/music/albums/album-9", "music.album");
-        page.load();
+        page.read.load();
         DesktopSelection.edit("album", "album-9");
         tryVerify(() => f.panel.details.matchDialog !== null);
         f.items.album.label = "Epic";
@@ -480,7 +481,7 @@ TestCase {
             "DELETE /api/albums/album-9/cover": { ok: true, status: 204, data: null, error: "" }
         } });
         const page = openPage(f, "/music/albums/album-9", "music.album");
-        page.load();
+        page.read.load();
         DesktopSelection.edit("album", "album-9");
         tryVerify(() => findChild(f.panel, "metadataArtworkRemove") !== null);
         f.panel.details.draft.uploadImage("file:///pictures/cover.png");
@@ -530,7 +531,7 @@ TestCase {
     function test_a_member_sees_no_edit_entry() {
         const f = createShell({ isAdmin: false });
         const page = openPage(f, "/music/albums/album-9", "music.album");
-        page.load();
+        page.read.load();
         DesktopSelection.edit("album", "album-9");
         tryCompare(findChild(f.panel, "contextSelectionTitle"), "text", "Arrival");
         verify(!findChild(f.panel, "contextSelectionEdit").visible);

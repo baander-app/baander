@@ -2,7 +2,11 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Square cover card used by the home rows, album and artist grids and recommendation rows. */
+/**
+ * Square cover card of an album, artist, song, playlist or station. With `selectKind` a click shows the item in the
+ * context panel, a double click plays the item of the menu, and the title or Return, Enter or Space activates the
+ * card. Without it any click activates the card. Right-click opens the menu of `contextKind`.
+ */
 FocusScope {
     id: root
     property string title: ""
@@ -15,6 +19,11 @@ FocusScope {
     property bool dimmed: false
     property string contextKind: ""
     property var contextItem: ({})
+    /** The item a click selects. `selectId` is the menu's item unless it is set. */
+    property string selectKind: ""
+    property string selectId: root.contextItem && root.contextItem.publicId ? String(root.contextItem.publicId) : ""
+    /** Marks the card, for what a card shows apart from the selection. */
+    property bool marked: false
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -24,10 +33,10 @@ FocusScope {
     readonly property alias titleText: titleLabel
     readonly property alias subtitleText: subtitleLabel
     readonly property alias contextMenu: itemContextMenu
-    readonly property bool hovered: mouse.containsMouse
+    readonly property bool hovered: pointer.hovered
+    readonly property alias selected: pointerArea.selected
 
     signal activated()
-    signal playRequested()
 
     implicitWidth: 168
     implicitHeight: width + 14 + titleLabel.implicitHeight + (subtitle.length > 0 ? subtitleLabel.implicitHeight + 2 : 0)
@@ -39,14 +48,33 @@ FocusScope {
         root.activated();
     }
 
+    HoverHandler { id: pointer }
+
     Rectangle {
-        id: cardBackground
         anchors.fill: parent
         anchors.margins: -6
         radius: DesktopTheme.radius.lg
-        color: root.hovered ? DesktopTheme.color.card : "transparent"
+        color: root.hovered || root.selected || root.marked ? DesktopTheme.color.card : "transparent"
         border.width: root.activeFocus ? DesktopTheme.focus.ringWidth : 0
         border.color: DesktopTheme.focus.ringColor
+
+        DesktopSelectionMark {
+            visible: root.selected || root.marked
+            radius: parent.radius
+        }
+    }
+
+    MusicItemArea {
+        id: pointerArea
+        anchors.fill: parent
+        kind: root.selectKind
+        publicId: root.selectId
+        cursorShape: Qt.PointingHandCursor
+        onActivated: root.activate()
+        onPlayRequested: itemContextMenu.play(root.contextKind, root.contextItem)
+        onMenuRequested: (x, y) => {
+            if (root.contextKind.length > 0) itemContextMenu.openFor(x, y, root.contextKind, root.contextItem);
+        }
     }
 
     DesktopArtwork {
@@ -81,12 +109,25 @@ FocusScope {
         id: titleLabel
         anchors.top: cover.bottom
         anchors.topMargin: 8
-        width: parent.width
+        width: Math.min(implicitWidth, parent.width)
         text: root.title
         typeRole: DesktopTheme.text.bodySm
         fontWeight: 500
+        font.underline: titlePointer.containsMouse
         color: root.dimmed ? DesktopTheme.color.mutedForeground : DesktopTheme.color.foreground
         elide: Text.ElideRight
+
+        MouseArea {
+            id: titlePointer
+            anchors.fill: parent
+            enabled: pointerArea.selectable
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                root.forceActiveFocus();
+                root.activate();
+            }
+        }
     }
 
     DesktopText {
@@ -111,30 +152,6 @@ FocusScope {
         typeRole: DesktopTheme.text.caption
         color: DesktopTheme.color.mutedForeground
         elide: Text.ElideRight
-    }
-
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: {
-            root.forceActiveFocus();
-            root.activate();
-        }
-        onDoubleClicked: root.playRequested()
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.RightButton
-        z: 200
-        onPressed: function(mouse) {
-            if (mouse.button !== Qt.RightButton) return;
-            if (root.contextKind.length === 0) return;
-            root.contextMenu.openFor(mouse.x, mouse.y, root.contextKind, root.contextItem);
-            mouse.accepted = true;
-        }
     }
 
     DesktopItemContextMenu {
