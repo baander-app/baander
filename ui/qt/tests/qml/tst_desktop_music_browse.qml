@@ -83,8 +83,8 @@ TestCase {
                 property bool playing: false
                 property bool hasQueue: false
                 property var calls: []
-                function startPlaylist(id, name, tracks) {
-                    calls.push({ fn: "startPlaylist", id: id, name: name, tracks: tracks });
+                function startPlaylist(id, name, tracks, startIndex) {
+                    calls.push({ fn: "startPlaylist", id: id, name: name, tracks: tracks, index: startIndex });
                     queue = tracks.slice();
                     currentIndex = 0;
                     currentTrack = tracks.length > 0 ? tracks[0] : ({});
@@ -168,8 +168,7 @@ TestCase {
             "GET /api/songs/": ok(envelope([
                 { publicId: "song1", title: "Song One", artistName: "Artist One", albumName: "Album One", albumId: "album1", available: true, length: 200 },
                 { publicId: "song2", title: "Song Two", artistName: "Artist Two", albumName: "Album One", albumId: "album1", available: false, length: 180 }
-            ], { next_cursor: null, prev_cursor: null, has_next_page: false, has_previous_page: false, total: 2, per_page: 100, stale_cursor: false })),
-            "POST /api/activity/play": ok(envelope({}), 201)
+            ], { next_cursor: null, prev_cursor: null, has_next_page: false, has_previous_page: false, total: 2, per_page: 100, stale_cursor: false }))
         });
         const controller = createController();
         const router = createRouter();
@@ -211,7 +210,6 @@ TestCase {
         compare(controller.playbackQueue.calls.length, 1);
         compare(controller.playbackQueue.calls[0].id, "album1");
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
-        compare(api.lastRequest("POST", "/api/activity/play").body.songId, "song1");
 
         const toasts = createTemporaryObject(toastHostComponent, testCase);
         DesktopToasts.host = toasts;
@@ -313,8 +311,7 @@ TestCase {
             "GET /api/recommendations/": ok(envelope([
                 { public_id: "rec1", name: "default", source_type: "album", source_id: "album1", sourceName: "Album One", target_type: "album", target_id: "album2", targetTitle: "Album Two", targetArtistName: "Artist Two", coverImageUrl: "http://baander.app/rec.jpg", position: 2 },
                 { public_id: "rec2", name: "default", source_type: "album", source_id: "album1", sourceName: "Album One", target_type: "artist", target_id: "artist2", targetTitle: "Artist Two", position: 1 }
-            ])),
-            "POST /api/activity/play": ok(envelope({}), 201)
+            ]))
         });
         const controller = createController();
         const router = createRouter();
@@ -401,7 +398,6 @@ TestCase {
         page.playActivityEntry(page.activityEntries[0]);
         compare(controller.playbackQueue.calls.length, 1);
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
-        compare(api.lastRequest("POST", "/api/activity/play").body.songId, "song1");
 
         page.setViewMode("discover");
         wait(0);

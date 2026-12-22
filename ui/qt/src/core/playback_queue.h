@@ -39,7 +39,10 @@ public:
     QString sourceTitle() const { return sourceTitle_; }
 
     Q_INVOKABLE bool startPlaylist(const QString &playlistId, const QString &name,
-                                   const QVariantList &tracks);
+                                   const QVariantList &tracks, int startIndex = 0);
+    /** Puts a stored queue back without playing it. */
+    void restore(const QString &sourceId, const QString &sourceTitle, const QVariantList &tracks,
+                 int currentIndex);
     /** Replaces the queue and cursor without touching playback state or source identity. */
     bool replaceQueue(const QVariantList &tracks, int currentIndex);
     Q_INVOKABLE void playAt(int index);

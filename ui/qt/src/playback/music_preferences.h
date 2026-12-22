@@ -83,6 +83,8 @@ struct PlayerPreferences
 
     static PlayerPreferences defaults();
     static PlayerPreferences fromPayload(const QJsonObject &payload);
+    /** The fields this client changes; the server's payload has more. */
+    QJsonObject toPayload() const;
 
     bool operator==(const PlayerPreferences &other) const = default;
 };

@@ -18,6 +18,11 @@ qt_add_library(playback STATIC
     music_preferences.cpp music_preferences.h
     equalizer_chain.cpp equalizer_chain.h
     loudness_measure.cpp loudness_measure.h
+    encoded_track_streams.cpp encoded_track_streams.h
+    queue_navigation.cpp queue_navigation.h
+    music_recovery.cpp music_recovery.h
+    player_preferences_sync.cpp player_preferences_sync.h
+    music_queue_store.cpp music_queue_store.h
     music_engine.cpp music_engine.h
 )
 target_include_directories(playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

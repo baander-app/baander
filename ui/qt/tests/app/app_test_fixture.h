@@ -8,6 +8,7 @@
 #include "playback/media_backend.h"
 
 #include "../core/fake_session_server.h"
+#include "../playback/fake_music_backend.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -48,88 +49,6 @@ LocalHttpServer::Response notHandled()
 {
     return LocalHttpServer::Response{0, {}, {}};
 }
-
-class FakeMusicBackend : public MediaBackend
-{
-public:
-    bool isAvailable() const override { return true; }
-    bool initialize(const QMap<QString, QString> &options, QString *error) override
-    {
-        Q_UNUSED(options);
-        if (error) error->clear();
-        properties.insert(QStringLiteral("volume"), 100.0);
-        properties.insert(QStringLiteral("mute"), false);
-        properties.insert(QStringLiteral("replaygain"), QStringLiteral("no"));
-        properties.insert(QStringLiteral("audio-exclusive"), QStringLiteral("no"));
-        return true;
-    }
-    bool load(const QString &url, double startSeconds, bool paused) override
-    {
-        loadedUrl = url;
-        ++loadCount;
-        position_ = startSeconds;
-        paused_ = paused;
-        emit fileLoaded();
-        return true;
-    }
-    void stop() override
-    {
-        position_ = 0;
-        paused_ = false;
-        ++stopCount;
-    }
-    void setPaused(bool paused) override
-    {
-        if (paused_ == paused) return;
-        paused_ = paused;
-        emit pauseChanged(paused_);
-    }
-    void seek(double seconds) override
-    {
-        position_ = seconds;
-        emit positionChanged(position_);
-    }
-    bool selectTrackByStreamIndex(const QString &, int) override { return true; }
-    bool selectSubtitleTrack(int) override { return true; }
-    double position() const override { return position_; }
-    double duration() const override { return duration_; }
-    bool isPaused() const override { return paused_; }
-    QVariantList tracks() const override { return {}; }
-    QString propertyString(const QString &name) const override { return properties.value(name).toString(); }
-    double propertyDouble(const QString &name, double fallback) const override
-    {
-        bool ok = false;
-        const double value = properties.value(name).toDouble(&ok);
-        return ok ? value : fallback;
-    }
-    bool command(const QStringList &arguments, QString *error) override
-    {
-        if (error) error->clear();
-        return !arguments.isEmpty();
-    }
-    bool setPropertyString(const QString &name, const QString &value) override
-    {
-        propertyWrites.append({name, value});
-        if (name == QStringLiteral("volume")) properties.insert(name, value.toDouble());
-        else properties.insert(name, value);
-        emit propertyChanged(name, properties.value(name));
-        return true;
-    }
-    bool observeProperty(const QString &) override { return true; }
-    QVariant property(const QString &name) const override { return properties.value(name); }
-    double volume() const { return properties.value(QStringLiteral("volume")).toDouble(); }
-
-    QString loadedUrl;
-    int loadCount = 0;
-    int stopCount = 0;
-    QList<QPair<QString, QString>> propertyWrites;
-
-private:
-    QMap<QString, QVariant> properties;
-    double position_ = 0;
-    double duration_ = 180;
-    bool paused_ = false;
-};
 
 class FakeVideoBackend : public MediaBackend
 {
@@ -505,7 +424,7 @@ AppOptions fixtureOptions(const QString &directory, const FakeSessionServer &ser
     options.boxConfigPath = QDir(directory).filePath(QStringLiteral("box.conf"));
     options.deviceFlowTimeScale = 0.01;
     options.tpmProbe = [] { return TpmProbeResult::missing(); };
-    options.musicBackendFactory = [] { return std::make_unique<FakeMusicBackend>(); };
+    options.musicBackendFactory = [] { return std::make_unique<FakeMusicBackend>(180); };
     options.videoBackendFactory = [] { return std::make_unique<FakeVideoBackend>(); };
     options.gamepadSourceFactory = [] { return std::unique_ptr<baander::input::GamepadSource>(); };
     return options;

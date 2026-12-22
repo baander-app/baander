@@ -89,7 +89,7 @@ QtObject {
             if (videoEngine && typeof videoEngine.paused === "boolean") return !videoEngine.paused;
             return videoEngine && (videoEngine.state === "playing" || videoEngine.state === "negotiating" || videoEngine.state === "loading");
         }
-        if (musicEngine && typeof musicEngine.paused === "boolean") return !musicEngine.paused;
+        if (musicEngine && musicEngine.state !== undefined) return musicEngine.state === "playing" || musicEngine.state === "loading";
         return playbackQueue ? playbackQueue.playing === true : false;
     }
     readonly property real position: {
@@ -110,7 +110,17 @@ QtObject {
         if (engine && typeof engine.volume === "number" && isFinite(engine.volume)) return Math.max(0, Math.min(1, engine.volume));
         return root.fallbackVolume;
     }
+    readonly property bool engineMutes: !root.videoActive && root.musicEngine !== null
+        && typeof root.musicEngine.toggleMute === "function"
     readonly property bool muted: root.volume <= 0.0001
+        || (root.engineMutes && root.musicEngine && root.musicEngine.muted === true)
+    readonly property bool shuffle: root.musicEngine !== null && root.musicEngine.shuffle === true
+    /** `off`, `all` or `one`. */
+    readonly property string repeat: root.musicEngine && root.musicEngine.repeat ? String(root.musicEngine.repeat) : "off"
+    /** An interrupted track is being connected again. */
+    readonly property bool recovering: !root.videoActive && root.musicEngine !== null && root.musicEngine.recovering === true
+    readonly property string errorText: !root.videoActive && root.musicEngine && root.musicEngine.state === "error"
+        ? String(root.musicEngine.errorMessage || "The track could not be played.") : ""
     readonly property string outputMode: musicEngine && musicEngine.outputMode !== undefined ? String(musicEngine.outputMode) : ""
     readonly property string outputModeText: root.outputMode === "bit-perfect" ? "Bit-perfect"
         : (root.outputMode === "processed" ? "Processed" : "")
@@ -243,8 +253,18 @@ QtObject {
         if (engine && typeof engine.setVolume === "function") engine.setVolume(level);
     }
 
+    function toggleShuffle() {
+        if (root.musicEngine && typeof root.musicEngine.toggleShuffle === "function") root.musicEngine.toggleShuffle();
+    }
+
+    function toggleRepeat() {
+        if (root.musicEngine && typeof root.musicEngine.toggleRepeat === "function") root.musicEngine.toggleRepeat();
+    }
+
     function toggleMute() {
-        if (root.muted) root.setVolume(root.previousVolume > 0 ? root.previousVolume : 1.0);
+        // At volume 0 there is nothing to mute, so the button brings the last volume back.
+        if (root.engineMutes && (root.volume > 0.0001 || root.musicEngine.muted === true)) root.musicEngine.toggleMute();
+        else if (root.muted) root.setVolume(root.previousVolume > 0 ? root.previousVolume : 1.0);
         else {
             root.previousVolume = root.volume > 0 ? root.volume : 1.0;
             root.setVolume(0);

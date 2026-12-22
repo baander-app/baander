@@ -655,8 +655,9 @@ void PreviewIntegrationTest::storedMemberClientReadsPreferencesAndRefreshes()
     QVERIFY2(preferences.ok || preferences.status == 204,
              qPrintable(PreviewServerFixture::responseSummary(preferences)));
     if (preferences.status == 200) {
-        QVERIFY(preferences.json.object().value(u"payload"_s).isObject());
-        QVERIFY(preferences.json.object().value(u"version"_s).isDouble());
+        const QJsonObject saved = preferences.json.object().value(u"data"_s).toObject();
+        QVERIFY(saved.value(u"payload"_s).isObject());
+        QVERIFY(saved.value(u"version"_s).isDouble());
     }
 
     const auto originalTokens = fixture_->store.loadTokens(memberId);

@@ -67,13 +67,36 @@ in the `Baander.Screens` QML module) draws the frames behind the TV and desktop 
 hooks stay in the QML-free `playback` library so live desktop/TV switching does not restart mpv.
 
 `MusicEngine` drives the member's `PlaybackQueue` in mpv with `gapless-audio` and `prefetch-playlist`: the next
-queued tracks are resolved and appended ahead, and mpv's playlist advances the queue. The member's audio preferences
-build the full custom DSP chain in the saved stage order: the EQ uses the same RBJ `biquad` coefficients as the web
-player (`filter-response.ts`), using the ten graphic bands or the enabled parametric filters at the source sample
-rate, with preamp applied before the stages; the compressor uses `acompressor`, stereo width and crossfeed use
-two-channel `pan` matrices matching the web `StereoMatrix` coefficients, loudness contour applies the web
-low-volume gain from the current playback volume, master gain uses a `volume` stage, and loudness normalisation
-measures upcoming tracks with Bånder Audio Core's BS.1770 meter on a worker thread, caches the result in
+two tracks are resolved and appended ahead, and mpv's playlist advances the queue. The engine follows mpv by the
+number mpv gives each playlist entry, because an event can arrive after the playlist has moved on. Every track that
+starts is recorded once with `POST /api/activity/play`. A track the server encodes comes from
+`/api/stream/track?format=opus`, which takes the member's token and a new DPoP proof per request. mpv cannot make
+those, so `EncodedTrackStreams` requests the track with `ApiClient::stream()`, writes it to a temporary file and
+feeds mpv through a `baander://` stream callback. A running encode has no byte ranges: a seek waits for the whole
+track, and an interrupted encode is requested again from the start.
+
+The desktop turns on `MusicEngine::setLocalPlayback()`, which adds the web player's local behavior:
+
+- `MusicRecovery` reconnects an interrupted track at the held position. It asks `/live` whether the server answers,
+  waits with a jittered backoff of 1 to 15 seconds while it does not, and shows an error after two minutes. A source
+  that fails while the server answers is asked for as an encode instead.
+- Shuffle plays every track once in a random order. Repeat goes from off to all to one, and shuffle and repeat turn
+  each other off. Previous restarts a track that has played for more than three seconds.
+- `PlayerPreferencesSync` keeps volume, mute, shuffle, repeat and crossfade in step with
+  `/api/user/player-preferences/`. After a 409 it reloads the saved version and sends the pending changes on top.
+- `MusicQueueStore` keeps the queue, its position and the preferences on the device, in one private file per server
+  and account under `music-queues` in the application's data directory. The queue comes back without playing.
+
+The TV box keeps its own volume, plays in queue order, and asks once for an encode of a track that fails, without
+reconnecting.
+
+The member's audio preferences build the full custom DSP chain in the saved stage order: the EQ uses the same RBJ
+`biquad` coefficients as the web player (`filter-response.ts`), using the ten graphic bands or the enabled
+parametric filters at the source sample rate, with preamp applied before the stages; the compressor uses
+`acompressor`, stereo width and crossfeed use two-channel `pan` matrices matching the web `StereoMatrix`
+coefficients, loudness contour applies the web low-volume gain from the current playback volume, master gain uses a
+`volume` stage, and loudness normalisation measures upcoming tracks with Bånder Audio Core's BS.1770 meter on a
+worker thread, caches the result in
 `~/.local/share/baander/loudness-cache.json`, and applies target minus measured gain (clamped like the web player)
 through the live volume filter, ending in `alimiter` at -1 dBFS; unmeasured tracks play at 0 dB until the
 measurement finishes. When only one leading gain filter is present, its value is updated live through
@@ -190,7 +213,7 @@ member receives a close report.
 
 The desktop mode's first-party session lives in `src/desktop` and is driven through two context properties:
 `desktopAuth` (a `DesktopAuthController`) and `desktopApi` (a `DesktopApi`). When desktop auth signs in, `main.cpp`
-passes its `ApiClient` to `AppController::setDesktopApiClient()`, so music and video delivery, lyrics and player
+passes its `ApiClient` to `AppController::setDesktopSession()`, so music and video delivery, lyrics and player
 preferences use the desktop session whenever no TV box member API is active. `DesktopApi` rewrites image endpoint
 URLs in responses to `image://desktop/<base64url>`; `DesktopImageProvider` fetches those covers, posters, stills
 and portraits through the same DPoP client and caches decoded images. `DesktopAuthController` exposes the
@@ -657,8 +680,10 @@ hidden there. Search and
 `DesktopRouter.searchPath()` navigate to `/search?q=...&scope=<media>`. The context panel has Now Playing, Queue,
 Details and Lyrics tabs; the Queue tab plays entries through the shared queue/engine, and the Lyrics tab uses the
 shared `LyricsModel` (loading, error with retry, empty/instrumental, synced lines with active-line highlight).
-The now-playing bar binds artwork, title, artist, transport, progress, volume, mute, queue, lyrics, context-panel
-and fullscreen controls to the shared `AppController` playback objects through `DesktopPlaybackState`.
+The now-playing bar binds artwork, title, artist, transport, shuffle, repeat, progress, volume, mute, queue, lyrics,
+context-panel and fullscreen controls to the shared `AppController` playback objects through `DesktopPlaybackState`.
+It shows "Reconnecting…" in place of the position while the engine recovers a track, and the engine's error in place
+of the artist.
 `DesktopToastOverlay` shows dismissible toasts, each for four seconds. Pages, menus and helpers raise one through the
 `DesktopToasts` singleton, which `DesktopShell` hosts: `failure(response, fallback)` shows the server's message of a
 failed `desktopApi` response, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client.

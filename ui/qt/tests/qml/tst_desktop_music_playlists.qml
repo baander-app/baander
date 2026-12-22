@@ -86,8 +86,8 @@ TestCase {
                 property bool playing: false
                 property bool hasQueue: false
                 property var calls: []
-                function startPlaylist(id, name, tracks) {
-                    calls.push({ fn: "startPlaylist", id: id, name: name, tracks: tracks });
+                function startPlaylist(id, name, tracks, startIndex) {
+                    calls.push({ fn: "startPlaylist", id: id, name: name, tracks: tracks, index: startIndex });
                     queue = tracks.slice();
                     currentIndex = 0;
                     currentTrack = tracks.length > 0 ? tracks[0] : ({});
@@ -357,7 +357,6 @@ TestCase {
         routes["GET /api/songs/"] = ok(envelope([
             { publicId: "s4", albumId: "album3", title: "Fresh Song", available: true, length: 150 }
         ], { next_cursor: null, prev_cursor: null, has_next_page: false, has_previous_page: false, total: 1, per_page: 25, stale_cursor: false }));
-        routes["POST /api/activity/play"] = ok(envelope({}), 201);
 
         const api = createApi(routes);
         const controller = createController();
@@ -382,13 +381,10 @@ TestCase {
         compare(controller.playbackQueue.calls[0].id, "pl1");
         compare(controller.playbackQueue.calls[0].name, "Road Trip");
         compare(controller.playbackQueue.calls[0].tracks.length, 3);
-        compare(api.lastRequest("POST", "/api/activity/play").body.songId, "s1");
         page.playFrom(1);
-        compare(controller.playbackQueue.calls.length, 3);
+        compare(controller.playbackQueue.calls.length, 2);
         compare(controller.playbackQueue.calls[1].fn, "startPlaylist");
-        compare(controller.playbackQueue.calls[2].fn, "playAt");
-        compare(controller.playbackQueue.calls[2].index, 1);
-        compare(api.lastRequest("POST", "/api/activity/play").body.songId, "s2");
+        compare(controller.playbackQueue.calls[1].index, 1);
         compare(controller.playbackQueue.calls[1].tracks.length, 3);
 
         page.openEdit();
@@ -480,7 +476,7 @@ TestCase {
         verify(!page.canEditSongs);
         verify(!page.addSongButton.visible);
         page.playButton.activate();
-        compare(controller.playbackQueue.calls.length, 4);
+        compare(controller.playbackQueue.calls.length, 3);
     }
 
     function test_playlist_detail_leave_and_error_retry() {

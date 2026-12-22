@@ -77,8 +77,22 @@ Rectangle {
                 spacing: 8
 
                 DesktopIconButton {
+                    id: shuffleButton
+                    objectName: "desktopShuffleButton"
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "shuffle"
+                    tooltip: playback.shuffle ? "Shuffle: on" : "Shuffle: off"
+                    accessibleName: "Shuffle"
+                    size: "icon"
+                    variant: playback.shuffle ? "secondary" : "ghost"
+                    enabled: !playback.videoActive
+                    onClicked: playback.toggleShuffle()
+                }
+
+                DesktopIconButton {
                     id: previousButton
                     objectName: "desktopPreviousButton"
+                    anchors.verticalCenter: parent.verticalCenter
                     iconName: "previous"
                     tooltip: "Previous"
                     size: "icon"
@@ -106,12 +120,27 @@ Rectangle {
                 DesktopIconButton {
                     id: nextButton
                     objectName: "desktopNextButton"
+                    anchors.verticalCenter: parent.verticalCenter
                     iconName: "next"
                     tooltip: "Next"
                     size: "icon"
                     variant: "ghost"
                     enabled: playback.hasTrack && !playback.videoActive
                     onClicked: root.playNext()
+                }
+
+                DesktopIconButton {
+                    id: repeatButton
+                    objectName: "desktopRepeatButton"
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: playback.repeat === "one" ? "repeat-one" : "repeat"
+                    tooltip: playback.repeat === "one" ? "Repeat: this song"
+                        : (playback.repeat === "all" ? "Repeat: the queue" : "Repeat: off")
+                    accessibleName: "Repeat"
+                    size: "icon"
+                    variant: playback.repeat !== "off" ? "secondary" : "ghost"
+                    enabled: !playback.videoActive
+                    onClicked: playback.toggleRepeat()
                 }
             }
 
@@ -172,10 +201,12 @@ Rectangle {
                             id: artistLabel
                             objectName: "nowPlayingArtist"
                             Layout.fillWidth: true
-                            text: playback.artist.length > 0 ? playback.artist
-                                : (playback.hasTrack ? "" : "Pick something to play")
+                            text: playback.errorText.length > 0 ? playback.errorText
+                                : (playback.artist.length > 0 ? playback.artist
+                                : (playback.hasTrack ? "" : "Pick something to play"))
                             typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
+                            color: playback.errorText.length > 0 ? DesktopTheme.color.destructive
+                                : DesktopTheme.color.mutedForeground
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                         }
@@ -189,8 +220,8 @@ Rectangle {
                             DesktopText {
                                 id: positionLabelItem
                                 objectName: "nowPlayingPosition"
-                                Layout.preferredWidth: 42
-                                text: playback.formatTime(playback.position)
+                                Layout.preferredWidth: playback.recovering ? implicitWidth : 42
+                                text: playback.recovering ? "Reconnecting…" : playback.formatTime(playback.position)
                                 typeRole: DesktopTheme.text.timecode
                                 color: DesktopTheme.color.mutedForeground
                                 horizontalAlignment: Text.AlignRight

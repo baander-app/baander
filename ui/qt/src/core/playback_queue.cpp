@@ -1,5 +1,8 @@
 #include "core/playback_queue.h"
 
+#include <algorithm>
+#include <utility>
+
 namespace baander::core {
 
 PlaybackQueue::PlaybackQueue(QObject *parent)
@@ -24,13 +27,13 @@ QString PlaybackQueue::currentSubtitle() const
 }
 
 bool PlaybackQueue::startPlaylist(const QString &playlistId, const QString &name,
-                                  const QVariantList &tracks)
+                                  const QVariantList &tracks, int startIndex)
 {
     if (tracks.isEmpty()) return false;
     sourceId_ = playlistId;
     sourceTitle_ = name;
     queue_ = tracks;
-    currentIndex_ = 0;
+    currentIndex_ = qBound(0, startIndex, static_cast<int>(tracks.size()) - 1);
     playing_ = true;
     emit queueChanged();
     emit currentIndexChanged();
@@ -38,6 +41,19 @@ bool PlaybackQueue::startPlaylist(const QString &playlistId, const QString &name
     emit playlistStarted(playlistId, name, tracks);
     emit nowPlayingRequested();
     return true;
+}
+
+void PlaybackQueue::restore(const QString &sourceId, const QString &sourceTitle, const QVariantList &tracks,
+                            int currentIndex)
+{
+    sourceId_ = sourceId;
+    sourceTitle_ = sourceTitle;
+    queue_ = tracks;
+    currentIndex_ = qBound(0, currentIndex, std::max(0, static_cast<int>(tracks.size()) - 1));
+    const bool wasPlaying = std::exchange(playing_, false);
+    emit queueChanged();
+    emit currentIndexChanged();
+    if (wasPlaying) emit playingChanged();
 }
 
 bool PlaybackQueue::replaceQueue(const QVariantList &tracks, int currentIndex)

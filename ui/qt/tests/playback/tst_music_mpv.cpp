@@ -1,13 +1,9 @@
-#include "core/api_client.h"
-#include "core/file_key_store.h"
-#include "core/playback_queue.h"
 #include "playback/equalizer_chain.h"
-#include "playback/loudness_measure.h"
 #include "playback/mpv_player.h"
 #include "playback/music_engine.h"
 
-#include "../core/local_http_server.h"
 #include "media_http_server.h"
+#include "music_fixture.h"
 
 #include <QDataStream>
 #include <QDateTime>
@@ -172,26 +168,6 @@ bool playToEnd(MpvPlayer &player, const QString &url, int timeoutMs = 8000)
         QTest::qWait(5);
     }
     return ended;
-}
-
-class NullMeasurer : public LoudnessMeasurer
-{
-public:
-    LoudnessMeasurement measure(const QString &) override { return {}; }
-};
-
-LocalHttpServer::Response jsonResponse(int status, const QJsonObject &object)
-{
-    return LocalHttpServer::Response{
-        status,
-        {{QByteArrayLiteral("Content-Type"), QByteArrayLiteral("application/json")}},
-        QJsonDocument(object).toJson(QJsonDocument::Compact),
-    };
-}
-
-LocalHttpServer::Response noContent()
-{
-    return LocalHttpServer::Response{204, {}, {}};
 }
 
 } // namespace
@@ -434,6 +410,41 @@ private slots:
             if (samples[static_cast<size_t>(i) * 2] == 0) ++silentFrames;
         }
         QCOMPARE(silentFrames, 0);
+    }
+
+    void encodedTracksPlayFromTheClientInMpv()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        const int frames = 48000;
+        std::vector<qint16> ramp(static_cast<size_t>(frames) * 2);
+        for (size_t i = 0; i < ramp.size(); ++i) ramp[i] = static_cast<qint16>(i / 2 % 20000 + 1);
+
+        // The second round starts in the middle, which the engine can do only with the whole track.
+        for (const double start : {0.0, 0.5}) {
+            MusicFixture fixture;
+            fixture.server.encodedIds = {u"song-1"_s};
+            fixture.server.encodedBody = makeWav(ramp, 48000, 2);
+            const QString capture = fixture.directory.filePath(u"encoded.pcm"_s);
+            fixture.engine.setBackend(std::make_unique<MpvPlayer>());
+            fixture.engine.setLocalPlayback(true);
+            fixture.engine.setMpvOptionOverrides({{u"ao"_s, u"pcm"_s}, {u"ao-pcm-file"_s, capture},
+                                                  {u"ao-pcm-waveheader"_s, u"no"_s}});
+            MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
+            preferences.eqEnabled = false;
+            preferences.normalizationEnabled = false;
+            fixture.engine.setAudioPreferences(preferences);
+            QSignalSpy finished(&fixture.engine, &MusicEngine::playbackFinished);
+            QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, {musicTrack(u"song-1"_s, u"One"_s, 1)}));
+            if (start > 0) fixture.engine.seek(start);
+            QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 8000);
+            QCOMPARE(fixture.engine.errorMessage(), QString());
+            fixture.engine.setBackend(std::make_unique<FakeMusicBackend>());
+
+            const std::vector<qint16> samples = readS16Pcm(capture);
+            const auto first = ramp.begin() + static_cast<qsizetype>(start * frames) * 2;
+            QCOMPARE(samples.size(), static_cast<size_t>(ramp.end() - first));
+            QVERIFY(std::equal(samples.begin(), samples.end(), first));
+        }
     }
 
     void bitPerfectIndicatorAndProcessedSwitchWithNullOutput()

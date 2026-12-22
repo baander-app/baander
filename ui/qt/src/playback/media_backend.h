@@ -7,9 +7,30 @@
 #include <QVariant>
 #include <QVariantList>
 
+#include <functional>
+#include <memory>
+
 struct mpv_render_param;
 
 namespace baander::playback {
+
+/** Bytes the client fetches itself, which a backend reads on a thread of its own. */
+class MediaByteStream
+{
+public:
+    virtual ~MediaByteStream() = default;
+    /** Blocks until bytes arrive. Returns 0 at the end and -1 after a failure or cancel(). */
+    virtual qint64 read(char *buffer, qint64 capacity) = 0;
+    /** Returns the new offset, or -1 where the stream does not reach it. */
+    virtual qint64 seek(qint64 offset) = 0;
+    /** Returns -1 while the size is unknown. */
+    virtual qint64 size() = 0;
+    /** Ends every current and future read; called from another thread than read(). */
+    virtual void cancel() = 0;
+};
+
+/** Opens a `baander://` URL, or returns null; called on a backend thread. */
+using MediaStreamOpener = std::function<std::shared_ptr<MediaByteStream>(const QString &url)>;
 
 /**
  * The playback process behind the video engine: libmpv in production, a deterministic fake
@@ -56,6 +77,14 @@ public:
     virtual void reportFlip() {}
     virtual void destroyRenderContext() {}
 
+    /** Serves `baander://` URLs from the client. Takes effect when set before initialize(). */
+    virtual void setStreamOpener(MediaStreamOpener opener) { Q_UNUSED(opener); }
+    /**
+     * The playlist entry the latest load() or `loadfile` command added; -1 before the first. The
+     * same number comes back in fileLoaded and endFile, which can arrive after the playlist moved on.
+     */
+    virtual qint64 lastEntryId() const { return -1; }
+
     /** Optional mpv stdin-like command interface used by the music engine's playlist and filters. */
     virtual bool command(const QStringList &arguments, QString *error = nullptr)
     {
@@ -84,8 +113,8 @@ signals:
     void positionChanged(double position);
     void durationChanged(double duration);
     void pauseChanged(bool paused);
-    void fileLoaded();
-    void endFile(const QString &reason);
+    void fileLoaded(qint64 entryId = -1);
+    void endFile(const QString &reason, qint64 entryId = -1);
     void tracksChanged(const QVariantList &tracks);
     void propertyChanged(const QString &name, const QVariant &value);
     void clientMessage(const QString &name, const QStringList &args);

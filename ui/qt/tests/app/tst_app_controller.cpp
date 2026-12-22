@@ -224,7 +224,7 @@ private slots:
         FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
         ApiClient api;
         signIn(api, keys, server);
-        controller.setDesktopApiClient(&api);
+        controller.setDesktopSession(&api);
         controller.setDesktopMode(true);
 
         controller.openMovieDetail(u"movie-arrival"_s);
@@ -258,7 +258,7 @@ private slots:
         FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
         ApiClient api;
         signIn(api, keys, server);
-        controller.setDesktopApiClient(&api);
+        controller.setDesktopSession(&api);
         controller.activateMember(u"member-a"_s);
         QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
 
@@ -342,7 +342,7 @@ private slots:
         FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
         ApiClient api;
         signIn(api, keys, server);
-        controller.setDesktopApiClient(&api);
+        controller.setDesktopSession(&api);
         controller.setDesktopMode(true);
 
         QVariantMap movie{

@@ -1,10 +1,6 @@
 #include "playback/music_engine.h"
 
-#include "core/api_client.h"
-#include "core/file_key_store.h"
-#include "core/playback_queue.h"
-
-#include "../core/local_http_server.h"
+#include "music_fixture.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -13,9 +9,10 @@
 #include <QJsonObject>
 #include <QMutex>
 #include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+#include <QUrl>
+#include <QUrlQuery>
 #include <QWaitCondition>
 
 #include <cmath>
@@ -26,230 +23,6 @@ using namespace baander::core;
 using namespace baander::playback;
 
 namespace {
-
-LocalHttpServer::Response jsonResponse(int status, const QJsonObject &object)
-{
-    return LocalHttpServer::Response{
-        status,
-        {{QByteArrayLiteral("Content-Type"), QByteArrayLiteral("application/json")}},
-        QJsonDocument(object).toJson(QJsonDocument::Compact),
-    };
-}
-
-LocalHttpServer::Response noContent()
-{
-    return LocalHttpServer::Response{204, {}, {}};
-}
-
-class FakeMusicBackend : public MediaBackend
-{
-public:
-    struct LoadCall
-    {
-        QString url;
-        double start = 0;
-        bool paused = false;
-    };
-
-    bool isAvailable() const override { return true; }
-
-    bool initialize(const QMap<QString, QString> &options, QString *error) override
-    {
-        initializedOptions = options;
-        ++initializeCount;
-        properties.insert(QStringLiteral("volume"), 100.0);
-        properties.insert(QStringLiteral("mute"), false);
-        properties.insert(QStringLiteral("replaygain"), QStringLiteral("no"));
-        properties.insert(QStringLiteral("audio-exclusive"), options.value(QStringLiteral("audio-exclusive")));
-        if (options.contains(QStringLiteral("af"))) properties.insert(QStringLiteral("af"), options.value(QStringLiteral("af")));
-        if (error) error->clear();
-        return true;
-    }
-
-    bool load(const QString &url, double startSeconds, bool paused) override
-    {
-        loads.append(LoadCall{url, startSeconds, paused});
-        playlistUrls = {url};
-        playlistPos = 0;
-        properties.insert(QStringLiteral("playlist-pos"), 0);
-        properties.insert(QStringLiteral("playlist-count"), 1);
-        position_ = startSeconds;
-        paused_ = paused;
-        emit fileLoaded();
-        return true;
-    }
-
-    void stop() override
-    {
-        ++stopCount;
-        position_ = 0;
-        paused_ = false;
-    }
-
-    void setPaused(bool paused) override
-    {
-        if (paused_ == paused) return;
-        paused_ = paused;
-        emit pauseChanged(paused_);
-    }
-
-    void seek(double seconds) override
-    {
-        position_ = seconds;
-        emit positionChanged(position_);
-    }
-
-    bool selectTrackByStreamIndex(const QString &, int) override { return true; }
-    bool selectSubtitleTrack(int) override { return true; }
-    double position() const override { return position_; }
-    double duration() const override { return duration_; }
-    bool isPaused() const override { return paused_; }
-    QVariantList tracks() const override { return {}; }
-    QString propertyString(const QString &name) const override
-    {
-        return properties.value(name).toString();
-    }
-    double propertyDouble(const QString &name, double fallback) const override
-    {
-        bool ok = false;
-        const double value = properties.value(name).toDouble(&ok);
-        return ok ? value : fallback;
-    }
-
-    bool setPropertyString(const QString &name, const QString &value) override
-    {
-        propertyWrites.append({name, value});
-        if (name == QStringLiteral("volume")) properties.insert(name, value.toDouble());
-        else properties.insert(name, value);
-        emit propertyChanged(name, properties.value(name));
-        return true;
-    }
-
-    bool command(const QStringList &arguments, QString *error) override
-    {
-        commands.append(arguments);
-        if (error) error->clear();
-        if (arguments.size() >= 4 && arguments.at(0) == QStringLiteral("loadfile")) {
-            if (arguments.at(2) == QStringLiteral("append")) {
-                playlistUrls.append(arguments.value(1));
-                properties.insert(QStringLiteral("playlist-count"), playlistUrls.size());
-                return true;
-            }
-        }
-        if (!commandsSucceed) return false;
-        return true;
-    }
-
-    bool observeProperty(const QString &) override { return true; }
-
-    QVariant property(const QString &name) const override
-    {
-        return properties.value(name);
-    }
-
-    void emitDuration(double duration)
-    {
-        duration_ = duration;
-        emit durationChanged(duration_);
-    }
-
-    void emitPosition(double position)
-    {
-        position_ = position;
-        emit positionChanged(position_);
-    }
-
-    void emitAdvance(double nextDuration = 0)
-    {
-        if (playlistPos + 1 < playlistUrls.size()) {
-            ++playlistPos;
-            properties.insert(QStringLiteral("playlist-pos"), playlistPos);
-            emit endFile(QStringLiteral("eof"));
-            position_ = 0;
-            if (nextDuration > 0) {
-                duration_ = nextDuration;
-                emit durationChanged(duration_);
-            }
-            emit fileLoaded();
-        }
-    }
-
-    void emitFinished()
-    {
-        properties.insert(QStringLiteral("playlist-pos"), -1);
-        emit endFile(QStringLiteral("eof"));
-    }
-
-    void setAudioFormat(const QString &format, int sampleRate = 48000, int channels = 2,
-                        const QString &outputFormat = QString(), int outputRate = 0, int outputChannels = 0)
-    {
-        const QString resolvedOutputFormat = outputFormat.isEmpty() ? format : outputFormat;
-        const int resolvedRate = outputRate > 0 ? outputRate : sampleRate;
-        const int resolvedChannels = outputChannels > 0 ? outputChannels : channels;
-        const QVariantMap input{
-            {QStringLiteral("format"), format},
-            {QStringLiteral("samplerate"), sampleRate},
-            {QStringLiteral("channels"), channels == 2 ? QStringLiteral("stereo") : QStringLiteral("mono")},
-            {QStringLiteral("channel-count"), channels},
-        };
-        const QVariantMap output{
-            {QStringLiteral("format"), resolvedOutputFormat},
-            {QStringLiteral("samplerate"), resolvedRate},
-            {QStringLiteral("channels"), resolvedChannels == 2 ? QStringLiteral("stereo") : QStringLiteral("mono")},
-            {QStringLiteral("channel-count"), resolvedChannels},
-        };
-        properties.insert(QStringLiteral("audio-params"), input);
-        properties.insert(QStringLiteral("audio-out-params"), output);
-        emit propertyChanged(QStringLiteral("audio-params"), input);
-        emit propertyChanged(QStringLiteral("audio-out-params"), output);
-    }
-
-    void setVolume(double volume)
-    {
-        properties.insert(QStringLiteral("volume"), volume);
-        emit propertyChanged(QStringLiteral("volume"), volume);
-    }
-
-    QMap<QString, QString> initializedOptions;
-    int initializeCount = 0;
-    int stopCount = 0;
-    bool commandsSucceed = true;
-    QList<LoadCall> loads;
-    QList<QStringList> commands;
-    QList<QPair<QString, QString>> propertyWrites;
-    QList<QString> playlistUrls;
-    int playlistPos = 0;
-    QMap<QString, QVariant> properties;
-
-    QList<double> volumeHistory() const
-    {
-        QList<double> history;
-        for (const auto &write : propertyWrites) {
-            if (write.first == QStringLiteral("volume")) history.append(write.second.toDouble());
-        }
-        return history;
-    }
-
-    QList<QStringList> afCommands() const
-    {
-        QList<QStringList> result;
-        for (const QStringList &command : commands) {
-            if (!command.isEmpty() && command.first() == QStringLiteral("af-command")) result.append(command);
-        }
-        return result;
-    }
-
-private:
-    double position_ = 0;
-    double duration_ = 0;
-    bool paused_ = false;
-};
-
-class NullMeasurer : public LoudnessMeasurer
-{
-public:
-    LoudnessMeasurement measure(const QString &) override { return {}; }
-};
 
 class ControllableMeasurer : public LoudnessMeasurer
 {
@@ -292,83 +65,6 @@ public:
     bool released = false;
     QString measuredUrl;
     QThread *thread = nullptr;
-};
-
-struct MusicFixture
-{
-    QTemporaryDir directory;
-    FileKeyStore keys;
-    LocalHttpServer server;
-    ApiClient api;
-    PlaybackQueue queue;
-    MusicEngine engine;
-    FakeMusicBackend *mainBackend = nullptr;
-    FakeMusicBackend *secondaryBackend = nullptr;
-    QList<QString> deliveryIds;
-
-    explicit MusicFixture(bool withSecondHandle = false)
-        : keys(directory.filePath(u"keys"_s))
-    {
-        const auto key = keys.create(u"key-a"_s);
-        Q_ASSERT(key != nullptr);
-        api.setBaseUrl(server.baseUrl());
-        api.setClientId(u"baander_tv_device_001"_s);
-        api.setDpopKey(key);
-        TokenPair tokens;
-        tokens.accessToken = u"access"_s;
-        tokens.refreshToken = u"refresh"_s;
-        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
-        api.setTokens(tokens);
-
-        auto mainFake = std::make_unique<FakeMusicBackend>();
-        mainBackend = mainFake.get();
-        engine.setQueue(&queue);
-        engine.setBackend(std::move(mainFake));
-        engine.setLoudnessCachePath(directory.filePath(u"loudness.json"_s));
-        engine.setLoudnessMeasurer(std::make_shared<NullMeasurer>());
-        if (withSecondHandle) {
-            auto secondFake = std::make_unique<FakeMusicBackend>();
-            secondaryBackend = secondFake.get();
-            engine.setCrossfadeBackend(std::move(secondFake));
-        }
-        engine.setMpvOptionOverrides({
-            {QStringLiteral("ao"), QStringLiteral("null")},
-        });
-        server.setHandler([this](const LocalHttpServer::Request &request) {
-            if (request.path == QStringLiteral("/api/user/audio-preferences/")
-                || request.path == QStringLiteral("/api/user/player-preferences/")) {
-                return noContent();
-            }
-            if (request.path == QStringLiteral("/api/stream/delivery")) {
-                const QJsonObject body = QJsonDocument::fromJson(request.body).object();
-                const QString id = body.value(QStringLiteral("id")).toString();
-                deliveryIds.append(id);
-                return jsonResponse(200, QJsonObject{
-                    {QStringLiteral("kind"), QStringLiteral("original")},
-                    {QStringLiteral("url"), QStringLiteral("https://media.baander.app/api/stream/original/track?id=%1&exp=4102444800&sig=test").arg(id)},
-                    {QStringLiteral("requestId"), QJsonValue::Null},
-                });
-            }
-            return jsonResponse(404, QJsonObject{{QStringLiteral("error"), QStringLiteral("not_found")}});
-        });
-        engine.setApiClient(&api);
-    }
-
-    QVariantList twoTracks() const
-    {
-        return {
-            QVariantMap{{QStringLiteral("publicId"), QStringLiteral("song-1")}, {QStringLiteral("title"), QStringLiteral("One")}},
-            QVariantMap{{QStringLiteral("publicId"), QStringLiteral("song-2")}, {QStringLiteral("title"), QStringLiteral("Two")}},
-        };
-    }
-
-    QVariantList threeTracks() const
-    {
-        QVariantList tracks = twoTracks();
-        tracks.append(QVariantMap{{QStringLiteral("publicId"), QStringLiteral("song-3")},
-                                  {QStringLiteral("title"), QStringLiteral("Three")}});
-        return tracks;
-    }
 };
 
 MusicAudioPreferences transparentPreferences()
@@ -549,17 +245,17 @@ private slots:
         fixture.engine.setAudioPreferences(transparentPreferences());
         QVERIFY(fixture.queue.startPlaylist(u"album-1"_s, u"Album"_s, fixture.threeTracks()));
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QTRY_COMPARE(fixture.mainBackend->playlistUrls.size(), 3);
+        QTRY_COMPARE(fixture.mainBackend->playlistUrls().size(), 3);
         QCOMPARE(fixture.mainBackend->loads.size(), 1);
         QVERIFY(fixture.mainBackend->loads.first().url.contains(u"id=song-1"_s));
-        QVERIFY(fixture.mainBackend->playlistUrls.at(1).contains(u"id=song-2"_s));
-        QVERIFY(fixture.mainBackend->playlistUrls.at(2).contains(u"id=song-3"_s));
+        QVERIFY(fixture.mainBackend->playlistUrls().at(1).contains(u"id=song-2"_s));
+        QVERIFY(fixture.mainBackend->playlistUrls().at(2).contains(u"id=song-3"_s));
         QVERIFY(fixture.mainBackend->initializedOptions.value(u"prefetch-playlist"_s) == u"yes"_s);
         QVERIFY(fixture.mainBackend->initializedOptions.value(u"gapless-audio"_s) == u"weak"_s
                 || fixture.mainBackend->initializedOptions.value(u"gapless-audio"_s) == u"yes"_s);
         int appendCommands = 0;
         for (const QStringList &command : fixture.mainBackend->commands) {
-            if (command.size() >= 5 && command.at(0) == u"loadfile"_s && command.at(2) == u"append"_s) {
+            if (command.size() >= 5 && command.at(0) == u"loadfile"_s && command.at(2) == u"append-play"_s) {
                 ++appendCommands;
                 QCOMPARE(command.at(3), u"-1"_s);
                 QCOMPARE(command.at(4), u"start=0.000"_s);
@@ -697,11 +393,47 @@ private slots:
         fixture.engine.stop();
     }
 
+    void queueEditsDuringACrossfadeKeepOrReplaceItsTrack()
+    {
+        MusicFixture fixture(true);
+        QDateTime now = QDateTime::fromMSecsSinceEpoch(10000);
+        fixture.engine.setClock([&now] { return now; });
+        PlayerPreferences player = PlayerPreferences::defaults();
+        player.crossfadeEnabled = true;
+        player.crossfadeDuration = 5.0;
+        fixture.engine.setPlayerPreferences(player);
+        const auto fadingIn = [&fixture] { return QUrlQuery(QUrl(fixture.secondaryBackend->loadedUrl)).queryItemValue(u"id"_s); };
+
+        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.threeTracks()));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.mainBackend->emitDuration(10.0);
+        fixture.mainBackend->emitPosition(5.0);
+        QTRY_VERIFY(fixture.engine.crossfadeActive());
+        QCOMPARE(fadingIn(), u"song-2"_s);
+
+        // The track that fades in leaves the queue, so the one behind it takes its place.
+        QVERIFY(fixture.engine.removeFromQueue(1));
+        QVERIFY(!fixture.engine.crossfadeActive());
+        QCOMPARE(fixture.mainBackend->volume(), 100.0);
+        fixture.mainBackend->emitPosition(5.1);
+        QTRY_VERIFY(fixture.engine.crossfadeActive());
+        QCOMPARE(fadingIn(), u"song-3"_s);
+
+        // A track placed at the front moves both, and the fade goes on.
+        QVERIFY(fixture.engine.applyQueueEdit(
+            {musicTrack(u"song-4"_s, u"Four"_s), musicTrack(u"song-1"_s, u"One"_s), musicTrack(u"song-3"_s, u"Three"_s)}, 1));
+        QVERIFY(fixture.engine.crossfadeActive());
+        now = now.addMSecs(5000);
+        fixture.engine.tickCrossfade();
+        QCOMPARE(fixture.queue.currentIndex(), 2);
+        QCOMPARE(fixture.engine.currentTrack().value(u"publicId"_s).toString(), u"song-3"_s);
+        fixture.engine.stop();
+    }
 
     void applyAudioPreferencesPayloadUpdatesEngineLocallyWithoutHttp()
     {
         MusicFixture fixture;
-        QTRY_VERIFY(fixture.server.requests().size() >= 2);
+        QTRY_VERIFY(fixture.server.http.requests().size() >= 2);
         fixture.engine.setAudioPreferences(transparentPreferences());
         fixture.mainBackend->setAudioFormat(u"s16"_s);
         QVERIFY(fixture.queue.startPlaylist(u"playlist-1"_s, u"Mix"_s, fixture.twoTracks()));
@@ -724,7 +456,7 @@ private slots:
 
         const auto audioPreferenceRequests = [&fixture] {
             int count = 0;
-            for (const LocalHttpServer::Request &request : fixture.server.requests()) {
+            for (const LocalHttpServer::Request &request : fixture.server.http.requests()) {
                 if (request.path == QByteArrayLiteral("/api/user/audio-preferences/")) ++count;
             }
             return count;
@@ -753,7 +485,7 @@ private slots:
     void loadsPreferencesFromTheServer()
     {
         MusicFixture fixture;
-        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+        fixture.server.http.setHandler([&](const LocalHttpServer::Request &request) {
             if (request.path == QStringLiteral("/api/user/audio-preferences/")) {
                 QJsonObject payload = transparentPreferences().toPayload();
                 payload.insert(u"enabled"_s, true);
@@ -765,17 +497,15 @@ private slots:
                 payload.insert(u"bands"_s, bands);
                 payload.insert(u"normalizationEnabled"_s, true);
                 payload.insert(u"targetLufs"_s, -16);
-                return jsonResponse(200, QJsonObject{{u"payload"_s, payload}, {u"version"_s, 3}});
+                return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{{u"payload"_s, payload}, {u"version"_s, 3}}}});
             }
             if (request.path == QStringLiteral("/api/user/player-preferences/")) {
-                return jsonResponse(200, QJsonObject{
-                    {u"payload"_s, QJsonObject{
-                        {u"shuffle"_s, false}, {u"repeat"_s, u"off"_s}, {u"volume"_s, 0.8},
-                        {u"muted"_s, false}, {u"crossfadeEnabled"_s, true}, {u"crossfadeDuration"_s, 5},
-                        {u"replayGainEnabled"_s, false}, {u"replayGainMode"_s, u"track"_s},
-                        {u"replayGainPreAmp"_s, 0}}},
-                    {u"version"_s, 2},
-                });
+                const QJsonObject payload{
+                    {u"shuffle"_s, false}, {u"repeat"_s, u"off"_s}, {u"volume"_s, 0.8},
+                    {u"muted"_s, false}, {u"crossfadeEnabled"_s, true}, {u"crossfadeDuration"_s, 5},
+                    {u"replayGainEnabled"_s, false}, {u"replayGainMode"_s, u"track"_s},
+                    {u"replayGainPreAmp"_s, 0}};
+                return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{{u"payload"_s, payload}, {u"version"_s, 2}}}});
             }
             if (request.path == QStringLiteral("/api/stream/delivery")) return jsonResponse(200, QJsonObject{});
             return jsonResponse(404, QJsonObject{});

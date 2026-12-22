@@ -2,16 +2,22 @@
 
 #include "core/api_client.h"
 #include "core/playback_queue.h"
+#include "playback/encoded_track_streams.h"
 #include "playback/equalizer_chain.h"
 #include "playback/loudness_measure.h"
 #include "playback/media_backend.h"
 #include "playback/music_preferences.h"
+#include "playback/music_queue_store.h"
+#include "playback/music_recovery.h"
+#include "playback/player_preferences_sync.h"
+#include "playback/queue_navigation.h"
 
 #include <QDateTime>
 #include <QHash>
 #include <QMap>
 #include <QObject>
 #include <QPointer>
+#include <QRandomGenerator>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -22,6 +28,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace baander::playback {
 
@@ -34,7 +41,11 @@ class LoudnessWorker;
  * saved order through lavfi, measures upcoming tracks with Bånder Audio Core on a worker
  * thread and caches the result on the box, runs a second handle for crossfades, and switches
  * the output to the exclusive bit-perfect path whenever every processing stage and crossfade
- * are off and the output format matches the source.
+ * are off and the output format matches the source. Every track that starts is recorded once in
+ * the member's play history.
+ *
+ * With local playback, which the desktop uses, the engine also owns volume, mute, shuffle and
+ * repeat as saved preferences, keeps the queue on the device and reconnects an interrupted track.
  */
 class MusicEngine : public QObject
 {
@@ -45,6 +56,12 @@ class MusicEngine : public QObject
     Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
+    Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY playbackModesChanged)
+    Q_PROPERTY(bool shuffle READ shuffle NOTIFY playbackModesChanged)
+    /** `off`, `all` or `one`. */
+    Q_PROPERTY(QString repeat READ repeat NOTIFY playbackModesChanged)
+    /** The current track was interrupted and is being connected again. */
+    Q_PROPERTY(bool recovering READ recovering NOTIFY recoveringChanged)
     Q_PROPERTY(int currentIndex READ currentIndex NOTIFY currentTrackChanged)
     Q_PROPERTY(QVariantMap currentTrack READ currentTrack NOTIFY currentTrackChanged)
     Q_PROPERTY(QString outputMode READ outputMode NOTIFY outputModeChanged)
@@ -74,6 +91,12 @@ public:
     void setClock(std::function<QDateTime()> clock);
     void setLoudnessMeasurer(std::shared_ptr<LoudnessMeasurer> measurer);
     void setLoudnessCachePath(const QString &path);
+    void setRecoveryTiming(const MusicRecovery::Timing &timing);
+    void setQueueDirectory(const QString &directory) { queueStore_.setDirectory(directory); }
+
+    void setLocalPlayback(bool local);
+    /** The account whose queue and preferences this device keeps; an empty one keeps nothing. */
+    void setAccount(const QString &account);
     LoudnessCache &loudnessCache() { return loudnessCache_; }
 
     void setAudioPreferences(const MusicAudioPreferences &preferences);
@@ -95,6 +118,10 @@ public:
     Q_INVOKABLE bool insertAfterCurrent(const QVariantList &tracks);
     /** Appends tracks that are not already queued to the end of the queue. */
     Q_INVOKABLE bool addToQueue(const QVariantList &tracks);
+    /** Removes a track; without the current one, playback continues with the track that follows it. */
+    Q_INVOKABLE bool removeFromQueue(int index);
+    Q_INVOKABLE bool moveInQueue(int from, int to);
+    Q_INVOKABLE void clearQueue();
     bool applyQueueEdit(const QVariantList &tracks, int currentIndex);
     int currentIndex() const { return activeQueueIndex_; }
     QVariantMap currentTrack() const;
@@ -108,7 +135,19 @@ public:
     double crossfadeProgress() const { return crossfadeProgress_; }
     bool isRadioActive() const { return radioActive_; }
     QString radioStationId() const { return radioStationId_; }
+    bool muted() const { return localPlayback_ && playerPreferences_.muted; }
+    bool shuffle() const { return localPlayback_ && playerPreferences_.shuffle; }
+    QString repeat() const { return repeatModeName(repeatMode()); }
+    bool recovering() const { return recovery_.isWorking(); }
 
+    Q_INVOKABLE void setMuted(bool muted);
+    Q_INVOKABLE void toggleMute() { setMuted(!muted()); }
+    /** Turning shuffle on turns repeat off. */
+    Q_INVOKABLE void toggleShuffle();
+    /** Off, all, one; a repeat turns shuffle off. */
+    Q_INVOKABLE void toggleRepeat();
+
+    /** Resumes a paused track, or starts the current one when nothing plays. */
     Q_INVOKABLE void play();
     Q_INVOKABLE void playAt(int index);
     /** Plays an internet radio stream URL directly, pausing the queue without clearing it. */
@@ -119,6 +158,7 @@ public:
     Q_INVOKABLE void resume();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void next();
+    /** Goes back one track; local playback first restarts one that has played for over three seconds. */
     Q_INVOKABLE void previous();
     Q_INVOKABLE void stop();
     Q_INVOKABLE void seek(double seconds);
@@ -142,16 +182,27 @@ signals:
     void loudnessMeasured(const QString &trackId, double integratedLufs);
     void trackReady(const QString &trackId);
     void playbackFinished();
+    void playbackModesChanged();
+    void recoveringChanged();
 
 private:
     friend class LoudnessWorker;
 
-    struct UrlState
+    struct ResolvedUrl
     {
         QString url;
         QString error;
-        bool resolving = false;
-        QList<std::function<void(const QString &url, const QString &error)>> waiters;
+        /** The request may succeed later: no answer, a throttled request or a server failure. */
+        bool temporary = false;
+    };
+
+    struct UrlState
+    {
+        QString url;
+        std::optional<qint64> expiresAtMs;
+        /** The number of the running request; 0 without one. */
+        quint64 request = 0;
+        QList<std::function<void(const ResolvedUrl &)>> waiters;
     };
 
     void connectBackend(MediaBackend *backend);
@@ -171,10 +222,20 @@ private:
     void syncQueueIndex(int index);
     void syncQueuePlaying(bool playing);
     void onChangeTrack(int index);
-    void prefetchFrom(int index);
-    void appendToMpvPlaylist(int queueIndex, const QString &url);
-    void ensureUrlResolved(const QString &trackId,
-                           std::function<void(const QString &url, const QString &error)> callback);
+    /** The track that plays after `index`, or -1 where the queue ends. */
+    int followingIndex(int index) const;
+    RepeatMode repeatMode() const;
+    QString trackIdAt(int index) const;
+    double queuedDuration(int index) const;
+    void reshuffle();
+    void applyMute();
+    void measureAhead();
+    /** Fills mpv's playlist behind the current track, one entry after the other to keep the order. */
+    void extendPlaylist();
+    /** Empties mpv's playlist behind the current track and fills it again. */
+    void replanPlaylist();
+    void resolveUrl(const QString &trackId, std::function<void(const ResolvedUrl &)> callback);
+    bool hasUsableUrl(const QString &trackId) const;
     void requestMeasurementFor(int index);
     void requestMeasurement(const QString &trackId, const QString &url);
     void ensureLoudnessWorker();
@@ -182,8 +243,21 @@ private:
     void onMeasurementFinished(const QString &trackId, const QString &url,
                                const LoudnessMeasurement &measurement);
     void startTrackAt(int index, double startSeconds = 0, bool paused = false);
-    void loadResolvedTrack(int generation, int index, const QString &trackId, const QString &url,
-                           double startSeconds, bool paused);
+    void loadCurrentTrack(double startSeconds);
+    void loadResolvedTrack(const QString &trackId, const QString &url, double startSeconds);
+    /** Takes over a prefetched entry that mpv has moved on to. */
+    void adoptEntry(qint64 entryId);
+    void continueAfterCurrentTrack();
+    bool endedEarly();
+    void interrupted(MusicRecovery::Cause cause, double position);
+    /** Asks for a source again: an encode, unless only the URL had expired. */
+    void retrySource(double position, const QString &message);
+    void onRecoveryGaveUp();
+    void updateStallTimer();
+    void recordPlay();
+    /** Stops mpv without changing what the engine shows. */
+    void releaseBackend();
+    void leaveRadio();
     void fail(const QString &message);
     void finishPlayback();
     void maybeStartCrossfade();
@@ -193,7 +267,6 @@ private:
     double playbackVolumePercent() const;
     void setBackendVolume(MediaBackend *backend, double volume);
     void applyCrossfadeVolumes(double progress);
-    void trimPlaylistToCurrentTrack();
 
     void onPlaylistStarted(const QString &playlistId, const QString &name, const QVariantList &tracks);
     void onQueueIndexChanged();
@@ -202,14 +275,17 @@ private:
     void onBackendPosition(MediaBackend *backend, double position);
     void onBackendDuration(MediaBackend *backend, double duration);
     void onBackendPause(MediaBackend *backend, bool paused);
-    void onBackendFileLoaded(MediaBackend *backend);
-    void onBackendEndFile(MediaBackend *backend, const QString &reason);
+    void onBackendFileLoaded(MediaBackend *backend, qint64 entryId);
+    void onBackendEndFile(MediaBackend *backend, const QString &reason, qint64 entryId);
     void onBackendProperty(MediaBackend *backend, const QString &name, const QVariant &value);
     void onAudioPreferencesResponse(const core::ApiResponse &response);
-    void onPlayerPreferencesResponse(const core::ApiResponse &response);
+    void onPlayerPreferencesLoaded(const QJsonObject &payload);
+    void changePlayerPreferences(const PlayerPreferences &preferences);
 
-    core::ApiClient *api_ = nullptr;
+    QPointer<core::ApiClient> api_;
     core::PlaybackQueue *queue_ = nullptr;
+    // The backends read from it on threads of their own, so it outlives them.
+    EncodedTrackStreams encodedStreams_;
     std::function<std::unique_ptr<MediaBackend>()> backendFactory_;
     std::unique_ptr<MediaBackend> mainBackend_;
     std::unique_ptr<MediaBackend> secondaryBackend_;
@@ -231,9 +307,15 @@ private:
     double duration_ = 0;
     bool paused_ = false;
     int activeQueueIndex_ = -1;
-    QList<int> mpvQueueIndices_;
-    int currentMpvSlot_ = 0;
-    int nextFileLoadedSlot_ = 0;
+    /** The queue index of every mpv playlist entry added since the last load; -1 once it left the queue. */
+    QHash<qint64, int> entries_;
+    /** The entry of the current track; -1 until mpv has been told to load it. */
+    qint64 currentEntry_ = -1;
+    /** mpv has opened the current entry, so its positions and durations belong to the current track. */
+    bool currentEntryLoaded_ = false;
+    /** Queue indices of the entries behind the current one, in playlist order. */
+    QList<int> upcoming_;
+    QList<int> shuffleOrder_;
     QMap<QString, QVariant> propertyCache_;
 
     QString filterGraph_;
@@ -251,7 +333,25 @@ private:
     int prefetchGeneration_ = 0;
     double playbackVolume_ = 1.0;
 
+    bool localPlayback_ = false;
+    PlayerPreferencesSync preferencesSync_;
+    MusicQueueStore queueStore_;
+    MusicRecovery recovery_;
+    MusicRecovery::Timing recoveryTiming_;
+    /** Runs while the current track should play but gives no sound and no recovery is at work. */
+    QTimer stallTimer_;
+    bool playUnrecorded_ = false;
+    /** Where a new source was last asked for, so the same failure does not ask for ever. */
+    std::optional<double> retriedAt_;
+    /** The interrupted track's URL had expired, which says nothing about its file. */
+    bool urlExpired_ = false;
+    /** Where the current track last ended before its duration. */
+    std::optional<double> earlyEnd_;
+
     QHash<QString, UrlState> urlStates_;
+    quint64 urlRequests_ = 0;
+    /** Tracks whose own file mpv could not play, which are asked for as an encode. */
+    QSet<QString> refusedSources_;
     LoudnessCache loudnessCache_;
     std::shared_ptr<LoudnessMeasurer> measurer_;
     QThread loudnessThread_;

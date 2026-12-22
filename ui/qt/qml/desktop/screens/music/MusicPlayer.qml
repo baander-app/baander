@@ -2,7 +2,7 @@ import QtQuick
 
 /**
  * Music playback entry points over the shared AppController playback contract: the screens
- * fill PlaybackQueue through startPlaylist()/playAt() and report plays to /api/activity/play.
+ * fill PlaybackQueue through startPlaylist(), and the MusicEngine records every track it starts.
  * Tracks use the field names the queue, MusicEngine and desktop now-playing bar read.
  */
 QtObject {
@@ -57,13 +57,6 @@ QtObject {
         return tracks;
     }
 
-    function recordPlay(track) {
-        if (!root.api || !track || !track.publicId) return;
-        const body = { songId: String(track.publicId) };
-        if (track.albumId) body.albumId = String(track.albumId);
-        if (typeof root.api.post === "function") root.api.post("/api/activity/play", body, function() {});
-    }
-
     function playTracks(sourceId, name, tracks, startIndex) {
         root.lastError = "";
         const list = Array.isArray(tracks) ? tracks : [];
@@ -77,13 +70,11 @@ QtObject {
             return false;
         }
         const index = Math.max(0, Math.min(list.length - 1, Number(startIndex) || 0));
-        const started = queue.startPlaylist(String(sourceId || "music"), String(name || "Music"), list);
+        const started = queue.startPlaylist(String(sourceId || "music"), String(name || "Music"), list, index);
         if (started === false) {
             root.lastError = "Playback could not be started.";
             return false;
         }
-        if (index > 0 && typeof queue.playAt === "function") queue.playAt(index);
-        root.recordPlay(list[index]);
         return true;
     }
 

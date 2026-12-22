@@ -66,14 +66,11 @@ QtObject {
         })
 
         root.api.get("/api/user/layout-preferences/", function(response) {
-            if (response && response.ok && response.status !== 204 && response.data) {
-                const payload = response.data.payload && typeof response.data.payload === "object"
-                    ? response.data.payload : null
-                if (payload && typeof response.data.version === "number") root.layoutVersion = response.data.version
-                root.layoutLoaded = true
-                if (payload) root.layoutLoadedSignal(payload)
-            } else {
-                root.layoutLoaded = true
+            const entry = response && response.ok && response.data ? response.data.data : null
+            root.layoutLoaded = true
+            if (entry && entry.payload && typeof entry.payload === "object") {
+                if (typeof entry.version === "number") root.layoutVersion = entry.version
+                root.layoutLoadedSignal(entry.payload)
             }
             finish()
         })
@@ -87,9 +84,8 @@ QtObject {
             payload: { mode: mode, activeTab: activeTab },
             version: root.layoutVersion
         }, function(response) {
-            if (response && response.ok && response.data && typeof response.data.version === "number") {
-                root.layoutVersion = response.data.version
-            }
+            const entry = response && response.ok && response.data ? response.data.data : null
+            if (entry && typeof entry.version === "number") root.layoutVersion = entry.version
             if (done) done(response && response.ok)
         })
     }

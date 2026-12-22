@@ -212,13 +212,28 @@ PlayerPreferences PlayerPreferences::fromPayload(const QJsonObject &payload)
                                              preferences.crossfadeEnabled);
     preferences.crossfadeDuration = std::clamp(numberValue(payload.value(QStringLiteral("crossfadeDuration")),
                                                            preferences.crossfadeDuration), 0.0, 12.0);
-    preferences.volume = numberValue(payload.value(QStringLiteral("volume")), preferences.volume);
+    preferences.volume = std::clamp(numberValue(payload.value(QStringLiteral("volume")), preferences.volume),
+                                    0.0, 1.0);
     preferences.muted = boolValue(payload.value(QStringLiteral("muted")), preferences.muted);
     preferences.replayGainEnabled = boolValue(payload.value(QStringLiteral("replayGainEnabled")),
                                                preferences.replayGainEnabled);
-    preferences.repeat = payload.value(QStringLiteral("repeat")).toString(preferences.repeat);
+    preferences.repeat = choiceValue(payload.value(QStringLiteral("repeat")),
+                                     {QStringLiteral("off"), QStringLiteral("all"), QStringLiteral("one")},
+                                     preferences.repeat);
     preferences.shuffle = boolValue(payload.value(QStringLiteral("shuffle")), preferences.shuffle);
     return preferences;
+}
+
+QJsonObject PlayerPreferences::toPayload() const
+{
+    return {
+        {QStringLiteral("shuffle"), shuffle},
+        {QStringLiteral("repeat"), repeat},
+        {QStringLiteral("volume"), volume},
+        {QStringLiteral("muted"), muted},
+        {QStringLiteral("crossfadeEnabled"), crossfadeEnabled},
+        {QStringLiteral("crossfadeDuration"), crossfadeDuration},
+    };
 }
 
 } // namespace baander::playback

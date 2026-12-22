@@ -63,7 +63,15 @@ TestCase {
                 property real lastSeek: -1
                 property int volumeCalls: 0
                 property real lastVolume: -1
-                function togglePause() { toggleCount += 1; paused = !paused; }
+                property bool muted: false
+                property bool shuffle: false
+                property string repeat: "off"
+                property bool recovering: false
+                property string errorMessage: ""
+                function togglePause() { toggleCount += 1; paused = !paused; state = paused ? "paused" : "playing"; }
+                function toggleMute() { muted = !muted; }
+                function toggleShuffle() { shuffle = !shuffle; }
+                function toggleRepeat() { repeat = repeat === "off" ? "all" : (repeat === "all" ? "one" : "off"); }
                 function previous() { previousCount += 1; }
                 function next() { nextCount += 1; }
                 function seek(seconds) { seekCount += 1; lastSeek = seconds; position = seconds; }
@@ -498,20 +506,59 @@ TestCase {
         compare(engine.lastSeek, 120);
 
         bar.volumeButton.activate();
-        compare(engine.volumeCalls, 1);
-        compare(engine.lastVolume, 0);
+        compare(engine.muted, true);
+        compare(engine.volumeCalls, 0);
         compare(bar.playbackState.muted, true);
         bar.volumeButton.activate();
-        compare(engine.volumeCalls, 2);
-        compare(engine.lastVolume, 0.8);
+        compare(engine.muted, false);
+        compare(bar.playbackState.muted, false);
         bar.setVolume(0.5);
-        compare(engine.volumeCalls, 3);
+        compare(engine.volumeCalls, 1);
         compare(engine.lastVolume, 0.5);
         compare(bar.playbackState.volume, 0.5);
 
         verify(bar.queueButton !== null);
         verify(bar.lyricsButton !== null);
         verify(bar.fullscreenButton !== null);
+    }
+
+    function test_now_playing_bar_shuffle_repeat_reconnecting_and_errors() {
+        const f = createShell();
+        const bar = f.shell.nowPlayingBar;
+        const engine = f.controller.musicEngine;
+        const shuffle = findChild(bar, "desktopShuffleButton");
+        const repeat = findChild(bar, "desktopRepeatButton");
+        const artist = findChild(bar, "nowPlayingArtist");
+        compare(shuffle.variant, "ghost");
+        shuffle.activate();
+        compare(engine.shuffle, true);
+        compare(shuffle.variant, "secondary");
+        compare(shuffle.tooltip, "Shuffle: on");
+
+        compare(repeat.variant, "ghost");
+        repeat.activate();
+        compare(repeat.variant, "secondary");
+        compare(repeat.iconName, "repeat");
+        repeat.activate();
+        compare(repeat.iconName, "repeat-one");
+        repeat.activate();
+        compare(repeat.variant, "ghost");
+
+        // A track that loads is shown as playing; one that failed or ended is not.
+        engine.state = "loading";
+        compare(bar.playbackState.playing, true);
+        engine.recovering = true;
+        compare(bar.positionLabel.text, "Reconnecting…");
+        tryVerify(function() { return bar.positionLabel.width >= bar.positionLabel.implicitWidth; });
+        engine.recovering = false;
+        compare(bar.positionLabel.text, "0:30");
+        engine.errorMessage = "The track could not be played.";
+        engine.state = "error";
+        compare(bar.playbackState.playing, false);
+        compare(artist.text, "The track could not be played.");
+        engine.state = "idle";
+        compare(bar.playbackState.playing, false);
+        compare(artist.text, "ABBA");
     }
 
     function test_toasts_and_shortcut_hooks() {

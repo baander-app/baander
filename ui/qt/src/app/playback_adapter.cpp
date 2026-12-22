@@ -311,13 +311,12 @@ void EnginePlaybackAdapter::startSong(const QJsonObject &payload, const QString 
     hasPrepared_ = false;
     preparedPayload_ = QJsonObject();
     ++operationGeneration_;
-    if (!queue_->startPlaylist(songId, title.isEmpty() ? songId : title, tracks)) {
+    if (!queue_->startPlaylist(songId, title.isEmpty() ? songId : title, tracks, index)) {
         done(failureResult(QStringLiteral("media_unavailable")));
         return;
     }
-    if (index > 0) queue_->playAt(index);
     if (desiredState == QStringLiteral("paused")) {
-        // startPlaylist starts the first track synchronously; pause it while it loads so the
+        // startPlaylist starts the track synchronously; pause it while it loads so the
         // wait below completes once the engine reports the paused state.
         if (musicEngine_->state() == QStringLiteral("playing") || musicEngine_->state() == QStringLiteral("loading")) {
             musicEngine_->pause();

@@ -140,13 +140,19 @@ int main(int argc, char *argv[])
         controller.videoEngine().setRenderMode(baander::playback::VideoPlaybackEngine::VideoRenderMode::RenderContext);
     }
     const auto syncDesktopSession = [&controller, &authController] {
-        controller.setDesktopApiClient(authController.isAuthenticated() ? authController.apiClient() : nullptr);
+        const bool signedIn = authController.isAuthenticated();
+        controller.setDesktopSession(signedIn ? authController.apiClient() : nullptr,
+                                     signedIn && !authController.publicId().isEmpty()
+                                         ? authController.serverUrl() + QLatin1Char(' ') + authController.publicId()
+                                         : QString());
     };
     controller.setDesktopMode(uiMode.isDesktop());
     QObject::connect(&uiMode, &baander::app::UiModeStore::modeChanged, &controller,
                      [&controller, &uiMode] { controller.setDesktopMode(uiMode.isDesktop()); });
     syncDesktopSession();
     QObject::connect(&authController, &baander::desktop::DesktopAuthController::authenticatedChanged,
+                     &controller, syncDesktopSession);
+    QObject::connect(&authController, &baander::desktop::DesktopAuthController::profileChanged,
                      &controller, syncDesktopSession);
 
     // The setting belongs to the desktop shell; TV mode keeps hardware decoding.

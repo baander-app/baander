@@ -8,6 +8,7 @@
 #ifdef BAANDER_QT_HAVE_MPV
 #include <mpv/client.h>
 #include <mpv/render.h>
+#include <mpv/stream_cb.h>
 #endif
 
 #include <algorithm>
@@ -89,6 +90,9 @@ struct MpvPlayer::Impl
     QElapsedTimer positionClock;
     double pendingPosition = 0;
     bool hasPendingPosition = false;
+    MediaStreamOpener streamOpener;
+    qint64 lastEntryId = -1;
+    qint64 activeEntryId = -1;
 #endif
     QString lastError;
 };
@@ -157,7 +161,46 @@ void renderUpdateCallback(void *context)
     QMetaObject::invokeMethod(player, [player] { player->processRenderUpdate(); }, Qt::QueuedConnection);
 }
 
+using StreamCookie = std::shared_ptr<MediaByteStream>;
+
+MediaByteStream &streamOf(void *cookie)
+{
+    return **static_cast<StreamCookie *>(cookie);
+}
+
+int openStream(void *opener, char *uri, mpv_stream_cb_info *info)
+{
+    StreamCookie stream = (*static_cast<MediaStreamOpener *>(opener))(QString::fromUtf8(uri));
+    if (!stream) return MPV_ERROR_LOADING_FAILED;
+    info->cookie = new StreamCookie(std::move(stream));
+    info->read_fn = [](void *cookie, char *buffer, uint64_t capacity) -> int64_t {
+        constexpr uint64_t largest = std::numeric_limits<int>::max();
+        return streamOf(cookie).read(buffer, static_cast<qint64>(std::min(capacity, largest)));
+    };
+    info->seek_fn = [](void *cookie, int64_t offset) -> int64_t {
+        const qint64 reached = streamOf(cookie).seek(offset);
+        return reached < 0 ? static_cast<int64_t>(MPV_ERROR_GENERIC) : reached;
+    };
+    info->size_fn = [](void *cookie) -> int64_t {
+        const qint64 size = streamOf(cookie).size();
+        return size < 0 ? static_cast<int64_t>(MPV_ERROR_UNSUPPORTED) : size;
+    };
+    info->cancel_fn = [](void *cookie) { streamOf(cookie).cancel(); };
+    info->close_fn = [](void *cookie) { delete static_cast<StreamCookie *>(cookie); };
+    return 0;
+}
+
 } // namespace
+
+void MpvPlayer::setStreamOpener(MediaStreamOpener opener)
+{
+    impl_->streamOpener = std::move(opener);
+}
+
+qint64 MpvPlayer::lastEntryId() const
+{
+    return impl_->lastEntryId;
+}
 
 bool MpvPlayer::initialize(const QMap<QString, QString> &options, QString *error)
 {
@@ -192,6 +235,7 @@ bool MpvPlayer::initialize(const QMap<QString, QString> &options, QString *error
     }
     impl_->handle = handle;
     impl_->initialized = true;
+    if (impl_->streamOpener) mpv_stream_cb_add_ro(handle, "baander", &impl_->streamOpener, openStream);
     const QStringList observed = {
         QStringLiteral("time-pos"), QStringLiteral("duration"), QStringLiteral("pause"),
         QStringLiteral("idle-active"), QStringLiteral("track-list"), QStringLiteral("video-params"),
@@ -203,7 +247,7 @@ bool MpvPlayer::initialize(const QMap<QString, QString> &options, QString *error
         QStringLiteral("volume"), QStringLiteral("mute"), QStringLiteral("replaygain"),
         QStringLiteral("audio-exclusive"), QStringLiteral("playlist-pos"),
         QStringLiteral("playlist-count"), QStringLiteral("idle-active"),
-        QStringLiteral("eof-reached"),
+        QStringLiteral("eof-reached"), QStringLiteral("paused-for-cache"),
     };
     for (const QString &name : observed) {
         const QByteArray encoded = name.toUtf8();
@@ -228,12 +272,16 @@ bool MpvPlayer::command(const QStringList &arguments, QString *error)
     argv.reserve(encoded.size() + 1);
     for (const QByteArray &argument : encoded) argv.push_back(argument.constData());
     argv.push_back(nullptr);
-    const int result = mpv_command(impl_->handle, argv.data());
+    mpv_node answer{};
+    const int result = mpv_command_ret(impl_->handle, argv.data(), &answer);
     if (result < 0) {
         impl_->lastError = QString::fromUtf8(mpv_error_string(result));
         if (error != nullptr) *error = impl_->lastError;
         return false;
     }
+    const QVariant entryId = nodeToVariant(&answer).toMap().value(QStringLiteral("playlist_entry_id"));
+    if (entryId.isValid()) impl_->lastEntryId = entryId.toLongLong();
+    mpv_free_node_contents(&answer);
     return true;
 }
 
@@ -549,7 +597,8 @@ void MpvPlayer::processEvents()
             }
             impl_->properties.insert(name, value);
             if (name == QStringLiteral("time-pos")) {
-                publishPosition(value.toDouble());
+                // The property has no value between files, which is not a move to the start.
+                if (value.isValid()) publishPosition(value.toDouble());
             } else if (name == QStringLiteral("duration")) {
                 emit durationChanged(value.toDouble());
             } else if (name == QStringLiteral("pause")) {
@@ -563,12 +612,16 @@ void MpvPlayer::processEvents()
             emit propertyChanged(name, value);
             break;
         }
+        case MPV_EVENT_START_FILE:
+            impl_->activeEntryId = static_cast<mpv_event_start_file *>(event->data)->playlist_entry_id;
+            break;
         case MPV_EVENT_FILE_LOADED:
-            emit fileLoaded();
+            emit fileLoaded(impl_->activeEntryId);
             break;
         case MPV_EVENT_END_FILE: {
-            auto *end = static_cast<mpv_event_end_file *>(event->data);
-            emit endFile(endFileReason(end != nullptr ? end->reason : MPV_END_FILE_REASON_ERROR));
+            const auto *end = static_cast<mpv_event_end_file *>(event->data);
+            flushPendingPosition();
+            emit endFile(endFileReason(end->reason), end->playlist_entry_id);
             break;
         }
         case MPV_EVENT_CLIENT_MESSAGE: {
@@ -634,6 +687,8 @@ void MpvPlayer::reportFlip() {}
 void MpvPlayer::destroyRenderContext() {}
 void MpvPlayer::processRenderUpdate() {}
 void MpvPlayer::processEvents() {}
+void MpvPlayer::setStreamOpener(MediaStreamOpener) {}
+qint64 MpvPlayer::lastEntryId() const { return -1; }
 
 #endif
 

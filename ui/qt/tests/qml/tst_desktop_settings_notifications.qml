@@ -325,11 +325,11 @@ TestCase {
             "GET /api/user/theme-mood/": ok({ mood: "dark" }),
             "GET /api/user/accent-color/": ok({ data: { color: "violet" } }),
             "GET /api/user/player-preferences/": ok({ payload: {}, version: 0 }, 204),
-            "GET /api/user/layout-preferences/": function() { return ok({ payload: layout, version: version }) },
+            "GET /api/user/layout-preferences/": function() { return ok({ data: { payload: layout, version: version } }) },
             "PUT /api/user/layout-preferences/": function(body) {
                 layout = body.payload
                 version = body.version + 1
-                return ok({ payload: layout, version: version })
+                return ok({ data: { payload: layout, version: version } })
             },
             "GET /api/user/sidebar-config/music": fail(404, "Not found"),
             "GET /api/notifications/unread-count": ok({ count: 0 })

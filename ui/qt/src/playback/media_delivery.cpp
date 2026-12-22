@@ -102,6 +102,29 @@ DestinationCapabilities DestinationCapabilities::tvBox()
     return capabilities;
 }
 
+DestinationCapabilities DestinationCapabilities::music()
+{
+    DestinationCapabilities capabilities;
+    capabilities.containers = {
+        QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("ogg"), QStringLiteral("wav"),
+        QStringLiteral("aac"), QStringLiteral("mp4"), QStringLiteral("mov"), QStringLiteral("asf"),
+        QStringLiteral("aiff"), QStringLiteral("matroska"), QStringLiteral("webm"),
+    };
+    capabilities.audioCodecs = {
+        QStringLiteral("mp3"), QStringLiteral("mp2"), QStringLiteral("aac"), QStringLiteral("alac"),
+        QStringLiteral("flac"), QStringLiteral("opus"), QStringLiteral("vorbis"), QStringLiteral("wmav1"),
+        QStringLiteral("wmav2"), QStringLiteral("wmapro"), QStringLiteral("wmalossless"),
+        QStringLiteral("ac3"), QStringLiteral("eac3"), QStringLiteral("dts"), QStringLiteral("truehd"),
+        QStringLiteral("pcm_u8"), QStringLiteral("pcm_s8"), QStringLiteral("pcm_s16le"),
+        QStringLiteral("pcm_s16be"), QStringLiteral("pcm_s24le"), QStringLiteral("pcm_s24be"),
+        QStringLiteral("pcm_s32le"), QStringLiteral("pcm_s32be"), QStringLiteral("pcm_f32le"),
+        QStringLiteral("pcm_f32be"), QStringLiteral("pcm_f64le"), QStringLiteral("pcm_alaw"),
+        QStringLiteral("pcm_mulaw"),
+    };
+    capabilities.transports = {QStringLiteral("file")};
+    return capabilities;
+}
+
 QJsonObject DestinationCapabilities::toJson() const
 {
     QJsonObject object;

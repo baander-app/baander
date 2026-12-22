@@ -22,6 +22,12 @@ QByteArray headerValue(const QNetworkReply *reply, const QByteArray &name)
     return {};
 }
 
+bool isSuccess(const QNetworkReply *reply)
+{
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    return status >= 200 && status < 300;
+}
+
 ApiResponse clientError(const QString &message)
 {
     ApiResponse response;
@@ -41,7 +47,16 @@ struct ApiClient::RequestState {
     bool nonceRetried = false;
     bool refreshRetried = false;
     QString usedAccessToken;
+    bool streaming = false;
+    QPointer<ApiStream> stream;
 };
+
+ApiStream::~ApiStream()
+{
+    // abort() finishes the reply synchronously.
+    disconnect();
+    if (reply_) reply_->abort();
+}
 
 QString ApiResponse::oauthError() const
 {
@@ -225,7 +240,12 @@ void ApiClient::send(const ApiRequest &request, Callback callback)
     state->request = request;
     state->url = resolveUrl(request.path);
     state->callback = std::move(callback);
+    dispatch(state);
+}
 
+void ApiClient::dispatch(const std::shared_ptr<RequestState> &state)
+{
+    const ApiRequest &request = state->request;
     if (request.authenticated && tokens_.accessToken.isEmpty() && tokens_.refreshToken.isEmpty()) {
         state->callback(clientError(QStringLiteral("No signed-in member credentials.")));
         return;
@@ -278,6 +298,22 @@ void ApiClient::putJson(const QString &path, const QJsonObject &body, Callback c
     send(request, std::move(callback));
 }
 
+std::unique_ptr<ApiStream> ApiClient::stream(const QString &path)
+{
+    std::unique_ptr<ApiStream> stream(new ApiStream);
+    auto state = std::make_shared<RequestState>();
+    state->request.path = path;
+    state->request.headers = {{"Accept", "*/*"}};
+    state->url = resolveUrl(path);
+    state->streaming = true;
+    state->stream = stream.get();
+    state->callback = [target = QPointer<ApiStream>(stream.get())](const ApiResponse &response) {
+        if (target) emit target->finished(response);
+    };
+    QMetaObject::invokeMethod(this, [this, state] { dispatch(state); }, Qt::QueuedConnection);
+    return stream;
+}
+
 void ApiClient::tokenRequest(const QJsonObject &parameters, Callback callback)
 {
     auto state = std::make_shared<RequestState>();
@@ -295,6 +331,7 @@ void ApiClient::tokenRequest(const QJsonObject &parameters, Callback callback)
 
 void ApiClient::startRequest(const std::shared_ptr<RequestState> &state)
 {
+    if (state->streaming && !state->stream) return;
     if (state->request.dpop && !key_) {
         state->callback(clientError(QStringLiteral("No DPoP key is loaded.")));
         return;
@@ -329,6 +366,12 @@ void ApiClient::startRequest(const std::shared_ptr<RequestState> &state)
     }
 
     QNetworkReply *reply = manager_->sendCustomRequest(networkRequest, state->request.method, state->request.body);
+    if (state->streaming) {
+        state->stream->reply_ = reply;
+        connect(reply, &QNetworkReply::readyRead, state->stream, [reply, stream = state->stream] {
+            if (isSuccess(reply)) emit stream->received(reply->readAll());
+        });
+    }
     connect(reply, &QNetworkReply::finished, this, [this, reply, state]() { handleReply(state, reply); });
 }
 
@@ -337,7 +380,11 @@ void ApiClient::handleReply(const std::shared_ptr<RequestState> &state, QNetwork
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const int networkError = static_cast<int>(reply->error());
     const QString networkErrorString = reply->error() == QNetworkReply::NoError ? QString() : reply->errorString();
-    const QByteArray body = reply->readAll();
+    QByteArray body = reply->readAll();
+    if (state->streaming && isSuccess(reply)) {
+        if (state->stream && !body.isEmpty()) emit state->stream->received(body);
+        body.clear();
+    }
     const QByteArray nextNonce = headerValue(reply, "DPoP-Nonce");
     const QList<QPair<QByteArray, QByteArray>> headers = reply->rawHeaderPairs();
     reply->deleteLater();

@@ -84,8 +84,8 @@ TestCase {
                 property bool hasQueue: false
                 property var calls: []
 
-                function startPlaylist(id, name, tracks) {
-                    calls = calls.concat([{ fn: "startPlaylist", id: id, name: name, tracks: tracks }]);
+                function startPlaylist(id, name, tracks, startIndex) {
+                    calls = calls.concat([{ fn: "startPlaylist", id: id, name: name, tracks: tracks, index: startIndex }]);
                     queue = tracks.slice();
                     currentIndex = 0;
                     currentTrack = tracks.length > 0 ? tracks[0] : ({});
@@ -174,7 +174,6 @@ TestCase {
             "POST /api/playlists/pl1/songs": ok(envelope({}), 201),
             "PUT /api/user/songs/loved/song1": ok(envelope({ favorited: true })),
             "DELETE /api/user/songs/loved/song1": ok(envelope({ favorited: false })),
-            "POST /api/activity/play": ok(envelope({}), 201),
             "GET /api/songs/song1/lyrics": ok(envelope({
                 plainLyrics: "Hello\nWorld", syncedLyrics: "", isInstrumental: false, source: "lrclib"
             }))
@@ -312,7 +311,6 @@ TestCase {
         compare(controller.playbackQueue.calls.length, 1);
         compare(controller.playbackQueue.calls[0].fn, "startPlaylist");
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
-        compare(api.requestsFor("POST", "/api/activity/play").length, 1);
 
         triggerMenuId(menuRoot, "goToAlbum");
         triggerMenuId(menuRoot, "goToArtist");
@@ -387,8 +385,7 @@ TestCase {
             "GET /api/playlists/": ok(envelope([])),
             "GET /api/songs/": ok(envelope([
                 { publicId: "song3", title: "Song Three", albumId: "album2", artistName: "Artist One", albumName: "Other", available: true, length: 160 }
-            ], { next_cursor: null, has_next_page: false, total: 1 })),
-            "POST /api/activity/play": ok(envelope({}), 201)
+            ], { next_cursor: null, has_next_page: false, total: 1 }))
         });
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);

@@ -6,6 +6,7 @@
 #include "playback/music_engine.h"
 
 #include "../core/local_http_server.h"
+#include "../playback/fake_music_backend.h"
 
 #include <QDateTime>
 #include <QJsonDocument>
@@ -47,133 +48,6 @@ LocalHttpServer::Response noContent()
 {
     return LocalHttpServer::Response{204, {}, {}};
 }
-
-class FakeMusicBackend : public MediaBackend
-{
-public:
-    bool isAvailable() const override { return true; }
-
-    bool initialize(const QMap<QString, QString> &options, QString *error) override
-    {
-        initializedOptions = options;
-        properties.insert(QStringLiteral("volume"), 100.0);
-        properties.insert(QStringLiteral("mute"), false);
-        properties.insert(QStringLiteral("replaygain"), QStringLiteral("no"));
-        properties.insert(QStringLiteral("audio-exclusive"), options.value(QStringLiteral("audio-exclusive")));
-        if (options.contains(QStringLiteral("af"))) properties.insert(QStringLiteral("af"), options.value(QStringLiteral("af")));
-        if (error) error->clear();
-        return true;
-    }
-
-    bool load(const QString &url, double startSeconds, bool paused) override
-    {
-        playlistUrls = {url};
-        playlistPos = 0;
-        properties.insert(QStringLiteral("playlist-pos"), 0);
-        properties.insert(QStringLiteral("playlist-count"), 1);
-        position_ = startSeconds;
-        paused_ = paused;
-        emit fileLoaded();
-        return true;
-    }
-
-    void stop() override
-    {
-        position_ = 0;
-        paused_ = false;
-    }
-
-    void setPaused(bool paused) override
-    {
-        if (paused_ == paused) return;
-        paused_ = paused;
-        emit pauseChanged(paused_);
-    }
-
-    void seek(double seconds) override
-    {
-        position_ = seconds;
-        emit positionChanged(position_);
-    }
-
-    bool selectTrackByStreamIndex(const QString &, int) override { return true; }
-    bool selectSubtitleTrack(int) override { return true; }
-    double position() const override { return position_; }
-    double duration() const override { return duration_; }
-    bool isPaused() const override { return paused_; }
-    QVariantList tracks() const override { return {}; }
-    QString propertyString(const QString &name) const override { return properties.value(name).toString(); }
-    double propertyDouble(const QString &name, double fallback) const override
-    {
-        bool ok = false;
-        const double value = properties.value(name).toDouble(&ok);
-        return ok ? value : fallback;
-    }
-
-    bool setPropertyString(const QString &name, const QString &value) override
-    {
-        if (name == QStringLiteral("volume")) properties.insert(name, value.toDouble());
-        else properties.insert(name, value);
-        emit propertyChanged(name, properties.value(name));
-        return true;
-    }
-
-    bool command(const QStringList &arguments, QString *error) override
-    {
-        if (error) error->clear();
-        if (arguments.size() >= 4 && arguments.at(0) == QStringLiteral("loadfile")) {
-            if (arguments.at(2) == QStringLiteral("append")) {
-                playlistUrls.append(arguments.value(1));
-                properties.insert(QStringLiteral("playlist-count"), playlistUrls.size());
-            }
-            return true;
-        }
-        return true;
-    }
-
-    bool observeProperty(const QString &) override { return true; }
-    QVariant property(const QString &name) const override { return properties.value(name); }
-
-    void emitPosition(double position)
-    {
-        position_ = position;
-        emit positionChanged(position_);
-    }
-
-    void setAudioFormat(const QString &format, int sampleRate = 48000, int channels = 2,
-                        const QString &outputFormat = QString(), int outputRate = 0, int outputChannels = 0)
-    {
-        const QString resolvedOutputFormat = outputFormat.isEmpty() ? format : outputFormat;
-        const int resolvedRate = outputRate > 0 ? outputRate : sampleRate;
-        const int resolvedChannels = outputChannels > 0 ? outputChannels : channels;
-        const QVariantMap input{
-            {QStringLiteral("format"), format},
-            {QStringLiteral("samplerate"), sampleRate},
-            {QStringLiteral("channels"), channels == 2 ? QStringLiteral("stereo") : QStringLiteral("mono")},
-            {QStringLiteral("channel-count"), channels},
-        };
-        const QVariantMap output{
-            {QStringLiteral("format"), resolvedOutputFormat},
-            {QStringLiteral("samplerate"), resolvedRate},
-            {QStringLiteral("channels"), resolvedChannels == 2 ? QStringLiteral("stereo") : QStringLiteral("mono")},
-            {QStringLiteral("channel-count"), resolvedChannels},
-        };
-        properties.insert(QStringLiteral("audio-params"), input);
-        properties.insert(QStringLiteral("audio-out-params"), output);
-        emit propertyChanged(QStringLiteral("audio-params"), input);
-        emit propertyChanged(QStringLiteral("audio-out-params"), output);
-    }
-
-    QMap<QString, QString> initializedOptions;
-    QMap<QString, QVariant> properties;
-    QList<QString> playlistUrls;
-    int playlistPos = 0;
-
-private:
-    double position_ = 0;
-    double duration_ = 0;
-    bool paused_ = false;
-};
 
 MusicAudioPreferences transparentPreferences()
 {

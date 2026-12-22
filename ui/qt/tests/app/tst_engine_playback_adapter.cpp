@@ -55,7 +55,7 @@ public:
         tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
         api.setTokens(tokens);
 
-        auto musicFake = std::make_unique<FakeMusicBackend>();
+        auto musicFake = std::make_unique<FakeMusicBackend>(180);
         musicBackend = musicFake.get();
         music.setQueue(&queue);
         music.setBackend(std::move(musicFake));

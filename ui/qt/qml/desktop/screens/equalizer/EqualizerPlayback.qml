@@ -66,7 +66,7 @@ QtObject {
     readonly property bool hasTrack: root.title.length > 0 || root.queueCount > 0
     readonly property bool playing: {
         if (!root.hasTrack) return false;
-        if (root.musicEngine && typeof root.musicEngine.paused === "boolean") return !root.musicEngine.paused;
+        if (root.musicEngine && root.musicEngine.state !== undefined) return root.state === "playing" || root.state === "loading";
         return root.playbackQueue ? root.playbackQueue.playing === true : false;
     }
     readonly property string state: root.musicEngine && root.musicEngine.state !== undefined ? String(root.musicEngine.state) : "idle"
@@ -90,7 +90,9 @@ QtObject {
         }
         return root.fallbackVolume;
     }
+    readonly property bool engineMutes: root.musicEngine !== null && typeof root.musicEngine.toggleMute === "function"
     readonly property bool muted: root.volume <= 0.0001
+        || (root.engineMutes && root.musicEngine && root.musicEngine.muted === true)
     readonly property string outputMode: root.musicEngine && root.musicEngine.outputMode !== undefined ? String(root.musicEngine.outputMode) : ""
     readonly property bool bitPerfect: root.musicEngine ? root.musicEngine.bitPerfect === true : false
     readonly property string filterGraph: root.musicEngine && root.musicEngine.filterGraph !== undefined ? String(root.musicEngine.filterGraph) : ""
@@ -216,7 +218,9 @@ QtObject {
     }
 
     function toggleMute() {
-        if (root.muted) root.setVolume(root.previousVolume > 0 ? root.previousVolume : 1.0);
+        // At volume 0 there is nothing to mute, so the button brings the last volume back.
+        if (root.engineMutes && (root.volume > 0.0001 || root.musicEngine.muted === true)) root.musicEngine.toggleMute();
+        else if (root.muted) root.setVolume(root.previousVolume > 0 ? root.previousVolume : 1.0);
         else {
             root.previousVolume = root.volume > 0 ? root.volume : 1.0;
             root.setVolume(0);

@@ -75,6 +75,13 @@ QtObject {
         root.emitPlayerChanged()
     }
 
+    /** The `{payload, version}` a preferences route answers with, or null when nothing is saved. */
+    function preferencesEntry(response) {
+        const entry = response && response.data ? response.data.data : null
+        if (!entry || !entry.payload || typeof entry.payload !== "object") return null
+        return { payload: entry.payload, version: typeof entry.version === "number" ? entry.version : 0 }
+    }
+
     function emitSettingsChanged() { root.settingsChanged() }
     function emitAudioChanged() { root.audioChanged() }
     function emitPlayerChanged() { root.playerChanged() }
@@ -350,14 +357,13 @@ QtObject {
                 root.emitAudioChanged()
                 return
             }
-            if (response.status === 204 || !response.data) {
+            const entry = root.preferencesEntry(response)
+            if (!entry) {
                 root.audioPayload = root.defaultAudioPayload()
                 root.audioVersion = 0
             } else {
-                const payload = response.data.payload && typeof response.data.payload === "object"
-                    ? response.data.payload : response.data
-                root.audioPayload = root.mergedAudioPayload(payload)
-                root.audioVersion = typeof response.data.version === "number" ? response.data.version : 0
+                root.audioPayload = root.mergedAudioPayload(entry.payload)
+                root.audioVersion = entry.version
             }
             root.audioLoaded = true
             root.audioError = ""
@@ -394,11 +400,9 @@ QtObject {
                 if (done) done(false, root.audioError)
                 return
             }
-            const saved = response.data && response.data.payload && typeof response.data.payload === "object"
-                ? response.data.payload : payload
-            root.audioPayload = root.mergedAudioPayload(saved)
-            root.audioVersion = response.data && typeof response.data.version === "number"
-                ? response.data.version : root.audioVersion + 1
+            const saved = root.preferencesEntry(response)
+            root.audioPayload = root.mergedAudioPayload(saved ? saved.payload : payload)
+            root.audioVersion = saved ? saved.version : root.audioVersion + 1
             root.audioLoaded = true
             root.audioError = ""
             root.audioRevision++
@@ -450,14 +454,13 @@ QtObject {
                 root.emitPlayerChanged()
                 return
             }
-            if (response.status === 204 || !response.data) {
+            const entry = root.preferencesEntry(response)
+            if (!entry) {
                 root.playerPayload = root.defaultPlayerPayload()
                 root.playerVersion = 0
             } else {
-                const payload = response.data.payload && typeof response.data.payload === "object"
-                    ? response.data.payload : response.data
-                root.playerPayload = root.mergedPlayerPayload(payload)
-                root.playerVersion = typeof response.data.version === "number" ? response.data.version : 0
+                root.playerPayload = root.mergedPlayerPayload(entry.payload)
+                root.playerVersion = entry.version
             }
             root.playerLoaded = true
             root.playerError = ""
@@ -487,11 +490,9 @@ QtObject {
                 if (done) done(false, root.playerError)
                 return
             }
-            const saved = response.data && response.data.payload && typeof response.data.payload === "object"
-                ? response.data.payload : payload
-            root.playerPayload = root.mergedPlayerPayload(saved)
-            root.playerVersion = response.data && typeof response.data.version === "number"
-                ? response.data.version : root.playerVersion + 1
+            const saved = root.preferencesEntry(response)
+            root.playerPayload = root.mergedPlayerPayload(saved ? saved.payload : payload)
+            root.playerVersion = saved ? saved.version : root.playerVersion + 1
             root.playerLoaded = true
             root.playerError = ""
             root.playerRevision++

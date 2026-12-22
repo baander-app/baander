@@ -146,8 +146,8 @@ TestCase {
                 property bool hasQueue: false
                 property var calls: []
 
-                function startPlaylist(id, name, tracks) {
-                    calls.push({ fn: "startPlaylist", id: id, name: name, tracks: tracks });
+                function startPlaylist(id, name, tracks, startIndex) {
+                    calls.push({ fn: "startPlaylist", id: id, name: name, tracks: tracks, index: startIndex });
                     queue = tracks.slice();
                     currentIndex = 0;
                     currentTrack = tracks.length > 0 ? tracks[0] : ({});
@@ -241,8 +241,7 @@ TestCase {
             ], { total: 1, limit: 100, offset: 0 })),
             "GET /api/recommendations/for-you": ok(envelope([
                 { target_id: "song2", target_type: "song", explanation: "Because you like Artist One", song: { public_id: "song2", title: "Recommended", album_id: "album2", length: 180, available: true } }
-            ])),
-            "POST /api/activity/play": ok(envelope({ publicId: "play1", songId: "song2" }), 201)
+            ]))
         });
         const controller = createController();
         const router = createRouter();
@@ -270,9 +269,6 @@ TestCase {
         compare(controller.playbackQueue.calls[0].fn, "startPlaylist");
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song2");
         compare(controller.playbackQueue.sourceTitle, "Recommended");
-        const playRequest = api.lastRequest("POST", "/api/activity/play");
-        verify(playRequest !== null);
-        compare(playRequest.body.songId, "song2");
 
         page.playItem(recentRow.items[0]);
         compare(controller.playbackQueue.calls.length, 2);
@@ -377,8 +373,7 @@ TestCase {
             })),
             "GET /api/user/albums/loved/state": ok(envelope({ album1: true })),
             "PUT /api/user/albums/loved/album1": ok(envelope({ albumPublicId: "album1", favorited: false })),
-            "DELETE /api/user/albums/loved/album1": ok(envelope({ albumPublicId: "album1", favorited: true })),
-            "POST /api/activity/play": ok(envelope({}), 201)
+            "DELETE /api/user/albums/loved/album1": ok(envelope({ albumPublicId: "album1", favorited: true }))
         });
         const controller = createController();
         const router = createRouter();
@@ -398,9 +393,7 @@ TestCase {
         compare(controller.playbackQueue.calls[0].id, "album1");
         compare(controller.playbackQueue.calls[0].tracks.length, 1);
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
-        const playRequest = api.lastRequest("POST", "/api/activity/play");
-        compare(playRequest.body.songId, "song1");
-        compare(playRequest.body.albumId, "album1");
+        compare(controller.playbackQueue.calls[0].tracks[0].albumId, "album1");
 
         page.shuffleButton.activate();
         compare(controller.playbackQueue.calls.length, 2);
@@ -454,8 +447,7 @@ TestCase {
             "PUT /api/user/artists/loved/artist1": ok(envelope({ artistPublicId: "artist1", favorited: true })),
             "GET /api/songs/": ok(envelope([
                 { publicId: "s1", title: "So What", available: true, length: 560, albumId: "album9", artistName: "Miles", albumName: "Kind of Blue" }
-            ], { next_cursor: null, prev_cursor: null, has_next_page: false, has_previous_page: false, total: 1, per_page: 100, stale_cursor: false })),
-            "POST /api/activity/play": ok(envelope({}), 201)
+            ], { next_cursor: null, prev_cursor: null, has_next_page: false, has_previous_page: false, total: 1, per_page: 100, stale_cursor: false }))
         });
         const router = createRouter();
         const artistsPage = createTemporaryObject(artistsComponent, testCase.Window.window.contentItem, {
@@ -490,7 +482,6 @@ TestCase {
         compare(controller.playbackQueue.calls.length, 1);
         compare(controller.playbackQueue.calls[0].id, "artist1");
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "s1");
-        compare(api.lastRequest("POST", "/api/activity/play").body.songId, "s1");
 
         detail.loveButton.activate();
         wait(0);
@@ -512,8 +503,7 @@ TestCase {
             "GET /api/artists/artist1": ok(envelope({ publicId: "artist1", name: "Miles" })),
             "GET /api/albums/": ok(envelope([], { current_page: 1, last_page: 1, per_page: 24, total: 0 })),
             "GET /api/user/artists/loved/state": ok(envelope({ artist1: false })),
-            "GET /api/songs/": ok(envelope(songs, { next_cursor: null, has_next_page: false })),
-            "POST /api/activity/play": ok(envelope({}), 201)
+            "GET /api/songs/": ok(envelope(songs, { next_cursor: null, has_next_page: false }))
         });
         const controller = createController();
         const page = createTemporaryObject(artistDetailComponent, testCase.Window.window.contentItem, {
@@ -544,8 +534,7 @@ TestCase {
             })),
             "GET /api/user/songs/loved/state": ok(envelope({ song1: false })),
             "PUT /api/user/songs/loved/song1": ok(envelope({ songPublicId: "song1", favorited: true })),
-            "DELETE /api/user/songs/loved/song1": ok(envelope({ songPublicId: "song1", favorited: false })),
-            "POST /api/activity/play": ok(envelope({}), 201)
+            "DELETE /api/user/songs/loved/song1": ok(envelope({ songPublicId: "song1", favorited: false }))
         });
         const controller = createController();
         const router = createRouter();
@@ -562,9 +551,7 @@ TestCase {
         compare(controller.playbackQueue.calls.length, 1);
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
         compare(controller.playbackQueue.calls[0].name, "One");
-        const playRequest = api.lastRequest("POST", "/api/activity/play");
-        compare(playRequest.body.songId, "song1");
-        compare(playRequest.body.albumId, "alb1");
+        compare(controller.playbackQueue.calls[0].tracks[0].albumId, "alb1");
 
         page.loveButton.activate();
         wait(0);
@@ -657,8 +644,7 @@ TestCase {
                 return failure(500, "Favorite artists unavailable");
             },
             "DELETE /api/user/songs/loved/song1": function() { songs = []; return ok(null, 204); },
-            "DELETE /api/user/albums/loved/album1": function() { albums = []; return ok(null, 204); },
-            "POST /api/activity/play": ok(envelope({}), 201)
+            "DELETE /api/user/albums/loved/album1": function() { albums = []; return ok(null, 204); }
         });
         const controller = createController();
         const router = createRouter();

@@ -31,6 +31,8 @@ struct DestinationCapabilities
 
     /** The TV box capability profile: mpv decoders, passthrough codecs and ten-bit HDR. */
     static DestinationCapabilities tvBox();
+    /** The track formats mpv decodes from the file as it is. */
+    static DestinationCapabilities music();
     QJsonObject toJson() const;
 };
 

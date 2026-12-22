@@ -308,6 +308,7 @@ AppController::~AppController()
         videoEngine_.stop();
         discMenu_.close();
     }
+    musicEngine_.setAccount({});
     musicEngine_.stop();
     delete adapter_.release();
     delete viewingClient_.release();
@@ -563,9 +564,15 @@ void AppController::attachLiveSession(const QString &memberId)
     if (memberId == activeMember_.memberId()) bindActiveMemberClient(memberId);
 }
 
-void AppController::setDesktopApiClient(core::ApiClient *api)
+void AppController::setDesktopSession(core::ApiClient *api, const QString &account)
 {
-    if (desktopApi_ == api) return;
+    desktopAccount_ = account;
+    if (desktopApi_ == api) {
+        if (desktopMode_) musicEngine_.setAccount(account);
+        return;
+    }
+    // Saves the queue that the reset clears.
+    musicEngine_.setAccount({});
     if (desktopMode_) resetPlaybackForMemberSwitch();
     desktopApi_ = api;
     bindActiveMemberClient(activeMember_.memberId());
@@ -574,6 +581,7 @@ void AppController::setDesktopApiClient(core::ApiClient *api)
 void AppController::setDesktopMode(bool desktop)
 {
     if (desktopMode_ == desktop) return;
+    musicEngine_.setAccount({});
     resetPlaybackForMemberSwitch();
     desktopMode_ = desktop;
     // The TV's arbitration has no screen to ask on in desktop mode, and its members' media would
@@ -628,7 +636,9 @@ void AppController::bindActiveMemberClient(const QString &memberId)
     detailModel_.setApiClient(playbackApi);
     searchModel_.setApiClient(playbackApi);
     lyricsModel_.setApiClient(playbackApi);
+    musicEngine_.setLocalPlayback(desktopMode_);
     musicEngine_.setApiClient(playbackApi);
+    if (desktopMode_) musicEngine_.setAccount(desktopAccount_);
     videoEngine_.setApiClient(playbackApi);
     playerSession_.setApiClient(playbackApi);
     discMenu_.setApiClient(playbackApi);

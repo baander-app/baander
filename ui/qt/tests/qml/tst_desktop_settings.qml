@@ -154,8 +154,8 @@ TestCase {
             ] }),
             "GET /api/user/theme-mood/": ok({ mood: "dark" }),
             "GET /api/user/accent-color/": ok({ data: { color: "violet" } }),
-            "GET /api/user/audio-preferences/": ok({ payload: { normalizationEnabled: true, targetLufs: -16 }, version: 2 }),
-            "GET /api/user/player-preferences/": ok({ payload: { volume: 0.8 }, version: 1 }),
+            "GET /api/user/audio-preferences/": ok({ data: { payload: { normalizationEnabled: true, targetLufs: -16 }, version: 2 } }),
+            "GET /api/user/player-preferences/": ok({ data: { payload: { volume: 0.8 }, version: 1 } }),
             "GET /api/devices": ok({ data: [] }),
             "GET /api/user/signed-in-devices": ok({ data: [] }),
             "GET /api/oauth/clients/": ok({ data: [] }),
@@ -376,7 +376,7 @@ TestCase {
         const routes = baseRoutes({
             "PUT /api/user/audio-preferences/": function(body) {
                 version += 1
-                return ok({ payload: body.payload, version: version })
+                return ok({ data: { payload: body.payload, version: version } })
             }
         })
         const f = createPage(routes)

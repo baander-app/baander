@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QList>
 #include <QPair>
+#include <QPointer>
 #include <QString>
 #include <QUrl>
 
@@ -62,6 +63,28 @@ struct ApiRequest {
 };
 
 /**
+ * A GET whose body arrives in parts. Destroying it aborts the request; neither signal follows an
+ * abort. Only the body of a 2xx answer is streamed, a refusal arrives whole in `finished`.
+ */
+class ApiStream : public QObject
+{
+    Q_OBJECT
+
+public:
+    ~ApiStream() override;
+
+signals:
+    void received(const QByteArray &bytes);
+    void finished(const ApiResponse &response);
+
+private:
+    friend class ApiClient;
+    explicit ApiStream(QObject *parent = nullptr) : QObject(parent) {}
+
+    QPointer<QNetworkReply> reply_;
+};
+
+/**
  * DPoP-bound HTTP client for one signed-in member. It signs every request with a fresh proof,
  * answers `use_dpop_nonce` with exactly one retry, refreshes an expired access token once
  * (concurrent requests wait for that refresh), and keeps the server's next nonce.
@@ -110,6 +133,8 @@ public:
     void postJson(const QString &path, const QJsonObject &body,
                   const QList<QPair<QByteArray, QByteArray>> &headers, Callback callback);
     void putJson(const QString &path, const QJsonObject &body, Callback callback);
+    /** Starts an authenticated streaming GET once the caller has returned to the event loop. */
+    std::unique_ptr<ApiStream> stream(const QString &path);
 
     /** Posts parameters to /api/oauth/token with a DPoP proof and no access token or ath. */
     void tokenRequest(const QJsonObject &parameters, Callback callback);
@@ -122,6 +147,7 @@ private:
     struct RequestState;
     using RefreshDone = std::function<void(bool ok, const ApiResponse &errorResponse)>;
 
+    void dispatch(const std::shared_ptr<RequestState> &state);
     void startRequest(const std::shared_ptr<RequestState> &state);
     void handleReply(const std::shared_ptr<RequestState> &state, QNetworkReply *reply);
     void requestRefresh(RefreshDone done);

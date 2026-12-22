@@ -56,6 +56,8 @@ public:
     bool renderFrame(mpv_render_param *params) override;
     void reportFlip() override;
     void destroyRenderContext() override;
+    void setStreamOpener(MediaStreamOpener opener) override;
+    qint64 lastEntryId() const override;
     void processRenderUpdate();
 
     void togglePaused();
