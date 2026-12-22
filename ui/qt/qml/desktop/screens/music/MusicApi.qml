@@ -39,13 +39,16 @@ QtObject {
         return result;
     }
 
-    function invoke(method, path, body, query, callback) {
-        if (typeof callback !== "function") callback = null;
+    function guarded(callback) {
         const lifetime = root.lifetime;
-        const done = function(response) {
-            if (!callback || !lifetime.alive) return;
+        return function(response) {
+            if (typeof callback !== "function" || !lifetime.alive) return;
             callback(response && typeof response === "object" ? response : root.failure("The request returned no response."));
         };
+    }
+
+    function invoke(method, path, body, query, callback) {
+        const done = root.guarded(callback);
         if (!root.available) {
             done(root.failure("The music API is not available."));
             return;
@@ -90,6 +93,13 @@ QtObject {
     function patch(path, body, callback) { root.invoke("PATCH", path, body, {}, callback); }
     function remove(path, callback) { root.invoke("DELETE", path, {}, {}, callback); }
 
+    /** Posts one local image under `fieldName`; the bridge refuses a file the server would refuse. */
+    function upload(path, fieldName, fileUrl, callback) {
+        const done = root.guarded(callback);
+        if (root.available) root.api.upload(path, fieldName, fileUrl, done);
+        else done(root.failure("The music API is not available."));
+    }
+
     function ok(response) {
         return !!response && response.ok === true;
     }
@@ -120,5 +130,15 @@ QtObject {
 
     function arrayOf(value) {
         return Array.isArray(value) ? value : [];
+    }
+
+    /** `rows` with the new values of `item`. */
+    function withSaved(rows, item) {
+        return rows.map(row => row && row.publicId === item.publicId ? Object.assign({}, row, item) : row);
+    }
+
+    /** Merges the new values of `item` into the list `target[name]`. A list without the item keeps its rows. */
+    function updateSaved(target, name, item) {
+        if (target[name].some(row => row && row.publicId === item.publicId)) target[name] = root.withSaved(target[name], item);
     }
 }

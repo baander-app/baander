@@ -284,6 +284,53 @@ private slots:
         QCOMPARE(server.requests().size(), requestCount);
     }
 
+    void uploadRefusesAnImageTheServerWouldRefuse_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<qint64>("size");
+        QTest::addColumn<QString>("errorCode");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("11 MB") << u"cover.png"_s << qint64(11 * 1024 * 1024) << u"image_too_large"_s
+                               << u"The image must be 10 MB or smaller."_s;
+        QTest::newRow("GIF") << u"cover.gif"_s << qint64(12) << u"image_type_unsupported"_s
+                             << u"Only JPEG, PNG and WebP images are supported."_s;
+    }
+
+    void uploadRefusesAnImageTheServerWouldRefuse()
+    {
+        QFETCH(QString, name);
+        QFETCH(qint64, size);
+        QFETCH(QString, errorCode);
+        QFETCH(QString, error);
+        Fixture fixture;
+        QVERIFY(fixture.directory.isValid());
+        LocalHttpServer server;
+        fixture.setServerUrl(server.baseUrl().toString());
+        const QJsonObject user = profileJson();
+        server.setHandler([user](const LocalHttpServer::Request &) {
+            return jsonResponse(200, authResponse(u"access-upload"_s, u"refresh-upload"_s, user),
+                                {{"DPoP-Nonce", "upload-nonce"}});
+        });
+        auto controller = fixture.controller();
+        QVERIFY(login(*controller));
+        DesktopApi api(controller.get());
+        QSignalSpy responses(&api, &DesktopApi::responseReady);
+
+        QFile image(fixture.directory.filePath(name));
+        QVERIFY(image.open(QIODevice::WriteOnly));
+        QVERIFY(image.resize(size));
+        image.close();
+
+        const int requestCount = server.requests().size();
+        api.upload(u"/api/albums/album-1/cover"_s, u"cover"_s, QUrl::fromLocalFile(image.fileName()), QJSValue());
+        QTRY_COMPARE_WITH_TIMEOUT(responses.count(), 1, 5000);
+        const QVariantMap refused = lastResponse(responses);
+        QVERIFY(!refused.value(u"ok"_s).toBool());
+        QCOMPARE(refused.value(u"errorCode"_s).toString(), errorCode);
+        QCOMPARE(refused.value(u"error"_s).toString(), error);
+        QCOMPARE(server.requests().size(), requestCount);
+    }
+
     void refreshOn401AndResetAfterLogout()
     {
         Fixture fixture;

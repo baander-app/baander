@@ -245,6 +245,7 @@ TestCase {
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem);
         const auth = createAuth(true);
         let applyShouldFail = false;
+        let comparisonShouldFail = true;
         const reviews = [{ albumPublicId: "album-1", title: "Gold", reason: "low_score",
             checkedAt: "2026-12-18T10:00:00Z", bestScore: 72 }];
         api.handler = function(method, path, body, query) {
@@ -261,6 +262,7 @@ TestCase {
                 return matchCandidatesResponse();
             }
             if (method === "GET" && path === "/api/admin/metadata/match/album/album-1/comparison") {
+                if (comparisonShouldFail) return fail(503, "MusicBrainz is unavailable");
                 return matchComparisonResponse();
             }
             if (method === "POST" && path === "/api/admin/metadata/match/album/album-1/apply") {
@@ -303,6 +305,10 @@ TestCase {
         compare(searchCall.query.artist, "");
 
         dialog.pickCandidate("rel-1");
+        const retry = findChild(dialog.contentItem, "mbRetryComparisonButton");
+        tryVerify(() => retry.visible);
+        comparisonShouldFail = false;
+        retry.activate();
         wait(0);
         tryCompare(dialog, "comparisonLoading", false);
         compare(dialog.comparison.candidateId, "rel-1");

@@ -3,11 +3,13 @@
 #include "../desktop/desktop_test_helpers.h"
 
 #include "app/app_controller.h"
+#include "desktop/desktop_api.h"
 #include "desktop/desktop_downloads.h"
 #include "desktop/desktop_live.h"
 
 #include <QCryptographicHash>
 #include <QFile>
+#include <QImage>
 #include <QJsonArray>
 #include <QSignalSpy>
 #include <QTest>
@@ -34,7 +36,8 @@ struct Installation : Fixture {
         auth = controller();
     }
 
-    bool signIn() { return login(*auth, u"user@baander.test"_s, u"user"_s); }
+    /** The preview's accounts have their name as the password. */
+    bool signIn(const QString &name = u"user"_s) { return login(*auth, name + u"@baander.test"_s, name); }
 
     core::ApiResponse request(const QByteArray &method, const QString &path, const QJsonObject &body = {})
     {
@@ -54,11 +57,18 @@ struct Installation : Fixture {
     QJsonValue data(const QString &path) { return request("GET", path).json.object().value(u"data"_s); }
 };
 
+bool announced(const QSignalSpy &changed, const QString &family)
+{
+    return std::any_of(changed.cbegin(), changed.cend(), [&](const QList<QVariant> &arguments) {
+        return arguments.first().toStringList().contains(family);
+    });
+}
+
 } // namespace
 
 /**
  * The desktop client against an isolated preview server: two installations of one member, live
- * updates, preferences, playback through mpv, a download and a logout.
+ * updates, an administrator's edits, playback through mpv, a download and a logout.
  */
 class PreviewDesktopTest : public QObject
 {
@@ -120,24 +130,62 @@ private slots:
         QSignalSpy changed(&live, &DesktopLive::changed);
         QTRY_COMPARE_WITH_TIMEOUT(live.state(), u"current"_s, kTimeoutMs);
         QVERIFY(live.families().contains(u"playlists"_s));
-        const auto announced = [&](const QString &family) {
-            return std::any_of(changed.cbegin(), changed.cend(), [&](const QList<QVariant> &arguments) {
-                return arguments.first().toStringList().contains(family);
-            });
-        };
 
         changed.clear();
         const core::ApiResponse created = second_->request("POST", u"/api/playlists/"_s, {{u"name"_s, u"Qt check"_s}});
         QVERIFY2(created.ok, created.body.constData());
         const QString path = u"/api/playlists/"_s + created.json.object().value(u"publicId"_s).toString();
-        QTRY_VERIFY_WITH_TIMEOUT(announced(u"playlists"_s), kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(announced(changed, u"playlists"_s), kTimeoutMs);
 
         changed.clear();
         const core::ApiResponse renamed = second_->request("PATCH", path, {{u"name"_s, u"Qt check renamed"_s}});
         QVERIFY2(renamed.ok, qPrintable(path + u": "_s + QString::fromUtf8(renamed.body)));
-        QTRY_VERIFY_WITH_TIMEOUT(announced(u"playlists"_s), kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(announced(changed, u"playlists"_s), kTimeoutMs);
         QCOMPARE(first_->data(path).toObject().value(u"name"_s).toString(), u"Qt check renamed"_s);
         QVERIFY(second_->request("DELETE", path).ok);
+    }
+
+    void anAdministratorsEditsReachAMember()
+    {
+        Installation administrator(origin_);
+        QVERIFY2(administrator.signIn(u"admin"_s), qPrintable(administrator.auth->errorMessage()));
+        DesktopLive live(first_->auth.get());
+        QSignalSpy changed(&live, &DesktopLive::changed);
+        QTRY_COMPARE_WITH_TIMEOUT(live.state(), u"current"_s, kTimeoutMs);
+
+        const QJsonArray songs = administrator.data(u"/api/songs/?limit=1"_s).toArray();
+        if (songs.isEmpty()) QSKIP("The preview has no songs.");
+        const QString song = u"/api/songs/"_s + songs.first().toObject().value(u"publicId"_s).toString();
+        const QString title = administrator.data(song).toObject().value(u"title"_s).toString();
+        const auto restore = qScopeGuard([&] {
+            administrator.request("PATCH", song, {{u"title"_s, title}, {u"lockedFields"_s, QJsonArray()}});
+        });
+        changed.clear();
+        const core::ApiResponse edited = administrator.request(
+            "PATCH", song, {{u"title"_s, title + u" (Qt check)"_s}, {u"lockedFields"_s, QJsonArray{u"title"_s}}});
+        QVERIFY2(edited.ok, edited.body.constData());
+        QCOMPARE(edited.json.object().value(u"data"_s).toObject().value(u"lockedFields"_s).toArray(), QJsonArray{u"title"_s});
+        QTRY_VERIFY_WITH_TIMEOUT(announced(changed, u"catalog"_s), kTimeoutMs);
+        QCOMPARE(first_->data(song).toObject().value(u"title"_s).toString(), title + u" (Qt check)"_s);
+
+        QString album;
+        for (const QJsonValue &value : administrator.data(u"/api/albums/?limit=50"_s).toArray()) {
+            if (value.toObject().value(u"coverImage"_s).isNull()) album = value.toObject().value(u"publicId"_s).toString();
+        }
+        if (album.isEmpty()) QSKIP("Every album of the preview has a cover.");
+        const QString cover = u"/api/albums/"_s + album + u"/cover"_s;
+        const QString image = administrator.directory.filePath(u"cover.png"_s);
+        QImage picture(320, 320, QImage::Format_RGB32);
+        picture.fill(Qt::darkCyan);
+        QVERIFY(picture.save(image));
+        const auto uncover = qScopeGuard([&] { administrator.request("DELETE", cover); });
+        DesktopApi api(administrator.auth.get());
+        QSignalSpy answered(&api, &DesktopApi::responseReady);
+        api.upload(cover, u"cover"_s, QUrl::fromLocalFile(image));
+        QTRY_COMPARE_WITH_TIMEOUT(answered.count(), 1, kTimeoutMs);
+        const QVariantMap uploaded = answered.first().at(1).toMap();
+        QVERIFY2(uploaded.value(u"ok"_s).toBool(), qPrintable(uploaded.value(u"error"_s).toString()));
+        QVERIFY(first_->data(u"/api/albums/"_s + album).toObject().value(u"coverImage"_s).isObject());
     }
 
     void theFilmPlaysAndLeavingItReportsThePosition()
@@ -212,6 +260,9 @@ private slots:
         core::PlaybackSessionClient &session = here.controller->playbackSession();
         core::PlaybackSessionClient &other = there.controller->playbackSession();
         QTRY_VERIFY_WITH_TIMEOUT(session.isConnected() && other.isConnected(), kTimeoutMs);
+        // A run that was cut off leaves the session held by a device that is gone.
+        if (session.isUnconfirmed()) session.playHereAnyway();
+        QTRY_VERIFY2_WITH_TIMEOUT(!session.isUnconfirmed(), qPrintable(session.message()), kTimeoutMs);
         const auto otherId = [&session] {
             for (const QVariant &value : session.destinations()) {
                 if (!value.toMap().value(u"local"_s).toBool()) return value.toMap().value(u"incarnationId"_s).toString();
@@ -221,7 +272,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!otherId().isEmpty(), kTimeoutMs);
 
         QVERIFY(here.controller->playbackQueue().startPlaylist(u"check"_s, u"Check"_s, tracks, 0));
-        QTRY_VERIFY2_WITH_TIMEOUT(here.music().position() > 2, qPrintable(here.music().errorMessage()), 60'000);
+        QTRY_VERIFY2_WITH_TIMEOUT(here.music().position() > 2,
+                                  qPrintable(here.music().errorMessage() + session.message()), 60'000);
         QTRY_VERIFY_WITH_TIMEOUT(other.isRemote() && other.isPlaying(), kTimeoutMs);
         QCOMPARE(there.controller->playbackQueue().queue().size(), tracks.size());
 

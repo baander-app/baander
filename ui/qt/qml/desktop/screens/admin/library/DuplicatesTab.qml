@@ -18,12 +18,6 @@ FocusScope {
     property bool loading: false
     property string errorText: ""
     property string noticeText: ""
-    property string actionError: ""
-
-    property var mergeGroup: null
-    property string mergeTargetId: ""
-    property bool mergeBusy: false
-    property string mergeError: ""
 
     property alias librarySelector: librarySelector
     property alias groupRepeater: groupRepeater
@@ -107,7 +101,6 @@ FocusScope {
         }
         root.loading = true;
         root.errorText = "";
-        root.actionError = "";
         root.api.getWithQuery("/api/admin/albums/duplicates", { libraryId: root.selectedLibraryId }, function(response) {
             root.loading = false;
             if (!response || !response.ok) {
@@ -117,59 +110,6 @@ FocusScope {
             }
             const data = response.data && response.data.data !== undefined ? response.data.data : [];
             root.groups = Array.isArray(data) ? data : [];
-        });
-    }
-
-    function openMerge(group) {
-        root.mergeGroup = group;
-        root.mergeTargetId = "";
-        root.mergeBusy = false;
-        root.mergeError = "";
-        mergeDialog.open();
-    }
-
-    function reopenMergeDialog() {
-        Qt.callLater(function() { if (!root.mergeDialog.opened) root.mergeDialog.open(); });
-    }
-
-    function submitMerge() {
-        if (root.mergeBusy || !root.mergeGroup) return;
-        if (root.mergeTargetId.length === 0) {
-            root.mergeError = "Select the album to keep.";
-            root.reopenMergeDialog();
-            return;
-        }
-        const albums = root.mergeGroup.albums ? root.mergeGroup.albums : [];
-        let sourceId = "";
-        for (let i = 0; i < albums.length; ++i) {
-            if (String(albums[i].publicId) !== root.mergeTargetId) { sourceId = String(albums[i].publicId); break; }
-        }
-        if (sourceId.length === 0) {
-            root.mergeError = "Choose a target album with a duplicate to merge.";
-            root.reopenMergeDialog();
-            return;
-        }
-        if (!root.api) {
-            root.mergeError = "Administrator API is not available.";
-            root.reopenMergeDialog();
-            return;
-        }
-        root.mergeBusy = true;
-        root.mergeError = "";
-        root.api.post("/api/albums/merge", {
-            targetPublicId: root.mergeTargetId,
-            sourcePublicId: sourceId
-        }, function(response) {
-            root.mergeBusy = false;
-            if (!response || !response.ok) {
-                root.mergeError = root.apiError(response, "The duplicate albums could not be merged.");
-                root.reopenMergeDialog();
-                return;
-            }
-            mergeDialog.close();
-            root.noticeText = "The duplicate albums have been merged.";
-            root.actionError = "";
-            root.loadDuplicates();
         });
     }
 
@@ -244,16 +184,6 @@ FocusScope {
                 text: root.noticeText
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.success
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-            }
-
-            DesktopText {
-                width: parent.width
-                visible: root.actionError.length > 0
-                text: root.actionError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
             }
@@ -431,10 +361,11 @@ FocusScope {
                                     Item { Layout.fillWidth: true; height: 1 }
 
                                     DesktopButton {
+                                        objectName: "duplicateGroupMerge"
                                         text: "Merge"
                                         size: "sm"
                                         variant: "outline"
-                                        onClicked: root.openMerge(group)
+                                        onClicked: mergeDialog.openFor(group.albums || [])
                                     }
                                 }
 
@@ -477,100 +408,12 @@ FocusScope {
         }
     }
 
-    DesktopDialog {
+    MusicMergeAlbumsDialog {
         id: mergeDialog
-        objectName: "mergeAlbumsDialog"
-        title: "Merge Duplicate Albums"
-        message: "Choose which album to keep. The other album will be merged into it and then deleted."
-        confirmText: root.mergeBusy ? "Merging..." : "Merge Albums"
-        danger: false
-
-        Binding {
-            target: mergeDialog.confirmButton
-            property: "enabled"
-            value: !root.mergeBusy && root.mergeTargetId.length > 0
+        api: root.api
+        onMerged: {
+            root.noticeText = "The duplicate albums have been merged.";
+            root.loadDuplicates();
         }
-
-        contentComponent: Component {
-            Column {
-                width: parent ? parent.width : 420
-                spacing: 8
-
-                DesktopText {
-                    width: parent.width
-                    visible: root.mergeError.length > 0
-                    text: root.mergeError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
-                }
-
-                DesktopText {
-                    text: "Select target album:"
-                    typeRole: DesktopTheme.text.label
-                    color: DesktopTheme.color.mutedForeground
-                }
-
-                Repeater {
-                    model: root.mergeGroup && root.mergeGroup.albums ? root.mergeGroup.albums : []
-                    delegate: Rectangle {
-                        readonly property bool selected: root.mergeTargetId === String(modelData.publicId)
-                        width: parent.width
-                        height: targetRow.implicitHeight + 18
-                        radius: DesktopTheme.radius.md
-                        color: selected ? DesktopTheme.color.highlight : DesktopTheme.color.card
-                        border.color: selected ? DesktopTheme.color.primary : DesktopTheme.color.border
-                        border.width: 1
-
-                        Row {
-                            id: targetRow
-                            x: 10
-                            y: 9
-                            width: parent.width - 20
-                            spacing: 8
-
-                            DesktopCheckBox {
-                                checked: parent.parent.selected
-                                text: ""
-                                onToggled: function() { root.mergeTargetId = String(modelData.publicId) }
-                            }
-
-                            Column {
-                                width: parent.width - 32
-                                spacing: 2
-                                DesktopText {
-                                    width: parent.width
-                                    text: String(modelData.title || "")
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
-                                }
-                                DesktopText {
-                                    width: parent.width
-                                    text: {
-                                        const parts = [];
-                                        if (modelData.year) parts.push(String(modelData.year));
-                                        const names = root.artistNames(modelData);
-                                        if (names.length > 0) parts.push(names);
-                                        return parts.join(" · ");
-                                    }
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: root.mergeTargetId = String(modelData.publicId)
-                        }
-                    }
-                }
-            }
-        }
-
-        onAccepted: root.submitMerge()
     }
 }

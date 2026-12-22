@@ -19,6 +19,7 @@ qt_add_qml_module(desktop_components
         DesktopDropdown.qml
         DesktopEmptyState.qml
         DesktopErrorState.qml
+        DesktopFact.qml
         DesktopIcon.qml
         DesktopIconButton.qml
         DesktopListRow.qml

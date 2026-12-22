@@ -11,6 +11,13 @@ qt_add_qml_module(desktop_screens
         music/MusicAddToPlaylistDialog.qml
         music/MusicApi.qml
         music/MusicLyricsDialog.qml
+        music/MusicLyricsSearch.qml
+        music/MusicMergeAlbumsDialog.qml
+        music/MusicDuplicateNotice.qml
+        metadata/MetadataFields.qml
+        metadata/MetadataDraft.qml
+        metadata/MetadataField.qml
+        metadata/MetadataEditor.qml
         music/MusicBrowsePage.qml
         music/MusicListHeader.qml
         music/MusicListRow.qml

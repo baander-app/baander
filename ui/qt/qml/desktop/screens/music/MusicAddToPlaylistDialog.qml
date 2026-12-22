@@ -11,7 +11,6 @@ Popup {
     id: root
     objectName: "musicAddToPlaylistDialog"
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
-    property var host: null
     property var songIds: []
     property string songTitle: ""
     property var playlists: []
@@ -45,13 +44,10 @@ Popup {
 
     signal added(string playlistPublicId, string playlistName)
 
-    readonly property var hostItem: {
-        if (root.host && root.host.width > 0) return root.host;
-        return root.parent;
-    }
-    width: root.hostItem && root.hostItem.width > 0 ? Math.min(540, root.hostItem.width - 48) : 540
-    x: root.hostItem ? Math.round((root.hostItem.width - width) / 2) : 0
-    y: root.hostItem ? Math.max(24, Math.round((root.hostItem.height - height) / 2)) : 24
+    // A menu that owns the dialog fills one row or card of a page.
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: parent ? Math.min(540, parent.width - 48) : 540
     padding: 20
     modal: true
     focus: true

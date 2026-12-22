@@ -71,6 +71,7 @@ FocusScope {
     readonly property alias contentScroll: contentScroll
     readonly property alias trackRepeater: trackRepeater
     readonly property alias addDialog: addDialog
+    readonly property bool isAdmin: page.auth !== null && page.auth.isAdmin === true
 
     function param(name) {
         if (!page.params || page.params[name] === undefined) return "";
@@ -213,6 +214,20 @@ FocusScope {
 
     Component.onCompleted: page.load()
 
+    Connections {
+        target: DesktopSelection
+        function onSaved(kind, item) {
+            if (kind === "album" && item.publicId === page.publicId) {
+                page.album = Object.assign({}, page.album, item);
+                // A MusicBrainz match can change the songs as well.
+                if (item.songs) page.songs = item.songs;
+            } else if (kind === "song") helper.updateSaved(page, "songs", item);
+            else if (kind === "artist" && page.album.artists) {
+                page.album = Object.assign({}, page.album, { artists: helper.withSaved(page.album.artists, item) });
+            }
+        }
+    }
+
     MusicApi { id: helper; api: page.api }
     MusicPlayer { id: player; controller: page.controller; api: page.api }
 
@@ -288,6 +303,29 @@ FocusScope {
                 enabled: page.loveKnown && !page.loveBusy
                 onClicked: page.toggleLove()
             }
+
+            DesktopButton {
+                objectName: "musicAlbumEdit"
+                visible: page.isAdmin
+                text: "Edit"
+                iconName: "edit"
+                size: "sm"
+                variant: "outline"
+                onClicked: DesktopSelection.edit("album", page.publicId)
+            }
+        }
+
+        MusicDuplicateNotice {
+            id: duplicateNotice
+            objectName: "musicDuplicateNotice"
+            width: parent.width
+            api: page.api
+            albumId: page.publicId
+            isAdmin: page.isAdmin
+            onMerged: (targetId, sourceId) => {
+                if (sourceId === page.publicId) page.router.replace("/music/albums/" + encodeURIComponent(targetId));
+                else page.load();
+            }
         }
 
         DesktopText {
@@ -311,7 +349,7 @@ FocusScope {
         DesktopScrollArea {
             id: contentScroll
             width: parent.width
-            height: parent.height - header.height - 72
+            height: parent.height - header.height - 72 - (duplicateNotice.visible ? duplicateNotice.height + 12 : 0)
 
             Column {
                 width: Math.max(0, parent.width)

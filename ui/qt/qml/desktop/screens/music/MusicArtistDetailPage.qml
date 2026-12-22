@@ -279,6 +279,14 @@ FocusScope {
 
     Component.onCompleted: page.load()
 
+    Connections {
+        target: DesktopSelection
+        function onSaved(kind, item) {
+            if (kind === "album") helper.updateSaved(page, "albums", item);
+            else if (kind === "artist" && item.publicId === page.publicId) page.artist = Object.assign({}, page.artist, item);
+        }
+    }
+
     MusicApi { id: helper; api: page.api }
     MusicPlayer { id: player; controller: page.controller; api: page.api }
 
@@ -347,6 +355,16 @@ FocusScope {
                 variant: page.loved ? "primary" : "outline"
                 enabled: page.loveKnown && !page.loveBusy
                 onClicked: page.toggleLove()
+            }
+
+            DesktopButton {
+                objectName: "musicArtistEdit"
+                visible: page.auth !== null && page.auth.isAdmin === true
+                text: "Edit"
+                iconName: "edit"
+                size: "sm"
+                variant: "outline"
+                onClicked: DesktopSelection.edit("artist", page.publicId)
             }
         }
 

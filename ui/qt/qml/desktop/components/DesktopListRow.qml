@@ -6,6 +6,8 @@ FocusScope {
     id: root
     property string title: ""
     property string subtitle: ""
+    /** A third line below the subtitle. */
+    property string detail: ""
     property string iconName: ""
     property string trailingText: ""
     property bool selected: false
@@ -18,7 +20,7 @@ FocusScope {
     signal activated()
 
     implicitWidth: 240
-    implicitHeight: subtitle.length > 0 ? 52 : 40
+    implicitHeight: (subtitle.length > 0 ? 52 : 40) + (detail.length > 0 ? 18 : 0)
     activeFocusOnTab: true
 
     function activate() {
@@ -68,6 +70,15 @@ FocusScope {
             width: parent.width
             visible: root.subtitle.length > 0
             text: root.subtitle
+            typeRole: DesktopTheme.text.caption
+            color: DesktopTheme.color.mutedForeground
+            elide: Text.ElideRight
+        }
+
+        DesktopText {
+            width: parent.width
+            visible: root.detail.length > 0
+            text: root.detail
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground
             elide: Text.ElideRight

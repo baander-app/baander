@@ -55,7 +55,10 @@ public:
                                     const QVariantMap &query, const QJSValue &callback = QJSValue());
     Q_INVOKABLE int del(const QString &path, const QVariantMap &body = {},
                         const QJSValue &callback = QJSValue());
-    /** Posts one local file as multipart/form-data under fieldName. */
+    /**
+     * Posts one local image as multipart/form-data under fieldName. A file that is not JPEG, PNG or WebP, or
+     * is larger than 10 MB, fails without a request: `image_type_unsupported` or `image_too_large`.
+     */
     Q_INVOKABLE int upload(const QString &path, const QString &fieldName, const QUrl &fileUrl,
                            const QJSValue &callback = QJSValue());
     Q_INVOKABLE QString imageSource(const QString &url) const;

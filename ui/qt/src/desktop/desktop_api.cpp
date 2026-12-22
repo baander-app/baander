@@ -70,13 +70,17 @@ QVariantMap failureMap(const QString &message, const QString &code)
     };
 }
 
+/** The largest image the server's artwork and cover routes take. */
+constexpr qint64 kMaxImageBytes = 10 * 1024 * 1024;
+
+/** Empty for a type those routes refuse. */
 QByteArray imageMimeType(const QFileInfo &info)
 {
     const QString suffix = info.suffix().toLower();
     if (suffix == u"png") return QByteArrayLiteral("image/png");
     if (suffix == u"webp") return QByteArrayLiteral("image/webp");
     if (suffix == u"jpeg" || suffix == u"jpg") return QByteArrayLiteral("image/jpeg");
-    return QByteArrayLiteral("application/octet-stream");
+    return {};
 }
 
 } // namespace
@@ -236,6 +240,17 @@ int DesktopApi::upload(const QString &path, const QString &fieldName, const QUrl
 {
     const QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
     const QFileInfo info(localPath);
+    const QByteArray mimeType = imageMimeType(info);
+    if (mimeType.isEmpty()) {
+        return deliverLocalResponse(failureMap(QStringLiteral("Only JPEG, PNG and WebP images are supported."),
+                                               QStringLiteral("image_type_unsupported")),
+                                    callback);
+    }
+    if (info.size() > kMaxImageBytes) {
+        return deliverLocalResponse(failureMap(QStringLiteral("The image must be 10 MB or smaller."),
+                                               QStringLiteral("image_too_large")),
+                                    callback);
+    }
     QFile file(localPath);
     if (fieldName.trimmed().isEmpty() || !file.open(QIODevice::ReadOnly)) {
         return deliverLocalResponse(
@@ -254,7 +269,7 @@ int DesktopApi::upload(const QString &path, const QString &fieldName, const QUrl
     body += "--" + boundary + "\r\n";
     body += "Content-Disposition: form-data; name=\"" + fieldName.toUtf8() + "\"; filename=\""
         + fileName.toUtf8() + "\"\r\n";
-    body += "Content-Type: " + imageMimeType(info) + "\r\n\r\n";
+    body += "Content-Type: " + mimeType + "\r\n\r\n";
     body += contents;
     body += "\r\n--" + boundary + "--\r\n";
 

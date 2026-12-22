@@ -10,6 +10,8 @@ Rectangle {
     id: root
     property var controller: null
     property var api: null
+    property var live: null
+    property bool isAdmin: false
     property string activeTab: "nowPlaying"
     property int panelWidth: DesktopTheme.layout.contextPanelWidth
     /** The width the page beside the panel leaves to it. */
@@ -124,8 +126,14 @@ Rectangle {
                 { key: "details", label: "Details", icon: "details" },
                 { key: "lyrics", label: "Lyrics", icon: "lyrics" }
             ]
-            currentKey: root.activeTab
             onTabSelected: function(key) { root.activeTab = key }
+
+            // select() assigns `currentKey`, which would end a plain binding.
+            Binding {
+                target: tabsBar
+                property: "currentKey"
+                value: root.activeTab
+            }
         }
 
         Rectangle {
@@ -247,6 +255,8 @@ Rectangle {
             api: root.api
             controller: root.controller
             playback: playback
+            live: root.live
+            isAdmin: root.isAdmin
             onNavigateRequested: path => root.navigateRequested(path)
         }
 

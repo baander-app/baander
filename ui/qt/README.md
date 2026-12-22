@@ -405,10 +405,11 @@ tests close their temporary browser endpoints. A preview without a visible song 
 these send tests.
 
 `tst_preview_desktop` signs two installations of the desktop client in as `user@baander.test`. One renames a
-playlist and the other must hear of it. It then plays a film and a song through mpv without a picture or sound,
-checks the position and the play that the server recorded, moves a song from one installation to the other and back,
-and downloads the film and verifies its checksum. It removes its playlist, download, device and position again. The
-film tests skip unless the preview has this film:
+playlist and the other must hear of it, and also of a song that `admin@baander.test` renames and protects. It then
+plays a film and a song through mpv without a picture or sound, checks the position and the play that the server
+recorded, moves a song from one installation to the other and back, and downloads the film and verifies its checksum.
+It removes its playlist, download, device and position and restores the song's title again. The film tests skip unless
+the preview has this film:
 
 ```sh
 make exec cmd="sh ui/qt/tests/preview/make-check-film.sh /storage/media/qt-check"
@@ -730,7 +731,8 @@ plain text or synced lines). Clicking a synced line seeks to it, and the active 
 scrolls, for four seconds after the last scroll. `DesktopDetailsView` shows the album, artist, song or movie that was
 selected last, and the playing track while nothing is selected. `DesktopSelection.select(kind, publicId)` selects one
 and opens the tab, as the "Get Info" menu entry does; `DesktopSelection.follow(kind, publicId)` leaves the panel as it
-is, as opening an item's page and clicking a song in the column browser do.
+is, as opening an item's page and clicking a song in the column browser do. An administrator edits an album, artist or
+song in the same tab; see [Metadata editing](#metadata-editing).
 Dragging the panel's left edge sets its width between 240 and 600 px, which `DesktopSettings` keeps. In a window
 narrower than 1100 px the panel closes, and opening it there lays it over the page without changing the saved layout.
 Escape closes the panel while it has focus or covers the page.
@@ -755,8 +757,11 @@ arrow where more entries are. `DesktopItemContextMenu` is the shared
 right-click menu for music track rows and album/artist cover cards: song entries cover Play, Play Next,
 Play Last, Go to Album/Artist, the Add to Playlist submenu with Choose Playlist, Add to Queue, Favorites,
 Lyrics and Get Info; album entries cover Play All, Shuffle All, Play Next/Last, Go to Artist, the playlist
-submenu, Favorites and Get Info; artist entries cover Play/Shuffle All Songs, Favorites and Get Info.
-`MusicLyricsDialog` reads cached lyrics, renders synced or plain lines and offers admins a LRCLIB fetch;
+submenu, Favorites and Get Info; artist entries cover Play/Shuffle All Songs, Favorites and Get Info. An
+administrator also gets Edit Metadata.
+`MusicLyricsDialog` reads cached lyrics and renders synced lines, with timestamps the user can hide, or plain text. An
+administrator can fetch missing lyrics from LRCLIB, or search it (`MusicLyricsSearch`) and apply a result; when the song
+is the playing one, the dialog also reloads the shared `LyricsModel`.
 `MusicEngine::insertAfterCurrent()` and `addToQueue()` update the live queue without restarting playback.
 Movie cards and list rows, Continue Watching and Up Next cards, the featured movie, episode rows and the movie and
 episode pages open `DesktopVideoMenu` on right-click as well as the More button. That menu serves one movie or
@@ -834,14 +839,15 @@ separate popup surface over the fullscreen shell.
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
 | `DesktopTooltip` | `text`, `shown`, `target`, rendered in `DesktopTooltipLayer` |
-| `DesktopSelection` | singleton with `select(kind, publicId)` and `follow(kind, publicId)` for the album, artist, song or movie in the context panel |
+| `DesktopSelection` | singleton with `select(kind, publicId)` and `follow(kind, publicId)` for the album, artist, song or movie in the context panel, `edit(kind, publicId)` for its metadata form and the signal `saved(kind, item)` |
+| `DesktopFact` | a `label` above its `value`, or a dash when it has none |
 | `DesktopToasts` | singleton with `failure(response, fallback)`, `success(text)`, `error(text)`, `show(text, kind)` |
 | `DesktopUuid` | singleton with `create()`, a version 4 UUID for request IDs |
 | `DesktopSkeleton`, `DesktopSpinner` | loading placeholder (`animated`) and rotating indicator (`running`) |
 | `DesktopEmptyState`, `DesktopErrorState` | `title`, `description`/`message`, `iconName`, `actionText`/`retryText`; `actionActivated()`/`retryRequested()`, `focusInitial()` |
 | `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem` |
 | `DesktopLiveReload` | reads a page again when its data `families` change; see [Live updates](#live-updates) |
-| `DesktopListRow`, `DesktopListView`, `DesktopTable` | clickable row (`title`, `subtitle`, `iconName`, `trailingText`, `selected`, `clicked()`), list helper with `model`/`delegate`/`emptyTitle`, table helper with `columns`/`rows`/`rowClicked(index)` |
+| `DesktopListRow`, `DesktopListView`, `DesktopTable` | clickable row (`title`, `subtitle`, `detail`, `iconName`, `trailingText`, `selected`, `clicked()`), list helper with `model`/`delegate`/`emptyTitle`, table helper with `columns`/`rows`/`rowClicked(index)` |
 
 ### Equalizer, audio preferences and fullscreen lyrics
 
@@ -876,6 +882,31 @@ and `playAt()`, with `/api/activity/play` reporting, so queue/now-playing/lyrics
 smart-playlist detail is read-only because the playlist detail endpoint does not return rules and PATCH cannot
 edit them; adding/appending to a non-empty queue is not exposed by `PlaybackQueue` yet, so screens start a
 playlist or play a row. Music radio stays in the extras wave.
+
+### Metadata editing
+
+`DesktopSelection.edit(kind, publicId)` opens the Details tab with `MetadataEditor` for an album, artist or song. The
+item menu and the Edit button of the three detail pages call it, and the tab has an Edit button of its own. Only an
+administrator sees these entries. `MetadataFields` lists the fields of each kind. The server's answers leave some of
+them out, such as a song's comment; those show "Saved value not shown" and can still be set.
+
+`MetadataDraft` holds the edits and saves them 800 ms after the last keystroke, in one PATCH with the edited fields
+only. One save runs at a time, and edits made meanwhile follow in the next one. Selecting another item saves the edits
+that are left. A protected field is in the item's `lockedFields`, which a switch sends at once; the form then shows it
+read-only. An empty title and an emptied number stay in the form with a message, because the server refuses the first
+and reads the second as unchanged.
+
+The tab reads the item again when the server reports a change. A field without an edit takes the new value. When the
+server has changed an edited field, the form shows both values, and nothing is saved until the user chooses one side.
+Selecting another item before that drops the edits, which a toast says.
+
+`DesktopApi::upload()` posts a cover or photo, and refuses a file that is not JPEG, PNG or WebP or is larger than
+10 MB before it sends a request. "Sync from MusicBrainz" opens `MusicBrainzMatchDialog`. After each change
+`DesktopSelection.saved(kind, item)` carries the new values to the pages, which merge them into the rows they show with
+`MusicApi.updateSaved()`.
+
+An administrator also sees `MusicDuplicateNotice` on the page of an album that has likely duplicates. It opens
+`MusicMergeAlbumsDialog`, which the Duplicates tab of the library administration uses as well.
 
 ### Administrative screens
 
@@ -1112,7 +1143,8 @@ session state plus persisted mode, and checks that closing either window request
 `tst_desktop_theme.qml`, `tst_desktop_components.qml`, `tst_desktop_router.qml`, `tst_desktop_root.qml`,
 `tst_desktop_shell.qml` (shell layout, media selector, navigation, footer, context panel, now-playing bar, toasts
 and every route manifest entry), `tst_desktop_shell_controls.qml` (shortcuts, quick search, queue edits, details,
-lyrics, panel size and recent items), `tst_desktop_title_bar.qml` (frameless title-bar dragging, window
+lyrics, panel size and recent items), `tst_desktop_metadata.qml` (the metadata form), `tst_desktop_lyrics_dialog.qml`,
+`tst_desktop_album_duplicates.qml`, `tst_desktop_title_bar.qml` (frameless title-bar dragging, window
 controls, maximize toggle and resize grips), `tst_typography.qml` (role metadata, script rules, input rules, mono
 tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings mode action),
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`; `tst_desktop_api` covers the authenticated API

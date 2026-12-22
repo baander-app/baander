@@ -164,6 +164,13 @@ FocusScope {
         page.loadArtists();
     }
 
+    Connections {
+        target: DesktopSelection
+        function onSaved(kind, item) {
+            if (kind === "artist") helper.updateSaved(page, "artists", item);
+        }
+    }
+
     MusicApi {
         id: helper
         api: page.api

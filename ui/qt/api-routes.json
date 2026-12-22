@@ -425,7 +425,96 @@
           "data.songs.title",
           "data.songs.artistName",
           "data.songs.albumName",
-          "data.songs.length"
+          "data.songs.length",
+          "data.barcode",
+          "data.country"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/albums/{publicId}",
+      "request": [
+        "title",
+        "type",
+        "year",
+        "label",
+        "catalogNumber",
+        "barcode",
+        "country",
+        "language",
+        "disambiguation",
+        "annotation"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.type",
+          "data.year",
+          "data.label",
+          "data.barcode",
+          "data.country",
+          "data.language",
+          "data.mbid",
+          "data.lockedFields"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/albums/{publicId}/cover",
+      "request": [
+        "cover"
+      ],
+      "responses": {
+        "200": [
+          "url"
+        ],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/albums/{publicId}/cover",
+      "request": [],
+      "responses": {
+        "204": [],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/albums/{publicId}/duplicates",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.albumIds",
+          "data.confidence",
+          "data.albumCount",
+          "data.albums"
+        ],
+        "404": [
+          "error.message"
         ]
       }
     },
@@ -449,7 +538,76 @@
           "data.name",
           "data.type",
           "data.country",
-          "data.disambiguation"
+          "data.disambiguation",
+          "data.sortName",
+          "data.mbid",
+          "data.lockedFields"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/artists/{publicId}",
+      "request": [
+        "name",
+        "country",
+        "gender",
+        "type",
+        "disambiguation",
+        "sortName",
+        "biography"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.country",
+          "data.type",
+          "data.disambiguation",
+          "data.sortName",
+          "data.mbid",
+          "data.lockedFields"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/artists/{publicId}/cover",
+      "request": [
+        "cover"
+      ],
+      "responses": {
+        "200": [
+          "url"
+        ],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/artists/{publicId}/cover",
+      "request": [],
+      "responses": {
+        "204": [],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
         ]
       }
     },
@@ -512,7 +670,49 @@
           "data.track",
           "data.bitrate",
           "data.explicit",
-          "data.length"
+          "data.length",
+          "data.disc",
+          "data.path",
+          "data.mbid",
+          "data.lockedFields"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/songs/{publicId}",
+      "request": [
+        "title",
+        "track",
+        "disc",
+        "year",
+        "comment",
+        "lyrics",
+        "explicit"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.albumId",
+          "data.available",
+          "data.title",
+          "data.artistName",
+          "data.albumName",
+          "data.year",
+          "data.path",
+          "data.length",
+          "data.track",
+          "data.disc",
+          "data.bitrate",
+          "data.explicit",
+          "data.mbid",
+          "data.lockedFields"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
         ]
       }
     },
@@ -1141,6 +1341,57 @@
       "method": "post",
       "path": "/api/songs/{publicId}/lyrics/fetch",
       "request": [],
+      "responses": {
+        "200": [
+          "data.plainLyrics",
+          "data.syncedLyrics",
+          "data.source",
+          "data.isInstrumental"
+        ],
+        "403": [],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/lyrics/search",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.trackName",
+          "data.artistName",
+          "data.albumName",
+          "data.duration",
+          "data.instrumental",
+          "data.plainLyrics"
+        ],
+        "403": [],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/lyrics/search/{resultId}/apply",
+      "request": [
+        "songPublicId"
+      ],
       "responses": {
         "200": [
           "data.plainLyrics",
@@ -2506,7 +2757,8 @@
         "200": [
           "data.albumIds",
           "data.confidence",
-          "data.albumCount"
+          "data.albumCount",
+          "data.albums"
         ]
       }
     },

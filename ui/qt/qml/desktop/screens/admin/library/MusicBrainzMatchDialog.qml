@@ -42,7 +42,7 @@ DesktopDialog {
     property string tracksSummary: ""
 
     signal applied(var result)
-    readonly property bool inComparison: root.comparison !== null
+    readonly property bool inComparison: root.selectedCandidateId.length > 0
 
     Binding {
         target: root.confirmButton

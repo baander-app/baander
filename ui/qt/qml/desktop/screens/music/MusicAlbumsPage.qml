@@ -203,6 +203,13 @@ FocusScope {
         page.loadAlbums();
     }
 
+    Connections {
+        target: DesktopSelection
+        function onSaved(kind, item) {
+            if (kind === "album") helper.updateSaved(page, "albums", item);
+        }
+    }
+
     MusicApi {
         id: helper
         api: page.api

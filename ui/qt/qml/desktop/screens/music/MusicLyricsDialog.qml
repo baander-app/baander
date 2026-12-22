@@ -4,15 +4,15 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Lyrics dialog for a song chosen from a library menu. Reads the cached lyrics, shows plain
- * or synced lines, and lets an administrator fetch from LRCLIB and reload them.
+ * Lyrics dialog for a song chosen from a library menu. Reads the cached lyrics and shows plain
+ * or synced lines. An administrator can fetch missing lyrics from LRCLIB, or search it and apply a result.
  */
 Popup {
     id: root
     objectName: "musicLyricsDialog"
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
-    property var host: null
+    property var controller: null
     property string songId: ""
     property string songTitle: ""
     property string artistName: ""
@@ -22,8 +22,12 @@ Popup {
     property string source: ""
     property bool instrumental: false
     property var lines: []
-    property bool fetchBusy: false
+    /** The running request: `fetch`, `apply` or empty. */
+    property string writing: ""
     property int generation: 0
+    /** `lyrics` or `search`. */
+    property string pane: "lyrics"
+    property bool timestampsShown: true
 
     readonly property bool isAdmin: root.auth !== null && root.auth !== undefined && root.auth.isAdmin === true
     readonly property bool hasLyrics: root.lines.length > 0 || root.plainLyrics.trim().length > 0
@@ -36,10 +40,18 @@ Popup {
     readonly property alias fetchButton: fetchButton
     readonly property alias closeButton: closeButton
 
-    width: root.host && root.host.width > 0 ? Math.min(620, root.host.width - 48) : 620
-    height: Math.min(560, Math.max(260, contentColumn.implicitHeight + 40))
-    x: root.host ? Math.round((root.host.width - width) / 2) : 0
-    y: root.host ? Math.max(24, Math.round((root.host.height - height) / 2)) : 24
+    readonly property int paneHeight: Math.max(120, Math.min(320, (root.parent ? root.parent.height : 600) - 240))
+    readonly property var refusals: ({
+        song_has_lyrics: "This song already has lyrics. They were left unchanged.",
+        song_has_no_artist: "This song has no artist, which LRCLIB needs to look up its lyrics.",
+        song_has_no_length: "This song has no length, which LRCLIB needs to look up its lyrics.",
+        lrclib_rejected: "LRCLIB rejected the request."
+    })
+
+    // The menu that owns the dialog fills one row or card of a page.
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: parent ? Math.min(620, parent.width - 48) : 620
     padding: 20
     modal: true
     focus: true
@@ -63,7 +75,9 @@ Popup {
         root.plainLyrics = "";
         root.source = "";
         root.instrumental = false;
-        root.fetchBusy = false;
+        root.writing = "";
+        root.pane = "lyrics";
+        searchPane.reset((root.songTitle + " " + root.artistName).trim());
         root.load();
         root.open();
     }
@@ -96,11 +110,15 @@ Popup {
                 }
             }
             for (let s = 0; s < stamps.length; ++s) {
-                result.push({ timestamp: Math.max(0, stamps[s] + offset), content: content });
+                result.push({ timestamp: Math.max(0, stamps[s] + offset), label: root.clock(stamps[s]), content: content });
             }
         }
         result.sort(function(a, b) { return a.timestamp - b.timestamp; });
         return result;
+    }
+
+    function clock(seconds) {
+        return [seconds / 60, seconds % 60].map(part => String(Math.floor(part)).padStart(2, "0")).join(":");
     }
 
     function load() {
@@ -135,19 +153,48 @@ Popup {
     }
 
     function fetchFromLrclib() {
-        if (root.fetchBusy || !root.api || !root.isAdmin || root.songId.length === 0) return;
-        root.fetchBusy = true;
-        root.errorMessage = "";
-        root.api.post("/api/songs/" + encodeURIComponent(root.songId) + "/lyrics/fetch", {}, function(response) {
-            root.fetchBusy = false;
-            if (!response || response.ok !== true) {
-                root.errorMessage = response && response.error
-                    ? String(response.error) : "Failed to fetch lyrics.";
+        root.write("fetch", "/api/songs/" + encodeURIComponent(root.songId) + "/lyrics/fetch", {}, "Failed to fetch lyrics.");
+    }
+
+    function applyResult(resultId) {
+        root.write("apply", "/api/lyrics/search/" + encodeURIComponent(resultId) + "/apply", { songPublicId: root.songId },
+                   "Failed to apply lyrics.");
+    }
+
+    function write(action, path, body, fallback) {
+        if (root.writing.length > 0 || !root.isAdmin) return;
+        const songId = root.songId;
+        root.writing = action;
+        helper.post(path, body, response => {
+            // The dialog may show another song by now, with a write of its own.
+            const open = songId === root.songId;
+            if (open) root.writing = "";
+            if (!helper.ok(response)) {
+                DesktopToasts.failure(Object.assign({}, response, { error: root.refusal(response) }), fallback);
                 return;
             }
-            root.load();
+            const lyrics = helper.payload(response);
+            if (Array.isArray(lyrics) && lyrics.length === 0) {
+                DesktopToasts.show("No lyrics found on LRCLIB", "info");
+                return;
+            }
+            DesktopToasts.success(action === "fetch" ? "Lyrics fetched" : "Lyrics applied");
+            if (open) {
+                root.pane = "lyrics";
+                root.load();
+            }
+            const playing = root.controller ? root.controller.lyricsModel : null;
+            if (playing && playing.songId === songId) playing.reload();
         });
     }
+
+    function refusal(response) {
+        if (response.status === 503) return "LRCLIB is unavailable. Try again later.";
+        if (response.status !== 409) return response.error;
+        return root.refusals[response.errorReason] || "The lyrics request could not be completed.";
+    }
+
+    MusicApi { id: helper; api: root.api }
 
     contentItem: Column {
         id: contentColumn
@@ -186,9 +233,36 @@ Popup {
             elide: Text.ElideRight
         }
 
+        DesktopTabs {
+            id: tabs
+            objectName: "musicLyricsTabs"
+            width: parent.width
+            visible: root.isAdmin
+            model: [{ key: "lyrics", label: "Lyrics", icon: "lyrics" }, { key: "search", label: "Search", icon: "search" }]
+            onTabSelected: key => root.pane = key
+
+            // select() assigns `currentKey`, which would end a plain binding.
+            Binding {
+                target: tabs
+                property: "currentKey"
+                value: root.pane
+            }
+        }
+
+        MusicLyricsSearch {
+            id: searchPane
+            width: parent.width
+            height: root.paneHeight
+            visible: root.pane === "search"
+            api: root.api
+            applying: root.writing === "apply"
+            onPicked: resultId => root.applyResult(resultId)
+        }
+
         Item {
             width: parent.width
-            height: 320
+            height: root.paneHeight
+            visible: root.pane === "lyrics"
 
             DesktopSpinner {
                 anchors.centerIn: parent
@@ -240,9 +314,8 @@ Popup {
                         Repeater {
                             model: root.lines
                             delegate: DesktopText {
-                                width: parent.width
-                                text: modelData && modelData.content !== undefined
-                                    ? String(modelData.content) : ""
+                                width: lyricsColumn.width
+                                text: (root.timestampsShown ? modelData.label + "  " : "") + modelData.content
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                                 horizontalAlignment: Text.AlignHCenter
@@ -267,12 +340,15 @@ Popup {
             }
         }
 
-        Row {
+        Item {
             width: parent.width
-            spacing: 8
+            height: actions.height
+            visible: root.pane === "lyrics"
 
             DesktopText {
-                width: Math.max(0, parent.width - fetchButton.width - 8)
+                anchors.left: parent.left
+                anchors.right: actions.left
+                anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.source.length > 0
                 text: "Source: " + root.source
@@ -281,15 +357,30 @@ Popup {
                 elide: Text.ElideRight
             }
 
-            DesktopButton {
-                id: fetchButton
-                objectName: "musicLyricsFetch"
-                visible: root.isAdmin
-                text: root.fetchBusy ? "Fetching…" : "Fetch from LRCLIB"
-                size: "sm"
-                variant: "secondary"
-                enabled: !root.fetchBusy && root.songId.length > 0
-                onClicked: root.fetchFromLrclib()
+            Row {
+                id: actions
+                anchors.right: parent.right
+                spacing: 8
+
+                DesktopButton {
+                    objectName: "musicLyricsTimestamps"
+                    visible: root.lines.length > 0
+                    text: root.timestampsShown ? "Hide timestamps" : "Show timestamps"
+                    size: "sm"
+                    variant: "ghost"
+                    onClicked: root.timestampsShown = !root.timestampsShown
+                }
+
+                DesktopButton {
+                    id: fetchButton
+                    objectName: "musicLyricsFetch"
+                    visible: root.isAdmin
+                    text: root.writing === "fetch" ? "Fetching…" : "Fetch from LRCLIB"
+                    size: "sm"
+                    variant: "secondary"
+                    enabled: root.writing.length === 0 && root.songId.length > 0
+                    onClicked: root.fetchFromLrclib()
+                }
             }
         }
     }

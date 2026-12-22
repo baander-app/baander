@@ -276,7 +276,16 @@ FocusScope {
 
     /** The host functions of DesktopSelection. */
     function selectItem(kind, publicId) {
+        root.openDetails(kind, publicId, false);
+    }
+
+    function editItem(kind, publicId) {
+        root.openDetails(kind, publicId, true);
+    }
+
+    function openDetails(kind, publicId, editing) {
         if (!publicId) return;
+        contextPanel.details.editing = editing;
         root.followItem(kind, publicId);
         root.showContextTab("details");
     }
@@ -470,6 +479,8 @@ FocusScope {
             enabled: visible
             controller: root.controller
             api: root.api
+            live: root.live
+            isAdmin: root.isAdmin
             panelWidth: root.localSettings && root.localSettings.contextPanelWidth > 0
                 ? root.localSettings.contextPanelWidth : DesktopTheme.layout.contextPanelWidth
             availableWidth: root.width - sidebar.width - DesktopTheme.layout.contextPanelMinWidth

@@ -359,6 +359,16 @@ FocusScope {
 
     Component.onCompleted: root.reloadAll()
 
+    Connections {
+        target: DesktopSelection
+        function onSaved(kind, item) {
+            // A new model scrolls the list to its start.
+            const scrolled = songsList.contentY;
+            helper.updateSaved(root, kind + "s", item);
+            songsList.contentY = scrolled;
+        }
+    }
+
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
             const current = root.columnFocusOrder.indexOf(root.focusedColumn);
@@ -409,7 +419,6 @@ FocusScope {
     MusicAddToPlaylistDialog {
         id: addDialog
         api: root.api
-        host: root.Window.window ? root.Window.window.contentItem : root.parent
     }
 
     Rectangle {

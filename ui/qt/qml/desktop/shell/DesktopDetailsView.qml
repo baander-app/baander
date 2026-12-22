@@ -5,7 +5,8 @@ import Baander.Desktop.Screens
 
 /**
  * The Details tab: the album, artist, song or movie last selected, or the playing track while
- * nothing is. The item is read when the tab is on screen.
+ * nothing is. The item is read when the tab is on screen, and again when the server reports a change.
+ * While `editing`, an administrator sees the metadata form of an album, artist or song instead.
  */
 Item {
     id: root
@@ -13,6 +14,9 @@ Item {
     property var controller: null
     /** DesktopPlaybackState */
     property var playback: null
+    property var live: null
+    property bool isAdmin: false
+    property bool editing: false
 
     /** `album`, `artist`, `song`, `movie` or empty. */
     property string kind: ""
@@ -30,6 +34,9 @@ Item {
     readonly property alias trackAlbum: trackAlbum
     readonly property alias trackSource: trackSource
     readonly property alias trackOutput: trackOutput
+    readonly property alias draft: draft
+    readonly property var matchDialog: editorLoader.item ? editorLoader.item.matchDialog : null
+    readonly property bool editable: root.isAdmin && root.status === "ready" && draft.fields.has(root.kind)
 
     readonly property bool wanted: root.visible && root.kind.length > 0
     readonly property string title: String(root.item.title || root.item.name || "")
@@ -83,6 +90,7 @@ Item {
         if (root.kind === kind && root.publicId === publicId && root.status !== "error") return;
         ++root.serial;
         root.status = "idle";
+        draft.leave();
         root.publicId = publicId;
         root.kind = kind;
         root.loadWanted();
@@ -94,9 +102,10 @@ Item {
 
     function clear() {
         ++root.serial;
+        root.status = "idle";
+        draft.leave();
         root.kind = "";
         root.publicId = "";
-        root.status = "idle";
     }
 
     function load() {
@@ -105,15 +114,11 @@ Item {
         root.item = ({});
         root.artworkSource = "";
         root.albumCount = -1;
-        helper.get(root.resource(root.kind, root.publicId), null, response => {
-            if (serial !== root.serial) return;
+        root.read(response => {
             if (!helper.ok(response)) {
-                root.errorMessage = helper.errorMessage(response, "The details could not be loaded.");
-                root.status = "error";
+                root.fail(response);
                 return;
             }
-            root.item = helper.payload(response) || ({});
-            root.artworkSource = root.artworkOf(root.item);
             root.status = "ready";
             if (root.kind === "song" && root.item.albumId) {
                 helper.get(root.resource("album", root.item.albumId), null, album => {
@@ -124,6 +129,54 @@ Item {
                     if (serial === root.serial && helper.ok(albums)) root.albumCount = Number(helper.meta(albums).total) || 0;
                 });
             }
+        });
+    }
+
+    /** Takes the item from the server and then calls `done(response)`, unless another item is shown by then. */
+    function read(done) {
+        const serial = root.serial;
+        helper.get(root.resource(root.kind, root.publicId), null, response => {
+            if (serial !== root.serial) return;
+            if (helper.ok(response)) root.take(helper.payload(response) || ({}));
+            done(response);
+        });
+    }
+
+    function take(item) {
+        if (liveReload.differs(root.item, item)) root.item = item;
+        if (root.kind !== "song") root.artworkSource = root.artworkOf(item);
+        if (draft.fields.has(root.kind)) draft.receive(root.kind, root.publicId, item);
+    }
+
+    function fail(response) {
+        root.errorMessage = helper.errorMessage(response, "The details could not be loaded.");
+        root.status = "error";
+    }
+
+    /** Reads the shown item again in place. `done` receives false when the answer was not used. */
+    function refresh(done) {
+        if (root.status !== "ready") {
+            done(true);
+            return;
+        }
+        const { serial, kind, publicId } = root;
+        const edition = draft.edition;
+        helper.get(root.resource(kind, publicId), null, response => {
+            if (serial !== root.serial) {
+                done(true);
+                return;
+            }
+            const ok = helper.ok(response) && edition === draft.edition;
+            if (ok) root.take(helper.payload(response) || ({}));
+            else if (liveReload.refused(response)) root.fail(response);
+            done(ok || root.status === "error");
+        });
+    }
+
+    /** Announces the shown item to the pages after the server changed it without a save here. */
+    function matched() {
+        root.refresh(ok => {
+            if (ok && root.status === "ready") DesktopSelection.saved(root.kind, root.item);
         });
     }
 
@@ -162,28 +215,25 @@ Item {
         artworkUrl: root.artworkSource
     }
 
-    component Fact: Column {
-        id: fact
-        property string label: ""
-        property string value: ""
-        readonly property string text: fact.value
-
-        width: parent ? parent.width : 0
-        spacing: 2
-
-        DesktopText {
-            text: fact.label.toUpperCase()
-            typeRole: DesktopTheme.text.label
-            color: DesktopTheme.color.mutedForeground
+    MetadataDraft {
+        id: draft
+        api: root.api
+        onSaved: (kind, item) => {
+            if (kind === root.kind && item.publicId === root.publicId && root.status === "ready") {
+                root.item = Object.assign({}, root.item, item);
+                if ("coverImage" in item) root.artworkSource = root.artworkOf(item);
+            }
+            DesktopSelection.saved(kind, item);
         }
-        DesktopText {
-            width: parent.width
-            text: fact.value.length > 0 ? fact.value : "—"
-            typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.foreground
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
+    }
+
+    DesktopLiveReload {
+        id: liveReload
+        live: root.live
+        families: ["catalog"]
+        // An idle or loading tab reads the item anyway.
+        held: draft.writing || root.status !== "ready"
+        reload: root.refresh
     }
 
     DesktopScrollArea {
@@ -197,12 +247,12 @@ Item {
             bottomPadding: 12
             spacing: 12
 
-            Fact { id: trackTitle; objectName: "contextDetailsTitle"; label: "Title"; value: root.playback.title }
-            Fact { id: trackArtist; objectName: "contextDetailsArtist"; label: "Artist"; value: root.playback.artist }
-            Fact { id: trackAlbum; objectName: "contextDetailsAlbum"; label: "Album"; value: root.playback.album }
-            Fact { id: trackSource; objectName: "contextDetailsSource"; label: "Source"; value: root.playback.sourceTitle }
-            Fact { id: trackOutput; objectName: "contextDetailsOutputMode"; label: "Output"; value: root.playback.outputModeText }
-            Fact {
+            DesktopFact { id: trackTitle; objectName: "contextDetailsTitle"; label: "Title"; value: root.playback.title }
+            DesktopFact { id: trackArtist; objectName: "contextDetailsArtist"; label: "Artist"; value: root.playback.artist }
+            DesktopFact { id: trackAlbum; objectName: "contextDetailsAlbum"; label: "Album"; value: root.playback.album }
+            DesktopFact { id: trackSource; objectName: "contextDetailsSource"; label: "Source"; value: root.playback.sourceTitle }
+            DesktopFact { id: trackOutput; objectName: "contextDetailsOutputMode"; label: "Output"; value: root.playback.outputModeText }
+            DesktopFact {
                 label: "Queue"
                 value: root.playback.queueCount > 0 && root.playback.currentIndex >= 0
                     ? (root.playback.currentIndex + 1) + " of " + root.playback.queueCount
@@ -228,15 +278,43 @@ Item {
                 color: DesktopTheme.color.mutedForeground
             }
 
-            DesktopButton {
-                objectName: "contextSelectionClear"
+            Row {
                 anchors.right: parent.right
-                visible: root.playback.hasTrack
-                text: "Playing track"
-                size: "sm"
-                variant: "ghost"
-                typeRoleOverride: DesktopTheme.text.caption
-                onClicked: root.clear()
+
+                DesktopButton {
+                    objectName: "contextSelectionClear"
+                    visible: root.playback.hasTrack
+                    text: "Playing track"
+                    size: "sm"
+                    variant: "ghost"
+                    typeRoleOverride: DesktopTheme.text.caption
+                    onClicked: root.clear()
+                }
+
+                DesktopButton {
+                    objectName: "contextSelectionEdit"
+                    visible: root.editable
+                    text: root.editing ? "Done" : "Edit"
+                    iconName: root.editing ? "" : "edit"
+                    size: "sm"
+                    variant: "ghost"
+                    typeRoleOverride: DesktopTheme.text.caption
+                    onClicked: root.editing = !root.editing
+                }
+            }
+        }
+
+        Loader {
+            id: editorLoader
+            anchors.fill: parent
+            anchors.topMargin: selectionHeader.height
+            active: root.editable && root.editing
+            sourceComponent: MetadataEditor {
+                draft: root.draft
+                artworkSource: root.artworkSource
+                artistName: root.kind === "album" ? String((helper.arrayOf(root.item.artists)[0] || {}).name || "")
+                    : String(root.item.artistName || "")
+                onMatched: root.matched()
             }
         }
 
@@ -261,7 +339,7 @@ Item {
             id: selectionScroll
             anchors.fill: parent
             anchors.topMargin: selectionHeader.height
-            visible: root.status === "ready"
+            visible: root.status === "ready" && !editorLoader.active
 
             Column {
                 id: selection
@@ -375,7 +453,7 @@ Item {
 
                 Repeater {
                     model: root.facts
-                    delegate: Fact {
+                    delegate: DesktopFact {
                         objectName: "contextSelectionFact-" + modelData.label
                         width: selection.width
                         label: modelData.label

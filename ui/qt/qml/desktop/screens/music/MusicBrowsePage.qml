@@ -526,6 +526,21 @@ FocusScope {
         page.loadCurrentView();
     }
 
+    Connections {
+        target: DesktopSelection
+        function onSaved(kind, item) {
+            if (kind === "album") {
+                helper.updateSaved(page, "albums", item);
+                helper.updateSaved(page, "timelineAlbums", item);
+            } else if (kind === "song") {
+                // A new model scrolls the list to its start.
+                const scrolled = listSongsView.contentY;
+                helper.updateSaved(page, "songs", item);
+                listSongsView.contentY = scrolled;
+            }
+        }
+    }
+
     MusicApi { id: helper; api: page.api }
     MusicPlayer { id: player; controller: page.controller; api: page.api }
 

@@ -435,13 +435,13 @@ TestCase {
         const dupCall = findCall(api, "GET", "/api/admin/albums/duplicates");
         compare(dupCall.query.libraryId, "lib1");
 
-        tab.openMerge(groups[0]);
+        findChild(tab, "duplicateGroupMerge").activate();
         wait(0);
-        tab.mergeTargetId = "album-2";
+        tab.mergeDialog.targetId = "album-2";
         mergeFails = true;
         tab.mergeDialog.confirmButton.activate();
         wait(0);
-        compare(tab.mergeError, "The albums changed meanwhile");
+        compare(tab.mergeDialog.errorText, "The albums changed meanwhile");
         verify(tab.mergeDialog.opened);
         mergeFails = false;
         tab.mergeDialog.confirmButton.activate();
