@@ -196,6 +196,45 @@ TestCase {
         DesktopTheme.applyTheme("dark", "violet")
     }
 
+    Component {
+        id: localSettingsComponent
+        QtObject {
+            property bool hardwareDecoding: true
+            property bool writable: true
+            function setHardwareDecoding(enabled) {
+                if (!writable) return false
+                hardwareDecoding = enabled
+                return true
+            }
+        }
+    }
+
+    function test_desktop_app_group_switches_hardware_decoding() {
+        const f = createPage()
+        const local = createTemporaryObject(localSettingsComponent, testCase.Window.window.contentItem)
+        f.page.localSettings = local
+        wait(0)
+        const toggle = findChild(f.page, "settingsHardwareDecoding")
+        verify(toggle !== null && toggle.visible)
+        compare(toggle.checked, true)
+        toggle.toggle()
+        compare(local.hardwareDecoding, false)
+        compare(toggle.checked, false)
+
+        local.writable = false
+        toggle.toggle()
+        compare(local.hardwareDecoding, false)
+        compare(toggle.checked, false)
+        const error = findChild(f.page, "settingsHardwareDecodingError")
+        verify(error.visible)
+        compare(error.text, "Unable to save the hardware decoding setting. Try again.")
+
+        local.writable = true
+        toggle.toggle()
+        compare(toggle.checked, true)
+        verify(!error.visible)
+    }
+
     function test_page_loads_sections_with_web_defaults_and_server_preferences() {
         const f = createPage(baseRoutes({
             "GET /api/user/theme-mood/": ok({ mood: "warm" }),

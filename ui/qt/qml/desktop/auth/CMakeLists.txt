@@ -10,6 +10,7 @@ qt_add_qml_module(desktopauth
         AuthTextField.qml
         DesktopAuthRoot.qml
         DeviceAuthorizationScreen.qml
+        DiscoveredServerRow.qml
         ForgotPasswordScreen.qml
         GuestSetupScreen.qml
         LoginScreen.qml

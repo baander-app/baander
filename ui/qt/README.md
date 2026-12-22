@@ -212,7 +212,9 @@ The server address is stored under `serverUrl` in the shared
 on Linux), beside the desktop foundation's `uiMode` key. Without a saved value it reads `BAANDER_SERVER_URL`, then
 `server_url` from the box configuration at `$XDG_CONFIG_HOME/baander/box.conf` (or `BAANDER_BOX_CONFIG`). Addresses must be
 `http` or `https` with no path, credentials, query or fragment; `setServerUrl` saves a new address and clears any
-local session for the previous server. Qt's normal TLS verification and `SSL_CERT_FILE` trust, which the preview
+local session for the previous server. While the server setup screen shows, `ServerDiscovery` broadcasts
+`BAANDER_DISCOVER` on UDP port 41234 every second and lists the servers that answer; choosing one fills the
+address field. The Bånder server has no responder yet. Qt's normal TLS verification and `SSL_CERT_FILE` trust, which the preview
 setup uses, apply to the API client.
 
 Signing in creates a fresh DPoP key (TPM when the startup probe finds a usable TPM, otherwise an OpenSSL Ed25519
@@ -810,6 +812,8 @@ appearance mood/accent controls that apply to `DesktopTheme` immediately, accoun
 step-up dialogs, security status with the passkey/TOTP limitations, registered-device rename/forget,
 signed-in-device revocation, personal OAuth connection management, sidebar configuration editing and
 application per media type, and a notifications panel with unread badge, pagination, mark-read and delete.
+"Desktop app" holds the settings of this installation (`DesktopSettings`, in `desktop.ini`): hardware decoding
+off makes mpv decode on the CPU from the next video on. TV mode always decodes in hardware when it can.
 The shell loads player/layout preferences and sidebar config at startup; notifications refresh on open,
 after actions and by explicit refresh because the shared controller currently exposes no notification live
 event source. Passkey management and TOTP setup are not exposed, matching the web client's paths.

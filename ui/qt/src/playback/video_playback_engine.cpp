@@ -218,6 +218,13 @@ void VideoPlaybackEngine::setDisplayId(const QString &displayId)
     if (playing && refreshRateMatchingEnabled_ && frameRate > 0) beginRefreshRateSwitch(frameRate);
 }
 
+void VideoPlaybackEngine::applyHardwareDecoding(const QMap<QString, QString> &options)
+{
+    // The mpv handle outlives a playback and ignores later initialization options.
+    backend_->setPropertyString(QStringLiteral("hwdec"), hardwareDecoding_
+        ? options.value(QStringLiteral("hwdec")) : QStringLiteral("no"));
+}
+
 void VideoPlaybackEngine::applyDisplayScreen()
 {
     if (!backend_ || displayId_.isEmpty()) return;
@@ -390,6 +397,7 @@ void VideoPlaybackEngine::play(const VideoPlaybackRequest &request)
     }
     applyVolumeToBackend();
     applyDisplayScreen();
+    applyHardwareDecoding(options);
     state_ = QStringLiteral("negotiating");
     emit stateChanged();
     emit deliveryChanged();
@@ -444,6 +452,7 @@ void VideoPlaybackEngine::playPresentation(const QUrl &source, bool loop, int se
     }
     applyVolumeToBackend();
     applyDisplayScreen();
+    applyHardwareDecoding(options);
     backend_->setPropertyString(QStringLiteral("loop-file"), loop ? QStringLiteral("inf") : QStringLiteral("no"));
     state_ = QStringLiteral("loading");
     paused_ = false;

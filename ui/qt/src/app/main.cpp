@@ -7,6 +7,8 @@
 #include "core/identity.h"
 #include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_api.h"
+#include "desktop/desktop_settings.h"
+#include "desktop/server_discovery.h"
 #include "playback/video_playback_engine.h"
 #include "typography/fonts.h"
 
@@ -118,6 +120,8 @@ int main(int argc, char *argv[])
     if (!baander::typography::registerBundledFonts(&fontError)) qWarning().noquote() << fontError;
     baander::desktop::DesktopAuthController authController;
     baander::desktop::DesktopApi desktopApi(&authController);
+    baander::desktop::DesktopSettings desktopSettings;
+    baander::desktop::ServerDiscovery serverDiscovery;
 
     QString modeError;
     const QString cliMode = baander::app::UiModeStore::parseCliMode(application.arguments(), nullptr, &modeError);
@@ -145,6 +149,16 @@ int main(int argc, char *argv[])
     QObject::connect(&authController, &baander::desktop::DesktopAuthController::authenticatedChanged,
                      &controller, syncDesktopSession);
 
+    // The setting belongs to the desktop shell; TV mode keeps hardware decoding.
+    const auto syncHardwareDecoding = [&controller, &uiMode, &desktopSettings] {
+        controller.videoEngine().setHardwareDecodingEnabled(!uiMode.isDesktop()
+                                                            || desktopSettings.hardwareDecoding());
+    };
+    syncHardwareDecoding();
+    QObject::connect(&uiMode, &baander::app::UiModeStore::modeChanged, &controller, syncHardwareDecoding);
+    QObject::connect(&desktopSettings, &baander::desktop::DesktopSettings::hardwareDecodingChanged,
+                     &controller, syncHardwareDecoding);
+
     baander::app::PlaybackOverlay overlay;
     baander::app::PlaybackOverlay desktopPlayerOverlay;
     desktopPlayerOverlay.setScope(QStringLiteral("baander-desktop-player"));
@@ -157,6 +171,8 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("uiModeController"), &uiMode);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopApi"), &desktopApi);
+    engine.rootContext()->setContextProperty(QStringLiteral("desktopSettings"), &desktopSettings);
+    engine.rootContext()->setContextProperty(QStringLiteral("serverDiscovery"), &serverDiscovery);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &application,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);

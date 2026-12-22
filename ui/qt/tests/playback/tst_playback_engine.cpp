@@ -302,6 +302,38 @@ class PlaybackEngineTest : public QObject
     Q_OBJECT
 
 private slots:
+    void hardwareDecodingOffAppliesFromTheNextStartInBothRenderModes_data()
+    {
+        QTest::addColumn<bool>("renderContext");
+        QTest::addColumn<QString>("whenOn");
+        QTest::newRow("native window") << false << u"auto"_s;
+        QTest::newRow("render context") << true << u"auto-safe"_s;
+    }
+
+    void hardwareDecodingOffAppliesFromTheNextStartInBothRenderModes()
+    {
+        QFETCH(bool, renderContext);
+        QFETCH(QString, whenOn);
+        EngineFixture fixture;
+        if (renderContext) {
+            fixture.engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::RenderContext);
+        }
+        fixture.engine.play(videoRequest());
+        QCOMPARE(fixture.backend->properties.value(u"hwdec"_s), whenOn);
+
+        fixture.engine.setHardwareDecodingEnabled(false);
+        QCOMPARE(fixture.backend->properties.value(u"hwdec"_s), whenOn);
+        fixture.engine.play(videoRequest());
+        QCOMPARE(fixture.backend->properties.value(u"hwdec"_s), u"no"_s);
+
+        fixture.engine.setHardwareDecodingEnabled(true);
+        fixture.engine.playPresentation(QUrl(u"https://baander.app/menu.mkv"_s), false, 1);
+        QCOMPARE(fixture.backend->properties.value(u"hwdec"_s), whenOn);
+        fixture.engine.setHardwareDecodingEnabled(false);
+        fixture.engine.playPresentation(QUrl(u"https://baander.app/menu.mkv"_s), false, 2);
+        QCOMPARE(fixture.backend->properties.value(u"hwdec"_s), u"no"_s);
+    }
+
     void playsOriginalDeliveryWithResumeAndSelectsTracksByStreamIndex()
     {
         EngineFixture fixture;

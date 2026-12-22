@@ -16,6 +16,7 @@ FocusScope {
     property string routeName: "settings"
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
+    property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
     property bool ready: false
 
     readonly property bool apiAvailable: root.api !== null && root.api !== undefined
@@ -345,6 +346,26 @@ FocusScope {
                     objectName: "settingsSidebarSection"
                     width: parent.width
                     store: settingsController
+                }
+            }
+
+            // Desktop app
+            Column {
+                width: parent.width
+                spacing: 10
+                visible: root.localSettings !== null
+
+                DesktopText {
+                    width: parent.width
+                    text: "Desktop app"
+                    typeRole: DesktopTheme.text.label
+                    color: DesktopTheme.color.mutedForeground
+                }
+
+                SettingsDesktopAppSection {
+                    objectName: "settingsDesktopAppSection"
+                    width: parent.width
+                    settings: root.localSettings
                 }
             }
 

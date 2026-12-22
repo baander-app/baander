@@ -98,6 +98,7 @@ qt_add_qml_module(desktop_screens
         settings/SettingsSidebarSchemas.qml
         settings/SettingsSidebarEditor.qml
         settings/SettingsAboutSection.qml
+        settings/SettingsDesktopAppSection.qml
         settings/DesktopNotificationCenter.qml
         settings/DesktopNotificationsPanel.qml
         settings/DesktopPreferencesSync.qml

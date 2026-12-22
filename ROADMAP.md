@@ -184,8 +184,9 @@ Open:
   `app.websocket.allowed_origins` but does not derive its allowlist from
   `AUTH_EXTRA_ORIGINS`. The bundle configurator needs a runtime origin policy; its
   compile-time expression still receives the unresolved `csv:` placeholder.
-- **Features.** No server-side LAN discovery responder exists; a responder and native
-  clients should keep the desktop discovery bounds and origin rules. Also separate work:
+- **Features.** No server-side LAN discovery responder exists, so the search in the
+  Electron and Qt desktop clients (`BAANDER_DISCOVER`, UDP port 41234) finds nothing. A
+  responder should answer within the clients' bounds and origin rules. Also separate work:
   binding personal-access pushes to an owner-held secret, and a web TOTP settings screen
   (TOTP setup and disable are API-only).
 - **Typed roles, permissions and scopes.** Owner decision, 2026-11-22: plan a separate

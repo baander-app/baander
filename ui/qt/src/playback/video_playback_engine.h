@@ -124,6 +124,8 @@ public:
     void setBackendFactory(std::function<std::unique_ptr<MediaBackend>()> factory);
     void setBackend(std::unique_ptr<MediaBackend> backend);
     void setMpvOptionOverrides(const QMap<QString, QString> &overrides);
+    /** Takes effect from the next start of playback. */
+    void setHardwareDecodingEnabled(bool enabled) { hardwareDecoding_ = enabled; }
     void setInputConfPath(const QString &path) { inputConfPath_ = path; }
     void setClock(std::function<QDateTime()> clock);
     void setProgressSender(ViewingProgressReporter::Sender sender);
@@ -241,6 +243,7 @@ private:
     void restoreRefreshRate();
     void beginRefreshRateSwitch(double videoFrameRate);
     void applyVolumeToBackend();
+    void applyHardwareDecoding(const QMap<QString, QString> &options);
     void applyTrackSelection();
     void startSubtitleForDelivery();
     void startSidecarLoad(const QString &key, const QStringList &fontKeys, const QString &title,
@@ -266,6 +269,7 @@ private:
     MpvOutputPlan outputPlan_;
     QString inputConfPath_;
     QMap<QString, QString> mpvOverrides_;
+    bool hardwareDecoding_ = true;
     std::function<std::unique_ptr<MediaBackend>()> backendFactory_;
     std::unique_ptr<MediaBackend> backend_;
     bool backendConnected_ = false;

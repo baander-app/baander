@@ -7,6 +7,10 @@ AuthPage {
     objectName: "serverSetupScreen"
     property var auth: null
     property string initialUrl: ""
+    property var discovery: typeof serverDiscovery !== "undefined" ? serverDiscovery : null
+    readonly property var foundServers: root.discovery ? root.discovery.servers : []
+    // A hidden window leaves its items visible, so both are needed.
+    readonly property bool onScreen: root.visible && root.Window.window !== null && root.Window.window.visible
     signal saved()
     property alias serverInput: serverField
     property alias submitButton: submitButton
@@ -22,6 +26,44 @@ AuthPage {
             objectName: "serverUrlField"
             label: "Server address"
             placeholder: "https://baander.app"
+        }
+
+        Column {
+            width: parent.width
+            spacing: 6
+            visible: root.discovery !== null
+
+            DesktopText {
+                width: parent.width
+                text: "Servers on this network"
+                typeRole: DesktopTheme.text.label
+                color: DesktopTheme.color.mutedForeground
+            }
+
+            DesktopText {
+                objectName: "discoveryStatus"
+                width: parent.width
+                visible: root.foundServers.length === 0
+                text: root.discovery && root.discovery.searching
+                    ? "Searching your network for servers…" : "No servers found on your network"
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            Repeater {
+                model: root.foundServers
+
+                DiscoveredServerRow {
+                    required property var modelData
+                    required property int index
+                    objectName: "discoveredServer" + index
+                    width: parent.width
+                    server: modelData
+                    onChosen: serverField.text = modelData.url
+                }
+            }
         }
 
         AuthAlert {
@@ -73,6 +115,16 @@ AuthPage {
         if (root.auth.setServerUrl(serverField.text)) root.saved();
     }
 
+    function syncDiscovery() {
+        if (!root.discovery) return;
+        if (root.onScreen) root.discovery.start();
+        else root.discovery.stop();
+    }
+
+    onOnScreenChanged: root.syncDiscovery()
+    onDiscoveryChanged: root.syncDiscovery()
+    Component.onDestruction: if (root.discovery) root.discovery.stop()
+
     onInitialUrlChanged: {
         if (root.initialUrl.length > 0) serverField.text = root.initialUrl;
     }
@@ -82,6 +134,7 @@ AuthPage {
         }
     }
     Component.onCompleted: {
+        root.syncDiscovery();
         if (root.auth && root.auth.serverUrl && root.auth.serverUrl.length > 0) {
             serverField.text = root.auth.serverUrl;
         } else if (root.initialUrl.length > 0) {

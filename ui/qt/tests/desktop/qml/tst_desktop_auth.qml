@@ -154,6 +154,99 @@ TestCase {
         compare(signedInStub.lastCallName, "logout");
     }
 
+    Component {
+        id: discoveryComponent
+        QtObject {
+            property var servers: []
+            property bool searching: false
+            property bool running: false
+            function start() { running = true; searching = true; }
+            function stop() { running = false; searching = false; servers = []; }
+        }
+    }
+
+    function createSetup() {
+        const stub = makeStub({"serverUrl": ""});
+        const root = createRoot(stub);
+        wait(0);
+        const discovery = createTemporaryObject(discoveryComponent, null);
+        root.currentPage.discovery = discovery;
+        return { stub: stub, root: root, setup: root.currentPage, discovery: discovery };
+    }
+
+    function announced(name, url, encrypted) {
+        return { name: name, url: url, version: "<b>1.2</b>", address: "192.168.1.10", encrypted: encrypted };
+    }
+
+    function rows(setup) {
+        const found = [];
+        for (let i = 0; ; ++i) {
+            const row = findChild(setup, "discoveredServer" + i);
+            if (row === null) return found;
+            found.push(row);
+        }
+    }
+
+    function test_server_setup_searches_only_while_shown() {
+        const f = createSetup();
+        verify(f.discovery.running);
+        f.root.visible = false;
+        verify(!f.discovery.running);
+        f.root.visible = true;
+        verify(f.discovery.running);
+        f.root.openLogin();
+        wait(0);
+        compare(f.root.currentPage.objectName, "loginScreen");
+        verify(!f.discovery.running);
+    }
+
+    function test_server_setup_offers_found_servers_as_plain_text() {
+        const f = createSetup();
+        const status = findChild(f.setup, "discoveryStatus");
+        verify(status.visible);
+        compare(status.text, "Searching your network for servers…");
+
+        f.discovery.servers = [
+            announced("<img src=x>", "https://baander.app", true),
+            announced("Attic", "http://192.168.1.10:8080", false)
+        ];
+        wait(0);
+        verify(!status.visible);
+        const found = rows(f.setup);
+        compare(found.length, 2);
+        const expected = {
+            "serverName": "<img src=x>",
+            "serverUrl": "https://baander.app",
+            "serverAddress": "Announced by 192.168.1.10",
+            "serverVersion": "v<b>1.2</b>"
+        };
+        for (const name in expected) {
+            const label = findChild(found[0], name);
+            compare(label.text, expected[name]);
+            compare(label.textFormat, Text.PlainText);
+        }
+        verify(!findChild(found[0], "serverUnencrypted").visible);
+        const warning = findChild(found[1], "serverUnencrypted");
+        verify(warning.visible);
+        compare(warning.text, "Unencrypted: HTTP on the local network");
+    }
+
+    function test_choosing_a_found_server_only_fills_the_address() {
+        const f = createSetup();
+        f.discovery.servers = [announced("Attic", "http://192.168.1.10:8080", false)];
+        wait(0);
+        const row = findChild(f.setup, "discoveredServer0");
+        verify(waitForRendering(f.root));
+        mouseClick(row);
+        compare(f.setup.serverInput.text, "http://192.168.1.10:8080");
+        compare(f.stub.calls.filter(function(c) { return c.name === "setServerUrl"; }).length, 0);
+
+        f.setup.serverInput.text = "";
+        row.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        compare(f.setup.serverInput.text, "http://192.168.1.10:8080");
+    }
+
     function test_login_screen_states_and_navigation() {
         const stub = makeStub();
         const root = createRoot(stub);

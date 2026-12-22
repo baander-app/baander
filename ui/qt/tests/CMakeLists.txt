@@ -143,6 +143,10 @@ qt_add_executable(tst_desktop_server_config desktop/tst_desktop_server_config.cp
 target_link_libraries(tst_desktop_server_config PRIVATE desktop core Qt6::Test)
 add_test(NAME tst_desktop_server_config COMMAND tst_desktop_server_config)
 
+qt_add_executable(tst_desktop_discovery desktop/tst_server_discovery.cpp)
+target_link_libraries(tst_desktop_discovery PRIVATE desktop core Qt6::Test)
+add_test(NAME tst_desktop_discovery COMMAND tst_desktop_discovery)
+
 qt_add_executable(tst_desktop_auth desktop/tst_desktop_auth.cpp desktop/desktop_test_helpers.h)
 target_link_libraries(tst_desktop_auth PRIVATE desktop core Qt6::Test)
 add_test(NAME tst_desktop_auth COMMAND tst_desktop_auth)
@@ -269,7 +273,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration
-    tst_desktop_server_config tst_desktop_auth tst_desktop_api tst_desktop_auth_qml tst_fonts
+    tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_api tst_desktop_auth_qml tst_fonts
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 if(TARGET tst_sdl3_gamepad)
     set_tests_properties(tst_sdl3_gamepad PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
