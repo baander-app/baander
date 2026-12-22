@@ -409,7 +409,8 @@ these send tests.
 `tst_preview_desktop` signs two installations of the desktop client in as `user@baander.test`. One renames a
 playlist and the other must hear of it, and also of a song that `admin@baander.test` renames and protects. It then
 plays a film and a song through mpv without a picture or sound, checks the position and the play that the server
-recorded, moves a song from one installation to the other and back, and downloads the film and verifies its checksum.
+recorded, moves a song from one installation to the other and back, has the member follow a party that the
+administrator hosts, and downloads the film and verifies its checksum.
 It plays that file signed out and expects the film to be marked as watched after the next sign-in. It removes its
 playlist, download, device and position and restores the song's title again. The film tests skip unless the preview
 has this film:
@@ -1021,8 +1022,9 @@ requests one.
 tab, starts/stops radio sessions and plays the chosen stream through the shared engine. Podcasts, Concerts and
 Ebooks have recent-item home pages backed by `/api/user/recent` because the server has no richer media endpoints.
 Party invitations, rooms and session pages cover previews, joining, requests, host controls, queue skip/move/remove,
-step out/return, leave and recap playlist saving; without party WebSocket wiring the pages refresh by polling and
-manual reload, and host invitation search/revoke is not exposed. Dead sidebar routes for podcasts, concerts, ebooks
+step out/return, leave and recap playlist saving; the pages refresh by polling and manual reload, and host
+invitation search/revoke is not exposed. Starting or joining a party plays it on this computer, as
+[Party playback](#party-playback) describes. Dead sidebar routes for podcasts, concerts, ebooks
 and music recommendations were removed from the default schemas and router; unhandled paths redirect to `/music`.
 
 The `/downloads` page joins the rows of `GET /api/downloads` with the files that `desktopDownloads` holds on this
@@ -1135,8 +1137,9 @@ now-playing bar and in the video player lists the account's destinations and mov
 `AppController` offer it every play, pause, skip, seek, volume and queue change before they carry it out. With the
 owner `Local` they carry it out; another owner receives it as a `PlaybackIntent` and the engines stay as they are. An
 owner calls `take(owner, handler)` and `release(owner)`, and holds a `PlaybackAuthority::Driver` while it carries out
-a command on the engines. A party outranks a remote destination. Radio streams, disc menus and disc titles play only
-on this computer, so nobody is asked about them.
+a command on the engines. Its handler returns whether it dealt with the intent; one it leaves goes to the next owner.
+A party outranks a remote destination. Radio streams, disc menus and disc titles play only on this computer: a remote
+destination leaves their start to the engines, a party holds it, and nobody is asked about their controls.
 
 Playback that starts here starts at once and is told to the session afterwards, so a slow or missing server does not
 delay it. A transfer pauses what plays here only when the destination has prepared it, and stops it only when the
@@ -1161,6 +1164,39 @@ own and recovers nothing.
 
 `tst_playback_session_client` covers the protocol against `FakePlaybackServer`, `tst_desktop_destinations` the
 engines behind it, and `tst_desktop_playback_destinations.qml` the menu and the bar.
+
+### Party playback
+
+`PartyPlayback` (`src/playback/party_sync.h`) plays the account's party on this computer and is `appController.party`
+in QML. `PartyClient` (`src/core/party_client.h`) speaks the party protocol on the socket of `DesktopLive`. Every
+connection enters the party's room without a device ID, so a reconnect takes nothing from another device; only
+`playHere()` names this computer, by the endpoint ID that the playback session uses. Reports every 2 seconds keep the
+member present, whose lease on the server lasts 60 seconds.
+
+The server holds the party's timeline: a position and the server time at which it applied. `PartyClock` measures the
+offset to the server's clock and uses the sample with the shortest round trip. Every 250 ms the position that mpv
+plays is compared with the party's:
+
+| Distance | Song | Video |
+|----------|------|-------|
+| up to 0.1 s | speed 1 | speed 1 |
+| up to the seek boundary | speed changed by 3 % | speed changed by 5 % |
+| beyond the seek boundary | seek above 0.65 s | seek above 0.75 s |
+
+`EnginePartyPlayer` (`src/app/party_player.h`) carries this out on the engines. A jam's song plays in `MusicEngine`
+beside the listener's queue, which stays as it is, and the listener's own track comes back paused when the party ends
+here. A watch party's video opens the video player, and closing the player steps out. Playback on another device is
+paused first and can be controlled again afterwards. None of it reaches the playback session, the listening history or
+the viewing history.
+
+While the party plays here, `PartyPlayback` owns playback as `Party`. Play, pause, seek and skip become commands to
+the party. A member without control steps out instead and goes on alone until `backToParty()`; a skip is refused with
+a message. The start of anything else, a downloaded film included, is held as `pendingStart` until
+`resolvePendingStart()` answers it. A party left without a connection is left here at once, so the film can play, and
+on the server with the next connection.
+
+`tst_party_client` and `tst_party_sync` cover the protocol and the sync loop against `FakeParty`, `tst_music_party`
+the music engine, and `tst_desktop_party` the engines behind it.
 
 ### Desktop tests
 

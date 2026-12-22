@@ -1677,6 +1677,12 @@ private slots:
             return QVariantList{u"dl_arrival"_s, position, action};
         };
 
+        // Whoever has playback has no part in a file of this device.
+        PlaybackAuthority authority;
+        fixture.engine.setAuthority(&authority);
+        int offered = 0;
+        authority.take(PlaybackAuthority::Owner::Party, [&offered](const PlaybackIntent &) { return ++offered > 0; });
+
         fixture.engine.play(fileRequest());
         QCOMPARE(fixture.engine.errorMessage(), QString());
         QCOMPARE(fixture.engine.state(), u"playing"_s);
@@ -1709,6 +1715,7 @@ private slots:
         QCOMPARE(progressed.size(), 4);
         QCOMPARE(lastProgress(), progress(120, u"end"_s));
         QCOMPARE(sentToServer, 0);
+        QCOMPARE(offered, 0);
         QVERIFY(fixture.server.requests().isEmpty());
     }
 
@@ -2394,6 +2401,104 @@ private slots:
         fixture.engine.seek(4);
         emit fixture.backend->propertyChanged(u"paused-for-cache"_s, true);
         QVERIFY(fixture.engine.waiting().isEmpty());
+    }
+
+    void aPartysVideoIsPartOfTheParty()
+    {
+        EngineFixture fixture;
+        int reports = 0;
+        fixture.engine.setProgressSender([&](const QString &, const QJsonObject &,
+                                             std::function<void(bool, const QString &)> done) {
+            ++reports;
+            done(true, {});
+        });
+        QStringList parties;
+        fixture.server.setHandler([&parties](const LocalHttpServer::Request &request) {
+            if (request.path != "/api/stream/delivery") return jsonResponse(404, QJsonObject{});
+            parties.append(requestBody(request).value(u"party"_s).toString());
+            return originalDelivery(request);
+        });
+        VideoPlaybackRequest request = videoRequest();
+        request.party = u"partyFriday0000000001"_s;
+        request.startPosition = 60;
+        request.startPaused = true;
+        fixture.engine.play(request);
+        QVERIFY(fixture.engine.isSettling());
+        QCOMPARE(fixture.engine.playhead(), 60.0);
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QCOMPARE(parties, QStringList{request.party});
+        emit fixture.backend->playbackRestarted();
+        QVERIFY(!fixture.engine.isSettling());
+
+        fixture.engine.resume();
+        fixture.engine.setSpeed(1.05);
+        QCOMPARE(fixture.backend->properties.value(u"speed"_s), u"1.05"_s);
+        fixture.backend->emitPosition(61);
+        QCOMPARE(fixture.engine.playhead(), 61.0);
+        fixture.engine.seek(90);
+        QVERIFY(fixture.engine.isSettling());
+        fixture.engine.pause();
+        fixture.backend->emitEndAt(120, u"eof"_s, 120);
+        QCOMPARE(fixture.engine.state(), u"ended"_s);
+        QCOMPARE(reports, 0);
+
+        fixture.engine.play(videoRequest());
+        QCOMPARE(fixture.backend->properties.value(u"speed"_s), u"1"_s);
+    }
+
+    void thePartysRefusalIsNamed()
+    {
+        EngineFixture fixture;
+        fixture.server.setHandler([](const LocalHttpServer::Request &) {
+            return jsonResponse(409, {{u"error"_s, QJsonObject{
+                {u"message"_s, u"No stream is free."_s},
+                {u"details"_s, QJsonObject{{u"reason"_s, u"party_no_stream_free"_s}}}}}});
+        });
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.engine.state(), u"error"_s);
+        QCOMPARE(fixture.engine.errorReason(), u"party_no_stream_free"_s);
+        QCOMPARE(fixture.engine.errorMessage(), u"No stream is free."_s);
+    }
+
+    void playPauseAndSeekAreOfferedToWhoeverHasPlayback()
+    {
+        using Action = PlaybackIntent::Action;
+        EngineFixture fixture;
+        fixture.server.setHandler(originalDelivery);
+        PlaybackAuthority authority;
+        fixture.engine.setAuthority(&authority);
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+
+        QList<PlaybackIntent> asked;
+        authority.take(PlaybackAuthority::Owner::Party, [&asked](const PlaybackIntent &intent) {
+            asked.append(intent);
+            return true;
+        });
+        fixture.engine.pause();
+        fixture.engine.togglePause();
+        fixture.engine.resume();
+        fixture.engine.seekRelative(30);
+        QCOMPARE(asked.size(), 4);
+        QCOMPARE(asked.at(0).action, Action::Pause);
+        QCOMPARE(asked.at(1).action, Action::TogglePause);
+        QCOMPARE(asked.at(2).action, Action::Play);
+        QCOMPARE(asked.at(2).media.value(u"publicId"_s).toString(), u"video-arrival"_s);
+        QCOMPARE(asked.at(3).action, Action::Seek);
+        QCOMPARE(asked.at(3).value, 30.0);
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.position(), 0.0);
+        {
+            const PlaybackAuthority::Driver driver(&authority);
+            fixture.engine.pause();
+        }
+        QCOMPARE(fixture.engine.state(), u"paused"_s);
+
+        // A disc menu is this device's alone.
+        fixture.engine.playPresentation(QUrl::fromLocalFile(u"/menu.mkv"_s), true, 1);
+        asked.clear();
+        fixture.engine.pause();
+        QVERIFY(asked.isEmpty());
     }
 
     void theBufferedRangeIsInTitleTime()

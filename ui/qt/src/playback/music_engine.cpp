@@ -59,6 +59,11 @@ double numberFromMap(const QVariantMap &map, const QStringList &keys, double fal
     return fallback;
 }
 
+double trackDuration(const QVariantMap &track)
+{
+    return std::max(0.0, numberFromMap(track, {QStringLiteral("length"), QStringLiteral("duration")}));
+}
+
 QString stringFromMap(const QVariantMap &map, const QStringList &keys)
 {
     for (const QString &key : keys) {
@@ -395,14 +400,12 @@ QString MusicEngine::trackIdAt(int index) const
 
 QString MusicEngine::currentTrackId() const
 {
-    return radioActive_ ? QString() : trackIdAt(activeQueueIndex_);
+    return playsForParty() ? partyTrack_.value(QStringLiteral("publicId")).toString() : trackIdAt(activeQueueIndex_);
 }
 
 double MusicEngine::queuedDuration(int index) const
 {
-    if (queue_ == nullptr) return 0;
-    const QVariantMap track = queue_->queue().value(index).toMap();
-    return std::max(0.0, numberFromMap(track, {QStringLiteral("length"), QStringLiteral("duration")}));
+    return queue_ == nullptr ? 0 : trackDuration(queue_->queue().value(index).toMap());
 }
 
 QVariantMap MusicEngine::currentTrack() const
@@ -419,6 +422,7 @@ QVariantMap MusicEngine::currentTrack() const
         radio.insert(QStringLiteral("stationId"), radioStationId_);
         return radio;
     }
+    if (playsForParty()) return partyTrack_;
     if (queue_ == nullptr || activeQueueIndex_ < 0) return {};
     const QVariantList tracks = queue_->queue();
     if (activeQueueIndex_ >= tracks.size()) return {};
@@ -434,37 +438,16 @@ bool MusicEngine::processingRequested() const
         || std::abs(audioPreferences_.masterGain) > 1e-9;
 }
 
-FilterGraph MusicEngine::graphForTrack(int index, double sampleRate) const
+FilterGraph MusicEngine::graphForTrack(const QString &trackId, double sampleRate) const
 {
-    const std::optional<LoudnessMeasurement> measurement =
-        [&]() -> std::optional<LoudnessMeasurement> {
-            if (queue_ == nullptr || index < 0) return std::nullopt;
-            const QVariantList tracks = queue_->queue();
-            if (index >= tracks.size()) return std::nullopt;
-            const QString id = tracks.at(index).toMap().value(QStringLiteral("publicId")).toString();
-            if (id.isEmpty()) return std::nullopt;
-            return loudnessCache_.measurement(id);
-        }();
-    double rate = sampleRate;
-    if (measurement && measurement->sampleRate > 0) rate = measurement->sampleRate;
+    const std::optional<LoudnessMeasurement> measurement = loudnessCache_.measurement(trackId);
+    const double rate = measurement && measurement->sampleRate > 0 ? measurement->sampleRate : sampleRate;
     return EqualizerChain::build(audioPreferences_, measurement, rate, playbackVolumePercent());
 }
 
 FilterGraph MusicEngine::currentGraph() const
 {
-    double rate = sampleRate_;
-    if (queue_ != nullptr && activeQueueIndex_ >= 0) {
-        const QVariantList tracks = queue_->queue();
-        if (activeQueueIndex_ < tracks.size()) {
-            const QString id = tracks.at(activeQueueIndex_).toMap().value(QStringLiteral("publicId")).toString();
-            if (!id.isEmpty()) {
-                if (const auto measurement = loudnessCache_.measurement(id); measurement && measurement->sampleRate > 0) {
-                    rate = measurement->sampleRate;
-                }
-            }
-        }
-    }
-    return graphForTrack(activeQueueIndex_, rate);
+    return graphForTrack(currentTrackId(), sampleRate_);
 }
 
 QMap<QString, QString> MusicEngine::musicOptions(bool bitPerfect) const
@@ -562,6 +545,7 @@ void MusicEngine::connectBackend(MediaBackend *backend)
             [this, backend](double duration) { onBackendDuration(backend, duration); });
     connect(backend, &MediaBackend::pauseChanged, this,
             [this, backend](bool paused) { onBackendPause(backend, paused); });
+    connect(backend, &MediaBackend::playbackRestarted, this, [this, backend] { onBackendRestarted(backend); });
     connect(backend, &MediaBackend::fileLoaded, this,
             [this, backend](qint64 entryId) { onBackendFileLoaded(backend, entryId); });
     connect(backend, &MediaBackend::endFile, this,
@@ -775,7 +759,7 @@ void MusicEngine::onPlaylistStarted(const QString &, const QString &, const QVar
 void MusicEngine::onQueueChanged()
 {
     if (applyingQueueEdit_) return;
-    if (queue_ == nullptr || radioActive_) return;
+    if (queue_ == nullptr || playsBesideQueue()) return;
     if (!queue_->hasQueue()) {
         pendingPlaylistStart_ = false;
         stop();
@@ -787,7 +771,7 @@ void MusicEngine::onQueueChanged()
 void MusicEngine::onQueueIndexChanged()
 {
     if (applyingQueueEdit_) return;
-    if (radioActive_ || syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
+    if (playsBesideQueue() || syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
     const int index = queue_->currentIndex();
     if (index == activeQueueIndex_ && state_ != QStringLiteral("idle")
         && state_ != QStringLiteral("error")) {
@@ -800,7 +784,7 @@ void MusicEngine::onQueueIndexChanged()
 void MusicEngine::onQueuePlayingChanged()
 {
     if (applyingQueueEdit_) return;
-    if (radioActive_ || syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
+    if (playsBesideQueue() || syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
     if (offered(queue_->isPlaying() ? IntentAction::Play : IntentAction::Pause)) return;
     if (queue_->isPlaying()) {
         if (state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")
@@ -843,6 +827,7 @@ void MusicEngine::resolveUrl(const QString &trackId, std::function<void(const Re
     request.kind = QStringLiteral("track");
     request.id = trackId;
     request.sourcePlaybackFailed = refusedSources_.contains(trackId);
+    request.party = party_;
     DeliveryNegotiator(api_).negotiate(request, DestinationCapabilities::music(),
                                        [self = QPointer(this), trackId, number = state.request](const MediaDeliveryOutcome &outcome) {
         if (!self) return;
@@ -853,6 +838,7 @@ void MusicEngine::resolveUrl(const QString &trackId, std::function<void(const Re
         ResolvedUrl resolved;
         if (!outcome.ok) {
             resolved.error = outcome.error.isEmpty() ? QStringLiteral("Track delivery failed.") : outcome.error;
+            resolved.refusal = outcome.refusalReason;
             resolved.temporary = outcome.status == 0 || outcome.status == 408 || outcome.status == 429
                 || outcome.status >= 500;
         } else if (outcome.delivery.kind == DeliveryKind::Incompatible) {
@@ -936,22 +922,93 @@ void MusicEngine::leaveRadio()
     radioStreamUrl_.clear();
 }
 
+void MusicEngine::leaveParty()
+{
+    if (!playsForParty()) return;
+    setSpeed(1);
+    party_.clear();
+    partyTrack_.clear();
+    // The party's streams are the party's, and what was resolved for it names them.
+    urlStates_.clear();
+    encodedStreams_.setParty({});
+}
+
+void MusicEngine::loadPartyTrack(const QString &party, const QVariantMap &track, double position)
+{
+    if (party.isEmpty()) return;
+    if (!playsForParty() && activeQueueIndex_ >= 0 && state_ != QStringLiteral("idle") && state_ != QStringLiteral("error")) {
+        ownTrack_ = OwnTrack{currentTrackId(), position_, playUnrecorded_};
+    }
+    cancelCrossfade();
+    leaveRadio();
+    if (party_ != party) {
+        urlStates_.clear();
+        encodedStreams_.setParty(party);
+        party_ = party;
+    }
+    partyTrack_ = track;
+    activeQueueIndex_ = -1;
+    playUnrecorded_ = false;
+    syncQueuePlaying(false);
+    beginTrack(position, true);
+}
+
+void MusicEngine::endParty(bool restore)
+{
+    if (!playsForParty()) return;
+    const std::optional<OwnTrack> own = std::exchange(ownTrack_, std::nullopt);
+    stop();
+    if (!restore || !own || queue_ == nullptr || trackIdAt(queue_->currentIndex()) != own->id) return;
+    startTrackAt(queue_->currentIndex(), own->position, true);
+    playUnrecorded_ = own->playUnrecorded;
+}
+
+void MusicEngine::setSpeed(double speed)
+{
+    if (speed_ == speed || !mainBackend_ || !initializedBackends_.contains(mainBackend_.get())) return;
+    speed_ = speed;
+    mainBackend_->setPropertyString(QStringLiteral("speed"), QString::number(speed));
+}
+
+double MusicEngine::playhead() const
+{
+    return currentEntryLoaded_ && !seeking_ ? std::max(0.0, mainBackend_->position()) : position_;
+}
+
+bool MusicEngine::isSettling() const
+{
+    return state_ != QStringLiteral("idle") && state_ != QStringLiteral("error") && (!currentEntryLoaded_ || seeking_);
+}
+
+bool MusicEngine::isBuffering() const
+{
+    return !paused_ && (state_ == QStringLiteral("loading")
+                        || (state_ == QStringLiteral("playing")
+                            && propertyCache_.value(QStringLiteral("paused-for-cache")).toBool()));
+}
+
 void MusicEngine::startTrackAt(int index, double startSeconds, bool paused)
 {
     if (queue_ == nullptr || index < 0 || index >= queue_->queue().size()) return;
     cancelCrossfade();
     leaveRadio();
-    recovery_.cancel();
+    leaveParty();
     activeQueueIndex_ = index;
-    crossfadeStartedForTrack_ = false;
     playUnrecorded_ = true;
+    syncQueueIndex(index);
+    if (!paused) syncQueuePlaying(true);
+    beginTrack(startSeconds, paused);
+}
+
+void MusicEngine::beginTrack(double startSeconds, bool paused)
+{
+    recovery_.cancel();
+    crossfadeStartedForTrack_ = false;
     retriedAt_.reset();
     earlyEnd_.reset();
     position_ = std::max(0.0, startSeconds);
-    duration_ = queuedDuration(index);
+    duration_ = trackDuration(currentTrack());
     paused_ = paused;
-    syncQueueIndex(index);
-    if (!paused) syncQueuePlaying(true);
     emit currentTrackChanged();
     emit positionChanged();
     emit durationChanged();
@@ -967,7 +1024,9 @@ void MusicEngine::loadCurrentTrack(double startSeconds)
     upcoming_.clear();
     currentEntry_ = -1;
     currentEntryLoaded_ = false;
+    seeking_ = true;
     errorMessage_.clear();
+    errorReason_.clear();
     state_ = paused_ ? QStringLiteral("paused") : QStringLiteral("loading");
     emit stateChanged();
     updateStallTimer();
@@ -983,7 +1042,7 @@ void MusicEngine::loadCurrentTrack(double startSeconds)
         if (generation != playGeneration_) return;
         if (resolved.url.isEmpty()) {
             if (resolved.temporary && localPlayback_) interrupted(MusicRecovery::Cause::Stall, startSeconds);
-            else fail(resolved.error);
+            else fail(resolved.error, resolved.refusal);
             return;
         }
         const auto load = [this, generation, trackId, startSeconds, url = resolved.url] {
@@ -1020,7 +1079,8 @@ void MusicEngine::loadResolvedTrack(const QString &trackId, const QString &url, 
     }
     currentEntry_ = mainBackend_->lastEntryId();
     entries_.insert(currentEntry_, activeQueueIndex_);
-    requestMeasurement(trackId, url);
+    // Measuring reads the file once more, which would take a stream of the party.
+    if (!playsForParty()) requestMeasurement(trackId, url);
     measureAhead();
     extendPlaylist();
     if (!paused_) mainBackend_->setPaused(false);
@@ -1127,6 +1187,12 @@ bool MusicEngine::endedEarly()
 void MusicEngine::interrupted(MusicRecovery::Cause cause, double position)
 {
     const QString trackId = currentTrackId();
+    if (playsForParty()) {
+        // The server gives the party's streams to its members in turn, so asking again at once does not help.
+        const auto refusal = encodedStreams_.failure(trackId);
+        const QString reason = refusal ? refusalReason(refusal->json.object()) : QString();
+        if (!reason.isEmpty()) return fail(QStringLiteral("The track could not be played."), reason);
+    }
     const std::optional<qint64> expiresAtMs = urlStates_.take(trackId).expiresAtMs;
     urlExpired_ = expiresAtMs && *expiresAtMs <= clock_().toMSecsSinceEpoch();
     if (!localPlayback_) {
@@ -1235,6 +1301,14 @@ void MusicEngine::onBackendPause(MediaBackend *backend, bool paused)
     emit pausedChanged();
     updateStallTimer();
     updateBitPerfectState();
+}
+
+void MusicEngine::onBackendRestarted(MediaBackend *backend)
+{
+    // Until mpv opens the current track, it is the previous one that plays on.
+    if (backend != mainBackend_.get() || !currentEntryLoaded_ || !seeking_) return;
+    seeking_ = false;
+    emit playbackSettled();
 }
 
 void MusicEngine::onBackendFileLoaded(MediaBackend *backend, qint64 entryId)
@@ -1352,7 +1426,7 @@ void MusicEngine::startCrossfade(int nextIndex, const QString &url)
         crossfadeStartedForTrack_ = false;
         return;
     }
-    const FilterGraph targetGraph = graphForTrack(nextIndex, sampleRate_);
+    const FilterGraph targetGraph = graphForTrack(trackIdAt(nextIndex), sampleRate_);
     QMap<QString, QString> options = musicOptions(false);
     options.insert(QStringLiteral("audio-exclusive"), QStringLiteral("no"));
     options.insert(QStringLiteral("af"), targetGraph.mpvAudioFilter);
@@ -1421,6 +1495,7 @@ void MusicEngine::finishCrossfade()
     crossfadeStartedForTrack_ = false;
     currentEntry_ = mainBackend_->lastEntryId();
     currentEntryLoaded_ = true;
+    seeking_ = false;
     entries_ = {{currentEntry_, activeQueueIndex_}};
     upcoming_.clear();
     ++prefetchGeneration_;
@@ -1557,7 +1632,7 @@ bool MusicEngine::applyQueueEdit(const QVariantList &tracks, int currentIndex)
 {
     if (queue_ == nullptr) return false;
     if (offeredQueue(IntentAction::Queue, tracks, currentIndex)) return true;
-    const QString activeId = currentTrackId();
+    const QString activeId = trackIdAt(activeQueueIndex_);
     const QString fadingInId = crossfadeActive_ ? trackIdAt(crossfadeTargetIndex_) : QString();
     applyingQueueEdit_ = true;
     const bool replaced = queue_->replaceQueue(tracks, currentIndex);
@@ -1597,7 +1672,9 @@ bool MusicEngine::removeFromQueue(int index)
         return true;
     }
     const int current = queue_->currentIndex();
-    if (index != current) return applyQueueEdit(tracks, index < current ? current - 1 : current);
+    if (index != current || playsForParty()) {
+        return applyQueueEdit(tracks, std::min(index < current ? current - 1 : current, static_cast<int>(tracks.size()) - 1));
+    }
     if (offeredQueue(IntentAction::Load, tracks, std::min(index, static_cast<int>(tracks.size()) - 1), true)) return true;
     const bool playing = !radioActive_ && !paused_
         && (state_ == QStringLiteral("playing") || state_ == QStringLiteral("loading"));
@@ -1629,14 +1706,16 @@ void MusicEngine::clearQueue()
     if (queue_ != nullptr && !offeredQueue(IntentAction::Queue, {}, 0)) queue_->clear();
 }
 
-bool MusicEngine::offered(IntentAction action, double value, int index) const
+bool MusicEngine::offered(IntentAction action, double value, std::optional<int> index) const
 {
     if (!authority_ || radioActive_) return false;
     core::PlaybackIntent intent;
     intent.action = action;
     intent.value = value;
-    intent.index = index;
-    if (queue_ != nullptr) intent.tracks = queue_->queue();
+    if (queue_ != nullptr) {
+        intent.tracks = queue_->queue();
+        intent.index = index.value_or(queue_->currentIndex());
+    }
     return authority_->offer(intent);
 }
 
@@ -1703,12 +1782,21 @@ void MusicEngine::endMirror(bool keepShown)
     emit currentTrackChanged();
 }
 
-void MusicEngine::fail(const QString &message)
+void MusicEngine::dropStart()
+{
+    if (queue_ == nullptr) return;
+    applyingQueueEdit_ = true;
+    queue_->undoStart();
+    applyingQueueEdit_ = false;
+}
+
+void MusicEngine::fail(const QString &message, const QString &reason)
 {
     ++playGeneration_;
     ++prefetchGeneration_;
     releaseBackend();
     errorMessage_ = message;
+    errorReason_ = reason;
     state_ = QStringLiteral("error");
     paused_ = false;
     // One that gave up keeps the position for the next play().
@@ -1727,7 +1815,8 @@ void MusicEngine::finishPlayback()
     releaseBackend();
     state_ = QStringLiteral("idle");
     paused_ = false;
-    position_ = 0;
+    // The party still stands at the end of its track.
+    position_ = playsForParty() ? duration_ : 0;
     updateStallTimer();
     emit stateChanged();
     emit pausedChanged();
@@ -1759,7 +1848,15 @@ bool MusicEngine::playRadioStream(const QString &url, const QString &title, cons
         fail(QStringLiteral("The radio station has no stream URL."));
         return false;
     }
+    core::PlaybackIntent intent;
+    intent.action = IntentAction::Load;
+    intent.title = title;
+    intent.start = [self = QPointer(this), url, title, stationId] {
+        if (self) self->playRadioStream(url, title, stationId);
+    };
+    if (authority_ && authority_->offer(intent)) return true;
     cancelCrossfade();
+    leaveParty();
     recovery_.cancel();
     const int generation = ++playGeneration_;
     ++prefetchGeneration_;
@@ -1854,17 +1951,17 @@ void MusicEngine::togglePause()
 
 void MusicEngine::next()
 {
-    if (radioActive_ || queue_ == nullptr || !queue_->hasQueue()) return;
+    if (radioActive_ || queue_ == nullptr || (!queue_->hasQueue() && !playsForParty())) return;
     const int index = followingIndex(queue_->currentIndex());
-    if (offered(IntentAction::Next, 0, index)) return;
+    if (offered(IntentAction::Next, 0, index) || playsForParty()) return;
     if (index >= 0) startTrackAt(index);
     else if (localPlayback_) pause();
 }
 
 void MusicEngine::previous()
 {
-    if (radioActive_ || queue_ == nullptr || !queue_->hasQueue()) return;
-    if (offered(IntentAction::Previous, 0, previousIndex(queue_->queue(), queue_->currentIndex()))) return;
+    if (radioActive_ || queue_ == nullptr || (!queue_->hasQueue() && !playsForParty())) return;
+    if (offered(IntentAction::Previous, 0, previousIndex(queue_->queue(), queue_->currentIndex())) || playsForParty()) return;
     if (localPlayback_ && position_ > kRestartAfterSeconds) {
         seek(0);
         return;
@@ -1881,6 +1978,8 @@ void MusicEngine::stop()
     ++playGeneration_;
     ++prefetchGeneration_;
     leaveRadio();
+    leaveParty();
+    ownTrack_.reset();
     recovery_.cancel();
     state_ = QStringLiteral("idle");
     activeQueueIndex_ = -1;
@@ -1891,6 +1990,7 @@ void MusicEngine::stop()
     position_ = 0;
     duration_ = 0;
     errorMessage_.clear();
+    errorReason_.clear();
     emit currentTrackChanged();
     emit positionChanged();
     emit durationChanged();
@@ -1903,7 +2003,7 @@ void MusicEngine::stop()
 void MusicEngine::seek(double seconds)
 {
     if (std::isfinite(seconds) && offered(IntentAction::Seek, seconds)) return;
-    if (radioActive_ || activeQueueIndex_ < 0 || !std::isfinite(seconds)) return;
+    if (currentTrackId().isEmpty() || !std::isfinite(seconds)) return;
     if (state_ == QStringLiteral("idle") || (state_ == QStringLiteral("error") && !recovery_.isActive())) return;
     const double target = duration_ > 0 ? std::clamp(seconds, 0.0, duration_) : std::max(0.0, seconds);
     cancelCrossfade();
@@ -1918,6 +2018,7 @@ void MusicEngine::seek(double seconds)
         loadCurrentTrack(target);
     } else {
         renewFilters();
+        seeking_ = true;
         mainBackend_->seek(target);
     }
 }

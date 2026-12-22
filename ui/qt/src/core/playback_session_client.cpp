@@ -223,9 +223,13 @@ PlaybackSessionClient::PlaybackSessionClient(PlaybackAuthority *authority, Playb
     connect(&endpoint_, &PlaybackEndpointClient::errorOccurred, this,
             [](const QString &message) { qWarning().noquote() << "Playback session:" << message; });
     connect(authority_, &PlaybackAuthority::ownerChanged, this, [this] {
-        // The party took the engines, so the session is told that its own playback has ended.
-        if (authority_->owner() == PlaybackAuthority::Owner::Party) endpoint_.sendObserve();
-        else publishTimer_.start();
+        if (authority_->owner() == PlaybackAuthority::Owner::Party) {
+            // The party took the engines, so the session is told that its own playback has ended.
+            sessionPlaysHere_ = false;
+            endpoint_.sendObserve();
+        } else {
+            publishTimer_.start();
+        }
     });
 
     retryTimer_.setSingleShot(true);
@@ -278,7 +282,7 @@ void PlaybackSessionClient::leave(std::function<void()> done)
         return;
     }
     std::optional<double> position;
-    if (activeIsOurs() && sessionHolds(engines_->content())) position = engines_->observe().position;
+    if (activeIsOurs() && sessionHolds(content())) position = engines_->observe().position;
     QPointer<PlaybackSessionClient> self(this);
     endpoint_.close(position, [self, account = account_, incarnation = ownIncarnation(),
                                done = std::move(done)](bool ok) {
@@ -500,6 +504,11 @@ bool PlaybackSessionClient::isBusy() const
            || std::ranges::any_of(operations_, [](const Operation &operation) { return !operation.silent; });
 }
 
+PlaybackContent PlaybackSessionClient::content() const
+{
+    return authority_->owner() == PlaybackAuthority::Owner::Party ? PlaybackContent() : engines_->content();
+}
+
 // Following the session
 
 void PlaybackSessionClient::handleSnapshot()
@@ -515,7 +524,7 @@ void PlaybackSessionClient::handleSnapshot()
 
 void PlaybackSessionClient::updateOwner()
 {
-    PlaybackContent here = engines_->content();
+    PlaybackContent here = content();
     if (!here.busy) sessionPlaysHere_ = false;
     else if (activeIsOurs() && sessionHolds(here)) sessionPlaysHere_ = true;
 
@@ -525,7 +534,7 @@ void PlaybackSessionClient::updateOwner()
         releasing_ = true;
         emit releaseRequested();
         releasing_ = false;
-        here = engines_->content();
+        here = content();
     }
 
     // Playback that never was the session's, as when it began without a connection, stays here.
@@ -539,8 +548,13 @@ void PlaybackSessionClient::updateOwner()
     const bool holds = remote_ || (leaving && !ownPlayback);
     if (holds != holding_) {
         holding_ = holds;
-        if (holds) authority_->take(PlaybackAuthority::Owner::Remote, [this](const PlaybackIntent &intent) { control(intent); });
-        else authority_->release(PlaybackAuthority::Owner::Remote);
+        if (!holds) authority_->release(PlaybackAuthority::Owner::Remote);
+        else authority_->take(PlaybackAuthority::Owner::Remote, [this](const PlaybackIntent &intent) {
+            // Only this device can play it, so it starts here beside the other device.
+            if (intent.start) return false;
+            control(intent);
+            return true;
+        });
     }
 
     if (remote_) {
@@ -762,7 +776,7 @@ void PlaybackSessionClient::transferTo(const QString &incarnationId)
     message_.clear();
     if (!isConnected()) return fail(kConnectionLost);
     if (!transfer().isEmpty()) return fail(transferState() == QStringLiteral("uncertain") ? kUncertain : kMoving);
-    const PlaybackContent here = engines_->content();
+    const PlaybackContent here = content();
     const auto move = [this, incarnationId] { enqueueTransfer(incarnationId, false); };
     if (here.loaded && activeIsOther() && !remote_) {
         return fail(QStringLiteral("Another device is playing too. Stop playback on one of them first."));
@@ -773,8 +787,8 @@ void PlaybackSessionClient::transferTo(const QString &incarnationId)
     Operation load;
     load.publication = here.loaded;
     load.body = [this] {
-        const PlaybackContent content = engines_->content();
-        return content.media.isEmpty() ? QJsonObject() : loadBody(content);
+        const PlaybackContent here = content();
+        return here.media.isEmpty() ? QJsonObject() : loadBody(here);
     };
     load.done = [move](bool ok) {
         if (ok) move();
@@ -952,7 +966,7 @@ void PlaybackSessionClient::enqueuePublication(const QJsonObject &body)
 
 void PlaybackSessionClient::publishStart(bool silent, std::function<void()> then)
 {
-    const QJsonObject body = loadBody(engines_->content());
+    const QJsonObject body = loadBody(content());
     const auto refused = [this, body] {
         refusedPublication_ = body;
         refusedPublication_.remove(QStringLiteral("position"));
@@ -1240,7 +1254,7 @@ void PlaybackSessionClient::saveRecord()
     const QString credential = registration.value(QStringLiteral("recoveryCredential")).toString();
     if (credential.isEmpty() || account_.isEmpty()) return;
     const QJsonObject session = snapshot();
-    const bool plays = activeIsOurs() && sessionHolds(engines_->content());
+    const bool plays = activeIsOurs() && sessionHolds(content());
     savedRevision_ = endpoint_.snapshotRevision();
     savedAt_.start();
     store_.save(account_, {

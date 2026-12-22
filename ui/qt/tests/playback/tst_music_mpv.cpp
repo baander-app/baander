@@ -412,6 +412,42 @@ private slots:
         QCOMPARE(silentFrames, 0);
     }
 
+    void aPartysTrackSettlesWhilePausedAndFollowsTheSpeedInMpv()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        MusicFixture fixture;
+        fixture.server.encodedIds = {u"song-1"_s};
+        fixture.server.encodedBody = constantWav(1000, 48000 * 12);
+        fixture.engine.setBackend(std::make_unique<MpvPlayer>());
+        fixture.engine.setLocalPlayback(true);
+        fixture.engine.setMpvOptionOverrides({{QStringLiteral("ao"), QStringLiteral("null")}});
+        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
+        preferences.eqEnabled = false;
+        preferences.normalizationEnabled = false;
+        fixture.engine.setAudioPreferences(preferences);
+
+        const auto settlesAt = [&fixture](double position) {
+            return QTest::qWaitFor([&fixture] { return !fixture.engine.isSettling(); }, 5000)
+                   && fixture.engine.state() == u"paused"_s && std::abs(fixture.engine.playhead() - position) < 0.05;
+        };
+        fixture.engine.loadPartyTrack(u"party-1"_s, musicTrack(u"song-1"_s, u"One"_s, 12), 3);
+        QVERIFY(settlesAt(3));
+        fixture.engine.seek(5);
+        QVERIFY(fixture.engine.isSettling());
+        QVERIFY(settlesAt(5));
+
+        fixture.engine.setSpeed(1.5);
+        fixture.engine.resume();
+        QTRY_VERIFY(fixture.engine.playhead() > 5.2);
+        const double from = fixture.engine.playhead();
+        QElapsedTimer clock;
+        clock.start();
+        QTest::qWait(2000);
+        const double speed = (fixture.engine.playhead() - from) * 1000.0 / static_cast<double>(clock.elapsed());
+        QVERIFY2(std::abs(speed - 1.5) < 0.1, qPrintable(QString::number(speed)));
+        fixture.engine.setBackend(std::make_unique<FakeMusicBackend>());
+    }
+
     void encodedTracksPlayFromTheClientInMpv()
     {
         if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);

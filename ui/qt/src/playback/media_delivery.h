@@ -106,6 +106,9 @@ struct MediaDeliveryOutcome
     QString refusalReason;
 };
 
+/** The code a refusal's body gives for its reason, such as `party_no_stream_free`; empty without one. */
+QString refusalReason(const QJsonObject &body);
+
 /** Parses a delivery response and validates the fields the player loads and selects with. */
 MediaDeliveryOutcome parseMediaDeliveryResponse(const core::ApiResponse &response, const QString &expectedRequestId);
 MediaDeliveryOutcome parseMediaDeliveryJson(const QJsonObject &json, const QString &expectedRequestId, int status = 200);

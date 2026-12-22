@@ -44,7 +44,20 @@ QString bodyError(const QJsonObject &object)
     return {};
 }
 
-QString bodyReason(const QJsonObject &object)
+MediaDeliveryOutcome failedResponse(const QJsonObject &json, int status, const QString &fallback)
+{
+    MediaDeliveryOutcome outcome;
+    outcome.ok = false;
+    outcome.status = status;
+    outcome.error = bodyError(json);
+    if (outcome.error.isEmpty()) outcome.error = fallback;
+    outcome.refusalReason = refusalReason(json);
+    return outcome;
+}
+
+} // namespace
+
+QString refusalReason(const QJsonObject &object)
 {
     const QJsonObject error = object.value(QStringLiteral("error")).toObject();
     const QJsonObject details = error.value(QStringLiteral("details")).toObject();
@@ -53,19 +66,6 @@ QString bodyReason(const QJsonObject &object)
     const QJsonValue topReason = object.value(QStringLiteral("reason"));
     return topReason.isString() ? topReason.toString() : QString();
 }
-
-MediaDeliveryOutcome failedResponse(const QJsonObject &json, int status, const QString &fallback)
-{
-    MediaDeliveryOutcome outcome;
-    outcome.ok = false;
-    outcome.status = status;
-    outcome.error = bodyError(json);
-    if (outcome.error.isEmpty()) outcome.error = fallback;
-    outcome.refusalReason = bodyReason(json);
-    return outcome;
-}
-
-} // namespace
 
 DestinationCapabilities DestinationCapabilities::tvBox()
 {

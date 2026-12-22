@@ -50,6 +50,10 @@ qt_add_executable(tst_playback_session_client core/tst_playback_session_client.c
 target_link_libraries(tst_playback_session_client PRIVATE core Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_playback_session_client COMMAND tst_playback_session_client)
 
+qt_add_executable(tst_party_client core/tst_party_client.cpp)
+target_link_libraries(tst_party_client PRIVATE core Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_party_client COMMAND tst_party_client)
+
 qt_add_executable(tst_send_arbitrator core/tst_send_arbitrator.cpp)
 target_link_libraries(tst_send_arbitrator PRIVATE core Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_send_arbitrator COMMAND tst_send_arbitrator)
@@ -88,6 +92,10 @@ add_test(NAME tst_app_controller COMMAND tst_app_controller)
 qt_add_executable(tst_desktop_destinations app/tst_desktop_destinations.cpp)
 target_link_libraries(tst_desktop_destinations PRIVATE appsupport core playback Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_desktop_destinations COMMAND tst_desktop_destinations)
+
+qt_add_executable(tst_desktop_party app/tst_desktop_party.cpp)
+target_link_libraries(tst_desktop_party PRIVATE appsupport core playback Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_desktop_party COMMAND tst_desktop_party)
 
 qt_add_executable(tst_engine_playback_adapter app/tst_engine_playback_adapter.cpp)
 target_link_libraries(tst_engine_playback_adapter PRIVATE appsupport core playback Qt6::Test)
@@ -298,6 +306,14 @@ qt_add_executable(tst_music_mpv playback/tst_music_mpv.cpp)
 target_link_libraries(tst_music_mpv PRIVATE playback core Qt6::Test)
 add_test(NAME tst_music_mpv COMMAND tst_music_mpv)
 
+qt_add_executable(tst_music_party playback/tst_music_party.cpp)
+target_link_libraries(tst_music_party PRIVATE playback core Qt6::Test)
+add_test(NAME tst_music_party COMMAND tst_music_party)
+
+qt_add_executable(tst_party_sync playback/tst_party_sync.cpp)
+target_link_libraries(tst_party_sync PRIVATE playback core Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_party_sync COMMAND tst_party_sync)
+
 qt_add_executable(tst_audio_outputs playback/tst_audio_outputs.cpp)
 target_link_libraries(tst_audio_outputs PRIVATE playback core Qt6::Test)
 add_test(NAME tst_audio_outputs COMMAND tst_audio_outputs)
@@ -350,12 +366,12 @@ if(BAANDER_NODE_EXECUTABLE)
 endif()
 
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
-    tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client
+    tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client tst_party_client
     tst_watch_together tst_playback_overlay tst_input_mapping tst_input_manager
-    tst_app_controller tst_desktop_destinations tst_engine_playback_adapter tst_ui_mode_store tst_desktop_integration tst_catalog_models
+    tst_app_controller tst_desktop_destinations tst_desktop_party tst_engine_playback_adapter tst_ui_mode_store tst_desktop_integration tst_catalog_models
     tst_viewing_model tst_viewing_client tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
-    tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_local_playback tst_music_mpv tst_audio_outputs tst_audio_analysis
+    tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_local_playback tst_music_mpv tst_music_party tst_party_sync tst_audio_outputs tst_audio_analysis
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration tst_preview_desktop
     tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_pending_logouts tst_desktop_api tst_desktop_live tst_desktop_auth_qml tst_fonts
     tst_device_identity tst_download_manifest tst_transfer_engine tst_desktop_downloads

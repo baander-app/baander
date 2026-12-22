@@ -95,6 +95,7 @@ FocusScope {
                 return;
             }
             root.actionError = "";
+            if (root.controller && root.controller.party) root.controller.party.enter(partyId);
             if (root.router && typeof root.router.navigate === "function") {
                 root.router.navigate("/party/" + encodeURIComponent(partyId));
             }

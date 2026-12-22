@@ -474,7 +474,10 @@ private slots:
         fixture.engine.setLocalPlayback(true);
         fixture.engine.setAuthority(&authority);
         QList<PlaybackIntent> intents;
-        authority.take(PlaybackAuthority::Owner::Remote, [&](const PlaybackIntent &intent) { intents.append(intent); });
+        authority.take(PlaybackAuthority::Owner::Remote, [&](const PlaybackIntent &intent) {
+            intents.append(intent);
+            return true;
+        });
         fixture.engine.mirrorQueue(fixture.threeTracks(), 1, true);
 
         fixture.engine.togglePause();

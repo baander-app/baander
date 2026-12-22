@@ -67,6 +67,7 @@ public:
         position_ = startSeconds;
         paused_ = paused;
         emit fileLoaded();
+        restart();
         return true;
     }
     void stop() override
@@ -85,6 +86,7 @@ public:
     {
         position_ = seconds;
         emit positionChanged(position_);
+        restart();
     }
     bool selectTrackByStreamIndex(const QString &, int) override { return true; }
     bool selectSubtitleTrack(int) override { return true; }
@@ -118,6 +120,12 @@ public:
     QList<QPair<QString, QString>> propertyWrites;
 
 private:
+    /** mpv reports the first picture after a load or seek once the call has returned. */
+    void restart()
+    {
+        QMetaObject::invokeMethod(this, [this] { emit playbackRestarted(); }, Qt::QueuedConnection);
+    }
+
     QMap<QString, QString> strings;
     QMap<QString, double> doubles;
     double position_ = 0;

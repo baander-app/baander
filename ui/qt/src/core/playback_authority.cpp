@@ -1,5 +1,7 @@
 #include "core/playback_authority.h"
 
+#include <algorithm>
+#include <array>
 #include <utility>
 
 namespace baander::core {
@@ -39,11 +41,10 @@ void PlaybackAuthority::release(Owner owner)
 
 bool PlaybackAuthority::offer(const PlaybackIntent &intent)
 {
-    if (drivers_ > 0 || owner() == Owner::Local) return false;
-    // A copy, because the handler may release its owner.
-    const Handler handler = party_ ? party_ : remote_;
-    handler(intent);
-    return true;
+    if (drivers_ > 0) return false;
+    // Copies, because a handler may release its owner.
+    const std::array handlers{watcher_, party_, remote_};
+    return std::ranges::any_of(handlers, [&](const Handler &handler) { return handler && handler(intent); });
 }
 
 void PlaybackAuthority::set(Handler &slot, Handler handler)

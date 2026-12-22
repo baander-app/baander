@@ -118,6 +118,7 @@ FocusScope {
                 return;
             }
             root.notice = "Joined the party.";
+            if (root.controller && root.controller.party) root.controller.party.enter(id);
             root.standingUpdated(root.copyPreview({ status: "member" }));
         });
     }

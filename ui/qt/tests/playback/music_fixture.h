@@ -78,7 +78,12 @@ public:
     /** When the next answered URL expires, in Unix seconds. */
     qint64 urlExpires = 4102444800;
 
+    /** The reason deliveries, or the encoded tracks themselves, are refused with. */
+    QString refusal;
+    QString trackRefusal;
+
     QList<QJsonObject> deliveries;
+    QStringList trackQueries;
     QList<QJsonObject> plays;
     QList<QJsonObject> preferenceSaves;
 
@@ -89,7 +94,10 @@ private:
         const QJsonObject body = QJsonDocument::fromJson(request.body).object();
         if (request.path == "/live") return jsonResponse(200, {{QStringLiteral("draining"), false}});
         if (request.path == "/api/stream/delivery") return deliver(body);
-        if (request.path == "/api/stream/track") return {200, {}, encodedBody};
+        if (request.path == "/api/stream/track") {
+            trackQueries.append(QUrl::fromEncoded(request.target).query());
+            return trackRefusal.isEmpty() ? LocalHttpServer::Response{200, {}, encodedBody} : refused(trackRefusal);
+        }
         if (request.path == "/api/user/player-preferences/") return playerPreferences(request.method, body);
         if (request.path == "/api/user/audio-preferences/") return noContent();
         if (request.path == "/api/activity/play") {
@@ -99,9 +107,17 @@ private:
         return jsonResponse(404, {{QStringLiteral("error"), QStringLiteral("not_found")}});
     }
 
+    static LocalHttpServer::Response refused(const QString &reason)
+    {
+        return jsonResponse(409, {{QStringLiteral("error"), QJsonObject{
+            {QStringLiteral("message"), QStringLiteral("Refused.")},
+            {QStringLiteral("details"), QJsonObject{{QStringLiteral("reason"), reason}}}}}});
+    }
+
     LocalHttpServer::Response deliver(const QJsonObject &body)
     {
         deliveries.append(body);
+        if (!refusal.isEmpty()) return refused(refusal);
         const QString id = body.value(QStringLiteral("id")).toString();
         if (encodedIds.contains(id)) {
             return jsonResponse(200, {{QStringLiteral("kind"), QStringLiteral("encoded")},

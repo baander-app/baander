@@ -65,7 +65,9 @@ public:
             while (QWebSocket *socket = ws.nextPendingConnection()) {
                 sockets.append(socket);
                 connect(socket, &QWebSocket::textMessageReceived, this, [this, socket](const QString &text) {
-                    receive(socket, QJsonDocument::fromJson(text.toUtf8()).object());
+                    const QJsonObject message = QJsonDocument::fromJson(text.toUtf8()).object();
+                    if (heard) heard(socket, message);
+                    receive(socket, message);
                 });
                 connect(socket, &QWebSocket::disconnected, this, [this, socket] {
                     sockets.removeAll(socket);
@@ -111,6 +113,9 @@ public:
     int controlDelayMs = 0;
     /** Answers what is no part of the playback session. */
     std::function<LocalHttpServer::Response(const LocalHttpServer::Request &)> others;
+    /** Hears every message on the socket, also those of the playback session. */
+    std::function<void(QWebSocket *, const QJsonObject &)> heard;
+    QList<QWebSocket *> sockets;
 
     static QJsonObject song(const QString &id)
     {
@@ -255,6 +260,11 @@ public:
         }
     }
 
+    void send(QWebSocket *socket, const QJsonObject &message)
+    {
+        socket->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+    }
+
 private:
     static QString uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 
@@ -312,11 +322,6 @@ private:
             {QStringLiteral("destinations"), destinations},
             {QStringLiteral("commands"), own},
         };
-    }
-
-    void send(QWebSocket *socket, const QJsonObject &message)
-    {
-        socket->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
     }
 
     void push()
@@ -655,7 +660,6 @@ private:
 
     LocalHttpServer http;
     QWebSocketServer ws;
-    QList<QWebSocket *> sockets;
     QHash<QWebSocket *, QString> bindings;
     QHash<QString, QJsonObject> controlResults;
     QHash<QString, QJsonObject> transferResults;

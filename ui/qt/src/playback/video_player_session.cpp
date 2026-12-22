@@ -104,7 +104,8 @@ void VideoPlayerSession::setCountdownDurationMs(int milliseconds)
 void VideoPlayerSession::open(const VideoPlaybackRequest &request)
 {
     openWith(request, std::nullopt, std::nullopt);
-    setResumedAt(playedPosition_);
+    // A party decides where its video is, so there is nothing for the viewer to start over from.
+    setResumedAt(request.party.isEmpty() ? playedPosition_ : 0);
 }
 
 bool VideoPlayerSession::retry()

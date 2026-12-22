@@ -6,6 +6,8 @@ import QtQuick
  *
  * While another device plays the account's session, the state comes from `playbackSession`. The
  * controls still call the music engine, which hands them to that device; the queue is its queue.
+ * A party that plays on this device comes first: its song or video is in the engines, and they hand
+ * the controls to the party.
  */
 QtObject {
     id: root
@@ -19,7 +21,9 @@ QtObject {
     readonly property var lyricsModel: controller && controller.lyricsModel !== undefined ? controller.lyricsModel : null
 
     readonly property var session: controller && controller.playbackSession ? controller.playbackSession : null
+    readonly property var party: controller && controller.party ? controller.party : null
     readonly property bool remote: root.session !== null && root.session.remote === true
+        && !(root.party !== null && root.party.playsHere === true)
     /** Another device plays a video, which has no previous or next track. */
     readonly property bool remoteVideo: root.remote && root.session.remoteKind === "video"
 

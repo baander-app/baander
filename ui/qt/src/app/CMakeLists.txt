@@ -2,6 +2,7 @@ qt_add_library(appsupport STATIC
     app_controller.cpp app_controller.h
     display_identifier.cpp display_identifier.h
     ui_mode_store.cpp ui_mode_store.h
+    party_player.cpp party_player.h
     playback_adapter.cpp playback_adapter.h
     viewing_bridge.cpp viewing_bridge.h)
 target_include_directories(appsupport PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

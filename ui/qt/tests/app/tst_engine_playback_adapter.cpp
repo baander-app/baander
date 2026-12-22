@@ -363,7 +363,7 @@ private slots:
     {
         LocalFixture fixture;
         // The session's intents reach the other device until this one has taken over.
-        fixture.authority.take(PlaybackAuthority::Owner::Remote, [](const PlaybackIntent &) {});
+        fixture.authority.take(PlaybackAuthority::Owner::Remote, [](const PlaybackIntent &) { return true; });
         // The same song twice, and the second one plays.
         QJsonObject payload = fixture.songPayload({u"song-1"_s, u"song-2"_s, u"song-1"_s}, 2);
         payload.insert(u"position"_s, 42);

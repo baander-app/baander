@@ -1,5 +1,6 @@
 #include "app/app_controller.h"
 
+#include "app/party_player.h"
 #include "app/playback_adapter.h"
 #include "app/viewing_bridge.h"
 #include "core/platform_key_store.h"
@@ -181,11 +182,17 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     tvAdapter_ = std::make_unique<core::GatedPlaybackAdapter>(adapter_.get(), [this] { return !desktopMode_; });
     adapter_->setAuthority(&authority_);
     musicEngine_.setAuthority(&authority_);
+    videoEngine_.setAuthority(&authority_);
     playbackSession_ = std::make_unique<core::PlaybackSessionClient>(
         &authority_, adapter_.get(), &songLookup_,
         options_.desktopDataDirectory.isEmpty() ? QDir(dataDirectory).filePath(QStringLiteral("desktop"))
                                                 : options_.desktopDataDirectory);
     connectPlaybackSession();
+    partyPlayer_ = std::make_unique<EnginePartyPlayer>(&musicEngine_, &videoEngine_, &playerSession_, &authority_,
+                                                       playbackSession_.get(), &songLookup_);
+    party_ = std::make_unique<playback::PartyPlayback>(&partyClient_, partyPlayer_.get(), &authority_,
+                                                       playbackSession_->endpoint().endpointId());
+    connectParty();
 
     videoEngine_.setProgressSender([this](const QString &videoId, const QJsonObject &body,
                                           std::function<void(bool, const QString &)> done) {
@@ -316,6 +323,7 @@ AppController::~AppController()
         videoEngine_.stop();
         discMenu_.close();
     }
+    party_.reset();
     playbackSession_.reset();
     musicEngine_.setAccount({});
     musicEngine_.stop();
@@ -573,19 +581,30 @@ void AppController::attachLiveSession(const QString &memberId)
     if (memberId == activeMember_.memberId()) bindActiveMemberClient(memberId);
 }
 
-void AppController::setDesktopSession(core::ApiClient *api, const QString &account, core::LiveSocket *socket)
+void AppController::handleDesktopSessionEnded()
+{
+    playbackSession_->handleSessionEnded();
+    partyClient_.handleSessionEnded();
+}
+
+void AppController::setDesktopSession(core::ApiClient *api, const QString &account, core::LiveSocket *socket,
+                                      const QString &userId)
 {
     const bool sameAccount = desktopAccount_ == account && desktopSocket_ == socket;
     desktopAccount_ = account;
     desktopSocket_ = socket;
+    desktopUserId_ = userId;
     if (desktopApi_ == api) {
         if (!desktopMode_ || sameAccount) return;
+        partyClient_.attach(nullptr, {}, nullptr);
         // The account keeps its own queue, so the session gives back the one it showed first.
         playbackSession_->attach(nullptr, {}, nullptr);
         musicEngine_.setAccount(account);
         playbackSession_->attach(api, account, socket);
+        partyClient_.attach(api, userId, socket);
         return;
     }
+    partyClient_.attach(nullptr, {}, nullptr);
     playbackSession_->leave();
     // Saves the queue that the reset clears.
     musicEngine_.setAccount({});
@@ -597,6 +616,7 @@ void AppController::setDesktopSession(core::ApiClient *api, const QString &accou
 void AppController::setDesktopMode(bool desktop)
 {
     if (desktopMode_ == desktop) return;
+    partyClient_.attach(nullptr, {}, nullptr);
     playbackSession_->leave();
     musicEngine_.setAccount({});
     resetPlaybackForMemberSwitch();
@@ -666,7 +686,10 @@ void AppController::bindActiveMemberClient(const QString &memberId)
     discMenu_.setLiveSocket(desktopMode_ ? desktopSocket_.data() : session != nullptr ? session->socket() : nullptr);
     viewingClient_ = playbackApi != nullptr ? std::make_unique<core::ViewingClient>(playbackApi)
                                             : std::unique_ptr<core::ViewingClient>();
-    if (desktopMode_) playbackSession_->attach(desktopApi_, desktopAccount_, desktopSocket_);
+    if (desktopMode_) {
+        playbackSession_->attach(desktopApi_, desktopAccount_, desktopSocket_);
+        partyClient_.attach(desktopApi_, desktopUserId_, desktopSocket_);
+    }
 }
 
 void AppController::connectPlaybackSession()
@@ -694,10 +717,43 @@ void AppController::connectPlaybackSession()
             &core::PlaybackSessionClient::localPositionChanged);
 }
 
+void AppController::connectParty()
+{
+    using playback::PartyPlayback;
+    // Closing the player steps out of a watch party, so while this device follows one it is open.
+    const auto showVideo = [this] {
+        if (party_->mode() != PartyPlayback::Mode::Following || !partyPlayer_->hasVideo()) return;
+        if (playerTitle_ != partyPlayer_->title()) {
+            playerTitle_ = partyPlayer_->title();
+            emit playerOpenChanged();
+        }
+        setPlayerOpen(true);
+    };
+    connect(party_.get(), &PartyPlayback::changed, this, showVideo);
+    connect(partyPlayer_.get(), &playback::PartyPlayer::changed, this, showVideo);
+    connect(partyPlayer_.get(), &EnginePartyPlayer::videoDismissed, this, &AppController::finishLeavePlayer);
+    connect(party_.get(), &PartyPlayback::pendingStartChanged, this, [this] {
+        if (!party_->pendingStart().isEmpty()) musicEngine_.dropStart();
+    });
+    connect(party_.get(), &PartyPlayback::playRequested, this, [this](const core::PlaybackIntent &intent) {
+        if (!authority_.offer(intent)) playIntent(intent);
+    });
+}
+
 void AppController::playIntent(const core::PlaybackIntent &intent)
 {
+    using Action = core::PlaybackIntent::Action;
+    if (intent.start) return intent.start();
     const QString id = intent.media.value(QStringLiteral("publicId")).toString();
-    if (intent.media.value(QStringLiteral("kind")).toString() == QStringLiteral("song")) {
+    const QString kind = intent.media.value(QStringLiteral("kind")).toString();
+    if (intent.action == Action::Next) return musicEngine_.next();
+    if (intent.action == Action::Previous) return musicEngine_.previous();
+    if (intent.action != Action::Load) {
+        if (kind == QStringLiteral("video")) videoEngine_.resume();
+        else musicEngine_.play();
+        return;
+    }
+    if (kind == QStringLiteral("song")) {
         musicEngine_.startQueue(intent.tracks, intent.index, intent.value, false);
         return;
     }
@@ -1339,13 +1395,16 @@ bool AppController::videoHasDiscMenu(const QString &videoId) const
 void AppController::startVideoPlayback(playback::VideoPlaybackRequest request, bool discMenu)
 {
     if (request.videoId.isEmpty()) return;
-    // A disc menu, what it plays and a downloaded file exist only on this device.
-    if (desktopMode_ && !discMenu && !request.discTitle && request.localFile.isEmpty()) {
+    if (desktopMode_) {
         core::PlaybackIntent intent;
         intent.action = core::PlaybackIntent::Action::Load;
         intent.media = videoMedia(request.videoId, request.titleKind, request.titleId);
         intent.value = request.startPosition;
         intent.title = request.title;
+        // A disc menu, what it plays and a downloaded file exist only on this device.
+        if (discMenu || request.discTitle || !request.localFile.isEmpty()) {
+            intent.start = [this, request, discMenu] { startVideoPlayback(request, discMenu); };
+        }
         if (authority_.offer(intent)) return;
     }
     if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();
@@ -1523,6 +1582,12 @@ void AppController::setVideoError(const QString &message)
 void AppController::requestLeavePlayer()
 {
     if (!playerOpen_) return;
+    if (partyPlayer_->hasVideo()) {
+        // The party goes on, and coming back to it opens the player again.
+        party_->stepOut();
+        setPlayerOpen(false);
+        return;
+    }
     if (sendArbitrator_.leavePlayer()) {
         railPinMemberName_ = sendArbitrator_.railPinMemberName();
         railPinErrorMessage_ = sendArbitrator_.railPinErrorMessage();
@@ -1536,6 +1601,8 @@ void AppController::requestLeavePlayer()
 
 void AppController::finishLeavePlayer()
 {
+    // Closing the player is about this device, whoever has playback.
+    const core::PlaybackAuthority::Driver driver(&authority_);
     // Pausing reports where the title was left.
     videoEngine_.pause();
     videoEngine_.stop();
@@ -1549,7 +1616,8 @@ void AppController::finishLeavePlayer()
 void AppController::retryVideoPlayback()
 {
     setVideoError({});
-    playerSession_.retry();
+    if (partyPlayer_->hasVideo()) party_->retry();
+    else playerSession_.retry();
 }
 
 void AppController::submitRailPin(const QString &pin)
@@ -1593,6 +1661,7 @@ void AppController::shutdown()
         emit self->shutdownChanged();
         emit self->shutdownFinished();
     };
+    partyClient_.attach(nullptr, {}, nullptr);
     // Its report carries the position the engines are at.
     playbackSession_->leave(finished);
     if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();

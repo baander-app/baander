@@ -105,7 +105,8 @@ public:
     void setQueueDirectory(const QString &directory) { queueStore_.setDirectory(directory); }
     /**
      * Asks this authority before the engine carries out what the listener wants: play, pause, skip,
-     * seek, volume and queue changes. Radio streams play only on this device and ask nobody.
+     * seek, volume and queue changes. A radio stream asks only before it starts, because no other
+     * device can play it.
      */
     void setAuthority(core::PlaybackAuthority *authority) { authority_ = authority; }
 
@@ -118,6 +119,29 @@ public:
     void mirrorQueue(const QVariantList &tracks, int index, bool playing);
     /** Makes the shown queue this device's own, or puts back the one it had. */
     void endMirror(bool keepShown);
+
+    /** Puts the queue back that startPlaylist() is replacing, for a start that does not go through. */
+    void dropStart();
+
+    /**
+     * Plays a party's track beside the queue, which stays as it is and can be edited meanwhile. The
+     * track loads paused at `position`; no play is recorded for it, and nothing follows it.
+     */
+    void loadPartyTrack(const QString &party, const QVariantMap &track, double position);
+    /**
+     * Ends that. `restore` puts back the track of the queue that was loaded before, paused where it
+     * was, unless it has left the queue.
+     */
+    void endParty(bool restore);
+    bool playsForParty() const { return !party_.isEmpty(); }
+    /** Playback speed with the pitch kept; the end of a party sets it back to 1. */
+    void setSpeed(double speed);
+    /** The position being heard, read from mpv, or the one that a load or seek under way will reach. */
+    double playhead() const;
+    /** A load or a seek has not reached its position yet. */
+    bool isSettling() const;
+    /** The track should play but waits for data. */
+    bool isBuffering() const;
 
     void setLocalPlayback(bool local);
     /** The account whose queue and preferences this device keeps; an empty one keeps nothing. */
@@ -137,6 +161,8 @@ public:
 
     QString state() const { return state_; }
     QString errorMessage() const { return errorMessage_; }
+    /** The server's code for a refusal that ended playback, such as `party_no_stream_free`. */
+    QString errorReason() const { return errorReason_; }
     double position() const { return position_; }
     double duration() const { return duration_; }
     bool paused() const { return paused_; }
@@ -211,6 +237,8 @@ signals:
     void loudnessMeasured(const QString &trackId, double integratedLufs);
     void trackReady(const QString &trackId);
     void playbackFinished();
+    /** isSettling() has become false: the load or seek has reached its position. */
+    void playbackSettled();
     void playbackModesChanged();
     void recoveringChanged();
 
@@ -221,6 +249,7 @@ private:
     {
         QString url;
         QString error;
+        QString refusal;
         /** The request may succeed later: no answer, a throttled request or a server failure. */
         bool temporary = false;
     };
@@ -255,7 +284,7 @@ private:
     bool initializeBackend(MediaBackend *backend, const QMap<QString, QString> &options, QString *error);
     QMap<QString, QString> musicOptions(bool bitPerfect) const;
     FilterGraph currentGraph() const;
-    FilterGraph graphForTrack(int index, double sampleRate) const;
+    FilterGraph graphForTrack(const QString &trackId, double sampleRate) const;
     QString currentTrackId() const;
     /**
      * Sends the current settings to mpv: as commands to the running filters where possible, and as a
@@ -298,6 +327,8 @@ private:
     void onMeasurementFinished(const QString &trackId, const QString &url,
                                const LoudnessMeasurement &measurement);
     void startTrackAt(int index, double startSeconds = 0, bool paused = false);
+    /** Begins with the track that currentTrack() names. */
+    void beginTrack(double startSeconds, bool paused);
     void loadCurrentTrack(double startSeconds);
     void loadResolvedTrack(const QString &trackId, const QString &url, double startSeconds);
     /** Takes over a prefetched entry that mpv has moved on to. */
@@ -313,7 +344,10 @@ private:
     /** Stops mpv without changing what the engine shows. */
     void releaseBackend();
     void leaveRadio();
-    void fail(const QString &message);
+    void leaveParty();
+    /** The current track is a radio stream or a party's, not one of the queue. */
+    bool playsBesideQueue() const { return radioActive_ || playsForParty(); }
+    void fail(const QString &message, const QString &reason = {});
     void finishPlayback();
     void maybeStartCrossfade();
     void startCrossfade(int nextIndex, const QString &url);
@@ -325,7 +359,7 @@ private:
 
     using IntentAction = core::PlaybackIntent::Action;
     /** Whether somebody else has playback and took the intent. */
-    bool offered(IntentAction action, double value = 0, int index = 0) const;
+    bool offered(IntentAction action, double value = 0, std::optional<int> index = {}) const;
     bool offeredQueue(IntentAction action, const QVariantList &tracks, int index, bool keepState = false) const;
     void applyVolume(double volume);
     /** Puts tracks in the queue without starting or stopping anything. */
@@ -338,6 +372,7 @@ private:
     void onBackendPosition(MediaBackend *backend, double position);
     void onBackendDuration(MediaBackend *backend, double duration);
     void onBackendPause(MediaBackend *backend, bool paused);
+    void onBackendRestarted(MediaBackend *backend);
     void onBackendFileLoaded(MediaBackend *backend, qint64 entryId);
     void onBackendEndFile(MediaBackend *backend, const QString &reason, qint64 entryId);
     void onBackendProperty(MediaBackend *backend, const QString &name, const QVariant &value);
@@ -370,6 +405,7 @@ private:
 
     QString state_ = QStringLiteral("idle");
     QString errorMessage_;
+    QString errorReason_;
     double position_ = 0;
     /** Runs since mpv last reported `position_`. */
     QElapsedTimer positionAge_;
@@ -382,6 +418,9 @@ private:
     qint64 currentEntry_ = -1;
     /** mpv has opened the current entry, so its positions and durations belong to the current track. */
     bool currentEntryLoaded_ = false;
+    /** mpv has not yet played on after the latest load or seek. */
+    bool seeking_ = false;
+    double speed_ = 1;
     /** Queue indices of the entries behind the current one, in playlist order. */
     QList<int> upcoming_;
     QList<int> shuffleOrder_;
@@ -434,6 +473,17 @@ private:
     QString radioStationId_;
     QString radioTitle_;
     QString radioStreamUrl_;
+    /** The party whose track is the current one, and that track. */
+    QString party_;
+    QVariantMap partyTrack_;
+    /** What the party's first track took the place of. */
+    struct OwnTrack
+    {
+        QString id;
+        double position = 0;
+        bool playUnrecorded = false;
+    };
+    std::optional<OwnTrack> ownTrack_;
     QDateTime crossfadeStart_;
     double crossfadeFadeSeconds_ = 5.0;
     double crossfadeProgress_ = 0;

@@ -785,7 +785,10 @@ private slots:
         QVERIFY(program.join());
         QTRY_VERIFY(program.session->isRemote());
         QList<Action> led;
-        program.authority.take(Owner::Party, [&](const PlaybackIntent &intent) { led.append(intent.action); });
+        program.authority.take(Owner::Party, [&](const PlaybackIntent &intent) {
+            led.append(intent.action);
+            return true;
+        });
         QVERIFY(program.offer(Action::Pause));
         QCOMPARE(led, QList<Action>{Action::Pause});
 
@@ -796,6 +799,49 @@ private slots:
         // The other device still plays, so it owns playback again once the party is over.
         program.authority.release(Owner::Party);
         QCOMPARE(program.authority.owner(), Owner::Remote);
+    }
+
+    void whatAPartyPlaysIsNotTheSessions()
+    {
+        server_->addDevice(u"Kitchen"_s);
+        Program program(*server_, directory_->path());
+        QVERIFY(program.join());
+        program.engines.listenerPlays({u"a"_s}, 0, 20);
+        QTRY_VERIFY(server_->clientIsActive());
+        QSignalSpy releases(program.session.get(), &PlaybackSessionClient::releaseRequested);
+        program.authority.take(Owner::Party, [](const PlaybackIntent &) { return true; });
+        QTRY_VERIFY(!server_->clientIsActive());
+        // The party's song happens to be the one the session holds.
+        program.engines.listenerPlays({u"a"_s}, 0, 90);
+        program.session->localPositionChanged();
+        server_->playOn(u"Kitchen"_s, {u"a"_s}, 0, 40);
+        QTRY_VERIFY(program.session->isRemote());
+        QCOMPARE(releases.size(), 0);
+        QCOMPARE(program.engines.state.observedState, u"playing"_s);
+        QCOMPARE(program.authority.owner(), Owner::Party);
+    }
+
+    void anIntentGoesOnToWhoeverDealsWithIt()
+    {
+        PlaybackAuthority authority;
+        QStringList asked;
+        const auto handler = [&asked](const QString &name, Action dealsWith) {
+            return [&asked, name, dealsWith](const PlaybackIntent &intent) {
+                asked.append(name);
+                return intent.action == dealsWith;
+            };
+        };
+        authority.take(Owner::Remote, handler(u"remote"_s, Action::Queue));
+        authority.take(Owner::Party, handler(u"party"_s, Action::Pause));
+        authority.watch(handler(u"watcher"_s, Action::Load));
+        QVERIFY(authority.offer({.action = Action::Load}));
+        QVERIFY(authority.offer({.action = Action::Pause}));
+        QVERIFY(authority.offer({.action = Action::Queue}));
+        QVERIFY(!authority.offer({.action = Action::Seek}));
+        QCOMPARE(asked, (QStringList{u"watcher"_s, u"watcher"_s, u"party"_s, u"watcher"_s, u"party"_s, u"remote"_s,
+                                     u"watcher"_s, u"party"_s, u"remote"_s}));
+        const PlaybackAuthority::Driver driver(&authority);
+        QVERIFY(!authority.offer({.action = Action::Load}));
     }
 
     void aRemoteVideoIsNamed()

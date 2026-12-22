@@ -27,6 +27,7 @@ qt_add_library(playback STATIC
     player_preferences_sync.cpp player_preferences_sync.h
     music_queue_store.cpp music_queue_store.h
     music_engine.cpp music_engine.h
+    party_sync.cpp party_sync.h
 )
 target_include_directories(playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(playback PUBLIC core Qt6::Core Qt6::Network PRIVATE baander-audio-core)

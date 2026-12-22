@@ -59,6 +59,16 @@ Rectangle {
         function onFailed(message) { if (!destinationMenu.menu.opened) DesktopToasts.error(message) }
     }
 
+    Connections {
+        target: playback.party
+        function onMessage(text, kind) { DesktopToasts.show(text, kind) }
+        function onRefused(reason, message) { DesktopToasts.error(message) }
+        function onPendingStartChanged() {
+            const title = String(playback.party.pendingStart.title || "")
+            if (title.length > 0) DesktopToasts.show("Leave the party to play " + title + ".", "info")
+        }
+    }
+
     function togglePlayPause() { playback.togglePlayPause() }
     function playPrevious() { playback.playPrevious() }
     function playNext() { playback.playNext() }

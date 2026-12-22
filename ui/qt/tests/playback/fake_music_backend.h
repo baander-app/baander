@@ -87,6 +87,7 @@ public:
         seeks.append(seconds);
         position_ = seconds;
         emit positionChanged(position_);
+        later([this] { emit playbackRestarted(); });
     }
 
     bool selectTrackByStreamIndex(const QString &, int) override { return true; }
@@ -250,6 +251,7 @@ private:
             if (outcome == QStringLiteral("loaded")) {
                 if (duration_ > 0) emit durationChanged(duration_);
                 emit fileLoaded(id);
+                emit playbackRestarted();
             } else if (outcome == QStringLiteral("error")) {
                 current = -1;
                 emit endFile(QStringLiteral("error"), id);

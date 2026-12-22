@@ -108,6 +108,10 @@ TestCase {
                 function insertAfterCurrent(tracks) { inserted = inserted.concat([tracks]); return true; }
                 function addToQueue(tracks) { appended = appended.concat([tracks]); return true; }
             }
+            property QtObject party: QtObject {
+                property var entered: []
+                function enter(id) { entered = entered.concat([id]); }
+            }
         }
     }
 
@@ -520,6 +524,7 @@ TestCase {
         compare(startRequests[0].body.item.type, "song");
         compare(startRequests[0].body.item.id, "song1");
         compare(router.navigations[router.navigations.length - 1], "/party/party-new");
+        compare(controller.party.entered, ["party-new"]);
 
         menuRoot.openFor(10, 10, "song", sampleSong());
         wait(0);

@@ -1,5 +1,7 @@
 #include "playback/stream_signer.h"
 
+#include "playback/media_delivery.h"
+
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QUrl>
@@ -65,6 +67,7 @@ EncodedSignResult parseEncodedSignResponse(const core::ApiResponse &response)
     if (!response.ok || !response.json.isObject()) {
         if (response.json.isObject()) {
             const QJsonObject root = response.json.object();
+            result.refusalReason = refusalReason(root);
             const QJsonValue error = root.value(QStringLiteral("error"));
             if (error.isString()) result.error = error.toString();
             else if (error.isObject()) {

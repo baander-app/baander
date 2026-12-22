@@ -39,6 +39,7 @@ struct EncodedSignResult
     bool ok = false;
     int status = 0;
     QString error;
+    QString refusalReason;
     QString url;
     QString requestId;
     QString jobId;

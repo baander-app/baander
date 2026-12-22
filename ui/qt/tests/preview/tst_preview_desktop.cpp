@@ -264,11 +264,16 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!session.isRemote() || session.isUnconfirmed(), 90'000);
         if (session.isUnconfirmed()) session.playHereAnyway();
         QTRY_VERIFY2_WITH_TIMEOUT(!session.isUnconfirmed(), qPrintable(session.message()), kTimeoutMs);
-        const auto otherId = [&session] {
-            for (const QVariant &value : session.destinations()) {
-                if (!value.toMap().value(u"local"_s).toBool()) return value.toMap().value(u"incarnationId"_s).toString();
+        const auto named = [](const core::PlaybackSessionClient &client, auto matches) {
+            for (const QVariant &value : client.destinations()) {
+                if (matches(value.toMap())) return value.toMap().value(u"incarnationId"_s).toString();
             }
             return QString();
+        };
+        // The devices of a run that ended just now are still listed.
+        const auto otherId = [&] {
+            const QString own = named(other, [](const QVariantMap &device) { return device.value(u"local"_s).toBool(); });
+            return named(session, [&own](const QVariantMap &device) { return device.value(u"incarnationId"_s) == own; });
         };
         QTRY_VERIFY_WITH_TIMEOUT(!otherId().isEmpty(), kTimeoutMs);
 
@@ -299,6 +304,71 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(here.music().state(), u"paused"_s, 60'000);
         QCOMPARE(here.music().currentIndex(), 1);
         here.music().stop();
+    }
+
+    void aPartyPlaysWhereItsHostIs()
+    {
+        const QJsonArray songs = first_->data(u"/api/songs/?limit=1"_s).toArray();
+        if (songs.isEmpty()) QSKIP("The preview has no songs.");
+        Installation administrator(origin_);
+        QVERIFY2(administrator.signIn(u"admin"_s), qPrintable(administrator.auth->errorMessage()));
+        // A run that was cut off leaves its party behind.
+        for (const QJsonValue &left : administrator.data(u"/api/party/sessions/"_s).toArray()) {
+            administrator.request("DELETE", u"/api/party/sessions/"_s + left.toObject().value(u"publicId"_s).toString());
+        }
+        const core::ApiResponse created = administrator.request("POST", u"/api/party/sessions/"_s, {
+            {u"kind"_s, u"jam"_s},
+            {u"item"_s, QJsonObject{{u"type"_s, u"song"_s}, {u"id"_s, songs.first().toObject().value(u"publicId"_s)}}},
+        });
+        QVERIFY2(created.ok, created.body.constData());
+        const QString id = created.json.object().value(u"data"_s).toObject().value(u"publicId"_s).toString();
+        const QString path = u"/api/party/sessions/"_s + id;
+        const auto end = qScopeGuard([&] { administrator.request("DELETE", path); });
+        const core::ApiResponse invited = administrator.request("PUT", path + u"/invitations/"_s + first_->auth->publicId());
+        QVERIFY2(invited.ok, invited.body.constData());
+        const core::ApiResponse joined = first_->request("POST", path + u"/join"_s);
+        QVERIFY2(joined.ok, joined.body.constData());
+
+        using Mode = playback::PartyPlayback::Mode;
+        Player host(administrator);
+        Player member(*first_);
+        playback::PartyPlayback &hosting = host.controller->party();
+        playback::PartyPlayback &following = member.controller->party();
+        QTRY_VERIFY_WITH_TIMEOUT(hosting.isConnected() && following.isConnected(), kTimeoutMs);
+        hosting.enter(id);
+        following.enter(id);
+        QTRY_COMPARE_WITH_TIMEOUT(hosting.mode(), Mode::Following, kTimeoutMs);
+        QTRY_COMPARE_WITH_TIMEOUT(following.mode(), Mode::Following, kTimeoutMs);
+        QVERIFY(hosting.hasControl());
+        QVERIFY(!following.hasControl());
+
+        const core::ApiResponse started = administrator.request("POST", path + u"/commands"_s, {
+            {u"requestId"_s, QUuid::createUuid().toString(QUuid::WithoutBraces)}, {u"action"_s, u"start"_s}});
+        QVERIFY2(started.ok, started.body.constData());
+        const auto apart = [&] { return qAbs(host.music().playhead() - member.music().playhead()); };
+        QTRY_VERIFY2_WITH_TIMEOUT(host.music().playhead() > 2 && member.music().playhead() > 2,
+                                  qPrintable(host.music().errorMessage() + member.music().errorMessage()), 60'000);
+        QTRY_VERIFY_WITH_TIMEOUT(apart() < 0.2, kTimeoutMs);
+
+        host.music().seek(60);
+        QTRY_VERIFY_WITH_TIMEOUT(host.music().playhead() > 60 && member.music().playhead() > 60, kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(apart() < 0.2, kTimeoutMs);
+        host.music().pause();
+        QTRY_VERIFY_WITH_TIMEOUT(host.music().paused() && member.music().paused(), kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(apart() < 0.2, kTimeoutMs);
+
+        host.music().play();
+        QTRY_VERIFY_WITH_TIMEOUT(!member.music().paused(), kTimeoutMs);
+        member.music().seek(5);
+        QTRY_COMPARE_WITH_TIMEOUT(following.mode(), Mode::SteppedOut, kTimeoutMs);
+        QCOMPARE(hosting.mode(), Mode::Following);
+        QTRY_VERIFY_WITH_TIMEOUT(member.music().playhead() < 15, kTimeoutMs);
+        following.backToParty();
+        QTRY_VERIFY_WITH_TIMEOUT(following.mode() == Mode::Following && apart() < 0.2, kTimeoutMs);
+
+        QVERIFY(administrator.request("DELETE", path).ok);
+        QTRY_VERIFY_WITH_TIMEOUT(hosting.mode() == Mode::Idle && following.mode() == Mode::Idle, kTimeoutMs);
+        QVERIFY(!member.music().playsForParty());
     }
 
     void theFilmDownloadsAndPlaysWithoutASession()
@@ -390,7 +460,8 @@ private:
             , controller(std::make_unique<app::AppController>(appOptions(installation)))
         {
             music().setMpvOptionOverrides({{u"ao"_s, u"null"_s}});
-            controller->setDesktopSession(installation.auth->apiClient(), u"preview"_s, live.socket());
+            controller->setDesktopSession(installation.auth->apiClient(), u"preview"_s, live.socket(),
+                                          installation.auth->publicId());
             controller->setDesktopMode(true);
         }
 

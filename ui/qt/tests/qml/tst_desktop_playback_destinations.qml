@@ -64,6 +64,7 @@ TestCase {
         id: controllerComponent
         QtObject {
             property var playbackSession: null
+            property var party: null
             property QtObject playbackQueue: QtObject {
                 property var queue: [{ title: "Kitchen Song", artistName: "ABBA", publicId: "song-1", length: 180 }]
                 property int currentIndex: 0
@@ -114,6 +115,16 @@ TestCase {
     Component {
         id: barComponent
         DesktopNowPlayingBar { width: testCase.width; y: testCase.height - height }
+    }
+
+    Component {
+        id: partyComponent
+        QtObject {
+            property bool playsHere: false
+            property var pendingStart: ({})
+            signal message(string text, string kind)
+            signal refused(string reason, string message)
+        }
     }
 
     property var session: null
@@ -180,6 +191,31 @@ TestCase {
         const top = menu.contentItem.mapToItem(null, 0, 0).y;
         verify(top >= 0);
         verify(top + menu.contentItem.height <= bar.mapToItem(null, 0, bar.height).y);
+    }
+
+    function test_a_party_playing_here_comes_before_the_other_device() {
+        const toasts = createTemporaryObject(toastHostComponent, testCase);
+        DesktopToasts.host = toasts;
+        session.takeAway();
+        const party = createTemporaryObject(partyComponent, testCase);
+        controller.party = party;
+        controller.musicEngine.currentTrack = { title: "Waterloo", artistName: "ABBA", publicId: "song-9", length: 180 };
+        controller.musicEngine.position = 12;
+        controller.musicEngine.state = "playing";
+        compare(bar.positionLabel.text, "1:01");
+        party.playsHere = true;
+        compare(bar.titleText.text, "Waterloo");
+        compare(bar.positionLabel.text, "0:12");
+        compare(bar.playPauseButton.iconName, "pause");
+
+        party.pendingStart = { title: "Arrival", kind: "video", addable: false };
+        party.pendingStart = {};
+        party.message("Only the host can skip while shared control is off.", "info");
+        party.refused("party_full", "This party is full.");
+        compare(toasts.messages, ["info: Leave the party to play Arrival.",
+                                  "info: Only the host can skip while shared control is off.",
+                                  "error: This party is full."]);
+        DesktopToasts.host = null;
     }
 
     function test_the_bar_shows_and_controls_the_other_device() {

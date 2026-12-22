@@ -33,6 +33,8 @@ public:
     static bool handles(const QString &url);
 
     void setApiClient(core::ApiClient *api);
+    /** Asks for tracks as part of this party from now on; an empty one asks for the member alone. */
+    void setParty(const QString &party);
     /** Opens a URL from url(). Called on a backend thread. */
     std::shared_ptr<MediaByteStream> open(const QString &url);
 
@@ -59,6 +61,7 @@ private:
     void dropOldTransfers();
 
     QPointer<core::ApiClient> api_;
+    QString party_;
     /** Guards `transfers_`, which open() changes on a backend thread. */
     mutable QMutex mutex_;
     QList<TransferPtr> transfers_;

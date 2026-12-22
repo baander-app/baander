@@ -67,6 +67,30 @@ TestCase {
     }
 
     Component {
+        id: playbackComponent
+        QtObject {
+            property string sessionId: ""
+            property string mode: "idle"
+            property bool connected: true
+            readonly property bool playsHere: mode === "following" || mode === "stepped-out"
+            property var calls: []
+            signal message(string text, string kind)
+            function record(call) { calls = calls.concat([call]) }
+            function enter(id) { record("enter " + id); sessionId = id; mode = "following" }
+            function follow(id) { record("follow " + id); sessionId = id; mode = "standby" }
+            function playHere() { record("playHere"); mode = "following" }
+            function stepOut() { record("stepOut"); mode = "stepped-out" }
+            function backToParty() { record("backToParty"); mode = "following" }
+            function leave() { record("leave") }
+        }
+    }
+
+    Component {
+        id: controllerComponent
+        QtObject { property var party: null }
+    }
+
+    Component {
         id: invitationsComponent
         PartyInvitationsPage {}
     }
@@ -624,6 +648,94 @@ TestCase {
         wait(0);
         verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-2/leave"; }));
         compare(left, 1);
+    }
+
+    function memberPanel(playback) {
+        const api = create(fakeApiComponent);
+        api.handler = function(method, path) {
+            if (method === "GET" && path === "/api/party/sessions/party-2") return response(true, 200, { data: sampleHostParty() });
+            return errorResponse(404, "Unexpected " + method + " " + path);
+        };
+        const panel = create(sessionComponent, {
+            api: api, auth: create(fakeAuthComponent, { publicId: "member-2" }), sessionId: "party-2", autoRefresh: false,
+            controller: create(controllerComponent, { party: playback })
+        });
+        compare(panel.state, "ready");
+        return panel;
+    }
+
+    function test_the_panel_plays_the_party_here_and_steps_out_of_it() {
+        const playback = create(playbackComponent, { sessionId: "party-2", mode: "elsewhere" });
+        const panel = memberPanel(playback);
+        verify(panel.playHereButton.visible);
+        compare(findChild(panel, "partyPlaysWhere").text, "The party is playing on another of your devices.");
+        playback.connected = false;
+        verify(!panel.playHereButton.enabled);
+        playback.connected = true;
+
+        panel.playHereButton.clicked();
+        verify(!panel.playHereButton.visible);
+        panel.stepOutButton.clicked();
+        verify(!panel.stepOutButton.visible);
+        panel.returnButton.clicked();
+        verify(panel.stepOutButton.visible);
+        compare(playback.calls, ["playHere", "stepOut", "backToParty"]);
+        // The playback told the party itself.
+        verify(!panel.api.calls.some(call => call.method === "POST"));
+    }
+
+    function test_leaving_ends_playback_here_before_the_page_closes() {
+        const playback = create(playbackComponent, { sessionId: "party-2", mode: "following" });
+        const panel = memberPanel(playback);
+        let left = 0;
+        panel.sessionLeft.connect(() => left += 1);
+        panel.leaveButton.clicked();
+        compare(playback.calls, ["leave"]);
+        compare(left, 0);
+        verify(!panel.leaveButton.enabled);
+        playback.message("Leaving the party failed.", "error");
+        verify(panel.leaveButton.enabled);
+        panel.leaveButton.clicked();
+        playback.sessionId = "";
+        compare(left, 1);
+    }
+
+    function test_a_party_joined_on_another_device_is_followed_from_its_page() {
+        const playback = create(playbackComponent);
+        const panel = memberPanel(playback);
+        compare(playback.calls, ["follow party-2"]);
+        verify(panel.playHereButton.visible);
+        compare(findChild(panel, "partyPlaysWhere").text, "The party is not playing on any of your devices.");
+    }
+
+    function test_an_accepted_invitation_plays_the_party_here() {
+        const playback = create(playbackComponent);
+        const controller = create(controllerComponent, { party: playback });
+        const api = create(fakeApiComponent);
+        api.handler = function(method, path) {
+            if (path === "/api/party/sessions/invitations") {
+                return response(true, 200, { data: [{ partyId: "party-1", kind: "jam", hostDisplayName: "Host Alice" }] });
+            }
+            if (path === "/api/party/sessions/party-1/preview") {
+                return response(true, 200, { data: { publicId: "party-1", kind: "jam", hostDisplayName: "Host Alice", status: "invited" } });
+            }
+            if (method === "POST" && path === "/api/party/sessions/party-1/join") return response(true, 200, { data: {} });
+            return errorResponse(404, "Unexpected " + method + " " + path);
+        };
+        const invitations = create(invitationsComponent, {
+            api: api, auth: create(fakeAuthComponent), router: create(fakeRouterComponent), controller: controller
+        });
+        invitations.joinInvitation(invitations.invitations[0]);
+        compare(playback.calls, ["enter party-1"]);
+
+        playback.calls = [];
+        playback.sessionId = "";
+        const link = create(linkComponent, {
+            api: api, auth: create(fakeAuthComponent), router: create(fakeRouterComponent), controller: controller,
+            params: { publicId: "party-1" }
+        });
+        link.standingPanel.joinButton.clicked();
+        compare(playback.calls, ["enter party-1"]);
     }
 
     function test_session_non_host_and_guest_rules() {

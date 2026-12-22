@@ -168,6 +168,13 @@ void EncodedTrackStreams::setApiClient(core::ApiClient *api)
     api_ = api;
 }
 
+void EncodedTrackStreams::setParty(const QString &party)
+{
+    if (party_ == party) return;
+    clear();
+    party_ = party;
+}
+
 EncodedTrackStreams::TransferPtr EncodedTrackStreams::find(const QString &trackId) const
 {
     const QMutexLocker lock(&mutex_);
@@ -265,6 +272,7 @@ void EncodedTrackStreams::request(const TransferPtr &transfer)
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("id"), transfer->trackId);
     query.addQueryItem(QStringLiteral("format"), QStringLiteral("opus"));
+    if (!party_.isEmpty()) query.addQueryItem(QStringLiteral("party"), party_);
     transfer->stream = api_->stream(QStringLiteral("/api/stream/track?") + query.toString(QUrl::FullyEncoded));
     // The transfer owns the stream, so the connections must not own the transfer.
     const std::weak_ptr<Transfer> weak = transfer;

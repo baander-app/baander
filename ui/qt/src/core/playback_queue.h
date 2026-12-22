@@ -5,6 +5,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <optional>
+
 namespace baander::core {
 
 /**
@@ -40,6 +42,8 @@ public:
 
     Q_INVOKABLE bool startPlaylist(const QString &playlistId, const QString &name,
                                    const QVariantList &tracks, int startIndex = 0);
+    /** Puts back what startPlaylist() replaced. Only a handler of its signals can still do that. */
+    void undoStart();
     /** Puts a stored queue back without playing it. */
     void restore(const QString &sourceId, const QString &sourceTitle, const QVariantList &tracks,
                  int currentIndex);
@@ -59,11 +63,22 @@ signals:
     void nowPlayingRequested();
 
 private:
+    struct Contents
+    {
+        QVariantList queue;
+        int currentIndex = 0;
+        bool playing = false;
+        QString sourceId;
+        QString sourceTitle;
+    };
+
     QVariantList queue_;
     int currentIndex_ = 0;
     bool playing_ = false;
     QString sourceId_;
     QString sourceTitle_;
+    /** The queue before the start whose signals are being sent. */
+    std::optional<Contents> replaced_;
 };
 
 } // namespace baander::core

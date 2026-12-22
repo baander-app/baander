@@ -366,6 +366,8 @@ void VideoPlaybackEngine::resetForPlayback()
     renegotiating_ = false;
     trackSelectionPending_ = false;
     errorMessage_.clear();
+    errorReason_.clear();
+    setSpeed(1);
     delivery_ = MediaDelivery();
     currentUrl_.clear();
     urlExpiresAtMs_ = 0;
@@ -408,8 +410,10 @@ void VideoPlaybackEngine::play(const VideoPlaybackRequest &request)
     emit qualityTierChanged();
     emit trackTimingChanged();
 
-    // A reporter without an ID reports nothing, so each title has exactly one that does.
-    reporter_.configure(playsLocalFile() ? QString() : request_.videoId, request_.titleKind, request_.titleId,
+    // A reporter without an ID reports nothing. A file of this device reports with fileProgressed(), and
+    // what a member watches with a party is no part of their own viewing history.
+    reporter_.configure(playsLocalFile() || !request_.party.isEmpty() ? QString() : request_.videoId,
+                        request_.titleKind, request_.titleId,
                         request_.sourceGeneration, api_);
     reporter_.setClock(clock_);
     fileReporter_.configure(playsLocalFile() ? request_.downloadId : QString(), request_.titleKind,
@@ -553,7 +557,8 @@ void VideoPlaybackEngine::negotiateDelivery(DeliveryPurpose purpose)
 void VideoPlaybackEngine::handleDeliveryOutcome(DeliveryPurpose purpose, const MediaDeliveryOutcome &outcome)
 {
     if (!outcome.ok) {
-        fail(outcome.error.isEmpty() ? QStringLiteral("Delivery negotiation failed.") : outcome.error);
+        fail(outcome.error.isEmpty() ? QStringLiteral("Delivery negotiation failed.") : outcome.error,
+             outcome.refusalReason);
         return;
     }
     if (outcome.delivery.kind == DeliveryKind::Incompatible) {
@@ -659,7 +664,7 @@ void VideoPlaybackEngine::handleEncodedSignResult(const EncodedSignResult &resul
         const QString message = result.error.isEmpty()
             ? QStringLiteral("The encoded stream could not be signed.") : result.error;
         releaseEncodedSession();
-        fail(message);
+        fail(message, result.refusalReason);
         return;
     }
     if (!result.sessionId.isEmpty()) encodedSessionId_ = result.sessionId;
@@ -1113,8 +1118,35 @@ void VideoPlaybackEngine::setBufferedUntil(double position)
     emit bufferedUntilChanged();
 }
 
+double VideoPlaybackEngine::playhead() const
+{
+    if (wait_ && wait_->target) return *wait_->target;
+    if (!backend_ || !mediaFileLoaded_ || holdBackendPaused_ || isSettling()) return position_;
+    const double at = backend_->position();
+    return std::isfinite(at) && at >= 0 ? mediaStart_ + at : position_;
+}
+
+void VideoPlaybackEngine::setSpeed(double speed)
+{
+    if (speed_ == speed || !backend_) return;
+    speed_ = speed;
+    backend_->setPropertyString(QStringLiteral("speed"), QString::number(speed));
+}
+
+bool VideoPlaybackEngine::offered(core::PlaybackIntent::Action action, double value) const
+{
+    if (!authority_ || presentationActive_ || request_.discTitle || playsLocalFile() || request_.videoId.isEmpty()) return false;
+    return authority_->offer({
+        .action = action,
+        .media = {{QStringLiteral("kind"), QStringLiteral("video")}, {QStringLiteral("publicId"), request_.videoId}},
+        .value = value,
+        .title = request_.title,
+    });
+}
+
 void VideoPlaybackEngine::pause()
 {
+    if (offered(core::PlaybackIntent::Action::Pause)) return;
     if (!backend_ || (state_ != QStringLiteral("playing") && state_ != QStringLiteral("loading"))) return;
     if (paused_) return;
     if (!holdBackendPaused_ && mediaFileLoaded_) {
@@ -1135,11 +1167,12 @@ void VideoPlaybackEngine::pause()
 
 void VideoPlaybackEngine::resume()
 {
+    if (offered(core::PlaybackIntent::Action::Play)) return;
     if (!backend_ || !paused_) return;
     if (state_ == QStringLiteral("ended")) {
         // The title starts again. Clearing the pause first keeps the skip out of a file's queued reports.
         paused_ = false;
-        seek(0);
+        moveTo(0);
         if (!renegotiating_ && !holdBackendPaused_) {
             state_ = QStringLiteral("playing");
             backend_->setPaused(false);
@@ -1171,13 +1204,19 @@ void VideoPlaybackEngine::resume()
 
 void VideoPlaybackEngine::togglePause()
 {
+    if (offered(core::PlaybackIntent::Action::TogglePause)) return;
     if (paused_) resume();
     else pause();
 }
 
 void VideoPlaybackEngine::seek(double positionSeconds)
 {
-    if (!backend_ || !std::isfinite(positionSeconds)) return;
+    if (!std::isfinite(positionSeconds) || offered(core::PlaybackIntent::Action::Seek, positionSeconds)) return;
+    if (backend_) moveTo(positionSeconds);
+}
+
+void VideoPlaybackEngine::moveTo(double positionSeconds)
+{
     double target = std::max(0.0, positionSeconds);
     if (duration_ > 0) target = std::min(target, duration_);
     if (!presentationActive_ && state_ == QStringLiteral("ended")) {
@@ -1258,6 +1297,7 @@ void VideoPlaybackEngine::stop()
     presentationLoop_ = false;
     mediaFileLoaded_ = false;
     holdBackendPaused_ = false;
+    setSpeed(1);
     setBufferedUntil(0);
     endWait();
     clearSidecarSubtitle(false);
@@ -1787,9 +1827,10 @@ void VideoPlaybackEngine::failSubtitle(const QString &message)
     emit subtitleFailed(message);
 }
 
-void VideoPlaybackEngine::fail(const QString &message)
+void VideoPlaybackEngine::fail(const QString &message, const QString &reason)
 {
     errorMessage_ = message;
+    errorReason_ = reason;
     endWait();
     setBufferedUntil(0);
     clearEncodedSignWait();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/box_config.h"
+#include "core/playback_authority.h"
 #include "playback/media_backend.h"
 #include "playback/media_delivery.h"
 #include "playback/display_mode_controller.h"
@@ -12,6 +13,7 @@
 #include <QDateTime>
 #include <QMap>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -121,6 +123,11 @@ public:
 
     void setApiClient(core::ApiClient *api);
     core::ApiClient *apiClient() const { return api_; }
+    /**
+     * Asks this authority before the engine plays, pauses or seeks for the viewer. Disc menus and the
+     * titles they start play only on this device and ask nobody.
+     */
+    void setAuthority(core::PlaybackAuthority *authority) { authority_ = authority; }
 
     void setOutputCapabilities(const OutputCapabilities &capabilities);
     OutputCapabilities outputCapabilities() const { return outputCaps_; }
@@ -164,6 +171,8 @@ public:
     QString informationLine() const;
     QString outputRange() const;
     QString errorMessage() const { return errorMessage_; }
+    /** The server's code for a refusal that ended playback, such as `party_no_stream_free`. */
+    QString errorReason() const { return errorReason_; }
     QVariantList tracks() const { return tracks_; }
     QString qualityTier() const { return request_.qualityTier.value_or(QString()); }
     bool sourceQualityAvailable() const { return delivery_.sourceQualityAvailable.value_or(false); }
@@ -182,6 +191,14 @@ public:
     /** Gives subtitles back the look the player had before setSubtitleAppearance(). */
     Q_INVOKABLE void resetSubtitleAppearance();
     QVariantMap waiting() const;
+    /** The position being shown, read from mpv, or the one that a load or seek under way will reach. */
+    double playhead() const;
+    /** A load, seek or change of stream has not reached its picture yet. */
+    bool isSettling() const { return wait_ && wait_->cause != QStringLiteral("stall"); }
+    /** The video should play but waits for data. */
+    bool isBuffering() const { return wait_ && wait_->cause == QStringLiteral("stall"); }
+    /** Playback speed with the pitch kept; the next video starts at 1 again. */
+    void setSpeed(double speed);
 
     bool createRenderContext(mpv_render_param *params);
     bool renderFrame(mpv_render_param *params);
@@ -319,12 +336,17 @@ private:
     void onBackendEndFile(const QString &reason);
     void onBackendProperty(const QString &name, const QVariant &value);
     void finish(double position);
+    /** seek() for a position that is not offered to anybody else. */
+    void moveTo(double positionSeconds);
     /** Reports to the server, or with fileProgressed() while a local file plays. */
     ViewingProgressReporter &activeReporter() { return playsLocalFile() ? fileReporter_ : reporter_; }
-    void fail(const QString &message);
+    void fail(const QString &message, const QString &reason = {});
+    /** Whether somebody else has playback and took the intent. */
+    bool offered(core::PlaybackIntent::Action action, double value = 0) const;
     void clearExpiryTimer();
 
     core::ApiClient *api_ = nullptr;
+    QPointer<core::PlaybackAuthority> authority_;
     std::optional<OutputCapabilities> injectedCapabilities_;
     OutputCapabilities outputCaps_;
     MpvOutputPlan outputPlan_;
@@ -340,11 +362,13 @@ private:
     QString requestId_;
     QString state_ = QStringLiteral("idle");
     QString errorMessage_;
+    QString errorReason_;
     double position_ = 0;
     double duration_ = 0;
     double mediaStart_ = 0;
     bool durationFromSource_ = false;
     bool paused_ = false;
+    double speed_ = 1.0;
     double volume_ = 1.0;
     QVariantList tracks_;
     QString decoder_;

@@ -30,6 +30,7 @@ bool PlaybackQueue::startPlaylist(const QString &playlistId, const QString &name
                                   const QVariantList &tracks, int startIndex)
 {
     if (tracks.isEmpty()) return false;
+    replaced_ = Contents{queue_, currentIndex_, playing_, sourceId_, sourceTitle_};
     sourceId_ = playlistId;
     sourceTitle_ = name;
     queue_ = tracks;
@@ -39,8 +40,18 @@ bool PlaybackQueue::startPlaylist(const QString &playlistId, const QString &name
     emit currentIndexChanged();
     emit playingChanged();
     emit playlistStarted(playlistId, name, tracks);
+    if (!replaced_) return true;
+    replaced_.reset();
     emit nowPlayingRequested();
     return true;
+}
+
+void PlaybackQueue::undoStart()
+{
+    if (!replaced_) return;
+    const Contents before = *std::exchange(replaced_, std::nullopt);
+    restore(before.sourceId, before.sourceTitle, before.queue, before.currentIndex);
+    if (before.playing) togglePlaying();
 }
 
 void PlaybackQueue::restore(const QString &sourceId, const QString &sourceTitle, const QVariantList &tracks,

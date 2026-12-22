@@ -191,6 +191,7 @@ QtObject {
             root.followedPartyId = partyId;
             root.followedPartyKind = root.kindFor(root.targetType);
             root.changed();
+            if (root.controller && root.controller.party) root.controller.party.enter(partyId);
             if (root.router && typeof root.router.navigate === "function") {
                 root.router.navigate("/party/" + encodeURIComponent(partyId));
             }

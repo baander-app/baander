@@ -16,6 +16,7 @@
 #include "core/member_picker_model.h"
 #include "core/member_settings_model.h"
 #include "core/member_store.h"
+#include "core/party_client.h"
 #include "core/pin_service.h"
 #include "core/pin_store.h"
 #include "core/playback_authority.h"
@@ -33,6 +34,7 @@
 #include "playback/disc_menu_client.h"
 #include "playback/media_backend.h"
 #include "playback/music_engine.h"
+#include "playback/party_sync.h"
 #include "playback/video_playback_engine.h"
 #include "playback/video_player_session.h"
 
@@ -59,6 +61,7 @@ struct VideoPlaybackRequest;
 
 namespace baander::app {
 
+class EnginePartyPlayer;
 class EnginePlaybackAdapter;
 
 /** Construction options for the client shell; production uses the box configuration and defaults. */
@@ -140,6 +143,8 @@ class AppController : public QObject
     Q_PROPERTY(QObject *discMenu READ discMenuObject CONSTANT)
     /** The desktop account's playback destinations and what another device plays. */
     Q_PROPERTY(QObject *playbackSession READ playbackSessionObject CONSTANT)
+    /** The desktop account's party and what this device plays of it, a baander::playback::PartyPlayback. */
+    Q_PROPERTY(QObject *party READ partyObject CONSTANT)
     Q_PROPERTY(bool musicPlaying READ musicPlaying NOTIFY musicPlayingChanged)
 
     Q_PROPERTY(QVariantList movieContinueWatching READ movieContinueWatching NOTIFY viewingChanged)
@@ -235,6 +240,7 @@ public:
     QObject *videoEngineObject() { return &videoEngine_; }
     QObject *videoSessionObject() { return &playerSession_; }
     QObject *playbackSessionObject() { return playbackSession_.get(); }
+    QObject *partyObject() { return party_.get(); }
     QObject *discMenuObject() { return &discMenu_; }
     bool musicPlaying() const;
 
@@ -333,9 +339,13 @@ public:
 
     /**
      * Supplies the signed-in desktop session's API client, which the engines use in desktop mode, the
-     * account this device keeps the music queue for, and the account's live socket.
+     * account this device keeps the music queue for, the account's live socket, and its user ID, which
+     * names the account among a party's members.
      */
-    void setDesktopSession(core::ApiClient *api, const QString &account = {}, core::LiveSocket *socket = nullptr);
+    void setDesktopSession(core::ApiClient *api, const QString &account = {}, core::LiveSocket *socket = nullptr,
+                           const QString &userId = {});
+    /** The desktop account's live session ended without its socket reporting it. */
+    void handleDesktopSessionEnded();
 
     /**
      * Chooses whose account the shared engines use: the signed-in desktop session, or the active
@@ -372,6 +382,7 @@ public:
     EnginePlaybackAdapter &playbackAdapter() { return *adapter_; }
     core::PlaybackAuthority &playbackAuthority() { return authority_; }
     core::PlaybackSessionClient &playbackSession() { return *playbackSession_; }
+    playback::PartyPlayback &party() { return *party_; }
     input::InputManager &inputManager() { return *input_; }
     const AppOptions &options() const { return options_; }
 
@@ -436,6 +447,7 @@ private:
     void setVideoError(const QString &message);
     void setCreditWarning(const QVariantList &excluded, const QString &warning);
     void connectPlaybackSession();
+    void connectParty();
     /** Starts what the listener asked for before another device let playback go. */
     void playIntent(const core::PlaybackIntent &intent);
     void onDiscMenuTitle(const playback::VideoPlaybackRequest &request);
@@ -476,12 +488,16 @@ private:
     std::unique_ptr<EnginePlaybackAdapter> adapter_;
     std::unique_ptr<core::GatedPlaybackAdapter> tvAdapter_;
     std::unique_ptr<core::PlaybackSessionClient> playbackSession_;
+    core::PartyClient partyClient_;
+    std::unique_ptr<EnginePartyPlayer> partyPlayer_;
+    std::unique_ptr<playback::PartyPlayback> party_;
     std::unique_ptr<core::ViewingClient> viewingClient_;
     std::unique_ptr<input::InputManager> input_;
 
     QPointer<core::ApiClient> activeApi_;
     QPointer<core::ApiClient> desktopApi_;
     QString desktopAccount_;
+    QString desktopUserId_;
     QPointer<core::LiveSocket> desktopSocket_;
     bool desktopMode_ = false;
     QString route_ = QStringLiteral("signIn");

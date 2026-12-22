@@ -199,6 +199,9 @@ private:
     /** Whether the session names the same media, queue and queue position. */
     bool sessionHolds(const PlaybackContent &content) const;
 
+    /** What this device plays of the account's own; the media of a party that leads here is not. */
+    PlaybackContent content() const;
+
     void handleSnapshot();
     void handleRegistered();
     void handleSocketClosed();

@@ -165,7 +165,7 @@ int main(int argc, char *argv[])
                                      signedIn && !authController.publicId().isEmpty()
                                          ? authController.serverUrl() + QLatin1Char(' ') + authController.publicId()
                                          : QString(),
-                                     desktopLive.socket());
+                                     desktopLive.socket(), authController.publicId());
     };
     controller.setDesktopMode(uiMode.isDesktop());
     QObject::connect(&uiMode, &baander::app::UiModeStore::modeChanged, &controller,
@@ -177,7 +177,7 @@ int main(int argc, char *argv[])
                      &controller, syncDesktopSession);
 
     QObject::connect(&desktopLive, &baander::desktop::DesktopLive::sessionEnded, &controller,
-                     [&controller] { controller.playbackSession().handleSessionEnded(); });
+                     &baander::app::AppController::handleDesktopSessionEnded);
     // The report that playback here ends needs the session that signing out revokes.
     QObject::connect(&authController, &baander::desktop::DesktopAuthController::signingOut, &controller,
                      [&controller] { controller.playbackSession().leave(); });

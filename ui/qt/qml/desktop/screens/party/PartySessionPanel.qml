@@ -5,9 +5,9 @@ import Baander.Desktop.Components
 
 /**
  * A party session's stage, members, join requests, queue and host/playback controls. It reads
- * and changes state over the public party HTTP API and polls while visible because the desktop
- * client does not yet speak the party WebSocket protocol; live push therefore updates on the
- * next poll or an explicit Refresh.
+ * and changes state over the public party HTTP API and polls while visible. Whether this device
+ * plays the party, and stepping out, coming back and leaving here, go through the party playback
+ * of `controller.party`, which holds the players.
  */
 FocusScope {
     id: root
@@ -16,6 +16,12 @@ FocusScope {
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property string sessionId: ""
+    /** Plays the party shown here on this device; null while the account follows another party or none. */
+    readonly property var playback: root.controller && root.controller.party && root.sessionId.length > 0
+        && root.controller.party.sessionId === root.sessionId ? root.controller.party : null
+    readonly property bool playsHere: root.playback !== null && root.playback.playsHere === true
+    readonly property bool steppedOut: root.playsHere ? root.playback.mode === "stepped-out"
+        : root.me !== null && root.me.state === "stepped_out"
     property bool autoRefresh: true
     property int pollInterval: 5000
 
@@ -59,6 +65,7 @@ FocusScope {
     readonly property alias leaveButton: leaveButton
     readonly property alias stepOutButton: stepOutButton
     readonly property alias returnButton: returnButton
+    readonly property alias playHereButton: playHereButton
     readonly property alias skipButton: skipButton
     readonly property alias queueRepeater: queueRepeater
     readonly property alias membersRepeater: membersRepeater
@@ -189,6 +196,7 @@ FocusScope {
             root.party = payload;
             root.state = "ready";
             root.errorMessage = "";
+            if (root.playback === null && root.controller && root.controller.party) root.controller.party.follow(root.sessionId);
             if (root.isHost) root.loadJoinRequests();
             else root.joinRequests = [];
         });
@@ -330,6 +338,10 @@ FocusScope {
     function leaveParty() {
         if (!root.party || !root.api) return;
         root.pendingAction = "leave";
+        if (root.playback) {
+            root.playback.leave();
+            return;
+        }
         root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/leave", {}, function(response) {
             root.pendingAction = "";
             if (!response || response.ok !== true) {
@@ -340,6 +352,18 @@ FocusScope {
             root.notice = "Left the party.";
             root.emitLeft();
         });
+    }
+
+    onPlaybackChanged: {
+        if (root.playback !== null || root.pendingAction !== "leave") return;
+        root.pendingAction = "";
+        root.emitLeft();
+    }
+
+    Connections {
+        target: root.playback
+        // The bar shows the reason as a toast.
+        function onMessage(text, kind) { if (kind === "error" && root.pendingAction === "leave") root.pendingAction = "" }
     }
 
     function emitLeft() { root.sessionLeft(); }
@@ -386,8 +410,13 @@ FocusScope {
 
     function stepOut() {
         if (!root.party || !root.api) return;
-        if (root.me && root.me.state === "stepped_out") {
+        if (root.steppedOut) {
             root.actionError = "You have already stepped out.";
+            return;
+        }
+        if (root.playsHere) {
+            root.playback.stepOut();
+            root.notice = "Stepped out of the party.";
             return;
         }
         root.pendingAction = "step-out";
@@ -400,8 +429,13 @@ FocusScope {
 
     function returnToParty() {
         if (!root.party || !root.api) return;
-        if (!root.me || root.me.state !== "stepped_out") {
+        if (!root.steppedOut) {
             root.actionError = "You are not stepped out of the party.";
+            return;
+        }
+        if (root.playsHere) {
+            root.playback.backToParty();
+            root.notice = "Following the party again.";
             return;
         }
         root.pendingAction = "return";
@@ -636,9 +670,34 @@ FocusScope {
                             elide: Text.ElideNone
                         }
 
+                        DesktopText {
+                            objectName: "partyPlaysWhere"
+                            width: parent.width
+                            visible: playHereButton.visible
+                            text: root.playback !== null && root.playback.mode === "elsewhere"
+                                ? "The party is playing on another of your devices."
+                                : "The party is not playing on any of your devices."
+                            typeRole: DesktopTheme.text.bodySm
+                            color: DesktopTheme.color.mutedForeground
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
+                        }
+
                         Flow {
                             width: parent.width
                             spacing: 8
+
+                            DesktopButton {
+                                id: playHereButton
+                                objectName: "partyPlayHereButton"
+                                text: "Play here"
+                                size: "sm"
+                                variant: "primary"
+                                visible: root.playback !== null
+                                    && (root.playback.mode === "standby" || root.playback.mode === "elsewhere")
+                                enabled: root.playback !== null && root.playback.connected === true
+                                onClicked: root.playback.playHere()
+                            }
 
                             DesktopButton {
                                 id: skipButton
@@ -754,7 +813,7 @@ FocusScope {
                                         spacing: 6
 
                                         DesktopButton {
-                                            visible: self && memberData && memberData.state === "stepped_out"
+                                            visible: self && root.steppedOut
                                             text: "Return to party"
                                             size: "sm"
                                             variant: "primary"
@@ -1036,7 +1095,7 @@ FocusScope {
                         text: "Step out"
                         size: "sm"
                         variant: "secondary"
-                        visible: root.me === null || root.me.state !== "stepped_out"
+                        visible: !root.steppedOut
                         enabled: root.pendingAction.length === 0
                         onClicked: root.stepOut()
                     }
@@ -1047,7 +1106,7 @@ FocusScope {
                         text: "Return to party"
                         size: "sm"
                         variant: "primary"
-                        visible: root.me !== null && root.me.state === "stepped_out"
+                        visible: root.steppedOut
                         enabled: root.pendingAction.length === 0
                         onClicked: root.returnToParty()
                     }
