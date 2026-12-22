@@ -4,6 +4,10 @@
 
 #include <QTest>
 
+#ifdef Q_OS_UNIX
+#include <signal.h>
+#endif
+
 using namespace baander::input;
 
 class Sdl3GamepadTest : public QObject
@@ -44,6 +48,27 @@ private slots:
         QTest::qWait(20);
         source.stop();
     }
+
+#ifdef Q_OS_UNIX
+    void leavesTheRequestsToEndTheProcessToTheSystem()
+    {
+        SdlGamepadSource source;
+        for (const int request : {SIGTERM, SIGINT}) {
+            // SDL replaces only the system's own handling, and Qt Test has replaced that already.
+            struct sigaction system {};
+            struct sigaction before {};
+            struct sigaction during {};
+            system.sa_handler = SIG_DFL;
+            QCOMPARE(sigaction(request, &system, &before), 0);
+            const bool started = source.start([](GamepadButton, bool) {});
+            QCOMPARE(sigaction(request, nullptr, &during), 0);
+            source.stop();
+            QCOMPARE(sigaction(request, &before, nullptr), 0);
+            if (!started) QSKIP("SDL3 gamepad subsystem is not available in this environment");
+            QVERIFY(during.sa_handler == SIG_DFL);
+        }
+    }
+#endif
 };
 
 QTEST_GUILESS_MAIN(Sdl3GamepadTest)

@@ -68,6 +68,8 @@ bool SdlGamepadSource::start(ButtonCallback onButton)
 {
     stop();
 #ifdef BAANDER_QT_HAVE_SDL3
+    // SDL would turn SIGTERM and SIGINT into a quit event that this event loop has no use for.
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return false;
     initialized_.store(true);
     onButton_ = std::move(onButton);
