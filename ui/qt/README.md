@@ -86,6 +86,7 @@ The desktop turns on `MusicEngine::setLocalPlayback()`, which adds the web playe
   `/api/user/player-preferences/`. After a 409 it reloads the saved version and sends the pending changes on top.
 - `MusicQueueStore` keeps the queue, its position and the preferences on the device, in one private file per server
   and account under `music-queues` in the application's data directory. The queue comes back without playing.
+  [Playback destinations](#playback-destinations) describes how it relates to a queue on another device.
 
 The TV box keeps its own volume, plays in queue order, and asks once for an encode of a track that fails, without
 reconnecting.
@@ -213,7 +214,8 @@ signed-in box without an active member shows the picker, and picking a member (w
 needed) switches the active member and lands on the shell. The controller starts `MemberLiveSessions` for every signed-in member, gates their transfer prepares through
 `SendArbitrator` and `WatchTogether` with the TV prompt and failure overlays, and binds the active member's catalog,
 viewing and lyrics models to that member's client. `EnginePlaybackAdapter` maps playback endpoint commands onto `MusicEngine` and
-`VideoPlayerSession`/`VideoPlaybackEngine`, so local screens and remote sends share the same player. `main.cpp`
+`VideoPlayerSession`/`VideoPlaybackEngine`, so local screens and remote sends share the same player. In desktop mode
+the members' endpoints answer a send as busy and only the desktop account's endpoint reaches the engines. `main.cpp`
 creates `DesktopAuthController` and `DesktopApi`, exposes them as `desktopAuth` and `desktopApi`, and `Main.qml`
 passes `DesktopAuthRoot` as the desktop window's auth component. `Main.qml` owns the
 TV and desktop windows, binding `appController`, `uiModeController`, `playbackOverlay` and the desktop auth bridge
@@ -404,8 +406,9 @@ these send tests.
 
 `tst_preview_desktop` signs two installations of the desktop client in as `user@baander.test`. One renames a
 playlist and the other must hear of it. It then plays a film and a song through mpv without a picture or sound,
-checks the position and the play that the server recorded, and downloads the film and verifies its checksum. It
-removes its playlist, download, device and position again. The film tests skip unless the preview has this film:
+checks the position and the play that the server recorded, moves a song from one installation to the other and back,
+and downloads the film and verifies its checksum. It removes its playlist, download, device and position again. The
+film tests skip unless the preview has this film:
 
 ```sh
 make exec cmd="sh ui/qt/tests/preview/make-check-film.sh /storage/media/qt-check"
@@ -1062,6 +1065,44 @@ on recovery. `tst_desktop_live` covers the session against a local HTTP and WebS
 fixtures in `tests/Fixtures/LiveUpdates`; `tst_desktop_live_reload.qml` and `tst_desktop_live_pages.qml` cover the
 helper, the pages that use it and the outage notices, and `tst_desktop_live_video_pages.qml` the movie, TV, people
 and search pages.
+
+### Playback destinations
+
+`PlaybackSessionClient` (`src/core/playback_session_client.h`) joins the server-held playback session of the signed-in
+account while desktop mode is on. It registers this computer as a destination through `PlaybackEndpointClient`, on
+the socket of `DesktopLive`, and is `appController.playbackSession` in QML. `DesktopPlaybackDestinationMenu` in the
+now-playing bar and in the video player lists the account's destinations and moves playback between them.
+
+`PlaybackAuthority` decides who the engines answer to: `Local`, `Remote` or `Party`. `MusicEngine` and
+`AppController` offer it every play, pause, skip, seek, volume and queue change before they carry it out. With the
+owner `Local` they carry it out; another owner receives it as a `PlaybackIntent` and the engines stay as they are. An
+owner calls `take(owner, handler)` and `release(owner)`, and holds a `PlaybackAuthority::Driver` while it carries out
+a command on the engines. A party outranks a remote destination. Radio streams, disc menus and disc titles play only
+on this computer, so nobody is asked about them.
+
+Playback that starts here starts at once and is told to the session afterwards, so a slow or missing server does not
+delay it. A transfer pauses what plays here only when the destination has prepared it, and stops it only when the
+destination has confirmed that it plays. A destination that was told to start and never answered leaves the transfer
+`uncertain`. Nothing here takes over from it until it confirms that it stopped or the listener chooses "Play here
+anyway", which the server accepts only for a destination that has gone. While another device plays, the bar shows its
+state and its buttons send control requests.
+
+Three queues can meet on this computer:
+
+- A queue that arrives with playback replaces this computer's queue and is stored as its own. A song goes on at the
+  position it had there and is not recorded as a new play.
+- While another device plays, the queue panel shows the session's queue, and edits change the queue on that device.
+  The stored queue stays as it was and returns when the other device's playback ends there.
+- Playback that comes back here makes the session's queue this computer's queue.
+
+A close reports the position to the server. After a crash, the record in `playback-recovery` below the desktop data
+directory proves to the server that the earlier run is gone. The server then releases its playback, and a song comes
+back paused at the last saved position. A video is offered in the destination menu instead, because it would open the
+player. Only one running program per data directory keeps that record; a second one registers as a destination of its
+own and recovers nothing.
+
+`tst_playback_session_client` covers the protocol against `FakePlaybackServer`, `tst_desktop_destinations` the
+engines behind it, and `tst_desktop_playback_destinations.qml` the menu and the bar.
 
 ### Desktop tests
 

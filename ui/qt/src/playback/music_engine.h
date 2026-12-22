@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/api_client.h"
+#include "core/playback_authority.h"
 #include "core/playback_queue.h"
 #include "playback/audio_analysis.h"
 #include "playback/audio_outputs.h"
@@ -102,6 +103,21 @@ public:
     void setLoudnessCachePath(const QString &path);
     void setRecoveryTiming(const MusicRecovery::Timing &timing);
     void setQueueDirectory(const QString &directory) { queueStore_.setDirectory(directory); }
+    /**
+     * Asks this authority before the engine carries out what the listener wants: play, pause, skip,
+     * seek, volume and queue changes. Radio streams play only on this device and ask nobody.
+     */
+    void setAuthority(core::PlaybackAuthority *authority) { authority_ = authority; }
+
+    /** Plays a queue that another device played, from where it was there. */
+    bool startQueue(const QVariantList &tracks, int index, double position, bool paused);
+    /**
+     * Shows the queue another device plays without playing it. The queue kept on this device stays
+     * what it was until endMirror().
+     */
+    void mirrorQueue(const QVariantList &tracks, int index, bool playing);
+    /** Makes the shown queue this device's own, or puts back the one it had. */
+    void endMirror(bool keepShown);
 
     void setLocalPlayback(bool local);
     /** The account whose queue and preferences this device keeps; an empty one keeps nothing. */
@@ -307,6 +323,14 @@ private:
     void setBackendVolume(MediaBackend *backend, double volume);
     void applyCrossfadeVolumes(double progress);
 
+    using IntentAction = core::PlaybackIntent::Action;
+    /** Whether somebody else has playback and took the intent. */
+    bool offered(IntentAction action, double value = 0, int index = 0) const;
+    bool offeredQueue(IntentAction action, const QVariantList &tracks, int index, bool keepState = false) const;
+    void applyVolume(double volume);
+    /** Puts tracks in the queue without starting or stopping anything. */
+    void showQueue(const QVariantList &tracks, int index);
+
     void onPlaylistStarted(const QString &playlistId, const QString &name, const QVariantList &tracks);
     void onQueueIndexChanged();
     void onQueuePlayingChanged();
@@ -322,6 +346,7 @@ private:
     void changePlayerPreferences(const PlayerPreferences &preferences);
 
     QPointer<core::ApiClient> api_;
+    QPointer<core::PlaybackAuthority> authority_;
     core::PlaybackQueue *queue_ = nullptr;
     // The backends read from it on threads of their own, so it outlives them.
     EncodedTrackStreams encodedStreams_;

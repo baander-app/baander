@@ -3,6 +3,8 @@
 
 #include "music_fixture.h"
 
+#include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QUrlQuery>
 #include <QTest>
 
@@ -124,6 +126,8 @@ private slots:
         QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, {musicTrack(u"song-1"_s, u"One"_s, 200)}));
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         fixture.mainBackend->emitPosition(60);
+        // The report of the play is still on its way, and the outage would refuse it.
+        QTRY_COMPARE(fixture.server.plays.size(), 1);
         fixture.server.down = true;
         fixture.mainBackend->emitFinished(u"error"_s);
         QCOMPARE(fixture.engine.state(), u"loading"_s);
@@ -142,7 +146,8 @@ private slots:
         QVERIFY(fixture.engine.recovering());
         fixture.mainBackend->emitPosition(61);
         QVERIFY(!fixture.engine.recovering());
-        QTRY_COMPARE(fixture.server.plays.size(), 1);
+        QTest::qWait(60);
+        QCOMPARE(fixture.server.plays.size(), 1);
     }
 
     void showsAnErrorAfterTheBudgetAndPlayTriesAgain()
@@ -407,6 +412,102 @@ private slots:
         QVERIFY(!restarted.engine.muted());
         restarted.engine.setAccount(kAccount);
         QCOMPARE(restarted.queue.queue().size(), 3);
+    }
+
+    void aMirroredQueueLeavesTheStoredOneAlone()
+    {
+        QTemporaryDir directory;
+        const QVariantList theirs{musicTrack(u"song-8"_s, u"Eight"_s), musicTrack(u"song-9"_s, u"Nine"_s)};
+        {
+            MusicFixture fixture;
+            fixture.engine.setQueueDirectory(directory.path());
+            fixture.engine.setLocalPlayback(true);
+            fixture.engine.setAccount(kAccount);
+            QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks(), 1));
+            fixture.engine.stop();
+
+            // Both queues are at the same place, so only the track itself tells them apart.
+            QSignalSpy trackChanges(&fixture.queue, &PlaybackQueue::currentIndexChanged);
+            fixture.engine.mirrorQueue(theirs, 1, true);
+            QVERIFY(!trackChanges.isEmpty());
+            QCOMPARE(fixture.queue.currentTitle(), u"Nine"_s);
+            QVERIFY(fixture.queue.isPlaying());
+            QCOMPARE(fixture.engine.state(), u"idle"_s);
+            QCOMPARE(fixture.queue.sourceTitle(), QString());
+            // What the program stores while it shows the other queue is still this device's own.
+            fixture.engine.setAccount({});
+            fixture.engine.setAccount(kAccount);
+            QCOMPARE(fixture.queue.currentTitle(), u"Two"_s);
+
+            fixture.engine.mirrorQueue(theirs, 0, true);
+            fixture.engine.endMirror(false);
+            QCOMPARE(fixture.queue.currentTitle(), u"Two"_s);
+            QCOMPARE(fixture.queue.sourceTitle(), u"Album"_s);
+            QVERIFY(!fixture.queue.isPlaying());
+
+            fixture.engine.mirrorQueue(theirs, 0, true);
+            fixture.engine.endMirror(true);
+        }
+        MusicFixture next;
+        next.engine.setQueueDirectory(directory.path());
+        next.engine.setLocalPlayback(true);
+        next.engine.setAccount(kAccount);
+        QCOMPARE(next.queue.currentTitle(), u"Eight"_s);
+    }
+
+    void aQueueFromAnotherDeviceIsNotRecordedAsANewPlay()
+    {
+        MusicFixture fixture;
+        fixture.engine.setLocalPlayback(true);
+        QVERIFY(fixture.engine.startQueue(fixture.twoTracks(), 0, 42, false));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.mainBackend->loads.last().start, 42.0);
+        fixture.mainBackend->emitAdvance();
+        QTRY_COMPARE(fixture.server.playedIds(), QStringList{u"song-2"_s});
+    }
+
+    void whoeverHasPlaybackReceivesWhatTheListenerAsks()
+    {
+        using Action = PlaybackIntent::Action;
+        MusicFixture fixture;
+        PlaybackAuthority authority;
+        fixture.engine.setLocalPlayback(true);
+        fixture.engine.setAuthority(&authority);
+        QList<PlaybackIntent> intents;
+        authority.take(PlaybackAuthority::Owner::Remote, [&](const PlaybackIntent &intent) { intents.append(intent); });
+        fixture.engine.mirrorQueue(fixture.threeTracks(), 1, true);
+
+        fixture.engine.togglePause();
+        fixture.engine.next();
+        fixture.engine.previous();
+        fixture.engine.seek(30);
+        fixture.engine.setVolume(0.5);
+        QVERIFY(fixture.engine.removeFromQueue(1));
+        QVERIFY(fixture.engine.removeFromQueue(2));
+        fixture.engine.playAt(0);
+        fixture.engine.clearQueue();
+        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks(), 1));
+
+        const QList<Action> expected{Action::TogglePause, Action::Next, Action::Previous, Action::Seek, Action::Volume,
+                                     Action::Load, Action::Queue, Action::Load, Action::Queue, Action::Load};
+        QCOMPARE(intents.size(), expected.size());
+        for (qsizetype i = 0; i < expected.size(); ++i) QCOMPARE(intents.at(i).action, expected.at(i));
+        QCOMPARE(intents.at(1).index, 2);
+        QCOMPARE(intents.at(2).index, 0);
+        QCOMPARE(intents.at(3).value, 30.0);
+        // The current track left the queue, so the one behind it takes its place in the same state.
+        QCOMPARE(intents.at(5).media.value(u"publicId"_s).toString(), u"song-3"_s);
+        QVERIFY(intents.at(5).keepState);
+        QCOMPARE(intents.at(6).index, 1);
+        QCOMPARE(intents.last().media.value(u"publicId"_s).toString(), u"song-2"_s);
+        QCOMPARE(fixture.engine.state(), u"idle"_s);
+        QCOMPARE(fixture.engine.volume(), 1.0);
+        QCOMPARE(fixture.mainBackend->loads.size(), 0);
+
+        // The owner's own command reaches the engine.
+        const PlaybackAuthority::Driver driver(&authority);
+        fixture.engine.setVolume(0.5);
+        QCOMPARE(fixture.engine.volume(), 0.5);
     }
 
     void savesChangedPreferencesOverAnotherClientsVersion()

@@ -832,13 +832,13 @@ bool VideoPlayerSession::applySubtitleTrack(const QString &key)
     return false;
 }
 
-bool VideoPlayerSession::selectSubtitleTrack(const QString &key)
+bool VideoPlayerSession::selectSubtitleTrack(const QString &key, bool remember)
 {
     // Cleared first: an immediate failure of the new track reports through the notice.
     setNotice({});
     if (!applySubtitleTrack(key)) return false;
     chosenSubtitleKey_ = key;
-    if (preferences_ && !episodeId_.isEmpty()) {
+    if (remember && preferences_ && !episodeId_.isEmpty()) {
         preferences_->saveSubtitle(key == QStringLiteral("off") ? QString() : key,
                                    [this](bool ok, const QString &error) {
             savePreferenceError(ok, error);

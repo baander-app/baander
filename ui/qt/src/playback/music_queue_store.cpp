@@ -11,6 +11,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <utility>
 
 namespace baander::playback {
 
@@ -53,18 +54,47 @@ QString MusicQueueStore::filePath() const
 QJsonObject MusicQueueStore::open(const QString &account)
 {
     if (timer_.isActive()) flush();
+    held_.reset();
     account_ = account;
     if (!queue_) return {};
     QJsonObject stored;
     if (QFile file(filePath()); !account_.isEmpty() && file.open(QIODevice::ReadOnly)) {
         stored = QJsonDocument::fromJson(file.readAll()).object();
     }
+    restore(stored);
+    timer_.stop();
+    return stored;
+}
+
+void MusicQueueStore::restore(const QJsonObject &stored)
+{
     const QJsonObject source = stored.value(QStringLiteral("source")).toObject();
     queue_->restore(source.value(QStringLiteral("id")).toString(), source.value(QStringLiteral("title")).toString(),
                     stored.value(QStringLiteral("queue")).toArray().toVariantList(),
                     stored.value(QStringLiteral("currentIndex")).toInt());
-    timer_.stop();
-    return stored;
+}
+
+QJsonObject MusicQueueStore::shownQueue() const
+{
+    return {
+        {QStringLiteral("queue"), QJsonArray::fromVariantList(queue_->queue())},
+        {QStringLiteral("currentIndex"), queue_->currentIndex()},
+        {QStringLiteral("source"), QJsonObject{{QStringLiteral("id"), queue_->sourceId()},
+                                               {QStringLiteral("title"), queue_->sourceTitle()}}},
+    };
+}
+
+void MusicQueueStore::hold()
+{
+    if (queue_ && !held_) held_ = shownQueue();
+}
+
+void MusicQueueStore::release(bool keepShown)
+{
+    if (!held_) return;
+    const QJsonObject held = *std::exchange(held_, std::nullopt);
+    if (!keepShown && queue_) restore(held);
+    saveLater();
 }
 
 void MusicQueueStore::saveLater()
@@ -76,14 +106,9 @@ void MusicQueueStore::flush()
 {
     timer_.stop();
     if (account_.isEmpty() || !queue_) return;
-    QJsonObject stored = settings_ ? settings_() : QJsonObject{};
-    const QJsonObject queue{
-        {QStringLiteral("queue"), QJsonArray::fromVariantList(queue_->queue())},
-        {QStringLiteral("currentIndex"), queue_->currentIndex()},
-        {QStringLiteral("source"), QJsonObject{{QStringLiteral("id"), queue_->sourceId()},
-                                               {QStringLiteral("title"), queue_->sourceTitle()}}},
-    };
-    for (auto it = queue.begin(); it != queue.end(); ++it) stored.insert(it.key(), it.value());
+    QJsonObject stored = held_ ? *held_ : shownQueue();
+    const QJsonObject settings = settings_ ? settings_() : QJsonObject{};
+    for (auto it = settings.begin(); it != settings.end(); ++it) stored.insert(it.key(), it.value());
     QString error;
     if (!core::writePrivateFile(filePath(), QJsonDocument(stored).toJson(QJsonDocument::Compact), true, &error)) {
         qWarning().noquote() << "The music queue could not be saved:" << error;

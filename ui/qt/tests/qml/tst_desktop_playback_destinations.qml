@@ -1,0 +1,280 @@
+import QtQuick
+import QtTest
+import Baander.Desktop.Components
+import Baander.Desktop.Shell
+
+TestCase {
+    id: testCase
+    name: "DesktopPlaybackDestinations"
+    when: windowShown
+    width: 1440
+    height: 900
+
+    Component {
+        id: sessionComponent
+        QtObject {
+            property bool connected: true
+            property var destinations: [
+                { incarnationId: "here", name: "artemis", kind: "browser", local: true, active: true, compatible: true },
+                { incarnationId: "kitchen", name: "Kitchen", kind: "browser", local: false, active: false, compatible: true },
+                { incarnationId: "speaker", name: "Speaker", kind: "browser", local: false, active: false, compatible: false }
+            ]
+            property bool remote: false
+            property string activeName: ""
+            property string remoteKind: ""
+            property string videoTitle: ""
+            property bool playing: false
+            property real position: 0
+            property real duration: 0
+            property real volume: -1
+            property string transferState: ""
+            property bool transferTargetGone: false
+            property bool unconfirmed: false
+            property bool overridable: false
+            property bool resumable: false
+            property bool busy: false
+            property string message: ""
+            property string recoveryMessage: ""
+            property bool recoveryRetryable: false
+            property var calls: []
+            signal changed()
+            signal failed(string message)
+            function record(call) { calls = calls.concat([call]) }
+            function transferTo(id) { record("transferTo " + id) }
+            function playHere() { record("playHere") }
+            function checkDestination() { record("checkDestination") }
+            function playHereAnyway() { record("playHereAnyway"); busy = true }
+            function retryRecovery() { record("retryRecovery") }
+            function takeAway() {
+                remote = true;
+                activeName = "Kitchen";
+                remoteKind = "song";
+                playing = true;
+                position = 61;
+                duration = 180;
+                volume = 0.25;
+                destinations = destinations.map(entry => Object.assign({}, entry,
+                    { active: entry.incarnationId === "kitchen" }));
+                changed();
+            }
+        }
+    }
+
+    Component {
+        id: controllerComponent
+        QtObject {
+            property var playbackSession: null
+            property QtObject playbackQueue: QtObject {
+                property var queue: [{ title: "Kitchen Song", artistName: "ABBA", publicId: "song-1", length: 180 }]
+                property int currentIndex: 0
+                property var currentTrack: queue[0]
+                property bool playing: false
+            }
+            // This device's own engine is idle while another one plays.
+            property QtObject musicEngine: QtObject {
+                property var currentTrack: ({})
+                property int currentIndex: -1
+                property string state: "idle"
+                property real position: 0
+                property real duration: 0
+                property real volume: 0.9
+                property bool muted: false
+                property bool shuffle: false
+                property string repeat: "off"
+                property bool recovering: false
+                property var calls: []
+                function record(call) { calls = calls.concat([call]) }
+                function togglePause() { record("togglePause") }
+                function toggleMute() { record("toggleMute") }
+                function previous() { record("previous") }
+                function next() { record("next") }
+                function seek(seconds) { record("seek " + seconds) }
+                function setVolume(level) { record("setVolume " + level) }
+            }
+            property QtObject videoEngine: QtObject {
+                property string title: ""
+                property string state: "idle"
+            }
+            property QtObject lyricsModel: QtObject {
+                property real position: -1
+                function setPosition(seconds) { position = seconds }
+            }
+            property bool playerOpen: false
+        }
+    }
+
+    Component {
+        id: toastHostComponent
+        QtObject {
+            property var messages: []
+            function notify(text, kind) { messages = messages.concat([kind + ": " + text]) }
+        }
+    }
+
+    Component {
+        id: barComponent
+        DesktopNowPlayingBar { width: testCase.width; y: testCase.height - height }
+    }
+
+    property var session: null
+    property var controller: null
+    property var bar: null
+    readonly property var menu: bar ? bar.destinationMenu.menu : null
+
+    function init() {
+        session = createTemporaryObject(sessionComponent, testCase);
+        controller = createTemporaryObject(controllerComponent, testCase, { playbackSession: session });
+        bar = createTemporaryObject(barComponent, testCase.Window.window.contentItem, { controller: controller });
+        verify(bar);
+        verify(waitForPolish(testCase.Window.window));
+    }
+
+    function openMenu() {
+        mouseClick(bar.destinationMenu);
+        tryCompare(menu, "opened", true);
+        verify(waitForPolish(testCase.Window.window));
+    }
+
+    function entry(name) {
+        return findChild(bar.destinationMenu.entries, name);
+    }
+
+    function test_choosing_a_destination_moves_playback() {
+        openMenu();
+        compare(entry("playbackDestination-artemis").text, "This computer — Active");
+        verify(!entry("playbackDestination-artemis").enabled);
+        compare(entry("playbackDestination-Speaker").text, "Speaker — Media not supported");
+        verify(!entry("playbackDestination-Speaker").enabled);
+        verify(!entry("playbackDestinationReturn").visible);
+
+        mouseClick(entry("playbackDestination-Kitchen"));
+        compare(session.calls, ["transferTo kitchen"]);
+        tryCompare(menu, "opened", false);
+
+        session.transferState = "preparing";
+        session.busy = true;
+        verify(findChild(bar.destinationMenu, "playbackDestinationTransferring").visible);
+        compare(bar.destinationMenu.tooltip, "Transferring playback…");
+        openMenu();
+        verify(!entry("playbackDestination-Kitchen").enabled);
+    }
+
+    function test_the_arrow_keys_choose_a_destination() {
+        openMenu();
+        tryVerify(() => menu.contentItem.activeFocus);
+        keyClick(Qt.Key_Down);
+        verify(entry("playbackDestination-Kitchen").activeFocus);
+        keyClick(Qt.Key_Down);
+        verify(entry("playbackDestination-Kitchen").activeFocus);
+        session.resumable = true;
+        keyClick(Qt.Key_Down);
+        verify(entry("playbackDestinationResume").activeFocus);
+        keyClick(Qt.Key_Up);
+        keyClick(Qt.Key_Return);
+        compare(session.calls, ["transferTo kitchen"]);
+        tryCompare(menu, "visible", false);
+    }
+
+    function test_the_menu_opens_inside_the_window() {
+        openMenu();
+        const top = menu.contentItem.mapToItem(null, 0, 0).y;
+        verify(top >= 0);
+        verify(top + menu.contentItem.height <= bar.mapToItem(null, 0, bar.height).y);
+    }
+
+    function test_the_bar_shows_and_controls_the_other_device() {
+        session.takeAway();
+        compare(bar.titleText.text, "Kitchen Song");
+        compare(bar.playPauseButton.iconName, "pause");
+        compare(bar.positionLabel.text, "1:01");
+        compare(bar.durationLabel.text, "3:00");
+        compare(bar.volumeSlider.value, 0.25);
+        compare(bar.destinationMenu.tooltip, "Playing on Kitchen");
+        compare(controller.lyricsModel.position, 61);
+
+        mouseClick(bar.playPauseButton);
+        mouseClick(bar.nextButton);
+        bar.seekTo(90);
+        bar.toggleMute();
+        compare(controller.musicEngine.calls, ["togglePause", "next", "seek 90", "setVolume 0"]);
+
+        session.volume = 0;
+        bar.toggleMute();
+        compare(controller.musicEngine.calls[4], "setVolume 0.25");
+
+        openMenu();
+        mouseClick(entry("playbackDestinationReturn"));
+        compare(session.calls, ["playHere"]);
+    }
+
+    function test_a_video_on_the_other_device_has_no_neighbours() {
+        session.takeAway();
+        session.remoteKind = "video";
+        session.videoTitle = "Arrival";
+        compare(bar.titleText.text, "Arrival");
+        verify(!bar.nextButton.enabled);
+        verify(!bar.previousButton.enabled);
+        verify(bar.playPauseButton.enabled);
+    }
+
+    function test_an_uncertain_transfer_offers_check_and_play_here_anyway() {
+        session.transferState = "uncertain";
+        compare(bar.destinationMenu.iconName, "warning");
+        openMenu();
+        verify(!entry("playbackDestination-Kitchen").enabled);
+        verify(!entry("playbackDestinationOverride").visible);
+        mouseClick(entry("playbackDestinationCheck"));
+        compare(session.calls, ["checkDestination"]);
+
+        session.overridable = true;
+        verify(entry("playbackDestinationHold").text.indexOf("It is unavailable. Play here anyway ends its hold") > 0);
+        verify(waitForPolish(testCase.Window.window));
+        mouseClick(entry("playbackDestinationOverride"));
+        compare(session.calls, ["checkDestination", "playHereAnyway"]);
+        // The answer is still open, so the menu stays to show a refusal where it was asked.
+        verify(menu.opened);
+        session.transferState = "";
+        session.overridable = false;
+        session.busy = false;
+        session.changed();
+        tryCompare(menu, "opened", false);
+    }
+
+    function test_a_lost_device_is_named() {
+        session.takeAway();
+        session.unconfirmed = true;
+        openMenu();
+        verify(entry("playbackDestinationHold").text.startsWith("Kitchen is unavailable and has not confirmed that it stopped."));
+        verify(!entry("playbackDestinationReturn").visible);
+    }
+
+    function test_recovery_and_resuming() {
+        session.recoveryMessage = "Previous local playback stopped. Resume when ready.";
+        session.resumable = true;
+        openMenu();
+        compare(entry("playbackDestinationRecovery").text, "Previous local playback stopped. Resume when ready.");
+        mouseClick(entry("playbackDestinationResume"));
+        compare(session.calls, ["playHere"]);
+        tryCompare(menu, "opened", false);
+
+        session.resumable = false;
+        session.recoveryRetryable = true;
+        openMenu();
+        mouseClick(entry("playbackDestinationRetry"));
+        compare(session.calls, ["playHere", "retryRecovery"]);
+    }
+
+    function test_a_failure_is_a_toast_unless_the_menu_shows_it() {
+        const host = createTemporaryObject(toastHostComponent, testCase);
+        const before = DesktopToasts.host;
+        DesktopToasts.host = host;
+        session.failed("The TV declined.");
+        compare(host.messages, ["error: The TV declined."]);
+        openMenu();
+        session.message = "The TV declined.";
+        session.failed("The TV declined.");
+        compare(host.messages.length, 1);
+        verify(entry("playbackDestinationMessage").visible);
+        DesktopToasts.host = before;
+    }
+}

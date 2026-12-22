@@ -220,6 +220,8 @@ signals:
     void operationFinished(const QString &operation, bool ok, const QString &message);
     void authorizationRedirectRequested(const QString &redirectUri);
     void sessionExpired();
+    /** Requests started now still belong to the session that logout() is about to revoke. */
+    void signingOut();
 
 private:
     void loadSavedSession();

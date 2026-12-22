@@ -26,6 +26,7 @@ qt_add_qml_module(desktop_components
         DesktopLiveReload.qml
         DesktopMenu.qml
         DesktopPanel.qml
+        DesktopPlaybackDestinationMenu.qml
         DesktopScrollArea.qml
         DesktopSelection.qml
         DesktopSkeleton.qml

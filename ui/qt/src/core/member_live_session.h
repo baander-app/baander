@@ -19,14 +19,10 @@
 
 namespace baander::core {
 
-/** The playback page identity of this process: created once and shared by every member's endpoint. */
-QString processPageIdentity();
-
 /**
- * One signed-in member's live socket and `tv` playback endpoint. It registers the member's device
- * and endpoint, keeps the endpoint alive across socket loss with the same page identity, queues
- * reports while the socket is down, releases the member on a switch, and sends close reports on
- * app exit.
+ * One signed-in member's live socket and `tv` playback endpoint. It keeps the endpoint alive across
+ * socket loss with the same page identity, queues reports while the socket is down, releases the
+ * member on a switch, and sends close reports on app exit.
  */
 class MemberLiveSession : public QObject
 {
@@ -82,12 +78,7 @@ private:
         WaitingFresh,
     };
 
-    void onSocketConnected();
-    void onSocketDisconnected();
-    void registerDevice();
-    void scheduleRegistrationRetry();
     void onEndpointRegistered(const QJsonObject &snapshot);
-    void onEndpointError(const QString &message);
     void onSnapshotChanged(const QJsonObject &snapshot);
     void finishStopAndClose();
     void sendCloseReport(std::function<void()> done);
@@ -106,12 +97,10 @@ private:
     LiveSocket *socket_ = nullptr;
     PlaybackEndpointClient *endpoint_ = nullptr;
     OfflineReportQueue *reports_ = nullptr;
-    QTimer registrationRetryTimer_;
     QTimer leaveTimer_;
     QString error_;
     PlaybackObservation lastObservation_;
     bool hasObservation_ = false;
-    bool registeringDevice_ = false;
     bool shuttingDown_ = false;
 
     LeavePhase leavePhase_ = LeavePhase::None;

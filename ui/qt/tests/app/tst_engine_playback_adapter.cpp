@@ -3,7 +3,9 @@
 #include "app/playback_adapter.h"
 #include "core/api_client.h"
 #include "core/file_key_store.h"
+#include "core/playback_authority.h"
 #include "core/playback_queue.h"
+#include "core/song_lookup.h"
 #include "playback/music_engine.h"
 #include "playback/output_capabilities.h"
 #include "playback/video_playback_engine.h"
@@ -18,6 +20,8 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
+#include <QUrlQuery>
 
 using namespace Qt::StringLiterals;
 using namespace baander::app;
@@ -130,6 +134,46 @@ public:
             {u"position"_s, 0},
             {u"desiredState"_s, u"playing"_s},
         };
+    }
+};
+
+/** The desktop's player: the listener uses the engines, and the session's commands reach them too. */
+class LocalFixture : public AdapterFixture
+{
+public:
+    SongLookup songs;
+    PlaybackAuthority authority;
+
+    LocalFixture()
+    {
+        server.setHandler([](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/songs/") {
+                QJsonArray songs;
+                const QUrl url(QString::fromUtf8(request.target));
+                for (const QString &id : QUrlQuery(url).queryItemValue(u"publicIds"_s).split(u',')) {
+                    if (!id.startsWith(u"gone"_s)) songs.append(songJson(id, u"Title "_s + id));
+                }
+                return jsonResponse(200, QJsonObject{{u"data"_s, songs}});
+            }
+            if (request.path == "/api/movies/movie-arrival") {
+                return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{{u"title"_s, u"Arrival"_s}}}});
+            }
+            return mediaFixtureHandler(request);
+        });
+        songs.setApiClient(&api);
+        music.setLocalPlayback(true);
+        music.setAuthority(&authority);
+        adapter->setLocalPlayback(true);
+        adapter->setAuthority(&authority);
+        adapter->setCatalog(&songs, &api);
+    }
+
+    PlaybackAdapterResult prepare(const QJsonObject &payload)
+    {
+        std::optional<PlaybackAdapterResult> result;
+        adapter->prepare(command(u"prepare"_s, payload), [&](const PlaybackAdapterResult &value) { result = value; });
+        if (!QTest::qWaitFor([&] { return result.has_value(); })) return {.ok = false, .error = u"no answer"_s};
+        return *result;
     }
 };
 
@@ -313,6 +357,198 @@ private slots:
         QVERIFY2(result.ok, qPrintable(result.error));
         QCOMPARE(result.observation.observedState, u"stopped"_s);
         QVERIFY(fixture.queue.queue().isEmpty());
+    }
+
+    void aSongFromAnotherDeviceGoesOnWhereItWas()
+    {
+        LocalFixture fixture;
+        // The session's intents reach the other device until this one has taken over.
+        fixture.authority.take(PlaybackAuthority::Owner::Remote, [](const PlaybackIntent &) {});
+        // The same song twice, and the second one plays.
+        QJsonObject payload = fixture.songPayload({u"song-1"_s, u"song-2"_s, u"song-1"_s}, 2);
+        payload.insert(u"position"_s, 42);
+        QVERIFY(fixture.prepare(payload).ok);
+        QCOMPARE(fixture.music.state(), u"idle"_s);
+
+        const PlaybackAdapterResult result = fixture.execute(u"start"_s, payload);
+        QVERIFY2(result.ok, qPrintable(result.error));
+        QCOMPARE(fixture.queue.queue().size(), 3);
+        QCOMPARE(fixture.queue.currentIndex(), 2);
+        QCOMPARE(fixture.queue.queue().at(1).toMap().value(u"title"_s).toString(), u"Title song-2"_s);
+        QCOMPARE(fixture.musicBackend->loads.last().start, 42.0);
+        QVERIFY(fixture.queue.isPlaying());
+
+        const PlaybackContent content = fixture.adapter->content();
+        QVERIFY(content.loaded && content.busy);
+        QCOMPARE(content.queue, (QStringList{u"song-1"_s, u"song-2"_s, u"song-1"_s}));
+        QCOMPARE(content.index, 2);
+
+        payload.insert(u"desiredState"_s, u"paused"_s);
+        QCOMPARE(fixture.execute(u"start"_s, payload).observation.observedState, u"paused"_s);
+        QVERIFY(!fixture.queue.isPlaying());
+    }
+
+    void aSongSentToTheTvGoesOnWhereItWas()
+    {
+        AdapterFixture fixture;
+        // The same song twice, and the second one plays.
+        QJsonObject payload = fixture.songPayload({u"song-1"_s, u"song-2"_s, u"song-1"_s}, 2);
+        payload.insert(u"position"_s, 42);
+        const PlaybackAdapterResult result = fixture.execute(u"start"_s, payload);
+        QVERIFY2(result.ok, qPrintable(result.error));
+        QCOMPARE(result.observation.observedState, u"playing"_s);
+        QCOMPARE(fixture.queue.queue().size(), 3);
+        QCOMPARE(fixture.queue.currentIndex(), 2);
+        QCOMPARE(fixture.musicBackend->loads.last().start, 42.0);
+        QVERIFY(fixture.queue.isPlaying());
+
+        payload.insert(u"desiredState"_s, u"paused"_s);
+        QCOMPARE(fixture.execute(u"start"_s, payload).observation.observedState, u"paused"_s);
+        QVERIFY(!fixture.queue.isPlaying());
+    }
+
+    void aSongOutsideTheSessionsQueuePlaysAlone_data()
+    {
+        QTest::addColumn<bool>("local");
+        QTest::newRow("desktop") << true;
+        QTest::newRow("tv") << false;
+    }
+
+    void aSongOutsideTheSessionsQueuePlaysAlone()
+    {
+        QFETCH(bool, local);
+        LocalFixture fixture;
+        fixture.adapter->setLocalPlayback(local);
+        const PlaybackAdapterResult result = fixture.execute(
+            u"start"_s, fixture.songPayload({u"song-1"_s, u"song-2"_s}, 1, u"song-9"_s));
+        QVERIFY2(result.ok, qPrintable(result.error));
+        QCOMPARE(fixture.queue.queue().size(), 1);
+        QCOMPARE(fixture.music.currentTrack().value(u"publicId"_s).toString(), u"song-9"_s);
+    }
+
+    void aSubtitleChosenOnAnotherDeviceAppliesHere_data()
+    {
+        QTest::addColumn<bool>("local");
+        QTest::newRow("desktop") << true;
+        QTest::newRow("tv") << false;
+    }
+
+    void aSubtitleChosenOnAnotherDeviceAppliesHere()
+    {
+        QFETCH(bool, local);
+        LocalFixture fixture;
+        fixture.adapter->setLocalPlayback(local);
+        QList<QByteArray> saved;
+        fixture.server.setHandler([&saved](const LocalHttpServer::Request &request) {
+            if (request.path.endsWith("/playback-information")) {
+                return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{
+                    {u"audioTracks"_s, QJsonArray{}},
+                    {u"subtitleTracks"_s, QJsonArray{QJsonObject{
+                        {u"key"_s, u"s4"_s}, {u"sourceKind"_s, u"embedded"_s}, {u"listingRevision"_s, u"rev-1"_s},
+                        {u"index"_s, 4}, {u"language"_s, u"eng"_s}, {u"title"_s, u"English"_s}, {u"codec"_s, u"subrip"_s},
+                        {u"isDefault"_s, false}, {u"isForced"_s, false}, {u"isSdh"_s, false}, {u"isText"_s, true}}}},
+                    {u"chapters"_s, QJsonArray{}},
+                }}});
+            }
+            if (request.path.startsWith("/api/user/subtitle-preferences") && request.method != "GET") saved.append(request.body);
+            return mediaFixtureHandler(request);
+        });
+        QJsonObject payload = videoPayload();
+        QJsonObject media = payload.value(u"media"_s).toObject();
+        media.insert(u"viewing"_s, QJsonObject{{u"titleKind"_s, u"episode"_s}, {u"titleId"_s, u"episode-1"_s}});
+        payload.insert(u"media"_s, media);
+        QVERIFY(fixture.execute(u"start"_s, payload).ok);
+        QCOMPARE(fixture.session.selectedSubtitleKey(), u"off"_s);
+
+        media.insert(u"selectedSubtitleKey"_s, u"s4"_s);
+        media.insert(u"subtitleOffsetMs"_s, 300);
+        payload.insert(u"media"_s, media);
+        payload.insert(u"persistSubtitlePreference"_s, false);
+        PlaybackAdapterResult result = fixture.execute(u"subtitle"_s, payload);
+        QVERIFY2(result.ok, qPrintable(result.error));
+        QCOMPARE(fixture.session.selectedSubtitleKey(), u"s4"_s);
+        QCOMPARE(fixture.video.subtitleOffsetMs(), 300);
+
+        // The server leaves the offset out at zero.
+        media.remove(u"subtitleOffsetMs"_s);
+        payload.insert(u"media"_s, media);
+        QVERIFY(fixture.execute(u"subtitle"_s, payload).ok);
+        QCOMPARE(fixture.video.subtitleOffsetMs(), 0);
+        QVERIFY(saved.isEmpty());
+
+        media.insert(u"selectedSubtitleKey"_s, u"s9"_s);
+        payload.insert(u"media"_s, media);
+        QVERIFY(!fixture.execute(u"subtitle"_s, payload).ok);
+        QCOMPARE(fixture.session.selectedSubtitleKey(), u"s4"_s);
+
+        media.insert(u"selectedSubtitleKey"_s, u"off"_s);
+        payload.insert(u"media"_s, media);
+        payload.remove(u"persistSubtitlePreference"_s);
+        QVERIFY(fixture.execute(u"subtitle"_s, payload).ok);
+        QTRY_COMPARE(saved.size(), 1);
+    }
+
+    void aSongTheLibraryLacksIsRefusedBeforeAnythingStops()
+    {
+        LocalFixture fixture;
+        QVERIFY(fixture.queue.startPlaylist(u"p"_s, u"Mine"_s, {QVariantMap{{u"publicId"_s, u"song-9"_s}}}, 0));
+        QTRY_COMPARE(fixture.music.state(), u"playing"_s);
+
+        const PlaybackAdapterResult refused = fixture.prepare(fixture.songPayload({u"gone-1"_s, u"song-2"_s}));
+        QVERIFY(!refused.ok);
+        QCOMPARE(refused.rejectionReason, u"media_unavailable"_s);
+        QVERIFY(fixture.prepare(fixture.songPayload({u"song-2"_s, u"gone-1"_s})).ok);
+        QCOMPARE(fixture.music.state(), u"playing"_s);
+        QCOMPARE(fixture.queue.sourceTitle(), u"Mine"_s);
+    }
+
+    void playbackThatMovesAwayIsPausedAndItsQueueStays()
+    {
+        LocalFixture fixture;
+        QVERIFY(fixture.queue.startPlaylist(u"p"_s, u"Mine"_s, {QVariantMap{{u"publicId"_s, u"song-1"_s}}}, 0));
+        QTRY_COMPARE(fixture.music.state(), u"playing"_s);
+
+        PlaybackAdapterResult result;
+        fixture.adapter->quiesce([&](const PlaybackAdapterResult &value) { result = value; });
+        QCOMPARE(result.observation.observedState, u"paused"_s);
+        QVERIFY(fixture.adapter->content().loaded);
+
+        fixture.adapter->stop([&](const PlaybackAdapterResult &value) { result = value; });
+        QCOMPARE(result.observation.observedState, u"stopped"_s);
+        QCOMPARE(fixture.queue.queue().size(), 1);
+        const PlaybackContent content = fixture.adapter->content();
+        QVERIFY(!content.loaded && !content.busy);
+        QCOMPARE(content.media.value(u"publicId"_s).toString(), u"song-1"_s);
+    }
+
+    void aRadioStreamHasNoContentForOtherDevices()
+    {
+        LocalFixture fixture;
+        QVERIFY(fixture.music.playRadioStream(u"https://radio.baander.app/stream"_s, u"Radio"_s, u"station-1"_s));
+        const PlaybackContent content = fixture.adapter->content();
+        QVERIFY(content.busy && !content.loaded);
+        QVERIFY(content.media.isEmpty());
+        QCOMPARE(fixture.adapter->observe().observedState, u"stopped"_s);
+    }
+
+    void aVideoFromAnotherDeviceIsNamedAndKeepsTheMusicQueue()
+    {
+        LocalFixture fixture;
+        QVERIFY(fixture.queue.startPlaylist(u"p"_s, u"Mine"_s, {QVariantMap{{u"publicId"_s, u"song-1"_s}}}, 0));
+        QJsonObject payload = videoPayload();
+        payload.remove(u"title"_s);
+        payload.insert(u"position"_s, 600);
+        const PlaybackAdapterResult result = fixture.execute(u"start"_s, payload);
+        QVERIFY2(result.ok, qPrintable(result.error));
+        QCOMPARE(fixture.video.title(), u"Arrival"_s);
+        QCOMPARE(fixture.queue.queue().size(), 1);
+        QCOMPARE(fixture.music.state(), u"idle"_s);
+
+        const QJsonObject media = fixture.adapter->content().media;
+        QCOMPARE(media.value(u"publicId"_s).toString(), u"video-movie-arrival"_s);
+        QCOMPARE(media.value(u"viewing"_s).toObject(),
+                 (QJsonObject{{u"titleKind"_s, u"movie"_s}, {u"titleId"_s, u"movie-arrival"_s}}));
+        QCOMPARE(media.value(u"selectedSubtitleKey"_s).toString(), u"off"_s);
     }
 
     void queueCommandRejectsInvalidCursorAndMalformedQueues()

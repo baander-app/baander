@@ -27,7 +27,12 @@ qt_add_library(core STATIC
     playback_adapter.cpp playback_adapter.h
     live_socket.cpp live_socket.h
     offline_report_queue.cpp offline_report_queue.h
+    playback_authority.cpp playback_authority.h
     playback_endpoint_client.cpp playback_endpoint_client.h
+    playback_recovery_store.cpp playback_recovery_store.h
+    playback_session_client.cpp playback_session_client.h
+    song_lookup.cpp song_lookup.h
+    video_title.cpp video_title.h
     member_live_session.cpp member_live_session.h
     member_live_sessions.cpp member_live_sessions.h
     send_arbitrator.cpp send_arbitrator.h

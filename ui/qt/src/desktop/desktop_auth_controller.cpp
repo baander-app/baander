@@ -860,6 +860,7 @@ void DesktopAuthController::logout()
     clearErrorState();
     setNoticeText({});
     if (authenticated_) {
+        emit signingOut();
         PendingLogout logout;
         logout.createdAt = QDateTime::currentDateTimeUtc();
         logout.server = api_->baseUrl();

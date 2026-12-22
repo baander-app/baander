@@ -6,6 +6,8 @@ Item {
     id: root
     property bool running: true
     property color color: DesktopTheme.color.primary
+    /** The ring; the default disappears on a filled button. */
+    property color trackColor: DesktopTheme.color.muted
 
     implicitWidth: 20
     implicitHeight: 20
@@ -17,7 +19,7 @@ Item {
         radius: width / 2
         color: "transparent"
         border.width: 2
-        border.color: DesktopTheme.color.muted
+        border.color: root.trackColor
 
         Rectangle {
             width: 5

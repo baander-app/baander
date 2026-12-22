@@ -178,6 +178,14 @@ AppController::AppController(const AppOptions &options, QObject *parent)
 
     adapter_ = std::make_unique<EnginePlaybackAdapter>(&playbackQueue_, &musicEngine_, &videoEngine_,
                                                        &playerSession_, this);
+    tvAdapter_ = std::make_unique<core::GatedPlaybackAdapter>(adapter_.get(), [this] { return !desktopMode_; });
+    adapter_->setAuthority(&authority_);
+    musicEngine_.setAuthority(&authority_);
+    playbackSession_ = std::make_unique<core::PlaybackSessionClient>(
+        &authority_, adapter_.get(), &songLookup_,
+        options_.desktopDataDirectory.isEmpty() ? QDir(dataDirectory).filePath(QStringLiteral("desktop"))
+                                                : options_.desktopDataDirectory);
+    connectPlaybackSession();
 
     videoEngine_.setProgressSender([this](const QString &videoId, const QJsonObject &body,
                                           std::function<void(bool, const QString &)> done) {
@@ -308,6 +316,7 @@ AppController::~AppController()
         videoEngine_.stop();
         discMenu_.close();
     }
+    playbackSession_.reset();
     musicEngine_.setAccount({});
     musicEngine_.stop();
     delete adapter_.release();
@@ -560,18 +569,24 @@ void AppController::attachLiveSession(const QString &memberId)
 {
     core::MemberLiveSession *session = liveSessions_.session(memberId);
     if (session == nullptr) return;
-    session->setAdapter(adapter_.get());
+    session->setAdapter(tvAdapter_.get());
     if (memberId == activeMember_.memberId()) bindActiveMemberClient(memberId);
 }
 
 void AppController::setDesktopSession(core::ApiClient *api, const QString &account, core::LiveSocket *socket)
 {
+    const bool sameAccount = desktopAccount_ == account && desktopSocket_ == socket;
     desktopAccount_ = account;
     desktopSocket_ = socket;
     if (desktopApi_ == api) {
-        if (desktopMode_) musicEngine_.setAccount(account);
+        if (!desktopMode_ || sameAccount) return;
+        // The account keeps its own queue, so the session gives back the one it showed first.
+        playbackSession_->attach(nullptr, {}, nullptr);
+        musicEngine_.setAccount(account);
+        playbackSession_->attach(api, account, socket);
         return;
     }
+    playbackSession_->leave();
     // Saves the queue that the reset clears.
     musicEngine_.setAccount({});
     if (desktopMode_) resetPlaybackForMemberSwitch();
@@ -582,6 +597,7 @@ void AppController::setDesktopSession(core::ApiClient *api, const QString &accou
 void AppController::setDesktopMode(bool desktop)
 {
     if (desktopMode_ == desktop) return;
+    playbackSession_->leave();
     musicEngine_.setAccount({});
     resetPlaybackForMemberSwitch();
     desktopMode_ = desktop;
@@ -637,6 +653,9 @@ void AppController::bindActiveMemberClient(const QString &memberId)
     detailModel_.setApiClient(playbackApi);
     searchModel_.setApiClient(playbackApi);
     lyricsModel_.setApiClient(playbackApi);
+    adapter_->setLocalPlayback(desktopMode_);
+    adapter_->setCatalog(&songLookup_, playbackApi);
+    songLookup_.setApiClient(playbackApi);
     musicEngine_.setLocalPlayback(desktopMode_);
     musicEngine_.setApiClient(playbackApi);
     if (desktopMode_) musicEngine_.setAccount(desktopAccount_);
@@ -647,6 +666,45 @@ void AppController::bindActiveMemberClient(const QString &memberId)
     discMenu_.setLiveSocket(desktopMode_ ? desktopSocket_.data() : session != nullptr ? session->socket() : nullptr);
     viewingClient_ = playbackApi != nullptr ? std::make_unique<core::ViewingClient>(playbackApi)
                                             : std::unique_ptr<core::ViewingClient>();
+    if (desktopMode_) playbackSession_->attach(desktopApi_, desktopAccount_, desktopSocket_);
+}
+
+void AppController::connectPlaybackSession()
+{
+    core::PlaybackSessionClient *session = playbackSession_.get();
+    connect(session, &core::PlaybackSessionClient::mirrorRequested, &musicEngine_, &playback::MusicEngine::mirrorQueue);
+    connect(session, &core::PlaybackSessionClient::mirrorEnded, &musicEngine_, &playback::MusicEngine::endMirror);
+    connect(session, &core::PlaybackSessionClient::releaseRequested, this,
+            [this] { adapter_->stop([](const core::PlaybackAdapterResult &) {}); });
+    connect(session, &core::PlaybackSessionClient::playRequested, this, &AppController::playIntent);
+
+    const auto changed = [session] { session->localPlaybackChanged(); };
+    connect(&playbackQueue_, &core::PlaybackQueue::queueChanged, session, [this] {
+        songLookup_.remember(playbackQueue_.queue());
+    });
+    connect(&musicEngine_, &playback::MusicEngine::stateChanged, session, changed);
+    connect(&musicEngine_, &playback::MusicEngine::currentTrackChanged, session, changed);
+    connect(&videoEngine_, &playback::VideoPlaybackEngine::stateChanged, session, changed);
+    connect(&videoEngine_, &playback::VideoPlaybackEngine::trackTimingChanged, session, changed);
+    connect(&playerSession_, &playback::VideoPlayerSession::stateChanged, session, changed);
+    connect(&playerSession_, &playback::VideoPlayerSession::tracksChanged, session, changed);
+    connect(&musicEngine_, &playback::MusicEngine::positionChanged, session,
+            &core::PlaybackSessionClient::localPositionChanged);
+    connect(&videoEngine_, &playback::VideoPlaybackEngine::positionChanged, session,
+            &core::PlaybackSessionClient::localPositionChanged);
+}
+
+void AppController::playIntent(const core::PlaybackIntent &intent)
+{
+    const QString id = intent.media.value(QStringLiteral("publicId")).toString();
+    if (intent.media.value(QStringLiteral("kind")).toString() == QStringLiteral("song")) {
+        musicEngine_.startQueue(intent.tracks, intent.index, intent.value, false);
+        return;
+    }
+    const QJsonObject viewing = intent.media.value(QStringLiteral("viewing")).toObject();
+    startVideoPlayback(buildVideoRequest(id, viewing.value(QStringLiteral("titleKind")).toString(),
+                                         viewing.value(QStringLiteral("titleId")).toString(), intent.title,
+                                         intent.value));
 }
 
 void AppController::onActiveMemberChanged()
@@ -1281,6 +1339,15 @@ bool AppController::videoHasDiscMenu(const QString &videoId) const
 void AppController::startVideoPlayback(playback::VideoPlaybackRequest request, bool discMenu)
 {
     if (request.videoId.isEmpty()) return;
+    // A disc menu and what it plays exist only on this device.
+    if (desktopMode_ && !discMenu && !request.discTitle) {
+        core::PlaybackIntent intent;
+        intent.action = core::PlaybackIntent::Action::Load;
+        intent.media = videoMedia(request.videoId, request.titleKind, request.titleId);
+        intent.value = request.startPosition;
+        intent.title = request.title;
+        if (authority_.offer(intent)) return;
+    }
     if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();
     playerTitle_ = request.title;
     setVideoError({});
@@ -1507,16 +1574,19 @@ void AppController::shutdown()
     if (input_) input_->stop();
     emit shutdownChanged();
     deviceFlow_.setActive(false);
-    if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();
-    if (videoEngine_.state() != QStringLiteral("idle")) videoEngine_.stop();
-    discMenu_.close();
     QPointer<AppController> self(this);
-    liveSessions_.shutdown([self](bool, const QString &) {
-        if (!self) return;
+    const auto finished = [self, remaining = std::make_shared<int>(2)] {
+        if (--*remaining > 0 || !self) return;
         self->shutdownComplete_ = true;
         emit self->shutdownChanged();
         emit self->shutdownFinished();
-    });
+    };
+    // Its report carries the position the engines are at.
+    playbackSession_->leave(finished);
+    if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();
+    if (videoEngine_.state() != QStringLiteral("idle")) videoEngine_.stop();
+    discMenu_.close();
+    liveSessions_.shutdown([finished](bool, const QString &) { finished(); });
 }
 
 } // namespace baander::app

@@ -3,6 +3,9 @@ import QtQuick
 /**
  * Read/write projection of the shared AppController playback objects (PlaybackQueue,
  * MusicEngine, VideoPlaybackEngine and LyricsModel) for the desktop shell panels and bar.
+ *
+ * While another device plays the account's session, the state comes from `playbackSession`. The
+ * controls still call the music engine, which hands them to that device; the queue is its queue.
  */
 QtObject {
     id: root
@@ -15,7 +18,13 @@ QtObject {
     readonly property var videoEngine: controller && controller.videoEngine !== undefined ? controller.videoEngine : null
     readonly property var lyricsModel: controller && controller.lyricsModel !== undefined ? controller.lyricsModel : null
 
+    readonly property var session: controller && controller.playbackSession ? controller.playbackSession : null
+    readonly property bool remote: root.session !== null && root.session.remote === true
+    /** Another device plays a video, which has no previous or next track. */
+    readonly property bool remoteVideo: root.remote && root.session.remoteKind === "video"
+
     readonly property bool videoActive: {
+        if (root.remote) return false;
         if (!controller || controller.playerOpen !== true || !videoEngine) return false;
         if (videoEngine.title !== undefined && String(videoEngine.title).length > 0) return true;
         return videoEngine.state === "playing" || videoEngine.state === "paused"
@@ -37,6 +46,7 @@ QtObject {
         return item && item.publicId ? String(item.publicId) : (item && item.songId ? String(item.songId) : "")
     }
     readonly property string title: {
+        if (root.remoteVideo) return String(root.session.videoTitle);
         if (root.videoActive) return String(videoEngine.title !== undefined ? videoEngine.title : "");
         const item = root.track;
         if (item && item.title !== undefined && item.title !== null && String(item.title).length > 0) return String(item.title);
@@ -44,6 +54,7 @@ QtObject {
         return "";
     }
     readonly property string artist: {
+        if (root.remoteVideo) return "Video";
         if (root.videoActive) return "Video";
         const item = root.track;
         if (item && item.artistName) return String(item.artistName);
@@ -53,6 +64,7 @@ QtObject {
         return "";
     }
     readonly property string album: {
+        if (root.remoteVideo) return "";
         if (root.videoActive) return root.describeVideoState();
         const item = root.track;
         if (item && item.albumName) return String(item.albumName);
@@ -60,6 +72,7 @@ QtObject {
         return "";
     }
     readonly property string artworkSource: {
+        if (root.remoteVideo) return "";
         if (root.videoActive) {
             if (videoEngine && videoEngine.posterUrl) return String(videoEngine.posterUrl);
         }
@@ -85,6 +98,7 @@ QtObject {
     readonly property bool hasTrack: root.title.length > 0 || root.queueCount > 0
     readonly property bool playing: {
         if (!root.hasTrack) return false;
+        if (root.remote) return root.session.playing === true;
         if (root.videoActive) {
             if (videoEngine && typeof videoEngine.paused === "boolean") return !videoEngine.paused;
             return videoEngine && (videoEngine.state === "playing" || videoEngine.state === "negotiating" || videoEngine.state === "loading");
@@ -93,11 +107,13 @@ QtObject {
         return playbackQueue ? playbackQueue.playing === true : false;
     }
     readonly property real position: {
+        if (root.remote) return Math.max(0, Number(root.session.position) || 0);
         if (root.videoActive) return videoEngine && isFinite(Number(videoEngine.position)) ? Math.max(0, Number(videoEngine.position)) : 0;
         if (musicEngine && musicEngine.position !== undefined && isFinite(Number(musicEngine.position))) return Math.max(0, Number(musicEngine.position));
         return 0;
     }
     readonly property real duration: {
+        if (root.remote) return Math.max(0, Number(root.session.duration) || 0);
         if (root.videoActive) return videoEngine && isFinite(Number(videoEngine.duration)) ? Math.max(0, Number(videoEngine.duration)) : 0;
         if (musicEngine && isFinite(Number(musicEngine.duration)) && Number(musicEngine.duration) > 0) return Number(musicEngine.duration);
         const item = root.track;
@@ -106,11 +122,12 @@ QtObject {
         return 0;
     }
     readonly property real volume: {
+        if (root.remote) return root.session.volume >= 0 ? root.session.volume : 1;
         const engine = root.videoActive ? root.videoEngine : root.musicEngine;
         if (engine && typeof engine.volume === "number" && isFinite(engine.volume)) return Math.max(0, Math.min(1, engine.volume));
         return root.fallbackVolume;
     }
-    readonly property bool engineMutes: !root.videoActive && root.musicEngine !== null
+    readonly property bool engineMutes: !root.remote && !root.videoActive && root.musicEngine !== null
         && typeof root.musicEngine.toggleMute === "function"
     readonly property bool muted: root.volume <= 0.0001
         || (root.engineMutes && root.musicEngine && root.musicEngine.muted === true)
@@ -118,12 +135,13 @@ QtObject {
     /** `off`, `all` or `one`. */
     readonly property string repeat: root.musicEngine && root.musicEngine.repeat ? String(root.musicEngine.repeat) : "off"
     /** An interrupted track is being connected again. */
-    readonly property bool recovering: !root.videoActive && root.musicEngine !== null && root.musicEngine.recovering === true
-    readonly property string errorText: !root.videoActive && root.musicEngine && root.musicEngine.state === "error"
+    readonly property bool recovering: !root.remote && !root.videoActive && root.musicEngine !== null && root.musicEngine.recovering === true
+    readonly property string errorText: !root.remote && !root.videoActive && root.musicEngine && root.musicEngine.state === "error"
         ? String(root.musicEngine.errorMessage || "The track could not be played.") : ""
     readonly property string outputMode: musicEngine && musicEngine.outputMode !== undefined ? String(musicEngine.outputMode) : ""
     readonly property string outputModeText: root.outputMode === "bit-perfect" ? "Bit-perfect"
         : (root.outputMode === "processed" ? "Processed" : "")
+    onPositionChanged: if (root.remote) root.syncLyricsPosition()
     onTrackIdChanged: {
         Qt.callLater(root.syncLyrics)
     }

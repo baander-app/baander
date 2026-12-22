@@ -1,6 +1,10 @@
 #include "app/playback_adapter.h"
 
+#include "core/api_client.h"
+#include "core/playback_authority.h"
 #include "core/playback_queue.h"
+#include "core/song_lookup.h"
+#include "core/video_title.h"
 #include "playback/music_engine.h"
 #include "playback/video_playback_engine.h"
 #include "playback/video_player_session.h"
@@ -22,6 +26,17 @@ using core::PlaybackAdapterCallback;
 using core::PlaybackAdapterResult;
 using core::PlaybackCommand;
 using core::PlaybackObservation;
+
+QJsonObject videoMedia(const QString &videoId, const QString &titleKind, const QString &titleId)
+{
+    static const QStringList kinds{QStringLiteral("movie"), QStringLiteral("episode"), QStringLiteral("extra")};
+    QJsonObject media{{QStringLiteral("kind"), QStringLiteral("video")}, {QStringLiteral("publicId"), videoId}};
+    if (kinds.contains(titleKind) && !titleId.isEmpty()) {
+        media.insert(QStringLiteral("viewing"), QJsonObject{{QStringLiteral("titleKind"), titleKind},
+                                                            {QStringLiteral("titleId"), titleId}});
+    }
+    return media;
+}
 
 EnginePlaybackAdapter::EnginePlaybackAdapter(core::PlaybackQueue *queue,
                                              playback::MusicEngine *musicEngine,
@@ -49,20 +64,75 @@ QString EnginePlaybackAdapter::mediaKind(const QJsonObject &payload) const
         .value(QStringLiteral("kind")).toString();
 }
 
+void EnginePlaybackAdapter::setCatalog(core::SongLookup *songs, core::ApiClient *api)
+{
+    songs_ = songs;
+    api_ = api;
+}
+
+QString EnginePlaybackAdapter::loadedKind() const
+{
+    if (!localPlayback_) return activeKind_;
+    // The session loads preferences and tracks before the engine starts.
+    const bool opensVideo = playerSession_ != nullptr && playerSession_->state() == QStringLiteral("loading");
+    if (opensVideo || (videoEngine_ != nullptr && videoEngine_->state() != QStringLiteral("idle"))) {
+        const bool onlyHere = !opensVideo && (videoEngine_->presentationActive() || videoEngine_->isDiscTitle());
+        return onlyHere ? QString() : QStringLiteral("video");
+    }
+    if (musicEngine_ != nullptr && musicEngine_->state() != QStringLiteral("idle") && !musicEngine_->isRadioActive()) {
+        return QStringLiteral("song");
+    }
+    return {};
+}
+
+core::PlaybackContent EnginePlaybackAdapter::content()
+{
+    core::PlaybackContent result;
+    if (!localPlayback_) return result;
+    const auto isBusy = [](const QString &state) {
+        return state != QStringLiteral("idle") && !isErrorState(state);
+    };
+    const QString kind = loadedKind();
+    result.busy = (kind == QStringLiteral("video") && !isErrorState(videoEngine_->state()))
+                  || isBusy(videoEngine_->state()) || isBusy(musicEngine_->state());
+    if (kind == QStringLiteral("video")) {
+        const bool opens = playerSession_->state() == QStringLiteral("loading");
+        result.media = videoMedia(opens ? playerSession_->videoId() : videoEngine_->videoId(),
+                                  playerSession_->titleKind(), playerSession_->titleId());
+        result.media.insert(QStringLiteral("selectedSubtitleKey"), playerSession_->selectedSubtitleKey());
+        result.media.insert(QStringLiteral("subtitleOffsetMs"), videoEngine_->subtitleOffsetMs());
+        result.loaded = result.busy;
+        return result;
+    }
+    if (result.busy && kind.isEmpty()) return result;
+    const bool loaded = kind == QStringLiteral("song") && musicEngine_->currentIndex() >= 0;
+    const QVariantList tracks = queue_->queue();
+    const int index = loaded ? musicEngine_->currentIndex() : queue_->currentIndex();
+    if (index < 0 || index >= tracks.size()) return result;
+    for (const QVariant &track : tracks) result.queue.append(track.toMap().value(QStringLiteral("publicId")).toString());
+    result.media = {{QStringLiteral("kind"), QStringLiteral("song")}, {QStringLiteral("publicId"), result.queue.at(index)}};
+    result.index = index;
+    result.loaded = loaded && result.busy;
+    return result;
+}
+
 PlaybackObservation EnginePlaybackAdapter::observe()
 {
     PlaybackObservation result;
-    if (activeKind_ == QStringLiteral("song") && musicEngine_ != nullptr) {
+    const QString kind = loadedKind();
+    if (kind == QStringLiteral("song") && musicEngine_ != nullptr) {
         const QString state = musicEngine_->state();
         result.position = std::max(0.0, musicEngine_->position());
         if (state == QStringLiteral("playing")) result.observedState = QStringLiteral("playing");
         else if (state == QStringLiteral("paused")) result.observedState = QStringLiteral("paused");
         else if (state == QStringLiteral("loading")) result.observedState = QStringLiteral("unknown");
         else result.observedState = QStringLiteral("stopped");
-    } else if (activeKind_ == QStringLiteral("video") && videoEngine_ != nullptr) {
+    } else if (kind == QStringLiteral("video") && videoEngine_ != nullptr) {
         const QString state = videoEngine_->state();
         result.position = std::max(0.0, videoEngine_->position());
-        if (state == QStringLiteral("playing") && !videoEngine_->paused()) {
+        if (localPlayback_ && playerSession_->state() == QStringLiteral("loading")) {
+            result.observedState = QStringLiteral("unknown");
+        } else if (state == QStringLiteral("playing") && !videoEngine_->paused()) {
             result.observedState = QStringLiteral("playing");
         } else if (state == QStringLiteral("paused")) {
             result.observedState = QStringLiteral("paused");
@@ -80,8 +150,9 @@ PlaybackObservation EnginePlaybackAdapter::observe()
 
 double EnginePlaybackAdapter::currentVolume() const
 {
-    if (activeKind_ == QStringLiteral("song") && musicEngine_ != nullptr) return musicEngine_->volume();
-    if (activeKind_ == QStringLiteral("video") && videoEngine_ != nullptr) return videoEngine_->volume();
+    const QString kind = loadedKind();
+    if (kind == QStringLiteral("song") && musicEngine_ != nullptr) return musicEngine_->volume();
+    if (kind == QStringLiteral("video") && videoEngine_ != nullptr) return videoEngine_->volume();
     if (musicEngine_ != nullptr) return musicEngine_->volume();
     if (videoEngine_ != nullptr) return videoEngine_->volume();
     return fallbackVolume_;
@@ -117,6 +188,10 @@ void EnginePlaybackAdapter::dropPreparation()
 
 void EnginePlaybackAdapter::silenceLostPlayback()
 {
+    if (localPlayback_) {
+        stop([](const PlaybackAdapterResult &) {});
+        return;
+    }
     if (observe().observedState == QStringLiteral("playing")) {
         if (activeKind_ == QStringLiteral("song") && musicEngine_ != nullptr) musicEngine_->stop();
         if (activeKind_ == QStringLiteral("video") && videoEngine_ != nullptr) videoEngine_->stop();
@@ -148,6 +223,12 @@ void EnginePlaybackAdapter::prepare(const PlaybackCommand &command, PlaybackAdap
         done(failureResult(QStringLiteral("media_unavailable")));
         return;
     }
+    if (localPlayback_) {
+        // What plays here goes on until the start, so nothing is stopped for a transfer that fails.
+        if (kind == QStringLiteral("song")) resolveSongs(command.payload, std::move(done));
+        else done(currentResult());
+        return;
+    }
     preparedPayload_ = command.payload;
     hasPrepared_ = true;
     PlaybackAdapterResult result;
@@ -163,6 +244,15 @@ void EnginePlaybackAdapter::prepare(const PlaybackCommand &command, PlaybackAdap
 
 void EnginePlaybackAdapter::quiesce(PlaybackAdapterCallback done)
 {
+    if (localPlayback_) {
+        const core::PlaybackAuthority::Driver driver(authority_);
+        ++operationGeneration_;
+        const QString kind = loadedKind();
+        if (kind == QStringLiteral("song")) musicEngine_->pause();
+        else if (kind == QStringLiteral("video")) videoEngine_->pause();
+        done(currentResult());
+        return;
+    }
     const PlaybackObservation before = observe();
     if (musicEngine_ != nullptr) musicEngine_->stop();
     if (videoEngine_ != nullptr) videoEngine_->stop();
@@ -186,7 +276,7 @@ void EnginePlaybackAdapter::stop(PlaybackAdapterCallback done)
     const PlaybackObservation before = observe();
     if (musicEngine_ != nullptr) musicEngine_->stop();
     if (videoEngine_ != nullptr) videoEngine_->stop();
-    if (queue_ != nullptr) queue_->clear();
+    if (queue_ != nullptr && !localPlayback_) queue_->clear();
     activeKind_.clear();
     activeMediaId_.clear();
     hasPrepared_ = false;
@@ -201,8 +291,75 @@ void EnginePlaybackAdapter::stop(PlaybackAdapterCallback done)
     emit stopped();
 }
 
+QStringList EnginePlaybackAdapter::queueIds(const QJsonObject &payload) const
+{
+    QStringList ids;
+    for (const QJsonValue &value : payload.value(QStringLiteral("queue")).toArray()) ids.append(value.toString());
+    // The session keeps an earlier queue when a song is loaded without one.
+    const QString songId = payload.value(QStringLiteral("media")).toObject().value(QStringLiteral("publicId")).toString();
+    if (!ids.contains(songId)) return {songId};
+    return ids;
+}
+
+int EnginePlaybackAdapter::queueIndex(const QJsonObject &payload, const QStringList &ids) const
+{
+    const QString songId = payload.value(QStringLiteral("media")).toObject().value(QStringLiteral("publicId")).toString();
+    const int index = payload.value(QStringLiteral("currentTrackIndex")).toInt();
+    return ids.value(index) == songId ? index : static_cast<int>(ids.indexOf(songId));
+}
+
+void EnginePlaybackAdapter::resolveSongs(const QJsonObject &payload, PlaybackAdapterCallback done)
+{
+    if (!songs_ || queue_ == nullptr) {
+        done(failureResult(QStringLiteral("Playback is unavailable.")));
+        return;
+    }
+    const QStringList ids = queueIds(payload);
+    songs_->remember(queue_->queue());
+    QPointer<EnginePlaybackAdapter> self(this);
+    songs_->resolve(ids, [self, songId = ids.at(queueIndex(payload, ids)), done = std::move(done)](bool ok) {
+        if (!self) return;
+        if (!ok) {
+            done(self->failureResult(QStringLiteral("The queue could not be read.")));
+            return;
+        }
+        const bool available = self->songs_->tracks({songId}).first().toMap().value(QStringLiteral("available"), true).toBool();
+        done(available ? self->currentResult() : self->failureResult(QStringLiteral("media_unavailable")));
+    });
+}
+
+void EnginePlaybackAdapter::startQueuedSong(const QJsonObject &payload, bool paused, PlaybackAdapterCallback done)
+{
+    const quint64 generation = ++operationGeneration_;
+    resolveSongs(payload, [this, generation, payload, paused, done = std::move(done)](const PlaybackAdapterResult &resolved) {
+        if (!resolved.ok || generation != operationGeneration_) {
+            PlaybackAdapterResult result = resolved;
+            if (result.ok) {
+                result.ok = false;
+                result.error = QStringLiteral("The playback operation was superseded.");
+            }
+            done(result);
+            return;
+        }
+        const core::PlaybackAuthority::Driver driver(authority_);
+        if (videoEngine_->state() != QStringLiteral("idle")) videoEngine_->stop();
+        const QStringList ids = queueIds(payload);
+        const int index = queueIndex(payload, ids);
+        activeKind_ = QStringLiteral("song");
+        activeMediaId_ = ids.at(index);
+        emit musicStarted(activeMediaId_);
+        musicEngine_->startQueue(songs_->tracks(ids), index,
+                                 std::max(0.0, payload.value(QStringLiteral("position")).toDouble()), paused);
+        waitForDesiredState(paused ? QStringLiteral("paused") : QStringLiteral("playing"), 15'000, done);
+    });
+}
+
 QVariantList EnginePlaybackAdapter::queueTracksForIds(const QStringList &ids) const
 {
+    if (localPlayback_) {
+        songs_->remember(queue_->queue());
+        return songs_->tracks(ids);
+    }
     QHash<QString, QVariantMap> existing;
     if (queue_ != nullptr) {
         for (const QVariant &value : queue_->queue()) {
@@ -228,19 +385,6 @@ QVariantList EnginePlaybackAdapter::queueTracksForIds(const QStringList &ids) co
         });
     }
     return tracks;
-}
-
-QVariantList EnginePlaybackAdapter::queueTracks(const QJsonObject &payload) const
-{
-    QStringList ids;
-    for (const QJsonValue &value : payload.value(QStringLiteral("queue")).toArray()) {
-        const QString id = value.toString();
-        if (!id.isEmpty() && !ids.contains(id)) ids.append(id);
-    }
-    const QString mediaId = payload.value(QStringLiteral("media")).toObject()
-                                .value(QStringLiteral("publicId")).toString();
-    if (ids.isEmpty() && !mediaId.isEmpty()) ids.append(mediaId);
-    return queueTracksForIds(ids);
 }
 
 void EnginePlaybackAdapter::applyQueue(const QJsonObject &payload, PlaybackAdapterCallback done)
@@ -270,6 +414,16 @@ void EnginePlaybackAdapter::applyQueue(const QJsonObject &payload, PlaybackAdapt
         done(failureResult(QStringLiteral("The queue cursor is outside the queue.")));
         return;
     }
+    if (localPlayback_ && songs_ && !std::ranges::all_of(ids, [this](const QString &id) { return songs_->isKnown(id); })) {
+        QPointer<EnginePlaybackAdapter> self(this);
+        songs_->resolve(ids, [self, payload, done = std::move(done)](bool ok) {
+            if (!self) return;
+            if (ok) self->applyQueue(payload, done);
+            else done(self->failureResult(QStringLiteral("The queue could not be read.")));
+        });
+        return;
+    }
+    const core::PlaybackAuthority::Driver driver(authority_);
     const QVariantList tracks = queueTracksForIds(ids);
     bool applied = false;
     if (musicEngine_ != nullptr) applied = musicEngine_->applyQueueEdit(tracks, index);
@@ -288,42 +442,28 @@ void EnginePlaybackAdapter::startSong(const QJsonObject &payload, const QString 
         done(failureResult(QStringLiteral("Playback is unavailable.")));
         return;
     }
-    if (videoEngine_ != nullptr && videoEngine_->state() != QStringLiteral("idle")) {
-        videoEngine_->stop();
-    }
-    const QJsonObject media = payload.value(QStringLiteral("media")).toObject();
-    const QString songId = media.value(QStringLiteral("publicId")).toString();
+    const QString songId = payload.value(QStringLiteral("media")).toObject().value(QStringLiteral("publicId")).toString();
     if (songId.isEmpty()) {
         done(failureResult(QStringLiteral("media_unavailable")));
         return;
     }
-    const QVariantList tracks = queueTracks(payload);
-    if (tracks.isEmpty()) {
-        done(failureResult(QStringLiteral("media_unavailable")));
+    const bool paused = desiredState == QStringLiteral("paused");
+    if (localPlayback_) {
+        startQueuedSong(payload, paused, std::move(done));
         return;
     }
-    const int requestedIndex = payload.value(QStringLiteral("currentTrackIndex")).toInt(0);
-    const int index = std::clamp(requestedIndex, 0, static_cast<int>(tracks.size()) - 1);
-    const QVariantMap current = tracks.at(index).toMap();
-    const QString title = current.value(QStringLiteral("title")).toString();
+    if (videoEngine_ != nullptr && videoEngine_->state() != QStringLiteral("idle")) {
+        videoEngine_->stop();
+    }
+    const QStringList ids = queueIds(payload);
     activeKind_ = QStringLiteral("song");
     activeMediaId_ = songId;
     hasPrepared_ = false;
     preparedPayload_ = QJsonObject();
     ++operationGeneration_;
-    if (!queue_->startPlaylist(songId, title.isEmpty() ? songId : title, tracks, index)) {
-        done(failureResult(QStringLiteral("media_unavailable")));
-        return;
-    }
-    if (desiredState == QStringLiteral("paused")) {
-        // startPlaylist starts the track synchronously; pause it while it loads so the
-        // wait below completes once the engine reports the paused state.
-        if (musicEngine_->state() == QStringLiteral("playing") || musicEngine_->state() == QStringLiteral("loading")) {
-            musicEngine_->pause();
-        }
-    }
-    const QString target = desiredState == QStringLiteral("paused")
-        ? QStringLiteral("paused") : QStringLiteral("playing");
+    musicEngine_->startQueue(queueTracksForIds(ids), queueIndex(payload, ids),
+                             std::max(0.0, payload.value(QStringLiteral("position")).toDouble()), paused);
+    const QString target = paused ? QStringLiteral("paused") : QStringLiteral("playing");
     emit musicStarted(songId);
     waitForDesiredState(target, 15'000, std::move(done));
 }
@@ -338,7 +478,7 @@ void EnginePlaybackAdapter::startVideo(const QJsonObject &payload, const QString
     if (musicEngine_ != nullptr && musicEngine_->state() != QStringLiteral("idle")) {
         musicEngine_->stop();
     }
-    if (queue_ != nullptr) queue_->clear();
+    if (queue_ != nullptr && !localPlayback_) queue_->clear();
     const QJsonObject media = payload.value(QStringLiteral("media")).toObject();
     const QString videoId = media.value(QStringLiteral("publicId")).toString();
     if (videoId.isEmpty()) {
@@ -363,8 +503,28 @@ void EnginePlaybackAdapter::startVideo(const QJsonObject &payload, const QString
     activeMediaId_ = videoId;
     hasPrepared_ = false;
     preparedPayload_ = QJsonObject();
-    ++operationGeneration_;
+    const quint64 generation = ++operationGeneration_;
+    if (!localPlayback_) {
+        openVideo(payload, payload.value(QStringLiteral("title")).toString(), desiredState, std::move(done));
+        return;
+    }
+    QPointer<EnginePlaybackAdapter> self(this);
+    core::readVideoTitle(api_, media, [self, generation, payload, desiredState,
+                                       done = std::move(done)](const core::VideoTitle &title) {
+        if (!self) return;
+        if (generation != self->operationGeneration_) {
+            done(self->failureResult(QStringLiteral("The playback operation was superseded.")));
+            return;
+        }
+        self->openVideo(payload, title.name.isEmpty() ? QStringLiteral("Video") : title.name, desiredState, done);
+    });
+}
 
+void EnginePlaybackAdapter::openVideo(const QJsonObject &payload, const QString &title, const QString &desiredState,
+                                      PlaybackAdapterCallback done)
+{
+    const QJsonObject media = payload.value(QStringLiteral("media")).toObject();
+    const QString videoId = media.value(QStringLiteral("publicId")).toString();
     playback::VideoPlaybackRequest request;
     request.videoId = videoId;
     const QJsonObject viewing = media.value(QStringLiteral("viewing")).toObject();
@@ -372,7 +532,7 @@ void EnginePlaybackAdapter::startVideo(const QJsonObject &payload, const QString
     request.titleId = viewing.value(QStringLiteral("titleId")).toString();
     if (request.titleKind.isEmpty()) request.titleKind = QStringLiteral("movie");
     if (request.titleId.isEmpty()) request.titleId = videoId;
-    request.title = payload.value(QStringLiteral("title")).toString();
+    request.title = title;
     request.requestId = payload.value(QStringLiteral("requestId")).toString();
     request.discTitle = payload.value(QStringLiteral("discTitle")).toBool(false);
     request.startPosition = std::max(0.0, payload.value(QStringLiteral("position")).toDouble(0.0));
@@ -491,7 +651,9 @@ void EnginePlaybackAdapter::waitForDesiredState(const QString &desiredState, int
 
 void EnginePlaybackAdapter::execute(const PlaybackCommand &command, PlaybackAdapterCallback done)
 {
+    const core::PlaybackAuthority::Driver driver(authority_);
     const QString type = command.type;
+    const QString kind = loadedKind();
     if (type == QStringLiteral("observe")) {
         done(currentResult());
         return;
@@ -501,9 +663,9 @@ void EnginePlaybackAdapter::execute(const PlaybackCommand &command, PlaybackAdap
         return;
     }
     if (type == QStringLiteral("pause")) {
-        if (activeKind_ == QStringLiteral("song") && musicEngine_ != nullptr) {
+        if (kind == QStringLiteral("song") && musicEngine_ != nullptr) {
             musicEngine_->pause();
-        } else if (activeKind_ == QStringLiteral("video") && videoEngine_ != nullptr) {
+        } else if (kind == QStringLiteral("video") && videoEngine_ != nullptr) {
             videoEngine_->pause();
         } else {
             done(failureResult(QStringLiteral("There is no playback to pause.")));
@@ -518,23 +680,30 @@ void EnginePlaybackAdapter::execute(const PlaybackCommand &command, PlaybackAdap
         return;
     }
     if (type == QStringLiteral("play")) {
-        if (activeKind_ == QStringLiteral("song") && musicEngine_ != nullptr) {
+        if (kind.isEmpty() && localPlayback_ && !mediaKind(command.payload).isEmpty()) {
+            // Stopped here since, so there is nothing to resume.
+            if (mediaKind(command.payload) == QStringLiteral("song")) startSong(command.payload, QStringLiteral("playing"), std::move(done));
+            else startVideo(command.payload, QStringLiteral("playing"), std::move(done));
+            return;
+        }
+        if (kind == QStringLiteral("song") && musicEngine_ != nullptr) {
             if (musicEngine_->state() == QStringLiteral("paused")) musicEngine_->resume();
             else if (musicEngine_->state() == QStringLiteral("idle")) musicEngine_->play();
-        } else if (activeKind_ == QStringLiteral("video") && videoEngine_ != nullptr) {
+        } else if (kind == QStringLiteral("video") && videoEngine_ != nullptr) {
             if (videoEngine_->state() == QStringLiteral("paused")) videoEngine_->resume();
         } else {
             done(failureResult(QStringLiteral("There is no playback to resume.")));
             return;
         }
+        activeKind_ = kind;
         ++operationGeneration_;
         waitForDesiredState(QStringLiteral("playing"), 15'000, std::move(done));
         return;
     }
     if (type == QStringLiteral("seek")) {
         const double position = std::max(0.0, command.payload.value(QStringLiteral("position")).toDouble(0.0));
-        if (activeKind_ == QStringLiteral("song") && musicEngine_ != nullptr) musicEngine_->seek(position);
-        else if (activeKind_ == QStringLiteral("video") && videoEngine_ != nullptr) videoEngine_->seek(position);
+        if (kind == QStringLiteral("song") && musicEngine_ != nullptr) musicEngine_->seek(position);
+        else if (kind == QStringLiteral("video") && videoEngine_ != nullptr) videoEngine_->seek(position);
         PlaybackAdapterResult result = currentResult();
         result.observation.position = position;
         done(result);
@@ -555,9 +724,16 @@ void EnginePlaybackAdapter::execute(const PlaybackCommand &command, PlaybackAdap
         return;
     }
     if (type == QStringLiteral("subtitle")) {
-        if (playerSession_ != nullptr && command.payload.contains(QStringLiteral("selectedSubtitleKey"))) {
-            playerSession_->selectSubtitleTrack(command.payload.value(QStringLiteral("selectedSubtitleKey")).toString());
+        const QJsonObject media = command.payload.value(QStringLiteral("media")).toObject();
+        const QString key = media.value(QStringLiteral("selectedSubtitleKey")).toString();
+        const bool remember = command.payload.value(QStringLiteral("persistSubtitlePreference")).toBool(true);
+        if (playerSession_ == nullptr || key.isEmpty()
+            || (key != playerSession_->selectedSubtitleKey() && !playerSession_->selectSubtitleTrack(key, remember))) {
+            done(failureResult(QStringLiteral("The selected subtitle is unavailable.")));
+            return;
         }
+        // The server leaves the offset out at zero.
+        playerSession_->setSubtitleOffset(media.value(QStringLiteral("subtitleOffsetMs")).toInt());
         done(currentResult());
         return;
     }
@@ -582,13 +758,13 @@ void EnginePlaybackAdapter::execute(const PlaybackCommand &command, PlaybackAdap
             return;
         }
         const QJsonObject payload = command.payload;
-        const QString kind = mediaKind(payload);
+        const QString requested = mediaKind(payload);
         const QString desired = payload.value(QStringLiteral("desiredState")).toString(QStringLiteral("playing"));
-        if (kind == QStringLiteral("song")) {
+        if (requested == QStringLiteral("song")) {
             startSong(payload, desired, std::move(done));
             return;
         }
-        if (kind == QStringLiteral("video")) {
+        if (requested == QStringLiteral("video")) {
             startVideo(payload, desired, std::move(done));
             return;
         }

@@ -1,5 +1,8 @@
 #include "core/playback_endpoint_client.h"
 
+#include "core/api_client.h"
+#include "core/live_socket.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
@@ -27,12 +30,18 @@ QString outcomeFor(const QString &type)
     return QStringLiteral("applied");
 }
 
-bool finiteNonNegative(const QJsonValue &value)
-{
-    return value.isDouble() && value.toDouble() >= 0 && std::isfinite(value.toDouble());
-}
+// The answer to a registration that never arrives is asked for again; the server treats a repeated
+// registration of the same page as the same endpoint's successor.
+constexpr int kRegistrationAnswerMs = 15000;
+constexpr int kRegistrationRetryMs = 1000;
 
 } // namespace
+
+QString processPageIdentity()
+{
+    static const QString identity = uuidString();
+    return identity;
+}
 
 QJsonObject PlaybackEndpointInfo::toJson() const
 {
@@ -49,6 +58,8 @@ PlaybackEndpointClient::PlaybackEndpointClient(QObject *parent)
 {
     observeTimer_.setSingleShot(false);
     connect(&observeTimer_, &QTimer::timeout, this, &PlaybackEndpointClient::sendObserve);
+    registrationTimer_.setSingleShot(true);
+    connect(&registrationTimer_, &QTimer::timeout, this, &PlaybackEndpointClient::registerDevice);
 }
 
 void PlaybackEndpointClient::configure(const QString &deviceId, const QString &endpointId,
@@ -62,9 +73,84 @@ void PlaybackEndpointClient::configure(const QString &deviceId, const QString &e
     pageId_ = pageId;
 }
 
-void PlaybackEndpointClient::setSendFunction(SendFunction send)
+void PlaybackEndpointClient::attach(ApiClient *api, LiveSocket *socket)
 {
-    send_ = std::move(send);
+    detach();
+    api_ = api;
+    socket_ = socket;
+    if (!api_ || !socket_) return;
+    registering_ = true;
+    connect(socket_, &LiveSocket::connected, this, [this] {
+        deviceRequestRunning_ = false;
+        registerDevice();
+    });
+    connect(socket_, &LiveSocket::disconnected, this, [this] {
+        handleSocketClosed();
+        emit socketClosed();
+    });
+    connect(socket_, &LiveSocket::messageReceived, this, &PlaybackEndpointClient::handleMessage);
+    registerDevice();
+}
+
+void PlaybackEndpointClient::detach()
+{
+    if (socket_) socket_->disconnect(this);
+    stopRegistering();
+    handleSocketClosed();
+    ++attachment_;
+    api_ = nullptr;
+    socket_ = nullptr;
+    endpoint_ = {};
+    registration_ = {};
+    snapshot_ = {};
+    snapshotRevision_ = -1;
+    runnerRevision_ = -1;
+    ++generation_;
+    pending_.clear();
+    incarnations_.clear();
+    pageNamed_ = false;
+}
+
+bool PlaybackEndpointClient::send(const QJsonObject &message)
+{
+    return socket_ && socket_->send(message);
+}
+
+void PlaybackEndpointClient::registerDevice()
+{
+    if (!registering_ || !api_ || !socket_ || !socket_->isConnected() || deviceRequestRunning_ || bound_) return;
+    registrationTimer_.stop();
+    deviceRequestRunning_ = true;
+    const QJsonObject body{
+        {QStringLiteral("deviceId"), deviceId_},
+        {QStringLiteral("name"), name_},
+    };
+    QPointer<PlaybackEndpointClient> self(this);
+    api_->postJson(QStringLiteral("/api/devices"), body, [self, attachment = attachment_](const ApiResponse &response) {
+        if (!self || self->attachment_ != attachment) return;
+        self->deviceRequestRunning_ = false;
+        if (!self->registering_ || !self->socket_ || !self->socket_->isConnected()) return;
+        if (!response.ok) {
+            emit self->errorOccurred(response.error.isEmpty()
+                ? QStringLiteral("Could not register this device (%1).").arg(response.status) : response.error);
+            self->retryRegistration();
+            return;
+        }
+        self->sendRegistration();
+        self->registrationTimer_.start(kRegistrationAnswerMs);
+    });
+}
+
+void PlaybackEndpointClient::retryRegistration()
+{
+    if (registering_ && !bound_ && !registrationTimer_.isActive()) registrationTimer_.start(kRegistrationRetryMs);
+}
+
+void PlaybackEndpointClient::stopRegistering()
+{
+    registering_ = false;
+    deviceRequestRunning_ = false;
+    registrationTimer_.stop();
 }
 
 void PlaybackEndpointClient::setAdapter(PlaybackAdapter *adapter)
@@ -90,20 +176,22 @@ void PlaybackEndpointClient::setObserveIntervalMs(int milliseconds)
 
 void PlaybackEndpointClient::sendRegistration()
 {
-    if (!send_) return;
     QJsonArray capabilityArray;
     for (const QString &capability : capabilities_) capabilityArray.append(capability);
-    const QJsonObject message{
+    QJsonObject message{
         {QStringLiteral("type"), QStringLiteral("session.endpoint")},
         {QStringLiteral("deviceId"), deviceId_},
         {QStringLiteral("endpointId"), endpointId_},
         {QStringLiteral("name"), name_},
-        {QStringLiteral("kind"), QStringLiteral("tv")},
+        {QStringLiteral("kind"), kind_},
         {QStringLiteral("capabilities"), capabilityArray},
         {QStringLiteral("pageId"), pageId_},
     };
-    registrationPending_ = true;
-    if (!send_(message)) registrationPending_ = false;
+    if (!recoveryTabId_.isEmpty()) {
+        message.insert(QStringLiteral("tabId"), recoveryTabId_);
+        message.insert(QStringLiteral("localRecoveryEligible"), true);
+    }
+    registrationPending_ = send(message);
 }
 
 void PlaybackEndpointClient::handleSocketClosed()
@@ -120,6 +208,7 @@ void PlaybackEndpointClient::handleMessage(const QJsonObject &message)
         registrationPending_ = false;
         QString text = message.value(QStringLiteral("message")).toString();
         if (text.isEmpty()) text = QStringLiteral("Playback coordination was refused.");
+        retryRegistration();
         emit errorOccurred(text);
         return;
     }
@@ -147,6 +236,8 @@ void PlaybackEndpointClient::applySnapshot(const QJsonObject &incoming)
     const QJsonValue endpointJson = incoming.value(QStringLiteral("endpoint"));
     const bool registrationAnswer = endpointJson.isObject()
                                     && !endpointJson.toObject().value(QStringLiteral("capability")).toString().isEmpty();
+    // The snapshot may already name the new registration as the one that plays.
+    if (registrationAnswer) incarnations_.insert(endpointJson.toObject().value(QStringLiteral("incarnationId")).toString());
     const bool stale = snapshotRevision_ >= 0 && incomingRevision < snapshotRevision_;
     if (!stale) {
         snapshot_ = incoming;
@@ -167,7 +258,8 @@ void PlaybackEndpointClient::bindEndpoint(const QJsonObject &json)
     info.capability = json.value(QStringLiteral("capability")).toString();
     if (!info.isValid()) return;
     endpoint_ = info;
-    incarnations_.insert(info.incarnationId);
+    registration_ = json;
+    registrationTimer_.stop();
     bound_ = true;
     registrationPending_ = false;
     observeTimer_.start(observeMs_);
@@ -327,7 +419,7 @@ void PlaybackEndpointClient::executeCommand(const PlaybackCommand &command, int 
                     PlaybackAdapterResult result;
                     result.ok = false;
                     result.rejectionReason = normalizedRejectionReason(reason);
-                    result.error = QStringLiteral("The TV refused the preparation: %1").arg(result.rejectionReason);
+                    result.error = QStringLiteral("This device refused the preparation: %1").arg(result.rejectionReason);
                     finish(result);
                     return;
                 }
@@ -336,7 +428,7 @@ void PlaybackEndpointClient::executeCommand(const PlaybackCommand &command, int 
                 PlaybackAdapterResult result;
                 result.ok = false;
                 result.rejectionReason = QStringLiteral("unknown");
-                result.error = QStringLiteral("The box has no player to prepare media.");
+                result.error = QStringLiteral("This device has no player to prepare media.");
                 finish(result);
                 return;
             }
@@ -358,7 +450,7 @@ void PlaybackEndpointClient::executeCommand(const PlaybackCommand &command, int 
                     PlaybackAdapterResult result;
                     result.ok = false;
                     result.rejectionReason = normalizedRejectionReason(reason);
-                    result.error = QStringLiteral("The TV refused the preparation: %1").arg(result.rejectionReason);
+                    result.error = QStringLiteral("This device refused the preparation: %1").arg(result.rejectionReason);
                     finish(result);
                     return;
                 }
@@ -375,7 +467,7 @@ void PlaybackEndpointClient::executeCommand(const PlaybackCommand &command, int 
             PlaybackAdapterResult result;
             result.ok = false;
             result.rejectionReason = QStringLiteral("unknown");
-            result.error = QStringLiteral("The box has no player to quiesce.");
+            result.error = QStringLiteral("This device has no player to quiesce.");
             finish(result);
             return;
         }
@@ -396,7 +488,7 @@ void PlaybackEndpointClient::executeCommand(const PlaybackCommand &command, int 
         PlaybackAdapterResult result;
         result.ok = false;
         result.rejectionReason = QStringLiteral("unknown");
-        result.error = QStringLiteral("The box has no player for this command.");
+        result.error = QStringLiteral("This device has no player for this command.");
         finish(result);
         return;
     }
@@ -457,7 +549,7 @@ void PlaybackEndpointClient::sendAck(const PlaybackCommand &command, const Playb
     lastAck_ = QJsonDocument(ack).toJson(QJsonDocument::Compact);
     // The outcome names the delivery being answered, which may be a successor incarnation that a
     // reconnect registered while the effect already ran.
-    if (send_ && send_(ack)) {
+    if (send(ack)) {
         ++ackCount_;
         emit commandAcknowledged(command.id, ack);
     }
@@ -482,7 +574,7 @@ QString PlaybackEndpointClient::validState(const QString &state) const
 
 void PlaybackEndpointClient::sendObserve()
 {
-    if (!bound_ || !send_ || !endpoint_.isValid()) return;
+    if (!bound_ || !endpoint_.isValid()) return;
     const PlaybackObservation observation = currentObservation();
     QJsonObject message{
         {QStringLiteral("type"), QStringLiteral("session.observe")},
@@ -492,12 +584,36 @@ void PlaybackEndpointClient::sendObserve()
         {QStringLiteral("position"), std::max(0.0, observation.position)},
     };
     if (observation.volume.has_value()) message.insert(QStringLiteral("volume"), *observation.volume);
-    send_(message);
+    send(message);
+}
+
+void PlaybackEndpointClient::close(std::optional<double> position, std::function<void(bool)> done)
+{
+    if (!api_ || !endpoint_.isValid() || snapshot_.isEmpty()) {
+        done(false);
+        return;
+    }
+    double at = position.value_or(snapshot_.value(QStringLiteral("position")).toDouble(0.0));
+    if (!std::isfinite(at) || at < 0) at = 0;
+    const QJsonObject body{
+        {QStringLiteral("incarnationId"), endpoint_.incarnationId},
+        {QStringLiteral("checkpoint"), QJsonObject{
+            {QStringLiteral("media"), snapshot_.value(QStringLiteral("media"))},
+            {QStringLiteral("revision"), snapshotRevision_},
+            {QStringLiteral("currentTrackIndex"), snapshot_.value(QStringLiteral("currentTrackIndex")).toInt()},
+            {QStringLiteral("position"), at},
+        }},
+    };
+    const QList<QPair<QByteArray, QByteArray>> headers{
+        {QByteArrayLiteral("X-Baander-Playback-Endpoint"), endpoint_.capability.toUtf8()},
+    };
+    api_->postJson(QStringLiteral("/api/session/close"), body, headers,
+                   [done = std::move(done)](const ApiResponse &response) { done(response.ok); });
 }
 
 QString PlaybackEndpointClient::sendControl(const QString &action, const QJsonObject &extra)
 {
-    if (!send_ || !bound_ || !endpoint_.isValid() || snapshotRevision_ < 0) return {};
+    if (!bound_ || !endpoint_.isValid() || snapshotRevision_ < 0) return {};
     const QString requestId = uuidString();
     QJsonObject message = extra;
     message.insert(QStringLiteral("type"), QStringLiteral("session.control"));
@@ -505,7 +621,7 @@ QString PlaybackEndpointClient::sendControl(const QString &action, const QJsonOb
     message.insert(QStringLiteral("expectedRevision"), snapshotRevision_);
     message.insert(QStringLiteral("action"), action);
     message.insert(QStringLiteral("incarnationId"), endpoint_.incarnationId);
-    return send_(message) ? requestId : QString();
+    return send(message) ? requestId : QString();
 }
 
 QString PlaybackEndpointClient::sendControlStop()

@@ -932,6 +932,7 @@
           "data.watched",
           "data.progress",
           "data.videos.publicId",
+          "data.videos.duration",
           "data.videos.positionSeconds",
           "data.metadataSource"
         ],
@@ -1284,7 +1285,13 @@
           "data.commands.attemptId",
           "data.commands.revision",
           "data.commands.incarnationId",
-          "data.commands.epoch"
+          "data.commands.epoch",
+          "data.queue",
+          "data.currentTrackIndex",
+          "data.transfer.attemptId",
+          "data.transfer.sourceIncarnationId",
+          "data.destinations.observedVolume",
+          "data.destinations.position"
         ],
         "401": []
       }
@@ -1318,17 +1325,25 @@
         "action",
         "media.kind",
         "media.publicId",
+        "media.viewing.titleKind",
+        "media.viewing.titleId",
+        "media.selectedSubtitleKey",
         "queue",
         "currentTrackIndex",
         "position",
         "desiredState",
+        "volume",
+        "persistSubtitlePreference",
         "incarnationId"
       ],
       "responses": {
         "200": [
           "data.revision",
-          "data.media.publicId"
-        ]
+          "data.media.publicId",
+          "data.requestResult.outcome"
+        ],
+        "409": [],
+        "422": []
       }
     },
     {
@@ -1355,7 +1370,62 @@
           "data.destinations.name",
           "data.destinations.available",
           "data.destinations.capabilities"
-        ]
+        ],
+        "409": [],
+        "422": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/session/reconcile",
+      "request": [
+        "expectedRevision"
+      ],
+      "responses": {
+        "200": [
+          "data.revision",
+          "data.transfer.state"
+        ],
+        "401": [],
+        "409": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/session/override",
+      "request": [
+        "requestId",
+        "expectedRevision",
+        "incarnationId"
+      ],
+      "responses": {
+        "200": [
+          "data.revision",
+          "data.requestResult.outcome"
+        ],
+        "401": [],
+        "409": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/session/recover-local",
+      "request": [
+        "incarnationId",
+        "tabId",
+        "recoveryCredential",
+        "checkpoint.media",
+        "checkpoint.revision",
+        "checkpoint.currentTrackIndex",
+        "checkpoint.position"
+      ],
+      "responses": {
+        "200": [
+          "data.revision"
+        ],
+        "401": [],
+        "409": [],
+        "422": []
       }
     },
     {

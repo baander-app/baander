@@ -9,6 +9,7 @@
 #include <QTimer>
 
 #include <functional>
+#include <optional>
 
 namespace baander::playback {
 
@@ -39,14 +40,22 @@ public:
     void saveLater();
     void flush();
 
+    /** Keeps storing the queue as it is now, while another device's queue is shown. */
+    void hold();
+    /** Follows the queue again: the shown one from now on, or the held one put back. */
+    void release(bool keepShown);
+
 private:
     QString filePath() const;
+    QJsonObject shownQueue() const;
+    void restore(const QJsonObject &stored);
 
     QString directory_;
     QString account_;
     QPointer<core::PlaybackQueue> queue_;
     std::function<QJsonObject()> settings_;
     QTimer timer_;
+    std::optional<QJsonObject> held_;
 };
 
 } // namespace baander::playback

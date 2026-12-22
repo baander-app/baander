@@ -13,9 +13,13 @@ bool isState(const QString &state)
            || state == QStringLiteral("stopped");
 }
 
-bool isObservedState(const QString &state)
+PlaybackAdapterResult busyResult()
 {
-    return isState(state) || state == QStringLiteral("unknown");
+    PlaybackAdapterResult result;
+    result.ok = false;
+    result.rejectionReason = QStringLiteral("destination_busy");
+    result.error = QStringLiteral("The player is in use.");
+    return result;
 }
 
 } // namespace
@@ -104,7 +108,7 @@ void PlaybackAdapter::prepare(const PlaybackCommand &, PlaybackAdapterCallback d
     PlaybackAdapterResult result;
     result.ok = false;
     result.rejectionReason = QStringLiteral("unknown");
-    result.error = QStringLiteral("The box has no player to prepare media.");
+    result.error = QStringLiteral("This device has no player to prepare media.");
     done(result);
 }
 
@@ -119,7 +123,7 @@ void PlaybackAdapter::execute(const PlaybackCommand &, PlaybackAdapterCallback d
 {
     PlaybackAdapterResult result;
     result.ok = false;
-    result.error = QStringLiteral("The box has no player to execute commands.");
+    result.error = QStringLiteral("This device has no player to execute commands.");
     done(result);
 }
 
@@ -133,12 +137,63 @@ PlaybackObservation PlaybackAdapter::observe()
     return PlaybackObservation{};
 }
 
+PlaybackContent PlaybackAdapter::content()
+{
+    return {};
+}
+
 void PlaybackAdapter::dropPreparation()
 {
 }
 
 void PlaybackAdapter::silenceLostPlayback()
 {
+}
+
+GatedPlaybackAdapter::GatedPlaybackAdapter(PlaybackAdapter *player, std::function<bool()> open)
+    : player_(player)
+    , open_(std::move(open))
+{
+}
+
+void GatedPlaybackAdapter::prepare(const PlaybackCommand &command, PlaybackAdapterCallback done)
+{
+    if (open_()) player_->prepare(command, std::move(done));
+    else done(busyResult());
+}
+
+void GatedPlaybackAdapter::quiesce(PlaybackAdapterCallback done)
+{
+    if (open_()) player_->quiesce(std::move(done));
+    else done({});
+}
+
+void GatedPlaybackAdapter::execute(const PlaybackCommand &command, PlaybackAdapterCallback done)
+{
+    if (open_()) player_->execute(command, std::move(done));
+    else if (command.type == QStringLiteral("stop") || command.type == QStringLiteral("observe")) done({});
+    else done(busyResult());
+}
+
+void GatedPlaybackAdapter::stop(PlaybackAdapterCallback done)
+{
+    if (open_()) player_->stop(std::move(done));
+    else done({});
+}
+
+PlaybackObservation GatedPlaybackAdapter::observe()
+{
+    return open_() ? player_->observe() : PlaybackObservation{};
+}
+
+void GatedPlaybackAdapter::dropPreparation()
+{
+    if (open_()) player_->dropPreparation();
+}
+
+void GatedPlaybackAdapter::silenceLostPlayback()
+{
+    if (open_()) player_->silenceLostPlayback();
 }
 
 } // namespace baander::core

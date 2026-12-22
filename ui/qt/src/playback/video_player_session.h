@@ -98,7 +98,8 @@ public:
     bool jumpWithinDiscTitle(const VideoPlaybackRequest &request);
 
     Q_INVOKABLE bool selectAudioTrack(const QString &key);
-    Q_INVOKABLE bool selectSubtitleTrack(const QString &key);
+    /** `remember` keeps the choice for the episodes that follow. */
+    Q_INVOKABLE bool selectSubtitleTrack(const QString &key, bool remember = true);
     Q_INVOKABLE bool selectQuality(const QString &key);
     Q_INVOKABLE void skipIntro();
     Q_INVOKABLE void cancelCountdown();

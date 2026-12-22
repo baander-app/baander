@@ -210,6 +210,8 @@ public:
                                          const QString &language = {});
     void setSubtitleRetryPolicy(int maxAttempts, int delayMs);
     bool presentationActive() const { return presentationActive_; }
+    /** A title of a disc that its menu chose, which plays with the menu's own track choice. */
+    bool isDiscTitle() const { return request_.discTitle; }
     int presentationSequence() const { return presentationSequence_; }
     bool presentationLoop() const { return presentationLoop_; }
 

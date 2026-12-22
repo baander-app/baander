@@ -16,6 +16,10 @@ QtObject {
     readonly property var videoEngine: controller && controller.videoEngine !== undefined ? controller.videoEngine : null
     readonly property var lyricsModel: controller && controller.lyricsModel !== undefined ? controller.lyricsModel : null
 
+    readonly property var session: root.controller && root.controller.playbackSession ? root.controller.playbackSession : null
+    /** Another device plays: the state is that device's, and the engine hands it the controls. */
+    readonly property bool remote: root.session !== null && root.session.remote === true
+
     readonly property var queueTrack: playbackQueue && playbackQueue.currentTrack ? playbackQueue.currentTrack : ({})
     readonly property var track: {
         if (root.musicEngine && root.musicEngine.currentTrack
@@ -66,17 +70,20 @@ QtObject {
     readonly property bool hasTrack: root.title.length > 0 || root.queueCount > 0
     readonly property bool playing: {
         if (!root.hasTrack) return false;
+        if (root.remote) return root.session.playing === true;
         if (root.musicEngine && root.musicEngine.state !== undefined) return root.state === "playing" || root.state === "loading";
         return root.playbackQueue ? root.playbackQueue.playing === true : false;
     }
     readonly property string state: root.musicEngine && root.musicEngine.state !== undefined ? String(root.musicEngine.state) : "idle"
     readonly property real position: {
+        if (root.remote) return Math.max(0, Number(root.session.position) || 0);
         if (root.musicEngine && root.musicEngine.position !== undefined && isFinite(Number(root.musicEngine.position))) {
             return Math.max(0, Number(root.musicEngine.position));
         }
         return 0;
     }
     readonly property real duration: {
+        if (root.remote) return Math.max(0, Number(root.session.duration) || 0);
         if (root.musicEngine && root.musicEngine.duration !== undefined && isFinite(Number(root.musicEngine.duration))
                 && Number(root.musicEngine.duration) > 0) return Number(root.musicEngine.duration);
         const item = root.track;
@@ -85,12 +92,13 @@ QtObject {
         return 0;
     }
     readonly property real volume: {
+        if (root.remote) return root.session.volume >= 0 ? root.session.volume : 1;
         if (root.musicEngine && typeof root.musicEngine.volume === "number" && isFinite(root.musicEngine.volume)) {
             return Math.max(0, Math.min(1, root.musicEngine.volume));
         }
         return root.fallbackVolume;
     }
-    readonly property bool engineMutes: root.musicEngine !== null && typeof root.musicEngine.toggleMute === "function"
+    readonly property bool engineMutes: !root.remote && root.musicEngine !== null && typeof root.musicEngine.toggleMute === "function"
     readonly property bool muted: root.volume <= 0.0001
         || (root.engineMutes && root.musicEngine && root.musicEngine.muted === true)
     readonly property string outputMode: root.musicEngine && root.musicEngine.outputMode !== undefined ? String(root.musicEngine.outputMode) : ""
@@ -129,6 +137,7 @@ QtObject {
         return -1;
     }
 
+    onPositionChanged: if (root.remote) root.syncLyricsPosition()
     onTrackIdChanged: Qt.callLater(root.syncLyrics)
     Component.onCompleted: {
         root.syncLyrics();

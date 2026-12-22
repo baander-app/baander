@@ -248,7 +248,7 @@ void MusicEngine::setLocalPlayback(bool local)
     if (localPlayback_ == local) return;
     localPlayback_ = local;
     if (local) {
-        setVolume(playerPreferences_.volume);
+        applyVolume(playerPreferences_.volume);
     } else {
         setAccount({});
         audioOutputs_.restore({});
@@ -289,7 +289,7 @@ void MusicEngine::setPlayerPreferences(const PlayerPreferences &preferences)
     if (playerPreferences_ == preferences) return;
     const PlayerPreferences previous = std::exchange(playerPreferences_, preferences);
     if (localPlayback_) {
-        setVolume(preferences.volume);
+        applyVolume(preferences.volume);
         applyMute();
         if (preferences.shuffle != previous.shuffle) reshuffle();
     }
@@ -773,6 +773,7 @@ void MusicEngine::onPlaylistStarted(const QString &, const QString &, const QVar
         stop();
         return;
     }
+    if (offeredQueue(IntentAction::Load, tracks, queue_->currentIndex())) return;
     reshuffle();
     startTrackAt(queue_->currentIndex());
 }
@@ -798,6 +799,7 @@ void MusicEngine::onQueueIndexChanged()
         && state_ != QStringLiteral("error")) {
         return;
     }
+    if (offeredQueue(IntentAction::Load, queue_->queue(), index)) return;
     startTrackAt(index, 0, !queue_->isPlaying());
 }
 
@@ -805,6 +807,7 @@ void MusicEngine::onQueuePlayingChanged()
 {
     if (applyingQueueEdit_) return;
     if (radioActive_ || syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
+    if (offered(queue_->isPlaying() ? IntentAction::Play : IntentAction::Pause)) return;
     if (queue_->isPlaying()) {
         if (state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")
             || activeQueueIndex_ < 0) {
@@ -1475,7 +1478,11 @@ double MusicEngine::playbackVolumePercent() const
 
 void MusicEngine::setVolume(double volume)
 {
-    if (!std::isfinite(volume)) return;
+    if (std::isfinite(volume) && !offered(IntentAction::Volume, volume)) applyVolume(volume);
+}
+
+void MusicEngine::applyVolume(double volume)
+{
     const double clamped = std::clamp(volume, 0.0, 1.0);
     if (std::abs(playbackVolume_ - clamped) < 1e-9) return;
     playbackVolume_ = clamped;
@@ -1555,6 +1562,7 @@ bool MusicEngine::addToQueue(const QVariantList &tracks)
 bool MusicEngine::applyQueueEdit(const QVariantList &tracks, int currentIndex)
 {
     if (queue_ == nullptr) return false;
+    if (offeredQueue(IntentAction::Queue, tracks, currentIndex)) return true;
     const QString activeId = currentTrackId();
     const QString fadingInId = crossfadeActive_ ? trackIdAt(crossfadeTargetIndex_) : QString();
     applyingQueueEdit_ = true;
@@ -1596,6 +1604,7 @@ bool MusicEngine::removeFromQueue(int index)
     }
     const int current = queue_->currentIndex();
     if (index != current) return applyQueueEdit(tracks, index < current ? current - 1 : current);
+    if (offeredQueue(IntentAction::Load, tracks, std::min(index, static_cast<int>(tracks.size()) - 1), true)) return true;
     const bool playing = !radioActive_ && !paused_
         && (state_ == QStringLiteral("playing") || state_ == QStringLiteral("loading"));
     if (!radioActive_) stop();
@@ -1623,7 +1632,81 @@ bool MusicEngine::moveInQueue(int from, int to)
 
 void MusicEngine::clearQueue()
 {
-    if (queue_ != nullptr) queue_->clear();
+    if (queue_ != nullptr && !offeredQueue(IntentAction::Queue, {}, 0)) queue_->clear();
+}
+
+bool MusicEngine::offered(IntentAction action, double value, int index) const
+{
+    if (!authority_ || radioActive_) return false;
+    core::PlaybackIntent intent;
+    intent.action = action;
+    intent.value = value;
+    intent.index = index;
+    if (queue_ != nullptr) intent.tracks = queue_->queue();
+    return authority_->offer(intent);
+}
+
+bool MusicEngine::offeredQueue(IntentAction action, const QVariantList &tracks, int index, bool keepState) const
+{
+    if (!authority_ || radioActive_) return false;
+    core::PlaybackIntent intent;
+    intent.action = action;
+    intent.tracks = tracks;
+    intent.index = index;
+    intent.keepState = keepState;
+    if (index >= 0 && index < tracks.size()) {
+        intent.media = {
+            {QStringLiteral("kind"), QStringLiteral("song")},
+            {QStringLiteral("publicId"), tracks.at(index).toMap().value(QStringLiteral("publicId")).toString()},
+        };
+    }
+    return authority_->offer(intent);
+}
+
+void MusicEngine::showQueue(const QVariantList &tracks, int index)
+{
+    const auto ids = [](const QVariantList &list) {
+        QStringList result;
+        for (const QVariant &track : list) result.append(track.toMap().value(QStringLiteral("publicId")).toString());
+        return result;
+    };
+    const bool sameQueue = ids(queue_->queue()) == ids(tracks);
+    applyingQueueEdit_ = true;
+    // Another queue did not come from the playlist or album this one is named after.
+    if (sameQueue) queue_->replaceQueue(tracks, index);
+    else queue_->restore({}, {}, tracks, index);
+    applyingQueueEdit_ = false;
+    if (!sameQueue) reshuffle();
+}
+
+bool MusicEngine::startQueue(const QVariantList &tracks, int index, double position, bool paused)
+{
+    if (queue_ == nullptr || index < 0 || index >= tracks.size()) return false;
+    showQueue(tracks, index);
+    startTrackAt(index, position, paused);
+    if (paused) syncQueuePlaying(false);
+    // A track that goes on from another device was recorded there.
+    if (position > 0) playUnrecorded_ = false;
+    return true;
+}
+
+void MusicEngine::mirrorQueue(const QVariantList &tracks, int index, bool playing)
+{
+    if (queue_ == nullptr) return;
+    queueStore_.hold();
+    showQueue(tracks, index);
+    syncQueuePlaying(playing);
+    emit currentTrackChanged();
+}
+
+void MusicEngine::endMirror(bool keepShown)
+{
+    applyingQueueEdit_ = true;
+    queueStore_.release(keepShown);
+    applyingQueueEdit_ = false;
+    if (!keepShown) reshuffle();
+    if (state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")) syncQueuePlaying(false);
+    emit currentTrackChanged();
 }
 
 void MusicEngine::fail(const QString &message)
@@ -1662,6 +1745,7 @@ void MusicEngine::finishPlayback()
 
 void MusicEngine::play()
 {
+    if (offered(IntentAction::Play)) return;
     if (paused_) {
         resume();
         return;
@@ -1729,11 +1813,13 @@ void MusicEngine::stopRadioStream()
 
 void MusicEngine::playAt(int index)
 {
+    if (queue_ != nullptr && offeredQueue(IntentAction::Load, queue_->queue(), index)) return;
     startTrackAt(index);
 }
 
 void MusicEngine::pause()
 {
+    if (offered(IntentAction::Pause)) return;
     if (paused_ || (state_ != QStringLiteral("playing") && state_ != QStringLiteral("loading"))) return;
     paused_ = true;
     state_ = QStringLiteral("paused");
@@ -1748,6 +1834,7 @@ void MusicEngine::pause()
 
 void MusicEngine::resume()
 {
+    if (offered(IntentAction::Play)) return;
     if (!paused_) return;
     paused_ = false;
     emit pausedChanged();
@@ -1766,6 +1853,7 @@ void MusicEngine::resume()
 
 void MusicEngine::togglePause()
 {
+    if (offered(IntentAction::TogglePause)) return;
     if (state_ == QStringLiteral("playing") || state_ == QStringLiteral("loading")) pause();
     else play();
 }
@@ -1774,6 +1862,7 @@ void MusicEngine::next()
 {
     if (radioActive_ || queue_ == nullptr || !queue_->hasQueue()) return;
     const int index = followingIndex(queue_->currentIndex());
+    if (offered(IntentAction::Next, 0, index)) return;
     if (index >= 0) startTrackAt(index);
     else if (localPlayback_) pause();
 }
@@ -1781,6 +1870,7 @@ void MusicEngine::next()
 void MusicEngine::previous()
 {
     if (radioActive_ || queue_ == nullptr || !queue_->hasQueue()) return;
+    if (offered(IntentAction::Previous, 0, previousIndex(queue_->queue(), queue_->currentIndex()))) return;
     if (localPlayback_ && position_ > kRestartAfterSeconds) {
         seek(0);
         return;
@@ -1818,6 +1908,7 @@ void MusicEngine::stop()
 
 void MusicEngine::seek(double seconds)
 {
+    if (std::isfinite(seconds) && offered(IntentAction::Seek, seconds)) return;
     if (radioActive_ || activeQueueIndex_ < 0 || !std::isfinite(seconds)) return;
     if (state_ == QStringLiteral("idle") || (state_ == QStringLiteral("error") && !recovery_.isActive())) return;
     const double target = duration_ > 0 ? std::clamp(seconds, 0.0, duration_) : std::max(0.0, seconds);

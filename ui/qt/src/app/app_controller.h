@@ -18,8 +18,11 @@
 #include "core/member_store.h"
 #include "core/pin_service.h"
 #include "core/pin_store.h"
+#include "core/playback_authority.h"
 #include "core/playback_queue.h"
+#include "core/playback_session_client.h"
 #include "core/send_arbitrator.h"
+#include "core/song_lookup.h"
 #include "core/tpm_key_store.h"
 #include "core/viewing_client.h"
 #include "core/viewing_model.h"
@@ -62,6 +65,8 @@ class EnginePlaybackAdapter;
 struct AppOptions
 {
     QString dataDirectory;
+    /** Where the desktop account keeps its device ID; `desktop` below `dataDirectory` by default. */
+    QString desktopDataDirectory;
     QUrl serverBaseUrl;
     QString deviceName;
     QString boxConfigPath;
@@ -133,6 +138,8 @@ class AppController : public QObject
     Q_PROPERTY(QObject *videoEngine READ videoEngineObject CONSTANT)
     Q_PROPERTY(QObject *videoSession READ videoSessionObject CONSTANT)
     Q_PROPERTY(QObject *discMenu READ discMenuObject CONSTANT)
+    /** The desktop account's playback destinations and what another device plays. */
+    Q_PROPERTY(QObject *playbackSession READ playbackSessionObject CONSTANT)
     Q_PROPERTY(bool musicPlaying READ musicPlaying NOTIFY musicPlayingChanged)
 
     Q_PROPERTY(QVariantList movieContinueWatching READ movieContinueWatching NOTIFY viewingChanged)
@@ -227,6 +234,7 @@ public:
     QObject *lyricsModelObject() { return &lyricsModel_; }
     QObject *videoEngineObject() { return &videoEngine_; }
     QObject *videoSessionObject() { return &playerSession_; }
+    QObject *playbackSessionObject() { return playbackSession_.get(); }
     QObject *discMenuObject() { return &discMenu_; }
     bool musicPlaying() const;
 
@@ -360,6 +368,8 @@ public:
     playback::VideoPlayerSession &videoSession() { return playerSession_; }
     playback::DiscMenuClient &discMenu() { return discMenu_; }
     EnginePlaybackAdapter &playbackAdapter() { return *adapter_; }
+    core::PlaybackAuthority &playbackAuthority() { return authority_; }
+    core::PlaybackSessionClient &playbackSession() { return *playbackSession_; }
     input::InputManager &inputManager() { return *input_; }
     const AppOptions &options() const { return options_; }
 
@@ -423,6 +433,9 @@ private:
     void setPlayerOpen(bool open);
     void setVideoError(const QString &message);
     void setCreditWarning(const QVariantList &excluded, const QString &warning);
+    void connectPlaybackSession();
+    /** Starts what the listener asked for before another device let playback go. */
+    void playIntent(const core::PlaybackIntent &intent);
     void onDiscMenuTitle(const playback::VideoPlaybackRequest &request);
     core::ApiClient *apiForMember(const QString &memberId) const;
 
@@ -456,7 +469,11 @@ private:
     playback::VideoPlaybackEngine videoEngine_;
     playback::VideoPlayerSession playerSession_;
     playback::DiscMenuClient discMenu_;
+    core::PlaybackAuthority authority_;
+    core::SongLookup songLookup_;
     std::unique_ptr<EnginePlaybackAdapter> adapter_;
+    std::unique_ptr<core::GatedPlaybackAdapter> tvAdapter_;
+    std::unique_ptr<core::PlaybackSessionClient> playbackSession_;
     std::unique_ptr<core::ViewingClient> viewingClient_;
     std::unique_ptr<input::InputManager> input_;
 

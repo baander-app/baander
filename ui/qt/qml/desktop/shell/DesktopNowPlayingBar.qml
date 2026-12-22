@@ -28,6 +28,7 @@ Rectangle {
     property alias fullscreenButton: fullscreenButton
     property alias volumeButton: volumeButton
     property alias contextButton: contextButton
+    property alias destinationMenu: destinationMenu
 
     signal queueRequested()
     signal lyricsRequested()
@@ -50,6 +51,12 @@ Rectangle {
     DesktopPlaybackState {
         id: playback
         controller: root.controller
+    }
+
+    Connections {
+        target: playback.session
+        // An open menu shows the reason itself.
+        function onFailed(message) { if (!destinationMenu.menu.opened) DesktopToasts.error(message) }
     }
 
     function togglePlayPause() { playback.togglePlayPause() }
@@ -85,7 +92,7 @@ Rectangle {
                     accessibleName: "Shuffle"
                     size: "icon"
                     variant: playback.shuffle ? "secondary" : "ghost"
-                    enabled: !playback.videoActive
+                    enabled: !playback.videoActive && !playback.remoteVideo
                     onClicked: playback.toggleShuffle()
                 }
 
@@ -97,7 +104,7 @@ Rectangle {
                     tooltip: "Previous"
                     size: "icon"
                     variant: "ghost"
-                    enabled: playback.hasTrack && !playback.videoActive
+                    enabled: playback.hasTrack && !playback.videoActive && !playback.remoteVideo
                     onClicked: root.playPrevious()
                 }
 
@@ -125,7 +132,7 @@ Rectangle {
                     tooltip: "Next"
                     size: "icon"
                     variant: "ghost"
-                    enabled: playback.hasTrack && !playback.videoActive
+                    enabled: playback.hasTrack && !playback.videoActive && !playback.remoteVideo
                     onClicked: root.playNext()
                 }
 
@@ -139,7 +146,7 @@ Rectangle {
                     accessibleName: "Repeat"
                     size: "icon"
                     variant: playback.repeat !== "off" ? "secondary" : "ghost"
-                    enabled: !playback.videoActive
+                    enabled: !playback.videoActive && !playback.remoteVideo
                     onClicked: playback.toggleRepeat()
                 }
             }
@@ -176,7 +183,7 @@ Rectangle {
                         Layout.preferredHeight: 48
                         Layout.alignment: Qt.AlignVCenter
                         source: playback.artworkSource
-                        iconName: playback.videoActive ? "movies" : "music"
+                        iconName: playback.videoActive || playback.remoteVideo ? "movies" : "music"
                         iconSize: 18
                     }
 
@@ -282,6 +289,15 @@ Rectangle {
                 }
 
                 Item { width: 4; height: 1 }
+
+                DesktopPlaybackDestinationMenu {
+                    id: destinationMenu
+                    objectName: "desktopDestinationButton"
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: "icon"
+                    variant: playback.remote ? "secondary" : "ghost"
+                    session: playback.session
+                }
 
                 DesktopIconButton {
                     id: queueButton

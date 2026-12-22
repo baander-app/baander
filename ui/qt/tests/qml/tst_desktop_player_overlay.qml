@@ -536,6 +536,29 @@ TestCase {
         tryVerify(function() { return !overlay.chromeVisible; }, 2000);
     }
 
+    function test_the_destination_menu_keeps_the_controls_and_its_keys() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        overlay.chromeAutoHideMs = 60;
+        overlay.noteActivity();
+        const button = findChild(overlay, "desktopPlayerDestination");
+        button.clicked();
+        tryVerify(function() { return button.menu.opened; });
+        wait(150);
+        verify(overlay.chromeVisible);
+
+        keyClick(Qt.Key_Space);
+        compare(controller.videoEngine.toggleCalls, 0);
+        keyClick(Qt.Key_Escape);
+        tryVerify(function() { return !button.menu.visible; });
+        button.clicked();
+        tryVerify(function() { return button.menu.opened; });
+        controller.videoEngine.clientMessage("key", ["escape"]);
+        tryVerify(function() { return !button.menu.visible; });
+        compare(controller.leaveCalls, 0);
+        tryVerify(function() { return !overlay.chromeVisible; }, 2000);
+    }
+
     function openPanel(overlay, button) {
         button.clicked();
         wait(0);

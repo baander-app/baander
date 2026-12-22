@@ -152,7 +152,8 @@ int main(int argc, char *argv[])
     QString configError;
     const baander::core::BoxConfig config = baander::core::BoxConfig::load(baander::core::BoxConfig::defaultPath(), &configError);
     if (!configError.isEmpty()) qWarning().noquote() << configError;
-    const baander::app::AppOptions options = baander::app::AppOptions::fromBoxConfig(config);
+    baander::app::AppOptions options = baander::app::AppOptions::fromBoxConfig(config);
+    options.desktopDataDirectory = authController.dataDirectory();
     baander::app::AppController controller(options);
     controller.musicEngine().audioOutputs()->setDeviceId(desktopDownloads.deviceId());
     if (useRenderContext) {
@@ -174,6 +175,12 @@ int main(int argc, char *argv[])
                      &controller, syncDesktopSession);
     QObject::connect(&authController, &baander::desktop::DesktopAuthController::profileChanged,
                      &controller, syncDesktopSession);
+
+    QObject::connect(&desktopLive, &baander::desktop::DesktopLive::sessionEnded, &controller,
+                     [&controller] { controller.playbackSession().handleSessionEnded(); });
+    // The report that playback here ends needs the session that signing out revokes.
+    QObject::connect(&authController, &baander::desktop::DesktopAuthController::signingOut, &controller,
+                     [&controller] { controller.playbackSession().leave(); });
 
     QObject::connect(&desktopLive, &baander::desktop::DesktopLive::changed, &controller,
                      [&controller, &uiMode](const QStringList &families) {

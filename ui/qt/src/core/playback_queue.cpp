@@ -61,7 +61,8 @@ bool PlaybackQueue::replaceQueue(const QVariantList &tracks, int currentIndex)
     if (currentIndex < 0) return false;
     if (tracks.isEmpty() ? currentIndex != 0 : currentIndex >= tracks.size()) return false;
     const bool queueDifferent = queue_ != tracks;
-    const bool indexDifferent = currentIndex_ != currentIndex;
+    const QVariantMap previousTrack = currentTrack();
+    const int previousIndex = currentIndex_;
     queue_ = tracks;
     currentIndex_ = currentIndex;
     if (tracks.isEmpty()) {
@@ -69,7 +70,7 @@ bool PlaybackQueue::replaceQueue(const QVariantList &tracks, int currentIndex)
         sourceTitle_.clear();
     }
     if (queueDifferent) emit queueChanged();
-    if (indexDifferent) emit currentIndexChanged();
+    if (previousIndex != currentIndex || currentTrack() != previousTrack) emit currentIndexChanged();
     return true;
 }
 

@@ -542,6 +542,11 @@ private slots:
         // A profile read under way must not hold the logout back.
         controller->refreshProfile();
         QVERIFY(controller->isLoading());
+        // Whoever still reports something for this session can do so before it is revoked.
+        QString tokenWhileSigningOut;
+        connect(controller.get(), &DesktopAuthController::signingOut, controller.get(), [&] {
+            tokenWhileSigningOut = controller->apiClient()->tokens().accessToken;
+        }, Qt::SingleShotConnection);
         QSignalSpy ops(controller.get(), &DesktopAuthController::operationFinished);
         controller->logout();
         QCOMPARE(ops.count(), 1);
@@ -552,6 +557,7 @@ private slots:
         QVERIFY(!fixture.sessionFileExists());
         QCOMPARE(controller->errorMessage(), QString());
         QCOMPARE(controller->notice(), QString());
+        QCOMPARE(tokenWhileSigningOut, u"access-login"_s);
 
         // The key signs the server's logout and goes afterwards.
         QCOMPARE(fixture.fileKeyCount(), 1);

@@ -343,7 +343,7 @@ FocusScope {
     function chromeCanAutoHide() {
         return root.active && root.chromeVisible && root.playing && !root.paused
             && !root.hasError && !root.loading && !root.discMenuVisible && root.panel.length === 0
-            && !timelineItem.slider.pressed;
+            && !timelineItem.slider.pressed && !destinationControl.menu.opened;
     }
 
     function scheduleChromeHide() {
@@ -696,6 +696,10 @@ FocusScope {
         if (name === "mediaPlay") { if (root.paused) root.togglePlayPause(); root.noteActivity(); return true; }
         if (name === "mediaPause") { if (!root.paused) root.togglePlayPause(); root.noteActivity(); return true; }
         if (name === "escape" || name === "back") {
+            if (destinationControl.menu.opened) {
+                destinationControl.menu.close();
+                return true;
+            }
             if (settingsItem.closeChoice()) return true;
             if (root.panel.length > 0) root.closePanel();
             else if (root.fullscreen) root.toggleFullscreen();
@@ -1147,6 +1151,20 @@ FocusScope {
                             text: root.volumeText
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
+                        }
+
+                        DesktopPlaybackDestinationMenu {
+                            id: destinationControl
+                            objectName: "desktopPlayerDestination"
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: "iconSm"
+                            variant: "ghost"
+                            session: root.controller && root.controller.playbackSession ? root.controller.playbackSession : null
+                        }
+
+                        Connections {
+                            target: destinationControl.menu
+                            function onClosed() { root.scheduleChromeHide(); }
                         }
 
                         DesktopIconButton {

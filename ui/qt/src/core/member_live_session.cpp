@@ -12,12 +12,6 @@
 
 namespace baander::core {
 
-QString processPageIdentity()
-{
-    static const QString identity = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    return identity;
-}
-
 namespace {
 
 QString uuidString()
@@ -52,7 +46,7 @@ MemberLiveSession::MemberLiveSession(MemberStore &store, KeyStorage &keys, const
                          QStringList{QStringLiteral("song"), QStringLiteral("video"),
                                      QStringLiteral("volume"), QStringLiteral("subtitle-rendering")},
                          processPageIdentity());
-    endpoint_->setSendFunction([this](const QJsonObject &message) { return socket_->send(message); });
+    endpoint_->attach(api_, socket_);
 
     reports_ = new OfflineReportQueue(this);
     reports_->setApiClient(api_);
@@ -60,22 +54,18 @@ MemberLiveSession::MemberLiveSession(MemberStore &store, KeyStorage &keys, const
         return !shuttingDown_ && leavePhase_ == LeavePhase::None && isRegistered();
     });
 
-    registrationRetryTimer_.setSingleShot(true);
-    connect(&registrationRetryTimer_, &QTimer::timeout, this, [this] {
-        if (isConnected() && !isRegistered() && !shuttingDown_) registerDevice();
-    });
     leaveTimer_.setSingleShot(true);
     connect(&leaveTimer_, &QTimer::timeout, this, [this] {
         if (leavePhase_ == LeavePhase::WaitingStop) finishStopAndClose();
     });
 
-    connect(socket_, &LiveSocket::connected, this, &MemberLiveSession::onSocketConnected);
-    connect(socket_, &LiveSocket::disconnected, this, &MemberLiveSession::onSocketDisconnected);
-    connect(socket_, &LiveSocket::messageReceived, endpoint_, &PlaybackEndpointClient::handleMessage);
     connect(socket_, &LiveSocket::errorOccurred, this, &MemberLiveSession::errorOccurred);
 
     connect(endpoint_, &PlaybackEndpointClient::registered, this, &MemberLiveSession::onEndpointRegistered);
-    connect(endpoint_, &PlaybackEndpointClient::errorOccurred, this, &MemberLiveSession::onEndpointError);
+    connect(endpoint_, &PlaybackEndpointClient::errorOccurred, this, &MemberLiveSession::errorOccurred);
+    connect(endpoint_, &PlaybackEndpointClient::socketClosed, this, [this] {
+        if (!shuttingDown_) emit disconnected();
+    });
     connect(endpoint_, &PlaybackEndpointClient::snapshotChanged, this, &MemberLiveSession::onSnapshotChanged);
 
     connect(api_, &ApiClient::refreshRejected, this,
@@ -147,7 +137,6 @@ void MemberLiveSession::start()
 
 void MemberLiveSession::stop()
 {
-    if (registrationRetryTimer_.isActive()) registrationRetryTimer_.stop();
     if (leaveTimer_.isActive()) leaveTimer_.stop();
     if (socket_ != nullptr) socket_->stop();
     if (endpoint_ != nullptr) endpoint_->handleSocketClosed();
@@ -158,56 +147,8 @@ void MemberLiveSession::queueReport(const QString &path, const QJsonObject &body
     if (reports_ != nullptr) reports_->enqueue(path, body);
 }
 
-void MemberLiveSession::onSocketConnected()
-{
-    registeringDevice_ = false;
-    registerDevice();
-}
-
-void MemberLiveSession::onSocketDisconnected()
-{
-    if (endpoint_ != nullptr) endpoint_->handleSocketClosed();
-    if (!shuttingDown_) emit disconnected();
-}
-
-void MemberLiveSession::registerDevice()
-{
-    if (api_ == nullptr || socket_ == nullptr || !socket_->isConnected() || registeringDevice_) return;
-    if (isRegistered()) return;
-    if (registrationRetryTimer_.isActive()) registrationRetryTimer_.stop();
-    registeringDevice_ = true;
-    const QJsonObject body{
-        {QStringLiteral("deviceId"), deviceId_},
-        {QStringLiteral("name"), deviceName_},
-    };
-    QPointer<MemberLiveSession> self(this);
-    api_->postJson(QStringLiteral("/api/devices"), body, [self](const ApiResponse &response) {
-        if (!self) return;
-        self->registeringDevice_ = false;
-        if (!self->socket_->isConnected() || self->shuttingDown_) return;
-        if (!response.ok) {
-            QString message = response.error;
-            if (message.isEmpty()) message = QStringLiteral("Could not register the TV device (%1).").arg(response.status);
-            emit self->errorOccurred(message);
-            self->scheduleRegistrationRetry();
-            return;
-        }
-        self->endpoint_->sendRegistration();
-        // An answer that never arrives is sent again; the server treats a repeated registration of
-        // the same page as the same endpoint's successor.
-        self->registrationRetryTimer_.start(15000);
-    });
-}
-
-void MemberLiveSession::scheduleRegistrationRetry()
-{
-    if (shuttingDown_) return;
-    if (!registrationRetryTimer_.isActive()) registrationRetryTimer_.start(1000);
-}
-
 void MemberLiveSession::onEndpointRegistered(const QJsonObject &snapshot)
 {
-    if (registrationRetryTimer_.isActive()) registrationRetryTimer_.stop();
     if (leavePhase_ == LeavePhase::WaitingFresh) {
         leavePhase_ = LeavePhase::None;
         const DoneCallback callback = std::move(leaveCallback_);
@@ -218,14 +159,6 @@ void MemberLiveSession::onEndpointRegistered(const QJsonObject &snapshot)
     }
     if (reports_ != nullptr) reports_->flush();
     emit registered();
-}
-
-void MemberLiveSession::onEndpointError(const QString &message)
-{
-    if (leavePhase_ == LeavePhase::WaitingFresh || !isRegistered()) {
-        scheduleRegistrationRetry();
-    }
-    emit errorOccurred(message);
 }
 
 void MemberLiveSession::onSnapshotChanged(const QJsonObject &snapshot)
@@ -330,32 +263,16 @@ void MemberLiveSession::registerFreshIncarnation()
 
 void MemberLiveSession::sendCloseReport(std::function<void()> done)
 {
-    if (api_ == nullptr || endpoint_ == nullptr || !endpoint_->endpoint().isValid()
-        || endpoint_->snapshot().isEmpty()) {
+    if (endpoint_ == nullptr) {
         done();
         return;
     }
-    const QJsonObject snapshot = endpoint_->snapshot();
-    const PlaybackObservation observation = hasObservation_ ? lastObservation_ : currentObservation();
-    double position = snapshot.value(QStringLiteral("position")).toDouble(0.0);
-    if (!snapshot.value(QStringLiteral("media")).isNull() && hasObservation_) position = observation.position;
-    if (!std::isfinite(position) || position < 0) position = 0;
-    const QJsonObject checkpoint{
-        {QStringLiteral("media"), snapshot.value(QStringLiteral("media"))},
-        {QStringLiteral("revision"), snapshot.value(QStringLiteral("revision")).toInt()},
-        {QStringLiteral("currentTrackIndex"), snapshot.value(QStringLiteral("currentTrackIndex")).toInt()},
-        {QStringLiteral("position"), position},
-    };
-    const QJsonObject body{
-        {QStringLiteral("incarnationId"), endpoint_->endpoint().incarnationId},
-        {QStringLiteral("checkpoint"), checkpoint},
-    };
-    const QList<QPair<QByteArray, QByteArray>> headers{
-        {QByteArrayLiteral("X-Baander-Playback-Endpoint"), endpoint_->endpoint().capability.toUtf8()},
-    };
+    std::optional<double> position;
+    if (hasObservation_ && !endpoint_->snapshot().value(QStringLiteral("media")).isNull()) {
+        position = lastObservation_.position;
+    }
     QPointer<MemberLiveSession> self(this);
-    api_->postJson(QStringLiteral("/api/session/close"), body, headers,
-                   [self, done](const ApiResponse &) {
+    endpoint_->close(position, [self, done](bool) {
         if (self) done();
     });
 }
@@ -398,7 +315,7 @@ void MemberLiveSession::shutdown(DoneCallback callback)
         return;
     }
     shuttingDown_ = true;
-    if (registrationRetryTimer_.isActive()) registrationRetryTimer_.stop();
+    if (endpoint_ != nullptr) endpoint_->stopRegistering();
     if (leaveTimer_.isActive()) leaveTimer_.stop();
     leavePhase_ = LeavePhase::None;
     stopLocalPlayback([this, callback](const PlaybackObservation &) {

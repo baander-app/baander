@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTimer>
 #include <QUrl>
 
 #include <functional>
@@ -28,6 +29,7 @@ public:
         int status = 200;
         QList<QPair<QByteArray, QByteArray>> headers;
         QByteArray body;
+        int delayMs = 0;
     };
 
     using Handler = std::function<Response(const Request &)>;
@@ -131,8 +133,12 @@ private:
                 }
                 raw += "\r\n";
                 raw += response.body;
-                socket->write(raw);
-                socket->disconnectFromHost();
+                const auto send = [socket, raw] {
+                    socket->write(raw);
+                    socket->disconnectFromHost();
+                };
+                if (response.delayMs > 0) QTimer::singleShot(response.delayMs, socket, send);
+                else send();
             });
             connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
         }

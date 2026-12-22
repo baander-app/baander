@@ -196,6 +196,58 @@ private slots:
                                  kTimeoutMs);
     }
 
+    void aSongMovesToAnotherDeviceAndBack()
+    {
+        const QJsonArray songs = first_->data(u"/api/songs/?limit=3"_s).toArray();
+        if (songs.size() < 2) QSKIP("The preview has fewer than two songs.");
+        QVariantList tracks;
+        for (const QJsonValue &value : songs) {
+            const QJsonObject song = value.toObject();
+            tracks.append(QVariantMap{{u"kind"_s, u"song"_s}, {u"publicId"_s, song.value(u"publicId"_s).toString()},
+                                      {u"title"_s, song.value(u"title"_s).toString()},
+                                      {u"length"_s, song.value(u"length"_s).toDouble()}});
+        }
+        Player here(*first_);
+        Player there(*second_);
+        core::PlaybackSessionClient &session = here.controller->playbackSession();
+        core::PlaybackSessionClient &other = there.controller->playbackSession();
+        QTRY_VERIFY_WITH_TIMEOUT(session.isConnected() && other.isConnected(), kTimeoutMs);
+        const auto otherId = [&session] {
+            for (const QVariant &value : session.destinations()) {
+                if (!value.toMap().value(u"local"_s).toBool()) return value.toMap().value(u"incarnationId"_s).toString();
+            }
+            return QString();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!otherId().isEmpty(), kTimeoutMs);
+
+        QVERIFY(here.controller->playbackQueue().startPlaylist(u"check"_s, u"Check"_s, tracks, 0));
+        QTRY_VERIFY2_WITH_TIMEOUT(here.music().position() > 2, qPrintable(here.music().errorMessage()), 60'000);
+        QTRY_VERIFY_WITH_TIMEOUT(other.isRemote() && other.isPlaying(), kTimeoutMs);
+        QCOMPARE(there.controller->playbackQueue().queue().size(), tracks.size());
+
+        const double left = here.music().position();
+        session.transferTo(otherId());
+        QTRY_VERIFY2_WITH_TIMEOUT(session.isRemote() && !session.isBusy(), qPrintable(session.message()), 60'000);
+        QTRY_COMPARE_WITH_TIMEOUT(there.music().state(), u"playing"_s, 60'000);
+        QTRY_VERIFY_WITH_TIMEOUT(here.music().state() != u"playing"_s, kTimeoutMs);
+        QVERIFY2(there.music().position() >= left - 1, qPrintable(u"left at %1, went on at %2"_s.arg(left).arg(there.music().position())));
+
+        // The controls here reach the device that plays.
+        here.music().next();
+        QTRY_COMPARE_WITH_TIMEOUT(there.music().currentIndex(), 1, kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(session.isPlaying(), kTimeoutMs);
+        here.music().togglePause();
+        QTRY_COMPARE_WITH_TIMEOUT(there.music().state(), u"paused"_s, kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(!session.isPlaying() && !session.isBusy(), kTimeoutMs);
+        QCOMPARE(here.controller->playbackQueue().currentIndex(), 1);
+
+        session.playHere();
+        QTRY_VERIFY2_WITH_TIMEOUT(!session.isRemote() && !session.isBusy(), qPrintable(session.message()), 60'000);
+        QTRY_COMPARE_WITH_TIMEOUT(here.music().state(), u"paused"_s, 60'000);
+        QCOMPARE(here.music().currentIndex(), 1);
+        here.music().stop();
+    }
+
     void theFilmDownloadsAndIsVerified()
     {
         if (film_.isEmpty()) QSKIP("The preview has no film named Qt Check Film; see ui/qt/README.md.");
@@ -249,10 +301,29 @@ private slots:
     }
 
 private:
+    /** An installation's player on its own live connection. */
+    struct Player
+    {
+        explicit Player(Installation &installation)
+            : live(installation.auth.get())
+            , controller(std::make_unique<app::AppController>(appOptions(installation)))
+        {
+            music().setMpvOptionOverrides({{u"ao"_s, u"null"_s}});
+            controller->setDesktopSession(installation.auth->apiClient(), u"preview"_s, live.socket());
+            controller->setDesktopMode(true);
+        }
+
+        playback::MusicEngine &music() { return controller->musicEngine(); }
+
+        DesktopLive live;
+        std::unique_ptr<app::AppController> controller;
+    };
+
     static app::AppOptions appOptions(const Installation &installation)
     {
         app::AppOptions options;
         options.dataDirectory = installation.directory.filePath(u"tv"_s);
+        options.desktopDataDirectory = installation.auth->dataDirectory();
         options.boxConfigPath = installation.directory.filePath(u"box.conf"_s);
         options.tpmProbe = [] { return core::TpmProbeResult::missing(); };
         options.gamepadSourceFactory = [] { return std::unique_ptr<input::GamepadSource>(); };
