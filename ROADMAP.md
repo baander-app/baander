@@ -799,8 +799,14 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 ## Native Qt client
 
 The [10-foot mode plan](docs/plans/2026-12-17-1919-feat-qt-client-10-foot-mode-plan.md)
-stays open for its hardware checks. Open:
+stays open for its hardware checks, and the
+[desktop parity plan](docs/plans/2026-12-22-1725-feat-qt-desktop-parity-plan.md) for the
+features the Electron desktop app has and the Qt client lacks. Open:
 
+- Desktop parity: playback defects, offline downloads, live updates, playback on other
+  devices, parties, system media controls, and the remaining player, catalog, settings
+  and admin controls (U1 to U22 of the parity plan). Until they land, Electron stays the
+  desktop app for these features.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
   attached, as the [TV box guide](docs-book/part-1-operator-guide/tv-box/README.md)
   describes. HDR output, hardware decoding, passthrough, bit-perfect audio, CEC,
