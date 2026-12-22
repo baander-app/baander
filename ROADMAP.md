@@ -88,8 +88,10 @@ skipped every job that needs the CI image:
 - `production-image-arm64`: the pinned FFmpeg image has no ARM64 manifest.
 - `frontend-quality`: `ui/electron/yarn.lock` holds an old hash of
   `@baander/audio-core`, so the immutable install refuses it.
-- `qt-client-quality`: the registry no longer serves the pinned openSUSE Tumbleweed
-  digest, which `qt-release.yaml` pins too.
+- `qt-client-quality`: GitHub has no Qt media prefix cache until the "Build FFmpeg
+  Image" workflow above passes. `registry.opensuse.org` deletes Tumbleweed images after
+  about three months, so the digest that this job and `qt-release.yaml` pin has to be
+  renewed or mirrored before March 2027.
 - The Public website workflow, red since `0f4aaa09e` (run 51066866089): at 390 px
   `/features/native-client/` is wider than the viewport, and the home page wraps
   differently in the fallback fonts.
