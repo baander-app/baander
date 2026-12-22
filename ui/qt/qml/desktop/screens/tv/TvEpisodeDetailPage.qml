@@ -356,6 +356,16 @@ FocusScope {
                                 onClicked: root.toggleWatched()
                             }
 
+                            DesktopButton {
+                                objectName: "episodeDownloadButton"
+                                visible: videoMenu.download.available
+                                text: "Download…"
+                                iconName: "download"
+                                variant: "secondary"
+                                size: "md"
+                                onClicked: videoMenu.trigger("download")
+                            }
+
                             DesktopIconButton {
                                 id: menuButtonItem
                                 objectName: "episodeMenuButton"

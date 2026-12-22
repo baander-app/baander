@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Baander.Desktop.Components
 import Baander.Desktop.Screens
 
 TestCase {
@@ -9,117 +10,176 @@ TestCase {
     width: 1280
     height: 900
 
-    function create(component, properties) {
-        return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
+    readonly property string deviceUuid: "11111111-1111-4111-8111-111111111111"
+
+    function ok(data, status) {
+        return {
+            ok: true, status: status || 200, data: { data: data }, error: "", errorCode: "",
+            errorReason: "", retryAfterSeconds: 0, networkError: 0
+        };
     }
 
-    function response(ok, status, data) {
-        return { ok: ok, status: status, data: data, error: ok ? "" : "Request failed", errorCode: ok ? "" : "ERR", errorReason: "", retryAfterSeconds: 0, networkError: 0 };
-    }
-
-    function errorResponse(status, message, reason) {
-        return { ok: false, status: status, data: null, error: message, errorCode: "ERR", errorReason: reason || "", retryAfterSeconds: 0, networkError: 0 };
-    }
-
-    function clone(value) {
-        return JSON.parse(JSON.stringify(value));
+    function refused(status, reason, message) {
+        return {
+            ok: false, status: status, data: null, error: message || "The request failed.", errorCode: "ERR",
+            errorReason: reason || "", retryAfterSeconds: 0, networkError: 0
+        };
     }
 
     Component {
         id: fakeApiComponent
         QtObject {
-            property var calls: []
-            property var handler: null
-            function dispatch(method, path, body, query, callback) {
-                const record = { method: method, path: path, body: body || {}, query: query || {} };
-                calls = calls.concat([record]);
-                let answer = errorResponse(404, "Unexpected " + method + " " + path, "");
-                if (handler) answer = handler(method, path, body || {}, query || {}) || answer;
-                if (callback && typeof callback === "function") callback(answer);
+            property var routes: ({})
+            property var requests: []
+
+            function respond(method, path, body, callback) {
+                requests = requests.concat([{ method: method, path: path, body: body || {} }]);
+                const route = routes[method + " " + path];
+                const answer = typeof route === "function" ? route(body || {}) : route;
+                callback(answer || refused(404, "", "Unexpected " + method + " " + path));
             }
-            function get(path, callback) { dispatch("GET", path, {}, {}, callback); }
-            function getWithQuery(path, query, callback) { dispatch("GET", path, {}, query || {}, callback); }
-            function post(path, body, callback) { dispatch("POST", path, body || {}, {}, callback); }
-            function patch(path, body, callback) { dispatch("PATCH", path, body || {}, {}, callback); }
-            function remove(path, body, callback) { dispatch("DELETE", path, body || {}, {}, callback); }
-            function del(path, body, callback) { dispatch("DELETE", path, body || {}, {}, callback); }
+
+            function getWithQuery(path, query, callback) { respond("GET", path, null, callback); }
+            function post(path, body, callback) { respond("POST", path, body, callback); }
+            function patch(path, body, callback) { respond("PATCH", path, body, callback); }
+            function remove(path, body, callback) { respond("DELETE", path, body, callback); }
+
+            function count(method, path) { return sent(method, path).length; }
+            function sent(method, path) {
+                return requests.filter(entry => entry.method === method && entry.path === path);
+            }
         }
     }
 
+    /** `desktopDownloads` without a disk: it keeps entries and titles, and records what the page asks. */
     Component {
-        id: fakeAuthComponent
+        id: fakeDownloadsComponent
         QtObject {
-            property bool authenticated: true
-            property string publicId: "user-1"
-            property bool guest: false
+            property bool online: true
+            property var downloads: []
+            property string folder: "/home/member/Downloads/Bånder"
+            property double totalBytes: 1610612736
+            property double freeBytes: 10737418240
+            property string deviceId: testCase.deviceUuid
+            property string deviceName: "Bånder on desk"
+            property var titles: ({})
+            property var calls: []
+
+            signal transferProgress(string downloadId, double receivedBytes, double sizeBytes)
+            signal fetchConfirmed(string downloadId)
+
+            function log(name, argument) { calls = calls.concat([{ name: name, argument: argument }]); return true; }
+            function called(name) { return calls.filter(call => call.name === name).map(call => call.argument); }
+            function deviceCapabilities() { return { containers: ["mp4"], videoCodecs: ["h264"], screenClass: "desktop" }; }
+            function download(id) { return downloads.find(entry => entry.downloadId === id) || {}; }
+            function titleOf(id) { return titles[id] || {}; }
+            function rememberTitle(id, title) { titles[id] = title; }
+            function startTransfer(row, title) { return log("startTransfer", row.id); }
+            function pause(id) { log("pause", id); }
+            function resume(id) { return log("resume", id); }
+            function reveal(id) { return log("reveal", id); }
+            function setFolder(url) { return log("setFolder", String(url)); }
+            function refresh() { log("refresh", ""); }
+            function remove(id) {
+                downloads = downloads.filter(entry => entry.downloadId !== id);
+                return log("remove", id);
+            }
         }
     }
 
     Component {
-        id: downloadsComponent
-        DownloadsPage {}
+        id: fakeLiveComponent
+        QtObject {
+            property bool ready: true
+            property var families: ["downloads"]
+            signal changed(var families)
+            function isFamily(family) { return families.indexOf(family) >= 0; }
+        }
     }
 
-    function download(id, state, reason) {
-        return {
-            id: id,
-            video: "video-1",
-            device: "dev-1",
-            state: state,
-            stage: state === "preparing" ? "video" : null,
-            reason: reason || null,
-            progressPercent: state === "preparing" ? 42 : 0,
-            queuePosition: state === "queued" ? 1 : null,
-            selection: { original: false, resolution: "1080p", videoCodec: "h264", rateMode: "quality", rateValue: 3, audioStreams: [1], keepHdr: false },
-            estimate: null,
-            fileBytes: state === "ready" ? 1048576 : null,
-            sha256: null,
-            createdAt: "2026-01-01T00:00:00Z",
-            queuedAt: "2026-01-01T00:00:00Z",
-            readyAt: null,
-            fetchedAt: null,
-            purgeAfter: null
-        };
+    Component {
+        id: toastHostComponent
+        QtObject {
+            property var shown: []
+            function notify(text, kind) { shown = shown.concat([{ text: String(text), kind: String(kind) }]); }
+        }
     }
 
-    function sampleChoices(originalAvailable) {
-        return {
+    Component { id: pageComponent; DownloadsPage {} }
+    Component { id: actionsComponent; DownloadActions {} }
+
+    property var toasts: null
+
+    function init() {
+        toasts = createTemporaryObject(toastHostComponent, testCase);
+        DesktopToasts.host = toasts;
+    }
+
+    function cleanup() { DesktopToasts.host = null; }
+
+    function create(component, properties) {
+        return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
+    }
+
+    function serverRow(id, state, extra) {
+        return Object.assign({
+            id: id, video: "video-" + id, device: "dev-1", state: state,
+            stage: state === "preparing" ? "video" : null, reason: null, progressPercent: 0, queuePosition: null,
+            selection: {
+                original: false, resolution: "1080p", videoCodec: "h264", rateMode: "quality", rateValue: 3,
+                audioStreams: [1], keepHdr: false
+            },
+            estimate: null, fileBytes: null, sha256: null, transferUrl: null,
+            createdAt: "2026-01-01T00:00:00Z", queuedAt: null, readyAt: null, fetchedAt: null, purgeAfter: null
+        }, extra || {});
+    }
+
+    function readyRow(id, extra) {
+        return serverRow(id, "ready", Object.assign({
+            fileBytes: 1073741824, sha256: "ab", transferUrl: "/api/downloads/" + id + "/file?token=t"
+        }, extra || {}));
+    }
+
+    function localEntry(id, status, extra) {
+        return Object.assign({
+            downloadId: id, videoPublicId: "video-" + id, titleKind: "movie", titleId: "movie-1", title: "Night Signal",
+            path: "/home/member/Downloads/Bånder/Night Signal.mp4", fileName: "Night Signal.mp4",
+            folder: "/home/member/Downloads/Bånder", original: false, status: status, pauseReason: "", failure: "",
+            sizeBytes: 1073741824, receivedBytes: 536870912, createdAt: "2026-01-02T00:00:00Z",
+            updatedAt: "2026-01-02T00:00:00Z"
+        }, extra || {});
+    }
+
+    readonly property var thisDevice: ({ publicId: "dev-1", deviceId: testCase.deviceUuid, name: "Bånder on desk" })
+    readonly property var tablet: ({ publicId: "dev-2", deviceId: "22222222-2222-4222-8222-222222222222", name: "Tablet" })
+
+    function rateModes() {
+        return ["quality", "bitrate", "size"].map(mode => ({ mode: mode, available: true, reason: null }));
+    }
+
+    function choices(changes) {
+        return Object.assign({
             video: "video-1",
-            original: { available: originalAvailable === true, reason: originalAvailable === true ? null : "disc_title" },
+            original: { available: true, reason: null },
             resolutions: [
                 { id: "source", width: 1920, height: 1080, available: true, reason: null },
+                { id: "480p", width: 854, height: 480, available: true, reason: null },
+                { id: "720p", width: 1280, height: 720, available: true, reason: null },
                 { id: "1080p", width: 1920, height: 1080, available: true, reason: null },
-                { id: "2160p", width: 3840, height: 2160, available: false, reason: "above_source" }
+                { id: "1440p", width: 2560, height: 1440, available: false, reason: "above_source" },
+                { id: "4K", width: 3840, height: 2160, available: false, reason: "above_source" }
             ],
             codecs: [
                 {
-                    codec: "h264", available: true, reason: null,
-                    rateModes: [
-                        { mode: "quality", available: true, reason: null },
-                        { mode: "bitrate", available: true, reason: null },
-                        { mode: "size", available: true, reason: null }
-                    ],
+                    codec: "h264", available: true, reason: null, rateModes: rateModes(),
                     hdr: { available: false, reason: "server_cannot_encode", rateModes: [] }
                 },
                 {
-                    codec: "hevc", available: true, reason: null,
-                    rateModes: [
-                        { mode: "quality", available: true, reason: null },
-                        { mode: "bitrate", available: true, reason: null },
-                        { mode: "size", available: true, reason: null }
-                    ],
-                    hdr: {
-                        available: true, reason: null,
-                        rateModes: [
-                            { mode: "quality", available: true, reason: null },
-                            { mode: "bitrate", available: true, reason: null },
-                            { mode: "size", available: true, reason: null }
-                        ]
-                    }
+                    codec: "hevc", available: true, reason: null, rateModes: rateModes(),
+                    hdr: { available: true, reason: null, rateModes: rateModes() }
                 },
                 {
-                    codec: "av1", available: false, reason: "device_cannot_decode",
-                    rateModes: [],
+                    codec: "av1", available: false, reason: "device_cannot_decode", rateModes: [],
                     hdr: { available: false, reason: "device_cannot_decode", rateModes: [] }
                 }
             ],
@@ -128,320 +188,639 @@ TestCase {
                 { streamIndex: 2, codec: "ac3", channels: 6, language: "de", title: "German", default: false, action: "convert" }
             ],
             subtitleTracks: [
-                { key: "s-1", codec: "subrip", language: "en", title: "English", default: true, forced: false, sdh: false, delivery: "soft", reason: null },
-                { key: "s-2", codec: "hdmv_pgs_subtitle", language: "de", title: "German", default: false, forced: false, sdh: false, delivery: "burn_in", reason: "image_subtitle" }
+                { key: "s-1", codec: "subrip", language: "en", title: "English", default: true, delivery: "soft", reason: null },
+                { key: "s-2", codec: "hdmv_pgs_subtitle", language: "de", title: "German", default: false, delivery: "burn_in",
+                  reason: "image_subtitle" }
             ]
-        };
+        }, changes || {});
     }
 
-    function test_downloads_list_devices_cancel_retry_filter_and_states() {
+    function preset(id, name, extra) {
+        return Object.assign({
+            id: id, device: "dev-1", name: name, isDefault: false,
+            choices: {
+                resolution: "720p", videoCodec: "hevc", rateMode: "bitrate", rateValue: 2500000, audioLanguages: ["de"],
+                subtitleLanguage: null, burnInSubtitles: false, keepHdr: false
+            }
+        }, extra || {});
+    }
+
+    readonly property string presetsPath: "/api/devices/dev-1/download-presets"
+
+    function estimate(state, extra) {
+        return Object.assign({
+            id: "est-1", state: state, estimatedBytes: null, quality: null, queuePosition: null, progressPercent: 0, reason: null
+        }, extra || {});
+    }
+
+    function routes(changes) {
+        return Object.assign({
+            "GET /api/devices": ok([thisDevice]),
+            "GET /api/downloads": ok([]),
+            ["GET " + presetsPath]: ok([]),
+            "POST /api/downloads/choices": ok(choices()),
+            "POST /api/downloads/estimates": ok(estimate("ready", { estimatedBytes: 1073741824 }))
+        }, changes || {});
+    }
+
+    function createApi(changes) {
         const api = create(fakeApiComponent);
-        const auth = create(fakeAuthComponent);
-        let downloads = [
-            download("dl-1", "queued", "slot"),
-            download("dl-2", "ready", null),
-            download("dl-3", "failed", "encode_failed")
+        // An initial property would arrive as QVariant lists, which are no JavaScript arrays.
+        api.routes = routes(changes);
+        return api;
+    }
+
+    function openPage(changes, downloadsProperties, pageProperties) {
+        const page = create(pageComponent, Object.assign({
+            api: createApi(changes),
+            downloads: create(fakeDownloadsComponent, downloadsProperties || {})
+        }, pageProperties || {}));
+        compare(page.listState, page.downloads.online ? "ready" : page.listState);
+        return page;
+    }
+
+    /** Opens the dialog of one movie as its menu does. */
+    function openDialog(changes, downloadsProperties) {
+        const actions = create(actionsComponent, {
+            api: createApi(changes),
+            downloads: create(fakeDownloadsComponent, downloadsProperties || {}),
+            videoId: "video-1", title: "Night Signal", titleKind: "movie", titleId: "movie-1"
+        });
+        actions.trigger("download");
+        tryCompare(actions.dialog, "opened", true);
+        return actions;
+    }
+
+    function rowOf(page, id) {
+        const row = findChild(page, "download-" + id);
+        verify(row, "a row for " + id);
+        return row;
+    }
+
+    function part(parent, name) {
+        const item = findChild(parent.contentItem !== undefined ? parent.contentItem : parent, name);
+        verify(item, name);
+        return item;
+    }
+
+    function press(parent, name) {
+        const button = part(parent, name);
+        verify(button.enabled, name + " is enabled");
+        button.clicked();
+    }
+
+    function refusals(dialog) {
+        const lines = [];
+        const visit = function(item) {
+            if (item.objectName === "downloadRefusal") lines.push(item.text);
+            for (const child of item.children) visit(child);
+        };
+        visit(dialog.contentItem);
+        return lines;
+    }
+
+    // The page
+
+    function test_each_state_of_a_download_has_its_words_and_actions_data() {
+        const server = (state, extra) => serverRow("a", state, extra);
+        return [
+            { tag: "queued", server: server("queued", { reason: "slot", queuePosition: 2 }), state: "Queued",
+              status: "Waiting for a slot · position 2", actions: ["delete"] },
+            { tag: "preparing", server: server("preparing", { progressPercent: 42 }), state: "Preparing",
+              status: "Encoding video · 42%", actions: ["delete"] },
+            { tag: "paused on the server", server: server("paused", { reason: "live_playback" }), state: "Paused",
+              status: "Paused for live playback", actions: ["delete"] },
+            { tag: "failed on the server", server: server("failed", { reason: "encode_failed" }), state: "Failed",
+              status: "Encoding failed", actions: ["retry", "dismiss"] },
+            { tag: "fetched before", server: readyRow("a", { state: "fetched" }), state: "Ready to save", status: "",
+              actions: ["fetch", "delete"] },
+            { tag: "of another device", server: readyRow("a", { device: "dev-2" }), state: "Ready for another device",
+              status: "That device fetches the file itself", actions: ["delete"] },
+            { tag: "transferring", server: readyRow("a"), local: localEntry("a", "transferring"), state: "Saving",
+              status: "512.0 MB of 1.0 GB", actions: ["pause", "delete"] },
+            { tag: "verifying", server: readyRow("a"), local: localEntry("a", "transferring", { receivedBytes: 1073741824 }),
+              state: "Verifying", status: "", actions: ["delete"] },
+            { tag: "paused by the member", server: readyRow("a"), local: localEntry("a", "paused", { pauseReason: "user" }),
+              state: "Paused", status: "Paused at 512.0 MB of 1.0 GB", actions: ["resume", "delete"] },
+            { tag: "low space", server: readyRow("a"), local: localEntry("a", "paused", { pauseReason: "low_space" }),
+              state: "Paused", status: "Paused because the downloads folder is low on space at 512.0 MB of 1.0 GB",
+              actions: ["resume", "delete"] },
+            { tag: "transfer failed", server: readyRow("a"), local: localEntry("a", "failed", { failure: "checksum_mismatch" }),
+              state: "Not saved", status: "The downloaded file does not match the server’s checksum",
+              actions: ["retryTransfer", "delete"] },
+            { tag: "saved", server: server("fetched"), local: localEntry("a", "ready"), state: "On this computer", status: "",
+              actions: ["reveal", "delete"] },
+            { tag: "missing", server: readyRow("a", { state: "fetched" }), local: localEntry("a", "missing"),
+              state: "File missing", status: "The file is no longer in /home/member/Downloads/Bånder",
+              actions: ["fetch", "delete"] },
+            { tag: "missing and gone", server: server("expired"), local: localEntry("a", "missing"), state: "File missing",
+              status: "The file is no longer in /home/member/Downloads/Bånder", actions: ["delete"] }
         ];
-        const devices = [
-            { publicId: "dev-1", deviceId: "11111111-1111-4111-8111-111111111111", name: "Laptop", lastUsedAt: null },
-            { publicId: "dev-2", deviceId: "22222222-2222-4222-8222-222222222222", name: "Tablet", lastUsedAt: "2026-01-01T00:00:00Z" }
+    }
+
+    function test_each_state_of_a_download_has_its_words_and_actions(data) {
+        const page = openPage({ "GET /api/devices": ok([thisDevice, tablet]), "GET /api/downloads": ok([data.server]) },
+                              { downloads: data.local ? [data.local] : [] });
+        const row = rowOf(page, "a");
+        compare(findChild(row, "downloadRowState").text, data.state);
+        compare(findChild(row, "downloadRowStatus").text, data.status);
+        compare(row.actions.map(action => action[0]), data.actions);
+    }
+
+    function test_the_member_s_own_cancelled_downloads_and_released_files_are_not_listed() {
+        const page = openPage({ "GET /api/downloads": ok([
+            serverRow("a", "cancelled", { reason: "member" }), serverRow("b", "released"),
+            serverRow("c", "cancelled", { reason: "admin" })
+        ]) });
+        compare(page.rowIds, ["c"]);
+        press(rowOf(page, "c"), "downloadAction-dismiss");
+        compare(page.rowIds, []);
+        verify(findChild(page, "downloadsEmpty").visible);
+    }
+
+    function test_a_finished_download_of_this_computer_starts_its_transfer_once() {
+        const live = create(fakeLiveComponent);
+        let rows = [serverRow("a", "preparing"), readyRow("b", { device: "dev-2" })];
+        const page = openPage({ "GET /api/downloads": () => ok(rows) });
+        for (const child of page.children) if (child.newerAvailable !== undefined) child.live = live;
+        compare(page.downloads.called("startTransfer"), []);
+
+        rows = [readyRow("a"), rows[1]];
+        live.changed(["downloads"]);
+        tryVerify(() => page.downloads.called("startTransfer").length === 1);
+        compare(page.downloads.called("startTransfer"), ["a"]);
+
+        const reads = page.api.count("GET", "/api/downloads");
+        live.changed(["downloads"]);
+        tryVerify(() => page.api.count("GET", "/api/downloads") > reads);
+        compare(page.downloads.called("startTransfer"), ["a"]);
+    }
+
+    function test_progress_reaches_the_row_without_rebuilding_it() {
+        const page = openPage({ "GET /api/downloads": ok([readyRow("a")]) }, { downloads: [localEntry("a", "transferring")] });
+        const row = rowOf(page, "a");
+        page.downloads.transferProgress("a", 805306368, 1073741824);
+        compare(findChild(row, "downloadRowStatus").text, "768.0 MB of 1.0 GB");
+        page.downloads.downloads = [localEntry("a", "ready", { receivedBytes: 1073741824 })];
+        compare(findChild(row, "downloadRowState").text, "On this computer");
+        compare(rowOf(page, "a"), row);
+    }
+
+    function test_sizes_folder_and_free_space_follow_the_service() {
+        const page = openPage();
+        const value = name => findChild(findChild(page, name), "factValue").text;
+        compare(value("downloadFolder"), "/home/member/Downloads/Bånder");
+        compare(value("downloadTotal"), "1.5 GB");
+        compare(value("downloadFree"), "10.0 GB");
+        page.downloads.totalBytes = 0;
+        page.downloads.freeBytes = -1;
+        compare(value("downloadTotal"), "0 B");
+        compare(value("downloadFree"), "Unknown");
+    }
+
+    function test_the_chosen_folder_goes_to_the_service() {
+        const page = openPage();
+        const picker = findChild(page, "downloadFolderDialog");
+        verify(picker);
+        press(page, "downloadChangeFolder");
+        picker.selectedFolder = "file:///srv/films";
+        picker.accept();
+        compare(page.downloads.called("setFolder"), ["file:///srv/films"]);
+    }
+
+    function test_transfer_actions_name_their_download() {
+        const page = openPage({ "GET /api/downloads": ok([
+            readyRow("a"), readyRow("b"), serverRow("c", "fetched"), readyRow("d"), serverRow("e", "expired")
+        ]) }, { downloads: [
+            localEntry("a", "transferring"), localEntry("b", "paused"), localEntry("c", "ready"), localEntry("d", "failed"),
+            localEntry("e", "failed")
+        ] });
+        press(rowOf(page, "a"), "downloadAction-pause");
+        press(rowOf(page, "b"), "downloadAction-resume");
+        press(rowOf(page, "c"), "downloadAction-reveal");
+        press(rowOf(page, "d"), "downloadAction-retryTransfer");
+        press(rowOf(page, "e"), "downloadAction-retryTransfer");
+        compare(page.downloads.called("pause"), ["a"]);
+        compare(page.downloads.called("reveal"), ["c"]);
+        // The server's row has a fresh transfer URL; without one the entry's own is tried.
+        compare(page.downloads.called("startTransfer"), ["d"]);
+        compare(page.downloads.called("resume"), ["b", "e"]);
+    }
+
+    function test_deleting_asks_first_and_removes_the_file_and_the_server_s_copy() {
+        const page = openPage({
+            "GET /api/downloads": ok([readyRow("a", { state: "fetched" })]),
+            "DELETE /api/downloads/a": ok(serverRow("a", "cancelled", { reason: "member" }))
+        }, { downloads: [localEntry("a", "ready")] });
+        press(rowOf(page, "a"), "downloadAction-delete");
+        tryCompare(page.deleteDialog, "opened", true);
+        verify(page.deleteDialog.message.indexOf("Night Signal") >= 0);
+        compare(page.downloads.called("remove"), []);
+        compare(page.api.count("DELETE", "/api/downloads/a"), 0);
+
+        page.deleteDialog.accept();
+        compare(page.downloads.called("remove"), ["a"]);
+        compare(page.api.count("DELETE", "/api/downloads/a"), 1);
+        compare(page.rowIds, []);
+        compare(page.downloads.called("startTransfer"), []);
+    }
+
+    function test_a_failed_server_deletion_is_reported_and_does_not_fetch_the_file_again() {
+        const page = openPage({
+            "GET /api/downloads": ok([readyRow("a")]), "DELETE /api/downloads/a": refused(503, "", "Try later.")
+        }, { downloads: [localEntry("a", "transferring")] });
+        press(rowOf(page, "a"), "downloadAction-delete");
+        page.deleteDialog.accept();
+        compare(toasts.shown, [{ text: "Try later.", kind: "error" }]);
+        page.fetch(null);
+        compare(page.downloads.called("startTransfer"), []);
+        compare(findChild(rowOf(page, "a"), "downloadRowState").text, "Ready to save");
+    }
+
+    function test_a_retry_of_a_changed_source_keeps_the_title() {
+        const page = openPage({
+            "GET /api/downloads": ok([serverRow("a", "failed", { reason: "source_changed" })]),
+            "POST /api/downloads/a/retry": ok(serverRow("b", "queued", { reason: "slot" }), 201)
+        }, { titles: { a: { title: "Night Signal", titleKind: "movie", titleId: "movie-1" } } });
+        compare(findChild(rowOf(page, "a"), "downloadRowTitle").text, "Night Signal");
+        press(rowOf(page, "a"), "downloadAction-retry");
+        compare(page.rowIds, ["b"]);
+        compare(findChild(rowOf(page, "b"), "downloadRowTitle").text, "Night Signal");
+    }
+
+    function test_signed_out_the_files_on_this_computer_stay_listed() {
+        const page = openPage({}, { online: false, downloads: [localEntry("a", "ready")] });
+        compare(page.api.requests.length, 0);
+        compare(page.rowIds, ["a"]);
+        compare(rowOf(page, "a").actions.map(action => action[0]), ["reveal", "delete"]);
+        verify(findChild(page, "downloadsOffline").visible);
+        press(rowOf(page, "a"), "downloadAction-delete");
+        page.deleteDialog.accept();
+        compare(page.downloads.called("remove"), ["a"]);
+        compare(page.api.requests.length, 0);
+    }
+
+    function test_a_failed_read_can_be_repeated_and_a_filter_shows_one_device() {
+        let fail = true;
+        const page = openPage({}, {}, {});
+        page.api.routes = routes({
+            "GET /api/devices": ok([thisDevice, tablet]),
+            "GET /api/downloads": () => fail ? refused(503, "", "Downloads are not available.")
+                : ok([serverRow("a", "queued"), serverRow("b", "queued", { device: "dev-2" })])
+        });
+        press(page, "downloadRefresh");
+        verify(findChild(page, "downloadsError").visible);
+        compare(page.listError, "Downloads are not available.");
+        fail = false;
+        findChild(page, "downloadsError").retryRequested();
+        verify(!findChild(page, "downloadsError").visible);
+        compare(page.rowIds, ["a", "b"]);
+        const filter = findChild(page, "downloadDeviceFilter");
+        compare(filter.options.map(option => option.label), ["All devices", "Bånder on desk (this computer)", "Tablet"]);
+        filter.selectIndex(2);
+        compare(page.rowIds, ["b"]);
+    }
+
+    function test_a_video_id_opens_the_dialog() {
+        const page = openPage();
+        findChild(page, "downloadVideoId").text = " video-9 ";
+        press(page, "downloadVideoButton");
+        tryCompare(page.dialog, "opened", true);
+        compare(page.api.sent("POST", "/api/downloads/choices")[0].body.video, "video-9");
+    }
+
+    // The dialog
+
+    function test_refused_choices_show_the_server_s_reason() {
+        const actions = openDialog({ "POST /api/downloads/choices": ok(choices({ original: { available: false, reason: "disc_title" } })) });
+        const dialog = actions.dialog;
+        compare(actions.api.sent("POST", "/api/downloads/choices")[0].body,
+                { video: "video-1", device: actions.downloads.deviceCapabilities() });
+        compare(refusals(dialog), ["1440p, 4K: This option is larger than the source",
+                                   "AV1: This device cannot play this choice"]);
+        verify(!part(dialog, "downloadCodec-av1").enabled);
+        verify(!part(dialog, "downloadOriginal").enabled);
+        compare(part(dialog, "downloadOriginalNote").text, "Disc titles are always converted");
+        verify(!part(dialog, "downloadKeepHdr").enabled);
+        compare(part(dialog, "downloadHdrNote").text, "This server cannot encode this choice");
+        press(dialog, "downloadCodec-hevc");
+        verify(part(dialog, "downloadKeepHdr").enabled);
+        verify(!part(dialog, "downloadHdrNote").visible);
+    }
+
+    function test_the_selection_is_estimated_and_started_with_its_title() {
+        const actions = openDialog({
+            "POST /api/downloads": body => ok(serverRow("new", "queued", { selection: body.selection }), 201)
+        });
+        const dialog = actions.dialog;
+        tryCompare(dialog, "estimateState", "ready");
+        compare(actions.api.sent("POST", "/api/downloads/estimates")[0].body.selection, {
+            original: false, resolution: "1080p", videoCodec: "h264", rateMode: "quality", rateValue: 3, audioStreams: [1], keepHdr: false
+        });
+        compare(part(dialog, "downloadEstimate").text, "Estimated size: 1.0 GB");
+
+        part(dialog, "downloadResolution").selectIndex(2);
+        press(dialog, "downloadCodec-hevc");
+        part(dialog, "downloadKeepHdr").toggle();
+        press(dialog, "downloadRateMode-size");
+        part(dialog, "downloadSize").text = "1,5";
+        part(dialog, "downloadAudio-2").toggle();
+        compare(dialog.estimateState, "loading");
+        tryCompare(dialog, "estimateState", "ready");
+        // One request for all of the changes above.
+        compare(actions.api.count("POST", "/api/downloads/estimates"), 2);
+
+        press(dialog, "downloadStart");
+        const body = actions.api.sent("POST", "/api/downloads")[0].body;
+        compare(body.video, "video-1");
+        compare(body.deviceId, "dev-1");
+        compare(body.device, actions.downloads.deviceCapabilities());
+        compare(body.presetId, undefined);
+        verify(String(body.requestId).length === 36);
+        compare(body.selection, {
+            original: false, resolution: "720p", videoCodec: "hevc", rateMode: "size", rateValue: 1610612736,
+            audioStreams: [1, 2], keepHdr: true
+        });
+        tryCompare(dialog, "opened", false);
+        compare(actions.downloads.titles["new"], { title: "Night Signal", titleKind: "movie", titleId: "movie-1" });
+        compare(toasts.shown[0].kind, "success");
+    }
+
+    function test_an_original_file_is_fetched_at_once() {
+        const actions = openDialog({ "POST /api/downloads": ok(readyRow("new"), 201) });
+        part(actions.dialog, "downloadOriginal").toggle();
+        press(actions.dialog, "downloadStart");
+        compare(actions.api.sent("POST", "/api/downloads")[0].body.selection, { original: true });
+        compare(actions.downloads.called("startTransfer"), ["new"]);
+    }
+
+    function test_an_incomplete_selection_says_what_is_missing_data() {
+        return [
+            { tag: "audio", change: dialog => part(dialog, "downloadAudio-1").toggle(), text: "Choose at least one audio track." },
+            { tag: "bitrate", change: dialog => { press(dialog, "downloadRateMode-bitrate"); part(dialog, "downloadBitrate").text = "fast"; },
+              text: "Enter a number above 0." },
+            { tag: "size", change: dialog => { press(dialog, "downloadRateMode-size"); part(dialog, "downloadSize").text = "0"; },
+              text: "Enter a number above 0." }
         ];
-        let downloadsFail = false;
-        api.handler = function(method, path, body, query) {
-            if (method === "GET" && path === "/api/devices") return response(true, 200, { data: devices });
-            if (method === "GET" && path === "/api/downloads") {
-                if (downloadsFail) return errorResponse(500, "Downloads unavailable", "");
-                let rows = downloads;
-                if (query.device) rows = rows.filter(function(item) { return item.device === query.device; });
-                return response(true, 200, { data: rows });
-            }
-            if (method === "DELETE" && path === "/api/downloads/dl-1") {
-                downloads[0] = clone(downloads[0]);
-                downloads[0].state = "cancelled";
-                downloads[0].reason = "member";
-                return response(true, 200, { data: downloads[0] });
-            }
-            if (method === "POST" && path === "/api/downloads/dl-3/retry") {
-                downloads[2] = clone(downloads[2]);
-                downloads[2].state = "queued";
-                downloads[2].reason = "slot";
-                return response(true, 200, { data: downloads[2] });
-            }
-            return errorResponse(404, "Unexpected " + method + " " + path, "");
-        };
-        const page = create(downloadsComponent, { api: api, auth: auth });
-        verify(page !== null);
-        wait(0);
-        compare(page.routeName, "downloads");
-        compare(page.devicesState, "ready");
-        compare(page.devices.length, 2);
-        compare(page.deviceOptions.length, 3);
-        compare(page.deviceOptions[0].value, "");
-        compare(page.deviceOptions[1].value, "dev-1");
-        compare(page.downloadsState, "ready");
-        compare(page.downloads.length, 3);
-        compare(page.downloadsRepeater.count, 3);
-        verify(page.unavailableCard.visible);
-        compare(page.canCancel("queued"), true);
-        compare(page.canCancel("ready"), true);
-        compare(page.canCancel("failed"), false);
-        compare(page.canRetry("failed"), true);
-        compare(page.canRetry("queued"), false);
-        compare(page.stateLabel("queued"), "Queued");
-        compare(page.formatSelection(download("x", "queued").selection), "1080p · H264 · quality 3");
-        verify(page.downloadReasonText("slot").indexOf("download slot") >= 0);
-        verify(page.reasonText("above_source").indexOf("Above the source") >= 0);
-
-        page.selectDevice("dev-1");
-        wait(0);
-        const filtered = api.calls.filter(function(c) { return c.method === "GET" && c.path === "/api/downloads" && c.query.device === "dev-1"; })[0];
-        verify(filtered !== undefined);
-        compare(page.downloads.length, 3);
-
-        page.cancelDownload("dl-1");
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "DELETE" && c.path === "/api/downloads/dl-1"; }));
-        compare(page.downloads[0].state, "cancelled");
-        verify(page.notice.indexOf("cancelled") >= 0);
-
-        page.retryDownload("dl-3");
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/downloads/dl-3/retry"; }));
-        compare(page.downloads[2].state, "queued");
-        verify(page.notice.indexOf("queued") >= 0);
-
-        downloadsFail = true;
-        page.loadDownloads(false);
-        wait(0);
-        compare(page.downloadsState, "error");
-        compare(page.downloadsError, "Downloads unavailable");
-        verify(page.downloadsErrorState.visible);
-
-        downloads = [];
-        downloadsFail = false;
-        page.selectedDeviceId = "";
-        page.loadDownloads(false);
-        wait(0);
-        compare(page.downloadsState, "ready");
-        compare(page.downloads.length, 0);
-        verify(page.downloadsEmptyState.visible);
     }
 
-    function test_choices_reasons_estimate_poll_and_start_download() {
-        const api = create(fakeApiComponent);
-        const auth = create(fakeAuthComponent);
-        let downloads = [];
-        let choicesResult = sampleChoices(false);
-        let choicesError = null;
-        const estimateRequests = [];
-        let estimatePolls = 0;
-        api.handler = function(method, path, body, query) {
-            if (method === "GET" && path === "/api/devices") {
-                return response(true, 200, { data: [{ publicId: "dev-1", deviceId: "11111111-1111-4111-8111-111111111111", name: "Laptop", lastUsedAt: null }] });
-            }
-            if (method === "GET" && path === "/api/downloads") return response(true, 200, { data: downloads });
-            if (method === "POST" && path === "/api/downloads/choices") {
-                if (choicesError) return errorResponse(403, "Forbidden", choicesError);
-                return response(true, 200, { data: choicesResult });
-            }
-            if (method === "POST" && path === "/api/downloads/estimates") {
-                estimateRequests.push(body);
-                return response(true, 202, {
-                    data: {
-                        id: "est-1", state: "queued", estimatedBytes: null, quality: null,
-                        queuePosition: 2, progressPercent: 0, reason: null
-                    }
-                });
-            }
-            if (method === "GET" && path === "/api/downloads/estimates/est-1") {
-                estimatePolls += 1;
-                return response(true, 200, {
-                    data: {
-                        id: "est-1", state: "ready", estimatedBytes: 123456789,
-                        quality: { model: "vmaf_v1.0.16_3d0h", meanScore: 95.5, lowScore: 88.2, samples: 8, basis: "sdr" },
-                        queuePosition: null, progressPercent: 100, reason: null
-                    }
-                });
-            }
-            if (method === "POST" && path === "/api/downloads") {
-                const created = download("dl-new", "queued", "slot");
-                created.video = body.video;
-                created.device = body.deviceId;
-                created.selection = body.selection;
-                downloads = [created].concat(downloads);
-                return response(true, 201, { data: created });
-            }
-            return errorResponse(404, "Unexpected " + method + " " + path, "");
-        };
-        const page = create(downloadsComponent, { api: api, auth: auth });
-        wait(0);
-        page.selectDevice("dev-1");
-        wait(0);
-        compare(page.hasSelectedDevice, true);
-        compare(page.selectedDeviceName, "Laptop");
-
-        page.videoId = "video-1";
-        wait(0);
-        page.loadChoices();
-        wait(0);
-        compare(page.choicesState, "ready");
-        compare(page.resolutionChoices.length, 3);
-        compare(page.codecChoices.length, 3);
-        compare(page.audioTrackChoices.length, 2);
-        compare(page.subtitleTrackChoices.length, 2);
-        compare(page.resolutionRepeater.count, 3);
-        compare(page.codecRepeater.count, 3);
-        compare(page.audioTracksRepeater.count, 2);
-        compare(page.rateModeRepeater.count, 3);
-        compare(page.subtitleTrackChoices[1].reason, "image_subtitle");
-        compare(page.choiceOriginal, false);
-        compare(page.selectedResolution, "source");
-        compare(page.selectedCodec, "h264");
-        compare(page.selectedRateMode, "quality");
-        compare(page.rateValueText, "3");
-        compare(page.selectedAudioStreams.length, 2);
-        verify(page.reasonText(choicesResult.resolutions[2].reason).length > 0);
-        verify(page.reasonText(choicesResult.codecs[2].reason).length > 0);
-        verify(page.reasonText(choicesResult.original.reason).length > 0);
-        verify(page.selectionError.length === 0);
-
-        page.selectResolution("2160p");
-        verify(page.selectionError.indexOf("Above the source") >= 0);
-        compare(page.selectedResolution, "source");
-        page.selectCodec("av1");
-        verify(page.selectionError.indexOf("cannot decode") >= 0);
-        compare(page.selectedCodec, "h264");
-        page.selectRateMode("bitrate");
-        compare(page.selectedRateMode, "bitrate");
-        compare(page.rateValueText, "5000000");
-
-        page.selectResolution("1080p");
-        page.selectCodec("hevc");
-        compare(page.selectedCodec, "hevc");
-        page.selectKeepHdr(true);
-        compare(page.keepHdr, true);
-        verify(page.selectedCodecEntry.hdr.available);
-        page.selectKeepHdr(false);
-        compare(page.keepHdr, false);
-        page.toggleAudioStream(2, false);
-        compare(page.selectedAudioStreams.indexOf(2), -1);
-        page.toggleAudioStream(2, true);
-        compare(page.selectedAudioStreams.indexOf(2) >= 0, true);
-        page.selectRateMode("bitrate");
-        page.rateValueText = "2500000";
-        wait(0);
-
-        page.requestEstimate();
-        wait(0);
-        compare(estimateRequests.length, 1);
-        compare(estimateRequests[0].video, "video-1");
-        compare(estimateRequests[0].device.screenClass, "desktop");
-        compare(estimateRequests[0].selection.resolution, "1080p");
-        compare(estimateRequests[0].selection.videoCodec, "hevc");
-        compare(estimateRequests[0].selection.rateMode, "bitrate");
-        compare(estimateRequests[0].selection.rateValue, 2500000);
-        compare(estimateRequests[0].selection.audioStreams.length, 2);
-        compare(page.estimateState, "pending");
-        compare(page.estimateId, "est-1");
-        compare(page.estimateCard.visible, true);
-        compare(page.estimatePollTimer.running, true);
-
-        page.pollEstimate();
-        wait(0);
-        compare(estimatePolls, 1);
-        compare(page.estimateState, "ready");
-        compare(page.estimate.estimatedBytes, 123456789);
-        compare(page.estimate.quality.model, "vmaf_v1.0.16_3d0h");
-        compare(page.estimate.quality.meanScore, 95.5);
-        compare(page.estimatePollTimer.running, false);
-
-        page.startDownload();
-        wait(0);
-        const startCall = api.calls.filter(function(c) { return c.method === "POST" && c.path === "/api/downloads" && c.body.video === "video-1"; })[0];
-        verify(startCall !== undefined);
-        verify(String(startCall.body.requestId).length >= 32);
-        compare(startCall.body.deviceId, "dev-1");
-        compare(startCall.body.device.containers.length > 0, true);
-        compare(startCall.body.selection.resolution, "1080p");
-        compare(startCall.body.selection.videoCodec, "hevc");
-        compare(startCall.body.selection.rateMode, "bitrate");
-        compare(startCall.body.selection.rateValue, 2500000);
-        compare(page.downloads.length, 1);
-        compare(page.downloads[0].id, "dl-new");
-        verify(page.notice.indexOf("started") >= 0);
-
-        page.selectedDeviceId = "";
-        const postsBefore = api.calls.filter(function(c) { return c.method === "POST" && c.path === "/api/downloads"; }).length;
-        page.startDownload();
-        verify(page.actionError.indexOf("Choose a device") >= 0);
-        const postsAfter = api.calls.filter(function(c) { return c.method === "POST" && c.path === "/api/downloads"; }).length;
-        compare(postsAfter, postsBefore);
-
-        choicesResult = sampleChoices(true);
-        page.selectedDeviceId = "dev-1";
-        page.loadChoices();
-        wait(0);
-        compare(page.choiceOriginal, true);
-        const selection = page.buildSelection(false);
-        verify(selection !== null);
-        compare(selection.original, true);
-        compare(selection.resolution, null);
-
-        choicesError = "downloads_disabled";
-        api.handler = (function(previous) {
-            return function(method, path, body, query) {
-                if (method === "POST" && path === "/api/downloads/choices") return errorResponse(403, "Forbidden", "downloads_disabled");
-                return previous(method, path, body, query);
-            };
-        })(api.handler);
-        page.loadChoices();
-        wait(0);
-        compare(page.choicesState, "error");
-        compare(page.choicesErrorReason, "downloads_disabled");
-        verify(page.choicesError.indexOf("disabled") >= 0);
-        verify(page.choicesErrorState.visible);
+    function test_an_incomplete_selection_says_what_is_missing(data) {
+        const dialog = openDialog().dialog;
+        data.change(dialog);
+        compare(part(dialog, "downloadError").text, data.text);
+        verify(!dialog.startButton.enabled);
+        compare(dialog.estimateState, "idle");
     }
 
-    function test_missing_api_guards_and_estimate_failure() {
-        const page = create(downloadsComponent, { api: null });
-        wait(0);
-        compare(page.devicesState, "error");
-        compare(page.downloadsState, "error");
-        verify(page.devicesError.indexOf("not connected") >= 0);
-        verify(page.downloadsError.indexOf("not connected") >= 0);
-        verify(page.unavailableCard.visible);
+    function test_an_estimate_is_followed_until_it_is_ready() {
+        let polls = 0;
+        const dialog = openDialog({
+            "POST /api/downloads/estimates": ok(estimate("queued", { queuePosition: 2 }), 202),
+            "GET /api/downloads/estimates/est-1": () => ++polls === 1 ? ok(estimate("running", { progressPercent: 40 }))
+                : ok(estimate("ready", {
+                    estimatedBytes: 21474836480,
+                    quality: { model: "vmaf_v1.0.16_3d0h", meanScore: 95.5, lowScore: 88.2, samples: 8, basis: "sdr" }
+                }))
+        }).dialog;
+        const line = part(dialog, "downloadEstimate");
+        tryCompare(line, "text", "Waiting for a slot… Position 2");
+        tryCompare(line, "text", "Measuring sample encodes… 40%");
+        tryCompare(line, "text", "Estimated size: 20.0 GB");
+        compare(part(dialog, "downloadEstimateQuality").text,
+                "Quality score 95.5, 5th percentile 88.2 · 8 samples · vmaf_v1.0.16_3d0h");
+        compare(part(dialog, "downloadSpaceWarning").text, "This is larger than the free space in the downloads folder (10.0 GB).");
+        verify(part(dialog, "downloadSpaceWarning").visible);
+        verify(dialog.startButton.enabled);
+        dialog.close();
+        const asked = polls;
+        wait(1200);
+        compare(polls, asked);
+    }
 
-        const api = create(fakeApiComponent);
-        api.handler = function(method, path) {
-            if (method === "GET" && path === "/api/devices") return response(true, 200, { data: [{ publicId: "dev-1", name: "Laptop" }] });
-            if (method === "GET" && path === "/api/downloads") return response(true, 200, { data: [] });
-            if (method === "POST" && path === "/api/downloads/choices") return response(true, 200, { data: sampleChoices(false) });
-            if (method === "POST" && path === "/api/downloads/estimates") {
-                return response(true, 202, {
-                    data: { id: "est-bad", state: "queued", estimatedBytes: null, quality: null, queuePosition: 1, progressPercent: 0, reason: null }
-                });
+    function test_a_refused_start_after_the_dialog_closed_is_a_toast() {
+        let dialog = null;
+        const actions = openDialog({ "POST /api/downloads": () => {
+            dialog.close();
+            return refused(409, "active_limit");
+        } });
+        dialog = actions.dialog;
+        press(dialog, "downloadStart");
+        compare(toasts.shown, [{ text: "You already have as many active downloads as your limit allows.", kind: "error" }]);
+        actions.trigger("download");
+        verify(!dialog.starting);
+        compare(part(dialog, "downloadError").text, "");
+    }
+
+    function test_a_failed_estimate_shows_its_reason_and_can_be_repeated() {
+        let answer = ok(estimate("failed", { reason: "encoder_unavailable" }));
+        const dialog = openDialog({ "POST /api/downloads/estimates": () => answer }).dialog;
+        tryCompare(dialog, "estimateState", "error");
+        compare(part(dialog, "downloadEstimate").text, "Encoder unavailable.");
+        answer = ok(estimate("ready", { estimatedBytes: 1024 }));
+        press(dialog, "downloadEstimateRetry");
+        tryCompare(dialog, "estimateState", "ready");
+    }
+
+    function test_refused_choices_and_starts_keep_the_dialog_open() {
+        let answer = refused(403, "downloads_disabled");
+        const actions = openDialog({
+            "POST /api/downloads/choices": () => answer, "POST /api/downloads": refused(409, "active_limit")
+        });
+        const dialog = actions.dialog;
+        compare(dialog.choicesError, "Downloads are turned off for your account.");
+        verify(!dialog.startButton.enabled);
+        answer = ok(choices());
+        part(dialog, "downloadChoicesError").retryRequested();
+        part(dialog, "downloadResolution").selectIndex(2);
+        press(dialog, "downloadStart");
+        compare(part(dialog, "downloadError").text, "You already have as many active downloads as your limit allows.");
+        verify(dialog.opened);
+        // The choices were read again, and the selection stayed.
+        compare(actions.api.count("POST", "/api/downloads/choices"), 3);
+        compare(dialog.resolution, "720p");
+    }
+
+    function test_a_new_computer_is_registered_with_its_first_download() {
+        let registered = false;
+        const actions = openDialog({
+            "GET /api/devices": () => ok(registered ? [thisDevice] : []),
+            "POST /api/devices": () => { registered = true; return ok({ message: "Registered." }); },
+            "POST /api/downloads": ok(serverRow("new", "queued"), 201)
+        });
+        compare(actions.api.count("POST", "/api/devices"), 0);
+        press(actions.dialog, "downloadStart");
+        compare(actions.api.sent("POST", "/api/devices")[0].body, { deviceId: deviceUuid, name: "Bånder on desk" });
+        compare(actions.api.sent("POST", "/api/downloads")[0].body.deviceId, "dev-1");
+    }
+
+    function test_a_download_can_be_prepared_for_another_device() {
+        const actions = openDialog({
+            "GET /api/devices": ok([thisDevice, tablet]),
+            "GET /api/devices/dev-2/download-presets": ok([preset("p-9", "Travel")]),
+            "POST /api/downloads": ok(readyRow("new", { device: "dev-2" }), 201)
+        });
+        const box = part(actions.dialog, "downloadDeviceBox");
+        verify(box.visible);
+        box.selectIndex(1);
+        compare(actions.dialog.presets.presets.map(entry => entry.name), ["Travel"]);
+        press(actions.dialog, "downloadStart");
+        compare(actions.api.sent("POST", "/api/downloads")[0].body.deviceId, "dev-2");
+        compare(actions.downloads.called("startTransfer"), []);
+    }
+
+    // The presets
+
+    function test_a_preset_fills_the_choices_and_any_change_leaves_it() {
+        const actions = openDialog({
+            ["GET " + presetsPath]: ok([preset("p-1", "Travel", { choices: Object.assign(preset("", "").choices, { resolution: "4K" }) })]),
+            "POST /api/downloads": ok(serverRow("new", "queued"), 201)
+        });
+        const dialog = actions.dialog;
+        press(part(dialog, "preset-p-1"), "presetUse");
+        // The server caps the preset's resolution at the source.
+        compare(dialog.resolution, "source");
+        compare(dialog.videoCodec, "hevc");
+        compare(part(dialog, "downloadBitrate").text, "2.5");
+        compare(dialog.audioStreams, [2]);
+        verify(part(dialog, "downloadAudio-2").checked);
+        press(dialog, "downloadStart");
+        let body = actions.api.sent("POST", "/api/downloads")[0].body;
+        compare(body.presetId, "p-1");
+        compare(body.selection, undefined);
+
+        actions.trigger("download");
+        press(part(dialog, "preset-p-1"), "presetUse");
+        part(dialog, "downloadBitrate").text = "3";
+        press(dialog, "downloadStart");
+        body = actions.api.sent("POST", "/api/downloads")[1].body;
+        compare(body.presetId, undefined);
+        compare(body.selection.rateValue, 3000000);
+    }
+
+    function test_presets_are_saved_renamed_made_the_default_and_deleted_with_one_request_each() {
+        const one = presetsPath + "/p-1";
+        const two = presetsPath + "/p-2";
+        const actions = openDialog({
+            ["GET " + presetsPath]: ok([preset("p-1", "Travel", { isDefault: true })]),
+            ["POST " + presetsPath]: body => ok(Object.assign(preset("p-2", body.name), { isDefault: body.isDefault }), 201),
+            ["PATCH " + one]: body => ok(preset("p-1", body.name || "Trip", { isDefault: body.isDefault === true })),
+            ["DELETE " + two]: ok(null, 204)
+        });
+        const dialog = actions.dialog;
+        const names = () => dialog.presets.presets.map(entry => entry.name + (entry.isDefault ? "*" : ""));
+        const mutations = () => actions.api.requests.filter(
+            request => request.method !== "GET" && request.path.indexOf(presetsPath) === 0);
+
+        part(dialog, "downloadSubtitle").selectIndex(2);
+        verify(part(dialog, "downloadBurnIn").checked);
+        verify(!part(dialog, "presetSave").enabled);
+        part(dialog, "presetName").text = " Small ";
+        part(dialog, "presetMakeDefault").toggle();
+        press(dialog, "presetSave");
+        compare(mutations().length, 1);
+        compare(mutations()[0].body, {
+            name: "Small", isDefault: true, choices: {
+                resolution: "1080p", videoCodec: "h264", rateMode: "quality", rateValue: 3, audioLanguages: ["en"],
+                subtitleLanguage: "de", burnInSubtitles: true, keepHdr: false
             }
-            if (method === "GET" && path === "/api/downloads/estimates/est-bad") {
-                return response(true, 200, {
-                    data: { id: "est-bad", state: "failed", estimatedBytes: null, quality: null, queuePosition: null, progressPercent: 0, reason: "encoder_unavailable" }
-                });
-            }
-            return errorResponse(404, "Unexpected " + method + " " + path, "");
-        };
-        const realPage = create(downloadsComponent, { api: api });
-        wait(0);
-        realPage.videoId = "video-1";
-        realPage.selectResolution("1080p");
-        realPage.loadChoices();
-        realPage.selectResolution("1080p");
-        realPage.requestEstimate();
-        wait(0);
-        compare(realPage.estimateState, "pending");
-        realPage.pollEstimate();
-        wait(0);
-        compare(realPage.estimateState, "error");
-        compare(realPage.estimateErrorReason, "encoder_unavailable");
-        verify(realPage.estimateError.indexOf("Encoder unavailable") >= 0);
-        compare(realPage.estimatePollTimer.running, false);
+        });
+        compare(names(), ["Travel", "Small*"]);
+        compare(dialog.presetId, "p-2");
+        compare(part(dialog, "presetName").text, "");
+
+        const row = part(dialog, "preset-p-1");
+        press(row, "presetRename");
+        compare(part(row, "presetRenameField").text, "Travel");
+        part(row, "presetRenameField").text = "Trip";
+        press(row, "presetRenameSave");
+        compare(mutations()[1].body, { name: "Trip" });
+        compare(names(), ["Trip", "Small*"]);
+
+        press(row, "presetDefault");
+        compare(mutations()[2].body, { isDefault: true });
+        compare(names(), ["Trip*", "Small"]);
+
+        press(part(dialog, "preset-p-2"), "presetDelete");
+        compare(mutations().length, 4);
+        compare(names(), ["Trip*"]);
+        compare(dialog.presetId, "");
+        compare(actions.api.count("GET", presetsPath), 1);
+    }
+
+    function test_presets_that_cannot_be_read_can_be_read_again() {
+        let fail = true;
+        const dialog = openDialog({
+            "GET /api/devices": () => fail ? refused(503) : ok([thisDevice]), ["GET " + presetsPath]: ok([preset("p-1", "Travel")])
+        }).dialog;
+        compare(part(dialog, "presetStatus").text, "Could not load the presets.");
+        fail = false;
+        press(dialog, "presetReload");
+        compare(dialog.presets.presetIds, ["p-1"]);
+        verify(!part(dialog, "presetStatus").visible);
+    }
+
+    function test_a_taken_name_shows_beside_the_name() {
+        const actions = openDialog({
+            ["GET " + presetsPath]: ok([preset("p-1", "Travel"), preset("p-2", "Small")]),
+            ["POST " + presetsPath]: refused(409, "name_taken"),
+            ["PATCH " + presetsPath + "/p-2"]: refused(409, "name_taken")
+        });
+        const dialog = actions.dialog;
+        part(dialog, "presetName").text = "Travel";
+        press(dialog, "presetSave");
+        compare(part(dialog, "presetName").errorText, "A preset with that name already exists.");
+        part(dialog, "presetName").text = "Trave";
+        compare(part(dialog, "presetName").errorText, "");
+
+        const row = part(dialog, "preset-p-2");
+        press(row, "presetRename");
+        part(row, "presetRenameField").text = "Travel";
+        press(row, "presetRenameSave");
+        compare(part(row, "presetRenameField").errorText, "A preset with that name already exists.");
+        verify(row.editing);
+    }
+
+    // The menu
+
+    function openActions(changes) {
+        const actions = create(actionsComponent, {
+            api: createApi(changes), downloads: create(fakeDownloadsComponent),
+            videoId: "video-1", title: "Night Signal", titleKind: "movie", titleId: "movie-1"
+        });
+        actions.prepare();
+        return actions;
+    }
+
+    function test_the_default_preset_starts_a_download_in_one_step() {
+        const actions = openActions({
+            ["GET " + presetsPath]: ok([preset("p-1", "Small"), preset("p-2", "Travel", { isDefault: true })]),
+            "POST /api/downloads": ok(serverRow("new", "queued"), 201)
+        });
+        compare(actions.entries.map(entry => entry.label), ["Download…", "Download with Travel"]);
+        actions.trigger("downloadPreset");
+        const sent = actions.api.sent("POST", "/api/downloads");
+        compare(sent.length, 1);
+        compare(sent[0].body.presetId, "p-2");
+        compare(sent[0].body.deviceId, "dev-1");
+        compare(actions.dialog, null);
+        compare(actions.downloads.titles["new"].titleId, "movie-1");
+        compare(toasts.shown.length, 1);
+    }
+
+    function test_a_refused_preset_opens_the_dialog_with_the_reason() {
+        const actions = openActions({
+            ["GET " + presetsPath]: ok([preset("p-2", "Travel", { isDefault: true })]),
+            "POST /api/downloads": refused(409, "device_cannot_decode")
+        });
+        actions.trigger("downloadPreset");
+        tryCompare(actions.dialog, "opened", true);
+        compare(part(actions.dialog, "downloadError").text, "This device cannot play this choice.");
+        compare(actions.dialog.choicesState, "ready");
+        compare(toasts.shown, []);
+    }
+
+    function test_without_the_download_service_there_is_no_entry() {
+        const actions = create(actionsComponent, { api: create(fakeApiComponent), downloads: null, videoId: "video-1" });
+        compare(actions.entries, []);
     }
 }

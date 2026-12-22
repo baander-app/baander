@@ -2,14 +2,22 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Horizontal extras shelf shared by movie and series detail pages. */
+/** Horizontal extras shelf shared by movie and series detail pages, with a download menu per extra. */
 Item {
     id: root
     property var extras: []
     property string title: "Extras"
+    /** The movie or series, which names a downloaded extra. */
+    property string ownerTitle: ""
+    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var downloads: typeof desktopDownloads !== "undefined" ? desktopDownloads : null
+    /** The extra whose menu is open or was opened last. */
+    property var menuExtra: null
 
     readonly property int count: root.extras ? root.extras.length : 0
     readonly property alias repeater: extrasRepeater
+    readonly property alias menu: extraMenu
+    readonly property alias download: downloadHelper
 
     signal playRequested(var extra)
 
@@ -55,6 +63,37 @@ Item {
         });
     }
 
+    function openMenu(extra, source, x, y) {
+        root.menuExtra = extra;
+        if (!downloadHelper.available) return;
+        const point = root.mapFromItem(source, x, y);
+        downloadHelper.prepare();
+        extraMenu.showAt(point.x, point.y);
+    }
+
+    function downloadTitle(extra) {
+        return [root.ownerTitle, root.extraLabel(extra), root.extraDiscName(extra)]
+            .filter(part => part.length > 0).join(" · ");
+    }
+
+    DownloadActions {
+        id: downloadHelper
+        api: root.api
+        downloads: root.downloads
+        videoId: root.menuExtra ? String(root.menuExtra.videoPublicId || root.menuExtra.publicId || "") : ""
+        title: root.menuExtra ? root.downloadTitle(root.menuExtra) : ""
+        titleKind: "extra"
+        titleId: root.menuExtra ? String(root.menuExtra.placementPublicId || root.menuExtra.publicId || "") : ""
+    }
+
+    DesktopMenu {
+        id: extraMenu
+        objectName: "extraMenu"
+        width: 220
+        model: downloadHelper.entries
+        onTriggered: function(id) { downloadHelper.trigger(id); }
+    }
+
     Column {
         id: column
         width: parent.width
@@ -83,6 +122,12 @@ Item {
                     border.width: 1
 
                     readonly property var extra: modelData
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onPressed: function(mouse) { root.openMenu(extraCard.extra, extraCard, mouse.x, mouse.y); }
+                    }
 
                     Column {
                         anchors.fill: parent
@@ -127,13 +172,28 @@ Item {
 
                         Item { width: 1; height: 4 }
 
-                        DesktopButton {
-                            objectName: "extraPlayButton"
-                            text: Number(extraCard.extra && extraCard.extra.positionSeconds) > 0 ? "Resume" : "Play"
-                            iconName: "play"
-                            size: "sm"
-                            variant: "secondary"
-                            onClicked: root.activate(extraCard.extra)
+                        Row {
+                            spacing: 4
+
+                            DesktopButton {
+                                objectName: "extraPlayButton"
+                                text: Number(extraCard.extra && extraCard.extra.positionSeconds) > 0 ? "Resume" : "Play"
+                                iconName: "play"
+                                size: "sm"
+                                variant: "secondary"
+                                onClicked: root.activate(extraCard.extra)
+                            }
+
+                            DesktopIconButton {
+                                id: extraMenuButton
+                                objectName: "extraMenuButton"
+                                visible: root.downloads !== null
+                                iconName: "more"
+                                size: "iconSm"
+                                variant: "ghost"
+                                tooltip: "Options for " + root.extraLabel(extraCard.extra)
+                                onClicked: root.openMenu(extraCard.extra, extraMenuButton, 0, extraMenuButton.height + 4)
+                            }
                         }
                     }
                 }

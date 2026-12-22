@@ -607,6 +607,27 @@ TestCase {
         compare(shell.contextPanelOpen, true);
     }
 
+    Component {
+        id: fakeDownloadsComponent
+        QtObject {
+            signal actionFailed(string message)
+            signal progressDropped(string videoPublicId)
+        }
+    }
+
+    function test_failures_of_the_download_service_show_on_every_page() {
+        const shell = createShell().shell;
+        const downloads = createTemporaryObject(fakeDownloadsComponent, testCase);
+        shell.downloads = downloads;
+        downloads.actionFailed("The folder cannot be written to.");
+        downloads.progressDropped("video-1");
+        compare(shell.toasts.count, 2);
+        compare(shell.toasts.toastModel.get(0).toastText, "The folder cannot be written to.");
+        compare(shell.toasts.toastModel.get(0).toastKind, "error");
+        compare(shell.toasts.toastModel.get(1).toastText,
+                "The server no longer has a video you watched offline, so its progress was dropped.");
+    }
+
     function test_each_toast_stays_for_its_own_duration() {
         const toasts = createShell().shell.toasts;
         toasts.toastDuration = 600;

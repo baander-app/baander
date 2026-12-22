@@ -78,6 +78,14 @@ private slots:
         QCOMPARE(player.propertyString(u"input-conf"_s), u"/tmp/baander-input.conf"_s);
     }
 
+    void listsTheCodecsOfItsDecoders()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        const QStringList codecs = mpvDecoderCodecs();
+        for (const QString &codec : {u"h264"_s, u"hevc"_s, u"aac"_s}) QVERIFY2(codecs.contains(codec), qPrintable(codec));
+        QCOMPARE(codecs.count(u"h264"_s), 1);
+    }
+
     void boundsLowBitrateReadAheadByCacheSeconds()
     {
         if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);

@@ -26,6 +26,8 @@ struct DesktopDownloadsOptions {
     baander::downloads::TransferEngine::FreeSpace freeSpace = baander::downloads::TransferEngine::availableBytes;
     /** Shows a finished file in the file manager. */
     std::function<void(const QString &path)> reveal;
+    /** What this computer plays, as a download request's `device`. */
+    std::function<QVariantMap()> deviceCapabilities;
     /** How long an undelivered fetch confirmation or progress report waits for the next attempt. */
     std::chrono::milliseconds retryInterval = std::chrono::minutes(1);
 };
@@ -70,6 +72,8 @@ class DesktopDownloads : public QObject
     Q_PROPERTY(qint64 freeBytes READ freeBytes NOTIFY storageChanged)
     /** This installation's ID for registering it as a device. */
     Q_PROPERTY(QString deviceId READ deviceId CONSTANT)
+    /** The name it registers under, which the member can change in the settings. */
+    Q_PROPERTY(QString deviceName READ deviceName CONSTANT)
 
 public:
     explicit DesktopDownloads(DesktopAuthController *auth, DesktopDownloadsOptions options = {},
@@ -83,6 +87,7 @@ public:
     qint64 totalBytes() const { return totalBytes_; }
     qint64 freeBytes() const { return freeBytes_; }
     QString deviceId() const { return device_.id(); }
+    QString deviceName() const;
 
     /** Shows one of `accounts`, until a sign-in or sign-out shows the default again. */
     Q_INVOKABLE void selectAccount(const QString &serverOrigin, const QString &userId);
@@ -90,11 +95,22 @@ public:
     /** The shown account's entry, or an empty map. */
     Q_INVOKABLE QVariantMap download(const QString &downloadId) const;
 
+    /** Read on each call, because screens can be connected and removed. */
+    Q_INVOKABLE QVariantMap deviceCapabilities() const;
+
+    /**
+     * Keeps `title`, `titleKind` and `titleId` of a download that the signed-in account has just
+     * created: the server's row names only the video, and the file may be ready hours later.
+     */
+    Q_INVOKABLE void rememberTitle(const QString &downloadId, const QVariantMap &title);
+    /** What rememberTitle() keeps for a download of the shown account, or an empty map. */
+    Q_INVOKABLE QVariantMap titleOf(const QString &downloadId) const;
+
     /**
      * Fetches the file of a download as `GET /api/downloads` answers it, in state `ready` or
      * `fetched`. For an entry that exists it continues with the answer's transfer URL, which is how
      * a transfer refused after a new sign-in goes on. `title` holds `title`, `titleKind` and
-     * `titleId`; what it leaves out stays as the entry has it.
+     * `titleId`, by default what rememberTitle() keeps; what it leaves out stays as the entry has it.
      */
     Q_INVOKABLE bool startTransfer(const QVariantMap &download, const QVariantMap &title = {});
     Q_INVOKABLE void pause(const QString &downloadId);

@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QStandardPaths>
+#include <QSysInfo>
 #include <QTemporaryFile>
 
 #include <algorithm>
@@ -17,6 +18,7 @@ namespace baander::desktop {
 using baander::core::ApiResponse;
 using baander::downloads::DownloadEntry;
 using baander::downloads::DownloadStatus;
+using baander::downloads::DownloadTitle;
 using baander::downloads::ProgressReport;
 using baander::downloads::TransferEngine;
 using baander::downloads::TransferRequest;
@@ -58,6 +60,15 @@ QVariantMap entryMap(const DownloadEntry &entry)
         {QStringLiteral("receivedBytes"), missing ? 0 : entry.receivedBytes},
         {QStringLiteral("createdAt"), entry.createdAt},
         {QStringLiteral("updatedAt"), entry.updatedAt},
+    };
+}
+
+DownloadTitle titleFrom(const QVariantMap &title)
+{
+    return {
+        title.value(QStringLiteral("titleKind")).toString(),
+        title.value(QStringLiteral("titleId")).toString(),
+        title.value(QStringLiteral("title")).toString(),
     };
 }
 
@@ -120,16 +131,46 @@ QVariantMap DesktopDownloads::download(const QString &downloadId) const
     return {};
 }
 
+QString DesktopDownloads::deviceName() const
+{
+    const QString host = QSysInfo::machineHostName();
+    return host.isEmpty() ? QStringLiteral("Bånder") : QStringLiteral("Bånder on %1").arg(host);
+}
+
+QVariantMap DesktopDownloads::deviceCapabilities() const
+{
+    return options_.deviceCapabilities ? options_.deviceCapabilities() : QVariantMap();
+}
+
+void DesktopDownloads::rememberTitle(const QString &downloadId, const QVariantMap &title)
+{
+    if (const auto account = signedInAccount()) manifest_.putTitle(*account, downloadId, titleFrom(title));
+}
+
+QVariantMap DesktopDownloads::titleOf(const QString &downloadId) const
+{
+    const auto title = shown_ ? manifest_.title(*shown_, downloadId) : std::nullopt;
+    if (!title) return {};
+    return {
+        {QStringLiteral("titleKind"), title->kind},
+        {QStringLiteral("titleId"), title->id},
+        {QStringLiteral("title"), title->name},
+    };
+}
+
 bool DesktopDownloads::startTransfer(const QVariantMap &download, const QVariantMap &title)
 {
     const auto account = signedInAccount();
     if (!account) return fail(QStringLiteral("Sign in to fetch this download."));
+    const QString downloadId = download.value(QStringLiteral("id")).toString();
+    const DownloadTitle named = title.isEmpty() ? manifest_.title(*account, downloadId).value_or(DownloadTitle())
+                                                : titleFrom(title);
     const TransferRequest request{
-        .downloadId = download.value(QStringLiteral("id")).toString(),
+        .downloadId = downloadId,
         .videoPublicId = download.value(QStringLiteral("video")).toString(),
-        .titleKind = title.value(QStringLiteral("titleKind")).toString(),
-        .titleId = title.value(QStringLiteral("titleId")).toString(),
-        .title = title.value(QStringLiteral("title")).toString(),
+        .titleKind = named.kind,
+        .titleId = named.id,
+        .title = named.name,
         .url = QUrl(download.value(QStringLiteral("transferUrl")).toString()),
         .sha256 = download.value(QStringLiteral("sha256")).toString(),
         .original = download.value(QStringLiteral("selection")).toMap().value(QStringLiteral("original")).toBool(),

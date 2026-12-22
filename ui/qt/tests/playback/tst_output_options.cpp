@@ -169,6 +169,42 @@ private slots:
         QCOMPARE(audio.value(u"selected"_s).toBool(), false);
         QCOMPARE(audio.value(u"channels"_s).toString(), u"7.1"_s);
     }
+
+    void downloadsAreLimitedToWhatMpvDecodesAndTheDisplayShows()
+    {
+        const OutputCapabilities hdr{.compositorColorManagement = true, .vulkan = true};
+        const QStringList decoders{u"h264"_s, u"hevc"_s, u"vvc"_s, u"aac"_s, u"eac3"_s, u"subrip"_s};
+        const QVariantMap native = downloadDeviceCapabilities(decoders, hdr, {.longestPixels = 3840, .longestPoints = 1920});
+        QCOMPARE(native.value(u"videoCodecs"_s).toStringList(), (QStringList{u"h264"_s, u"hevc"_s, u"vvc"_s}));
+        QCOMPARE(native.value(u"audioCodecs"_s).toStringList(), (QStringList{u"aac"_s, u"eac3"_s}));
+        for (const QString &list : {u"tenBitVideoCodecs"_s, u"pqVideoCodecs"_s, u"hlgVideoCodecs"_s}) {
+            QCOMPARE(native.value(list).toStringList(), (QStringList{u"hevc"_s, u"vvc"_s}));
+        }
+        QVERIFY(native.value(u"containers"_s).toStringList().contains(u"mp4"_s));
+        QCOMPARE(native.value(u"maxWidth"_s).toInt(), 3840);
+        QCOMPARE(native.value(u"maxHeight"_s).toInt(), 3840);
+        QCOMPARE(native.value(u"maxBitDepth"_s).toInt(), 10);
+        QCOMPARE(native.value(u"dolbyVisionProfiles"_s).toList(), (QVariantList{5, 7, 8}));
+        QCOMPARE(native.value(u"hdrDisplay"_s).toBool(), true);
+        QCOMPARE(native.value(u"screenClass"_s).toString(), u"desktop"_s);
+    }
+
+    void downloadsWithoutNativeOutputHaveNoHdrOrDolbyVision()
+    {
+        const OutputCapabilities hdr{.compositorColorManagement = true, .vulkan = true};
+        const QVariantMap embedded = downloadDeviceCapabilities(
+            {u"hevc"_s}, hdr, {.longestPixels = 1366, .longestPoints = 1366, .nativeOutput = false});
+        QCOMPARE(embedded.value(u"hdrDisplay"_s).toBool(), false);
+        QVERIFY(embedded.value(u"dolbyVisionProfiles"_s).toList().isEmpty());
+        // A smaller display still gets 1080p files, which mpv scales down.
+        QCOMPARE(embedded.value(u"maxWidth"_s).toInt(), 1920);
+
+        const QVariantMap sdr = downloadDeviceCapabilities({u"h264"_s}, {}, {.longestPixels = 3840, .longestPoints = 3840});
+        QCOMPARE(sdr.value(u"hdrDisplay"_s).toBool(), false);
+        QVERIFY(sdr.value(u"dolbyVisionProfiles"_s).toList().isEmpty());
+        QVERIFY(sdr.value(u"tenBitVideoCodecs"_s).toStringList().isEmpty());
+        QCOMPARE(sdr.value(u"screenClass"_s).toString(), u"tv_2160p"_s);
+    }
 };
 
 QTEST_GUILESS_MAIN(OutputOptionsTest)

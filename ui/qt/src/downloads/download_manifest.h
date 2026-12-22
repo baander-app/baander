@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QHash>
 #include <QList>
 #include <QSet>
 #include <QString>
@@ -52,6 +53,15 @@ struct DownloadEntry {
     QString partPath() const;
 };
 
+struct DownloadTitle {
+    /** `movie`, `episode` or `extra` with the title's public ID; both empty when the title is unknown. */
+    QString kind;
+    QString id;
+    QString name;
+
+    bool operator==(const DownloadTitle &) const = default;
+};
+
 struct ProgressReport {
     QString videoPublicId;
     QString titleKind;
@@ -88,6 +98,10 @@ public:
     void update(const Account &account, const DownloadEntry &entry);
     bool remove(const Account &account, const QString &downloadId, QString *error = nullptr);
 
+    /** The title a download was started for, which the server's row does not carry. */
+    std::optional<DownloadTitle> title(const Account &account, const QString &downloadId) const;
+    bool putTitle(const Account &account, const QString &downloadId, const DownloadTitle &title, QString *error = nullptr);
+
     QList<ProgressReport> progress(const Account &account) const;
     /** Replaces the report for the same video. */
     bool putProgress(const Account &account, const ProgressReport &report, QString *error = nullptr);
@@ -103,6 +117,7 @@ private:
         Account account;
         QList<DownloadEntry> entries;
         QList<ProgressReport> progress;
+        QHash<QString, DownloadTitle> titles;
     };
 
     const AccountState *find(const Account &account) const;

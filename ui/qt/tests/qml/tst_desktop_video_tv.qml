@@ -496,6 +496,7 @@ TestCase {
             if (method === "PUT" && path === "/api/activity/watched/episode/episode-1") {
                 return respondOk({ data: { watched: body.watched === true, titles: 1 } });
             }
+            if (path === "/api/downloads/choices") return respondError(503, "Not now.");
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(episodeComponent, testCase.Window.window.contentItem, {
@@ -538,5 +539,23 @@ TestCase {
         compare(requestsFor(api, "PUT", "/api/activity/watched/episode/episode-1").length, 2);
         compare(page.isWatched, false);
         compare(page.watchedButton.text, "Mark as watched");
+
+        const button = findChild(page, "episodeDownloadButton");
+        verify(!button.visible);
+        page.menu.downloads = createTemporaryObject(fakeDownloadsComponent, testCase);
+        verify(button.visible);
+        button.activate();
+        tryCompare(page.menu.download.dialog, "opened", true);
+        compare(page.menu.download.dialog.videoId, "video-episode-1");
+        page.menu.download.dialog.close();
+    }
+
+    Component {
+        id: fakeDownloadsComponent
+        QtObject {
+            property string deviceId: "device-uuid"
+            property double freeBytes: -1
+            function deviceCapabilities() { return {}; }
+        }
     }
 }

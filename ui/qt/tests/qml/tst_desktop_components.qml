@@ -261,6 +261,18 @@ TestCase {
 
     Component { id: dialogComponent; DesktopDialog { width: 420 } }
 
+    function test_a_dialog_fits_a_message_set_as_it_opens() {
+        const dialog = create(dialogComponent, { title: "Unpair companion", confirmText: "Unpair" });
+        const fits = () => dialog.height >= dialog.bodyColumn.implicitHeight + dialog.topPadding + dialog.bottomPadding;
+        dialog.message = "A message that is long enough to take more than a single line at the width of this dialog.";
+        dialog.open();
+        tryCompare(dialog, "opened", true);
+        tryVerify(fits);
+        const height = dialog.height;
+        dialog.message += " It grows further while the dialog is open, and the buttons stay in view below its last line.";
+        tryVerify(() => dialog.height > height && fits());
+    }
+
     function test_card_panel_badge_tooltip_and_states() {
         const card = create(cardComponent, { title: "Card", width: 240, height: 100 });
         compare(card.title, "Card");

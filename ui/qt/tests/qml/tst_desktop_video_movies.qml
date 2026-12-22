@@ -485,6 +485,7 @@ TestCase {
             if (path === "/api/movies/" + movie.publicId) return respondOk({ data: Object.assign({}, movie) });
             if (path === "/api/user/movies/loved/state") return respondOk({ data: {} });
             if (method === "PUT") return respondOk({ data: { watched: body.watched === true } });
+            if (path === "/api/downloads/choices") return respondError(503, "Not now.");
             return respondOk({ data: [], meta: {} });
         };
         const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, Object.assign({
@@ -575,6 +576,49 @@ TestCase {
         findChild(page.extrasRow, "extraPlayButton").activate();
         compare(page.controller.playViewingCalls, [{ titleKind: "extra", titleId: "extra-1",
                 videoId: "extra-video-1", title: "Trailer", positionSeconds: 5 }]);
+    }
+
+    Component {
+        id: fakeDownloadsComponent
+        QtObject {
+            property string deviceId: "device-uuid"
+            property double freeBytes: -1
+            function deviceCapabilities() { return {}; }
+        }
+    }
+
+    function chosenVideos(page) {
+        return page.api.requests.filter(call => call.path === "/api/downloads/choices").map(call => call.body.video);
+    }
+
+    function test_the_page_downloads_the_chosen_version_and_its_extras() {
+        const movie = sampleMovie("movie-1", "Arrival");
+        movie.videos.push({ publicId: "video-2", duration: 6600, positionSeconds: 0 });
+        movie.extras = [{ placementPublicId: "extra-1", videoPublicId: "extra-video-1", kind: "trailer",
+                          duration: 60, positionSeconds: 0, disc: { title: 3, name: "Disc 2" } }];
+        const page = openMovie(movie);
+        const button = findChild(page, "movieDownloadButton");
+        verify(!button.visible);
+        verify(!findChild(page.extrasRow, "extraMenuButton").visible);
+
+        const service = createTemporaryObject(fakeDownloadsComponent, testCase);
+        page.menu.downloads = service;
+        page.extrasRow.downloads = service;
+        page.selectedVideoId = "video-2";
+        verify(button.visible);
+        button.activate();
+        compare(chosenVideos(page), ["video-2"]);
+        page.menu.download.dialog.close();
+
+        findChild(page.extrasRow, "extraMenuButton").activate();
+        tryCompare(page.extrasRow.menu, "opened", true);
+        page.extrasRow.menu.triggerIndex(0);
+        const target = page.extrasRow.download.target();
+        compare(target.title, "Arrival · Title 3 (1:00) · Disc 2");
+        compare(target.titleKind, "extra");
+        compare(target.titleId, "extra-1");
+        compare(chosenVideos(page), ["video-2", "extra-video-1"]);
+        page.extrasRow.download.dialog.close();
     }
 
     function test_closing_the_player_refreshes_the_resume_position() {

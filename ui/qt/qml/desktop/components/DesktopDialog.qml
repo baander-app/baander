@@ -30,6 +30,7 @@ Popup {
     padding: 20
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     width: parent && parent.width > 0 ? Math.min(480, Math.max(0, parent.width - 48)) : 480
+    height: Math.min(bodyColumn.implicitHeight + topPadding + bottomPadding, maxDialogHeight())
     x: parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
     background: Rectangle {
@@ -57,11 +58,6 @@ Popup {
         const available = root.parent && root.parent.height > 0
             ? root.parent.height - 48 : bodyColumn.implicitHeight + root.topPadding + root.bottomPadding;
         return Math.max(120, available);
-    }
-
-    function fitHeight() {
-        return Math.min(bodyColumn.implicitHeight + root.topPadding + root.bottomPadding,
-                        root.maxDialogHeight());
     }
 
     contentItem: Flickable {
@@ -130,17 +126,11 @@ Popup {
         }
     }
 
-    onAboutToShow: {
-        decisionMade = false
-        height = root.fitHeight()
-    }
-    onOpened: {
-        height = root.fitHeight()
-        Qt.callLater(function() {
-            const target = root.danger && root.showCancel ? cancelButton : confirmButton
-            if (target.visible) target.forceActiveFocus()
-        })
-    }
+    onAboutToShow: decisionMade = false
+    onOpened: Qt.callLater(function() {
+        const target = root.danger && root.showCancel ? cancelButton : confirmButton
+        if (target.visible) target.forceActiveFocus()
+    })
     onClosed: {
         if (!decisionMade) {
             decisionMade = true

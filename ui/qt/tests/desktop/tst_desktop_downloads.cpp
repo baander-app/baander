@@ -162,6 +162,45 @@ private slots:
         QCOMPARE(server.sent("/fetched").size(), 1);
     }
 
+    void titleOfAQueuedDownloadNamesItsFileAfterARestart()
+    {
+        Server server;
+        Device device(server.http.baseUrl());
+        auto auth = device.controller();
+        QVERIFY(login(*auth));
+        {
+            DesktopDownloads downloads(auth.get(), device.downloadOptions());
+            downloads.rememberTitle(kDownload, kTitle);
+            QVERIFY(downloads.downloads().isEmpty());
+            QVERIFY(downloads.accounts().isEmpty());
+        }
+        DesktopDownloads downloads(auth.get(), device.downloadOptions());
+        QCOMPARE(downloads.titleOf(kDownload), kTitle);
+        QVERIFY(downloads.titleOf(u"download_000000000002"_s).isEmpty());
+        QVERIFY(downloads.startTransfer(serverRow()));
+        QVERIFY(waitReady(downloads));
+        const QVariantMap entry = downloads.download(kDownload);
+        QCOMPARE(entry.value(u"title"_s).toString(), u"A Film"_s);
+        QCOMPARE(entry.value(u"titleId"_s).toString(), u"movie_000000000000001"_s);
+        QCOMPARE(entry.value(u"fileName"_s).toString(), u"A Film.mp4"_s);
+
+        QVERIFY(logout(*auth));
+        QVERIFY(login(*auth, u"bob@baander.app"_s));
+        QVERIFY(downloads.titleOf(kDownload).isEmpty());
+    }
+
+    void deviceCapabilitiesComeFromTheOption()
+    {
+        Server server;
+        Device device(server.http.baseUrl());
+        auto auth = device.controller();
+        DesktopDownloadsOptions options = device.downloadOptions();
+        options.deviceCapabilities = [] { return QVariantMap{{u"screenClass"_s, u"desktop"_s}}; };
+        DesktopDownloads downloads(auth.get(), options);
+        QCOMPARE(downloads.deviceCapabilities(), (QVariantMap{{u"screenClass"_s, u"desktop"_s}}));
+        QVERIFY(!downloads.deviceName().isEmpty());
+    }
+
     void undeliveredConfirmationIsRepeated()
     {
         Server server;

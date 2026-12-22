@@ -131,6 +131,29 @@ std::optional<ProgressReport> reportFrom(const QJsonObject &json)
     return report;
 }
 
+QJsonObject toJson(const DownloadTitle &title)
+{
+    return {
+        {QStringLiteral("titleKind"), title.kind},
+        {QStringLiteral("titleId"), title.id},
+        {QStringLiteral("title"), title.name},
+    };
+}
+
+QHash<QString, DownloadTitle> titlesFrom(const QJsonObject &json)
+{
+    QHash<QString, DownloadTitle> titles;
+    for (auto it = json.begin(); it != json.end(); ++it) {
+        const QJsonObject title = it.value().toObject();
+        titles.insert(it.key(), {
+            title.value(QLatin1StringView("titleKind")).toString(),
+            title.value(QLatin1StringView("titleId")).toString(),
+            title.value(QLatin1StringView("title")).toString(),
+        });
+    }
+    return titles;
+}
+
 /** Appends every readable item and says whether all of them were. */
 template <typename Item>
 bool readAll(const QJsonValue &array, std::optional<Item> (*parse)(const QJsonObject &), QList<Item> &items)
@@ -246,6 +269,19 @@ bool DownloadManifest::remove(const Account &account, const QString &downloadId,
     return save(error);
 }
 
+std::optional<DownloadTitle> DownloadManifest::title(const Account &account, const QString &downloadId) const
+{
+    const AccountState *found = find(account);
+    if (found == nullptr || !found->titles.contains(downloadId)) return std::nullopt;
+    return found->titles.value(downloadId);
+}
+
+bool DownloadManifest::putTitle(const Account &account, const QString &downloadId, const DownloadTitle &title, QString *error)
+{
+    state(account).titles.insert(downloadId, title);
+    return save(error);
+}
+
 QList<ProgressReport> DownloadManifest::progress(const Account &account) const
 {
     const AccountState *found = find(account);
@@ -330,6 +366,7 @@ bool DownloadManifest::read(const QByteArray &contents)
         AccountState &target = state(*account);
         const bool entriesRead = readAll(json.value(QLatin1StringView("downloads")), entryFrom, target.entries);
         const bool progressRead = readAll(json.value(QLatin1StringView("progress")), reportFrom, target.progress);
+        target.titles = titlesFrom(json.value(QLatin1StringView("titles")).toObject());
         complete = complete && entriesRead && progressRead;
     }
     return complete;
@@ -339,12 +376,15 @@ bool DownloadManifest::save(QString *error) const
 {
     QJsonArray stored;
     for (const AccountState &state : accounts_) {
-        if (state.entries.isEmpty() && state.progress.isEmpty()) continue;
+        if (state.entries.isEmpty() && state.progress.isEmpty() && state.titles.isEmpty()) continue;
+        QJsonObject titles;
+        for (auto it = state.titles.cbegin(); it != state.titles.cend(); ++it) titles.insert(it.key(), toJson(it.value()));
         stored.append(QJsonObject{
             {QStringLiteral("serverOrigin"), state.account.serverOrigin},
             {QStringLiteral("userId"), state.account.userId},
             {QStringLiteral("downloads"), writeAll(state.entries)},
             {QStringLiteral("progress"), writeAll(state.progress)},
+            {QStringLiteral("titles"), titles},
         });
     }
     const QJsonObject root{

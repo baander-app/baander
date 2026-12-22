@@ -18,6 +18,7 @@ FocusScope {
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var live: typeof desktopLive !== "undefined" ? desktopLive : null
     property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
+    property var downloads: typeof desktopDownloads !== "undefined" ? desktopDownloads : null
     property bool isAdmin: false
     property bool contextPanelOpen: true
     /** The saved layout, `expanded` or `compact`: whether the panel is open in a wide window. */
@@ -100,6 +101,16 @@ FocusScope {
         onEnded: {
             toasts.dismiss(liveOutage.notice)
             notificationCenter.outage = null
+        }
+    }
+
+    // Transfers and offline reports go on under every page.
+    Connections {
+        target: root.downloads
+        ignoreUnknownSignals: true
+        function onActionFailed(message) { root.notify(message, "error") }
+        function onProgressDropped() {
+            root.notify("The server no longer has a video you watched offline, so its progress was dropped.", "warning")
         }
     }
 

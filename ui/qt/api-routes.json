@@ -5404,11 +5404,17 @@
           "data.progressPercent",
           "data.queuePosition",
           "data.selection.original",
+          "data.selection.resolution",
+          "data.selection.videoCodec",
+          "data.selection.rateMode",
+          "data.selection.rateValue",
+          "data.selection.keepHdr",
+          "data.estimate.estimatedBytes",
+          "data.estimate.meanScore",
           "data.fileBytes",
           "data.sha256",
           "data.transferUrl",
           "data.createdAt",
-          "data.readyAt",
           "data.purgeAfter"
         ]
       }
@@ -5421,7 +5427,14 @@
         "video",
         "deviceId",
         "device",
-        "selection"
+        "presetId",
+        "selection.original",
+        "selection.resolution",
+        "selection.videoCodec",
+        "selection.rateMode",
+        "selection.rateValue",
+        "selection.keepHdr",
+        "selection.audioStreams"
       ],
       "responses": {
         "200": [
@@ -5431,7 +5444,53 @@
           "data.state",
           "data.stage",
           "data.reason",
-          "data.progressPercent"
+          "data.progressPercent",
+          "data.queuePosition",
+          "data.selection.original",
+          "data.selection.resolution",
+          "data.selection.videoCodec",
+          "data.selection.rateMode",
+          "data.selection.rateValue",
+          "data.selection.keepHdr",
+          "data.estimate.estimatedBytes",
+          "data.estimate.meanScore",
+          "data.fileBytes",
+          "data.sha256",
+          "data.transferUrl",
+          "data.createdAt",
+          "data.purgeAfter"
+        ],
+        "201": [
+          "data.id",
+          "data.video",
+          "data.device",
+          "data.state",
+          "data.stage",
+          "data.reason",
+          "data.progressPercent",
+          "data.queuePosition",
+          "data.selection.original",
+          "data.selection.resolution",
+          "data.selection.videoCodec",
+          "data.selection.rateMode",
+          "data.selection.rateValue",
+          "data.selection.keepHdr",
+          "data.estimate.estimatedBytes",
+          "data.estimate.meanScore",
+          "data.fileBytes",
+          "data.sha256",
+          "data.transferUrl",
+          "data.createdAt",
+          "data.purgeAfter"
+        ],
+        "403": [
+          "error"
+        ],
+        "409": [
+          "error"
+        ],
+        "422": [
+          "error"
         ]
       }
     },
@@ -5440,7 +5499,29 @@
       "path": "/api/downloads/{download}",
       "request": [],
       "responses": {
-        "200": []
+        "200": [
+          "data.id",
+          "data.video",
+          "data.device",
+          "data.state",
+          "data.stage",
+          "data.reason",
+          "data.progressPercent",
+          "data.queuePosition",
+          "data.selection.original",
+          "data.selection.resolution",
+          "data.selection.videoCodec",
+          "data.selection.rateMode",
+          "data.selection.rateValue",
+          "data.selection.keepHdr",
+          "data.estimate.estimatedBytes",
+          "data.estimate.meanScore",
+          "data.fileBytes",
+          "data.sha256",
+          "data.transferUrl",
+          "data.createdAt",
+          "data.purgeAfter"
+        ]
       }
     },
     {
@@ -5448,7 +5529,55 @@
       "path": "/api/downloads/{download}/retry",
       "request": [],
       "responses": {
-        "200": []
+        "200": [
+          "data.id",
+          "data.video",
+          "data.device",
+          "data.state",
+          "data.stage",
+          "data.reason",
+          "data.progressPercent",
+          "data.queuePosition",
+          "data.selection.original",
+          "data.selection.resolution",
+          "data.selection.videoCodec",
+          "data.selection.rateMode",
+          "data.selection.rateValue",
+          "data.selection.keepHdr",
+          "data.estimate.estimatedBytes",
+          "data.estimate.meanScore",
+          "data.fileBytes",
+          "data.sha256",
+          "data.transferUrl",
+          "data.createdAt",
+          "data.purgeAfter"
+        ],
+        "201": [
+          "data.id",
+          "data.video",
+          "data.device",
+          "data.state",
+          "data.stage",
+          "data.reason",
+          "data.progressPercent",
+          "data.queuePosition",
+          "data.selection.original",
+          "data.selection.resolution",
+          "data.selection.videoCodec",
+          "data.selection.rateMode",
+          "data.selection.rateValue",
+          "data.selection.keepHdr",
+          "data.estimate.estimatedBytes",
+          "data.estimate.meanScore",
+          "data.fileBytes",
+          "data.sha256",
+          "data.transferUrl",
+          "data.createdAt",
+          "data.purgeAfter"
+        ],
+        "409": [
+          "error"
+        ]
       }
     },
     {
@@ -5498,18 +5627,24 @@
       ],
       "responses": {
         "200": [
-          "data.video",
           "data.original.available",
           "data.original.reason",
           "data.resolutions.id",
           "data.resolutions.width",
           "data.resolutions.height",
           "data.resolutions.available",
+          "data.resolutions.reason",
           "data.codecs.codec",
           "data.codecs.available",
           "data.codecs.reason",
           "data.codecs.rateModes.mode",
           "data.codecs.rateModes.available",
+          "data.codecs.rateModes.reason",
+          "data.codecs.hdr.available",
+          "data.codecs.hdr.reason",
+          "data.codecs.hdr.rateModes.mode",
+          "data.codecs.hdr.rateModes.available",
+          "data.codecs.hdr.rateModes.reason",
           "data.audioTracks.streamIndex",
           "data.audioTracks.codec",
           "data.audioTracks.channels",
@@ -5518,14 +5653,13 @@
           "data.audioTracks.default",
           "data.audioTracks.action",
           "data.subtitleTracks.key",
-          "data.subtitleTracks.codec",
           "data.subtitleTracks.language",
           "data.subtitleTracks.title",
           "data.subtitleTracks.default",
-          "data.subtitleTracks.forced",
-          "data.subtitleTracks.sdh",
-          "data.subtitleTracks.delivery",
-          "data.subtitleTracks.reason"
+          "data.subtitleTracks.delivery"
+        ],
+        "403": [
+          "error"
         ]
       }
     },
@@ -5534,16 +5668,44 @@
       "path": "/api/downloads/estimates",
       "request": [
         "video",
-        "device"
+        "device",
+        "selection.original",
+        "selection.resolution",
+        "selection.videoCodec",
+        "selection.rateMode",
+        "selection.rateValue",
+        "selection.keepHdr",
+        "selection.audioStreams"
       ],
       "responses": {
         "200": [
           "data.id",
           "data.state",
           "data.estimatedBytes",
+          "data.quality.model",
+          "data.quality.meanScore",
+          "data.quality.lowScore",
+          "data.quality.samples",
+          "data.quality.basis",
           "data.queuePosition",
           "data.progressPercent",
           "data.reason"
+        ],
+        "202": [
+          "data.id",
+          "data.state",
+          "data.estimatedBytes",
+          "data.quality.model",
+          "data.quality.meanScore",
+          "data.quality.lowScore",
+          "data.quality.samples",
+          "data.quality.basis",
+          "data.queuePosition",
+          "data.progressPercent",
+          "data.reason"
+        ],
+        "422": [
+          "error"
         ]
       }
     },
@@ -5564,6 +5726,97 @@
           "data.queuePosition",
           "data.progressPercent",
           "data.reason"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/devices/{deviceId}/download-presets",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.name",
+          "data.isDefault",
+          "data.choices.resolution",
+          "data.choices.videoCodec",
+          "data.choices.rateMode",
+          "data.choices.rateValue",
+          "data.choices.audioLanguages",
+          "data.choices.subtitleLanguage",
+          "data.choices.burnInSubtitles",
+          "data.choices.keepHdr"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/devices/{deviceId}/download-presets",
+      "request": [
+        "name",
+        "isDefault",
+        "choices.resolution",
+        "choices.videoCodec",
+        "choices.rateMode",
+        "choices.rateValue",
+        "choices.audioLanguages",
+        "choices.subtitleLanguage",
+        "choices.burnInSubtitles",
+        "choices.keepHdr"
+      ],
+      "responses": {
+        "201": [
+          "data.id",
+          "data.name",
+          "data.isDefault",
+          "data.choices.resolution",
+          "data.choices.videoCodec",
+          "data.choices.rateMode",
+          "data.choices.rateValue",
+          "data.choices.audioLanguages",
+          "data.choices.subtitleLanguage",
+          "data.choices.burnInSubtitles",
+          "data.choices.keepHdr"
+        ],
+        "409": [
+          "error"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/devices/{deviceId}/download-presets/{presetId}",
+      "request": [
+        "name",
+        "isDefault"
+      ],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.name",
+          "data.isDefault",
+          "data.choices.resolution",
+          "data.choices.videoCodec",
+          "data.choices.rateMode",
+          "data.choices.rateValue",
+          "data.choices.audioLanguages",
+          "data.choices.subtitleLanguage",
+          "data.choices.burnInSubtitles",
+          "data.choices.keepHdr"
+        ],
+        "409": [
+          "error"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/devices/{deviceId}/download-presets/{presetId}",
+      "request": [],
+      "responses": {
+        "204": [],
+        "404": [
+          "error"
         ]
       }
     },

@@ -391,7 +391,7 @@ FocusScope {
 
                         DesktopText {
                             width: Math.max(0, parent.width - downloadsButton.width - 12)
-                            text: "Manage offline download choices, estimates and queued downloads."
+                            text: "See your downloads, the space they take and the folder they are saved in."
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.cardForeground
                             wrapMode: Text.WordWrap

@@ -907,7 +907,9 @@ FocusScope {
                 DesktopExtrasRow {
                     id: extrasRowItem
                     width: parent.width
+                    api: root.api
                     extras: root.extras
+                    ownerTitle: root.displayTitle
                     onPlayRequested: function(extra) { root.controller.playViewingItem(extra); }
                 }
 

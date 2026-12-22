@@ -471,6 +471,16 @@ FocusScope {
                     }
 
                     DesktopButton {
+                        objectName: "movieDownloadButton"
+                        visible: videoMenu.download.available
+                        text: "Download…"
+                        iconName: "download"
+                        variant: "secondary"
+                        size: "md"
+                        onClicked: videoMenu.trigger("download")
+                    }
+
+                    DesktopButton {
                         id: editButtonItem
                         objectName: "movieEditButton"
                         visible: root.canEditMovie
@@ -675,7 +685,9 @@ FocusScope {
                 DesktopExtrasRow {
                     id: extrasRowItem
                     width: parent.width
+                    api: root.api
                     extras: root.extras
+                    ownerTitle: root.displayTitle
                     onPlayRequested: function(extra) { root.controller.playViewingItem(extra); }
                 }
 

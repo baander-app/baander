@@ -2,9 +2,10 @@ import QtQuick
 import Baander.Desktop.Components
 
 /**
- * The action menu of one movie or episode: play or resume, details, party entries, watched, and
- * for a movie Favorites and collections. Cards, list rows and detail pages place one and open it
- * with `openAt()`. `changed` follows every saved change, so the owner can read its data again.
+ * The action menu of one movie or episode: play or resume, details, party entries, watched,
+ * downloads, and for a movie Favorites and collections. Cards, list rows and detail pages place one
+ * and open it with `openAt()`. `changed` follows every saved change, so the owner can read its data
+ * again.
  */
 Item {
     id: root
@@ -12,6 +13,7 @@ Item {
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
+    property var downloads: typeof desktopDownloads !== "undefined" ? desktopDownloads : null
 
     /** `movie` or `episode`. */
     property string kind: "movie"
@@ -51,6 +53,7 @@ Item {
 
     readonly property alias menu: menuPopup
     readonly property alias party: partyHelper
+    readonly property alias download: downloadHelper
 
     signal changed()
     signal detailsOpened()
@@ -90,6 +93,7 @@ Item {
         if (!root.watchedKnown || root.isWatched) {
             list.push({ id: "unwatched", label: "Mark as unwatched", enabled: writable });
         }
+        list.push(...downloadHelper.entries);
         for (let i = 0; i < root.extraEntries.length; ++i) list.push(root.extraEntries[i]);
         if (root.kind !== "movie") return list;
         list.push({ id: root.favorite ? "unfavorite" : "favorite",
@@ -102,6 +106,16 @@ Item {
                         danger: true, enabled: writable });
         }
         return list;
+    }
+
+    /** An episode's name says little in a list of files, so its series and number come first. */
+    function downloadTitle() {
+        if (root.kind !== "episode" || !root.item) return root.title;
+        const pad = number => String(number).padStart(2, "0");
+        const number = root.item.seasonNumber && root.item.episodeNumber
+            ? "S" + pad(root.item.seasonNumber) + "E" + pad(root.item.episodeNumber) : "";
+        return [root.item.seriesName || root.item.seriesTitle || "", number, root.title]
+            .filter(part => part.length > 0).join(" · ");
     }
 
     /** Opens the menu at a point of `source`, or closes it when it is open. */
@@ -117,6 +131,7 @@ Item {
             partyHelper.prepare("video", root.defaultVideoId, false);
             root.loadFavorite();
         }
+        downloadHelper.prepare();
         menuPopup.showAt(point.x, point.y);
     }
 
@@ -212,6 +227,7 @@ Item {
             root.addToCollectionRequested({ publicId: root.titleId, title: root.title });
         }
         else if (id === "removeFromCollection") root.removeFromCollection();
+        else if (id === "download" || id === "downloadPreset") downloadHelper.trigger(id);
         else if (id.indexOf("party") === 0) partyHelper.trigger(id);
         else root.extraTriggered(id);
     }
@@ -227,6 +243,16 @@ Item {
         auth: root.auth
         router: root.router
         controller: root.controller
+    }
+
+    DownloadActions {
+        id: downloadHelper
+        api: root.api
+        downloads: root.downloads
+        videoId: root.video ? String(root.video.publicId) : ""
+        title: root.downloadTitle()
+        titleKind: root.kind
+        titleId: root.titleId
     }
 
     DesktopMenu {

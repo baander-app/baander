@@ -730,8 +730,8 @@ submenu, Favorites and Get Info; artist entries cover Play/Shuffle All Songs, Fa
 `MusicEngine::insertAfterCurrent()` and `addToQueue()` update the live queue without restarting playback.
 Movie cards and list rows, Continue Watching and Up Next cards, the featured movie, episode rows and the movie and
 episode pages open `DesktopVideoMenu` on right-click as well as the More button. That menu serves one movie or
-episode (`kind`, `item`, and `videoId` for a chosen version): play or resume, details, party entries, watched, the
-owner's `extraEntries`, and for a movie Favorites and collections. An owner places it once and calls
+episode (`kind`, `item`, and `videoId` for a chosen version): play or resume, details, party entries, watched,
+downloads, the owner's `extraEntries`, and for a movie Favorites and collections. An owner places it once and calls
 `openAt(source, x, y)`; its `isWatched`, `favorite` and `busy` also drive the buttons of the detail pages. The party entries come
 from `DesktopPartyActions`: Start a jam/watch party, room submenu and Add to party when following a matching
 party; a guest gets Add to party only. `MusicListHeader` drives the browse list columns with sortable headers and a right-click
@@ -929,9 +929,26 @@ Party invitations, rooms and session pages cover previews, joining, requests, ho
 step out/return, leave and recap playlist saving; without party WebSocket wiring the pages refresh by polling and
 manual reload, and host invitation search/revoke is not exposed. Dead sidebar routes for podcasts, concerts, ebooks
 and music recommendations were removed from the default schemas and router; unhandled paths redirect to `/music`.
-The `/downloads` page manages devices, choices, estimates, starting/cancelling/retrying downloads and shows server
-states/reasons. Local transfer, fetch confirmation, presets and offline playback are not in the server API on master
-yet and are shown as unavailable rather than simulated.
+
+The `/downloads` page joins the rows of `GET /api/downloads` with the files that `desktopDownloads` holds on this
+computer. A row shows the server's state until the file arrives and the transfer's state after that, with the actions
+of that state: cancel, save, pause, resume, try again, show in the file manager, delete. A download of this computer
+that the server has finished starts its transfer by itself, once, while the page is open. Deleting asks first, then
+removes the file and the server's copy. The card at the top shows the folder, the space the downloads take and the
+free space, and changes the folder for later downloads. While the account is signed out, the page lists the files on
+this computer.
+
+`DownloadDialog` starts a download. It offers the choices the server returns for this computer's capabilities
+(`desktopDownloads.deviceCapabilities()`: the codecs mpv decodes and the connected screens), with the server's reason
+below the refused ones, and asks for a new size estimate whenever the selection changes. `PresetPicker` in the dialog
+keeps the device's presets: use, save, rename, make the default, delete. Subtitle choices are stored in presets only,
+because the server adds no subtitles to a converted file. A computer registers itself as a device with its first
+download or preset; the dialog can also prepare a download for another device of the account.
+
+`DownloadActions` is what menus and pages use. It takes `videoId`, `title`, `titleKind` and `titleId`, supplies the
+menu `entries` "Download…" and "Download with" the default preset, and carries them out in `trigger(id)`; a preset the
+server refuses with 409 opens the dialog with the server's reason. `DesktopVideoMenu` holds one as `download`, and
+`DesktopExtrasRow` one for its cards. Where `desktopDownloads` is absent, the entries are too.
 
 ### Responsive UI updates
 

@@ -934,17 +934,63 @@ TestCase {
         compare(host.controller.played[0].positionSeconds, 45);
 
         host.menu.extraEntries = [
-            { id: "download", label: "Download" },
-            { id: "presets", label: "Download as", submenu: [{ id: "preset:small", label: "Small" }] }
+            { id: "report", label: "Report" },
+            { id: "lists", label: "Lists", submenu: [{ id: "list:small", label: "Small" }] }
         ];
         host.menu.showOpenDetails = false;
-        compare(menuIds(host.menu), ["play", "partyAdd", "watched", "unwatched", "download", "presets",
+        compare(menuIds(host.menu), ["play", "partyAdd", "watched", "unwatched", "report", "lists",
                                      "favorite", "addToCollection"]);
         const chosen = [];
         host.menu.extraTriggered.connect(function(id) { chosen.push(id); });
+        host.menu.trigger("report");
+        host.menu.trigger("list:small");
+        compare(chosen, ["report", "list:small"]);
+    }
+
+    Component {
+        id: fakeDownloadsComponent
+        QtObject {
+            property string deviceId: "device-uuid"
+            property double freeBytes: -1
+            function deviceCapabilities() { return {}; }
+        }
+    }
+
+    function test_video_menu_downloads_the_title_data() {
+        const viewing = {
+            titleKind: "episode", titleId: "episode150", videoId: "file2", title: "The Long One", seriesTitle: "Harbour",
+            seasonNumber: 1, episodeNumber: 12
+        };
+        return [
+            { tag: "movie", kind: "movie", target: { videoId: "video1", title: "Night Signal", titleKind: "movie", titleId: "movie1" },
+              item: { publicId: "movie1", title: "Night Signal", videos: [{ publicId: "video1" }], defaultVideoPublicId: "video1" } },
+            { tag: "episode", kind: "episode", item: Object.assign(sampleEpisode(), {
+                  seriesName: "Harbour", seasonNumber: 2, episodeNumber: 3
+              }), target: { videoId: "file2", title: "Harbour · S02E03 · The Long One", titleKind: "episode", titleId: "episode150" } },
+            { tag: "viewing item", kind: "episode", item: viewing,
+              target: { videoId: "file2", title: "Harbour · S01E12 · The Long One", titleKind: "episode", titleId: "episode150" } }
+        ];
+    }
+
+    function test_video_menu_downloads_the_title(row) {
+        const host = openVideoMenu(row.kind, row.item);
+        // Arrays in an initial property would arrive as QVariant lists.
+        host.api.routes = videoRoutes({
+            "GET /api/devices": ok(envelope([{ publicId: "dev-1", deviceId: "device-uuid", name: "Desk" }])),
+            "GET /api/devices/dev-1/download-presets": ok(envelope([{ id: "p-1", name: "Travel", isDefault: true }]))
+        });
+        verify(menuIds(host.menu).indexOf("download") < 0);
+        host.menu.downloads = createTemporaryObject(fakeDownloadsComponent, testCase);
+        host.menu.menu.close();
+        tryCompare(host.menu.menu, "visible", false);
+        host.menu.openAt(host, 20, 30);
+        const ids = menuIds(host.menu);
+        compare(ids.slice(ids.indexOf("download"), ids.indexOf("download") + 2), ["download", "downloadPreset"]);
+        compare(host.menu.download.target(), row.target);
         host.menu.trigger("download");
-        host.menu.trigger("preset:small");
-        compare(chosen, ["download", "preset:small"]);
+        tryCompare(host.menu.download.dialog, "opened", true);
+        compare(host.api.requestsFor("POST", "/api/downloads/choices")[0].body.video, row.target.videoId);
+        host.menu.download.dialog.close();
     }
 
     function test_failed_movie_actions_show_one_toast_and_keep_the_state_data() {

@@ -11,6 +11,7 @@
 #include "desktop/desktop_live.h"
 #include "desktop/desktop_settings.h"
 #include "desktop/server_discovery.h"
+#include "playback/output_capabilities.h"
 #include "playback/video_playback_engine.h"
 #include "typography/fonts.h"
 
@@ -25,6 +26,7 @@
 #include <QSGRendererInterface>
 #include <QWindow>
 
+#include <algorithm>
 #include <cstdio>
 
 #ifdef Q_OS_WIN
@@ -124,7 +126,17 @@ int main(int argc, char *argv[])
     baander::desktop::DesktopApi desktopApi(&authController);
     baander::desktop::DesktopSettings desktopSettings;
     baander::desktop::ServerDiscovery serverDiscovery;
-    baander::desktop::DesktopDownloads desktopDownloads(&authController);
+    const auto deviceCapabilities = [nativeOutput = !useRenderContext] {
+        baander::playback::DownloadDisplay display{.nativeOutput = nativeOutput};
+        for (const QScreen *screen : QGuiApplication::screens()) {
+            const int points = std::max(screen->size().width(), screen->size().height());
+            display.longestPoints = std::max(display.longestPoints, points);
+            display.longestPixels = std::max(display.longestPixels, qRound(points * screen->devicePixelRatio()));
+        }
+        return baander::playback::downloadDeviceCapabilities(baander::playback::mpvDecoderCodecs(),
+                                                             baander::playback::detectOutputCapabilities(), display);
+    };
+    baander::desktop::DesktopDownloads desktopDownloads(&authController, {.deviceCapabilities = deviceCapabilities});
     baander::desktop::DesktopLive desktopLive(&authController);
 
     QString modeError;

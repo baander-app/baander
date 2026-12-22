@@ -4,6 +4,7 @@
 #include <QProcessEnvironment>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 namespace baander::playback {
 
@@ -22,6 +23,22 @@ OutputCapabilities detectOutputCapabilities();
 OutputCapabilities detectOutputCapabilities(const QProcessEnvironment &environment,
                                             const QStringList &vulkanIcdDirectories,
                                             bool vulkanLoaderAvailable);
+
+/** FFmpeg names of the codecs this libmpv decodes, read once from its `decoder-list`. */
+QStringList mpvDecoderCodecs();
+
+struct DownloadDisplay
+{
+    /** The longest side of the largest screen, in device pixels and in device-independent ones. */
+    int longestPixels = 0;
+    int longestPoints = 0;
+    /** False when mpv draws into Qt Quick, where it neither shows HDR nor reshapes Dolby Vision. */
+    bool nativeOutput = true;
+};
+
+/** What this computer plays from a file, in the names and fields of a download request's `device`. */
+QVariantMap downloadDeviceCapabilities(const QStringList &decoderCodecs, const OutputCapabilities &output,
+                                       const DownloadDisplay &display);
 
 struct MpvOutputPlan
 {
