@@ -19,5 +19,9 @@ add_executable(baander_client_tests
 target_link_libraries(baander_client_tests PRIVATE baander::client)
 target_include_directories(baander_client_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(baander_client_tests SYSTEM PRIVATE ../third_party)
-target_compile_definitions(baander_client_tests PRIVATE BAANDER_STORED_ENTRIES="${CMAKE_CURRENT_SOURCE_DIR}/stored")
+target_compile_definitions(baander_client_tests PRIVATE
+    BAANDER_STORED_ENTRIES="${CMAKE_CURRENT_SOURCE_DIR}/stored"
+    # doctest declares the standard streams itself otherwise, and MSVC's string_view needs their definition.
+    DOCTEST_CONFIG_USE_STD_HEADERS)
+target_compile_options(baander_client_tests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 add_test(NAME baander_client COMMAND baander_client_tests)
