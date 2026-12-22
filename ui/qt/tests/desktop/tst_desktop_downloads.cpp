@@ -347,10 +347,9 @@ private slots:
         QCOMPARE(downloads.totalBytes(), 2 * kFile.size());
         QVERIFY(failed.isEmpty());
 
-        const QString readOnly = device.directory.filePath(u"read-only"_s);
-        QVERIFY(QDir().mkpath(readOnly));
-        QVERIFY(QFile::setPermissions(readOnly, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
-        for (const QUrl &unusable : {QUrl(u"https://baander.app/videos"_s), QUrl(u"relative"_s), QUrl::fromLocalFile(readOnly)}) {
+        // Below a file rather than in a read-only folder, because CI runs as root.
+        const QUrl belowAFile = QUrl::fromLocalFile(other + u"/A Film.mp4/more"_s);
+        for (const QUrl &unusable : {QUrl(u"https://baander.app/videos"_s), QUrl(u"relative"_s), belowAFile}) {
             failed.clear();
             QVERIFY(!downloads.setFolder(unusable));
             QCOMPARE(failed.size(), 1);

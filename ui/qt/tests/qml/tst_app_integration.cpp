@@ -40,11 +40,24 @@ private:
     bool promptVisible_ = false;
 };
 
+/**
+ * The scene owns its objects, so an assertion that returns early still deletes them before the
+ * engine. ~QQmlEngine deletes the QML singletons, and a binding that outlives them crashes.
+ */
 struct LoadedQml
 {
     QQmlComponent *component = nullptr;
     QQuickWindow *window = nullptr;
     QObject *root = nullptr;
+
+    LoadedQml() = default;
+    Q_DISABLE_COPY_MOVE(LoadedQml)
+    ~LoadedQml()
+    {
+        delete root;
+        delete window;
+        delete component;
+    }
 
     QObject *child(const QString &name) const
     {
@@ -56,8 +69,8 @@ bool loadApp(QQmlEngine &engine, AppController &controller, OverlayStub &overlay
 {
     engine.rootContext()->setContextProperty(QStringLiteral("testController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("testOverlay"), &overlay);
-    auto *component = new QQmlComponent(&engine);
-    component->setData(QByteArrayLiteral(R"(
+    loaded.component = new QQmlComponent(&engine);
+    loaded.component->setData(QByteArrayLiteral(R"(
         import QtQuick
         import Baander.Screens
         AppRoot {
@@ -66,40 +79,18 @@ bool loadApp(QQmlEngine &engine, AppController &controller, OverlayStub &overlay
             playbackOverlay: testOverlay
         }
     )"), QUrl(QStringLiteral("qrc:/test/AppRootIntegration.qml")));
-    if (!component->isReady()) {
-        qWarning("%s", qPrintable(component->errorString()));
+    if (!loaded.component->isReady()) {
+        qWarning("%s", qPrintable(loaded.component->errorString()));
         return false;
     }
-    auto *window = new QQuickWindow();
-    window->resize(1920, 1080);
-    auto *root = component->create();
-    if (root == nullptr) return false;
-    if (auto *item = qobject_cast<QQuickItem *>(root)) item->setParentItem(window->contentItem());
-    window->show();
+    loaded.window = new QQuickWindow();
+    loaded.window->resize(1920, 1080);
+    loaded.root = loaded.component->create();
+    if (loaded.root == nullptr) return false;
+    if (auto *item = qobject_cast<QQuickItem *>(loaded.root)) item->setParentItem(loaded.window->contentItem());
+    loaded.window->show();
     QTest::qWait(0);
-    loaded.component = component;
-    loaded.window = window;
-    loaded.root = root;
     return true;
-}
-
-void cleanupApp(QQmlEngine &engine, LoadedQml &loaded)
-{
-    if (loaded.window != nullptr) loaded.window->hide();
-    if (loaded.root != nullptr) {
-        delete loaded.root;
-        loaded.root = nullptr;
-    }
-    if (loaded.window != nullptr) {
-        delete loaded.window;
-        loaded.window = nullptr;
-    }
-    if (loaded.component != nullptr) {
-        delete loaded.component;
-        loaded.component = nullptr;
-    }
-    QTest::qWait(0);
-    Q_UNUSED(engine);
 }
 
 bool isVisible(QObject *object)
@@ -156,12 +147,16 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"picker"_s, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(isVisible(pickerScreen), 5000);
         QVERIFY(!isVisible(signInScreen));
+        // AppRoot moves the focus in a deferred call after the route change, and a key goes to the
+        // item that has the focus when it arrives.
+        const QString memberCard = u"pickerMember-"_s + controller.memberStore().members().first().id;
+        QTRY_VERIFY_WITH_TIMEOUT(loaded.window->activeFocusItem() != nullptr
+                                 && loaded.window->activeFocusItem()->objectName() == memberCard, 5000);
         QTest::keyClick(loaded.window, Qt::Key_Return);
         QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(isVisible(shell), 5000);
         QVERIFY(controller.activeMemberId() == controller.memberStore().members().first().id);
         QTest::qWait(50);
-        cleanupApp(engine, loaded);
     }
 
     void musicCatalogNavigationAndNowPlaying()
@@ -229,7 +224,6 @@ private slots:
             QQmlProperty::read(libraryRoot, QStringLiteral("currentScreen"))
                 .value<QObject *>()->objectName(),
             u"catalogDetailScreen"_s, 5000);
-        cleanupApp(engine, loaded);
     }
 
     void videoDetailPlayerBackAndPromptOverlay()
@@ -329,7 +323,6 @@ private slots:
             QQmlProperty::read(libraryRoot, QStringLiteral("currentScreen"))
                 .value<QObject *>()->objectName(),
             u"nowPlayingScreen"_s, 5000);
-        cleanupApp(engine, loaded);
     }
 };
 

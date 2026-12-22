@@ -13,6 +13,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkAccessManager>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTemporaryDir>
@@ -83,6 +84,20 @@ struct CoreFixture {
     int fileKeyCount() const
     {
         return QDir(fileStore.directory()).entryList({u"*.key"_s}, QDir::Files).size();
+    }
+};
+
+/** Counts token polls as the client sends them, so a poll on its way to the server is already counted. */
+class PollCountingManager : public QNetworkAccessManager
+{
+public:
+    int polls = 0;
+
+protected:
+    QNetworkReply *createRequest(Operation operation, const QNetworkRequest &request, QIODevice *body) override
+    {
+        if (request.url().path() == u"/api/oauth/token"_s) ++polls;
+        return QNetworkAccessManager::createRequest(operation, request, body);
     }
 };
 
@@ -480,6 +495,9 @@ private slots:
                 ++*authorizeSeen;
                 return jsonResponse(200, deviceAuthorization(u"device-code-1"_s, u"BACK-ONE"_s, 900, 1));
             }
+            if (request.path == "/api/oauth/token") {
+                return jsonResponse(400, QJsonObject{{u"error"_s, u"authorization_pending"_s}});
+            }
             return jsonResponse(404, QJsonObject{});
         });
 
@@ -496,33 +514,32 @@ private slots:
         QVERIFY(fixture.directory.isValid());
 
         LocalHttpServer server;
-        auto tokenCount = std::make_shared<int>(0);
-        server.setHandler([=](const LocalHttpServer::Request &request) {
+        server.setHandler([](const LocalHttpServer::Request &request) {
             if (request.path == "/api/oauth/device/authorize") {
                 return jsonResponse(200, deviceAuthorization(u"device-code-1"_s, u"IDLE-ONE"_s, 900, 1));
             }
             if (request.path == "/api/oauth/token") {
-                ++*tokenCount;
                 return jsonResponse(400, QJsonObject{{u"error"_s, u"authorization_pending"_s}});
             }
             return jsonResponse(404, QJsonObject{});
         });
 
-        ApiClient api;
+        PollCountingManager manager;
+        ApiClient api(&manager);
         api.setBaseUrl(server.baseUrl());
         DeviceFlow flow(&api, fixture.keyStorage, fixture.memberStore);
         flow.setTimeScale(0.01);
         flow.startNewMemberSignIn();
         QTRY_VERIFY_WITH_TIMEOUT(flow.state() == DeviceFlow::State::WaitingForApproval, 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(*tokenCount >= 1, 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.polls >= 1, 2000);
 
         flow.setActive(false);
-        const int pausedCount = *tokenCount;
+        const int pausedCount = manager.polls;
         QTest::qWait(150);
-        QCOMPARE(*tokenCount, pausedCount);
+        QCOMPARE(manager.polls, pausedCount);
 
         flow.setActive(true);
-        QTRY_VERIFY_WITH_TIMEOUT(*tokenCount > pausedCount, 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.polls > pausedCount, 2000);
         flow.cancel();
     }
 };

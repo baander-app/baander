@@ -17,6 +17,7 @@
 #include <QUrl>
 #include <QUrlQuery>
 
+#include <algorithm>
 #include <sys/stat.h>
 
 using namespace Qt::StringLiterals;
@@ -44,6 +45,15 @@ bool waitOperation(QSignalSpy &spy, int start, const QString &operation, bool *o
         return true;
     }
     return false;
+}
+
+/** The newest request to a path; a default Request, without a method, when there is none. */
+LocalHttpServer::Request lastRequestTo(const LocalHttpServer &server, const QByteArray &path)
+{
+    const QList<LocalHttpServer::Request> &requests = server.requests();
+    const auto found = std::find_if(requests.crbegin(), requests.crend(),
+                                    [&](const LocalHttpServer::Request &request) { return request.path == path; });
+    return found == requests.crend() ? LocalHttpServer::Request{} : *found;
 }
 
 mode_t fileMode(const QString &path)
@@ -583,7 +593,7 @@ private slots:
         fixture.setServerUrl(server.baseUrl().toString());
         QList<QByteArray> registerBodies;
         QList<QByteArray> resetBodies;
-        auto serverMode = std::make_shared<int>(0);
+        bool emailVerified = false;
 
         server.setHandler([&](const LocalHttpServer::Request &request) {
             if (request.path == "/api/auth/registration") {
@@ -618,6 +628,7 @@ private slots:
                     return apiError(403, u"403"_s, u"The link was sent for another account."_s,
                                     {{u"reason"_s, u"verification_link_other_account"_s}});
                 }
+                emailVerified = true;
                 return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{
                     {u"message"_s, u"Email verified."_s}, {u"emailChanged"_s, true}}}});
             }
@@ -625,7 +636,7 @@ private slots:
                 return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{{u"message"_s, u"If your email address still needs verification, a new link has been sent."_s}}}});
             }
             if (request.path == "/api/auth/me") {
-                const QString email = *serverMode == 1 ? u"new@baander.test"_s : u"alice@baander.test"_s;
+                const QString email = emailVerified ? u"new@baander.test"_s : u"alice@baander.test"_s;
                 return jsonResponse(200, QJsonObject{{u"data"_s,
                     profileJson(u"user_00000000000000001"_s, u"Alice"_s, email,
                                 {u"ROLE_USER"_s}, true, false, false, true)}});
@@ -730,23 +741,21 @@ private slots:
         QVERIFY(ok);
         QVERIFY(controller->emailChanged());
         QVERIFY(message.contains(u"other sessions were signed out"_s));
-        const auto &verifyRequest = server.requests().last();
-        QCOMPARE(QString::fromUtf8(verifyRequest.path), u"/api/auth/email/verify"_s);
+        // The profile refresh starts as the operation finishes, so it can already be the last request.
+        const auto verifyRequest = lastRequestTo(server, "/api/auth/email/verify");
         QCOMPARE(QString::fromUtf8(verifyRequest.headers.value("authorization")), u"DPoP access-verify"_s);
         QCOMPARE(proofClaims(verifyRequest).value(u"ath"_s).toString(), dpopAccessTokenHash(u"access-verify"_s));
         QCOMPARE(bodyOf(verifyRequest).value(u"token"_s).toString(), u"verify-ok"_s);
 
-        // The profile refresh after verification reads the updated address.
-        *serverMode = 1;
         start = ops.count();
         controller->resendVerificationEmail();
         QVERIFY(waitOperation(ops, start, u"resendVerificationEmail"_s, &ok, &message));
         QVERIFY(ok);
         QVERIFY(message.contains(u"new link"_s));
-        const auto &resendRequest = server.requests().last();
-        QCOMPARE(QString::fromUtf8(resendRequest.path), u"/api/auth/me/email/verification"_s);
+        const auto resendRequest = lastRequestTo(server, "/api/auth/me/email/verification");
         QCOMPARE(QString::fromUtf8(resendRequest.headers.value("authorization")), u"DPoP access-verify"_s);
         QCOMPARE(resendRequest.body.size(), 0);
+        // The profile refresh after verification reads the updated address.
         QTRY_VERIFY_WITH_TIMEOUT(controller->email() == u"new@baander.test"_s, 5000);
         QVERIFY(controller->emailVerified());
         QVERIFY(server.requests().size() >= loginCount + 3);

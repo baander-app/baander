@@ -449,6 +449,8 @@ FocusScope {
             Repeater {
                 id: memberRepeater
                 model: root.members
+                // Any change of a member replaces every card, the focused one included.
+                onItemRemoved: (index, item) => { if (item.activeFocus) Qt.callLater(root.focusInitial); }
 
                 delegate: Focusable {
                     id: memberCard

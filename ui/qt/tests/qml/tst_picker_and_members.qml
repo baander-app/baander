@@ -129,6 +129,23 @@ TestCase {
         compare(settingsRequests[0], "member-a");
     }
 
+    function test_the_focused_member_keeps_the_focus_when_the_members_change() {
+        const members = [memberData("member-a", "Alice", "gradient-violet"), memberData("member-b", "Bea", "gradient-violet")];
+        const picker = create(pickerComponent, { members: members });
+        picker.focusMember(1);
+        verify(picker.memberRepeater.itemAt(1).activeFocus);
+
+        picker.members = [members[0], memberData("member-b", "Beatrice", "gradient-violet")];
+        tryVerify(() => picker.memberRepeater.itemAt(1).activeFocus);
+        picker.members = [members[0]];
+        tryVerify(() => picker.memberRepeater.itemAt(0).activeFocus);
+
+        picker.focusAddMember();
+        picker.members = members;
+        wait(50);
+        verify(picker.addMemberButton.activeFocus);
+    }
+
     function test_picking_pin_member_asks_pin_and_no_pin_member_takes_one_press() {
         const picker = create(pickerComponent, {
             members: [
