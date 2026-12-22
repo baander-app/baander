@@ -74,8 +74,11 @@ FocusScope {
         ? session.qualityChoices : qualityChoices
     readonly property string resolvedSelectedQualityKey: session && session.selectedQualityKey !== undefined
         ? String(session.selectedQualityKey) : selectedQualityKey
-    readonly property string resolvedQualityMessage: session && session.qualityMessage !== undefined
-        ? String(session.qualityMessage) : qualityMessage
+    readonly property string resolvedQualityMessage: {
+        const quality = session && session.qualityMessage !== undefined
+            ? String(session.qualityMessage) : qualityMessage;
+        return quality.length > 0 || !session || !session.notice ? quality : String(session.notice);
+    }
     readonly property bool qualitySourceAvailable: (session && session.sourceQualityAvailable !== undefined
         ? session.sourceQualityAvailable === true
         : (engine && engine.sourceQualityAvailable === true))

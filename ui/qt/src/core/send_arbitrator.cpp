@@ -113,7 +113,7 @@ void SendArbitrator::wake() const
 void SendArbitrator::handlePrepare(const QString &memberId, const PlaybackCommand &command, PrepareAnswer answer)
 {
     ++prepareGateCalls_;
-    if (promptOpen_ || acceptedPending_) {
+    if (!receiving_ || promptOpen_ || acceptedPending_) {
         emit sendBusy(memberId, memberName(memberId));
         answer(QStringLiteral("destination_busy"));
         return;

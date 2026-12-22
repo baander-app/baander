@@ -110,6 +110,9 @@ class DiscMenuClient : public QObject
     Q_PROPERTY(bool menuShown READ menuShown NOTIFY stateChanged)
     Q_PROPERTY(bool accepting READ accepting NOTIFY stateChanged)
     Q_PROPERTY(bool titlePlaying READ titlePlaying NOTIFY sessionChanged)
+    Q_PROPERTY(bool popupSupported READ popupSupported NOTIFY popupSupportedChanged)
+    /** The menu stopped working while a title it started played; the title plays on without it. */
+    Q_PROPERTY(bool lostDuringTitle READ lostDuringTitle NOTIFY stateChanged)
     Q_PROPERTY(int currentPresentationSequence READ currentPresentationSequence NOTIFY presentationChanged)
     Q_PROPERTY(QUrl presentationSource READ presentationSource NOTIFY presentationChanged)
     Q_PROPERTY(bool presentationLoop READ presentationLoop NOTIFY presentationChanged)
@@ -127,6 +130,10 @@ public:
     core::ApiClient *apiClient() const { return api_.data(); }
     void setLiveSocket(core::LiveSocket *socket);
     core::LiveSocket *liveSocket() const { return socket_.data(); }
+
+    /** Whether the disc has pop-up menus over its titles, which only a Blu-ray does. */
+    void setPopupSupported(bool supported);
+    bool popupSupported() const { return popupSupported_; }
 
     void setRequestId(const QString &requestId);
     QString requestId() const { return requestId_; }
@@ -158,6 +165,7 @@ public:
     bool menuShown() const;
     bool accepting() const;
     bool titlePlaying() const;
+    bool lostDuringTitle() const { return lostDuringTitle_; }
     int currentPresentationSequence() const { return presentationSequence_; }
     QUrl presentationSource() const { return presentationSource_; }
     bool presentationLoop() const { return presentationLoop_; }
@@ -185,6 +193,7 @@ signals:
     void titleRequested(const QVariantMap &request);
     void presentationRequested(const QUrl &source, bool loop, int sequence);
     void menuReappeared();
+    void popupSupportedChanged();
 
 private:
     enum class InputKind {
@@ -268,6 +277,8 @@ private:
     bool sending_ = false;
     bool endUnsent_ = false;
     bool callingMenu_ = false;
+    bool lostDuringTitle_ = false;
+    bool popupSupported_ = false;
     int generation_ = 0;
     int handedOffTitle_ = 0;
     int endedTitle_ = 0;

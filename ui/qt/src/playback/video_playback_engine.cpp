@@ -81,8 +81,17 @@ VideoPlaybackRequest VideoPlaybackRequest::fromVariantMap(const QVariantMap &map
     }
     request.startPaused = map.value(QStringLiteral("startPaused")).toBool();
     request.frameRate = optionalDouble(map, QStringLiteral("frameRate"), 0);
-    request.audioStreamIndex = optionalInt(map, QStringLiteral("audioStreamIndex"));
-    request.subtitleStreamIndex = optionalInt(map, QStringLiteral("subtitleStreamIndex"));
+    if (request.discTitle && map.contains(QStringLiteral("titleSequence"))) {
+        request.discTracks = DiscTrackSelection{
+            optionalInt(map, QStringLiteral("audioStreamIndex")),
+            map.value(QStringLiteral("audioLanguage")).toString(),
+            optionalInt(map, QStringLiteral("subtitleStreamIndex")),
+            map.value(QStringLiteral("subtitleLanguage")).toString(),
+        };
+    } else {
+        request.audioStreamIndex = optionalInt(map, QStringLiteral("audioStreamIndex"));
+        request.subtitleStreamIndex = optionalInt(map, QStringLiteral("subtitleStreamIndex"));
+    }
     const QVariant quality = map.value(QStringLiteral("qualityTier"));
     if (quality.isValid() && !quality.isNull() && !quality.toString().isEmpty()) {
         request.qualityTier = quality.toString();
@@ -1239,7 +1248,7 @@ void VideoPlaybackEngine::startSidecarLoad(const QString &key, const QStringList
     sidecarTitle_ = title;
     sidecarLanguage_ = language;
     if (api_ == nullptr) {
-        fail(QStringLiteral("No authenticated API client is available."));
+        failSubtitle(QStringLiteral("No authenticated API client is available."));
         return;
     }
     if (!subtitleLoader_) subtitleLoader_ = std::make_unique<SubtitleAssetLoader>(api_, this);
@@ -1256,14 +1265,14 @@ void VideoPlaybackEngine::startSidecarLoad(const QString &key, const QStringList
                 startSidecarLoad(key, fontKeys, title, language, QString(), false);
                 return;
             }
-            fail(bundle.error.isEmpty()
+            failSubtitle(bundle.error.isEmpty()
                      ? QStringLiteral("Subtitle preparation failed. Select the track to retry.")
                      : bundle.error);
             return;
         }
         auto directory = std::make_unique<QTemporaryDir>();
         if (!directory || !directory->isValid()) {
-            fail(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
+            failSubtitle(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
             return;
         }
         const QString extension = bundle.format == QStringLiteral("ass")
@@ -1273,7 +1282,7 @@ void VideoPlaybackEngine::startSidecarLoad(const QString &key, const QStringList
         if (!subtitleFile.open(QIODevice::WriteOnly | QIODevice::Truncate)
             || subtitleFile.write(bundle.bytes) != bundle.bytes.size()) {
             subtitleFile.close();
-            fail(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
+            failSubtitle(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
             return;
         }
         subtitleFile.close();
@@ -1281,7 +1290,7 @@ void VideoPlaybackEngine::startSidecarLoad(const QString &key, const QStringList
         if (!bundle.fonts.isEmpty()) {
             fontsDirectory = directory->filePath(QStringLiteral("fonts"));
             if (!QDir().mkpath(fontsDirectory)) {
-                fail(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
+                failSubtitle(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
                 return;
             }
             for (const SubtitleFontAsset &font : bundle.fonts) {
@@ -1292,7 +1301,7 @@ void VideoPlaybackEngine::startSidecarLoad(const QString &key, const QStringList
                 if (!fontFile.open(QIODevice::WriteOnly | QIODevice::Truncate)
                     || fontFile.write(font.bytes) != font.bytes.size()) {
                     fontFile.close();
-                    fail(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
+                    failSubtitle(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
                     return;
                 }
                 fontFile.close();
@@ -1341,7 +1350,7 @@ void VideoPlaybackEngine::applyReadySidecar()
     }
     backend_->setPropertyString(QStringLiteral("sub-delay"), subtitleDelayText(request_.subtitleOffsetMs));
     if (!backend_->addSubtitleFile(readySidecarPath_, sidecarTitle_, sidecarLanguage_)) {
-        fail(QStringLiteral("The selected subtitle could not be loaded."));
+        failSubtitle(QStringLiteral("The selected subtitle could not be loaded."));
         return;
     }
     sidecarLoaded_ = true;
@@ -1522,6 +1531,21 @@ void VideoPlaybackEngine::onBackendProperty(const QString &name, const QVariant 
     } else if (name == QStringLiteral("hwdec-current") || name == QStringLiteral("frame-drop-count")) {
         refreshBackendDetails();
     }
+}
+
+void VideoPlaybackEngine::failSubtitle(const QString &message)
+{
+    clearSidecarSubtitle();
+    request_.selectedSubtitleKey.clear();
+    request_.selectedSubtitleRevision.clear();
+    request_.subtitleFontKeys.clear();
+    request_.subtitleTitle.clear();
+    request_.subtitleLanguage.clear();
+    request_.subtitleStreamIndex = -1;
+    delivery_.selectedSubtitleKey.clear();
+    delivery_.subtitleDelivery = QStringLiteral("off");
+    emit deliveryChanged();
+    emit subtitleFailed(message);
 }
 
 void VideoPlaybackEngine::fail(const QString &message)

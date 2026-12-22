@@ -9,6 +9,24 @@
 #include <memory>
 #include <unistd.h>
 
+namespace {
+
+void signIn(ApiClient &api, FileKeyStore &keys, const FakeSessionServer &server)
+{
+    const auto key = keys.create(u"desktop-key"_s);
+    if (key == nullptr) qFatal("Could not create the desktop key.");
+    api.setBaseUrl(server.baseUrl());
+    api.setClientId(u"baander_desktop_001"_s);
+    api.setDpopKey(key);
+    TokenPair tokens;
+    tokens.accessToken = u"access-desktop"_s;
+    tokens.refreshToken = u"refresh-desktop"_s;
+    tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
+    api.setTokens(tokens);
+}
+
+} // namespace
+
 class AppControllerTest : public QObject
 {
     Q_OBJECT
@@ -204,18 +222,10 @@ private slots:
         controller.musicEngine().setLoudnessMeasurer(nullptr);
 
         FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
-        const auto key = keys.create(u"desktop-key"_s);
-        QVERIFY(key != nullptr);
         ApiClient api;
-        api.setBaseUrl(server.baseUrl());
-        api.setClientId(u"baander_desktop_001"_s);
-        api.setDpopKey(key);
-        TokenPair tokens;
-        tokens.accessToken = u"access-desktop"_s;
-        tokens.refreshToken = u"refresh-desktop"_s;
-        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
-        api.setTokens(tokens);
+        signIn(api, keys, server);
         controller.setDesktopApiClient(&api);
+        controller.setDesktopMode(true);
 
         controller.openMovieDetail(u"movie-arrival"_s);
         QTRY_VERIFY_WITH_TIMEOUT(!controller.movieDetail().isEmpty(), 5000);
@@ -227,6 +237,153 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
         controller.requestLeavePlayer();
         QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
+    }
+
+    void mediaAndProgressBelongToTheAccountOfTheMode()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        QStringList deliveryTokens;
+        QStringList progressTokens;
+        server.extraHandler = [&](const LocalHttpServer::Request &request) {
+            const QString token = QString::fromUtf8(request.headers.value("authorization")).section(u' ', 1);
+            if (request.path == "/api/stream/delivery") deliveryTokens.append(token);
+            if (request.path == "/api/activity/videos/video-movie-arrival/progress") progressTokens.append(token);
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
+        ApiClient api;
+        signIn(api, keys, server);
+        controller.setDesktopApiClient(&api);
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+
+        const QVariantMap movie{{u"titleKind"_s, u"movie"_s}, {u"titleId"_s, u"movie-arrival"_s},
+                                {u"videoId"_s, u"video-movie-arrival"_s}, {u"title"_s, u"Arrival"_s}};
+        const auto playAndLeave = [&] {
+            controller.playViewingItem(movie);
+            QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
+            controller.videoEngine().seek(60);
+            controller.requestLeavePlayer();
+            QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
+        };
+        playAndLeave();
+        QTRY_VERIFY_WITH_TIMEOUT(!progressTokens.isEmpty(), 5000);
+        QCOMPARE(QSet<QString>(deliveryTokens.cbegin(), deliveryTokens.cend()), QSet<QString>{u"access-a"_s});
+        QCOMPARE(QSet<QString>(progressTokens.cbegin(), progressTokens.cend()), QSet<QString>{u"access-a"_s});
+
+        controller.setDesktopMode(true);
+        deliveryTokens.clear();
+        progressTokens.clear();
+        playAndLeave();
+        QTRY_VERIFY_WITH_TIMEOUT(!progressTokens.isEmpty(), 5000);
+        QCOMPARE(QSet<QString>(deliveryTokens.cbegin(), deliveryTokens.cend()), QSet<QString>{u"access-desktop"_s});
+        QCOMPARE(QSet<QString>(progressTokens.cbegin(), progressTokens.cend()), QSet<QString>{u"access-desktop"_s});
+    }
+
+    void desktopModeAnswersTvSendsAsBusy()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.liveSessions().session(u"member-a"_s) != nullptr
+                                 && controller.liveSessions().session(u"member-a"_s)->isRegistered(), 5000);
+        controller.setDesktopMode(true);
+        server.sendTransferPrepare(u"member-a"_s,
+                                   QJsonObject{{u"kind"_s, u"song"_s}, {u"publicId"_s, u"song-remote"_s}});
+        QTRY_VERIFY_WITH_TIMEOUT(
+            hasAck(server, u"member-a"_s, u"prepare"_s, u"rejected"_s, u"destination_busy"_s), 5000);
+        QVERIFY(!controller.sendArbitrator().promptOpen());
+        QVERIFY(!controller.musicPlaying());
+    }
+
+    void aDesktopDiscResumesTheFilmAndOpensItsMenuOnRequest()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        FakeSessionServer server({});
+        const QString menuId = u"0190a4e2-7c1d-7000-8000-000000000001"_s;
+        const auto menuSession = [&](const QString &status, const QJsonValue &title) {
+            return QJsonObject{{u"data"_s, QJsonObject{
+                {u"id"_s, menuId}, {u"status"_s, status}, {u"revision"_s, title.isNull() ? 1 : 2},
+                {u"presentations"_s, QJsonArray{}}, {u"overlay"_s, QJsonValue::Null},
+                {u"title"_s, title}, {u"error"_s, QJsonValue::Null},
+            }}};
+        };
+        QJsonObject current = menuSession(u"menu"_s, QJsonValue::Null);
+        int menusOpened = 0;
+        QList<QJsonObject> progress;
+        server.extraHandler = [&](const LocalHttpServer::Request &request) -> LocalHttpServer::Response {
+            if (request.path == "/api/disc-menus") {
+                ++menusOpened;
+                return jsonResponse(201, current);
+            }
+            if (request.path == ("/api/disc-menus/"_L1 + menuId).toUtf8()) {
+                return request.method == "DELETE" ? noContent() : jsonResponse(200, current);
+            }
+            if (request.path == "/api/activity/videos/video-extra/progress") {
+                progress.append(QJsonDocument::fromJson(request.body).object());
+            }
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
+        ApiClient api;
+        signIn(api, keys, server);
+        controller.setDesktopApiClient(&api);
+        controller.setDesktopMode(true);
+
+        QVariantMap movie{
+            {u"titleKind"_s, u"movie"_s}, {u"titleId"_s, u"movie-arrival"_s},
+            {u"videoId"_s, u"video-movie-arrival"_s}, {u"title"_s, u"Arrival"_s},
+            {u"positionSeconds"_s, 200.0}, {u"format"_s, u"bluray"_s},
+            {u"extras"_s, QVariantList{QVariantMap{{u"videoId"_s, u"video-extra"_s},
+                                                   {u"titleId"_s, u"placement-1"_s}}}},
+        };
+        controller.playViewingItem(movie);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
+        QCOMPARE(controller.videoEngine().position(), 200.0);
+        QCOMPARE(menusOpened, 0);
+
+        controller.openDiscMenu(movie);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.discMenu().state(), u"menu"_s, 5000);
+        QCOMPARE(menusOpened, 1);
+        QVERIFY(controller.discMenu().popupSupported());
+        QVERIFY(controller.playerOpen());
+
+        // A title of the disc that the film lists as an extra records progress as that extra.
+        current = menuSession(u"content"_s, QJsonObject{
+            {u"videoPublicId"_s, u"video-extra"_s}, {u"number"_s, 4}, {u"sequence"_s, 1}, {u"chapter"_s, 1},
+            {u"startSeconds"_s, 0}, {u"audioStream"_s, QJsonValue::Null}, {u"audioLanguage"_s, QJsonValue::Null},
+            {u"subtitleStream"_s, QJsonValue::Null}, {u"subtitleLanguage"_s, QJsonValue::Null}});
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().videoId(), u"video-extra"_s, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
+        controller.videoEngine().seek(30);
+
+        // Losing the menu leaves the title playing.
+        controller.discMenu().failPlayback();
+        QVERIFY(controller.discMenu().lostDuringTitle());
+        QCOMPARE(controller.videoEngine().state(), u"playing"_s);
+
+        controller.playDiscFeature();
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().videoId(), u"video-movie-arrival"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
+        QCOMPARE(controller.videoEngine().position(), 200.0);
+        QTRY_VERIFY_WITH_TIMEOUT(!progress.isEmpty(), 5000);
+        QCOMPARE(progress.last().value(u"titleKind"_s).toString(), u"extra"_s);
+        QCOMPARE(progress.last().value(u"titleId"_s).toString(), u"placement-1"_s);
     }
 
     void remoteSendUsesAdapterAndAcceptedSwitchStartsPlayback()

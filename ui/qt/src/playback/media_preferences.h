@@ -139,6 +139,13 @@ std::optional<AudioTrackOption> resolveAudioTrack(const VideoPlaybackInformation
 std::optional<SubtitleTrackOption> resolveSubtitleTrack(const VideoPlaybackInformation &information,
                                                         const SubtitleSelection &selection);
 
+/** The playback track that carries a disc's logical audio stream. */
+std::optional<AudioTrackOption> discAudioTrack(const VideoPlaybackInformation &information, int stream,
+                                               const QString &language);
+/** The embedded playback track that carries a disc's logical subpicture stream. */
+std::optional<SubtitleTrackOption> discSubtitleTrack(const VideoPlaybackInformation &information, int stream,
+                                                     const QString &language);
+
 QString audioTrackLabel(const AudioTrackOption &track);
 QString subtitleTrackLabel(const SubtitleTrackOption &track);
 

@@ -192,10 +192,6 @@ FocusScope {
         root.notFound = false;
         root.episodesError = "";
         root.creditsError = "";
-        if (root.controller && typeof root.controller.openSeriesDetail === "function"
-                && root.seriesId.length > 0) {
-            root.controller.openSeriesDetail(root.seriesId);
-        }
         if (!root.api || typeof root.api.get !== "function" || root.seriesId.length === 0) {
             root.loading = false;
             root.series = null;
@@ -270,14 +266,6 @@ FocusScope {
     }
 
     function loadNext() {
-        if (root.controller && root.controller.seriesNextEpisode !== undefined) {
-            const fromController = root.controller.seriesNextEpisode;
-            if (fromController && typeof fromController === "object"
-                    && fromController.titleId && String(fromController.titleId).length > 0) {
-                root.nextEpisode = fromController;
-                return;
-            }
-        }
         if (!root.api || typeof root.api.getWithQuery !== "function") return;
         const seriesName = root.series && root.series.name ? String(root.series.name) : "";
         root.api.getWithQuery("/api/user/up-next", { offset: 0, limit: 20 }, function(response) {
@@ -441,16 +429,12 @@ FocusScope {
             return;
         }
         const start = root.episodeResumeSeconds(episode);
-        if (root.controller && typeof root.controller.playEpisodeVideo === "function") {
-            root.controller.playEpisodeVideo(String(video.publicId), start);
-            return;
-        }
         if (root.controller && typeof root.controller.playViewingItem === "function") {
             root.controller.playViewingItem({
                 titleKind: "episode",
-                titleId: episode.publicId,
-                videoId: video.publicId,
-                title: episode.name,
+                titleId: String(episode.publicId),
+                videoId: String(video.publicId),
+                title: root.episodeTitle(episode),
                 positionSeconds: start
             });
             return;

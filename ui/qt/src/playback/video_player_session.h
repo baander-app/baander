@@ -53,6 +53,8 @@ class VideoPlayerSession : public QObject
     Q_PROPERTY(bool autoSkipIntro READ autoSkipIntro WRITE setAutoSkipIntro NOTIFY settingsChanged)
     Q_PROPERTY(bool autoplayNextEpisode READ autoplayNextEpisode WRITE setAutoplayNextEpisode NOTIFY settingsChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
+    /** A problem that leaves playback running, such as a subtitle that could not be shown. */
+    Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 
 public:
     explicit VideoPlayerSession(QObject *parent = nullptr);
@@ -72,12 +74,26 @@ public:
     void open(const VideoPlaybackRequest &request);
     Q_INVOKABLE void openRequest(const QVariantMap &request) { open(VideoPlaybackRequest::fromVariantMap(request)); }
 
+    /**
+     * Opens the current title again, which autoplay may have changed since open(), at the last
+     * position it played and with the tracks and quality chosen since. False when nothing was opened.
+     */
+    bool retry();
+
+    /**
+     * Follows a disc that jumped within the title already playing, such as from its pop-up menu:
+     * seeks and applies the disc's track choice without a new delivery. False when the request
+     * names another title or no title plays.
+     */
+    bool jumpWithinDiscTitle(const VideoPlaybackRequest &request);
+
     Q_INVOKABLE bool selectAudioTrack(const QString &key);
     Q_INVOKABLE bool selectSubtitleTrack(const QString &key);
     Q_INVOKABLE bool selectQuality(const QString &key);
     Q_INVOKABLE void skipIntro();
     Q_INVOKABLE void cancelCountdown();
     Q_INVOKABLE void seekRelative(double deltaSeconds);
+    Q_INVOKABLE void dismissNotice() { setNotice({}); }
 
     QString title() const { return title_; }
     QString videoId() const { return videoId_; }
@@ -103,6 +119,7 @@ public:
     bool autoplayNextEpisode() const { return autoplayNextEpisode_; }
     void setAutoplayNextEpisode(bool enabled);
     QString errorMessage() const { return errorMessage_; }
+    QString notice() const { return notice_; }
 
     // Read-only diagnostics for callers and tests.
     const AudioSelection &audioSelection() const { return audioSelection_; }
@@ -119,10 +136,13 @@ signals:
     void countdownChanged();
     void settingsChanged();
     void errorMessageChanged();
+    void noticeChanged();
     void nextEpisodeStarted(const QString &episodeId, const QString &videoId, const QString &title);
 
 private:
     void connectEngine();
+    void openWith(const VideoPlaybackRequest &request, const std::optional<QString> &audioKey,
+                  const std::optional<QString> &subtitleKey);
     void launchLoads(int generation);
     void completeLoad(int generation);
     void finalizeOpen();
@@ -135,7 +155,12 @@ private:
     void stopCountdown();
     void advanceToNextEpisode();
     void setSkipIntroVisible(bool visible);
-    void setErrorMessage(const QString &message);
+    void setNotice(const QString &message);
+    void onSubtitleFailed(const QString &message);
+    std::optional<AudioTrackOption> openingAudioTrack() const;
+    std::optional<SubtitleTrackOption> openingSubtitleTrack() const;
+    bool applyAudioTrack(const QString &key);
+    bool applySubtitleTrack(const QString &key);
     void rebuildTrackLists();
     void rebuildQualityChoices();
     void syncQualityFromEngine();
@@ -155,6 +180,11 @@ private:
     QString episodeId_;
     QString state_ = QStringLiteral("idle");
     QString errorMessage_;
+    QString notice_;
+    double playedPosition_ = 0;
+    // The tracks picked in the player, which outlive a retry; "off" for no subtitle.
+    std::optional<QString> chosenAudioKey_;
+    std::optional<QString> chosenSubtitleKey_;
 
     VideoPlaybackInformation information_;
     AudioSelection audioSelection_;

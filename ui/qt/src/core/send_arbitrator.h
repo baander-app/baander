@@ -73,6 +73,9 @@ public:
     SendArbitrator(MemberStore &store, ActiveMember &active, MemberLiveSessions *sessions,
                    PinStore &pins, QObject *parent = nullptr);
 
+    /** While not receiving, every send is refused as busy, without a prompt or a member switch. */
+    void setReceiving(bool receiving) { receiving_ = receiving; }
+
     void setGroupState(WatchTogetherState *group) { group_ = group; }
     WatchTogetherState *groupState() const { return group_; }
 
@@ -211,6 +214,7 @@ private:
     QString railPinErrorMessage_;
     int railPinLockedForSeconds_ = 0;
     int prepareGateCalls_ = 0;
+    bool receiving_ = true;
 };
 
 } // namespace baander::core

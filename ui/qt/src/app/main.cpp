@@ -138,6 +138,9 @@ int main(int argc, char *argv[])
     const auto syncDesktopSession = [&controller, &authController] {
         controller.setDesktopApiClient(authController.isAuthenticated() ? authController.apiClient() : nullptr);
     };
+    controller.setDesktopMode(uiMode.isDesktop());
+    QObject::connect(&uiMode, &baander::app::UiModeStore::modeChanged, &controller,
+                     [&controller, &uiMode] { controller.setDesktopMode(uiMode.isDesktop()); });
     syncDesktopSession();
     QObject::connect(&authController, &baander::desktop::DesktopAuthController::authenticatedChanged,
                      &controller, syncDesktopSession);

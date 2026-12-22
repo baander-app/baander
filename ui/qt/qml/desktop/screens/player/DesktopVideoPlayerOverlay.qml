@@ -56,10 +56,17 @@ FocusScope {
         if (root.engine && root.engine.errorMessage && String(root.engine.errorMessage).length > 0) {
             return String(root.engine.errorMessage);
         }
-        if (root.session && root.session.errorMessage && String(root.session.errorMessage).length > 0) {
+        if (root.sessionState === "error" && root.session.errorMessage) {
             return String(root.session.errorMessage);
         }
         return "";
+    }
+    /** What went wrong beside a title that keeps playing. */
+    readonly property string playbackNotice: {
+        if (root.discMenu !== null && root.discMenu.lostDuringTitle === true) {
+            return "The disc menu stopped working. Close the player, then open the disc menu again.";
+        }
+        return root.session && root.session.notice !== undefined ? String(root.session.notice) : "";
     }
     readonly property string creditWarning: root.controller && root.controller.playbackCreditWarning !== undefined
         ? String(root.controller.playbackCreditWarning) : ""
@@ -103,7 +110,7 @@ FocusScope {
         return root.deriveEngineTrack("sub", "off");
     }
     readonly property bool discMenuVisible: root.discMenu !== null
-        && root.discMenu.overlayVisible === true
+        && root.discMenu.overlayVisible === true && root.discMenu.lostDuringTitle !== true
     readonly property bool discMenuAccepting: root.discMenu !== null
         && root.discMenu.accepting === true
     readonly property bool discTitlePlaying: root.discMenu !== null
@@ -172,6 +179,9 @@ FocusScope {
     readonly property alias subtitleCombo: subtitleComboItem
     readonly property alias qualityCombo: qualityComboItem
     readonly property alias qualityNoticeText: qualityNoticeLabel
+    readonly property alias playbackNoticeText: playbackNoticeLabel
+    readonly property alias discMenuButton: discMenuControl
+    readonly property alias discPopupButton: discPopupControl
     readonly property alias streamModeBadge: streamModeBadgeItem
     readonly property alias skipIntroButton: skipIntroControl
     readonly property alias countdownCard: countdownCardItem
@@ -219,6 +229,10 @@ FocusScope {
         } else {
             root.noteActivity();
         }
+    }
+    onPlaybackNoticeChanged: {
+        if (root.playbackNotice.length > 0) root.chromeVisible = true;
+        Qt.callLater(root.scheduleChromeHide);
     }
     onSkipIntroVisibleChanged: {
         if (root.skipIntroVisible) root.chromeVisible = true;
@@ -539,9 +553,25 @@ FocusScope {
         return root.discMenu.returnToMenu(Math.max(0, root.position)) === true;
     }
 
+    function toggleDiscPopup() {
+        if (!root.discTitlePlaying || !root.discMenu
+                || typeof root.discMenu.togglePopup !== "function") return false;
+        return root.discMenu.togglePopup(Math.max(0, root.position)) === true;
+    }
+
+    function playDiscFeature() {
+        if (root.controller && typeof root.controller.playDiscFeature === "function") {
+            root.controller.playDiscFeature();
+        }
+    }
+
     function handleDiscMenuKey(name) {
         if (!root.discMenuVisible || root.discMenu === null) return false;
         if (name === "escape" || name === "back") {
+            if (discOverlay.popupOpen) {
+                discOverlay.close();
+                return true;
+            }
             if (root.discTitlePlaying && root.returnToDiscMenu()) return true;
             if (typeof root.discMenu.close === "function") root.discMenu.close();
             root.close();
@@ -769,6 +799,17 @@ FocusScope {
                     elide: Text.ElideRight
                 }
 
+                DesktopText {
+                    id: playbackNoticeLabel
+                    objectName: "desktopPlayerNotice"
+                    width: parent.width
+                    visible: text.length > 0
+                    text: root.playbackNotice
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.warning
+                    elide: Text.ElideRight
+                }
+
                 RowLayout {
                     id: readoutRow
                     width: parent.width
@@ -964,6 +1005,30 @@ FocusScope {
                             value: root.selectedQualityKey
                             enabled: root.qualityOptions.length > 1
                             onOptionSelected: function(value) { root.chooseQualityKey(value); }
+                        }
+
+                        DesktopIconButton {
+                            id: discPopupControl
+                            objectName: "desktopPlayerDiscPopup"
+                            visible: root.discTitlePlaying && root.discMenu.popupSupported === true
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconName: "layers"
+                            tooltip: "Pop-up menu"
+                            variant: "ghost"
+                            size: "iconSm"
+                            onClicked: root.toggleDiscPopup()
+                        }
+
+                        DesktopIconButton {
+                            id: discMenuControl
+                            objectName: "desktopPlayerDiscMenu"
+                            visible: root.discTitlePlaying
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconName: "disc3"
+                            tooltip: "Disc menu"
+                            variant: "ghost"
+                            size: "iconSm"
+                            onClicked: root.returnToDiscMenu()
                         }
 
                         Item { width: 4; height: 1 }
@@ -1164,6 +1229,8 @@ FocusScope {
         anchors.fill: parent
         client: root.discMenu
         title: root.title
+        titleSeconds: root.position
         onCloseRequested: root.close()
+        onPlayFeatureRequested: root.playDiscFeature()
     }
 }

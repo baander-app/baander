@@ -5,7 +5,8 @@ import Baander.Desktop.Components
 
 /**
  * Desktop disc menu layer above the video player: shows the server's current overlay revision,
- * loading and error states, and routes arrow/OK keys to the DiscMenuClient. Back closes the menu.
+ * loading and error states, and routes arrow/OK keys and the pointer to the DiscMenuClient. Back
+ * closes the menu, or a pop-up menu over a playing title. A failed menu offers the film itself.
  */
 FocusScope {
     id: root
@@ -13,6 +14,8 @@ FocusScope {
 
     property var client: null
     property string title: ""
+    /** Where the viewer is in the title under a pop-up menu, which a pop-up command carries. */
+    property real titleSeconds: 0
 
     readonly property alias closeButton: closeControl
     readonly property alias skipButton: skipControl
@@ -22,8 +25,14 @@ FocusScope {
     readonly property alias errorText: errorLabel
     readonly property alias errorPanel: errorPanelBox
     readonly property alias noticeText: noticeLabel
+    readonly property alias playFeatureButton: playFeatureControl
+    readonly property alias pointerArea: menuPointer
 
+    // A menu that failed under a playing title leaves the title on screen; the player says so.
     readonly property bool shown: root.client !== null && root.client.overlayVisible === true
+        && root.client.lostDuringTitle !== true
+    readonly property bool popupOpen: root.client !== null && root.client.titlePlaying === true
+        && root.client.overlay ? root.client.overlay.popup === true : false
     readonly property string menuState: root.client ? (root.client.state || "") : ""
     readonly property string errorMessage: root.client ? (root.client.errorMessage || "") : ""
     readonly property string notice: root.client ? (root.client.notice || "") : ""
@@ -43,7 +52,21 @@ FocusScope {
         && root.urlString(root.client.presentationSource).length > 0
     readonly property bool hasVideoBehind: root.hasPresentation
         || (root.client !== null && root.client.titlePlaying === true)
+    /** The presentation the overlay is drawn on; null for a plane of its own, such as a pop-up. */
+    readonly property var overlayPresentation: {
+        const overlay = root.client ? root.client.overlay : null;
+        const presentations = root.client && root.client.presentations ? root.client.presentations : [];
+        if (!overlay || !overlay.presentation) return null;
+        for (let i = 0; i < presentations.length; ++i) {
+            if (presentations[i].sequence === overlay.presentation) return presentations[i];
+        }
+        return null;
+    }
     readonly property real frameRatio: {
+        // DVD pictures have non-square pixels, so the coded size does not give the shown shape.
+        const aspect = root.overlayPresentation ? String(root.overlayPresentation.aspect) : "";
+        if (aspect === "4:3") return 4 / 3;
+        if (aspect === "16:9") return 16 / 9;
         const overlay = root.client ? root.client.overlay : null;
         if (overlay && overlay.width > 0 && overlay.height > 0) return overlay.width / overlay.height;
         return 16 / 9;
@@ -54,8 +77,33 @@ FocusScope {
     readonly property bool canSkip: root.client ? root.client.canSkip === true : false
 
     signal closeRequested()
+    signal playFeatureRequested()
+
+    /** Maps a point of the shown frame onto the menu's coded coordinates; null outside a menu. */
+    function codedPoint(x, y) {
+        const size = root.overlayPresentation || (root.client ? root.client.overlay : null);
+        if (!size || !(size.width > 0) || !(size.height > 0)
+                || menuPointer.width <= 0 || menuPointer.height <= 0) return null;
+        const coded = (offset, extent, count) =>
+            Math.min(count - 1, Math.max(0, Math.floor(offset / extent * count)));
+        return Qt.point(coded(x, menuPointer.width, size.width), coded(y, menuPointer.height, size.height));
+    }
+
+    function pointTo(x, y) {
+        const at = root.codedPoint(x, y);
+        if (at && typeof root.client.pointTo === "function") root.client.pointTo(at.x, at.y);
+    }
+
+    function activateAt(x, y) {
+        const at = root.codedPoint(x, y);
+        if (at && typeof root.client.activate === "function") root.client.activate(at.x, at.y);
+    }
 
     function close() {
+        if (root.popupOpen && typeof root.client.togglePopup === "function") {
+            root.client.togglePopup(Math.max(0, root.titleSeconds));
+            return;
+        }
         if (root.client && typeof root.client.close === "function") root.client.close();
         root.closeRequested();
     }
@@ -115,7 +163,7 @@ FocusScope {
             id: closeControl
             objectName: "desktopDiscMenuCloseButton"
             Layout.alignment: Qt.AlignVCenter
-            text: "Close"
+            text: root.popupOpen ? "Close pop-up menu" : "Close"
             iconName: "close"
             variant: "ghost"
             size: "sm"
@@ -147,6 +195,17 @@ FocusScope {
             fillMode: Image.Stretch
             asynchronous: false
             cache: false
+        }
+
+        MouseArea {
+            id: menuPointer
+            objectName: "desktopDiscMenuPointer"
+            anchors.fill: parent
+            enabled: root.client !== null && root.client.accepting === true
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton
+            onPositionChanged: function(mouse) { root.pointTo(mouse.x, mouse.y); }
+            onClicked: function(mouse) { root.activateAt(mouse.x, mouse.y); }
         }
     }
 
@@ -202,12 +261,26 @@ FocusScope {
                 elide: Text.ElideNone
             }
 
-            DesktopButton {
-                objectName: "desktopDiscMenuErrorCloseButton"
-                text: "Close"
-                variant: "secondary"
-                size: "sm"
-                onClicked: root.close()
+            Row {
+                spacing: 8
+
+                DesktopButton {
+                    id: playFeatureControl
+                    objectName: "desktopDiscMenuPlayFeatureButton"
+                    text: "Play the film"
+                    iconName: "play"
+                    variant: "primary"
+                    size: "sm"
+                    onClicked: root.playFeatureRequested()
+                }
+
+                DesktopButton {
+                    objectName: "desktopDiscMenuErrorCloseButton"
+                    text: "Close"
+                    variant: "secondary"
+                    size: "sm"
+                    onClicked: root.close()
+                }
             }
         }
     }

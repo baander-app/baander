@@ -27,6 +27,18 @@ class QTemporaryDir;
 
 namespace baander::playback {
 
+/**
+ * The audio and subtitle a disc menu chose for the title it started. The stream numbers are the
+ * disc's logical ones, not FFmpeg stream indexes; no subtitle stream means the disc shows none.
+ */
+struct DiscTrackSelection
+{
+    std::optional<int> audioStream;
+    QString audioLanguage;
+    std::optional<int> subtitleStream;
+    QString subtitleLanguage;
+};
+
 struct VideoPlaybackRequest
 {
     QString videoId;
@@ -35,6 +47,7 @@ struct VideoPlaybackRequest
     QString titleId;
     QString requestId;
     bool discTitle = false;
+    std::optional<DiscTrackSelection> discTracks;
     double startPosition = 0;
     bool startPaused = false;
     double frameRate = 0;
@@ -186,6 +199,8 @@ signals:
     void qualityTierFallback(const QString &requestedTier);
     void deliveryChanged();
     void errorOccurred(const QString &message);
+    /** The selected sidecar subtitle could not be shown; playback continues without it. */
+    void subtitleFailed(const QString &message);
     void finished();
     void clientMessage(const QString &name, const QStringList &args);
     void refreshRateChanged();
@@ -232,6 +247,7 @@ private:
                           const QString &language, const QString &expectedRevision,
                           bool allowRevisionFallback = true);
     void clearSidecarSubtitle(bool removeTracks = true);
+    void failSubtitle(const QString &message);
     void applyReadySidecar();
     void refreshBackendDetails();
     void onBackendPosition(double position);

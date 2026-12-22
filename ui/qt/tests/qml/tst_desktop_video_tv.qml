@@ -296,14 +296,17 @@ TestCase {
         compare(page.nextEpisode.title, "Troy");
         compare(page.nextEpisodeTitle, "Troy");
         verify(page.nextEpisodeCard.visible);
-        compare(controller.openSeriesCalls.length, 1);
+        compare(controller.openSeriesCalls.length, 0);
         compare(page.seasonTabsControl.count, 2);
         compare(page.episodeRepeater.count, 1);
 
         page.playEpisode(page.episodes[0]);
-        compare(controller.playEpisodeCalls.length, 1);
-        compare(controller.playEpisodeCalls[0].videoId, "video-episode-1");
-        compare(controller.playEpisodeCalls[0].startSeconds, 30);
+        compare(controller.playViewingCalls.length, 1);
+        compare(controller.playViewingCalls[0].titleKind, "episode");
+        compare(controller.playViewingCalls[0].titleId, "episode-1");
+        compare(controller.playViewingCalls[0].videoId, "video-episode-1");
+        compare(controller.playViewingCalls[0].positionSeconds, 30);
+        controller.playViewingCalls = [];
 
         const seriesHeader = findChild(page, "seriesHeaderArea");
         verify(seriesHeader !== null);
@@ -431,12 +434,13 @@ TestCase {
         compare(page.resumeSeconds, 45);
         compare(page.credits.length, 1);
         compare(page.introSegments.length, 1);
-        compare(controller.openSeriesCalls[0], "series-1");
+        compare(controller.openSeriesCalls.length, 0);
 
         page.playEpisode();
-        compare(controller.playEpisodeCalls.length, 1);
-        compare(controller.playEpisodeCalls[0].videoId, "video-episode-1");
-        compare(controller.playEpisodeCalls[0].startSeconds, 45);
+        compare(controller.playViewingCalls.length, 1);
+        compare(controller.playViewingCalls[0].titleId, "episode-1");
+        compare(controller.playViewingCalls[0].videoId, "video-episode-1");
+        compare(controller.playViewingCalls[0].positionSeconds, 45);
 
         page.toggleWatched();
         wait(0);

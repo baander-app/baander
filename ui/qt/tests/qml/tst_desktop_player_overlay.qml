@@ -25,6 +25,8 @@ TestCase {
             property int fullscreenCalls: 0
             function requestLeavePlayer() { leaveCalls += 1; }
             function retryVideoPlayback() { retryCalls += 1; }
+            property int playFeatureCalls: 0
+            function playDiscFeature() { playFeatureCalls += 1; }
 
             property QtObject videoEngine: QtObject {
                 id: engineObj
@@ -63,6 +65,7 @@ TestCase {
                 property string title: "Arrival"
                 property string state: "ready"
                 property string errorMessage: ""
+                property string notice: ""
                 property var audioTracks: [
                     { key: "a1", label: "English" },
                     { key: "a2", label: "French" }
@@ -125,6 +128,15 @@ TestCase {
                 property var returnSeconds: []
                 property var keyCalls: []
                 property bool returnResult: true
+                property bool popupSupported: true
+                property bool lostDuringTitle: false
+                property var presentations: []
+                property var popupSeconds: []
+                property var pointCalls: []
+                property var activateCalls: []
+                function togglePopup(seconds) { popupSeconds = popupSeconds.concat([Number(seconds)]); return true; }
+                function pointTo(x, y) { pointCalls = pointCalls.concat([[x, y]]); return true; }
+                function activate(x, y) { activateCalls = activateCalls.concat([[x, y]]); return true; }
                 function key(name) { keyCalls = keyCalls.concat([String(name)]); return true; }
                 function close() { closeCalls += 1; overlayVisible = false; }
                 function skipToMenu() { skipCalls += 1; }
@@ -345,6 +357,104 @@ TestCase {
         controller.discMenu.state = "preparing";
         wait(0);
         verify(overlay.discMenuOverlay.loadingText.visible);
+    }
+
+    function test_pointer_selects_and_activates_disc_menu_buttons_in_coded_coordinates() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        controller.discMenu.presentations = [{ sequence: 3, aspect: "16:9", width: 720, height: 576 }];
+        controller.discMenu.overlay = { revision: 1, presentation: 3, width: 720, height: 576, popup: false };
+        controller.discMenu.overlayImage = "file:///tmp/disc-overlay-1.png";
+        controller.discMenu.overlayVisible = true;
+        const overlay = makeOverlay(controller);
+        wait(0);
+        const menu = overlay.discMenuOverlay;
+        // An anamorphic DVD menu is coded 720×576 and shown 16:9.
+        fuzzyCompare(menu.frameRatio, 16 / 9, 0.001);
+        const area = menu.pointerArea;
+        fuzzyCompare(area.width / area.height, 16 / 9, 0.01);
+        mouseMove(area, area.width / 2, area.height / 2);
+        compare(controller.discMenu.pointCalls[controller.discMenu.pointCalls.length - 1], [360, 288]);
+        mouseClick(area, area.width - 1, 1);
+        compare(controller.discMenu.activateCalls.length, 1);
+        compare(controller.discMenu.activateCalls[0][0], 719);
+        compare(controller.discMenu.activateCalls[0][1], 0);
+
+        controller.discMenu.accepting = false;
+        mouseClick(area, 10, 10);
+        compare(controller.discMenu.activateCalls.length, 1);
+    }
+
+    function test_popup_menu_opens_over_a_title_and_closes_before_the_player() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        controller.videoSession.countdownVisible = false;
+        controller.discMenu.accepting = false;
+        controller.discMenu.titlePlaying = true;
+        const overlay = makeOverlay(controller);
+        wait(0);
+        verify(overlay.discPopupButton.visible);
+        overlay.discPopupButton.clicked();
+        compare(controller.discMenu.popupSeconds, [30]);
+
+        controller.discMenu.accepting = true;
+        controller.discMenu.overlay = { revision: 2, presentation: null, width: 1920, height: 1080, popup: true };
+        controller.discMenu.overlayVisible = true;
+        wait(0);
+        overlay.handleKey("down");
+        overlay.handleKey("enter");
+        compare(controller.discMenu.keyCalls, ["down", "enter"]);
+        overlay.handleKey("escape");
+        compare(controller.discMenu.popupSeconds.length, 2);
+        compare(controller.discMenu.returnCalls, 0);
+        compare(controller.leaveCalls, 0);
+
+        controller.discMenu.overlayVisible = false;
+        controller.discMenu.popupSupported = false;
+        wait(0);
+        verify(!overlay.discPopupButton.visible);
+        verify(overlay.discMenuButton.visible);
+        overlay.discMenuButton.clicked();
+        compare(controller.discMenu.returnSeconds, [30]);
+        controller.discMenu.titlePlaying = false;
+        wait(0);
+        verify(!overlay.discMenuButton.visible);
+    }
+
+    function test_a_failed_disc_menu_offers_the_film() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        controller.discMenu.overlayVisible = true;
+        controller.discMenu.accepting = false;
+        controller.discMenu.state = "failed";
+        controller.discMenu.errorMessage = "The disc menu stopped working.";
+        const overlay = makeOverlay(controller);
+        wait(0);
+        verify(overlay.discMenuOverlay.errorPanel.visible);
+        verify(overlay.discMenuOverlay.playFeatureButton.visible);
+        overlay.discMenuOverlay.playFeatureButton.clicked();
+        compare(controller.playFeatureCalls, 1);
+
+        controller.discMenu.lostDuringTitle = true;
+        wait(0);
+        verify(!overlay.discMenuOverlay.visible);
+        verify(overlay.playbackNoticeText.visible);
+        verify(overlay.playbackNoticeText.text.indexOf("disc menu") >= 0);
+        overlay.handleKey("space");
+        compare(controller.videoEngine.toggleCalls, 1);
+    }
+
+    function test_a_subtitle_or_save_problem_leaves_the_player_usable() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        wait(0);
+        verify(!overlay.playbackNoticeText.visible);
+        controller.videoSession.notice = "The selected subtitle could not be loaded.";
+        controller.videoSession.errorMessage = "stale";
+        wait(0);
+        verify(!overlay.errorPanel.visible);
+        verify(overlay.playbackNoticeText.visible);
+        compare(overlay.playbackNoticeText.text, "The selected subtitle could not be loaded.");
+        controller.videoSession.state = "error";
+        wait(0);
+        verify(overlay.errorPanel.visible);
     }
 
     function test_controller_keys_and_engine_finish_forward_to_disc_menu() {

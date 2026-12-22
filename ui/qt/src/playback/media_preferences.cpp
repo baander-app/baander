@@ -2,7 +2,9 @@
 
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QLocale>
 
+#include <algorithm>
 #include <cmath>
 
 namespace baander::playback {
@@ -282,6 +284,61 @@ std::optional<SubtitleTrackOption> resolveSubtitleTrack(const VideoPlaybackInfor
         if (track.key == selection.effectiveTrackKey) return track;
     }
     return std::nullopt;
+}
+
+namespace {
+
+/** ISO 639-1 and both ISO 639-2 forms compare equal; an empty or unknown code gives AnyLanguage. */
+QLocale::Language languageOf(const QString &code)
+{
+    const QString primary = code.trimmed().section(QLatin1Char('-'), 0, 0);
+    return primary.isEmpty() ? QLocale::AnyLanguage : QLocale::codeToLanguage(primary);
+}
+
+/**
+ * The track that plays a disc's logical stream. The stream number is the track's place in the
+ * list when the disc declares every stream; a track of another language there means the list
+ * skips an undeclared stream, so the stream is counted among the tracks of its own language.
+ */
+template<typename Track>
+std::optional<Track> discStreamTrack(const QList<Track> &tracks, int stream, const QString &language)
+{
+    if (stream < 0) return std::nullopt;
+    const std::optional<Track> placed = stream < tracks.size() ? std::optional<Track>(tracks.at(stream))
+                                                               : std::nullopt;
+    const QLocale::Language wanted = languageOf(language);
+    if (wanted == QLocale::AnyLanguage) return placed;
+    if (placed) {
+        const QLocale::Language found = languageOf(placed->language);
+        if (found == wanted || found == QLocale::AnyLanguage) return placed;
+    }
+    QList<Track> sameLanguage;
+    int before = 0;
+    for (int i = 0; i < tracks.size(); ++i) {
+        if (languageOf(tracks.at(i).language) != wanted) continue;
+        if (i < stream) ++before;
+        sameLanguage.append(tracks.at(i));
+    }
+    if (sameLanguage.isEmpty()) return placed;
+    return sameLanguage.at(std::min<qsizetype>(before, sameLanguage.size() - 1));
+}
+
+} // namespace
+
+std::optional<AudioTrackOption> discAudioTrack(const VideoPlaybackInformation &information, int stream,
+                                               const QString &language)
+{
+    return discStreamTrack(information.audioTracks, stream, language);
+}
+
+std::optional<SubtitleTrackOption> discSubtitleTrack(const VideoPlaybackInformation &information, int stream,
+                                                     const QString &language)
+{
+    QList<SubtitleTrackOption> embedded;
+    for (const SubtitleTrackOption &track : information.subtitleTracks) {
+        if (track.sourceKind == QStringLiteral("embedded")) embedded.append(track);
+    }
+    return discStreamTrack(embedded, stream, language);
 }
 
 QString audioTrackLabel(const AudioTrackOption &track)

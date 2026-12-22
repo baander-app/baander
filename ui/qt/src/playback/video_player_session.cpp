@@ -84,6 +84,7 @@ void VideoPlayerSession::connectEngine()
         emit qualityChanged();
     });
     connect(engine_, &VideoPlaybackEngine::deliveryChanged, this, &VideoPlayerSession::qualityChanged);
+    connect(engine_, &VideoPlaybackEngine::subtitleFailed, this, &VideoPlayerSession::onSubtitleFailed);
     connect(engine_->progressReporter(), &ViewingProgressReporter::reportQueued, this,
             [this](const QJsonObject &body) {
         if (watchTogetherReporter_ != nullptr) watchTogetherReporter_->mirrorProgress(body);
@@ -96,6 +97,48 @@ void VideoPlayerSession::setCountdownDurationMs(int milliseconds)
 }
 
 void VideoPlayerSession::open(const VideoPlaybackRequest &request)
+{
+    openWith(request, std::nullopt, std::nullopt);
+}
+
+bool VideoPlayerSession::retry()
+{
+    if (videoId_.isEmpty()) return false;
+    VideoPlaybackRequest request = baseRequest_;
+    request.startPosition = playedPosition_;
+    request.startPaused = false;
+    if (selectedQualityKey_ == QStringLiteral("auto")) request.qualityTier.reset();
+    else request.qualityTier = selectedQualityKey_;
+    openWith(request, chosenAudioKey_, chosenSubtitleKey_);
+    return true;
+}
+
+bool VideoPlayerSession::jumpWithinDiscTitle(const VideoPlaybackRequest &request)
+{
+    if (engine_ == nullptr || engine_->presentationActive() || state_ != QStringLiteral("ready")
+        || !request.discTitle || !baseRequest_.discTitle || request.videoId != videoId_) {
+        return false;
+    }
+    const QString engineState = engine_->state();
+    if (engineState != QStringLiteral("playing") && engineState != QStringLiteral("paused")
+        && engineState != QStringLiteral("loading")) {
+        return false;
+    }
+    baseRequest_.discTracks = request.discTracks;
+    chosenAudioKey_.reset();
+    chosenSubtitleKey_.reset();
+    if (const auto audio = openingAudioTrack(); audio && audio->key != selectedAudioKey_) {
+        applyAudioTrack(audio->key);
+    }
+    const auto subtitle = openingSubtitleTrack();
+    const QString subtitleKey = subtitle ? subtitle->key : QStringLiteral("off");
+    if (subtitleKey != selectedSubtitleKey_) applySubtitleTrack(subtitleKey);
+    engine_->seek(request.startPosition);
+    return true;
+}
+
+void VideoPlayerSession::openWith(const VideoPlaybackRequest &request, const std::optional<QString> &audioKey,
+                                  const std::optional<QString> &subtitleKey)
 {
     ++generation_;
     countdownTimer_.stop();
@@ -116,6 +159,10 @@ void VideoPlayerSession::open(const VideoPlaybackRequest &request)
     creditsStart_.reset();
 
     baseRequest_ = request;
+    chosenAudioKey_ = audioKey;
+    chosenSubtitleKey_ = subtitleKey;
+    playedPosition_ = std::max(0.0, request.startPosition);
+    setNotice({});
     title_ = request.title;
     videoId_ = request.videoId;
     titleKind_ = request.titleKind.isEmpty() ? QStringLiteral("movie") : request.titleKind;
@@ -249,11 +296,11 @@ void VideoPlayerSession::finalizeOpen()
 {
     if (state_ != QStringLiteral("loading")) return;
 
-    const auto audio = resolveAudioTrack(information_, audioSelection_);
+    const auto audio = openingAudioTrack();
     if (audio) selectedAudioKey_ = audio->key;
     else selectedAudioKey_.clear();
 
-    const auto subtitle = resolveSubtitleTrack(information_, subtitleSelection_);
+    const auto subtitle = openingSubtitleTrack();
     if (subtitle) {
         selectedSubtitleKey_ = subtitle->key;
         subtitleStreamIndex_ = subtitle->index;
@@ -296,6 +343,38 @@ void VideoPlayerSession::finalizeOpen()
         engine_->play(prepared);
         updatePlaybackUi();
     }
+}
+
+std::optional<AudioTrackOption> VideoPlayerSession::openingAudioTrack() const
+{
+    if (chosenAudioKey_) {
+        for (const AudioTrackOption &track : information_.audioTracks) {
+            if (track.key == *chosenAudioKey_) return track;
+        }
+    }
+    if (baseRequest_.discTracks && baseRequest_.discTracks->audioStream) {
+        const DiscTrackSelection &disc = *baseRequest_.discTracks;
+        if (const auto track = discAudioTrack(information_, *disc.audioStream, disc.audioLanguage)) return track;
+    }
+    return resolveAudioTrack(information_, audioSelection_);
+}
+
+std::optional<SubtitleTrackOption> VideoPlayerSession::openingSubtitleTrack() const
+{
+    if (chosenSubtitleKey_) {
+        if (*chosenSubtitleKey_ == QStringLiteral("off")) return std::nullopt;
+        for (const SubtitleTrackOption &track : information_.subtitleTracks) {
+            if (track.key == *chosenSubtitleKey_) return track;
+        }
+    }
+    if (baseRequest_.discTracks) {
+        const DiscTrackSelection &disc = *baseRequest_.discTracks;
+        if (!disc.subtitleStream) return std::nullopt;
+        if (const auto track = discSubtitleTrack(information_, *disc.subtitleStream, disc.subtitleLanguage)) {
+            return track;
+        }
+    }
+    return resolveSubtitleTrack(information_, subtitleSelection_);
 }
 
 void VideoPlayerSession::rebuildTrackLists()
@@ -387,20 +466,39 @@ void VideoPlayerSession::fail(const QString &message)
     emit errorMessageChanged();
 }
 
-void VideoPlayerSession::setErrorMessage(const QString &message)
+void VideoPlayerSession::setNotice(const QString &message)
 {
-    if (errorMessage_ == message) return;
-    errorMessage_ = message;
-    emit errorMessageChanged();
+    if (notice_ == message) return;
+    notice_ = message;
+    emit noticeChanged();
 }
 
 void VideoPlayerSession::savePreferenceError(bool ok, const QString &error)
 {
-    if (!ok) setErrorMessage(error.isEmpty() ? QStringLiteral("The series choice could not be saved.") : error);
+    if (!ok) setNotice(error.isEmpty() ? QStringLiteral("The series choice could not be saved.") : error);
+}
+
+void VideoPlayerSession::onSubtitleFailed(const QString &message)
+{
+    chosenSubtitleKey_.reset();
+    selectedSubtitleKey_ = QStringLiteral("off");
+    subtitleStreamIndex_ = -1;
+    rebuildTrackLists();
+    emit tracksChanged();
+    setNotice(message);
 }
 
 void VideoPlayerSession::onEnginePosition()
 {
+    if (engine_ != nullptr && !engine_->presentationActive() && engine_->videoId() == videoId_) {
+        // A new delivery resets the engine's position before it loads, and the end is no place to
+        // resume from, so only a loaded title moves the position a retry starts at.
+        const QString engineState = engine_->state();
+        if (engineState == QStringLiteral("playing") || engineState == QStringLiteral("paused")
+            || engineState == QStringLiteral("loading")) {
+            playedPosition_ = engine_->position();
+        }
+    }
     updatePlaybackUi();
 }
 
@@ -564,6 +662,7 @@ void VideoPlayerSession::advanceToNextEpisode()
             next.selectedSubtitleKey.clear();
             next.selectedSubtitleRevision.clear();
             next.discTitle = false;
+            next.discTracks.reset();
             emit nextEpisodeStarted(nextId, nextVideo, nextTitle);
             open(next);
         }, Qt::QueuedConnection);
@@ -592,7 +691,7 @@ void VideoPlayerSession::seekRelative(double deltaSeconds)
     if (engine_) engine_->seekRelative(deltaSeconds);
 }
 
-bool VideoPlayerSession::selectAudioTrack(const QString &key)
+bool VideoPlayerSession::applyAudioTrack(const QString &key)
 {
     for (const AudioTrackOption &track : information_.audioTracks) {
         if (track.key != key) continue;
@@ -600,29 +699,31 @@ bool VideoPlayerSession::selectAudioTrack(const QString &key)
         if (engine_ && track.index) engine_->selectAudioTrack(*track.index);
         rebuildTrackLists();
         emit tracksChanged();
-        if (preferences_ && !episodeId_.isEmpty()) {
-            preferences_->saveAudio(key, [this](bool ok, const QString &error) {
-                savePreferenceError(ok, error);
-            });
-        }
         return true;
     }
     return false;
 }
 
-bool VideoPlayerSession::selectSubtitleTrack(const QString &key)
+bool VideoPlayerSession::selectAudioTrack(const QString &key)
+{
+    if (!applyAudioTrack(key)) return false;
+    chosenAudioKey_ = key;
+    if (preferences_ && !episodeId_.isEmpty()) {
+        preferences_->saveAudio(key, [this](bool ok, const QString &error) {
+            savePreferenceError(ok, error);
+        });
+    }
+    return true;
+}
+
+bool VideoPlayerSession::applySubtitleTrack(const QString &key)
 {
     if (key == QStringLiteral("off")) {
-        selectedSubtitleKey_ = QStringLiteral("off");
+        selectedSubtitleKey_ = key;
         subtitleStreamIndex_ = -1;
         if (engine_) engine_->selectSubtitleTrack(-1, QString());
         rebuildTrackLists();
         emit tracksChanged();
-        if (preferences_ && !episodeId_.isEmpty()) {
-            preferences_->saveSubtitle(QString(), [this](bool ok, const QString &error) {
-                savePreferenceError(ok, error);
-            });
-        }
         return true;
     }
     for (const SubtitleTrackOption &track : information_.subtitleTracks) {
@@ -636,14 +737,24 @@ bool VideoPlayerSession::selectSubtitleTrack(const QString &key)
         }
         rebuildTrackLists();
         emit tracksChanged();
-        if (preferences_ && !episodeId_.isEmpty()) {
-            preferences_->saveSubtitle(key, [this](bool ok, const QString &error) {
-                savePreferenceError(ok, error);
-            });
-        }
         return true;
     }
     return false;
+}
+
+bool VideoPlayerSession::selectSubtitleTrack(const QString &key)
+{
+    // Cleared first: an immediate failure of the new track reports through the notice.
+    setNotice({});
+    if (!applySubtitleTrack(key)) return false;
+    chosenSubtitleKey_ = key;
+    if (preferences_ && !episodeId_.isEmpty()) {
+        preferences_->saveSubtitle(key == QStringLiteral("off") ? QString() : key,
+                                   [this](bool ok, const QString &error) {
+            savePreferenceError(ok, error);
+        });
+    }
+    return true;
 }
 
 bool VideoPlayerSession::selectQuality(const QString &key)

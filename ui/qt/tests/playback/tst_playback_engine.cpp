@@ -1686,7 +1686,7 @@ private slots:
         QCOMPARE(fixture.backend->addedSubtitleBytes.at(2), QByteArrayLiteral("WEBVTT\n3"));
     }
 
-    void missingOrFailedSidecarAssetSetsErrorState()
+    void aSidecarThatCannotBeShownLeavesTheVideoPlaying()
     {
         {
             EngineFixture fixture;
@@ -1702,14 +1702,17 @@ private slots:
                 return jsonResponse(404, QJsonObject{{u"error"_s, QJsonObject{{u"message"_s, u"unavailable"_s}}}});
             });
             QSignalSpy errors(&fixture.engine, &VideoPlaybackEngine::errorOccurred);
+            QSignalSpy subtitleFailures(&fixture.engine, &VideoPlaybackEngine::subtitleFailed);
             VideoPlaybackRequest request = videoRequest(u"video-sub"_s);
             request.selectedSubtitleKey = key;
             fixture.engine.play(request);
-            QTRY_COMPARE(fixture.engine.state(), u"error"_s);
-            QVERIFY2(fixture.engine.errorMessage().contains(u"unavailable"_s),
-                     qPrintable(fixture.engine.errorMessage()));
-            QVERIFY(errors.count() >= 1);
-            QVERIFY(fixture.backend->stopCount >= 1);
+            QTRY_COMPARE(subtitleFailures.size(), 1);
+            QVERIFY2(subtitleFailures.first().first().toString().contains(u"unavailable"_s),
+                     qPrintable(subtitleFailures.first().first().toString()));
+            QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+            QCOMPARE(errors.size(), 0);
+            QCOMPARE(fixture.engine.delivery().subtitleDelivery, u"off"_s);
+            QVERIFY(fixture.engine.delivery().selectedSubtitleKey.isEmpty());
         }
         {
             EngineFixture fixture;
@@ -1729,10 +1732,12 @@ private slots:
             });
             VideoPlaybackRequest request = videoRequest(u"video-sub"_s);
             request.selectedSubtitleKey = key;
+            QSignalSpy subtitleFailures(&fixture.engine, &VideoPlaybackEngine::subtitleFailed);
             fixture.engine.play(request);
-            QTRY_COMPARE(fixture.engine.state(), u"error"_s);
-            QVERIFY2(fixture.engine.errorMessage().contains(u"preparation failed"_s),
-                     qPrintable(fixture.engine.errorMessage()));
+            QTRY_COMPARE(subtitleFailures.size(), 1);
+            QVERIFY2(subtitleFailures.first().first().toString().contains(u"preparation failed"_s),
+                     qPrintable(subtitleFailures.first().first().toString()));
+            QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         }
         {
             EngineFixture fixture;
@@ -1758,10 +1763,12 @@ private slots:
             });
             VideoPlaybackRequest request = videoRequest(u"video-sub"_s);
             request.selectedSubtitleKey = key;
+            QSignalSpy subtitleFailures(&fixture.engine, &VideoPlaybackEngine::subtitleFailed);
             fixture.engine.play(request);
-            QTRY_COMPARE(fixture.engine.state(), u"error"_s);
-            QVERIFY2(fixture.engine.errorMessage().contains(u"could not be loaded"_s),
-                     qPrintable(fixture.engine.errorMessage()));
+            QTRY_COMPARE(subtitleFailures.size(), 1);
+            QVERIFY2(subtitleFailures.first().first().toString().contains(u"could not be loaded"_s),
+                     qPrintable(subtitleFailures.first().first().toString()));
+            QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         }
     }
 

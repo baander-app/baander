@@ -348,6 +348,13 @@ QString DiscMenuClient::query(const QString &path) const
     return path + QStringLiteral("?requestId=") + encodedId(requestId_);
 }
 
+void DiscMenuClient::setPopupSupported(bool supported)
+{
+    if (popupSupported_ == supported) return;
+    popupSupported_ = supported;
+    emit popupSupportedChanged();
+}
+
 void DiscMenuClient::invalidate()
 {
     ++generation_;
@@ -392,6 +399,7 @@ void DiscMenuClient::open(const QString &videoPublicId)
     activatedRevision_ = 0;
     cursor_ = Cursor{};
     callingMenu_ = false;
+    lostDuringTitle_ = false;
     endUnsent_ = false;
     handedOffTitle_ = 0;
     endedTitle_ = 0;
@@ -511,6 +519,7 @@ void DiscMenuClient::close()
     presentationStillSeconds_ = 0;
     cursor_ = Cursor{};
     callingMenu_ = false;
+    lostDuringTitle_ = false;
     endUnsent_ = false;
     state_ = QStringLiteral("closed");
     emit stateChanged();
@@ -540,6 +549,7 @@ void DiscMenuClient::fail(const QString &message)
 {
     if (state_ == QStringLiteral("failed")) return;
     const QString id = session_ ? session_->id : QString();
+    lostDuringTitle_ = titlePlaying() && !callingMenu_;
     invalidate();
     halt();
     if (!id.isEmpty()) releaseSession(id);
@@ -572,9 +582,11 @@ bool DiscMenuClient::applySession(const QJsonObject &data)
 
     const QString previousStatus = session_ ? session_->status : QString();
     const std::optional<DiscMenuTitle> previousTitle = session_ ? session_->title : std::nullopt;
+    const bool onTitle = titlePlaying() && !callingMenu_;
     session_ = next;
 
     if (next.status == QStringLiteral("failed")) {
+        lostDuringTitle_ = onTitle;
         const QString message = next.error.isEmpty()
             ? QStringLiteral("The disc menu stopped working. Close it and open it again.") : next.error;
         errorMessage_ = message;
@@ -593,6 +605,7 @@ bool DiscMenuClient::applySession(const QJsonObject &data)
     }
 
     if (next.status == QStringLiteral("closed")) {
+        lostDuringTitle_ = onTitle || next.title.has_value();
         released_ = true;
         state_ = QStringLiteral("closed");
         errorMessage_ = closedMessage();

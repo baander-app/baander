@@ -181,21 +181,7 @@ AppController::AppController(const AppOptions &options, QObject *parent)
 
     videoEngine_.setProgressSender([this](const QString &videoId, const QJsonObject &body,
                                           std::function<void(bool, const QString &)> done) {
-        const QString path = playback::ViewingProgressReporter::progressPath(videoId);
-        if (core::MemberLiveSession *session = liveSessions_.session(activeMember_.memberId())) {
-            session->queueReport(path, body);
-            if (done) done(true, {});
-            return;
-        }
-        if (activeApi_ != nullptr) {
-            QPointer<AppController> self(this);
-            activeApi_->postJson(path, body, [self, done](const core::ApiResponse &response) {
-                if (!self || !done) return;
-                done(response.ok, response.ok ? QString() : response.error);
-            });
-            return;
-        }
-        if (done) done(false, QStringLiteral("No authenticated API client is available."));
+        sendViewingProgress(videoId, body, std::move(done));
     });
 
     connect(&memberStore_, &core::MemberStore::membersChanged, this, &AppController::membersChanged);
@@ -580,8 +566,52 @@ void AppController::attachLiveSession(const QString &memberId)
 void AppController::setDesktopApiClient(core::ApiClient *api)
 {
     if (desktopApi_ == api) return;
+    if (desktopMode_) resetPlaybackForMemberSwitch();
     desktopApi_ = api;
     bindActiveMemberClient(activeMember_.memberId());
+}
+
+void AppController::setDesktopMode(bool desktop)
+{
+    if (desktopMode_ == desktop) return;
+    resetPlaybackForMemberSwitch();
+    desktopMode_ = desktop;
+    // The TV's arbitration has no screen to ask on in desktop mode, and its members' media would
+    // play as the desktop account.
+    sendArbitrator_.setReceiving(!desktop);
+    playerSession_.setWatchTogetherReporter(desktop ? nullptr : &togetherReporter_);
+    clearViewingData();
+    clearCreditWarning();
+    bindActiveMemberClient(activeMember_.memberId());
+    if (!desktop && activeMember_.hasActiveMember()) {
+        homeModel_.reload();
+        refreshViewingAll();
+    }
+}
+
+void AppController::sendViewingProgress(const QString &videoId, const QJsonObject &body,
+                                        std::function<void(bool, const QString &)> done)
+{
+    const QString path = playback::ViewingProgressReporter::progressPath(videoId);
+    core::MemberLiveSession *session = desktopMode_ ? nullptr : liveSessions_.session(activeMember_.memberId());
+    if (session != nullptr) {
+        session->queueReport(path, body);
+        if (done) done(true, {});
+        return;
+    }
+    core::ApiClient *api = desktopMode_ ? desktopApi_.data() : activeApi_.data();
+    if (api == nullptr) {
+        if (done) done(false, QStringLiteral("No authenticated API client is available."));
+        return;
+    }
+    api->postJson(path, body, [done](const core::ApiResponse &response) {
+        if (!done) return;
+        // A refused report never succeeds later and would hold back every report after it; only a
+        // lost connection, a throttled request or a server failure is worth another attempt.
+        const bool retriable = response.status == 0 || response.status == 401 || response.status == 408
+                               || response.status == 429 || response.status >= 500;
+        done(!retriable, retriable ? response.error : QString());
+    });
 }
 
 void AppController::bindActiveMemberClient(const QString &memberId)
@@ -592,9 +622,7 @@ void AppController::bindActiveMemberClient(const QString &memberId)
             activeApi_ = session->apiClient();
         }
     }
-    // The TV box member session wins when it is active; desktop mode uses its
-    // signed-in first-party session for media delivery and lyrics.
-    core::ApiClient *playbackApi = activeApi_ != nullptr ? activeApi_.data() : desktopApi_.data();
+    core::ApiClient *playbackApi = desktopMode_ ? desktopApi_.data() : activeApi_.data();
     homeModel_.setApiClient(playbackApi);
     gridModel_.setApiClient(playbackApi);
     detailModel_.setApiClient(playbackApi);
@@ -604,7 +632,7 @@ void AppController::bindActiveMemberClient(const QString &memberId)
     videoEngine_.setApiClient(playbackApi);
     playerSession_.setApiClient(playbackApi);
     discMenu_.setApiClient(playbackApi);
-    core::MemberLiveSession *session = liveSessions_.session(memberId);
+    core::MemberLiveSession *session = desktopMode_ ? nullptr : liveSessions_.session(memberId);
     discMenu_.setLiveSocket(session != nullptr ? session->socket() : nullptr);
     viewingClient_ = playbackApi != nullptr ? std::make_unique<core::ViewingClient>(playbackApi)
                                             : std::unique_ptr<core::ViewingClient>();
@@ -776,7 +804,7 @@ void AppController::resetPlaybackForMemberSwitch()
     if (videoEngine_.state() != QStringLiteral("idle")) videoEngine_.stop();
     playbackQueue_.clear();
     discMenu_.close();
-    lastVideoRequest_.reset();
+    discFeature_.reset();
     setPlayerOpen(false);
     setVideoError({});
     playerTitle_.clear();
@@ -1176,7 +1204,7 @@ void AppController::ensureAccess(const QString &titleKind, const QString &titleI
                                  std::function<void(const QVariantList &, const QStringList &,
                                                     const QString &)> callback)
 {
-    if (!watchTogether_.isWatchingTogether() || titleId.isEmpty()) {
+    if (desktopMode_ || !watchTogether_.isWatchingTogether() || titleId.isEmpty()) {
         clearCreditWarning();
         if (callback) callback({}, {}, {});
         return;
@@ -1238,23 +1266,38 @@ bool AppController::videoHasDiscMenu(const QString &videoId) const
     return false;
 }
 
-void AppController::startVideoPlayback(playback::VideoPlaybackRequest request)
+void AppController::startVideoPlayback(playback::VideoPlaybackRequest request, bool discMenu)
 {
     if (request.videoId.isEmpty()) return;
     if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();
-    lastVideoRequest_ = request;
     playerTitle_ = request.title;
     setVideoError({});
     playbackCreditWarning_ = creditWarning_;
     emit creditWarningChanged();
     setPlayerOpen(true);
-    if (!request.discTitle && videoHasDiscMenu(request.videoId)) {
+    // The TV opens a disc at its menu; the desktop pages have a separate action for it.
+    if (discMenu || (!desktopMode_ && !request.discTitle && videoHasDiscMenu(request.videoId))) {
+        discFeature_ = request;
         discMenu_.setRequestId(QUuid::createUuid().toString(QUuid::WithoutBraces));
         discMenu_.open(request.videoId);
         return;
     }
     discMenu_.close();
+    discFeature_.reset();
     playerSession_.open(request);
+}
+
+void AppController::startAfterAccessCheck(const playback::VideoPlaybackRequest &request, bool discMenu)
+{
+    QPointer<AppController> self(this);
+    ensureAccess(request.titleKind, request.titleId,
+                 [self, request, discMenu](const QVariantList &, const QStringList &ids, const QString &warning) {
+        if (!self) return;
+        self->togetherReporter_.setExcludedMemberIds(ids);
+        self->playbackCreditWarning_ = warning;
+        emit self->creditWarningChanged();
+        self->startVideoPlayback(request, discMenu);
+    });
 }
 
 void AppController::playMovieVideo(const QString &videoId, double startSeconds)
@@ -1266,17 +1309,8 @@ void AppController::playMovieVideo(const QString &videoId, double startSeconds)
         title = movieDetail_.value(QStringLiteral("title")).toString();
     }
     if (titleId.isEmpty()) return;
-    const playback::VideoPlaybackRequest request =
-        buildVideoRequest(videoId, QStringLiteral("movie"), titleId, title, startSeconds);
-    QPointer<AppController> self(this);
-    ensureAccess(QStringLiteral("movie"), titleId,
-                 [self, request](const QVariantList &, const QStringList &ids, const QString &warning) {
-        if (!self) return;
-        self->togetherReporter_.setExcludedMemberIds(ids);
-        self->playbackCreditWarning_ = warning;
-        emit self->creditWarningChanged();
-        self->startVideoPlayback(request);
-    });
+    discExtras_.clear();
+    startAfterAccessCheck(buildVideoRequest(videoId, QStringLiteral("movie"), titleId, title, startSeconds));
 }
 
 void AppController::playEpisodeVideo(const QString &videoId, double startSeconds)
@@ -1302,54 +1336,71 @@ void AppController::playEpisodeVideo(const QString &videoId, double startSeconds
         titleId = videoId;
         title = currentSeriesName_;
     }
-    const playback::VideoPlaybackRequest request =
-        buildVideoRequest(videoId, QStringLiteral("episode"), titleId, title, startSeconds);
-    QPointer<AppController> self(this);
-    ensureAccess(QStringLiteral("episode"), titleId,
-                 [self, request](const QVariantList &, const QStringList &ids, const QString &warning) {
-        if (!self) return;
-        self->togetherReporter_.setExcludedMemberIds(ids);
-        self->playbackCreditWarning_ = warning;
-        emit self->creditWarningChanged();
-        self->startVideoPlayback(request);
-    });
+    discExtras_.clear();
+    startAfterAccessCheck(buildVideoRequest(videoId, QStringLiteral("episode"), titleId, title, startSeconds));
+}
+
+std::optional<playback::VideoPlaybackRequest> AppController::viewingItemRequest(const QVariantMap &item) const
+{
+    const QString videoId = item.value(QStringLiteral("videoId")).toString();
+    if (videoId.isEmpty()) return std::nullopt;
+    return buildVideoRequest(videoId, item.value(QStringLiteral("titleKind")).toString(),
+                             item.value(QStringLiteral("titleId")).toString(),
+                             item.value(QStringLiteral("title")).toString(),
+                             item.value(QStringLiteral("positionSeconds")).toDouble());
 }
 
 void AppController::playViewingItem(const QVariantMap &item)
 {
-    const QString titleKind = item.value(QStringLiteral("titleKind")).toString();
-    const QString titleId = item.value(QStringLiteral("titleId")).toString();
-    const QString videoId = item.value(QStringLiteral("videoId")).toString();
-    const QString title = item.value(QStringLiteral("title")).toString();
-    bool positionOk = false;
-    const double positionValue = item.value(QStringLiteral("positionSeconds")).toDouble(&positionOk);
-    const double position = positionOk ? positionValue : 0.0;
-    if (videoId.isEmpty()) return;
-    const playback::VideoPlaybackRequest request =
-        buildVideoRequest(videoId, titleKind, titleId, title, position);
-    QPointer<AppController> self(this);
-    ensureAccess(titleKind, titleId,
-                 [self, request](const QVariantList &, const QStringList &ids, const QString &warning) {
-        if (!self) return;
-        self->togetherReporter_.setExcludedMemberIds(ids);
-        self->playbackCreditWarning_ = warning;
-        emit self->creditWarningChanged();
-        self->startVideoPlayback(request);
-    });
+    const auto request = viewingItemRequest(item);
+    if (!request) return;
+    discExtras_.clear();
+    startAfterAccessCheck(*request);
+}
+
+void AppController::openDiscMenu(const QVariantMap &item)
+{
+    const auto request = viewingItemRequest(item);
+    if (!request) return;
+    discExtras_.clear();
+    const QVariantList extras = item.value(QStringLiteral("extras")).toList();
+    for (const QVariant &value : extras) {
+        const QVariantMap extra = value.toMap();
+        const QString extraVideoId = extra.value(QStringLiteral("videoId")).toString();
+        const QString extraTitleId = extra.value(QStringLiteral("titleId")).toString();
+        if (!extraVideoId.isEmpty() && !extraTitleId.isEmpty()) discExtras_.insert(extraVideoId, extraTitleId);
+    }
+    discMenu_.setPopupSupported(item.value(QStringLiteral("format")).toString() == QStringLiteral("bluray"));
+    startAfterAccessCheck(*request, true);
+}
+
+void AppController::playDiscFeature()
+{
+    if (!discFeature_) return;
+    const playback::VideoPlaybackRequest feature = *discFeature_;
+    discFeature_.reset();
+    discMenu_.close();
+    setVideoError({});
+    playerTitle_ = feature.title;
+    emit playerOpenChanged();
+    playerSession_.open(feature);
 }
 
 void AppController::onDiscMenuTitle(const playback::VideoPlaybackRequest &titleRequest)
 {
-    playback::VideoPlaybackRequest merged = lastVideoRequest_.value_or(playback::VideoPlaybackRequest{});
+    playback::VideoPlaybackRequest merged = discFeature_.value_or(playback::VideoPlaybackRequest{});
     merged.videoId = titleRequest.videoId;
     merged.discTitle = true;
+    merged.discTracks = titleRequest.discTracks;
     merged.requestId = titleRequest.requestId;
     merged.startPosition = titleRequest.startPosition;
     merged.startPaused = titleRequest.startPaused;
-    if (titleRequest.audioStreamIndex) merged.audioStreamIndex = titleRequest.audioStreamIndex;
-    if (titleRequest.subtitleStreamIndex) merged.subtitleStreamIndex = titleRequest.subtitleStreamIndex;
     if (!titleRequest.selectedSubtitleKey.isEmpty()) merged.selectedSubtitleKey = titleRequest.selectedSubtitleKey;
     if (titleRequest.frameRate > 0) merged.frameRate = titleRequest.frameRate;
+    if (const QString extraId = discExtras_.value(titleRequest.videoId); !extraId.isEmpty()) {
+        merged.titleKind = QStringLiteral("extra");
+        merged.titleId = extraId;
+    }
     if (merged.titleKind.isEmpty()) merged.titleKind = QStringLiteral("movie");
     if (merged.titleId.isEmpty()) {
         merged.titleId = currentMovieId_.isEmpty() ? merged.videoId : currentMovieId_;
@@ -1357,12 +1408,11 @@ void AppController::onDiscMenuTitle(const playback::VideoPlaybackRequest &titleR
     if (merged.title.isEmpty()) {
         merged.title = currentMovieTitle_.isEmpty() ? merged.titleId : currentMovieTitle_;
     }
-    lastVideoRequest_ = merged;
     playerTitle_ = merged.title;
     setVideoError({});
     setPlayerOpen(true);
     emit playerOpenChanged();
-    playerSession_.open(merged);
+    if (!playerSession_.jumpWithinDiscTitle(merged)) playerSession_.open(merged);
 }
 
 void AppController::setPlayerOpen(bool open)
@@ -1397,7 +1447,7 @@ void AppController::finishLeavePlayer()
 {
     videoEngine_.stop();
     discMenu_.close();
-    lastVideoRequest_.reset();
+    discFeature_.reset();
     setPlayerOpen(false);
     setVideoError({});
     updateWatchTogetherPlaybackActive();
@@ -1405,12 +1455,8 @@ void AppController::finishLeavePlayer()
 
 void AppController::retryVideoPlayback()
 {
-    if (!lastVideoRequest_) {
-        setVideoError({});
-        return;
-    }
-    const playback::VideoPlaybackRequest request = *lastVideoRequest_;
-    startVideoPlayback(request);
+    setVideoError({});
+    playerSession_.retry();
 }
 
 void AppController::submitRailPin(const QString &pin)

@@ -100,6 +100,8 @@ TestCase {
             property var playEpisodeCalls: []
             property var playViewingCalls: []
             property var openMovieCalls: []
+            property var discMenuCalls: []
+            function openDiscMenu(request) { discMenuCalls = discMenuCalls.concat([request]); }
             property var openSeriesCalls: []
             property int leaveCalls: 0
             property int retryCalls: 0
@@ -362,7 +364,7 @@ TestCase {
         compare(page.routeName, "movies.movie");
         compare(page.displayTitle, "Arrival");
         compare(page.errorMessage, "");
-        compare(controller.openMovieCalls.length, 1);
+        compare(controller.openMovieCalls.length, 0);
         compare(page.selectedVideoId, "video-1");
         compare(page.resumeSeconds, 120);
         compare(page.playButton.text, "Resume");
@@ -373,13 +375,27 @@ TestCase {
 
         page.playSelected();
         wait(0);
-        compare(controller.playMovieCalls.length, 1);
-        compare(controller.playMovieCalls[0].videoId, "video-1");
-        compare(controller.playMovieCalls[0].startSeconds, 120);
+        compare(controller.playViewingCalls.length, 1);
+        compare(controller.playViewingCalls[0], {
+            titleKind: "movie", titleId: "movie-1", videoId: "video-1", title: "Arrival", positionSeconds: 120
+        });
         page.startOver();
         wait(0);
-        compare(controller.playMovieCalls.length, 2);
-        compare(controller.playMovieCalls[1].startSeconds, 0);
+        compare(controller.playViewingCalls.length, 2);
+        compare(controller.playViewingCalls[1].positionSeconds, 0);
+        controller.playViewingCalls = [];
+
+        page.openDiscMenu();
+        compare(controller.discMenuCalls.length, 0);
+        movie.videos[0].source = { kind: "disc", format: "bluray", menu: true, playable: true, unavailableReason: null };
+        page.load();
+        wait(0);
+        page.openDiscMenu();
+        compare(controller.playViewingCalls.length, 0);
+        compare(controller.discMenuCalls, [{
+            titleKind: "movie", titleId: "movie-1", videoId: "video-1", title: "Arrival", positionSeconds: 120,
+            format: "bluray", extras: [{ videoId: "extra-video-1", titleId: "extra-1" }]
+        }]);
 
         page.toggleWatched();
         wait(0);

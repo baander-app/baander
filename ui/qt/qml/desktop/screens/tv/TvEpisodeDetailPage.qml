@@ -141,10 +141,6 @@ FocusScope {
             }
             root.episode = data;
             root.errorMessage = "";
-            if (root.controller && typeof root.controller.openSeriesDetail === "function"
-                    && root.seriesPublicId.length > 0) {
-                root.controller.openSeriesDetail(root.seriesPublicId);
-            }
             root.loadCredits(1);
             root.loadIntroSegments();
         });
@@ -204,10 +200,6 @@ FocusScope {
             return;
         }
         const start = root.resumeSeconds;
-        if (root.controller && typeof root.controller.playEpisodeVideo === "function") {
-            root.controller.playEpisodeVideo(String(video.publicId), start);
-            return;
-        }
         if (root.controller && typeof root.controller.playViewingItem === "function") {
             root.controller.playViewingItem({
                 titleKind: "episode",

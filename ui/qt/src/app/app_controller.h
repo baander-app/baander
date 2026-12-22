@@ -33,6 +33,7 @@
 #include "playback/video_playback_engine.h"
 #include "playback/video_player_session.h"
 
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -306,13 +307,29 @@ public:
     Q_INVOKABLE void playMovieVideo(const QString &videoId, double startSeconds);
     Q_INVOKABLE void playEpisodeVideo(const QString &videoId, double startSeconds);
     Q_INVOKABLE void playViewingItem(const QVariantMap &item);
+    /**
+     * Opens the menu of a disc version. The request names the film as playViewingItem does, with
+     * positionSeconds as the place its own playback resumes at. Its extras list pairs a videoId
+     * with the titleId an extra records progress under, for titles the menu starts that are not
+     * the film, and its format is the disc's, dvd or bluray.
+     */
+    Q_INVOKABLE void openDiscMenu(const QVariantMap &request);
+    /** Leaves a disc menu that failed and plays the film it was opened for. */
+    Q_INVOKABLE void playDiscFeature();
     Q_INVOKABLE void requestLeavePlayer();
     Q_INVOKABLE void retryVideoPlayback();
     Q_INVOKABLE void submitRailPin(const QString &pin);
     Q_INVOKABLE void cancelRailPin();
 
-    /** Supplies the signed-in desktop session's API client when no TV member API is active. */
+    /** Supplies the signed-in desktop session's API client, which the engines use in desktop mode. */
     void setDesktopApiClient(core::ApiClient *api);
+
+    /**
+     * Chooses whose account the shared engines use: the signed-in desktop session, or the active
+     * TV member. A change stops playback, because media and progress belong to one account.
+     */
+    void setDesktopMode(bool desktop);
+    bool desktopMode() const { return desktopMode_; }
 
     void shutdown();
 
@@ -378,6 +395,8 @@ private:
     void onActiveMemberChanged();
     void attachLiveSession(const QString &memberId);
     void bindActiveMemberClient(const QString &memberId);
+    void sendViewingProgress(const QString &videoId, const QJsonObject &body,
+                             std::function<void(bool ok, const QString &error)> done);
     void resetPlaybackForMemberSwitch();
     void refreshViewingAll();
     void clearViewingData();
@@ -390,11 +409,13 @@ private:
     void clearCreditWarning();
     void applyAccessResult(const core::WatchTogetherAccess::Result &result, const QString &key,
                            const QStringList &memberIds);
-    void startVideoPlayback(playback::VideoPlaybackRequest request);
+    void startVideoPlayback(playback::VideoPlaybackRequest request, bool discMenu = false);
+    void startAfterAccessCheck(const playback::VideoPlaybackRequest &request, bool discMenu = false);
     void finishLeavePlayer();
     playback::VideoPlaybackRequest buildVideoRequest(const QString &videoId, const QString &titleKind,
                                                      const QString &titleId, const QString &title,
                                                      double startSeconds) const;
+    std::optional<playback::VideoPlaybackRequest> viewingItemRequest(const QVariantMap &item) const;
     bool videoHasDiscMenu(const QString &videoId) const;
     void setPlayerOpen(bool open);
     void setVideoError(const QString &message);
@@ -438,6 +459,7 @@ private:
 
     QPointer<core::ApiClient> activeApi_;
     QPointer<core::ApiClient> desktopApi_;
+    bool desktopMode_ = false;
     QString route_ = QStringLiteral("signIn");
     QString returnRoute_;
     QString settingsMemberId_;
@@ -512,7 +534,9 @@ private:
     bool playerOpen_ = false;
     QString playerTitle_;
     QString videoError_;
-    std::optional<playback::VideoPlaybackRequest> lastVideoRequest_;
+    // The film a disc menu was opened for, and the titles of its disc that are extras.
+    std::optional<playback::VideoPlaybackRequest> discFeature_;
+    QHash<QString, QString> discExtras_;
     bool railPinPromptOpen_ = false;
     QString railPinMemberName_;
     QString railPinErrorMessage_;

@@ -289,7 +289,12 @@ private slots:
         QCOMPARE(request.value(u"titleNumber"_s).toInt(), 2);
         QCOMPARE(request.value(u"titleSequence"_s).toInt(), 1);
         QCOMPARE(request.value(u"audioStreamIndex"_s).toInt(), 1);
-        QCOMPARE(played.first().audioStreamIndex.value_or(-1), 1);
+        // The disc numbers its streams itself, so they are not FFmpeg stream indexes.
+        QVERIFY(!played.first().audioStreamIndex.has_value());
+        QVERIFY(played.first().discTracks.has_value());
+        QCOMPARE(played.first().discTracks->audioStream.value_or(-1), 1);
+        QCOMPARE(played.first().discTracks->audioLanguage, u"en"_s);
+        QVERIFY(!played.first().discTracks->subtitleStream.has_value());
 
         // Another state for the same title start does not start it again.
         fixture.server.pushSession(session(u"content"_s, 4, QJsonValue::Null, QJsonArray(), title(1, 912.5)));
@@ -303,6 +308,29 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(played.size(), 2, 5000);
         QCOMPARE(played.last().startPosition, 120.0);
         fixture.client.close();
+    }
+
+    void losingTheMenuDuringATitleIsKeptApartFromAMenuFailure()
+    {
+        Fixture fixture;
+        fixture.server.setSession(session(u"menu"_s, 2, overlay(1)));
+        fixture.startSocket();
+        fixture.client.open(u"disc-video"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"menu"_s, 5000);
+        fixture.server.pushSession(session(u"content"_s, 3, QJsonValue::Null, QJsonArray(), title(1, 0.0)));
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.client.titlePlaying(), 5000);
+        QVERIFY(!fixture.client.lostDuringTitle());
+        fixture.client.failPlayback();
+        QCOMPARE(fixture.client.state(), u"failed"_s);
+        QVERIFY(fixture.client.lostDuringTitle());
+
+        fixture.server.setSession(session(u"menu"_s, 2, overlay(1)));
+        fixture.client.open(u"disc-video"_s);
+        QVERIFY(!fixture.client.lostDuringTitle());
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"menu"_s, 5000);
+        fixture.client.failPlayback();
+        QCOMPARE(fixture.client.state(), u"failed"_s);
+        QVERIFY(!fixture.client.lostDuringTitle());
     }
 
     void followsPresentationListAndAdvancesAfterEnded()

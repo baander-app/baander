@@ -29,7 +29,6 @@ FocusScope {
     property bool watchedBusy: false
     property string selectedVideoId: ""
     property string actionError: ""
-    property var pendingPlay: null
     property var credits: []
     property var creditsMeta: ({})
     property bool creditsLoading: false
@@ -176,17 +175,12 @@ FocusScope {
         root.creditsMeta = {};
         root.creditsError = "";
         root.actionError = "";
-        root.pendingPlay = null;
         root.watchedOverride = null;
         root.favorite = false;
         root.favoriteKnown = false;
         root.movie = null;
         root.notFound = false;
         root.errorMessage = "";
-        if (root.controller && typeof root.controller.openMovieDetail === "function"
-                && root.movieId.length > 0) {
-            root.controller.openMovieDetail(root.movieId);
-        }
         if (!root.api || typeof root.api.get !== "function" || root.movieId.length === 0) {
             root.loading = false;
             root.movie = null;
@@ -263,17 +257,15 @@ FocusScope {
         });
     }
 
-    function finishPendingPlay() {
-        if (!root.pendingPlay || !root.controller) return;
-        const detail = root.controller.movieDetail;
-        if (!detail || typeof detail !== "object") return;
-        if (String(detail.publicId || "") !== String(root.pendingPlay.publicId)) return;
-        const pending = root.pendingPlay;
-        root.pendingPlay = null;
-        root.actionError = "";
-        if (typeof root.controller.playMovieVideo === "function") {
-            root.controller.playMovieVideo(pending.videoId, pending.startSeconds);
-        }
+    function viewingRequest(videoId, startSeconds) {
+        const start = Number(startSeconds);
+        return {
+            titleKind: "movie",
+            titleId: root.movieId,
+            videoId: String(videoId),
+            title: root.displayTitle,
+            positionSeconds: isFinite(start) && start > 0 ? start : 0
+        };
     }
 
     function playVideo(videoId, startSeconds) {
@@ -281,26 +273,12 @@ FocusScope {
             root.actionError = "This movie is unavailable for playback.";
             return;
         }
-        if (!root.controller || typeof root.controller.playMovieVideo !== "function") {
+        if (!root.controller || typeof root.controller.playViewingItem !== "function") {
             root.actionError = "Playback is unavailable.";
             return;
         }
-        const startValue = Number(startSeconds);
-        const start = isFinite(startValue) && startValue > 0 ? startValue : 0;
-        const needsWait = typeof root.controller.openMovieDetail === "function"
-            && root.controller.movieDetail !== undefined;
-        if (needsWait) {
-            root.pendingPlay = { publicId: root.movieId, videoId: String(videoId), startSeconds: start };
-            const detail = root.controller.movieDetail;
-            if (!detail || typeof detail !== "object"
-                    || String(detail.publicId || "") !== root.movieId) {
-                root.controller.openMovieDetail(root.movieId);
-            }
-            root.finishPendingPlay();
-            return;
-        }
         root.actionError = "";
-        root.controller.playMovieVideo(String(videoId), start);
+        root.controller.playViewingItem(root.viewingRequest(videoId, startSeconds));
     }
 
     function playSelected() {
@@ -325,7 +303,18 @@ FocusScope {
     function openDiscMenu() {
         const video = root.selectedVideo;
         if (!video || !root.hasDiscMenu) return;
-        root.playVideo(String(video.publicId), 0);
+        if (!root.controller || typeof root.controller.openDiscMenu !== "function") {
+            root.actionError = "Playback is unavailable.";
+            return;
+        }
+        root.actionError = "";
+        const request = root.viewingRequest(video.publicId, root.resumeSeconds);
+        request.format = root.selectedSource.format ? String(root.selectedSource.format) : "";
+        // The menu can start a title the movie lists as an extra, which has its own progress.
+        request.extras = root.extras
+            .filter(extra => extra && extra.videoPublicId && extra.placementPublicId)
+            .map(extra => ({ videoId: String(extra.videoPublicId), titleId: String(extra.placementPublicId) }));
+        root.controller.openDiscMenu(request);
     }
 
     function markWatched(watched) {
@@ -451,13 +440,6 @@ FocusScope {
     }
 
     Component.onCompleted: root.load()
-
-    Connections {
-        target: root.controller
-        enabled: root.controller !== null
-        ignoreUnknownSignals: true
-        function onViewingChanged() { root.finishPendingPlay(); }
-    }
 
     Rectangle {
         anchors.fill: parent
