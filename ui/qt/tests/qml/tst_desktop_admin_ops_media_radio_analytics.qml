@@ -55,6 +55,15 @@ TestCase {
         }
     }
 
+    Component {
+        id: routerComponent
+        QtObject {
+            property var query: ({})
+            signal routeChanged()
+            function replace(path) {}
+        }
+    }
+
     Component { id: mediaComponent; AdminMediaPage {} }
     Component { id: radioComponent; AdminRadioPage {} }
     Component { id: analyticsComponent; AdminAnalyticsPage {} }
@@ -128,6 +137,109 @@ TestCase {
         const adminStorage = adminPage.tabLoader.item
         verify(!findChild(adminStorage, "mediaCheckMissing").visible)
         verify(!findChild(adminStorage, "mediaPruneMissing").visible)
+    }
+
+    function downloadRow(id, fields) {
+        return Object.assign({
+            id: id, userId: "user00000000000000001", userName: "Astrid", video: "video0000000000000001",
+            title: "Stalker", device: "device000000000000001", state: "ready", reason: null,
+            sizeBytes: 1572864, ageSeconds: 3900, createdAt: "2026-12-19T10:00:00Z"
+        }, fields || ({}))
+    }
+
+    function downloadList(rows) {
+        return testCase.ok({ data: rows, meta: { storageInUseBytes: 3145728, storageLimitBytes: 10737418240 } })
+    }
+
+    function openDownloadsTab(api) {
+        const auth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
+        const router = createTemporaryObject(routerComponent, testCase.Window.window.contentItem, { query: { tab: "downloads" } })
+        const page = createTemporaryObject(mediaComponent, testCase.Window.window.contentItem, { api: api, auth: auth, router: router })
+        tryVerify(function() { return page.tabLoader.item !== null && page.tabLoader.item.objectName === "adminMediaDownloadsTab" })
+        return page.tabLoader.item
+    }
+
+    function test_media_downloads_tab_lists_holders_states_and_storage() {
+        const api = createApi()
+        let rows = [
+            downloadRow("download0000000000001"),
+            downloadRow("download0000000000002", { userId: null, userName: null, title: null, state: "failed", reason: "server_storage_full" })
+        ]
+        api.responder = function(method, path) {
+            if (method === "GET" && path === "/api/admin/downloads") return testCase.downloadList(rows)
+            return null
+        }
+        const tab = openDownloadsTab(api)
+        tryVerify(function() { return findChild(tab, "downloadRow-download0000000000002") !== null })
+        compare(findChild(tab, "downloadsStorage").value, "3.0 MB")
+        compare(findChild(tab, "downloadsStorage").sub, "of 10.0 GB limit")
+
+        const first = findChild(tab, "downloadRow-download0000000000001")
+        compare(findChild(first, "downloadTitle").text, "Stalker")
+        compare(findChild(first, "downloadOwner").text, "Astrid · user00000000000000001 · device device000000000000001")
+        compare(findChild(first, "downloadState").text, "Ready · 1.5 MB · 1h 5m old")
+        verify(findChild(first, "downloadDiscard-download0000000000001").visible)
+
+        const second = findChild(tab, "downloadRow-download0000000000002")
+        compare(findChild(second, "downloadTitle").text, "—")
+        compare(findChild(second, "downloadOwner").text, "— · device device000000000000001")
+        compare(findChild(second, "downloadState").text, "Failed · Download storage full · 1.5 MB · 1h 5m old")
+        verify(!findChild(second, "downloadDiscard-download0000000000002").visible)
+
+        const timer = findChild(tab, "downloadsRefresh")
+        compare(timer.interval, 5000)
+        verify(timer.running)
+        rows = []
+        timer.interval = 20
+        tryVerify(function() { return findChild(tab, "downloadsEmpty").visible })
+        tab.visible = false
+        verify(!timer.running)
+    }
+
+    function test_media_downloads_discard_confirms_and_shows_a_refusal() {
+        const api = createApi()
+        const id = "download0000000000001"
+        const path = "/api/admin/downloads/" + id
+        let refuse = true
+        let rows = [downloadRow(id)]
+        api.responder = function(method, requested) {
+            if (method === "GET" && requested === "/api/admin/downloads") return testCase.downloadList(rows)
+            if (method === "DELETE" && requested === path) {
+                if (refuse) return testCase.fail(404, "Download not found.")
+                rows = []
+                return testCase.ok({ data: testCase.downloadRow(id, { state: "released" }) })
+            }
+            return null
+        }
+        const tab = openDownloadsTab(api)
+        const button = function() { return findChild(tab, "downloadDiscard-" + id) }
+        tryVerify(function() { return button() !== null })
+        const dialog = findChild(tab, "downloadsDiscardDialog")
+
+        button().activate()
+        tryVerify(function() { return dialog.opened })
+        verify(dialog.message.indexOf("Stalker is cancelled") === 0)
+        verify(dialog.message.indexOf("Files already on devices stay there.") > 0)
+        compare(api.calls("DELETE", path).length, 0)
+        dialog.cancelButton.activate()
+        tryVerify(function() { return !dialog.visible })
+        compare(api.calls("DELETE", path).length, 0)
+
+        button().activate()
+        tryVerify(function() { return dialog.opened })
+        dialog.confirmButton.activate()
+        tryVerify(function() { return tab.discardError.length > 0 && dialog.opened })
+        const notice = findChild(dialog.contentItem, "downloadsDiscardError")
+        compare(notice.text, "The download was not discarded: Download not found.")
+        compare(api.calls("DELETE", path).length, 1)
+
+        refuse = false
+        const listed = api.calls("GET", "/api/admin/downloads").length
+        dialog.confirmButton.activate()
+        tryVerify(function() { return findChild(tab, "downloadsEmpty").visible })
+        compare(api.calls("DELETE", path).length, 2)
+        compare(api.calls("GET", "/api/admin/downloads").length, listed + 1)
+        verify(!dialog.opened)
     }
 
     function test_radio_stats_search_country_filter_and_partial_note() {

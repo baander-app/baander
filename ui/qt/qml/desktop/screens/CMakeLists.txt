@@ -122,6 +122,7 @@ qt_add_qml_module(desktop_screens
         admin/ops/AdminDiagnosticsTab.qml
         admin/ops/AdminMediaTranscodeTab.qml
         admin/ops/AdminMediaStorageTab.qml
+        admin/ops/AdminMediaDownloadsTab.qml
         admin/ops/AdminAnalyticsActivityTab.qml
         admin/ops/AdminAnalyticsRecommendationsTab.qml
         admin/ops/AdminSettingRow.qml

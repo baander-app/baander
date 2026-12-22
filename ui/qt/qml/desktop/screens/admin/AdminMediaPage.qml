@@ -7,14 +7,15 @@ OpsPage {
     id: root
     routeName: "admin.media"
     title: "Media"
-    subtitle: "Transcode sessions, storage usage and missing-file maintenance."
+    subtitle: "Transcode sessions, storage usage, member downloads and missing-file maintenance."
     iconName: "admin"
     requiresSuperAdmin: false
 
     property string currentTab: "transcode"
     readonly property var tabModel: [
         { key: "transcode", label: "Transcode" },
-        { key: "storage", label: "Storage" }
+        { key: "storage", label: "Storage" },
+        { key: "downloads", label: "Downloads" }
     ]
     readonly property alias tabs: tabs
     readonly property alias tabLoader: tabLoader
@@ -22,7 +23,7 @@ OpsPage {
     function _tabFromRoute() {
         const query = root.router && root.router.query ? root.router.query : ({})
         const requested = query.tab !== undefined ? String(query.tab) : ""
-        return requested === "storage" ? "storage" : "transcode"
+        return requested === "storage" || requested === "downloads" ? requested : "transcode"
     }
 
     function selectTab(key) {
@@ -66,7 +67,8 @@ OpsPage {
         anchors.bottom: parent.bottom
         anchors.topMargin: 56
         active: root.allowed
-        sourceComponent: root.currentTab === "transcode" ? transcodeComponent : storageComponent
+        sourceComponent: root.currentTab === "downloads" ? downloadsComponent
+            : (root.currentTab === "storage" ? storageComponent : transcodeComponent)
     }
 
     Component {
@@ -81,6 +83,13 @@ OpsPage {
         AdminMediaStorageTab {
             api: root.effectiveApi
             superAuthorized: root.superAdmin
+        }
+    }
+
+    Component {
+        id: downloadsComponent
+        AdminMediaDownloadsTab {
+            api: root.effectiveApi
         }
     }
 }

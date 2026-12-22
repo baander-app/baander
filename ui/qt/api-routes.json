@@ -4366,6 +4366,34 @@
     },
     {
       "method": "get",
+      "path": "/api/admin/downloads",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.userId",
+          "data.userName",
+          "data.title",
+          "data.device",
+          "data.state",
+          "data.reason",
+          "data.sizeBytes",
+          "data.ageSeconds",
+          "meta.storageInUseBytes",
+          "meta.storageLimitBytes"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/downloads/{download}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
       "path": "/api/monitor/rate-limiters",
       "request": [],
       "responses": {

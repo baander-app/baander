@@ -343,10 +343,10 @@ Paths below are relative to `ui/qt` unless they start with another top-level dir
 
 **Files:** new `qml/desktop/screens/admin/ops/AdminMediaDownloadsTab.qml`, `admin/AdminMediaPage.qml`, `api-routes.json`, `tests/qml`.
 
-**Approach:** follow `AdminDownloadsPage.tsx`, including the storage limit, paging and the discard dialog's text about files on devices.
+**Approach:** follow `AdminDownloadsPage.tsx`, including the storage limit and the discard dialog's text about files on devices. The route answers every download at once, so there is no paging.
 
 **Test scenarios:**
-- Rows, owner, state and storage use show; paging requests the next offset.
+- Rows, owner, state and storage use show.
 - Discard asks first, sends one DELETE and reloads; a refusal shows its message.
 
 **Verification:** the scenarios pass.
