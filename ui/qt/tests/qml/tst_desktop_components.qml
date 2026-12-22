@@ -332,6 +332,29 @@ TestCase {
         tooltip.shown = false;
     }
 
+    Component { id: plainTextComponent; DesktopText {} }
+
+    function test_server_text_with_markup_shows_literally() {
+        // An AutoText label reserves the size an <img> tag declares and then fetches its source.
+        const name = "Bad <img src=\"http://127.0.0.1:1/x.png\" width=\"400\" height=\"400\"> <b>name</b>";
+        const label = createTemporaryObject(plainTextComponent, testCase, { text: name });
+        const reference = createTemporaryObject(plainTextComponent, testCase, { text: "Bad name" });
+        compare(label.textFormat, Text.PlainText);
+        compare(label.implicitHeight, reference.implicitHeight);
+        verify(label.implicitWidth > reference.implicitWidth * 4);
+    }
+
+    function test_uuids_are_valid_and_differ() {
+        const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+        const seen = {};
+        for (let i = 0; i < 50; ++i) {
+            const id = DesktopUuid.create();
+            verify(pattern.test(id));
+            seen[id] = true;
+        }
+        compare(Object.keys(seen).length, 50);
+    }
+
     function test_tooltip_uses_the_shell_layer_and_positions_below_its_target() {
         const host = create(hostComponent, {});
         DesktopTooltipLayer.host = host;

@@ -5,7 +5,7 @@ import Baander.Desktop.Components
 /**
  * Right-click menu for music items, shared by the column browser, track rows and cover cards.
  * Mirrors the web song, album and artist menus: playback and queue actions, navigation,
- * playlist submenus, favorites, lyrics and item information.
+ * playlist submenus, favorites, lyrics and item information. Failed actions show a toast.
  */
 Item {
     id: root
@@ -22,7 +22,6 @@ Item {
     property string artistNameFallback: ""
     property string albumLanguage: ""
 
-    property string lastError: ""
     property string favoriteLabelText: "Add to Favorites"
     property bool favoriteKnown: false
     property bool favorite: false
@@ -220,7 +219,6 @@ Item {
     function openFor(x, y, itemKind, item) {
         root.kind = stringValue(itemKind);
         root.contextItem = item && typeof item === "object" ? item : ({});
-        root.lastError = "";
         root.favoriteKnown = false;
         root.favorite = false;
         root.favoriteBusy = false;
@@ -287,18 +285,14 @@ Item {
         const path = "/api/user/" + plural + "/loved/" + encodeURIComponent(id);
         const generation = ++root.favoriteGeneration;
         root.favoriteBusy = true;
-        root.lastError = "";
         root.refreshModel();
         const finish = function(response) {
+            const saved = helper.ok(response);
+            if (!saved) DesktopToasts.failure(response, "Could not update Favorites. Try again.");
+            // The menu may show another item by now.
             if (generation !== root.favoriteGeneration) return;
             root.favoriteBusy = false;
-            if (!helper.ok(response)) {
-                root.lastError = helper.errorMessage(response, "Could not update Favorites. Try again.");
-                root.refreshModel();
-                return;
-            }
-            root.favorite = target;
-            root.favoriteKnown = true;
+            if (saved) root.favorite = target;
             root.refreshModel();
         };
         if (target) helper.put(path, {}, finish);
@@ -376,21 +370,19 @@ Item {
     }
 
     function queueTracks(tracks, mode) {
-        if (!root.controller || !root.controller.musicEngine || tracks.length === 0) return false;
-        const engine = root.controller.musicEngine;
-        if (mode === "next" && typeof engine.insertAfterCurrent === "function") {
-            return engine.insertAfterCurrent(tracks);
+        if (tracks.length === 0) {
+            DesktopToasts.error("There are no playable songs here.");
+            return;
         }
-        if (mode === "last" && typeof engine.addToQueue === "function") {
-            return engine.addToQueue(tracks);
-        }
-        return false;
+        const engine = root.controller ? root.controller.musicEngine : null;
+        const queued = !!engine && (mode === "next" ? engine.insertAfterCurrent(tracks) : engine.addToQueue(tracks));
+        if (!queued) DesktopToasts.error("Could not add to the queue.");
     }
 
     function playSong() {
         const song = songData();
         if (!song.available) return;
-        if (!player.playTrack(song, songExtras(song))) root.lastError = player.lastError;
+        if (!player.playTrack(song, songExtras(song))) DesktopToasts.error(player.lastError);
     }
 
     function queueSong(mode) {
@@ -399,24 +391,21 @@ Item {
         root.queueTracks([player.trackFromSong(song, songExtras(song))], mode);
     }
 
+    /** Calls back with the album's songs. A failed read or an empty album shows a toast instead. */
     function fetchAlbumSongs(callback) {
         const album = albumData();
         if (album.songs.length > 0) {
             callback(album.songs);
             return;
         }
-        if (!root.api || album.publicId.length === 0) {
-            callback([]);
-            return;
-        }
         helper.get("/api/albums/" + encodeURIComponent(album.publicId), null, function(response) {
             if (!helper.ok(response)) {
-                root.lastError = helper.errorMessage(response, "Failed to load album.");
-                callback([]);
+                DesktopToasts.failure(response, "Failed to load album.");
                 return;
             }
-            const data = helper.payload(response) || ({});
-            callback(Array.isArray(data.songs) ? data.songs : []);
+            const songs = helper.arrayOf((helper.payload(response) || ({})).songs);
+            if (songs.length === 0) DesktopToasts.error("This album has no songs.");
+            else callback(songs);
         });
     }
 
@@ -424,7 +413,7 @@ Item {
         const album = albumData();
         root.fetchAlbumSongs(function(songs) {
             if (!player.playAll(album.publicId, album.title, songs, albumExtras(album), shuffle)) {
-                root.lastError = player.lastError;
+                DesktopToasts.error(player.lastError);
             }
         });
     }
@@ -439,12 +428,13 @@ Item {
     function addAlbumToPlaylist(playlistId) {
         const album = albumData();
         root.fetchAlbumSongs(function(songs) {
-            const ids = [];
-            for (let i = 0; i < songs.length; ++i) {
-                if (songs[i] && songs[i].publicId) ids.push(String(songs[i].publicId));
-            }
-            root.postSongsToPlaylist(playlistId, ids, 0);
+            root.postSongsToPlaylist(playlistId, root.publicIdsOf(songs), 0);
         });
+    }
+
+    function publicIdsOf(songs) {
+        return songs.filter(function(song) { return song && song.publicId; })
+            .map(function(song) { return String(song.publicId); });
     }
 
     function postSongsToPlaylist(playlistId, ids, index) {
@@ -461,7 +451,7 @@ Item {
                     { songId: ids[index] }, function(response) {
             if (!helper.ok(response)) {
                 root.addBusy = false;
-                root.lastError = helper.errorMessage(response, "Failed to add song to playlist.");
+                DesktopToasts.failure(response, "Failed to add song to playlist.");
                 return;
             }
             if (index + 1 >= ids.length) root.addBusy = false;
@@ -476,10 +466,11 @@ Item {
         helper.post("/api/playlists/" + encodeURIComponent(playlistId) + "/songs",
                     { songId: song.publicId }, function(response) {
             root.addBusy = false;
-            if (!helper.ok(response)) root.lastError = helper.errorMessage(response, "Failed to add song to playlist.");
+            if (!helper.ok(response)) DesktopToasts.failure(response, "Failed to add song to playlist.");
         });
     }
 
+    /** Calls back with the artist's songs; a failed read shows its toast and ends the action. */
     function fetchArtistSongs(artist, callback) {
         const rows = [];
         if (!root.api || artist.publicId.length === 0) {
@@ -495,8 +486,7 @@ Item {
             if (cursor.length > 0) query.cursor = cursor;
             helper.get("/api/songs/", query, function(response) {
                 if (!helper.ok(response)) {
-                    root.lastError = helper.errorMessage(response, "The artist's songs could not be loaded.");
-                    callback(rows);
+                    DesktopToasts.failure(response, "The artist's songs could not be loaded.");
                     return;
                 }
                 const raw = helper.arrayOf(helper.payload(response));
@@ -517,7 +507,7 @@ Item {
         const artist = artistData();
         root.fetchArtistSongs(artist, function(songs) {
             if (!player.playAll(artist.publicId, artist.name, songs, { artistName: artist.name, artworkUrl: artist.artworkUrl }, shuffle)) {
-                root.lastError = player.lastError;
+                DesktopToasts.error(player.lastError);
             }
         });
     }
@@ -526,9 +516,7 @@ Item {
         if (root.kind === "album") {
             const album = albumData();
             root.fetchAlbumSongs(function(songs) {
-                if (songs.length === 0) return;
-                const first = songs[0];
-                addDialog.openFor(String(first.publicId || ""), String(first.title || album.title));
+                addDialog.openFor(root.publicIdsOf(songs), album.title);
             });
             return;
         }

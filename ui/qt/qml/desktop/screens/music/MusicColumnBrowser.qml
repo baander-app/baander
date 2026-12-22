@@ -25,7 +25,6 @@ FocusScope {
     property string selectedAlbumId: ""
     property string selectedAlbumTitle: ""
     property string selectedArtistName: ""
-    property string playbackError: ""
 
     property bool genresLoading: false
     property bool artistsLoading: false
@@ -276,9 +275,8 @@ FocusScope {
     function playSong(index) {
         const song = root.songs[index];
         if (!song) return;
-        root.playbackError = "";
         if (song.available === false) {
-            root.playbackError = "This song is unavailable.";
+            DesktopToasts.error("This song is unavailable.");
             return;
         }
         const extras = {
@@ -290,7 +288,7 @@ FocusScope {
         const name = root.selectedAlbumTitle || root.selectedArtistName ||
             (root.selectedGenreId.length > 0 ? "Songs by genre" : "Songs");
         if (!player.playSongFromList(sourceId, name, root.songs, index, extras)) {
-            root.playbackError = player.lastError;
+            DesktopToasts.error(player.lastError);
         }
     }
 
@@ -412,9 +410,6 @@ FocusScope {
         id: addDialog
         api: root.api
         host: root.Window.window ? root.Window.window.contentItem : root.parent
-        onAdded: function(playlistPublicId, playlistName) {
-            root.playbackError = "";
-        }
     }
 
     Rectangle {

@@ -86,10 +86,12 @@ FocusScope {
 
     Component.onCompleted: {
         DesktopTooltipLayer.host = tooltipHost
+        DesktopToasts.host = root
         root.ready = true
     }
     Component.onDestruction: {
         if (DesktopTooltipLayer.host === tooltipHost) DesktopTooltipLayer.host = null
+        if (DesktopToasts.host === root) DesktopToasts.host = null
     }
 
     function navigate(path) { router.navigate(path); }

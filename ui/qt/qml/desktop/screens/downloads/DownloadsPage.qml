@@ -128,15 +128,6 @@ FocusScope {
 
     function focusInitial() { root.forceActiveFocus(); }
 
-    function uuid() {
-        const template = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx";
-        return template.replace(/[xy]/g, function(c) {
-            const r = Math.floor(Math.random() * 16);
-            const v = c === "x" ? r : ((r & 0x3) | 0x8);
-            return v.toString(16);
-        });
-    }
-
     function responseError(response) {
         const reason = response && response.errorReason ? String(response.errorReason) : "";
         root.lastErrorReason = reason;
@@ -940,7 +931,7 @@ FocusScope {
         root.notice = "";
         root.pendingAction = "start";
         root.api.post("/api/downloads", {
-            requestId: root.uuid(),
+            requestId: DesktopUuid.create(),
             video: video,
             deviceId: root.selectedDeviceId,
             device: root.deviceCapabilities,

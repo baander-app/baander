@@ -37,4 +37,7 @@ Text {
     // A text item never paints outside its own bounds, even when a parent constrains it below
     // its implicit line box. Size containers from implicitHeight instead of clipping glyphs.
     clip: true
+    // Names and descriptions come from the server, and AutoText would render markup in them and
+    // fetch the source of an <img> tag. A caller with markup of its own sets another format.
+    textFormat: Text.PlainText
 }

@@ -657,7 +657,9 @@ Details and Lyrics tabs; the Queue tab plays entries through the shared queue/en
 shared `LyricsModel` (loading, error with retry, empty/instrumental, synced lines with active-line highlight).
 The now-playing bar binds artwork, title, artist, transport, progress, volume, mute, queue, lyrics, context-panel
 and fullscreen controls to the shared `AppController` playback objects through `DesktopPlaybackState`.
-`DesktopToastOverlay` shows dismissible toasts (`DesktopShell.notify(text, kind)`), and
+`DesktopToastOverlay` shows dismissible toasts, each for four seconds. Pages, menus and helpers raise one through the
+`DesktopToasts` singleton, which `DesktopShell` hosts: `failure(response, fallback)` shows the server's message of a
+failed `desktopApi` response, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client.
 `DesktopShortcutsOverlay` lists the keyboard shortcuts: `Ctrl+K`/`Ctrl+F` search, `Ctrl+B` toggle sidebar,
 `Ctrl+J` toggle context panel, `F1` help, `F11` full screen and `Ctrl+Shift+M` switch mode.
 `DesktopMenu` also opens `submenu` entries beside the main list. `DesktopItemContextMenu` is the shared
@@ -667,9 +669,11 @@ Lyrics and Get Info; album entries cover Play All, Shuffle All, Play Next/Last, 
 submenu, Favorites and Get Info; artist entries cover Play/Shuffle All Songs, Favorites and Get Info.
 `MusicLyricsDialog` reads cached lyrics, renders synced or plain lines and offers admins a LRCLIB fetch;
 `MusicEngine::insertAfterCurrent()` and `addToQueue()` update the live queue without restarting playback.
-Movie cards open their action menu on right-click as well as the More button, including the party entries
-from `DesktopPartyActions` (Start a jam/watch party, room submenu and Add to party when following a
-matching party). `MusicListHeader` drives the browse list columns with sortable headers and a right-click
+Movie cards open `DesktopVideoMenu` on right-click as well as the More button. That menu serves one movie or
+episode (`kind`, `item`): play or resume, details, party entries, watched, the owner's `extraEntries`, and for a
+movie Favorites and collections. An owner places it once and calls `openAt(source, x, y)`. The party entries come
+from `DesktopPartyActions`: Start a jam/watch party, room submenu and Add to party when following a matching
+party; a guest gets Add to party only. `MusicListHeader` drives the browse list columns with sortable headers and a right-click
 column visibility checklist rendered by `MusicListRow`. `DesktopWatchedMenu` opens on right-click for the
 series header, season tabs, episode rows and episode detail header, and `DesktopTabs` forwards per-tab
 right-clicks through `tabContextRequested`. `MusicColumnBrowser` follows the web ColumnBrowserView: three
@@ -724,7 +728,7 @@ separate popup surface over the fullscreen shell.
 |---|---|
 | `DesktopButton` | `text`, `variant` (`primary`, `secondary`, `ghost`, `outline`, `destructive`, `link`), `size` (`sm`, `md`, `lg`, `iconSm`, `icon`, `iconLg`, `iconXs`), `iconName`, `iconOnly`, `alignment`, `checkable`/`checked`, `enabled`; signals `clicked()`, `activated()`; `activate()` |
 | `DesktopIconButton` | icon-only button with `iconName`, `tooltip`, `accessibleName`, optional `size`/`variant` |
-| `DesktopIcon`, `DesktopText`, `DesktopArtwork` | Lucide icon (`name`, `size`, `color`, `filled`), text with `typeRole`, `fontWeight`/`mono` overrides, artwork with `source`, `iconName`, fallback |
+| `DesktopIcon`, `DesktopText`, `DesktopArtwork` | Lucide icon (`name`, `size`, `color`, `filled`), plain text with `typeRole`, `fontWeight`/`mono` overrides, artwork with `source`, `iconName`, fallback |
 | `DesktopTextField`, `DesktopTextArea` | `text`, `placeholderText`, `label`, `errorText`, `readOnly`, `echoMode`, `input`/`area`, `focusInput()`, signals `accepted()`/`escapePressed()` (text field) |
 | `DesktopComboBox` | `options` (strings or `{label, value, disabled}`), `value`, `optionSelected(value)`, `open()`/`close()`, `selectIndex()` |
 | `DesktopCheckBox`, `DesktopSwitch` | `checked`, `text`, `toggled(checked)`, `toggle()` |
@@ -735,6 +739,8 @@ separate popup surface over the fullscreen shell.
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
 | `DesktopTooltip` | `text`, `shown`, `target`, rendered in `DesktopTooltipLayer` |
+| `DesktopToasts` | singleton with `failure(response, fallback)`, `success(text)`, `error(text)`, `show(text, kind)` |
+| `DesktopUuid` | singleton with `create()`, a version 4 UUID for request IDs |
 | `DesktopSkeleton`, `DesktopSpinner` | loading placeholder (`animated`) and rotating indicator (`running`) |
 | `DesktopEmptyState`, `DesktopErrorState` | `title`, `description`/`message`, `iconName`, `actionText`/`retryText`; `actionActivated()`/`retryRequested()`, `focusInitial()` |
 | `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem` |

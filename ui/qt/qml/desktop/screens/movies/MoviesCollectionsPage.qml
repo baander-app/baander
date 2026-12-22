@@ -2,7 +2,10 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Personal movie collections and metadata franchises with search, create and paging. */
+/**
+ * Personal movie collections and metadata franchises with search, create and paging. A route
+ * with `section=franchises` opens scrolled to the franchises.
+ */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
@@ -29,6 +32,9 @@ FocusScope {
     property string createName: ""
     property bool creating: false
     property string createError: ""
+    /** Holds the view at the franchises until it is scrolled or another view of the page opens. */
+    property bool showingFranchises: false
+    readonly property real franchisesTop: root.scrollTopOfFranchises()
 
     readonly property int collectionPages: Math.max(1, Number(root.collectionsMeta && root.collectionsMeta.last_page) || 1)
     readonly property int collectionCurrent: Number(root.collectionsMeta && root.collectionsMeta.current_page) || root.page
@@ -57,6 +63,8 @@ FocusScope {
     readonly property alias collectionNext: collectionNextItem
     readonly property alias franchisePrevious: franchisePreviousItem
     readonly property alias franchiseNext: franchiseNextItem
+    readonly property alias franchisesHeading: franchisesHeadingItem
+    readonly property alias scrollArea: scrollAreaItem
 
     focus: false
     activeFocusOnTab: true
@@ -81,6 +89,7 @@ FocusScope {
 
     function navigate(path) {
         if (!root.router || typeof root.router.navigate !== "function") return;
+        root.showingFranchises = false;
         root.selfNavigating = true;
         try { root.router.navigate(path); } finally { root.selfNavigating = false; }
     }
@@ -98,8 +107,31 @@ FocusScope {
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         root.franchisePage = Math.max(1, Number(root.queryParam("franchisePage", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
+        root.showingFranchises = root.queryParam("section", "") === "franchises";
         root.loadCollections();
         root.loadFranchises();
+        root.followFranchises();
+    }
+
+    function scrollTopOfFranchises() {
+        const view = scrollAreaItem.flickableItem;
+        const top = contentColumn.y + franchisesHeadingItem.y;
+        return Math.max(0, Math.min(top, view.contentHeight - view.height));
+    }
+
+    /** The collections above the franchises move them while both lists load. */
+    function followFranchises() {
+        if (root.showingFranchises) scrollAreaItem.flickableItem.contentY = root.scrollTopOfFranchises();
+    }
+
+    onFranchisesTopChanged: root.followFranchises()
+
+    Connections {
+        target: scrollAreaItem.flickableItem
+        function onContentYChanged() {
+            const distance = scrollAreaItem.flickableItem.contentY - root.scrollTopOfFranchises();
+            if (Math.abs(distance) > 1) root.showingFranchises = false;
+        }
     }
 
     function loadCollections() {
@@ -220,9 +252,11 @@ FocusScope {
     }
 
     DesktopScrollArea {
+        id: scrollAreaItem
         anchors.fill: parent
 
         Column {
+            id: contentColumn
             x: 28
             y: 24
             width: Math.max(0, parent.width - 56)
@@ -427,6 +461,7 @@ FocusScope {
             }
 
             DesktopText {
+                id: franchisesHeadingItem
                 text: "Franchises"
                 typeRole: DesktopTheme.text.subtitle
                 color: DesktopTheme.color.foreground

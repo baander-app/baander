@@ -431,6 +431,9 @@ FocusScope {
                                 router: root.router
                                 collectionId: root.collectionId
                                 onChanged: root.handleChanged()
+                                onAddToCollectionRequested: function(movie) {
+                                    addDialogItem.openFor(movie.publicId, movie.title);
+                                }
                             }
 
                             Row {

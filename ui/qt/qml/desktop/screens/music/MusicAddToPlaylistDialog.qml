@@ -4,7 +4,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Adds a song to an existing non-smart playlist or creates a new playlist and adds it.
+ * Adds a song, or the songs of an album, to an existing non-smart playlist or to a new one.
  * Mirrors the web dialog: search playlists, add directly, create-and-add.
  */
 Popup {
@@ -12,7 +12,7 @@ Popup {
     objectName: "musicAddToPlaylistDialog"
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var host: null
-    property string songId: ""
+    property var songIds: []
     property string songTitle: ""
     property var playlists: []
     property string searchText: ""
@@ -64,8 +64,9 @@ Popup {
         radius: DesktopTheme.radius.xl
     }
 
-    function openFor(id, title) {
-        root.songId = String(id || "");
+    /** `ids` is one song's public ID or a list of them. */
+    function openFor(ids, title) {
+        root.songIds = Array.isArray(ids) ? ids : [String(ids || "")];
         root.songTitle = String(title || "");
         root.errorMessage = "";
         root.searchText = "";
@@ -105,12 +106,23 @@ Popup {
         });
     }
 
+    /** Adds the songs in order, stops at the first refusal and calls back with the last answer. */
+    function postSongs(playlistPublicId, index, done) {
+        helper.post("/api/playlists/" + encodeURIComponent(playlistPublicId) + "/songs",
+                    { songId: root.songIds[index] }, function(response) {
+            if (helper.ok(response) && index + 1 < root.songIds.length) {
+                root.postSongs(playlistPublicId, index + 1, done);
+            } else {
+                done(response);
+            }
+        });
+    }
+
     function addToPlaylist(playlistPublicId, playlistName) {
         if (root.busy || String(playlistPublicId).length === 0) return;
         root.busy = true;
         root.errorMessage = "";
-        helper.post("/api/playlists/" + encodeURIComponent(String(playlistPublicId)) + "/songs",
-                    { songId: root.songId }, function(response) {
+        root.postSongs(String(playlistPublicId), 0, function(response) {
             root.busy = false;
             if (!helper.ok(response)) {
                 root.errorMessage = helper.errorMessage(response, "Failed to add song to playlist.");
@@ -150,8 +162,7 @@ Popup {
                 root.errorMessage = "The created playlist has no public id.";
                 return;
             }
-            helper.post("/api/playlists/" + encodeURIComponent(id) + "/songs",
-                        { songId: root.songId }, function(addResponse) {
+            root.postSongs(id, 0, function(addResponse) {
                 root.busy = false;
                 if (!helper.ok(addResponse)) {
                     root.errorMessage = helper.errorMessage(addResponse, "Playlist created, but the song could not be added.");

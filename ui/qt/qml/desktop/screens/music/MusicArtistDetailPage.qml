@@ -199,7 +199,7 @@ FocusScope {
         });
     }
 
-    function fetchSongPage(generation, cursor, rows, pagesRead) {
+    function fetchSongPage(generation, cursor, rows, pagesRead, shuffle) {
         const query = { artistId: page.publicId, limit: 100 };
         if (cursor.length > 0) query.cursor = cursor;
         helper.get("/api/songs/", query, function(response) {
@@ -215,13 +215,13 @@ FocusScope {
             const nextCursor = meta.next_cursor ? String(meta.next_cursor) : "";
             const hasNext = meta.has_next_page === true && nextCursor.length > 0 && pagesRead < 100;
             if (hasNext) {
-                page.fetchSongPage(generation, nextCursor, rows, pagesRead + 1);
+                page.fetchSongPage(generation, nextCursor, rows, pagesRead + 1, shuffle);
                 return;
             }
             page.songCache = rows;
             page.songsLoaded = true;
             page.songsLoading = false;
-            page.startPlayback(rows, false);
+            page.startPlayback(rows, shuffle);
         });
     }
 
@@ -247,7 +247,7 @@ FocusScope {
         if (page.songsLoading) return;
         page.songsLoading = true;
         const generation = ++page.songsGeneration;
-        page.fetchSongPage(generation, "", [], 0);
+        page.fetchSongPage(generation, "", [], 0, shuffle);
     }
 
     function toggleLove() {

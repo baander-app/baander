@@ -11,7 +11,6 @@ DesktopText {
     color: DesktopTheme.color.accentText
     horizontalAlignment: alignCenter ? Text.AlignHCenter : Text.AlignLeft
     width: alignCenter && parent ? parent.width : implicitWidth
-    textFormat: Text.PlainText
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true

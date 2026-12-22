@@ -12,6 +12,7 @@ Popup {
     id: root
     property var model: []
     property int itemHeight: 32
+    readonly property int separatorHeight: 9
     property int submenuWidth: 200
     property real baseWidth: 220
     property real baseHeight: 0
@@ -20,6 +21,9 @@ Popup {
     property int submenuCurrentIndex: 0
     property real baseWindowX: 0
     property real baseWindowY: 0
+    /** The point the menu was opened at, in window coordinates. */
+    property real openedAtX: 0
+    property real openedAtY: 0
     property var windowContent: null
 
     readonly property int itemCount: model ? model.length : 0
@@ -102,23 +106,38 @@ Popup {
     }
 
     function showAt(parentX, parentY) {
-        const margin = 8;
         root.baseWidth = root.width > 0 ? root.width : 220;
-        root.baseHeight = Math.min(360, Math.max(1, root.itemCount) * root.itemHeight + 12);
-        root.width = root.baseWidth;
-        root.height = root.baseHeight;
         root.submenuIndex = -1;
         root.submenuModel = [];
         const content = root.activeWindowContent();
         root.windowContent = content;
-        let wx = parentX;
-        let wy = parentY;
+        const point = content && root.placementParent
+            ? root.placementParent.mapToItem(content, parentX, parentY) : Qt.point(parentX, parentY);
+        root.openedAtX = point.x;
+        root.openedAtY = point.y;
+        root.layOut();
+        root.open();
+    }
+
+    function heightFor(entries) {
+        const count = entries ? entries.length : 0;
+        let height = 2 * root.padding + Math.max(0, count - 1) * list.spacing;
+        for (let i = 0; i < count; ++i) {
+            height += root.entry(entries[i]).separator === true ? root.separatorHeight : root.itemHeight;
+        }
+        return Math.min(360, Math.max(root.itemHeight + 2 * root.padding, height));
+    }
+
+    /** Sizes the menu for its entries and keeps it inside the window. */
+    function layOut() {
+        const margin = 8;
+        const content = root.windowContent;
+        let wx = root.openedAtX;
+        let wy = root.openedAtY;
+        root.baseHeight = root.heightFor(root.model);
+        root.width = root.baseWidth;
+        root.height = root.baseHeight;
         if (content) {
-            if (root.placementParent) {
-                const point = root.placementParent.mapToItem(content, parentX, parentY);
-                wx = point.x;
-                wy = point.y;
-            }
             const maxX = Math.max(margin, content.width - root.width - margin);
             wx = Math.max(margin, Math.min(wx, maxX));
             if (wy + root.height + margin > content.height) {
@@ -130,15 +149,17 @@ Popup {
         }
         root.baseWindowX = wx;
         root.baseWindowY = wy;
-        root.placeInWindow(wx, wy);
-        root.open();
+        if (root.submenuOpen) root.updateSubmenuSize();
+        else root.placeInWindow(wx, wy);
     }
+
+    // An owner may add entries once an answer arrives.
+    onModelChanged: if (root.visible) root.layOut()
 
     function sizeForSubmenu() {
         if (!root.submenuOpen) return { width: root.baseWidth, height: root.baseHeight };
-        const mainHeight = root.baseHeight > 0 ? root.baseHeight
-            : Math.min(360, Math.max(1, root.itemCount) * root.itemHeight + 12);
-        const submenuHeight = Math.min(360, Math.max(1, root.submenuCount) * root.itemHeight + 12);
+        const mainHeight = root.baseHeight > 0 ? root.baseHeight : root.heightFor(root.model);
+        const submenuHeight = root.heightFor(root.submenuModel);
         return {
             width: root.baseWidth + 4 + root.submenuWidth,
             height: Math.max(mainHeight, submenuHeight)
@@ -241,7 +262,7 @@ Popup {
                 && ListView.view.currentIndex === index && isEnabled
             readonly property bool hovered: entryMouse.containsMouse && isEnabled
             width: ListView.view ? ListView.view.width : root.width
-            height: isSeparator ? 9 : root.itemHeight
+            height: isSeparator ? root.separatorHeight : root.itemHeight
 
             Rectangle {
                 visible: parent.isSeparator

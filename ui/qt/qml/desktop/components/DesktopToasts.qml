@@ -1,0 +1,28 @@
+pragma Singleton
+import QtQuick
+
+/**
+ * Raises a toast from any desktop page, menu or helper. The desktop shell assigns itself as
+ * `host` and draws the message; while no shell exists the message is dropped.
+ */
+QtObject {
+    id: root
+    property var host: null
+
+    /** `kind` is `info`, `success`, `warning` or `error`. */
+    function show(text, kind) {
+        if (root.host) root.host.notify(text, kind);
+    }
+
+    function success(text) { root.show(text, "success"); }
+    function error(text) { root.show(text, "error"); }
+
+    /** Shows the message of a failed `desktopApi` response, or `fallback` when it carries none. */
+    function failure(response, fallback) {
+        // The request belongs to an account that has signed out since.
+        if (response && response.errorCode === "session_changed") return;
+        const message = response && response.error ? String(response.error) : fallback;
+        const seconds = response ? Number(response.retryAfterSeconds) || 0 : 0;
+        root.error(seconds > 0 ? message + " Try again in " + seconds + " seconds." : message);
+    }
+}

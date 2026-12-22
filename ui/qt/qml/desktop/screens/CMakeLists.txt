@@ -23,6 +23,7 @@ qt_add_qml_module(desktop_screens
         media/MediaStateView.qml
         media/DesktopAddToCollectionDialog.qml
         media/DesktopMovieCard.qml
+        media/DesktopVideoMenu.qml
         media/DesktopSeriesCard.qml
         media/DesktopPersonCard.qml
         media/DesktopViewingCard.qml

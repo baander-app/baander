@@ -977,14 +977,12 @@ FocusScope {
             root.navigate("/movies/" + root.encode(movie.publicId));
             return;
         }
-        if (root.controller && typeof root.controller.openMovieDetail === "function") {
-            root.controller.openMovieDetail(String(movie.publicId));
-        }
-        if (root.controller && typeof root.controller.playMovieVideo === "function") {
-            const start = Number(video.positionSeconds) > 0 ? Number(video.positionSeconds) : 0;
-            root.controller.playMovieVideo(String(video.publicId), start);
-        } else {
-            root.navigate("/movies/" + root.encode(movie.publicId));
-        }
+        root.playViewingItem({
+            titleKind: "movie",
+            titleId: String(movie.publicId),
+            videoId: String(video.publicId),
+            title: String(movie.title || ""),
+            positionSeconds: Math.max(0, Number(video.positionSeconds) || 0)
+        });
     }
 }

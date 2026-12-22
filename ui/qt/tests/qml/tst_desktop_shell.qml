@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.DesktopTheme
+import Baander.Desktop.Components
 import Baander.Desktop.Shell
 
 TestCase {
@@ -526,6 +527,21 @@ TestCase {
         shell.toasts.dismissAt(0);
         compare(shell.toasts.count, 0);
 
+        DesktopToasts.success("Added to the party.");
+        DesktopToasts.failure({ ok: false, status: 429, error: "Too many requests.", retryAfterSeconds: 5 },
+                              "Could not update Favorites. Try again.");
+        DesktopToasts.failure({ ok: false, status: 500, error: "" }, "Could not update Favorites. Try again.");
+        compare(shell.toasts.count, 3);
+        compare(shell.toasts.toastModel.get(0).toastKind, "success");
+        compare(shell.toasts.toastModel.get(1).toastText, "Too many requests. Try again in 5 seconds.");
+        compare(shell.toasts.toastModel.get(1).toastKind, "error");
+        compare(shell.toasts.toastModel.get(2).toastText, "Could not update Favorites. Try again.");
+        shell.toasts.clear();
+        // The answer belongs to the account that has since signed out.
+        DesktopToasts.failure({ ok: false, status: 200, error: "Authentication changed.", errorCode: "session_changed" },
+                              "Could not update Favorites. Try again.");
+        compare(shell.toasts.count, 0);
+
         shell.openShortcutsHelp();
         wait(0);
         compare(shell.shortcutsOpen, true);
@@ -542,5 +558,18 @@ TestCase {
         compare(shell.contextPanelOpen, false);
         shell.toggleContextPanel();
         compare(shell.contextPanelOpen, true);
+    }
+
+    function test_each_toast_stays_for_its_own_duration() {
+        const toasts = createShell().shell.toasts;
+        toasts.toastDuration = 600;
+        toasts.notify("First", "info");
+        wait(400);
+        toasts.notify("Second", "error");
+        toasts.dismissAt(0);
+        wait(350);
+        compare(toasts.count, 1);
+        compare(toasts.toastModel.get(0).toastText, "Second");
+        tryCompare(toasts, "count", 0, 2000);
     }
 }

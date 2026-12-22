@@ -11,6 +11,8 @@ TestCase {
     width: 1200
     height: 800
 
+    readonly property var uuidPattern: /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
     function ok(data, status) {
         return {
             ok: true, status: status || 200, data: data, error: "", errorCode: "",
@@ -34,6 +36,9 @@ TestCase {
         QtObject {
             property var routes: ({})
             property var requests: []
+            /** While true, answers wait in `held` until the test calls them. */
+            property bool holding: false
+            property var held: []
 
             function respond(method, path, body, query, callback) {
                 requests = requests.concat([{ method: method, path: path, body: body || ({}), query: query || ({}) }]);
@@ -44,7 +49,8 @@ TestCase {
                 if (typeof handler === "function") response = handler(body, query, path, method);
                 else if (handler !== undefined) response = handler;
                 else response = failure(404, "Unexpected request " + key);
-                if (typeof callback === "function") callback(response);
+                if (holding) held = held.concat([function() { callback(response); }]);
+                else if (typeof callback === "function") callback(response);
             }
 
             function get(path, callback) { respond("GET", path, null, {}, callback); }
@@ -117,7 +123,42 @@ TestCase {
         id: fakeAuthComponent
         QtObject {
             property bool isAdmin: false
+            property bool guest: false
         }
+    }
+
+    Component {
+        id: toastHostComponent
+        QtObject {
+            property var shown: []
+            function notify(text, kind) { shown = shown.concat([{ text: String(text), kind: String(kind) }]); }
+        }
+    }
+
+    /** Stands in for the shell, which hosts the toasts in the application. */
+    function toastHost() {
+        const host = createTemporaryObject(toastHostComponent, testCase);
+        DesktopToasts.host = host;
+        return host;
+    }
+
+    function cleanup() { DesktopToasts.host = null; }
+
+    function openMenu(kind, item, routes, extra) {
+        const parent = testCase.Window.window.contentItem;
+        const setup = {
+            api: createApi(routes),
+            controller: createTemporaryObject(fakeControllerComponent, parent),
+            router: createTemporaryObject(fakeRouterComponent, parent),
+            auth: createTemporaryObject(fakeAuthComponent, parent, extra || {})
+        };
+        const host = createTemporaryObject(contextMenuHostComponent, parent, {
+            api: setup.api, controller: setup.controller, router: setup.router, auth: setup.auth
+        });
+        setup.menuRoot = host.menu;
+        setup.menuRoot.openFor(10, 10, kind, item);
+        wait(0);
+        return setup;
     }
 
     function createApi(routes) {
@@ -198,6 +239,22 @@ TestCase {
         menu.showAt(20, 20);
         wait(0);
         compare(menu.width, 220);
+        menu.close();
+    }
+
+    function test_desktop_menu_grows_for_entries_that_arrive_while_it_is_open() {
+        const menu = createTemporaryObject(menuComponent, testCase.Window.window.contentItem, {
+            model: [{ id: "a", label: "A" }, { id: "b", label: "B" }]
+        });
+        menu.showAt(20, 700);
+        wait(0);
+        const entries = [];
+        for (let i = 0; i < 8; ++i) entries.push({ id: "entry" + i, label: "Entry " + i });
+        menu.model = entries;
+        waitForRendering(menu.contentItem);
+        verify(menu.listView.height >= menu.listView.contentHeight);
+        const bottom = menu.contentItem.mapToItem(testCase.Window.window.contentItem, 0, menu.contentItem.height).y;
+        verify(bottom <= testCase.Window.window.contentItem.height);
         menu.close();
     }
 
@@ -287,7 +344,7 @@ TestCase {
         menuRoot.menu.triggerSubmenuIndex(chooseIndex);
         wait(0);
         compare(menuRoot.addDialog.opened, true);
-        compare(menuRoot.addDialog.songId, "song1");
+        compare(menuRoot.addDialog.songIds, ["song1"]);
         menuRoot.addDialog.close();
 
         triggerMenuId(menuRoot, "favorite");
@@ -453,7 +510,128 @@ TestCase {
         compare(addRequests.length, 1);
         compare(addRequests[0].body.item.type, "song");
         compare(addRequests[0].body.item.id, "song1");
-        verify(String(addRequests[0].body.requestId).length > 0);
+        verify(uuidPattern.test(addRequests[0].body.requestId));
+        triggerMenuId(menuRoot, "partyAdd");
+        wait(0);
+        const repeated = api.requestsFor("POST", "/api/party/sessions/party-active/queue")[1];
+        verify(uuidPattern.test(repeated.body.requestId));
+        verify(repeated.body.requestId !== addRequests[0].body.requestId);
+    }
+
+    function test_guest_adds_to_the_party_they_follow_but_cannot_start_one() {
+        const toasts = toastHost();
+        const setup = openMenu("song", sampleSong(), songRoutes({
+            "GET /api/party/sessions/": ok(envelope([{ publicId: "party-active", kind: "jam" }])),
+            "POST /api/party/sessions/party-active/queue": ok(envelope({}))
+        }), { guest: true });
+        compare(entryIndex(setup.menuRoot, "partyStart"), -1);
+        compare(entryIndex(setup.menuRoot, "partyStartInRoom"), -1);
+        triggerMenuId(setup.menuRoot, "partyAdd");
+        wait(0);
+        compare(setup.api.requestsFor("POST", "/api/party/sessions/party-active/queue").length, 1);
+        compare(toasts.shown.length, 1);
+        compare(toasts.shown[0].text, "Added to the party.");
+        compare(toasts.shown[0].kind, "success");
+    }
+
+    function test_failed_menu_actions_show_one_toast_with_the_server_message_data() {
+        const album = { publicId: "album1", title: "Album One", artists: [{ publicId: "artist1", name: "Artist One" }] };
+        const artist = { publicId: "artist1", name: "Artist One" };
+        const jam = { "GET /api/party/sessions/": ok(envelope([{ publicId: "party-active", kind: "jam" }])) };
+        const host = { "GET /api/user/settings": ok(envelope([{ key: "party.may_host", value: true }])) };
+        const albumState = { "GET /api/user/albums/loved/state": ok(envelope({ album1: false })) };
+        const artistState = { "GET /api/user/artists/loved/state": ok(envelope({ artist1: false })) };
+        return [
+            { tag: "favorite", kind: "song", item: sampleSong(), entry: "favorite",
+              path: "PUT /api/user/songs/loved/song1", state: {} },
+            { tag: "playlist", kind: "song", item: sampleSong(), entry: "playlist:pl1",
+              path: "POST /api/playlists/pl1/songs", state: {} },
+            { tag: "party queue", kind: "song", item: sampleSong(), entry: "partyAdd",
+              path: "POST /api/party/sessions/party-active/queue", state: jam },
+            { tag: "party start", kind: "song", item: sampleSong(), entry: "partyStart",
+              path: "POST /api/party/sessions/", state: host },
+            { tag: "album songs", kind: "album", item: album, entry: "playAll",
+              path: "GET /api/albums/album1", state: albumState },
+            { tag: "album to playlist", kind: "album", item: album, entry: "playlist:pl1",
+              path: "GET /api/albums/album1", state: albumState },
+            { tag: "artist songs", kind: "artist", item: artist, entry: "shuffleAll",
+              path: "GET /api/songs/", state: artistState }
+        ];
+    }
+
+    function test_failed_menu_actions_show_one_toast_with_the_server_message(row) {
+        const toasts = toastHost();
+        const routes = songRoutes(row.state);
+        routes[row.path] = failure(409, "The server says no to " + row.tag + ".");
+        const setup = openMenu(row.kind, row.item, routes);
+        setup.menuRoot.trigger(row.entry);
+        wait(0);
+        compare(toasts.shown.length, 1);
+        compare(toasts.shown[0].text, "The server says no to " + row.tag + ".");
+        compare(toasts.shown[0].kind, "error");
+        compare(setup.controller.playbackQueue.calls.length, 0);
+    }
+
+    function test_favorite_failure_shows_after_the_menu_moved_to_another_item() {
+        const toasts = toastHost();
+        const setup = openMenu("song", sampleSong(), songRoutes({
+            "PUT /api/user/songs/loved/song1": failure(503, "Favorites are offline.")
+        }));
+        setup.api.holding = true;
+        setup.menuRoot.trigger("favorite");
+        setup.api.holding = false;
+        const other = sampleSong();
+        other.publicId = "song2";
+        setup.menuRoot.openFor(10, 10, "song", other);
+        setup.api.held[0]();
+        compare(toasts.shown.length, 1);
+        compare(toasts.shown[0].text, "Favorites are offline.");
+        compare(setup.menuRoot.favoriteBusy, false);
+    }
+
+    function test_choosing_a_playlist_for_an_album_adds_all_its_songs() {
+        const setup = openMenu("album", { publicId: "album1", title: "Album One" }, songRoutes({
+            "GET /api/user/albums/loved/state": ok(envelope({ album1: false })),
+            "GET /api/albums/album1": ok(envelope({
+                publicId: "album1", songs: [{ publicId: "song1" }, { publicId: "song2" }, { publicId: "song3" }]
+            })),
+            "POST /api/playlists/pl1/songs": ok(envelope({}), 201)
+        }));
+        const dialog = setup.menuRoot.addDialog;
+        setup.menuRoot.trigger("choosePlaylist");
+        compare(dialog.opened, true);
+        compare(dialog.songTitle, "Album One");
+        dialog.addToPlaylist("pl1", "Chill");
+        const added = setup.api.requestsFor("POST", "/api/playlists/pl1/songs");
+        compare(added.map(function(request) { return request.body.songId; }), ["song1", "song2", "song3"]);
+        compare(dialog.opened, false);
+    }
+
+    function test_empty_album_shows_one_toast_data() {
+        return ["playAll", "playNext", "playlist:pl1", "choosePlaylist"].map(function(entry) {
+            return { tag: entry, entry: entry };
+        });
+    }
+
+    function test_empty_album_shows_one_toast(row) {
+        const toasts = toastHost();
+        const setup = openMenu("album", { publicId: "album1", title: "Album One" }, songRoutes({
+            "GET /api/user/albums/loved/state": ok(envelope({ album1: false })),
+            "GET /api/albums/album1": ok(envelope({ publicId: "album1", songs: [] }))
+        }));
+        setup.menuRoot.trigger(row.entry);
+        compare(toasts.shown.length, 1);
+        compare(toasts.shown[0].text, "This album has no songs.");
+        compare(setup.menuRoot.addDialog.opened, false);
+    }
+
+    function test_song_that_cannot_join_the_queue_shows_a_toast() {
+        const toasts = toastHost();
+        const setup = openMenu("song", sampleSong(), songRoutes());
+        setup.controller.musicEngine = null;
+        setup.menuRoot.trigger("playNext");
+        compare(toasts.shown.length, 1);
+        compare(toasts.shown[0].kind, "error");
     }
 
     Component {
@@ -571,14 +749,14 @@ TestCase {
         wait(0);
         mouseClick(host.card, 40, 40, Qt.RightButton);
         wait(0);
-        compare(host.card.menu.opened, true);
-        compare(host.card.party.mayHost, true);
+        compare(host.card.menu.menu.opened, true);
+        compare(host.card.menu.party.mayHost, true);
         let partyIndex = -1;
-        for (let i = 0; i < host.card.menu.model.length; ++i) {
-            if (host.card.menu.model[i].id === "partyStart") partyIndex = i;
+        for (let i = 0; i < host.card.menu.entries.length; ++i) {
+            if (host.card.menu.entries[i].id === "partyStart") partyIndex = i;
         }
         verify(partyIndex >= 0);
-        host.card.menu.triggerIndex(partyIndex);
+        host.card.menu.menu.triggerIndex(partyIndex);
         wait(0);
         const startRequests = api.requestsFor("POST", "/api/party/sessions/");
         compare(startRequests.length, 1);
@@ -586,5 +764,179 @@ TestCase {
         compare(startRequests[0].body.item.type, "video");
         compare(startRequests[0].body.item.id, "video1");
         compare(router.navigations[router.navigations.length - 1], "/party/party-movie");
+    }
+
+    Component {
+        id: videoMenuHostComponent
+        Item {
+            id: videoMenuHost
+            width: 600
+            height: 500
+            property var api: null
+            property var controller: null
+            property var router: null
+            property var auth: null
+            property string kind: "movie"
+            property var item: ({})
+            property alias menu: videoMenu
+            DesktopVideoMenu {
+                id: videoMenu
+                api: videoMenuHost.api
+                controller: videoMenuHost.controller
+                router: videoMenuHost.router
+                auth: videoMenuHost.auth
+                kind: videoMenuHost.kind
+                item: videoMenuHost.item
+            }
+        }
+    }
+
+    Component {
+        id: videoControllerComponent
+        QtObject {
+            property var played: []
+            function playViewingItem(item) { played = played.concat([item]); }
+        }
+    }
+
+    function videoRoutes(extra) {
+        const routes = {
+            "GET /api/user/movies/loved/state": ok(envelope({ movie1: false })),
+            "GET /api/user/settings": ok(envelope([])),
+            "GET /api/party/rooms": ok(envelope([])),
+            "GET /api/party/sessions/": ok(envelope([{ publicId: "party-active", kind: "watch_party" }]))
+        };
+        if (extra) for (const key in extra) routes[key] = extra[key];
+        return routes;
+    }
+
+    function openVideoMenu(kind, item, routes) {
+        const parent = testCase.Window.window.contentItem;
+        const host = createTemporaryObject(videoMenuHostComponent, parent, {
+            kind: kind, item: item,
+            api: createApi(videoRoutes(routes)),
+            controller: createTemporaryObject(videoControllerComponent, parent),
+            router: createTemporaryObject(fakeRouterComponent, parent),
+            auth: createTemporaryObject(fakeAuthComponent, parent)
+        });
+        host.menu.openAt(host, 20, 30);
+        wait(0);
+        return host;
+    }
+
+    function menuIds(menu) {
+        const ids = [];
+        for (let i = 0; i < menu.entries.length; ++i) {
+            if (menu.entries[i].separator !== true) ids.push(String(menu.entries[i].id));
+        }
+        return ids;
+    }
+
+    function sampleEpisode() {
+        return {
+            publicId: "episode150", name: "The Long One", watched: true, progress: 0.4,
+            videos: [{ publicId: "file1", positionSeconds: 0 }, { publicId: "file2", positionSeconds: 90 }],
+            defaultVideoPublicId: "file2"
+        };
+    }
+
+    function test_episode_menu_plays_opens_queues_and_marks_the_episode() {
+        toastHost();
+        const host = openVideoMenu("episode", sampleEpisode(), {
+            "PUT /api/activity/watched/episode/episode150": ok(envelope({ watched: false })),
+            "POST /api/party/sessions/party-active/queue": ok(envelope({}))
+        });
+        compare(host.menu.menu.opened, true);
+        compare(menuIds(host.menu), ["play", "open", "partyAdd", "unwatched"]);
+        compare(host.menu.entries[0].label, "Resume");
+        compare(host.api.requestsFor("GET", "/api/user/movies/loved/state").length, 0);
+
+        host.menu.trigger("play");
+        compare(host.controller.played.length, 1);
+        compare(host.controller.played[0].titleKind, "episode");
+        compare(host.controller.played[0].titleId, "episode150");
+        compare(host.controller.played[0].videoId, "file2");
+        compare(host.controller.played[0].title, "The Long One");
+        compare(host.controller.played[0].positionSeconds, 90);
+
+        host.menu.trigger("open");
+        compare(host.router.navigations, ["/tv/episodes/episode150"]);
+
+        host.menu.trigger("partyAdd");
+        const added = host.api.requestsFor("POST", "/api/party/sessions/party-active/queue")[0].body.item;
+        compare(added.type, "episode");
+        compare(added.id, "episode150");
+        compare(added.videoId, "file2");
+
+        host.menu.trigger("unwatched");
+        compare(host.api.requestsFor("PUT", "/api/activity/watched/episode/episode150")[0].body.watched, false);
+        compare(host.menu.isWatched, false);
+        verify(menuIds(host.menu).indexOf("watched") >= 0);
+    }
+
+    function test_video_menu_takes_a_viewing_item_and_the_caller_entries() {
+        toastHost();
+        const host = openVideoMenu("movie", {
+            titleKind: "movie", titleId: "movie1", videoId: "video1", title: "Night Signal", positionSeconds: 45
+        });
+        // A viewing item does not say whether its title is watched, so both marks are offered.
+        compare(menuIds(host.menu),
+                ["play", "open", "partyAdd", "watched", "unwatched", "favorite", "addToCollection"]);
+        compare(host.menu.entries[0].label, "Resume");
+        host.menu.trigger("play");
+        compare(host.controller.played[0].titleId, "movie1");
+        compare(host.controller.played[0].videoId, "video1");
+        compare(host.controller.played[0].positionSeconds, 45);
+
+        host.menu.extraEntries = [
+            { id: "download", label: "Download" },
+            { id: "presets", label: "Download as", submenu: [{ id: "preset:small", label: "Small" }] }
+        ];
+        host.menu.showOpenDetails = false;
+        compare(menuIds(host.menu), ["play", "partyAdd", "watched", "unwatched", "download", "presets",
+                                     "favorite", "addToCollection"]);
+        const chosen = [];
+        host.menu.extraTriggered.connect(function(id) { chosen.push(id); });
+        host.menu.trigger("download");
+        host.menu.trigger("preset:small");
+        compare(chosen, ["download", "preset:small"]);
+    }
+
+    function test_failed_movie_actions_show_one_toast_and_keep_the_state_data() {
+        return [
+            { tag: "watched", entry: "watched", path: "PUT /api/activity/watched/movie/movie1" },
+            { tag: "favorite", entry: "favorite", path: "PUT /api/user/movies/loved/movie1" },
+            { tag: "collection", entry: "removeFromCollection",
+              path: "DELETE /api/movies/collections/col1/movies/movie1" }
+        ];
+    }
+
+    function test_failed_movie_actions_show_one_toast_and_keep_the_state(row) {
+        const toasts = toastHost();
+        const routes = {};
+        routes[row.path] = failure(503, "No " + row.tag + " today.");
+        const host = openVideoMenu("movie", {
+            publicId: "movie1", title: "Night Signal", videos: [], defaultVideoPublicId: null, watched: false
+        }, routes);
+        host.menu.collectionId = "col1";
+        let changes = 0;
+        host.menu.changed.connect(function() { changes += 1; });
+        host.menu.trigger(row.entry);
+        compare(toasts.shown.length, 1);
+        compare(toasts.shown[0].text, "No " + row.tag + " today.");
+        compare(changes, 0);
+        compare(host.menu.isWatched, false);
+        compare(host.menu.favorite, false);
+        compare(host.menu.busy, false);
+    }
+
+    function test_video_menu_without_a_file_offers_no_playback() {
+        const toasts = toastHost();
+        const host = openVideoMenu("movie", { publicId: "movie1", title: "Night Signal", videos: [], watched: false });
+        compare(host.menu.entries[0].id, "play");
+        compare(host.menu.entries[0].enabled, false);
+        host.menu.play();
+        compare(host.controller.played.length, 0);
+        compare(toasts.shown[0].text, "This movie is unavailable for playback.");
     }
 }

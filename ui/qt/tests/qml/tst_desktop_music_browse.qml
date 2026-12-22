@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.DesktopTheme
+import Baander.Desktop.Components
 import Baander.Desktop.Screens
 
 TestCase {
@@ -124,6 +125,14 @@ TestCase {
         }
     }
 
+    Component {
+        id: toastHostComponent
+        QtObject {
+            property var shown: []
+            function notify(text, kind) { shown = shown.concat([String(text)]); }
+        }
+    }
+
     Component { id: songsComponent; MusicSongsPage { anchors.fill: parent } }
     Component { id: browseComponent; MusicBrowsePage { anchors.fill: parent } }
 
@@ -204,8 +213,11 @@ TestCase {
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
         compare(api.lastRequest("POST", "/api/activity/play").body.songId, "song1");
 
+        const toasts = createTemporaryObject(toastHostComponent, testCase);
+        DesktopToasts.host = toasts;
         browser.playSong(1);
-        compare(browser.playbackError, "This song is unavailable.");
+        DesktopToasts.host = null;
+        compare(toasts.shown, ["This song is unavailable."]);
 
         browser.openSongDetails(0);
         compare(router.navigations[router.navigations.length - 1], "/music/songs/song1");

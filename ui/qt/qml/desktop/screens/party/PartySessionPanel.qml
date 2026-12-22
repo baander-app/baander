@@ -72,15 +72,6 @@ FocusScope {
 
     function focusInitial() { refreshButton.forceActiveFocus(); }
 
-    function uuid() {
-        const template = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx";
-        return template.replace(/[xy]/g, function(c) {
-            const r = Math.floor(Math.random() * 16);
-            const v = c === "x" ? r : ((r & 0x3) | 0x8);
-            return v.toString(16);
-        });
-    }
-
     function responseError(response) {
         const reason = response && response.errorReason ? String(response.errorReason) : "";
         root.lastErrorReason = reason;
@@ -378,7 +369,7 @@ FocusScope {
         } else if (!root.guardControl("steer playback")) {
             return;
         }
-        const body = { requestId: root.uuid(), action: action };
+        const body = { requestId: DesktopUuid.create(), action: action };
         if (enabled !== undefined && enabled !== null) body.enabled = enabled === true;
         root.pendingAction = action;
         root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/commands", body, function(response) {
@@ -401,7 +392,7 @@ FocusScope {
         }
         root.pendingAction = "step-out";
         root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/step-out",
-                      { requestId: root.uuid() }, function(response) {
+                      { requestId: DesktopUuid.create() }, function(response) {
             root.pendingAction = "";
             if (root.applyActionParty(response, "Stepped out of the party.")) root.refreshAfterAction();
         });
@@ -415,7 +406,7 @@ FocusScope {
         }
         root.pendingAction = "return";
         root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/return",
-                      { requestId: root.uuid() }, function(response) {
+                      { requestId: DesktopUuid.create() }, function(response) {
             root.pendingAction = "";
             if (root.applyActionParty(response, "Following the party again.")) root.refreshAfterAction();
         });
@@ -430,7 +421,7 @@ FocusScope {
         root.pendingAction = "move:" + itemId;
         root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId)
             + "/queue/" + encodeURIComponent(itemId) + "/move",
-            { requestId: root.uuid(), index: index }, function(response) {
+            { requestId: DesktopUuid.create(), index: index }, function(response) {
                 root.pendingAction = "";
                 if (root.applyActionParty(response, "Queue reordered.")) root.refreshAfterAction();
             });
@@ -455,7 +446,7 @@ FocusScope {
         root.pendingAction = "remove-queue:" + itemId;
         root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId)
             + "/queue/" + encodeURIComponent(itemId) + "/remove",
-            { requestId: root.uuid() }, function(response) {
+            { requestId: DesktopUuid.create() }, function(response) {
                 root.pendingAction = "";
                 if (root.applyActionParty(response, "Removed from the queue.")) root.refreshAfterAction();
             });

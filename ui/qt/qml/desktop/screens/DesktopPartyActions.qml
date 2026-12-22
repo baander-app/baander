@@ -1,9 +1,11 @@
 import QtQuick
+import Baander.Desktop.Components
 
 /**
  * Party menu entries for one media item: Start a jam/watch party when the member may host,
  * a room submenu when they own party rooms, and Add to party while following a party of
  * the same kind. Loads the member's host permission, rooms and active sessions on prepare().
+ * A guest cannot host or own rooms, so only their sessions are read. Results show as toasts.
  */
 QtObject {
     id: root
@@ -14,6 +16,8 @@ QtObject {
 
     property string targetType: ""
     property string targetId: ""
+    /** The file an episode plays from; empty leaves the choice to the server. */
+    property string targetVideoId: ""
     property bool targetUnavailable: false
 
     property bool loading: false
@@ -22,7 +26,6 @@ QtObject {
     property var rooms: []
     property string followedPartyId: ""
     property string followedPartyKind: ""
-    property string lastError: ""
     property int generation: 0
 
     signal changed()
@@ -46,7 +49,6 @@ QtObject {
     }
 
     function mayHostFromSettings(response) {
-        if (root.isGuest()) return false;
         const entries = root.payloadArray(response);
         for (let i = 0; i < entries.length; ++i) {
             const entry = entries[i];
@@ -55,10 +57,11 @@ QtObject {
         return false;
     }
 
-    function prepare(type, id, unavailable) {
+    function prepare(type, id, unavailable, videoId) {
         root.generation += 1;
         root.targetType = String(type || "");
         root.targetId = String(id || "");
+        root.targetVideoId = String(videoId || "");
         root.targetUnavailable = unavailable === true;
         root.loading = false;
         root.loaded = false;
@@ -66,15 +69,15 @@ QtObject {
         root.rooms = [];
         root.followedPartyId = "";
         root.followedPartyKind = "";
-        root.lastError = "";
-        if (!root.api || root.isGuest() || root.targetId.length === 0) {
+        if (!root.api || root.targetId.length === 0) {
             root.loaded = true;
             root.changed();
             return;
         }
         const generation = root.generation;
         const wantedKind = root.kindFor(root.targetType);
-        let pending = 3;
+        const guest = root.isGuest();
+        let pending = guest ? 1 : 3;
         let hostAllowed = false;
         let roomList = [];
         let activeId = "";
@@ -95,14 +98,16 @@ QtObject {
 
         root.loading = true;
         root.changed();
-        root.api.get("/api/user/settings", function(response) {
-            hostAllowed = root.mayHostFromSettings(response);
-            finish();
-        });
-        root.api.get("/api/party/rooms", function(response) {
-            roomList = root.payloadArray(response);
-            finish();
-        });
+        if (!guest) {
+            root.api.get("/api/user/settings", function(response) {
+                hostAllowed = root.mayHostFromSettings(response);
+                finish();
+            });
+            root.api.get("/api/party/rooms", function(response) {
+                roomList = root.payloadArray(response);
+                finish();
+            });
+        }
         root.api.get("/api/party/sessions/", function(response) {
             const sessions = root.payloadArray(response);
             for (let i = 0; i < sessions.length; ++i) {
@@ -159,26 +164,28 @@ QtObject {
         return out;
     }
 
+    function targetItem() {
+        const item = { type: root.targetType, id: root.targetId };
+        if (root.targetVideoId.length > 0) item.videoId = root.targetVideoId;
+        return item;
+    }
+
     function startParty(roomId) {
         if (!root.api) return;
         const body = {
             kind: root.kindFor(root.targetType),
-            item: { type: root.targetType, id: root.targetId }
+            item: root.targetItem()
         };
         if (roomId.length > 0) body.roomId = roomId;
-        root.lastError = "";
         root.api.post("/api/party/sessions/", body, function(response) {
             if (!response || response.ok !== true) {
-                root.lastError = response && response.error
-                    ? String(response.error) : "Could not start the party.";
-                root.changed();
+                DesktopToasts.failure(response, "Could not start the party.");
                 return;
             }
             const created = root.payload(response);
             const partyId = created && created.publicId ? String(created.publicId) : "";
             if (partyId.length === 0) {
-                root.lastError = "The party response carried no party.";
-                root.changed();
+                DesktopToasts.error("The party response carried no party.");
                 return;
             }
             root.followedPartyId = partyId;
@@ -192,17 +199,15 @@ QtObject {
 
     function addToParty() {
         if (!root.api || root.followedPartyId.length === 0) return;
-        const requestId = "qt-" + String(Date.now()) + "-" + String(Math.floor(Math.random() * 1000000000));
-        root.lastError = "";
         root.api.post("/api/party/sessions/" + encodeURIComponent(root.followedPartyId) + "/queue", {
-            requestId: requestId,
-            item: { type: root.targetType, id: root.targetId }
+            requestId: DesktopUuid.create(),
+            item: root.targetItem()
         }, function(response) {
             if (!response || response.ok !== true) {
-                root.lastError = response && response.error
-                    ? String(response.error) : "Could not add the item to the party.";
+                DesktopToasts.failure(response, "Could not add the item to the party.");
+                return;
             }
-            root.changed();
+            DesktopToasts.success("Added to the party.");
         });
     }
 

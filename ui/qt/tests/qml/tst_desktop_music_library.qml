@@ -504,6 +504,37 @@ TestCase {
         compare(api.lastRequest("GET", "/api/albums/").query.page, 2);
     }
 
+    function test_artist_shuffle_starts_a_shuffled_queue_on_the_first_press() {
+        const songs = [];
+        for (let i = 0; i < 40; ++i) songs.push({ publicId: "s" + i, title: "Song " + i, available: true, length: 100 });
+        const inOrder = songs.map(function(song) { return song.publicId; }).join();
+        const api = createApi({
+            "GET /api/artists/artist1": ok(envelope({ publicId: "artist1", name: "Miles" })),
+            "GET /api/albums/": ok(envelope([], { current_page: 1, last_page: 1, per_page: 24, total: 0 })),
+            "GET /api/user/artists/loved/state": ok(envelope({ artist1: false })),
+            "GET /api/songs/": ok(envelope(songs, { next_cursor: null, has_next_page: false })),
+            "POST /api/activity/play": ok(envelope({}), 201)
+        });
+        const controller = createController();
+        const page = createTemporaryObject(artistDetailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: createRouter(), auth: createAuth(), params: { publicId: "artist1" }
+        });
+        wait(0);
+        const queued = function(call) {
+            return controller.playbackQueue.calls[call].tracks.map(function(track) { return track.publicId; });
+        };
+
+        page.shuffleButton.activate();
+        compare(controller.playbackQueue.calls.length, 1);
+        compare(queued(0).length, 40);
+        verify(queued(0).join() !== inOrder);
+        compare(queued(0).sort().join(), inOrder.split(",").sort().join());
+
+        page.playButton.activate();
+        compare(queued(1).join(), inOrder);
+        compare(api.requestsFor("GET", "/api/songs/").length, 1);
+    }
+
     function test_song_detail_play_toggle_love_album_link_and_unavailable() {
         const api = createApi({
             "GET /api/songs/song1": ok(envelope({

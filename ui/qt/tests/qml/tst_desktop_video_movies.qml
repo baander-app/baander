@@ -17,6 +17,9 @@ TestCase {
             property var requests: []
             property var responder: null
             property int nextId: 1
+            /** While true, answers wait in `held` until the test calls them. */
+            property bool holding: false
+            property var held: []
             function dispatch(method, path, body, query, callback) {
                 const request = { method: method, path: path, body: body || {}, query: query || {} };
                 requests = requests.concat([request]);
@@ -27,7 +30,8 @@ TestCase {
                 if (typeof responder === "function") {
                     response = responder(method, path, body || {}, query || {});
                 }
-                if (typeof callback === "function") callback(response);
+                if (holding) held = held.concat([function() { callback(response); }]);
+                else if (typeof callback === "function") callback(response);
                 return nextId++;
             }
             function get(path, callback) { return dispatch("GET", path, {}, {}, callback); }
@@ -261,6 +265,11 @@ TestCase {
         page.continueRepeater.itemAt(0).activate();
         compare(controller.playViewingCalls.length, 1);
         compare(controller.playViewingCalls[0].titleId, "movie-1");
+        page.playFeatured();
+        compare(controller.playViewingCalls.length, 2);
+        compare(controller.playViewingCalls[1].title, "Night Signal");
+        compare(controller.playViewingCalls[1].videoId, movie.videos[0].publicId);
+        compare(controller.playViewingCalls[1].positionSeconds, movie.videos[0].positionSeconds || 0);
 
         page.genreRepeater.itemAt(0).activate();
         compare(router.navigated[router.navigated.length - 1], "/movies/browse?genre=scifi");
@@ -274,7 +283,8 @@ TestCase {
         wait(0);
         verify(card.titleText.clip);
         verify(card.titleText.mapToItem(card, 0, card.titleText.height).y <= card.height + 0.01);
-        compare(card.playButton.enabled, true);
+        compare(card.menu.entries[0].id, "play");
+        compare(card.menu.entries[0].enabled, true);
         verify(card.height >= card.posterHeight + 8);
         verify(card.height <= 360);
 
@@ -760,37 +770,45 @@ TestCase {
         });
         wait(0);
         compare(card.movieTitle, "Arrival");
-        verify(card.playButton.enabled);
-        compare(card.favoriteKnown, true);
-        compare(card.favorite, false);
+        const menu = card.menu;
+        menu.openAt(card, 10, 10);
+        wait(0);
+        compare(menu.favoriteKnown, true);
+        compare(menu.favorite, false);
         let changed = 0;
         card.changed.connect(function() { changed += 1; });
 
-        card.playMovie();
-        wait(0);
-        compare(controller.openMovieCalls[0], "movie-1");
-        compare(controller.playMovieCalls.length, 1);
-        compare(controller.playMovieCalls[0].videoId, "video-movie-1");
-        compare(controller.playMovieCalls[0].startSeconds, 120);
+        menu.trigger("play");
+        compare(controller.playViewingCalls.length, 1);
+        compare(controller.playViewingCalls[0].titleKind, "movie");
+        compare(controller.playViewingCalls[0].titleId, "movie-1");
+        compare(controller.playViewingCalls[0].title, "Arrival");
+        compare(controller.playViewingCalls[0].videoId, "video-movie-1");
+        compare(controller.playViewingCalls[0].positionSeconds, 120);
 
-        card.markWatched(true);
+        menu.trigger("watched");
         wait(0);
         compare(card.isWatched, true);
         compare(requestsFor(api, "PUT", "/api/activity/watched/movie/movie-1")[0].body.watched, true);
-        card.toggleWatched();
+        menu.trigger("unwatched");
         wait(0);
         compare(card.isWatched, false);
         compare(requestsFor(api, "PUT", "/api/activity/watched/movie/movie-1")[1].body.watched, false);
 
-        card.toggleFavorite();
+        menu.trigger("favorite");
         wait(0);
-        compare(card.favorite, true);
-        card.toggleFavorite();
+        compare(menu.favorite, true);
+        menu.trigger("unfavorite");
         wait(0);
-        compare(card.favorite, false);
+        compare(menu.favorite, false);
         compare(requestsFor(api, "DELETE", "/api/user/movies/loved/movie-1").length, 1);
 
-        card.removeFromCollection();
+        let chosen = null;
+        card.addToCollectionRequested.connect(function(movie) { chosen = movie; });
+        menu.trigger("addToCollection");
+        compare(chosen.publicId, "movie-1");
+
+        menu.trigger("removeFromCollection");
         wait(0);
         compare(requestsFor(api, "DELETE", "/api/movies/collections/col-9/movies/movie-1").length, 1);
         verify(changed >= 4);
@@ -873,6 +891,12 @@ TestCase {
         wait(0);
         compare(detail.collection.name, "Friday Picks");
         compare(detail.movieRepeater.count, 2);
+        const firstCard = detail.movieRepeater.itemAt(0).children[0];
+        firstCard.menu.trigger("addToCollection");
+        wait(0);
+        compare(detail.addDialog.opened, true);
+        compare(detail.addDialog.movieId, "movie-1");
+        detail.addDialog.close();
         detail.moveMovie(1, -1);
         wait(0);
         const order = requestsFor(api, "PUT", "/api/movies/collections/col-1/order");
@@ -902,6 +926,37 @@ TestCase {
         wait(0);
         compare(requestsFor(api, "DELETE", "/api/movies/collections/col-1").length, 1);
         compare(detailRouter.navigated[detailRouter.navigated.length - 1], "/movies/collections");
+    }
+
+    function test_collections_route_scrolls_to_the_franchises_it_asks_for() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const group = function(key, count) {
+            const rows = [];
+            for (let i = 0; i < count; ++i) rows.push({ publicId: key + i, collectionId: i, name: key + " " + i, count: 1 });
+            return respondOk({ data: rows, meta: { current_page: 1, last_page: 2 } });
+        };
+        api.responder = function(method, path) { return group(path.slice(-10), 60); };
+        api.holding = true;
+        const router = makeRouter(testCase.Window.window.contentItem, "/movies/collections?q=Night&section=franchises", "movies");
+        const page = createTemporaryObject(collectionsComponent, testCase.Window.window.contentItem, {
+            api: api, controller: null, router: router
+        });
+        const flickable = page.scrollArea.flickableItem;
+        compare(api.requests.map(function(request) { return request.path; }),
+                ["/api/movies/collections", "/api/movies/franchises"]);
+        // The collections above the franchises answer last and push them down.
+        api.held[1]();
+        waitForRendering(page);
+        api.held[0]();
+        tryVerify(function() {
+            return Math.abs(page.franchisesHeading.mapToItem(page, 0, 0).y) < 2;
+        }, 1000);
+
+        flickable.contentY = 0;
+        api.holding = false;
+        page.setCollectionPage(2);
+        waitForRendering(page);
+        compare(flickable.contentY, 0);
     }
 
     function test_movies_browse_header_fits_title_and_actions_at_narrow_width() {

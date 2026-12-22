@@ -31,13 +31,6 @@ Item {
         dynamicRoles: true
     }
 
-    Timer {
-        interval: root.toastDuration
-        repeat: true
-        running: root.count > 0
-        onTriggered: if (root.count > 0) toastModel.remove(0)
-    }
-
     Column {
         anchors.top: parent.top
         anchors.right: parent.right
@@ -58,6 +51,12 @@ Item {
                 border.color: DesktopTheme.color.border
                 border.width: 1
                 z: 1000
+
+                Timer {
+                    interval: root.toastDuration
+                    running: true
+                    onTriggered: root.dismissAt(index)
+                }
 
                 Rectangle {
                     anchors.left: parent.left
