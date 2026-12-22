@@ -127,7 +127,13 @@ target_link_libraries(tst_qml PRIVATE typographycore themeplugin typographyplugi
 # tst_qml.cpp imports the static Theme plugin; the import scan would only look for Qt's shared plugins.
 set_target_properties(tst_qml PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
-add_test(NAME tst_qml COMMAND tst_qml)
+# One CTest entry per file, so they run side by side.
+file(GLOB qml_test_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_*.qml")
+foreach(file IN LISTS qml_test_files)
+    cmake_path(GET file STEM name)
+    add_test(NAME "qml/${name}" COMMAND tst_qml -input "${file}")
+    list(APPEND qml_tests "qml/${name}")
+endforeach()
 
 qt_add_executable(tst_now_playing_integration qml/tst_now_playing_integration.cpp)
 target_link_libraries(tst_now_playing_integration
@@ -319,7 +325,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator
     tst_watch_together tst_playback_overlay tst_input_mapping tst_input_manager
     tst_app_controller tst_engine_playback_adapter tst_ui_mode_store tst_desktop_integration tst_catalog_models
-    tst_viewing_model tst_viewing_client tst_lyrics_model tst_qml tst_now_playing_integration tst_app_integration
+    tst_viewing_model tst_viewing_client tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_app_integration
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_local_playback tst_music_mpv
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration tst_preview_desktop
