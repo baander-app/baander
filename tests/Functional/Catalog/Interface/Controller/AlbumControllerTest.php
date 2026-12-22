@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog\Interface\Controller;
 
+use App\Catalog\Infrastructure\Doctrine\Entity\AlbumEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\SongEntity;
+use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Tests\Functional\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -28,5 +31,28 @@ final class AlbumControllerTest extends TestCase
         yield 'album' => [''];
         yield 'cover' => ['/cover'];
         yield 'duplicates' => ['/duplicates'];
+    }
+
+    public function testAnAlbumListsItsSongsByDiscAndTrack(): void
+    {
+        $suffix = random_bytes(4) |> bin2hex(...);
+        $library = new LibraryEntity('Order Library', 'order-library-' . $suffix, '/media/order-library-' . $suffix, 'music', 'local');
+        $album = new AlbumEntity(new PublicId(), $library, 'Order Album', 'album');
+        $this->entityManager->persist($library);
+        $this->entityManager->persist($album);
+        foreach ([[2, 1], [1, 10], [1, null], [1, 2], [2, null], [1, 1]] as [$disc, $track]) {
+            $title = $disc . '-' . ($track ?? 'none');
+            $song = new SongEntity(new PublicId(), $album, $title, $library->getPath() . '/' . $title . '.flac', 1_000, 'audio/flac');
+            $song->setDisc($disc);
+            $song->setTrack($track);
+            $this->entityManager->persist($song);
+        }
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $response = $this->authenticatedRequest('GET', '/api/albums/' . $album->getPublicId(), $this->createAdminUser());
+
+        $songs = $this->assertJsonResponse($response, 200, 'data')['data']['songs'];
+        self::assertSame(['1-1', '1-2', '1-10', '1-none', '2-1', '2-none'], array_column($songs, 'title'));
     }
 }

@@ -317,7 +317,7 @@ final class AlbumRepository implements AlbumRepositoryInterface
 
         $songEntities = $this->entityManager
             ->getRepository(SongEntity::class)
-            ->findBy(['album' => $entity]);
+            ->findBy(['album' => $entity], ['disc' => 'ASC', 'track' => 'ASC', 'path' => 'ASC']);
 
         $songs = array_map(
             fn(SongEntity $songEntity) => SongRepository::entityToDomain($songEntity),
