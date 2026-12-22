@@ -632,6 +632,7 @@ void PlaybackSessionClient::updateVideoTitle()
     if (sameMedia(media, videoMedia_) && media.isEmpty() == videoMedia_.isEmpty()) return;
     videoMedia_ = media;
     videoTitle_.clear();
+    videoArtworkUrl_.clear();
     videoDuration_ = 0;
     if (media.isEmpty()) return;
     videoTitle_ = QStringLiteral("Video");
@@ -639,6 +640,7 @@ void PlaybackSessionClient::updateVideoTitle()
     readVideoTitle(api_, media, [self, media](const VideoTitle &title) {
         if (!self || self->videoMedia_ != media) return;
         if (!title.name.isEmpty()) self->videoTitle_ = title.name;
+        self->videoArtworkUrl_ = title.artworkUrl;
         self->videoDuration_ = title.duration;
         emit self->changed();
     });

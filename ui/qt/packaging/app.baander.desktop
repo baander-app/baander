@@ -2,10 +2,11 @@
 Type=Application
 Name=Bånder
 Comment=Bånder music, movies and TV
-Exec=/usr/bin/baander
+Exec=/usr/bin/baander %u
 TryExec=/usr/bin/baander
 Icon=app.baander
 Terminal=false
 Categories=AudioVideo;Audio;Video;Player;
-StartupNotify=false
+MimeType=x-scheme-handler/baander;
+StartupNotify=true
 StartupWMClass=app.baander

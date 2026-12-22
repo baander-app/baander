@@ -2,6 +2,9 @@
 
 #include "app/playback_overlay.h"
 #include "app/ui_mode_store.h"
+#include "platform/application_menu.h"
+
+#include "../platform/fake_media_player.h"
 
 #include <QDateTime>
 #include <QQmlComponent>
@@ -29,6 +32,7 @@ using namespace Qt::StringLiterals;
 using baander::app::AppController;
 using baander::app::AppOptions;
 using baander::app::UiModeStore;
+using baander::platform::ApplicationMenu;
 
 namespace {
 
@@ -445,6 +449,74 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!playerWindow->isVisible(), 2000);
         QTRY_VERIFY_WITH_TIMEOUT(desktopWindow->isVisible(), 2000);
         QVERIFY(!root->property("playerFullscreen").toBool());
+    }
+
+    void theMenuHidesShowsAndSteersTheWindow()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        ShutdownControllerStub controller;
+        AuthStub auth;
+        OverlayStub overlay;
+        FakeMediaPlayer player;
+        ApplicationMenu menu(&player);
+        UiModeStore uiMode(QDir(directory.path()).filePath(u"desktop.ini"_s), QString(), QProcessEnvironment());
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(u"appController"_s, &controller);
+        engine.rootContext()->setContextProperty(u"playbackOverlay"_s, &overlay);
+        engine.rootContext()->setContextProperty(u"uiModeController"_s, &uiMode);
+        engine.rootContext()->setContextProperty(u"desktopAuth"_s, &auth);
+        engine.rootContext()->setContextProperty(u"applicationMenu"_s, &menu);
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(BAANDER_QT_MAIN_QML_PATH)));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root != nullptr, qPrintable(component.errorString()));
+        auto *desktopWindow = qobject_cast<QQuickWindow *>(root->property("desktopWindow").value<QObject *>());
+        QVERIFY(desktopWindow != nullptr);
+        QTRY_VERIFY(desktopWindow->isVisible());
+
+        QSignalSpy closed(qGuiApp, &QGuiApplication::lastWindowClosed);
+        menu.trigger(u"window"_s);
+        QTRY_VERIFY(!desktopWindow->isVisible());
+        QCOMPARE(closed.size(), 0);
+        menu.trigger(u"window"_s);
+        QTRY_VERIFY(desktopWindow->isActive());
+        desktopWindow->showMinimized();
+        emit menu.showRequested();
+        QTRY_VERIFY(desktopWindow->isActive());
+        QCOMPARE(desktopWindow->windowStates() & Qt::WindowMinimized, Qt::WindowNoState);
+
+        QObject *shell = root->findChild<QObject *>(u"desktopRoot"_s)->property("shell").value<QObject *>();
+        QVERIFY(menu.isSettingsReachable());
+        menu.trigger(u"window"_s);
+        menu.trigger(u"settings"_s);
+        QTRY_VERIFY(desktopWindow->isVisible());
+        QTRY_COMPARE(shell->property("router").value<QObject *>()->property("path").toString(), u"/settings"_s);
+        menu.trigger(u"fullScreen"_s);
+        QTRY_COMPARE(desktopWindow->visibility(), QWindow::FullScreen);
+        menu.trigger(u"fullScreen"_s);
+        QTRY_COMPARE(desktopWindow->visibility(), QWindow::Windowed);
+
+        // The video has a window of its own, which the menu cannot hide with this one.
+        controller.setPlayerOpen(true);
+        QTRY_VERIFY(!desktopWindow->isVisible());
+        QVERIFY(!menu.isWindowHideable());
+        QVERIFY(!menu.isSettingsReachable());
+        menu.trigger(u"fullScreen"_s);
+        QTRY_VERIFY(desktopWindow->isVisible());
+        QVERIFY(!menu.isWindowHideable());
+        controller.setPlayerOpen(false);
+        QTRY_VERIFY(menu.isWindowHideable());
+
+        uiMode.switchToTv();
+        QTRY_VERIFY(!desktopWindow->isVisible());
+        QVERIFY(!menu.isSettingsReachable());
+        uiMode.switchToDesktop();
+
+        menu.trigger(u"quit"_s);
+        menu.trigger(u"quit"_s);
+        QCOMPARE(controller.shutdownCalls, 1);
+        QVERIFY(root->property("shutdownInProgress").toBool());
     }
 
     void onlyTheShellInUseHandlesWhatThePlayerForwards()

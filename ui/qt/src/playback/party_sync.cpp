@@ -121,10 +121,18 @@ bool PartyPlayback::hasControl() const
     return !host.isEmpty() && (host == client_->userId() || party.value(QStringLiteral("controlShared")).toBool());
 }
 
+QString PartyPlayback::artworkPath() const
+{
+    const QString item = text(client_->state().value(QStringLiteral("currentItem")).toObject(), "publicId");
+    if (!playsHere() || item.isEmpty()) return {};
+    return QStringLiteral("/api/party/sessions/%1/items/%2/artwork").arg(client_->sessionId(), item);
+}
+
 // Whether the party plays here
 
 void PartyPlayback::evaluate()
 {
+    authority_->setPartyControl(hasControl());
     if (client_->sessionId().isEmpty()) {
         localStep_.reset();
         release();

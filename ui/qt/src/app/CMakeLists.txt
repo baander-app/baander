@@ -4,9 +4,11 @@ qt_add_library(appsupport STATIC
     ui_mode_store.cpp ui_mode_store.h
     party_player.cpp party_player.h
     playback_adapter.cpp playback_adapter.h
-    viewing_bridge.cpp viewing_bridge.h)
+    viewing_bridge.cpp viewing_bridge.h
+    now_playing.cpp now_playing.h
+    system_integration.cpp system_integration.h)
 target_include_directories(appsupport PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(appsupport PUBLIC core playback input Qt6::Core Qt6::Gui Qt6::Network Qt6::WebSockets)
+target_link_libraries(appsupport PUBLIC core playback input platform Qt6::Core Qt6::Gui Qt6::Network Qt6::WebSockets)
 
 qt_add_executable(app main.cpp playback_overlay.cpp playback_overlay.h
     desktop_image_provider.cpp desktop_image_provider.h)

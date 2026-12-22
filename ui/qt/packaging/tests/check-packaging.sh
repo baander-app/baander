@@ -62,7 +62,8 @@ done
 # Desktop identity and session entry.
 require_text "$packaging_dir/app.baander.desktop" "Type=Application"
 require_text "$packaging_dir/app.baander.desktop" "Name=Bånder"
-require_text "$packaging_dir/app.baander.desktop" "Exec=/usr/bin/baander"
+require_text "$packaging_dir/app.baander.desktop" "Exec=/usr/bin/baander %u"
+require_text "$packaging_dir/app.baander.desktop" "MimeType=x-scheme-handler/baander;"
 require_text "$packaging_dir/app.baander.desktop" "Icon=app.baander"
 require_text "$packaging_dir/baander-tv-session.desktop" "Exec=/usr/libexec/baander-tv-session"
 require_text "$packaging_dir/baander-tv-session.desktop" "Name=Bånder"
@@ -196,6 +197,7 @@ plist="$packaging_dir/../src/app/Info.plist.in"
 for text in \
     "CFBundleIdentifier" \
     "CFBundleIconFile" \
+    "CFBundleURLSchemes" \
     "CFBundleShortVersionString" \
     "LSMinimumSystemVersion" \
     "LSApplicationCategoryType" \
@@ -274,6 +276,7 @@ for text in \
     "@NUMERIC_VERSION@" \
     "@STAGE_DIR@" \
     "@ARCH@" \
+    "Software\\Classes\\baander\\shell\\open\\command" \
     "baander.exe"; do
     require_text "$iss_template" "$text"
 done

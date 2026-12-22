@@ -97,6 +97,23 @@ qt_add_executable(tst_desktop_party app/tst_desktop_party.cpp)
 target_link_libraries(tst_desktop_party PRIVATE appsupport core playback Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_desktop_party COMMAND tst_desktop_party)
 
+qt_add_executable(tst_now_playing app/tst_now_playing.cpp)
+target_link_libraries(tst_now_playing PRIVATE appsupport core playback Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_now_playing COMMAND tst_now_playing)
+
+qt_add_executable(tst_application_menu platform/tst_application_menu.cpp)
+target_link_libraries(tst_application_menu PRIVATE platform Qt6::Test)
+add_test(NAME tst_application_menu COMMAND tst_application_menu)
+
+if(UNIX AND NOT APPLE)
+    # It starts the client with a runtime directory of its own, which only Linux takes from the environment.
+    qt_add_executable(tst_single_instance platform/tst_single_instance.cpp)
+    target_link_libraries(tst_single_instance PRIVATE platform Qt6::Test)
+    target_compile_definitions(tst_single_instance PRIVATE BAANDER_APP_BINARY="$<TARGET_FILE:app>")
+    add_dependencies(tst_single_instance app)
+    add_test(NAME tst_single_instance COMMAND tst_single_instance)
+endif()
+
 qt_add_executable(tst_engine_playback_adapter app/tst_engine_playback_adapter.cpp)
 target_link_libraries(tst_engine_playback_adapter PRIVATE appsupport core playback Qt6::Test)
 add_test(NAME tst_engine_playback_adapter COMMAND tst_engine_playback_adapter)
@@ -212,12 +229,18 @@ if(TARGET Qt6::DBus AND BAANDER_DBUS_RUN_SESSION)
         RESULT_VARIABLE BAANDER_DBUS_SESSION_RESULT OUTPUT_QUIET ERROR_QUIET)
     qt_add_executable(tst_file_manager desktop/tst_file_manager.cpp)
     target_link_libraries(tst_file_manager PRIVATE desktop Qt6::DBus Qt6::Gui Qt6::Test)
-    if(BAANDER_DBUS_SESSION_RESULT EQUAL 0)
-        add_test(NAME tst_file_manager COMMAND "${BAANDER_DBUS_RUN_SESSION}" -- $<TARGET_FILE:tst_file_manager>)
-        set_tests_properties(tst_file_manager PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
-    else()
-        message(STATUS "baander-qt tests: no D-Bus session can start; tst_file_manager is built but not registered")
-    endif()
+    qt_add_executable(tst_mpris_controls platform/tst_mpris_controls.cpp)
+    target_link_libraries(tst_mpris_controls PRIVATE appsupport core playback Qt6::DBus Qt6::Test Qt6::WebSockets)
+    qt_add_executable(tst_system_integration platform/tst_system_integration.cpp)
+    target_link_libraries(tst_system_integration PRIVATE appsupport core playback Qt6::DBus Qt6::Test Qt6::WebSockets)
+    foreach(name IN ITEMS tst_file_manager tst_mpris_controls tst_system_integration)
+        if(BAANDER_DBUS_SESSION_RESULT EQUAL 0)
+            add_test(NAME ${name} COMMAND "${BAANDER_DBUS_RUN_SESSION}" -- $<TARGET_FILE:${name}>)
+            set_tests_properties(${name} PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+        else()
+            message(STATUS "baander-qt tests: no D-Bus session can start; ${name} is built but not registered")
+        endif()
+    endforeach()
 endif()
 
 qt_add_executable(tst_desktop_live desktop/tst_desktop_live.cpp desktop/desktop_test_helpers.h)
@@ -368,7 +391,7 @@ endif()
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client tst_party_client
     tst_watch_together tst_playback_overlay tst_input_mapping tst_input_manager
-    tst_app_controller tst_desktop_destinations tst_desktop_party tst_engine_playback_adapter tst_ui_mode_store tst_desktop_integration tst_catalog_models
+    tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_engine_playback_adapter tst_ui_mode_store tst_desktop_integration tst_catalog_models
     tst_viewing_model tst_viewing_client tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_local_playback tst_music_mpv tst_music_party tst_party_sync tst_audio_outputs tst_audio_analysis
@@ -376,6 +399,9 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_pending_logouts tst_desktop_api tst_desktop_live tst_desktop_auth_qml tst_fonts
     tst_device_identity tst_download_manifest tst_transfer_engine tst_desktop_downloads
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+if(TARGET tst_single_instance)
+    set_tests_properties(tst_single_instance PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+endif()
 if(TARGET tst_sdl3_gamepad)
     set_tests_properties(tst_sdl3_gamepad PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 endif()

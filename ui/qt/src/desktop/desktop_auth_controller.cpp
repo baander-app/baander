@@ -950,7 +950,7 @@ void DesktopAuthController::handleProfileResponse(const ApiResponse &response, b
         clearLocalSession(true);
         const QString message = QStringLiteral("Your session has expired. Sign in again.");
         setErrorFields(message, QStringLiteral("session_expired"));
-        setNoticeText(message);
+        setNoticeText({});
         emit sessionExpired();
     } else if (response.status == 401 && !authenticated_) {
         if (error.message.isEmpty()) error.message = QStringLiteral("Your session has expired. Sign in again.");
@@ -1059,7 +1059,7 @@ void DesktopAuthController::handleRefreshRejected(const QString &, const QString
     clearLocalSession(true);
     const QString message = QStringLiteral("Your session has expired. Sign in again.");
     setErrorFields(message, QStringLiteral("session_expired"));
-    setNoticeText(message);
+    setNoticeText({});
     emit sessionExpired();
 }
 

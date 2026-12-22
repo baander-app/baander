@@ -56,6 +56,20 @@ TestCase {
         DesktopResizeHandles {}
     }
 
+    Component {
+        id: fakeMenuComponent
+        QtObject {
+            property var entries: [
+                { id: "toggle", label: "Pause", shortcut: "", enabled: true },
+                { id: "next", label: "Next", shortcut: "", enabled: false },
+                { separator: true },
+                { id: "quit", label: "Quit", shortcut: "Ctrl+Q", enabled: true }
+            ]
+            property var triggered: []
+            function trigger(id) { triggered = triggered.concat([id]) }
+        }
+    }
+
     function createFakeWindow() {
         return createTemporaryObject(fakeWindowComponent, testCase.Window.window.contentItem);
     }
@@ -100,6 +114,30 @@ TestCase {
         mouseClick(bar.closeButton);
         wait(0);
         compare(win.closeCalls, 1);
+    }
+
+    function test_menu_button_opens_the_application_menu() {
+        const win = createFakeWindow();
+        const menu = createTemporaryObject(fakeMenuComponent, testCase);
+        const bar = createTemporaryObject(titleBarComponent, testCase.Window.window.contentItem, {
+            width: 800, targetWindow: win, menu: menu
+        });
+        mouseClick(bar.menuButton);
+        tryCompare(bar.menuPopup, "opened", true);
+        compare(win.moveCalls, 0);
+        const list = bar.menuPopup.listView;
+        compare(list.count, 4);
+        tryVerify(function() { return list.itemAtIndex(1) !== null; });
+        mouseClick(list.itemAtIndex(1));
+        compare(menu.triggered, []);
+        mouseClick(list.itemAtIndex(0));
+        compare(menu.triggered, ["toggle"]);
+        tryCompare(bar.menuPopup, "opened", false);
+    }
+
+    function test_without_a_menu_there_is_no_button() {
+        const bar = createTemporaryObject(titleBarComponent, testCase.Window.window.contentItem, { width: 800 });
+        compare(bar.menuButton.visible, false);
     }
 
     function test_title_bar_double_click_toggles_maximize() {

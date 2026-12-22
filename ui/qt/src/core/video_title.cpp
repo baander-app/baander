@@ -22,6 +22,7 @@ void readVideoTitle(ApiClient *api, const QJsonObject &media, std::function<void
                                              : QJsonObject();
         VideoTitle title;
         title.name = data.value(episode ? QStringLiteral("name") : QStringLiteral("title")).toString();
+        title.artworkUrl = data.value(episode ? QStringLiteral("stillUrl") : QStringLiteral("posterUrl")).toString();
         for (const QJsonValue &value : data.value(QStringLiteral("videos")).toArray()) {
             const QJsonObject video = value.toObject();
             if (video.value(QStringLiteral("publicId")) == media.value(QStringLiteral("publicId"))) {

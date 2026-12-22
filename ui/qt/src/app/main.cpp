@@ -2,6 +2,7 @@
 #include "app/desktop_image_provider.h"
 #include "app/display_identifier.h"
 #include "app/playback_overlay.h"
+#include "app/system_integration.h"
 #include "app/ui_mode_store.h"
 #include "core/box_config.h"
 #include "core/identity.h"
@@ -12,12 +13,13 @@
 #include "desktop/desktop_live.h"
 #include "desktop/desktop_settings.h"
 #include "desktop/server_discovery.h"
+#include "platform/single_instance.h"
 #include "playback/output_capabilities.h"
 #include "playback/video_playback_engine.h"
 #include "typography/fonts.h"
 
+#include <QApplication>
 #include <QFileInfo>
-#include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -29,6 +31,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <optional>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -91,18 +95,57 @@ bool handleInformationalOption(int argc, char *argv[])
     return false;
 }
 
+/**
+ * Drops every argument when one is a `baander://` link. Links come from web pages and only bring the
+ * application to the front, while an option beside one could make Qt load a plugin.
+ */
+void ignoreLinkArguments(int &argc, char *argv[])
+{
+    if (std::none_of(argv + 1, argv + argc, [](const char *argument) { return qstrnicmp(argument, "baander:", 8) == 0; })) {
+        return;
+    }
+    argc = 1;
+    argv[1] = nullptr;
+}
+
+/**
+ * Whether another process already shows the application, with the exit code for this one. A TV box
+ * session starts its only client itself and may share the user with a desktop session, whose window
+ * it cannot show.
+ */
+std::optional<int> handOver(baander::platform::SingleInstance &instance, const QByteArray &activationToken)
+{
+    using Outcome = baander::platform::SingleInstance::Outcome;
+    using baander::app::UiModeStore;
+    if (UiModeStore::defaultModeForEnvironment(QProcessEnvironment::systemEnvironment()) == QLatin1String(UiModeStore::kTv)) {
+        return std::nullopt;
+    }
+    switch (instance.start(activationToken)) {
+    case Outcome::First: return std::nullopt;
+    case Outcome::Handed: return EXIT_SUCCESS;
+    case Outcome::Unanswered: break;
+    }
+    qCritical("Bånder is already running, but does not answer.");
+    return EXIT_FAILURE;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
 {
+    ignoreLinkArguments(argc, argv);
     if (handleInformationalOption(argc, argv)) return 0;
-    QGuiApplication application(argc, argv);
+    // Qt removes the variable from the environment.
+    const QByteArray activationToken = qgetenv("XDG_ACTIVATION_TOKEN");
+    QApplication application(argc, argv);
     identity::apply();
+    baander::platform::SingleInstance instance;
+    if (const auto exitCode = handOver(instance, activationToken)) return *exitCode;
     QCoreApplication::setApplicationVersion(QStringLiteral(BAANDER_QT_VERSION));
     QGuiApplication::setApplicationDisplayName(identity::displayName.toString());
     QGuiApplication::setDesktopFileName(identity::appId.toString());
     QGuiApplication::setOrganizationDomain(QStringLiteral("baander.app"));
-    // QIcon loads pixmaps, which require the running QGuiApplication instance.
+    // QIcon loads pixmaps, which require the running application instance.
     QIcon windowIcon = QIcon::fromTheme(QStringLiteral("app.baander"));
     if (windowIcon.isNull()) windowIcon = QIcon(QStringLiteral(":/icons/app.baander.ico"));
     if (windowIcon.isNull()) windowIcon = QIcon(QStringLiteral(":/icons/app.baander.svg"));
@@ -202,6 +245,8 @@ int main(int argc, char *argv[])
     QObject::connect(&desktopSettings, &baander::desktop::DesktopSettings::hardwareDecodingChanged,
                      &controller, syncHardwareDecoding);
 
+    baander::app::SystemIntegration system(&controller, &uiMode, &instance);
+
     baander::app::PlaybackOverlay overlay;
     baander::app::PlaybackOverlay desktopPlayerOverlay;
     desktopPlayerOverlay.setScope(QStringLiteral("baander-desktop-player"));
@@ -211,6 +256,7 @@ int main(int argc, char *argv[])
                             new baander::app::DesktopImageProvider(&authController));
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("playbackOverlay"), &overlay);
+    engine.rootContext()->setContextProperty(QStringLiteral("applicationMenu"), system.menu());
     engine.rootContext()->setContextProperty(QStringLiteral("uiModeController"), &uiMode);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopApi"), &desktopApi);

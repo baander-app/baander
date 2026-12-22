@@ -20,29 +20,39 @@ QtObject {
     // The desktop window draws its own title bar outside macOS, where the native traffic
     // lights stay in the system frame.
     readonly property bool customWindowChrome: Qt.platform.os !== "osx"
+    /** The commands of the tray and the menus; the window carries out what concerns it. */
+    readonly property var menu: typeof applicationMenu !== "undefined" ? applicationMenu : null
+    /** The tray's menu took the desktop window out of view. */
+    property bool windowHidden: false
     property bool allowClose: false
     property bool shutdownInProgress: false
     property bool playerFullscreen: false
     readonly property bool playerOpen: app.controller ? app.controller.playerOpen === true : false
 
-    function handleClosing(close) {
-        if (app.allowClose) {
-            close.accepted = true;
-            Qt.callLater(Qt.quit);
-            return;
-        }
-        if (app.controller && typeof app.controller.shutdown === "function"
+    /** Ends the application once playback has stopped. True when a window may already close. */
+    function quit() {
+        if (!app.allowClose && app.controller && typeof app.controller.shutdown === "function"
                 && app.controller.shutdownComplete !== true) {
-            close.accepted = false;
             if (!app.shutdownInProgress) {
                 app.shutdownInProgress = true;
                 app.controller.shutdown();
             }
-            return;
+            return false;
         }
         app.allowClose = true;
-        close.accepted = true;
         Qt.callLater(Qt.quit);
+        return true;
+    }
+
+    function handleClosing(close) {
+        close.accepted = app.quit();
+    }
+
+    function showWindow() {
+        app.windowHidden = false;
+        const window = !app.desktopMode ? tvWindowObject
+            : desktopWindowObject.visible ? desktopWindowObject : desktopPlayerWindowObject;
+        app.menu.activate(window);
     }
 
     function finishShutdown() {
@@ -53,6 +63,36 @@ QtObject {
     function togglePlayerFullscreen() {
         if (!app.playerOpen) return;
         app.playerFullscreen = !app.playerFullscreen;
+    }
+
+    function toggleFullScreen() {
+        if (app.playerOpen) app.togglePlayerFullscreen();
+        else if (app.desktopMode) desktopRootObject.shell.toggleFullScreen();
+    }
+
+    property QtObject menuConnection: Connections {
+        target: app.menu
+        function onShowRequested() { app.showWindow(); }
+        function onHideRequested() { app.windowHidden = true; }
+        function onSettingsRequested() {
+            app.showWindow();
+            desktopRootObject.navigate("/settings");
+        }
+        function onFullScreenRequested() { app.toggleFullScreen(); }
+        function onQuitRequested() { app.quit(); }
+    }
+
+    property QtObject settingsReachableBinding: Binding {
+        target: app.menu
+        property: "settingsReachable"
+        value: app.desktopMode && !app.playerOpen && desktopRootObject.admitted
+    }
+
+    // mpv draws the video in a window of its own, which would stay behind the hidden one.
+    property QtObject windowHideableBinding: Binding {
+        target: app.menu
+        property: "windowHideable"
+        value: desktopWindowObject.visible && !app.playerOpen
     }
 
     onDesktopModeChanged: {
@@ -100,7 +140,7 @@ QtObject {
         height: DesktopTheme.layout.windowDefaultHeight
         minimumWidth: DesktopTheme.layout.windowMinWidth
         minimumHeight: DesktopTheme.layout.windowMinHeight
-        visible: app.desktopMode && !(app.playerFullscreen && app.playerOpen)
+        visible: app.desktopMode && !app.windowHidden && !(app.playerFullscreen && app.playerOpen)
         title: Qt.application.displayName
         flags: app.customWindowChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
         color: DesktopTheme.color.background
@@ -111,9 +151,17 @@ QtObject {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
+            menu: app.menu
             visible: app.customWindowChrome && desktopWindowObject.visibility !== Window.FullScreen
             height: visible ? implicitHeight : 0
             z: 100
+        }
+
+        Shortcut {
+            sequences: [StandardKey.Quit]
+            // The menu bar of macOS has this key.
+            enabled: app.customWindowChrome
+            onActivated: app.quit()
         }
 
         DesktopResizeHandles {
@@ -124,6 +172,7 @@ QtObject {
         }
 
         DesktopRoot {
+            id: desktopRootObject
             objectName: "desktopRoot"
             anchors.left: parent.left
             anchors.right: parent.right

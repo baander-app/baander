@@ -5,13 +5,19 @@ project(baander-qt VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Network WebSockets Qml Quick QuickControls2 OpenGL Test QuickTest)
+if(APPLE)
+    enable_language(OBJCXX)
+endif()
+
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Network WebSockets Qml Quick QuickControls2 Widgets OpenGL Test QuickTest)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
     pkg_check_modules(SDL3 QUIET IMPORTED_TARGET sdl3)
 endif()
 qt_standard_project_setup(REQUIRES 6.12)
+# With Qt Widgets the setup turns this on, and it takes ui_mode_store.h for the output of a form.
+set(CMAKE_AUTOUIC OFF)
 # Each QML module's build output sits under its URI path, where qmllint and the test runner look for it.
 set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
@@ -39,6 +45,7 @@ if(TARGET mpv::libmpv)
 endif()
 add_subdirectory(src/input)
 add_subdirectory(src/desktop)
+add_subdirectory(src/platform)
 add_subdirectory(qml/Theme)
 add_subdirectory(qml/typography)
 add_subdirectory(qml/components)

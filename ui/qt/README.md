@@ -11,6 +11,7 @@ both and switches live between them without restarting playback or live sessions
 | `core` (`src/core`) | API client, DPoP, key storage, sign-ins, socket, models, application identity | Qt Core |
 | `desktop` (`src/desktop`) | Desktop-mode server settings, first-party auth/session controller, authenticated QML API bridge and live session | `core`, Qt Qml |
 | `playback` (`src/playback`) | libmpv video, music engine, delivery, refresh rate matching | `core` |
+| `platform` (`src/platform`) | media controls, tray, application menu, single instance and display sleep, per operating system | `core`, Qt Widgets, Qt Network, Qt D-Bus |
 | `typographycore` (`src/typography`) | bundled Geist and Noto variable fonts loaded from Qt resources | Qt Gui |
 | `input` (`src/input`) | HDMI-CEC, gamepad and remote keys, delivered as Qt key events | Qt Gui |
 | `theme` (`qml/Theme`) | the `Baander.Theme` QML singleton for the TV scale | Qt Quick |
@@ -356,7 +357,8 @@ CMake enables the TPM 2.0 key store when `pkg-config` finds `tss2-esys` and `tss
 build it. Without those libraries the client builds the file key backend and reports the TPM as unavailable. On
 macOS CMake links `Security.framework` and `CoreFoundation` for the Keychain backend; on Windows it links
 `Advapi32` and `Crypt32` for Credential Manager. CMake enables the SDL3 gamepad backend when `pkg-config` finds `sdl3`;
-install `SDL3-devel` to build it. Without SDL3 the client builds with keyboard, media-remote and CEC input, and the
+install `SDL3-devel` to build it. The Windows media controls need the C++/WinRT headers (`mingw-w64-ucrt-x86_64-cppwinrt`
+in MSYS2); without them, or on Linux without Qt D-Bus, the client builds without media controls. Without SDL3 the client builds with keyboard, media-remote and CEC input, and the
 gamepad tests use the injectable source seam.
 
 From the repository root:
@@ -700,6 +702,29 @@ process. The desktop shell's pinned sidebar footer has a "TV mode" action, and t
 "Switch to desktop mode" button and `switchToDesktop()`/`switchToTv()` hooks. The TV sign-in screen also offers
 "Switch to desktop mode" when the server is unreachable, sign-in failed or a different account approved the request;
 the 10-foot Left/Right keys move between its visible actions.
+
+### System integration
+
+`SystemIntegration` (`src/app`) connects the player to the operating system through `src/platform`:
+
+- **Media controls.** `NowPlaying` describes what the now-playing bar controls, a remote destination included, and
+  `createMediaControls()` shows it to the system: over MPRIS (`org.mpris.MediaPlayer2.baander`) on Linux,
+  `SystemMediaTransportControls` on Windows and `MPNowPlayingInfoCenter` on macOS. Radio and disc menus offer no seek,
+  and neither does a party whose host has not given this member control (`PlaybackAuthority::hasControl()`).
+- **Menus.** `ApplicationMenu` holds the commands once. The tray, the menu button of the title bar and, on macOS, the
+  menu bar show them, and `Main.qml` carries out those that concern the window. The tray exists in desktop mode only.
+  Its "Show/Hide" does not hide the window during video, because mpv's own window would stay.
+- **Single instance.** The first process holds `app.baander.lock` and listens on `app.baander.socket` in the user's
+  runtime directory (on Windows and macOS in the local data directory). A later start asks it to show its window and
+  exits with 0, or with 1 when it gets no answer within 10 seconds. Only the compositor's activation token crosses the
+  socket, never an argument. A TV box session skips the check.
+- **Links.** The packages register `baander://`. A link shows the window and does nothing else: every argument beside
+  one is ignored.
+- **Display sleep.** The display stays on while a video plays or loads on this computer.
+
+`tst_now_playing`, `tst_application_menu` and `tst_single_instance` run everywhere the client builds, the last one on
+Linux only. `tst_mpris_controls` and `tst_system_integration` need a session bus, so CTest starts them through
+`dbus-run-session` and leaves them out where that cannot run.
 
 ### Desktop shell, routes and screens
 
@@ -1358,7 +1383,7 @@ the client and the box qualification run remain VM and box checks.
 
 ## Desktop packaging and release
 
-The `app` target carries platform packaging metadata: on macOS it builds a `baander.app` bundle from `src/app/Info.plist.in` with bundle name, identifier `app.baander`, version, copyright and `app.baander.icns`; on Windows it builds a GUI-subsystem executable with `src/app/baander.rc.in` carrying the product version strings and `app.baander.ico`. `main.cpp` handles `--help`/`--version` before creating `QGuiApplication`, and on Windows attaches the parent console (`AttachConsole`/`CONOUT$`) so those options print when launched from a terminal. `ui/qt/icons/` contains the SVG, ICO and ICNS app icons generated from the cassette artwork.
+The `app` target carries platform packaging metadata: on macOS it builds a `baander.app` bundle from `src/app/Info.plist.in` with bundle name, identifier `app.baander`, version, copyright and `app.baander.icns`; on Windows it builds a GUI-subsystem executable with `src/app/baander.rc.in` carrying the product version strings and `app.baander.ico`. `main.cpp` handles `--help`/`--version` before creating `QApplication`, and on Windows attaches the parent console (`AttachConsole`/`CONOUT$`) so those options print when launched from a terminal. `ui/qt/icons/` contains the SVG, ICO and ICNS app icons generated from the cassette artwork.
 
 `bash ui/qt/packaging/build-macos.sh --media-prefix DIR` builds a DMG from an existing macOS CMake build. It requires a native media prefix with valid LGPL/Apache provenance, copies the `.app` bundle, runs `macdeployqt`, copies the media dylibs into `Contents/Frameworks/qt-media/lib`, rewrites install names to `@rpath`, adds `@loader_path`/`@executable_path` rpaths, removes build-prefix rpaths, copies `LICENSE.md`, the Geist and Noto OFL texts, `Lucide-LICENSE.txt` and the media provenance into the bundle, and creates `baander-<version>-macos-<arch>.dmg` with an Applications link. `--sign-identity` codesigns with hardened runtime; `--notary-profile` submits with `notarytool` and staples the result; without an identity the script uses an ad-hoc signature.
 

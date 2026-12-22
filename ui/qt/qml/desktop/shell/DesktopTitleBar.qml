@@ -1,15 +1,18 @@
 import QtQuick
 import Baander.DesktopTheme
+import Baander.Desktop.Components
 
 /**
  * Frameless desktop window title bar. The empty bar drags the window through the compositor;
- * double-clicking toggles maximize. The right-hand dots match the web title bar's minimize,
+ * double-clicking toggles maximize. On the left it opens `menu`, the application menu that macOS
+ * shows at the top of the screen instead. The right-hand dots match the web title bar's minimize,
  * maximize/restore and close controls. `targetWindow` may be set for tests; otherwise the
  * containing Window is used.
  */
 Rectangle {
     id: root
     property var targetWindow: null
+    property var menu: null
     readonly property var hostWindow: root.targetWindow !== null && root.targetWindow !== undefined
         ? root.targetWindow
         : root.Window.window
@@ -18,6 +21,8 @@ Rectangle {
             || root.hostWindow.visibility === Window.FullScreen)
 
     property alias dragArea: dragArea
+    property alias menuButton: menuButton
+    property alias menuPopup: menuPopup
     property alias minimizeButton: minimizeButton
     property alias maximizeButton: maximizeButton
     property alias closeButton: closeButton
@@ -73,6 +78,27 @@ Rectangle {
         onReleased: dragArea.moveStarted = false
         onCanceled: dragArea.moveStarted = false
         onDoubleClicked: root.toggleMaximize()
+    }
+
+    DesktopIconButton {
+        id: menuButton
+        objectName: "desktopTitleBarMenu"
+        anchors.left: parent.left
+        anchors.leftMargin: 6
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.menu !== null
+        size: "iconXs"
+        horizontalPaddingOverride: 0
+        variant: "ghost"
+        iconName: "menu"
+        accessibleName: "Menu"
+        onClicked: menuPopup.showAt(0, menuButton.height + 4)
+
+        DesktopMenu {
+            id: menuPopup
+            model: root.menu !== null ? root.menu.entries : []
+            onTriggered: function(id) { root.menu.trigger(id) }
+        }
     }
 
     Row {

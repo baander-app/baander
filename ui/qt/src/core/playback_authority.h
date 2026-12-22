@@ -79,8 +79,16 @@ public:
     /** Hands the intent on. False means the engines carry it out themselves. */
     bool offer(const PlaybackIntent &intent);
 
+    /**
+     * Whether the listener may skip and seek in what plays. Only a party withholds it, from a member
+     * its host has not given control.
+     */
+    bool hasControl() const { return partyControl_ || owner() != Owner::Party; }
+    void setPartyControl(bool granted);
+
 signals:
     void ownerChanged();
+    void partyControlChanged();
 
 private:
     void set(Handler &slot, Handler handler);
@@ -89,6 +97,7 @@ private:
     Handler remote_;
     Handler party_;
     int drivers_ = 0;
+    bool partyControl_ = true;
 };
 
 } // namespace baander::core

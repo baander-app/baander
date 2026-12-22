@@ -153,6 +153,8 @@ public:
     QString modeName() const;
     bool playsHere() const { return mode_ == Mode::Following || mode_ == Mode::SteppedOut; }
     bool hasControl() const;
+    /** The picture of what the party plays here, which its members may read without access to the title itself. */
+    QString artworkPath() const;
     QVariantMap pendingStart() const;
 
     /** Follows a party the account has just joined or started. */

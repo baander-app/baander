@@ -1,6 +1,7 @@
 #include "desktop_fixture.h"
 
 #include "../core/fake_party_server.h"
+#include "app/now_playing.h"
 
 namespace {
 
@@ -197,6 +198,32 @@ private slots:
         QTRY_VERIFY(member.video().playsLocalFile());
         QVERIFY(member.controller->playerOpen());
         QCOMPARE(member.playback().mode(), Mode::Idle);
+    }
+
+    void theMediaKeysFollowThePartysControl()
+    {
+        PartyMember member(*server_, directory_->path());
+        NowPlaying keys(member.controller.get());
+        member.party.play(20);
+        QVERIFY(member.follow());
+        QTRY_COMPARE(keys.state().status, baander::platform::MediaState::Status::Playing);
+        QCOMPARE(keys.state().id, u"song-9"_s);
+        QVERIFY(!keys.state().canSeek);
+        QVERIFY(!keys.state().canSkip);
+        QTRY_VERIFY(member.party.httpRequests.contains(
+            u"GET /api/party/sessions/%1/items/item-1/artwork"_s.arg(member.party.id)));
+
+        member.party.controlShared = true;
+        member.party.push();
+        QTRY_VERIFY(keys.state().canSeek && keys.state().canSkip);
+        keys.seek(60);
+        QTRY_COMPARE(member.party.heard(u"party.command"_s).size(), 1);
+        QCOMPARE(member.party.heard(u"party.command"_s).first().value(u"action"_s).toString(), u"seek"_s);
+        QCOMPARE(member.playback().mode(), Mode::Following);
+
+        member.playback().leave();
+        QTRY_COMPARE(member.playback().mode(), Mode::Idle);
+        QVERIFY(member.controller->playbackAuthority().hasControl());
     }
 
     void aHeldAlbumLeavesTheQueueAlone()

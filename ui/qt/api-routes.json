@@ -520,6 +520,14 @@
     },
     {
       "method": "get",
+      "path": "/api/albums/{publicId}/cover",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
       "path": "/api/artists/",
       "request": [],
       "responses": {

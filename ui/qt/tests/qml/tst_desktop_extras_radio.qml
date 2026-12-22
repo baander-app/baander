@@ -63,8 +63,8 @@ TestCase {
                 property string state: "idle"
                 property string errorMessage: ""
                 property string lastPlayedUrl: ""
-                function playRadioStream(url, title, stationId) {
-                    playCalls = playCalls.concat([{ url: url, title: title, stationId: stationId }]);
+                function playRadioStream(url, title, stationId, artworkUrl) {
+                    playCalls = playCalls.concat([{ url: url, title: title, stationId: stationId, artworkUrl: artworkUrl }]);
                     lastPlayedUrl = url;
                     if (playResult) {
                         state = "playing";
@@ -107,12 +107,14 @@ TestCase {
         MusicRadioPage {}
     }
 
+    readonly property string logo: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+
     function station(id, name, country, streams) {
         return {
             publicId: id, sourceId: "src-1", externalId: "ext-" + id, name: name,
             country: country, language: "Danish", genres: ["Pop"], tags: [],
             streams: streams || [{ url: "https://stream.example/" + id, format: "mp3", bitrate: 128, reliability: 1.0 }],
-            logo: null, website: null, lastCheckedAt: null, createdAt: "2026-01-01T00:00:00Z",
+            logo: testCase.logo, website: null, lastCheckedAt: null, createdAt: "2026-01-01T00:00:00Z",
             updatedAt: "2026-01-01T00:00:00Z"
         };
     }
@@ -329,6 +331,7 @@ TestCase {
         compare(engine.playCalls[0].url, "https://stream.example/one-high");
         compare(engine.playCalls[0].title, "Radio One");
         compare(engine.playCalls[0].stationId, "st-1");
+        compare(engine.playCalls[0].artworkUrl, testCase.logo);
         compare(page.playing, true);
         compare(page.activeStation.publicId, "st-1");
         verify(page.activeStationCard.visible);

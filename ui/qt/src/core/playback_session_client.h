@@ -118,6 +118,8 @@ public:
     QString activeName() const;
     QString remoteKind() const;
     QString videoTitle() const { return videoTitle_; }
+    /** The picture of a video on the other device; empty until it is known and without one. */
+    QString videoArtworkUrl() const { return videoArtworkUrl_; }
     bool isPlaying() const;
     double position() const;
     double duration() const;
@@ -286,6 +288,7 @@ private:
 
     QJsonObject videoMedia_;
     QString videoTitle_;
+    QString videoArtworkUrl_;
     double videoDuration_ = 0;
 
     double reportedPosition_ = 0;

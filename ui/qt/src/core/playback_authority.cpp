@@ -47,6 +47,13 @@ bool PlaybackAuthority::offer(const PlaybackIntent &intent)
     return std::ranges::any_of(handlers, [&](const Handler &handler) { return handler && handler(intent); });
 }
 
+void PlaybackAuthority::setPartyControl(bool granted)
+{
+    if (partyControl_ == granted) return;
+    partyControl_ = granted;
+    emit partyControlChanged();
+}
+
 void PlaybackAuthority::set(Handler &slot, Handler handler)
 {
     const Owner before = owner();

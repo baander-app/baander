@@ -205,9 +205,12 @@ public:
     /** Resumes a paused track, or starts the current one when nothing plays. */
     Q_INVOKABLE void play();
     Q_INVOKABLE void playAt(int index);
-    /** Plays an internet radio stream URL directly, pausing the queue without clearing it. */
+    /**
+     * Plays an internet radio stream URL directly, pausing the queue without clearing it.
+     * `artworkUrl` is the station's logo.
+     */
     Q_INVOKABLE bool playRadioStream(const QString &url, const QString &title,
-                                     const QString &stationId = {});
+                                     const QString &stationId = {}, const QString &artworkUrl = {});
     Q_INVOKABLE void stopRadioStream();
     Q_INVOKABLE void pause();
     Q_INVOKABLE void resume();
@@ -472,6 +475,7 @@ private:
     bool radioActive_ = false;
     QString radioStationId_;
     QString radioTitle_;
+    QString radioArtworkUrl_;
     QString radioStreamUrl_;
     /** The party whose track is the current one, and that track. */
     QString party_;

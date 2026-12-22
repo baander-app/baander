@@ -15,6 +15,8 @@ struct VideoTitle
     QString name;
     /** Seconds; 0 when unknown. */
     double duration = 0;
+    /** The film's poster or the episode's still; empty without one. */
+    QString artworkUrl;
 };
 
 /** Reads what to call the video that playback media (`publicId`, `viewing`) names. */

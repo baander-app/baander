@@ -542,7 +542,7 @@ FocusScope {
         root.streamFallbackIndex = 0;
         root.allStreamsFailed = false;
         const started = engine.playRadioStream(String(best.url), String(station.name || "Radio"),
-                                               String(station.publicId || ""));
+                                               String(station.publicId || ""), String(station.logo || ""));
         if (started === false) {
             const message = engine.errorMessage && String(engine.errorMessage).length > 0
                 ? String(engine.errorMessage) : "The radio stream could not be played.";
@@ -597,7 +597,8 @@ FocusScope {
             const next = streams[nextIndex];
             root.activeStreamUrl = String(next && next.url || "");
             const started = engine.playRadioStream(root.activeStreamUrl, String(root.activeStation.name || "Radio"),
-                                                   String(root.activeStation.publicId || ""));
+                                                   String(root.activeStation.publicId || ""),
+                                                   String(root.activeStation.logo || ""));
             if (started !== false) {
                 root.playing = true;
                 root.allStreamsFailed = false;

@@ -418,6 +418,7 @@ QVariantMap MusicEngine::currentTrack() const
         radio.insert(QStringLiteral("artistName"), QStringLiteral("Radio"));
         radio.insert(QStringLiteral("albumName"), QStringLiteral("Live radio"));
         radio.insert(QStringLiteral("subtitle"), QStringLiteral("Radio"));
+        radio.insert(QStringLiteral("artworkUrl"), radioArtworkUrl_);
         radio.insert(QStringLiteral("isRadio"), true);
         radio.insert(QStringLiteral("stationId"), radioStationId_);
         return radio;
@@ -919,6 +920,7 @@ void MusicEngine::leaveRadio()
     radioActive_ = false;
     radioStationId_.clear();
     radioTitle_.clear();
+    radioArtworkUrl_.clear();
     radioStreamUrl_.clear();
 }
 
@@ -1842,7 +1844,8 @@ void MusicEngine::play()
     startTrackAt(queue_->currentIndex());
 }
 
-bool MusicEngine::playRadioStream(const QString &url, const QString &title, const QString &stationId)
+bool MusicEngine::playRadioStream(const QString &url, const QString &title, const QString &stationId,
+                                  const QString &artworkUrl)
 {
     if (url.trimmed().isEmpty()) {
         fail(QStringLiteral("The radio station has no stream URL."));
@@ -1851,8 +1854,8 @@ bool MusicEngine::playRadioStream(const QString &url, const QString &title, cons
     core::PlaybackIntent intent;
     intent.action = IntentAction::Load;
     intent.title = title;
-    intent.start = [self = QPointer(this), url, title, stationId] {
-        if (self) self->playRadioStream(url, title, stationId);
+    intent.start = [self = QPointer(this), url, title, stationId, artworkUrl] {
+        if (self) self->playRadioStream(url, title, stationId, artworkUrl);
     };
     if (authority_ && authority_->offer(intent)) return true;
     cancelCrossfade();
@@ -1863,6 +1866,7 @@ bool MusicEngine::playRadioStream(const QString &url, const QString &title, cons
     radioActive_ = true;
     radioStationId_ = stationId;
     radioTitle_ = title.trimmed().isEmpty() ? url : title.trimmed();
+    radioArtworkUrl_ = artworkUrl;
     radioStreamUrl_ = url;
     activeQueueIndex_ = -1;
     entries_.clear();
