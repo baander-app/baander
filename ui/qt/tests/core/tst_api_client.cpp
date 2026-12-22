@@ -275,6 +275,86 @@ private slots:
         QCOMPARE(QString::fromUtf8(server.requests().at(0).headers.value("authorization")), u"DPoP access-valid"_s);
     }
 
+    void aRefusedRequestIsNotRepeatedForTheNextAccount()
+    {
+        QTemporaryDir directory;
+        FileKeyStore store(directory.path());
+        LocalHttpServer server;
+        ApiClient client;
+        TokenPair next;
+        next.accessToken = u"access-next"_s;
+        next.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
+        const auto nextKey = store.create(u"member-next"_s);
+        server.setHandler([&](const LocalHttpServer::Request &) {
+            client.setDpopKey(nextKey);
+            client.setTokens(next);
+            return LocalHttpServer::Response{401, {}, {}};
+        });
+        client.setBaseUrl(server.baseUrl());
+        client.setDpopKey(store.create(u"member-first"_s));
+        TokenPair first = next;
+        first.accessToken = u"access-first"_s;
+        client.setTokens(first);
+
+        QList<ApiResponse> answers;
+        client.postJson(u"/api/activity/play"_s, {}, [&](const ApiResponse &response) { answers.append(response); });
+        QTRY_COMPARE(answers.size(), 1);
+        QVERIFY(!answers.first().ok);
+        QCOMPARE(answers.first().status, 0);
+        QCOMPARE(server.requests().size(), 1);
+    }
+
+    void aLateRefreshChangesNothingForTheNextAccount_data()
+    {
+        QTest::addColumn<int>("status");
+        QTest::newRow("renewed") << 200;
+        QTest::newRow("rejected") << 401;
+    }
+
+    void aLateRefreshChangesNothingForTheNextAccount()
+    {
+        QFETCH(int, status);
+        QTemporaryDir directory;
+        FileKeyStore store(directory.path());
+        LocalHttpServer server;
+        ApiClient client;
+        client.setFirstPartyRefresh(true);
+        client.setBaseUrl(server.baseUrl());
+        TokenPair next;
+        next.accessToken = u"access-next"_s;
+        next.refreshToken = u"refresh-next"_s;
+        next.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
+        const auto nextKey = store.create(u"member-next"_s);
+        server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path != "/api/auth/refresh") return LocalHttpServer::Response{200, {}, "{}"};
+            client.setDpopKey(nextKey);
+            client.setTokens(next);
+            return LocalHttpServer::Response{status, {{"Content-Type", "application/json"}},
+                                             "{\"data\":{\"accessToken\":\"access-first\",\"refreshToken\":\"refresh-first\","
+                                             "\"expiresIn\":3600}}"};
+        });
+        client.setDpopKey(store.create(u"member-first"_s));
+        TokenPair expired = next;
+        expired.accessToken = u"access-expired"_s;
+        expired.expiresAt = QDateTime::currentDateTimeUtc().addSecs(-60);
+        client.setTokens(expired);
+        QSignalSpy rejected(&client, &ApiClient::refreshRejected);
+        QSignalSpy changed(&client, &ApiClient::tokensChanged);
+
+        QList<ApiResponse> answers;
+        client.get(u"/api/example"_s, [&](const ApiResponse &response) { answers.append(response); });
+        QTRY_COMPARE(answers.size(), 1);
+        QVERIFY(!answers.first().ok);
+        client.get(u"/api/example"_s, [&](const ApiResponse &response) { answers.append(response); });
+        QTRY_COMPARE(answers.size(), 2);
+        QVERIFY(answers.last().ok);
+        QCOMPARE(server.requests().size(), 2);
+        QCOMPARE(server.requests().last().headers.value("authorization"), QByteArrayLiteral("DPoP access-next"));
+        QCOMPARE(client.tokens().accessToken, u"access-next"_s);
+        QCOMPARE(rejected.size(), 0);
+        QCOMPARE(changed.size(), 0);
+    }
+
     void streamsOnlyTheBodyOfASuccessfulAnswer()
     {
         QTemporaryDir directory;

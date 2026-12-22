@@ -5,6 +5,8 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
+#include <utility>
+
 namespace baander::core {
 
 namespace {
@@ -28,6 +30,11 @@ bool isSuccess(const QNetworkReply *reply)
     return status >= 200 && status < 300;
 }
 
+QString accountChanged()
+{
+    return QStringLiteral("The signed-in account changed before the request was sent.");
+}
+
 ApiResponse clientError(const QString &message)
 {
     ApiResponse response;
@@ -43,6 +50,8 @@ struct ApiClient::RequestState {
     ApiRequest request;
     QUrl url;
     Callback callback;
+    /** The key of the account that made the request; every sign-in has its own. */
+    std::shared_ptr<DpopKey> key;
     bool tokenEndpoint = false;
     bool nonceRetried = false;
     bool refreshRetried = false;
@@ -166,7 +175,13 @@ QString ApiClient::clientId() const
 
 void ApiClient::setDpopKey(std::shared_ptr<DpopKey> key)
 {
+    if (key_ == key) return;
     key_ = std::move(key);
+    // The refresh in flight is the earlier account's, and its answer is ignored.
+    refreshInFlight_ = false;
+    QMetaObject::invokeMethod(this, [waiters = std::exchange(refreshWaiters_, {})] {
+        for (const RefreshDone &waiter : waiters) waiter(false, clientError(accountChanged()));
+    }, Qt::QueuedConnection);
 }
 
 std::shared_ptr<DpopKey> ApiClient::dpopKey() const
@@ -234,13 +249,19 @@ bool ApiClient::tokensNeedRefresh() const
     return tokens_.expiresAt <= now.addSecs(refreshLeewaySeconds_);
 }
 
-void ApiClient::send(const ApiRequest &request, Callback callback)
+std::shared_ptr<ApiClient::RequestState> ApiClient::prepare(const ApiRequest &request, Callback callback) const
 {
     auto state = std::make_shared<RequestState>();
     state->request = request;
     state->url = resolveUrl(request.path);
     state->callback = std::move(callback);
-    dispatch(state);
+    state->key = key_;
+    return state;
+}
+
+void ApiClient::send(const ApiRequest &request, Callback callback)
+{
+    dispatch(prepare(request, std::move(callback)));
 }
 
 void ApiClient::dispatch(const std::shared_ptr<RequestState> &state)
@@ -301,30 +322,28 @@ void ApiClient::putJson(const QString &path, const QJsonObject &body, Callback c
 std::unique_ptr<ApiStream> ApiClient::stream(const QString &path)
 {
     std::unique_ptr<ApiStream> stream(new ApiStream);
-    auto state = std::make_shared<RequestState>();
-    state->request.path = path;
-    state->request.headers = {{"Accept", "*/*"}};
-    state->url = resolveUrl(path);
+    ApiRequest request;
+    request.path = path;
+    request.headers = {{"Accept", "*/*"}};
+    const auto state = prepare(request, [target = QPointer<ApiStream>(stream.get())](const ApiResponse &response) {
+        if (target) emit target->finished(response);
+    });
     state->streaming = true;
     state->stream = stream.get();
-    state->callback = [target = QPointer<ApiStream>(stream.get())](const ApiResponse &response) {
-        if (target) emit target->finished(response);
-    };
     QMetaObject::invokeMethod(this, [this, state] { dispatch(state); }, Qt::QueuedConnection);
     return stream;
 }
 
 void ApiClient::tokenRequest(const QJsonObject &parameters, Callback callback)
 {
-    auto state = std::make_shared<RequestState>();
-    state->request.method = "POST";
-    state->request.path = QStringLiteral("/api/oauth/token");
-    state->request.body = QJsonDocument(parameters).toJson(QJsonDocument::Compact);
-    state->request.contentType = "application/json";
-    state->request.authenticated = false;
-    state->request.dpop = true;
-    state->url = resolveUrl(state->request.path);
-    state->callback = std::move(callback);
+    ApiRequest request;
+    request.method = "POST";
+    request.path = QStringLiteral("/api/oauth/token");
+    request.body = QJsonDocument(parameters).toJson(QJsonDocument::Compact);
+    request.contentType = "application/json";
+    request.authenticated = false;
+    request.dpop = true;
+    const auto state = prepare(request, std::move(callback));
     state->tokenEndpoint = true;
     startRequest(state);
 }
@@ -332,6 +351,10 @@ void ApiClient::tokenRequest(const QJsonObject &parameters, Callback callback)
 void ApiClient::startRequest(const std::shared_ptr<RequestState> &state)
 {
     if (state->streaming && !state->stream) return;
+    if (state->request.dpop && state->key != key_) {
+        state->callback(clientError(accountChanged()));
+        return;
+    }
     if (state->request.dpop && !key_) {
         state->callback(clientError(QStringLiteral("No DPoP key is loaded.")));
         return;
@@ -452,7 +475,8 @@ void ApiClient::requestRefresh(RefreshDone done)
     refreshInFlight_ = true;
     refreshWaiters_.append(std::move(done));
 
-    const auto finish = [this](const ApiResponse &response) {
+    const auto finish = [this, key = key_](const ApiResponse &response) {
+        if (key != key_) return;
         ApiResponse result = response;
         bool ok = false;
         if (response.ok) {
@@ -521,11 +545,7 @@ void ApiClient::requestRefresh(RefreshDone done)
         request.authenticated = false;
         request.dpop = true;
 
-        auto state = std::make_shared<RequestState>();
-        state->request = request;
-        state->url = resolveUrl(request.path);
-        state->callback = finish;
-        startRequest(state);
+        startRequest(prepare(request, finish));
         return;
     }
 

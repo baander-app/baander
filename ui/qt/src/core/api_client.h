@@ -106,6 +106,7 @@ public:
     void setClientId(const QString &clientId);
     QString clientId() const;
 
+    /** Another key means another account: nothing the earlier one started is sent or stored under it. */
     void setDpopKey(std::shared_ptr<DpopKey> key);
     std::shared_ptr<DpopKey> dpopKey() const;
 
@@ -147,6 +148,7 @@ private:
     struct RequestState;
     using RefreshDone = std::function<void(bool ok, const ApiResponse &errorResponse)>;
 
+    std::shared_ptr<RequestState> prepare(const ApiRequest &request, Callback callback) const;
     void dispatch(const std::shared_ptr<RequestState> &state);
     void startRequest(const std::shared_ptr<RequestState> &state);
     void handleReply(const std::shared_ptr<RequestState> &state, QNetworkReply *reply);
