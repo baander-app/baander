@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '../../../../tests/test-utils'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
@@ -90,6 +91,10 @@ function makeBridge() {
   let freeBytes: number | null = 50 * 1024 ** 3
   const bridge = {
     claimDeviceId: vi.fn(() => 'test-device-id'),
+    accounts: vi.fn(async (): Promise<BaanderDownloadAccount[]> => [{
+      serverOrigin: new URL(window.__BAANDER_API_URL__ || window.location.origin).origin,
+      userId: 'MemberPublicId00000001',
+    }]),
     list: vi.fn(async () => ({
       folder: '/home/test/Videos/Baander',
       downloads,
@@ -113,8 +118,8 @@ function makeBridge() {
     revealDownload: vi.fn(async () => true),
     readTracks: vi.fn(async () => null),
     enqueueProgress: vi.fn(async () => []),
-    drainProgress: vi.fn(async () => []),
-    ackProgress: vi.fn(async () => true),
+    drainProgress: vi.fn<(account: BaanderDownloadAccount) => Promise<BaanderOfflineProgressReport[]>>(async () => []),
+    ackProgress: vi.fn<(account: BaanderDownloadAccount, video: string, reportedAt: string) => Promise<boolean>>(async () => true),
     discardProgress: vi.fn(async () => true),
     getFolder: vi.fn(async () => '/home/test/Videos/Baander'),
     setFolder: vi.fn(async () => '/home/test/Videos/Baander'),
@@ -198,9 +203,11 @@ function renderPage() {
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   return render(
-    <QueryClientProvider client={client}>
-      <DownloadsPage />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <DownloadsPage />
+      </QueryClientProvider>
+    </MemoryRouter>,
   )
 }
 
@@ -323,9 +330,11 @@ describe('DownloadsPage', () => {
       sha256: null,
     })]
     render(
-      <QueryClientProvider client={client}>
-        <DownloadsPage />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <DownloadsPage />
+        </QueryClientProvider>
+      </MemoryRouter>,
     )
 
     try {
@@ -345,5 +354,78 @@ describe('DownloadsPage', () => {
       disposers.reverse().forEach(dispose => dispose())
       client.dispose()
     }
+  })
+
+  it('lists both accounts before showing any account\'s downloads', async () => {
+    const first = { serverOrigin: 'https://media.baander.app', userId: 'AccountIdentity0000001' }
+    const second = { serverOrigin: 'https://media.baander.app', userId: 'AccountIdentity0000002' }
+    bridge.accounts.mockResolvedValue([first, second])
+    useAuthStore.setState({ isAuthenticated: false, accessToken: null, refreshToken: null, user: null })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Choose an account' })).toBeInTheDocument()
+    const firstButton = screen.getByRole('button', { name: /AccountIdentity0000001/ })
+    expect(screen.getByRole('button', { name: /AccountIdentity0000002/ })).toBeInTheDocument()
+    expect(screen.queryByText('A Ready Film')).not.toBeInTheDocument()
+
+    fireEvent.click(firstButton)
+    expect(await screen.findByText('A Ready Film')).toBeInTheDocument()
+    expect(bridge.list).toHaveBeenCalledWith(first)
+  })
+
+  it('replays an offline viewing report with its observed time and no source generation', async () => {
+    const report = {
+      videoPublicId: VIDEO_ID,
+      titleKind: 'episode' as const,
+      titleId: 'EpisodePublicId00001',
+      positionSeconds: 40,
+      action: 'pause' as const,
+      reportedAt: '2026-12-19T10:00:00Z',
+    }
+    bridge.drainProgress.mockResolvedValueOnce([report])
+    renderPage()
+
+    await waitFor(() => expect(request.mock.calls.some(([url]) => url === `/api/activity/videos/${VIDEO_ID}/progress`)).toBe(true))
+    const call = request.mock.calls.find(([url]) => url === `/api/activity/videos/${VIDEO_ID}/progress`)
+    const body = JSON.parse((call?.[1] as { body?: string }).body ?? '{}') as Record<string, unknown>
+    expect(body).toEqual({
+      titleKind: 'episode',
+      titleId: 'EpisodePublicId00001',
+      positionSeconds: 40,
+      action: 'pause',
+      reportedAt: '2026-12-19T10:00:00Z',
+    })
+    expect(body).not.toHaveProperty('sourceGeneration')
+    await waitFor(() => expect(bridge.ackProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'MemberPublicId00000001' }),
+      VIDEO_ID,
+      report.reportedAt,
+    ))
+  })
+
+  it('drops a 404 replay and says so on the page', async () => {
+    const report = {
+      videoPublicId: VIDEO_ID,
+      titleKind: 'movie' as const,
+      titleId: 'MoviePublicId000000001',
+      positionSeconds: 12,
+      action: 'pause' as const,
+      reportedAt: '2026-12-19T10:00:00Z',
+    }
+    serve((url, method) => {
+      if (method === 'POST' && url === `/api/activity/videos/${VIDEO_ID}/progress`) {
+        throw Object.assign(new Error('Not found'), { response: { status: 404, data: { error: { code: 404, message: 'Not found' } } } })
+      }
+      return undefined
+    })
+    bridge.drainProgress.mockResolvedValueOnce([report])
+    renderPage()
+
+    await waitFor(() => expect(bridge.discardProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'MemberPublicId00000001' }),
+      VIDEO_ID,
+      report.reportedAt,
+    ))
+    expect(await screen.findByText(/viewing report was dropped/i)).toBeInTheDocument()
   })
 })

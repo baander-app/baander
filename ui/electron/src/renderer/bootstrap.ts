@@ -80,7 +80,19 @@ function showStartupError(document: Document, error: unknown, openSetup: () => P
     openSetup().catch((setupError: unknown) => console.error('[bootstrap] Could not open setup:', setupError));
   });
 
-  view.append(title, detail, configure);
+  const nodes: HTMLElement[] = [title, detail, configure];
+  if (typeof window !== 'undefined' && window.BaanderElectron?.downloads) {
+    const downloads = document.createElement('a');
+    downloads.setAttribute('href', '#/downloads');
+    downloads.textContent = 'Open downloads';
+    downloads.addEventListener('click', (event: Event) => {
+      event.preventDefault();
+      window.location.hash = '#/downloads';
+      window.location.reload();
+    });
+    nodes.push(downloads);
+  }
+  view.append(...nodes);
   (document.getElementById('baanderapproot') ?? document.body).replaceChildren(view);
 }
 

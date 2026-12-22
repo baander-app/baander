@@ -47,7 +47,7 @@ import {
   serverReasonText,
 } from '../services/download-presentation'
 import { resolveDownloadDeviceId } from '../services/device-registration'
-import { startTransferForDownload } from '../services/download-transfer'
+import { startTransferForDownload, type DownloadTitleMetadata } from '../services/download-transfer'
 import { PresetPicker } from './PresetPicker'
 
 const Form = styled.div`
@@ -188,6 +188,7 @@ interface DownloadDialogProps {
   onOpenChange: (open: boolean) => void
   videoPublicId: string
   title: string
+  titleMetadata?: DownloadTitleMetadata
   initialReason?: string | null
   onStarted?: (download: DownloadResource) => void
 }
@@ -202,6 +203,7 @@ function DownloadDialogContent({
   onOpenChange,
   videoPublicId,
   title,
+  titleMetadata,
   initialReason,
   onStarted,
 }: DownloadDialogProps) {
@@ -373,7 +375,7 @@ function DownloadDialogContent({
     onSuccess: async (response) => {
       const download = response.data
       if (download && bridge) {
-        Promise.resolve(startTransferForDownload(bridge, account, download, title)).catch(() => undefined)
+        Promise.resolve(startTransferForDownload(bridge, account, download, title, titleMetadata)).catch(() => undefined)
       }
       await client.invalidateQueries({ queryKey: ['/api/downloads'] }).catch(() => undefined)
       onStarted?.(download)

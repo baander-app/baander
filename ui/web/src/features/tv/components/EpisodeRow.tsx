@@ -69,6 +69,7 @@ export function EpisodeRow({ episode, watched, actions, onPlay }: EpisodeRowProp
   const download = useDownloadItemActions({
     videoPublicId: episode.defaultVideoPublicId ?? episode.videos[0]?.publicId ?? null,
     title,
+    titleMetadata: { titleKind: 'episode', titleId: episode.publicId },
   })
 
   return (

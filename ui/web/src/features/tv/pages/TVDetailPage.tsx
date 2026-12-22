@@ -291,6 +291,7 @@ function EpisodeDetail({ episode }: { episode: TvEpisodeResource }) {
   const download = useDownloadItemActions({
     videoPublicId: episode.defaultVideoPublicId ?? episode.videos[0]?.publicId ?? null,
     title: episode.name,
+    titleMetadata: { titleKind: 'episode', titleId: episode.publicId },
   })
   const isWatched = watched.pending?.data.watched ?? episode.watched
   const episodeNumber = episode.episodeNumber ?? episode.absoluteNumber

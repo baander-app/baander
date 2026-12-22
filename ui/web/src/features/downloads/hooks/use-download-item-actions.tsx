@@ -15,7 +15,7 @@ import {
   newRequestId,
 } from '../services/download-bridge'
 import { resolveDownloadDeviceId } from '../services/device-registration'
-import { startTransferForDownload } from '../services/download-transfer'
+import { startTransferForDownload, type DownloadTitleMetadata } from '../services/download-transfer'
 import { useDownloadDevice } from './use-download-device'
 import { useDownloadPresets } from './use-download-presets'
 
@@ -28,13 +28,14 @@ export interface DownloadAction {
 interface DownloadTarget {
   videoPublicId: string | null
   title: string
+  titleMetadata?: DownloadTitleMetadata
 }
 
 /**
  * The download entries of one movie, episode or disc title, with the dialog they open. Only a
  * desktop renderer with the downloads bridge gets actions or a dialog.
  */
-export function useDownloadItemActions({ videoPublicId, title }: DownloadTarget) {
+export function useDownloadItemActions({ videoPublicId, title, titleMetadata }: DownloadTarget) {
   const bridge = getDownloadBridge()
   const client = useQueryClient()
   const userId = useAuthStore(state => state.user?.publicId ?? null)
@@ -61,7 +62,7 @@ export function useDownloadItemActions({ videoPublicId, title }: DownloadTarget)
     onSuccess: async (response) => {
       const download = response.data
       if (download && bridge) {
-        Promise.resolve(startTransferForDownload(bridge, account, download, title)).catch(() => undefined)
+        Promise.resolve(startTransferForDownload(bridge, account, download, title, titleMetadata)).catch(() => undefined)
       }
       await client.invalidateQueries({ queryKey: ['/api/downloads'] }).catch(() => undefined)
     },
@@ -98,6 +99,7 @@ export function useDownloadItemActions({ videoPublicId, title }: DownloadTarget)
       }}
       videoPublicId={videoPublicId}
       title={title}
+      titleMetadata={titleMetadata}
       initialReason={dialog.reason}
     />
   ) : null

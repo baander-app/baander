@@ -66,6 +66,10 @@ export class DownloadService {
     return () => this.listeners.delete(listener);
   }
 
+  accounts(): DownloadAccount[] {
+    return this.manifest.accounts();
+  }
+
   async list(accountValue: unknown): Promise<DownloadListResult> {
     const account = normalizedAccount(accountValue);
     const entries = this.manifest.entries(account);

@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import styled from 'styled-components'
+import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { Button } from '@/shared/components/ui/button'
 import {
   Dialog,
@@ -17,9 +19,14 @@ import {
   DownloadResourceState,
   type DownloadResource,
 } from '@/shared/api-client/gen/endpoints'
+import { useDownloadAccounts } from '../hooks/use-download-accounts'
 import { useDownloads } from '../hooks/use-downloads'
 import { DownloadItemRow } from '../components/DownloadItemRow'
-import { getDownloadBridge } from '../services/download-bridge'
+import {
+  downloadAccount,
+  getDownloadBridge,
+  type DownloadAccount,
+} from '../services/download-bridge'
 import {
   pauseReasonText,
   serverReasonText,
@@ -80,6 +87,52 @@ const List = styled.ul`
 const Empty = styled.p`
   ${textRole('body')}
   color: var(--color-muted-foreground);
+`
+
+const AccountChooser = styled.section`
+  display: grid;
+  gap: var(--space-sm);
+  max-width: 36rem;
+`
+
+const AccountList = styled.ul`
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+`
+
+const AccountButton = styled(Button)`
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  height: auto;
+  padding: var(--space-md);
+  text-align: left;
+`
+
+const AccountId = styled.span`
+  ${textRole('body')}
+`
+
+const AccountOrigin = styled.span`
+  ${textRole('caption')}
+  color: var(--color-muted-foreground);
+  overflow-wrap: anywhere;
+`
+
+const HeaderRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+`
+
+const BackLink = styled(Link)`
+  ${textRole('body-sm')}
+  color: var(--color-accent-text);
 `
 
 type RowView =
@@ -177,19 +230,119 @@ function transferPercent(local: BaanderDownloadEntry): number | null {
   return Math.max(0, Math.min(100, Math.round((local.receivedBytes / local.sizeBytes) * 100)))
 }
 
-export function DownloadsPage() {
-  if (!getDownloadBridge()) return null
-  return <DownloadsPageContent />
+function sameAccount(left: DownloadAccount, right: DownloadAccount): boolean {
+  return left.serverOrigin === right.serverOrigin && left.userId === right.userId
 }
 
-function DownloadsPageContent() {
+export function DownloadsPage() {
+  if (!getDownloadBridge()) return null
+  return <DownloadsPageGate />
+}
+
+function DownloadsPageGate() {
   const bridge = getDownloadBridge()
-  const downloads = useDownloads()
+  const userId = useAuthStore(state => state.user?.publicId ?? null)
+  const authenticated = useAuthStore(state => state.isAuthenticated)
+  const authAccount = useMemo(() => downloadAccount(userId), [userId])
+  const { accounts, error, refresh } = useDownloadAccounts()
+  const [selected, setSelected] = useState<DownloadAccount | null>(null)
+
+  if (!bridge) return null
+
+  if (accounts === null && error === null) {
+    return (
+      <Page>
+        <Header><Heading>Downloads</Heading></Header>
+        <Skeleton style={{ height: '4rem' }} />
+      </Page>
+    )
+  }
+
+  if (error !== null) {
+    return (
+      <Page>
+        <Header><Heading>Downloads</Heading></Header>
+        <ErrorBanner message={error} onRetry={() => { refresh().catch(() => undefined) }} />
+      </Page>
+    )
+  }
+
+  const known = accounts ?? []
+  const chosen = selected !== null && known.some(account => sameAccount(account, selected))
+    ? selected
+    : null
+  const singleAccount = known.length === 1 ? known.at(0) ?? null : null
+  const activeAccount = chosen
+    ?? singleAccount
+    ?? (known.length === 0 && authenticated && userId ? authAccount : null)
+
+  if (known.length > 1 && activeAccount === null) {
+    return (
+      <Page>
+        <Header>
+          <Heading>Downloads</Heading>
+          <AccountChooser aria-labelledby="downloads-account-heading">
+            <h2 id="downloads-account-heading">Choose an account</h2>
+            <Empty>Pick the account whose downloads you want to see on this device.</Empty>
+            <AccountList>
+              {known.map(account => (
+                <li key={`${account.serverOrigin}|${account.userId}`}>
+                  <AccountButton
+                    variant="outline"
+                    onClick={() => setSelected(account)}
+                  >
+                    <AccountId>{account.userId}</AccountId>
+                    <AccountOrigin>{account.serverOrigin}</AccountOrigin>
+                  </AccountButton>
+                </li>
+              ))}
+            </AccountList>
+          </AccountChooser>
+        </Header>
+      </Page>
+    )
+  }
+
+  if (activeAccount === null) {
+    return (
+      <Page>
+        <Header>
+          <Heading>Downloads</Heading>
+          <Empty>No downloads are stored for an account on this device yet.</Empty>
+          {!authenticated ? <BackLink to="/login">Sign in</BackLink> : null}
+        </Header>
+      </Page>
+    )
+  }
+
+  return (
+    <DownloadsPageContent
+      account={activeAccount}
+      accountCount={known.length}
+      onChooseAccount={known.length > 1 ? () => setSelected(null) : undefined}
+    />
+  )
+}
+
+function DownloadsPageContent({
+  account,
+  accountCount,
+  onChooseAccount,
+}: {
+  account: DownloadAccount
+  accountCount: number
+  onChooseAccount?: () => void
+}) {
+  const bridge = getDownloadBridge()
+  const navigate = useNavigate()
+  const downloads = useDownloads(account)
   const {
+    online,
     serverRows,
     serverQuery,
     bridgeState,
     actionError,
+    replayNotice,
     resetActionError,
     pauseTransfer,
     resumeTransfer,
@@ -199,11 +352,9 @@ function DownloadsPageContent() {
     retryTransfer,
     fetchAgain,
     revealDownload,
-    readTracks,
   } = downloads
   const [deleteTarget, setDeleteTarget] = useState<RowModel | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [playing, setPlaying] = useState<{ title: string; media: BaanderDownloadMedia } | null>(null)
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
 
   const rows = useMemo<RowModel[]>(() => {
@@ -227,9 +378,13 @@ function DownloadsPageContent() {
 
   if (!bridge) return null
 
-  async function playRow(row: RowModel) {
-    const media = await readTracks(row.id)
-    if (media) setPlaying({ title: row.title, media })
+  function playRow(row: RowModel) {
+    if (row.local?.status !== 'ready') return
+    const params = new URLSearchParams({
+      server: account.serverOrigin,
+      user: account.userId,
+    })
+    navigate(`/downloads/play/${encodeURIComponent(row.id)}?${params.toString()}`)
   }
 
   async function confirmDelete() {
@@ -380,7 +535,7 @@ function DownloadsPageContent() {
       case 'verified':
         return (
           <>
-            <Button size="sm" variant="outline" onClick={() => { playRow(row).catch(() => undefined) }}>
+            <Button size="sm" variant="outline" onClick={() => playRow(row)}>
               Play
             </Button>
             <Button size="sm" variant="ghost" onClick={() => { revealDownload(row.id).catch(() => undefined) }}>
@@ -476,11 +631,21 @@ function DownloadsPageContent() {
   return (
     <Page>
       <Header>
-        <Heading>Downloads</Heading>
+        <HeaderRow>
+          <Heading>Downloads</Heading>
+          <div>
+            {accountCount > 1 && onChooseAccount ? (
+              <Button size="sm" variant="ghost" onClick={onChooseAccount}>Choose another account</Button>
+            ) : null}
+            {!online ? <BackLink to="/login">Sign in to sync</BackLink> : null}
+          </div>
+        </HeaderRow>
+        {accountCount > 1 ? <Empty>Account: {account.userId} · {account.serverOrigin}</Empty> : null}
       </Header>
 
       {actionError ? <ErrorBanner message={actionError} /> : null}
-      {serverQuery.isError ? (
+      {replayNotice ? <p role="status">{replayNotice}</p> : null}
+      {online && serverQuery.isError ? (
         <ErrorBanner
           message="Could not load your downloads. Try again."
           onRetry={() => serverQuery.refetch().catch(() => undefined)}
@@ -552,25 +717,6 @@ function DownloadsPageContent() {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={playing !== null}
-        onOpenChange={open => {
-          if (!open) setPlaying(null)
-        }}
-      >
-        <DialogContent size="wide">
-          <DialogHeader>
-            <DialogTitle>Play {playing?.title ?? 'download'}</DialogTitle>
-            <DialogDescription>{playing?.media.url}</DialogDescription>
-          </DialogHeader>
-          {playing ? (
-            <video controls src={playing.media.url} style={{ width: '100%' }} />
-          ) : null}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPlaying(null)}>Close</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </Page>
   )
 }

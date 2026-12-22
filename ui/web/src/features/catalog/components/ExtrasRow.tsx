@@ -79,7 +79,11 @@ function videoExtraLabel(extra: VideoExtraResource) {
 }
 
 function ExtraDownloadActions({ extra, title }: { extra: VideoExtraResource; title: string }) {
-  const download = useDownloadItemActions({ videoPublicId: extra.videoPublicId, title })
+  const download = useDownloadItemActions({
+    videoPublicId: extra.videoPublicId,
+    title,
+    titleMetadata: { titleKind: 'extra', titleId: extra.placementPublicId },
+  })
   return (
     <>
       {download.downloadActions.map(action => (

@@ -142,6 +142,29 @@ for (const [description, serverUrl] of [
   });
 }
 
+test('a startup error links to the desktop downloads page when its bridge is present', async () => {
+  const { environment, root } = renderer(undefined);
+  const previous = (globalThis as { window?: unknown }).window;
+  const location = { hash: '', reloaded: 0, reload() { this.reloaded += 1; } };
+  (globalThis as { window?: unknown }).window = {
+    BaanderElectron: { downloads: {} },
+    location,
+  };
+  try {
+    await startRenderer(environment);
+    const alert = root.find((element) => element.attributes.get('role') === 'alert');
+    const link = alert?.find((element) => element.tagName === 'a');
+    assert.equal(link?.textContent, 'Open downloads');
+    assert.equal(link?.attributes.get('href'), '#/downloads');
+    link?.listeners.get('click')?.({ preventDefault() {} });
+    assert.equal(location.hash, '#/downloads');
+    assert.equal(location.reloaded, 1);
+  } finally {
+    if (previous === undefined) delete (globalThis as { window?: unknown }).window;
+    else (globalThis as { window?: unknown }).window = previous;
+  }
+});
+
 test('a web client that fails to load leaves the error view in its place', async () => {
   const { environment, root, steps } = renderer('https://api.baander.app', async () => {
     throw new Error('chunk failed');

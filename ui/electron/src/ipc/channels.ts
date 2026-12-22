@@ -23,6 +23,7 @@ export const IPC_CHANNELS = {
 
   // Desktop download channels
   DOWNLOAD_CLAIM_DEVICE_ID: 'baander:downloads:claim-device-id',
+  DOWNLOAD_ACCOUNTS: 'baander:downloads:accounts',
   DOWNLOAD_LIST: 'baander:downloads:list',
   DOWNLOAD_START: 'baander:downloads:start',
   DOWNLOAD_PAUSE: 'baander:downloads:pause',

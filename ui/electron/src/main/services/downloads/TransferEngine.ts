@@ -74,6 +74,7 @@ export class TransferEngine {
       entry = {
         downloadId: request.downloadId,
         videoPublicId: request.videoPublicId,
+        ...(request.titleKind === undefined ? {} : { titleKind: request.titleKind, titleId: request.titleId }),
         title: request.title,
         fileName,
         folder,
@@ -99,6 +100,7 @@ export class TransferEngine {
       entry = {
         ...entry,
         videoPublicId: request.videoPublicId,
+        ...(request.titleKind === undefined ? {} : { titleKind: request.titleKind, titleId: request.titleId }),
         title: request.title,
         url: request.url,
         sha256: request.sha256,
@@ -448,10 +450,13 @@ export class TransferEngine {
         ? raw.sizeBytes
         : (() => { throw new Error('Invalid download size'); })();
     const tracks = raw.tracks === undefined ? [] : normalizeTrackHints(raw.tracks);
+    const titleKind = raw.titleKind === undefined ? undefined : normalizeTitleKind(raw.titleKind);
+    const titleId = titleKind === undefined ? undefined : validId(raw.titleId, 'download title');
     return {
       account,
       downloadId,
       videoPublicId,
+      ...(titleKind === undefined ? {} : { titleKind, titleId }),
       title,
       url: url.href,
       sha256,
@@ -467,6 +472,8 @@ interface ValidatedStart {
   account: DownloadAccount;
   downloadId: string;
   videoPublicId: string;
+  titleKind?: DownloadManifestEntry['titleKind'];
+  titleId?: string;
   title: string;
   url: string;
   sha256: string;
@@ -474,6 +481,11 @@ interface ValidatedStart {
   extension: string;
   sizeBytes: number | null;
   tracks: DownloadTrackHint[];
+}
+
+function normalizeTitleKind(value: unknown): DownloadManifestEntry['titleKind'] {
+  if (value === 'movie' || value === 'episode' || value === 'extra') return value;
+  throw new Error('Invalid download title kind');
 }
 
 function normalizeTrackHints(value: unknown): DownloadTrackHint[] {

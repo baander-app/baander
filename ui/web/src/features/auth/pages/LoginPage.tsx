@@ -1,10 +1,11 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useTranslation } from '@/shared/i18n'
 import { LoginForm } from '../components/LoginForm'
-import { Notice } from '../components/auth-form-styles'
+import { Notice, TextLink } from '../components/auth-form-styles'
 import type { PasswordResetDoneState } from '../components/ResetPasswordForm'
 import { returnPathFrom } from '../lib/return-to'
 import { useAuthStore } from '../stores/auth-store'
+import { getDownloadBridge } from '@/features/downloads/services/download-bridge'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 
@@ -69,6 +70,11 @@ export function LoginPage() {
           </Notice>
         )}
         <LoginForm />
+        {getDownloadBridge() ? (
+          <Notice>
+            <TextLink to="/downloads">Open downloads</TextLink>
+          </Notice>
+        ) : null}
       </Card>
     </PageWrapper>
   )

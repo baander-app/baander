@@ -203,8 +203,9 @@ export function CinemaSettings({
             <SelectItem value="default">Default audio</SelectItem>
             {information?.audioTracks.map((track) => (
               <SelectItem key={track.index} value={String(track.index)}>
-                {audioTrackLabel(track)} · {track.codec} · {track.channels}{' '}
-                channels
+                {audioTrackLabel(track)}
+                {track.codec ? ` · ${track.codec}` : ''}
+                {track.channels > 0 ? ` · ${track.channels} channels` : ''}
               </SelectItem>
             ))}
           </SelectContent>

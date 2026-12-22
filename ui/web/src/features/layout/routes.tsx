@@ -64,9 +64,13 @@ import { PartyInvitationsPage } from '../party/pages/PartyInvitationsPage'
 import { PartyRoomPage } from '../party/pages/PartyRoomPage'
 import { PartyRoomsPage } from '../party/pages/PartyRoomsPage'
 import { DownloadsPage } from '../downloads/pages/DownloadsPage'
+import { OfflinePlayerPage } from '../downloads/offline/OfflinePlayerPage'
+import { DesktopStartupRoute } from '../downloads/offline/DesktopStartupRoute'
 
 export const publicRoutes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
+  { path: '/downloads', element: <DownloadsPage /> },
+  { path: '/downloads/play/:downloadId', element: <OfflinePlayerPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
@@ -134,7 +138,6 @@ export const protectedRoutes: RouteObject[] = [
           { path: '/people/:publicId', element: <PersonDetailPage /> },
           { path: '/search', element: <SearchPage /> },
           { path: '/equalizer', element: <EqualizerPage /> },
-          { path: '/downloads', element: <DownloadsPage /> },
           { path: '/settings', element: <SettingsPage /> },
 
           // -- Party routes: the party link, the invitations a guest lands on after setup, and party rooms --
@@ -214,3 +217,10 @@ export const protectedRoutes: RouteObject[] = [
 ]
 
 export const routes: RouteObject[] = [...publicRoutes, ...protectedRoutes]
+
+export const appRoutes: RouteObject[] = [
+  {
+    element: <DesktopStartupRoute />,
+    children: routes,
+  },
+]

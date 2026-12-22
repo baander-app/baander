@@ -126,6 +126,20 @@ export function createSubtitleRenderer(
     if (blobUrl) URL.revokeObjectURL(blobUrl)
     blobUrl = null
   }
+  const mountElements = (inventory: SubtitleTrack[]) => {
+    elements = inventory.map((item) => {
+      const element = document.createElement('track')
+      element.kind = 'subtitles'
+      element.label = subtitleTrackLabel(item)
+      element.srclang = item.language || 'und'
+      element.dataset.subtitleKey = item.key
+      video.appendChild(element)
+      element.track.mode = 'disabled'
+      registerStandaloneSubtitleTrack(element.track)
+      element.track.addEventListener?.('cuechange', refreshNativeClock)
+      return element
+    })
+  }
   const signedBytes = async (
     videoId: string,
     key: string,
@@ -206,6 +220,48 @@ export function createSubtitleRenderer(
       renderCurrentTime()
       refreshNativeClock()
     },
+    /**
+     * Shows cues that came with an offline download, without asking the server for an asset.
+     * The cues are a complete WebVTT document; null turns subtitles off.
+     */
+    selectLocal(track: SubtitleTrack | null, cues: string, inventory: SubtitleTrack[] = track ? [track] : []) {
+      staging?.abort()
+      staging = null
+      pending?.abort()
+      pending = null
+      clear()
+      selectedKey = track?.key ?? null
+      pendingNativeChoice = null
+      loading = !!track
+      mountElements(inventory)
+      if (!track) {
+        nativeChanged()
+        return
+      }
+      const selected = elements.find((element) => element.dataset.subtitleKey === track.key)
+      if (!selected) {
+        loading = false
+        nativeChanged()
+        return
+      }
+      selected.track.mode = 'showing'
+      if (!track.isText) {
+        loading = false
+        nativeChanged()
+        return
+      }
+      blobUrl = URL.createObjectURL(new Blob([cues], { type: 'text/vtt' }))
+      selected.src = blobUrl
+      loading = false
+      nativeChanged()
+      selected.addEventListener('load', () => {
+        refreshNativeClock()
+      }, { once: true })
+      selected.addEventListener('error', () => {
+        clear()
+        onError(new Error('Subtitle cues could not be loaded.'))
+      }, { once: true })
+    },
     async select(
       videoId: string,
       track: SubtitleTrack | null,
@@ -242,18 +298,7 @@ export function createSubtitleRenderer(
       selectedKey = track?.key ?? null
       pendingNativeChoice = null
       loading = !!track
-      elements = inventory.map((item) => {
-        const element = document.createElement('track')
-        element.kind = 'subtitles'
-        element.label = subtitleTrackLabel(item)
-        element.srclang = item.language || 'und'
-        element.dataset.subtitleKey = item.key
-        video.appendChild(element)
-        element.track.mode = 'disabled'
-        registerStandaloneSubtitleTrack(element.track)
-        element.track.addEventListener?.('cuechange', refreshNativeClock)
-        return element
-      })
+      mountElements(inventory)
       if (!track) {
         nativeChanged()
         return

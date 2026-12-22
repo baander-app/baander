@@ -26,7 +26,7 @@ mock.module('../src/main/windows/config-window.ts', { exports: { getConfigWindow
 mock.module('../src/main/services/discovery.service.ts', { exports: { getDiscoveryService: () => discovery } });
 mock.module('../src/main/log.ts', { exports: { mainLog: { log() {}, error() {} } } });
 const downloads = Object.fromEntries([
-  'claimDeviceId', 'list', 'startTransfer', 'pauseTransfer', 'resumeTransfer', 'deleteDownload',
+  'claimDeviceId', 'accounts', 'list', 'startTransfer', 'pauseTransfer', 'resumeTransfer', 'deleteDownload',
   'revealDownload', 'readTracks', 'enqueueProgress', 'drainProgress', 'ackProgress', 'discardProgress',
   'getFolder', 'setFolder',
 ].map((name) => [name, (...args: unknown[]) => {

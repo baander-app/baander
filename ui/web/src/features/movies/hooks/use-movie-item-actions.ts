@@ -44,6 +44,7 @@ export function useMovieItemActions({
   const download = useDownloadItemActions({
     videoPublicId: downloadVideoPublicId ?? movie.defaultVideoPublicId ?? movie.videos?.[0]?.publicId ?? null,
     title: movie.title,
+    titleMetadata: { titleKind: 'movie', titleId: movie.publicId },
   })
   const detailUrl = `/movies/${movie.publicId}`
   const favorite = useQuery({

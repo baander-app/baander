@@ -35,9 +35,13 @@ export interface DownloadTrackHint {
   default?: boolean;
 }
 
+export type DownloadTitleKind = 'movie' | 'episode' | 'extra';
+
 export interface DownloadManifestEntry {
   downloadId: string;
   videoPublicId: string;
+  titleKind?: DownloadTitleKind;
+  titleId?: string;
   title: string;
   fileName: string;
   folder: string;
@@ -64,6 +68,8 @@ export interface StartDownloadTransferRequest {
   account: DownloadAccount;
   downloadId: string;
   videoPublicId: string;
+  titleKind?: DownloadTitleKind;
+  titleId?: string;
   url: string;
   sha256: string;
   title: string;
@@ -113,6 +119,9 @@ export const downloadsBridge = {
     if (!reply?.ok) throw new Error(reply?.error ?? 'Device identity unavailable');
     return reply.value;
   },
+
+  accounts: (): Promise<DownloadAccount[]> =>
+    ipcRenderer.invoke('baander:downloads:accounts'),
 
   list: (account: DownloadAccount): Promise<DownloadListResult> =>
     ipcRenderer.invoke('baander:downloads:list', account),

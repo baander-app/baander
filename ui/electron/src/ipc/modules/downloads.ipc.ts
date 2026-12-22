@@ -6,6 +6,7 @@ import type { DownloadService } from '../../main/services/downloads/DownloadServ
 export function registerDownloadsIpc(downloads: DownloadService): void {
   handleTrustedSync(IPC_CHANNELS.DOWNLOAD_CLAIM_DEVICE_ID, (_event, legacyId) => downloads.claimDeviceId(legacyId));
 
+  handleTrusted(IPC_CHANNELS.DOWNLOAD_ACCOUNTS, () => downloads.accounts());
   handleTrusted(IPC_CHANNELS.DOWNLOAD_LIST, (_event, account) => downloads.list(account));
   handleTrusted(IPC_CHANNELS.DOWNLOAD_START, (_event, request) => downloads.startTransfer(request));
   handleTrusted(IPC_CHANNELS.DOWNLOAD_PAUSE, (_event, account, downloadId) => downloads.pauseTransfer(account, downloadId));

@@ -28,6 +28,8 @@ use App\Transcode\Application\Port\OfflineEncodeInterface;
 use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use ArrayObject;
+use DateTimeImmutable;
+use DateTimeInterface;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -126,6 +128,43 @@ final class DownloadRequestTest extends TestCase
     {
         new Filesystem()->remove($this->downloadDirectories);
         parent::tearDown();
+    }
+
+    public function testAnOfflineReportObservedBeforeANewerOnlineViewingLeavesTheNewerResumePoint(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $video = $this->video($library);
+        $movie = $this->connection->fetchOne(
+            'SELECT movie.public_id FROM movie_video link JOIN movies movie ON movie.id = link.movie_id WHERE link.video_id = :video',
+            ['video' => $video->getId()->toString()],
+        );
+        self::assertIsString($movie);
+        $uri = '/api/activity/videos/' . $video->getPublicId()->toString() . '/progress';
+        $online = (new DateTimeImmutable('-2 days'))->setTime(12, 0, 0);
+        $offline = $online->modify('-1 day');
+        $report = fn (float $position, string $action, DateTimeImmutable $at): array => $this->assertJsonResponse(
+            $this->authenticatedRequest('POST', $uri, $member, [
+                'titleKind' => 'movie',
+                'titleId' => $movie,
+                'positionSeconds' => $position,
+                'action' => $action,
+                'reportedAt' => $at->format(DateTimeInterface::ATOM),
+            ]),
+            200,
+            'data',
+        )['data'];
+
+        self::assertSame(['recorded' => true], $report(12.0, 'pause', $online));
+        self::assertSame(['recorded' => false], $report(40.0, 'pause', $offline));
+
+        $resume = $this->connection->fetchAssociative(
+            'SELECT position_seconds, reported_at FROM resume_positions WHERE user_id = :user AND video_id = :video',
+            ['user' => $member->getId()->toString(), 'video' => $video->getId()->toString()],
+        );
+        self::assertIsArray($resume);
+        self::assertSame(12.0, (float) $resume['position_seconds']);
+        self::assertEquals($online, new DateTimeImmutable($resume['reported_at']));
     }
 
     public function testCreatingADownloadAnswers201AndARepeatOfItsRequestIdAnswersTheSameDownload(): void

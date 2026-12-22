@@ -47,20 +47,27 @@ function errorMessage(error: unknown, fallback: string): string {
   return typeof message === 'string' && message !== '' ? message : fallback
 }
 
-/** The signed-in member's downloads merged with this desktop's manifest and bridge events. */
-export function useDownloads() {
+/**
+ * One account's downloads from the server, when that account is signed in, merged with this
+ * desktop's manifest and bridge events. A signed-out account shows only its manifest.
+ */
+export function useDownloads(selectedAccount?: DownloadAccount) {
   const bridge = getDownloadBridge()
   const queryClient = useQueryClient()
   const userId = useAuthStore(state => state.user?.publicId ?? null)
-  const account = useMemo(() => downloadAccount(userId), [userId])
+  const authenticated = useAuthStore(state => state.isAuthenticated)
+  const authAccount = useMemo(() => downloadAccount(userId), [userId])
+  const account = selectedAccount ?? authAccount
+  const online = authenticated && authAccount.serverOrigin === account.serverOrigin && authAccount.userId === account.userId
   const [bridgeState, setBridgeState] = useState<BridgeDownloadsState>(EMPTY_BRIDGE)
   const startedTransfers = useRef(new Set<string>())
   const confirmedFetches = useRef(new Set<string>())
   const [actionError, setActionError] = useState<string | null>(null)
+  const [replayNotice, setReplayNotice] = useState<string | null>(null)
 
   const serverQuery = useGetDownloadList(undefined, {
     query: {
-      enabled: Boolean(bridge),
+      enabled: Boolean(bridge) && online,
       staleTime: 0,
       retry: false,
     },
@@ -146,7 +153,7 @@ export function useDownloads() {
   }, [queryClient])
 
   useEffect(() => {
-    if (!bridge) return
+    if (!bridge || !online) return
     for (const row of serverRows) {
       if (row.state !== 'ready' || !row.transferUrl || !row.sha256 || !row.video) continue
       if (bridgeState.downloads.some(entry => entry.downloadId === row.id)) continue
@@ -156,7 +163,7 @@ export function useDownloads() {
         startedTransfers.current.delete(row.id)
       })
     }
-  }, [bridge, account, bridgeState.downloads, serverRows])
+  }, [bridge, account, bridgeState.downloads, online, serverRows])
 
   useEffect(() => {
     if (!bridge) return
@@ -176,41 +183,56 @@ export function useDownloads() {
   }, [bridge, bridgeState.downloads, refreshServer, serverRows])
 
   useEffect(() => {
-    if (!bridge) return undefined
+    if (!bridge || !online) return undefined
     let active = true
+    let draining = false
     const drain = async () => {
-      let reports: BaanderOfflineProgressReport[]
+      if (draining) return
+      draining = true
       try {
-        reports = await bridge.drainProgress(account)
-      } catch {
-        return
-      }
-      for (const report of reports) {
-        if (!active) return
+        let reports: BaanderOfflineProgressReport[]
         try {
-          await postActivityVideoProgress(report.videoPublicId, {
-            titleKind: report.titleKind,
-            titleId: report.titleId,
-            positionSeconds: report.positionSeconds,
-            action: report.action,
-            reportedAt: report.reportedAt,
-          })
-          await bridge.ackProgress(account, report.videoPublicId, report.reportedAt)
-        } catch (error) {
-          const status = errorStatus(error)
-          if (status === 403 || status === 404) {
-            await bridge.discardProgress(account, report.videoPublicId, report.reportedAt)
-          } else {
-            break
+          reports = await bridge.drainProgress(account)
+        } catch {
+          return
+        }
+        for (const report of reports) {
+          if (!active) return
+          try {
+            await postActivityVideoProgress(report.videoPublicId, {
+              titleKind: report.titleKind,
+              titleId: report.titleId,
+              positionSeconds: report.positionSeconds,
+              action: report.action,
+              reportedAt: report.reportedAt,
+            })
+            await bridge.ackProgress(account, report.videoPublicId, report.reportedAt)
+          } catch (error) {
+            const status = errorStatus(error)
+            if (status === 403 || status === 404) {
+              await bridge.discardProgress(account, report.videoPublicId, report.reportedAt)
+              if (active) {
+                setReplayNotice('An offline viewing report was dropped because the video is no longer available on the server.')
+              }
+            } else {
+              break
+            }
           }
         }
+      } finally {
+        draining = false
       }
     }
     drain().catch(() => undefined)
+    const onOnline = () => {
+      drain().catch(() => undefined)
+    }
+    window.addEventListener('online', onOnline)
     return () => {
       active = false
+      window.removeEventListener('online', onOnline)
     }
-  }, [bridge, account])
+  }, [bridge, account, online])
 
   const pauseTransfer = useCallback(async (downloadId: string) => {
     if (!bridge) return
@@ -248,7 +270,7 @@ export function useDownloads() {
     if (!bridge) return false
     try {
       const removed = await bridge.deleteDownload(account, downloadId)
-      if (row && ['queued', 'preparing', 'paused', 'ready', 'fetched'].includes(row.state)) {
+      if (online && row && ['queued', 'preparing', 'paused', 'ready', 'fetched'].includes(row.state)) {
         await deleteDownloadDelete(downloadId)
       }
       await refreshBridge()
@@ -258,7 +280,7 @@ export function useDownloads() {
       setActionError(errorMessage(error, 'Could not delete the download. Try again.'))
       return false
     }
-  }, [bridge, account, refreshBridge, refreshServer])
+  }, [bridge, account, online, refreshBridge, refreshServer])
 
   const retryServerDownload = useCallback(async (row: DownloadResource, title?: string) => {
     try {
@@ -326,10 +348,12 @@ export function useDownloads() {
   return {
     bridge,
     account,
+    online,
     serverRows,
     serverQuery,
     bridgeState,
     actionError,
+    replayNotice,
     resetActionError,
     refreshBridge,
     refreshServer,

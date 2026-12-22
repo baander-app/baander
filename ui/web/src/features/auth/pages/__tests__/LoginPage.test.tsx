@@ -157,6 +157,21 @@ describe('login navigation ownership', () => {
     await submit()
     expect(login).not.toHaveBeenCalled()
   })
+
+  it('links the desktop sign-in screen to its offline downloads', () => {
+    vi.stubGlobal('BaanderElectron', { downloads: {} })
+    try {
+      mount()
+      expect(screen.getByRole('link', { name: 'Open downloads' })).toHaveAttribute('href', '/downloads')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows no downloads link in a browser without the desktop bridge', () => {
+    mount()
+    expect(screen.queryByRole('link', { name: 'Open downloads' })).not.toBeInTheDocument()
+  })
 })
 
 describe('returning to a verification link', () => {

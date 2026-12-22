@@ -43,6 +43,7 @@ const report = {
 test('every download bridge method invokes its channel with the arguments as given', async () => {
   calls.length = 0;
   assert.equal(downloadsBridge.claimDeviceId('legacy-id'), 'DeviceIdentity0000001');
+  await downloadsBridge.accounts();
   await downloadsBridge.list(account);
   await downloadsBridge.startTransfer(request);
   await downloadsBridge.pauseTransfer(account, request.downloadId);
@@ -59,6 +60,7 @@ test('every download bridge method invokes its channel with the arguments as giv
 
   assert.deepEqual(calls, [
     ['sendSync', 'baander:downloads:claim-device-id', 'legacy-id'],
+    ['baander:downloads:accounts'],
     ['baander:downloads:list', account],
     ['baander:downloads:start', request],
     ['baander:downloads:pause', account, request.downloadId],

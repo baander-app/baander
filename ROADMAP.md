@@ -26,10 +26,10 @@ In this order (2026-12-17; [Master CI](#master-ci) names the jobs that fail on m
    request, list, cancel and retry downloads (U11), transfer a prepared file with resume
    and confirm its fetch, and let the purge remove files after the grace period or
    unfetched days (U12). Device presets save, rename, delete and start a download in one
-   action (U13); downloads are held while a live start waits for its first picture, and
-   profile 5 sources convert through libplacebo on lavapipe (U22's code half). Next: U19
-   to U21 (offline player and progress replay, measurements and docs). Open from U22:
-   the stored encoder
+   action (U13); downloads are held while a live start waits for its first picture, the
+   desktop app lists and plays its files offline and replays their progress (U18, U19),
+   and profile 5 sources convert through libplacebo on lavapipe (U22's code half). Next:
+   U20 to U21 (measurements and docs). Open from U22: the stored encoder
    pin leaves out the tone-map path (a deviation from KTD21), and the operator guide does
    not yet describe the Vulkan devices downloads use.
 

@@ -110,6 +110,42 @@ final class WatchedControllerTest extends TestCase
         $this->assertObservationTimes($member, $video, $clock->now(), $clock->now());
     }
 
+    public function testAnOlderOfflineCompletionDoesNotReplaceANewerViewingOrAdvanceUpNext(): void
+    {
+        $member = $this->createTestUser();
+        [$library, $video, , $episodes] = $this->catalog();
+        $this->grant($member, $library);
+        $uri = '/api/activity/videos/' . $video->getPublicId()->toString() . '/progress';
+        $titleId = $episodes[0]->publicId->toString();
+        $online = new DateTimeImmutable('-2 days');
+        $offline = $online->modify('-1 day');
+        $report = fn (float $position, string $action, DateTimeImmutable $at): array => $this->assertJsonResponse(
+            $this->authenticatedRequest('POST', $uri, $member, [
+                'titleKind' => 'episode',
+                'titleId' => $titleId,
+                'positionSeconds' => $position,
+                'action' => $action,
+                'reportedAt' => $at->format('Y-m-d\TH:i:s.uP'),
+            ]),
+            200,
+        )['data'];
+        $completedEpisode = fn (): ?string => $this->entityManager->getConnection()->fetchOne(
+            'SELECT completed_episode_id FROM series_viewing_progress WHERE user_id = :user',
+            ['user' => $member->getId()->toString()],
+        ) |> (static fn (mixed $value): ?string => is_string($value) ? $value : null);
+
+        self::assertSame(['recorded' => true], $report(12.0, 'pause', $online));
+        self::assertSame(['recorded' => false], $report(100.0, 'end', $offline));
+        self::assertSame(12.0, $this->position($member, $video));
+        self::assertSame(0, $this->markCount($member));
+        self::assertNull($completedEpisode(), 'an offline completion older than the server viewing does not advance Up Next');
+
+        self::assertSame(['recorded' => true], $report(100.0, 'end', $online->modify('+1 hour')));
+        self::assertNull($this->position($member, $video));
+        self::assertSame(2, $this->markCount($member));
+        self::assertContains($completedEpisode(), array_map(static fn (TvEpisodeEntity $episode): string => $episode->id->toString(), $episodes));
+    }
+
     public function testOperatorCanChangeClockToleranceWithoutWeakeningWatchedActions(): void
     {
         $latest = new DateTimeImmutable('2026-11-28T12:00:00.123456+00:00');

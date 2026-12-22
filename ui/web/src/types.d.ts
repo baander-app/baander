@@ -41,9 +41,13 @@ interface BaanderDownloadAccount {
   userId: string
 }
 
+type BaanderDownloadTitleKind = 'movie' | 'episode' | 'extra'
+
 interface BaanderDownloadEntry {
   downloadId: string
   videoPublicId: string
+  titleKind?: BaanderDownloadTitleKind
+  titleId?: string
   title: string
   fileName: string
   folder: string
@@ -77,6 +81,8 @@ interface BaanderStartDownloadTransferRequest {
   account: BaanderDownloadAccount
   downloadId: string
   videoPublicId: string
+  titleKind?: BaanderDownloadTitleKind
+  titleId?: string
   url: string
   sha256: string
   title: string
@@ -126,6 +132,7 @@ interface BaanderElectron {
   };
   downloads?: {
     claimDeviceId: (legacyId?: string) => string;
+    accounts: () => Promise<BaanderDownloadAccount[]>;
     list: (account: BaanderDownloadAccount) => Promise<BaanderDownloadList>;
     startTransfer: (request: BaanderStartDownloadTransferRequest) => Promise<BaanderDownloadEntry>;
     pauseTransfer: (account: BaanderDownloadAccount, downloadId: string) => Promise<BaanderDownloadEntry | null>;

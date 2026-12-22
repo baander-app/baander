@@ -232,6 +232,7 @@ test('download transfer validation rejects bad ids, URLs, hashes, extensions and
     ['extension', 'exe'],
     ['title', ''],
     ['account', { serverOrigin: 'file:///tmp', userId: 'UserPublicIdentity001' }],
+    ['titleKind', 'season'],
   ] as const) {
     await assert.rejects(service.startTransfer({ ...base, [field]: value }), /invalid/i, field);
   }
@@ -273,4 +274,28 @@ test('two accounts on one server have separate manifests in the shared folder', 
   assert.deepEqual(secondList.downloads.map((entry) => entry.downloadId), [downloadId(51)]);
   assert.notEqual(firstList.downloads[0]?.path, secondList.downloads[0]?.path);
   assert.equal((await stat(firstList.downloads[0]!.path)).size, content.length);
+  assert.deepEqual(service.accounts(), [ACCOUNT, OTHER_ACCOUNT].sort((left, right) => left.userId.localeCompare(right.userId)));
+});
+
+test('offline title metadata travels with the manifest entry for progress replay', async () => {
+  const root = await tempRoot('baander-title-meta-');
+  roots.push(root);
+  const content = Buffer.from('episode bytes');
+  const { service } = await makeService(content, { root });
+  const started = await service.startTransfer({
+    account: ACCOUNT,
+    downloadId: downloadId(52),
+    videoPublicId: videoId(9),
+    titleKind: 'episode',
+    titleId: 'EpisodePublicId00001',
+    url: `${ACCOUNT.serverOrigin}/api/downloads/${downloadId(52)}/file`,
+    sha256: sha256(content),
+    title: 'Pilot',
+    extension: 'mp4',
+  });
+  await service.waitForIdle(ACCOUNT, started.downloadId);
+  const ready = (await service.list(ACCOUNT)).downloads.find((entry) => entry.downloadId === started.downloadId);
+  assert.equal(ready?.titleKind, 'episode');
+  assert.equal(ready?.titleId, 'EpisodePublicId00001');
+  assert.deepEqual((await service.accounts()).map((account) => account.userId), [ACCOUNT.userId]);
 });

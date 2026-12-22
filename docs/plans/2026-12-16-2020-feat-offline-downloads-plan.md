@@ -1645,6 +1645,24 @@ Every handler validates its input, per the existing IPC security test.
 
 **Verification:** `cd ui/web && yarn typecheck && yarn lint && yarn test` and `cd ui/electron && yarn test:smoke`.
 
+- As landed: `/downloads` and `/downloads/play/:downloadId` sit in the public routes outside
+  `ProtectedRoute`; the downloads page reads the manifest accounts first (auto-opening a single
+  account and asking which when several exist), plays a finished file in the browser's plain
+  video element through `baander-media:`, and reuses `CinemaSettings`, `CinemaTimeline` and the
+  subtitle renderer with the manifest's audio tracks, WebVTT cues and chapters. A desktop start
+  probes `/live` once and opens `/downloads` when the server is unreachable; the sign-in and
+  startup error screens link to it. Transfers carry the item's title kind and ID into the
+  manifest so the offline player queues pause, periodic pause and completion `end` reports with
+  their observed time. The signed-in account drains the manifest queue on reconnect, sends one
+  report per video in observation order without `sourceGeneration`, drops a 403/404 entry and
+  tells the page. The Electron bridge gains `accounts` and validates/stores title metadata.
+  Checks run: `cd ui/web && yarn typecheck` passed, `yarn lint` (0 errors, 15 existing
+  warnings), `yarn test` passed (439 files, 5086 tests); `cd ui/electron && yarn tsc` passed,
+  `yarn test` passed (133 tests), `yarn build` passed. `tests/Functional/Download/DownloadRequestTest.php`
+  and `tests/Functional/Activity/WatchedControllerTest.php` passed (28 tests); PHPStan reported
+  no errors on them. `yarn test:smoke` could not launch because the Electron binary is absent in
+  this checkout (`node_modules/electron/dist/electron` ENOENT).
+
 ### U20. Calibration and measurements
 
 **Goal:** the quality levels are calibrated, and each success criterion is measured with its distribution recorded.

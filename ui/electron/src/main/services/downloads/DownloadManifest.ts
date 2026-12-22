@@ -63,6 +63,19 @@ export class DownloadManifest {
     return true;
   }
 
+  /** Accounts whose manifests hold downloads or pending offline progress, in a stable order. */
+  accounts(): DownloadAccount[] {
+    const found: DownloadAccount[] = [];
+    for (const [scope, state] of Object.entries(this.state.scopes)) {
+      if (Object.keys(state.entries).length === 0 && Object.keys(state.progress).length === 0) continue;
+      const separator = scope.lastIndexOf('|');
+      if (separator < 1) continue;
+      found.push({ serverOrigin: scope.slice(0, separator), userId: scope.slice(separator + 1) });
+    }
+    return found.sort((left, right) => left.serverOrigin.localeCompare(right.serverOrigin)
+      || left.userId.localeCompare(right.userId));
+  }
+
   allEntries(): Array<{ account: DownloadAccount; entry: DownloadManifestEntry }> {
     const found: Array<{ account: DownloadAccount; entry: DownloadManifestEntry }> = [];
     for (const [scope, state] of Object.entries(this.state.scopes)) {
