@@ -50,6 +50,8 @@ public:
     std::string randomBytes(std::size_t count) const { return host_.randomBytes(count); }
     /** A random version 4 UUID. */
     std::string uuid() const;
+    /** A random time from 0 up to this one, so that many clients do not try again at the same moment. */
+    milliseconds randomBelow(milliseconds limit) const;
 
     void post(Task task);
     TimerId startTimer(MonotonicTime due, Task task);

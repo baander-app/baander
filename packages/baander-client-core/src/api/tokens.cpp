@@ -35,4 +35,24 @@ std::expected<Tokens, std::string> tokensFromAnswer(TokenShape shape, const Json
     return tokens;
 }
 
+Json tokensToJson(const Tokens &tokens)
+{
+    return Json::object({
+        {"accessToken", tokens.accessToken},
+        {"refreshToken", tokens.refreshToken},
+        {"expiresAt", tokens.expiresAt ? isoTime(*tokens.expiresAt) : std::string()},
+        {"scope", tokens.scope},
+    });
+}
+
+Tokens tokensFromJson(const Json &json)
+{
+    return {
+        .accessToken = json["accessToken"].string(),
+        .refreshToken = json["refreshToken"].string(),
+        .expiresAt = parseIsoTime(json["expiresAt"].string()),
+        .scope = json["scope"].string(),
+    };
+}
+
 } // namespace baander::client

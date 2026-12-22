@@ -7,7 +7,8 @@
 #include "core/tpm_key_store.h"
 #include "desktop/desktop_auth_store.h"
 #include "desktop/desktop_server_config.h"
-#include "desktop/pending_logouts.h"
+
+#include "baander/client/auth/pending_logouts.h"
 
 #include <QJSValue>
 #include <QJsonObject>
@@ -38,7 +39,8 @@ struct DesktopAuthOptions {
  * email verification, guest setup, profile refresh, logout and OAuth device/consent pages.
  * Tokens and the profile are persisted in a 0600 file and restored on launch; DPoP keys use
  * the TPM backend when available and the 0600 file backend otherwise. A logout ends the local
- * session at once; PendingLogouts tells the server afterwards.
+ * session at once; the core's PendingLogouts tells the server afterwards. A session of another server
+ * than the configured one stays stored and unused until its address returns or someone signs in.
  */
 class DesktopAuthController : public QObject
 {
@@ -232,9 +234,15 @@ private:
     bool createPendingKey(QString *error);
     void discardPendingKey();
     bool adoptAuthResponse(const QJsonObject &root, const QString &operation, QString *error);
+    QString serverOrigin() const;
     void persistSession();
+    /** Ends the stored session of another account or server like a logout, before this one takes its place. */
+    void endReplacedSession();
     void setProfileFromJson(const QJsonObject &profile);
+    /** Ends the signed-in session on this device; without one it only drops the key of an unfinished sign-in. */
     void clearLocalSession(bool removeKey);
+    /** Forgets the session here and leaves it stored. */
+    void resetSession();
     void handleTokensChanged();
     void handleRefreshRejected(const QString &error, const QString &description);
     void handleDeviceVerifyResponse(const baander::core::ApiResponse &response);
@@ -261,8 +269,12 @@ private:
     baander::core::TpmKeyStore tpmKeys_;
     std::unique_ptr<baander::core::KeyStore> platformKeys_;
     baander::core::KeyStorage keyStorage_;
+    baander::core::QtPrivateStorage storage_;
+    baander::core::QtLog log_;
     DesktopAuthStore store_;
-    PendingLogouts pendingLogouts_;
+    QNetworkAccessManager logoutNetwork_;
+    baander::core::QtHttp logoutHttp_{&logoutNetwork_};
+    client::PendingLogouts pendingLogouts_;
     baander::core::ApiClient *api_ = nullptr;
 
     QString keyId_;

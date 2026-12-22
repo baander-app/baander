@@ -87,6 +87,9 @@ public:
     void setRefreshLeeway(seconds leeway) { refreshLeeway_ = leeway; }
     seconds refreshLeeway() const { return refreshLeeway_; }
 
+    /** For requests that name none, refreshes included. */
+    void setInactivityTimeout(milliseconds timeout) { inactivityTimeout_ = timeout; }
+
     RequestId send(ApiRequest request, Callback callback);
     /** Posts to the OAuth token endpoint, with a proof and no access token. */
     RequestId requestToken(const Json &parameters, Callback callback);
@@ -126,6 +129,7 @@ private:
     Tokens tokens_;
     std::string nonce_;
     seconds refreshLeeway_{30};
+    milliseconds inactivityTimeout_{0};
 
     RequestId lastRequest_ = 0;
     std::map<RequestId, RequestPtr> requests_;

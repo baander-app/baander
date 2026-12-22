@@ -251,8 +251,9 @@ The server address is stored under `serverUrl` in the shared
 `QSettings(QSettings::IniFormat, QSettings::UserScope, "baander", "desktop")` file (`~/.config/baander/desktop.ini`
 on Linux), beside the desktop foundation's `uiMode` key. Without a saved value it reads `BAANDER_SERVER_URL`, then
 `server_url` from the box configuration at `$XDG_CONFIG_HOME/baander/box.conf` (or `BAANDER_BOX_CONFIG`). Addresses must be
-`http` or `https` with no path, credentials, query or fragment; `setServerUrl` saves a new address and clears any
-local session for the previous server. While the server setup screen shows, `ServerDiscovery` broadcasts
+`http` or `https` with no path, credentials, query or fragment; `setServerUrl` saves a new address. The
+session of the previous server stays stored and unused until its address returns or someone signs in at the new
+one; that sign-in ends it at its own server. While the server setup screen shows, `ServerDiscovery` broadcasts
 `BAANDER_DISCOVER` on UDP port 41234 every second and lists the servers that answer; choosing one fills the
 address field. The Bånder server has no responder yet. Qt's normal TLS verification and `SSL_CERT_FILE` trust, which the preview
 setup uses, apply to the API client.
@@ -273,7 +274,7 @@ handles that retry through the same nonce handling as other requests, and concur
 for one refresh. Rotated tokens and the response nonce are persisted; a 401 or OAuth rejection of the refresh clears
 the session and key, while a transport failure or 503 leaves the session and fails only that request.
 
-`logout` ends the local session at once and leaves the server's part to `PendingLogouts`. Each logout is a 0600
+`logout` ends the local session at once and leaves the server's part to the client core's `PendingLogouts`. Each logout is a 0600
 file in the `logouts` directory beside `session.json`, with the server address, the tokens and the reference to the
 DPoP key, which stays in the key store until the file is removed. Delivery starts right away and again at every
 start, through an `ApiClient` of its own for that address, so nothing of the entry reaches another server. An

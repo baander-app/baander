@@ -50,6 +50,10 @@ TEST_CASE("uuid")
 {
     CHECK(uuidFromRandom(std::string(16, '\0')) == "00000000-0000-4000-8000-000000000000");
     CHECK(uuidFromRandom(std::string(16, '\xFF')) == "ffffffff-ffff-4fff-bfff-ffffffffffff");
+    CHECK(isUuid("0D2F3C1A-8b7e-4c55-a0d4-3e9b7c6d5f41"));
+    CHECK_FALSE(isUuid("0d2f3c1a-8b7e-4c55-a0d4-3e9b7c6d5f4"));
+    CHECK_FALSE(isUuid("0d2f3c1a-8b7e-4c55-a0d43-e9b7c6d5f41"));
+    CHECK_FALSE(isUuid("0d2f3c1a-8b7e-4c55-a0d4-3e9b7c6d5g41"));
 }
 
 TEST_CASE("text")

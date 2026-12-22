@@ -3,10 +3,15 @@
 #include "core/key_store.h"
 #include "core/tpm_key_store.h"
 
+#include "baander/client/auth/key_storage.h"
+
 #include <QString>
 
 #include <functional>
 #include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace baander::core {
 
@@ -20,11 +25,9 @@ struct KeyStorageStatus {
 };
 
 /**
- * Chooses the backend for new keys from the startup probe and loads existing keys from
- * the backend recorded with each member. On Linux the TPM 2.0 ES256 store is preferred
- * when its signing probe fits the budget; on macOS and Windows the platform-native
- * Keychain or Credential Manager store is preferred and falls back to the 0600 file store.
- * BAANDER_KEY_STORAGE=file forces the file backend for tests and headless sessions.
+ * The client core's KeyStorage over the stores of this platform. New keys go to the Keychain or the
+ * Credential Manager where there is one, or else to a TPM 2.0 that signs fast enough, or else to 0600
+ * files. BAANDER_KEY_STORAGE=file selects the files for tests and headless sessions.
  */
 class KeyStorage
 {
@@ -33,9 +36,13 @@ public:
 
     KeyStorage(KeyStore &fileStore, KeyStore &tpmStore, ProbeFunction probe = {},
                KeyStore *nativeStore = nullptr);
+    KeyStorage(const KeyStorage &) = delete;
+    KeyStorage &operator=(const KeyStorage &) = delete;
+
+    client::KeyStorage &core() { return storage_; }
 
     KeyStorageStatus probe();
-    const KeyStorageStatus &status() const;
+    KeyStorageStatus status() const;
 
     std::shared_ptr<DpopKey> createKey(const QString &keyId, KeyBackend *chosenBackend = nullptr,
                                        QString *error = nullptr);
@@ -43,15 +50,35 @@ public:
     bool removeKey(const QString &keyId, KeyBackend backend, QString *error = nullptr);
 
 private:
-    KeyStore &storeFor(KeyBackend backend);
-    const KeyStore &storeFor(KeyBackend backend) const;
+    /** A key store of this app as the core asks for it. */
+    class Store final : public client::KeyStore
+    {
+    public:
+        Store(core::KeyStore &store, std::function<client::KeyStoreState()> probe)
+            : store_(store), probe_(std::move(probe)) {}
 
-    KeyStore &fileStore_;
-    KeyStore *tpmStore_ = nullptr;
+        std::string name() const override;
+        client::KeyStoreState probe() override { return probe_(); }
+        std::expected<std::shared_ptr<DpopKey>, std::string> create(std::string_view id) override;
+        std::expected<std::shared_ptr<DpopKey>, std::string> load(std::string_view id) override;
+        std::expected<void, std::string> remove(std::string_view id) override;
+
+    private:
+        core::KeyStore &store_;
+        std::function<client::KeyStoreState()> probe_;
+    };
+
+    std::vector<client::KeyStore *> stores();
+    client::KeyStoreState probeNative() const;
+    client::KeyStoreState probeTpm();
+
+    ProbeFunction probeTpmSigning_;
     KeyStore *nativeStore_ = nullptr;
-    ProbeFunction probe_;
-    bool probed_ = false;
-    KeyStorageStatus status_;
+    TpmProbeResult tpm_;
+    std::optional<Store> native_;
+    Store tpmKeys_;
+    Store files_;
+    client::KeyStorage storage_;
 };
 
 } // namespace baander::core

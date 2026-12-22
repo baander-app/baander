@@ -8,6 +8,7 @@
 #include <string>
 
 using namespace baander::client;
+using namespace std::chrono_literals;
 using baander::client::test::ManualLoop;
 
 TEST_CASE("tasks")
@@ -239,4 +240,18 @@ TEST_CASE("a scope ends the callbacks made through it")
         fresh();
         CHECK(heard == 5);
     }
+}
+
+TEST_CASE("a random time stays below its limit")
+{
+    ManualLoop clock;
+    CHECK(clock.loop.randomBelow(0ms) == 0ms);
+    bool varies = false;
+    for (int i = 0; i < 50; ++i) {
+        const milliseconds time = clock.loop.randomBelow(100ms);
+        CHECK(time >= 0ms);
+        CHECK(time < 100ms);
+        varies = varies || time != clock.loop.randomBelow(100ms);
+    }
+    CHECK(varies);
 }

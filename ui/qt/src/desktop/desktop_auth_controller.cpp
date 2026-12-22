@@ -3,6 +3,8 @@
 
 #include "core/api_client.h"
 #include "core/box_config.h"
+#include "core/bridge/convert.h"
+#include "core/bridge/qt_loop_host.h"
 #include "core/dpop_proof.h"
 #include "desktop/desktop_error.h"
 
@@ -99,8 +101,9 @@ DesktopAuthController::DesktopAuthController(const DesktopAuthOptions &options, 
                       : std::function<baander::core::TpmProbeResult()>(
                             [] { return baander::core::TpmKeyStore::probeSigning(); }),
                   platformKeys_.get())
-    , store_(dataDirectory_)
-    , pendingLogouts_(dataDirectory_ + QStringLiteral("/logouts"), keyStorage_)
+    , storage_(dataDirectory_)
+    , store_(storage_)
+    , pendingLogouts_(baander::core::appLoop(), logoutHttp_, storage_, keyStorage_.core(), log_)
     , api_(new baander::core::ApiClient(options.networkManager, this))
     , serverUrl_(serverConfig_.serverUrl())
 {
@@ -171,26 +174,20 @@ void DesktopAuthController::initialize()
 
 void DesktopAuthController::loadSavedSession()
 {
-    if (!store_.exists()) {
-        initializing_ = false;
-        emit initializingChanged();
-        return;
-    }
-
     DesktopPersistedSession saved;
     QString error;
-    if (!store_.load(saved, &error)) {
-        store_.clear();
-        setErrorFields(error.isEmpty() ? QStringLiteral("The saved session could not be restored.")
-                                       : error);
-        emit stateChanged();
+    if (!store_.load(saved, &error, serverConfig_.baseUrl())) {
+        if (!error.isEmpty()) {
+            setErrorFields(error);
+            emit stateChanged();
+        }
         return;
     }
+    if (saved.server != serverOrigin()) return;
 
     QString keyError;
     const auto key = keyStorage_.loadKey(saved.keyId, saved.keyBackend, &keyError);
     if (!key) {
-        clearLocalSession(true);
         setErrorFields(keyError.isEmpty() ? QStringLiteral("The saved sign-in key could not be loaded.")
                                           : keyError);
         emit stateChanged();
@@ -260,6 +257,11 @@ void DesktopAuthController::discardPendingKey()
     api_->setDpopKey(nullptr);
 }
 
+QString DesktopAuthController::serverOrigin() const
+{
+    return baander::core::toQt(api_->coreClient().server().origin());
+}
+
 void DesktopAuthController::persistSession()
 {
     if (!authenticated_ || !hasKey_ || keyId_.isEmpty()) return;
@@ -269,10 +271,24 @@ void DesktopAuthController::persistSession()
     session.tokens = api_->tokens();
     session.profile = profileJson_;
     session.nonce = api_->dpopNonce();
+    session.server = serverOrigin();
     QString error;
     if (!store_.save(session, &error)) {
         qWarning("%s", qPrintable(QStringLiteral("Could not save the desktop session: %1").arg(error)));
     }
+}
+
+void DesktopAuthController::endReplacedSession()
+{
+    DesktopPersistedSession stored;
+    if (!store_.load(stored) || stored.keyId == keyId_) return;
+    pendingLogouts_.add({
+        .createdAt = baander::core::appLoop().wallNow(),
+        .server = client::Url::parse(baander::core::toCore(stored.server)).value_or(client::Url()),
+        .key = {.id = baander::core::toCore(stored.keyId),
+                .store = baander::core::toCore(baander::core::keyBackendName(stored.keyBackend))},
+        .tokens = baander::core::tokensToCore(stored.tokens),
+    });
 }
 
 void DesktopAuthController::setProfileFromJson(const QJsonObject &profile)
@@ -284,13 +300,13 @@ void DesktopAuthController::setProfileFromJson(const QJsonObject &profile)
 
 void DesktopAuthController::clearLocalSession(bool removeKey)
 {
-    const QString previousKeyId = keyId_;
-    const baander::core::KeyBackend previousBackend = keyBackend_;
-    const bool hadKey = hasKey_;
-    if (removeKey && hadKey && !previousKeyId.isEmpty()) {
-        keyStorage_.removeKey(previousKeyId, previousBackend);
-    }
-    store_.clear();
+    if (removeKey && hasKey_ && !keyId_.isEmpty()) keyStorage_.removeKey(keyId_, keyBackend_);
+    if (authenticated_) store_.clear();
+    resetSession();
+}
+
+void DesktopAuthController::resetSession()
+{
     api_->setTokens(TokenPair{});
     api_->setDpopKey(nullptr);
     api_->setDpopNonce({});
@@ -330,6 +346,7 @@ bool DesktopAuthController::adoptAuthResponse(const QJsonObject &root, const QSt
     hasKey_ = true;
     setProfileFromJson(user);
     authenticated_ = true;
+    endReplacedSession();
     persistSession();
     emit authenticatedChanged();
     emit sessionChanged();
@@ -861,13 +878,14 @@ void DesktopAuthController::logout()
     setNoticeText({});
     if (authenticated_) {
         emit signingOut();
-        PendingLogout logout;
-        logout.createdAt = QDateTime::currentDateTimeUtc();
-        logout.server = api_->baseUrl();
-        logout.keyId = keyId_;
-        logout.keyBackend = keyBackend_;
-        logout.tokens = api_->tokens();
-        pendingLogouts_.add(std::move(logout));
+        const client::ApiClient &session = api_->coreClient();
+        pendingLogouts_.add({
+            .createdAt = baander::core::appLoop().wallNow(),
+            .server = session.server(),
+            .key = {.id = baander::core::toCore(keyId_),
+                    .store = baander::core::toCore(baander::core::keyBackendName(keyBackend_))},
+            .tokens = session.tokens(),
+        });
         clearLocalSession(false);
     } else {
         clearLocalSession(true);
@@ -1024,15 +1042,16 @@ bool DesktopAuthController::setServerUrl(const QString &url)
         emit operationFinished(QStringLiteral("setServerUrl"), false, error);
         return false;
     }
-    const QString previous = serverUrl_;
-    serverUrl_ = serverConfig_.serverUrl();
-    if (serverUrl_ != previous) {
+    const bool moved = serverUrl_ != serverConfig_.serverUrl();
+    if (moved) {
+        serverUrl_ = serverConfig_.serverUrl();
         ++generation_;
         if (loading_) {
             loading_ = false;
             emit loadingChanged();
         }
-        clearLocalSession(true);
+        if (authenticated_) resetSession();
+        else clearLocalSession(true);
         api_->setBaseUrl(serverConfig_.baseUrl());
         api_->setDpopNonce({});
         emit serverUrlChanged();
@@ -1042,6 +1061,7 @@ bool DesktopAuthController::setServerUrl(const QString &url)
                                                  : QStringLiteral("Server address saved.");
     setNoticeText(message);
     retryRequest_ = {};
+    if (moved) loadSavedSession();
     emit operationFinished(QStringLiteral("setServerUrl"), true, message);
     return true;
 }

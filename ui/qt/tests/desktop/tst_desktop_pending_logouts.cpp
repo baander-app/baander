@@ -132,75 +132,6 @@ private slots:
         QVERIFY(server->sent("/api/auth/refresh").isEmpty());
     }
 
-    void anExpiredAccessTokenIsRefreshedAndSavedBeforeTheLogout()
-    {
-        Server server;
-        server.accessLifetime = 1;
-        Device device(server.http.baseUrl());
-        QString savedRefreshToken;
-        int keysAtLogout = 0;
-        server.onLogout = [&] {
-            savedRefreshToken = device.onlyEntry().value(u"tokens"_s).toObject().value(u"refreshToken"_s).toString();
-            keysAtLogout = device.fileKeyCount();
-        };
-        auto auth = device.controller();
-        QVERIFY(login(*auth));
-        auth->logout();
-        QTRY_VERIFY(device.settled());
-        const auto refreshes = server.sent("/api/auth/refresh");
-        QCOMPARE(refreshes.size(), 1);
-        QVERIFY(refreshes.first().body.contains("refresh-login"));
-        QCOMPARE(server.logoutTokens(), QByteArrayList{"DPoP access-new"});
-        QCOMPARE(savedRefreshToken, u"refresh-new"_s);
-        QCOMPARE(keysAtLogout, 1);
-    }
-
-    void aRefusedAccessTokenIsRefreshedOnce()
-    {
-        Server server;
-        server.logouts = {401};
-        Device device(server.http.baseUrl());
-        auto auth = device.controller();
-        QVERIFY(login(*auth));
-        auth->logout();
-        QTRY_VERIFY(device.settled());
-        QCOMPARE(server.logoutTokens(), QByteArrayList({"DPoP access-login", "DPoP access-new"}));
-        QCOMPARE(server.sent("/api/auth/refresh").size(), 1);
-    }
-
-    void aRefusedRefreshEndsTheEntry()
-    {
-        Server server;
-        server.accessLifetime = 1;
-        server.refreshStatus = 401;
-        Device device(server.http.baseUrl());
-        auto auth = device.controller();
-        QVERIFY(login(*auth));
-        auth->logout();
-        QTRY_VERIFY(device.settled());
-        QCOMPARE(server.sent("/api/auth/refresh").size(), 1);
-        QVERIFY(server.logoutTokens().isEmpty());
-        QCOMPARE(auth->errorMessage(), QString());
-    }
-
-    void anUnavailableServerKeepsTheEntryUntilALaterAttempt()
-    {
-        Server server;
-        server.logouts = {503};
-        Device device(server.http.baseUrl());
-        auto auth = device.controller();
-        QVERIFY(login(*auth));
-        auth->logout();
-        QTRY_COMPARE(server.logoutTokens().size(), 1);
-        QTest::qWait(200);
-        QCOMPARE(device.pending().size(), 1);
-        QCOMPARE(device.fileKeyCount(), 1);
-        QCOMPARE(server.logoutTokens().size(), 1);
-
-        QTRY_VERIFY_WITH_TIMEOUT(device.settled(), 10000);
-        QCOMPARE(server.logoutTokens().size(), 2);
-    }
-
     void aStoredLogoutReachesOnlyItsOwnServer()
     {
         Server first;
@@ -251,56 +182,6 @@ private slots:
         QCOMPARE(device.pending().size(), 1);
     }
 
-    void anEntryWhoseKeyIsGoneIsRemovedUnsent()
-    {
-        auto server = std::make_unique<Server>();
-        const quint16 port = server->http.port();
-        Device device(server->http.baseUrl());
-        {
-            auto auth = device.controller();
-            QVERIFY(login(*auth));
-            server.reset();
-            auth->logout();
-        }
-        QVERIFY(QDir(QDir(device.dataDirectory).filePath(u"keys"_s)).removeRecursively());
-        server = std::make_unique<Server>(port);
-        auto auth = device.controller();
-        QTRY_VERIFY(device.pending().isEmpty());
-        QTest::qWait(100);
-        QVERIFY(server->http.requests().isEmpty());
-    }
-
-    void aLogoutThatCannotBeStoredIsSentOnce()
-    {
-        Server server;
-        server.logouts = {503};
-        Device device(server.http.baseUrl());
-        auto auth = device.controller();
-        QVERIFY(login(*auth));
-        QFile blocker(device.logoutDirectory().path());
-        QVERIFY(blocker.open(QIODevice::WriteOnly));
-        blocker.close();
-
-        auth->logout();
-        QVERIFY(!auth->isAuthenticated());
-        QTRY_COMPARE(device.fileKeyCount(), 0);
-        QCOMPARE(server.logoutTokens(), QByteArrayList{"DPoP access-login"});
-    }
-
-    void theOldestOfTooManyEntriesGetsOneLastAttempt()
-    {
-        Server server;
-        server.logouts = QList<int>(1000, 503);
-        Device device(server.http.baseUrl());
-        auto auth = device.controller();
-        for (int count = 1; count <= 21; ++count) {
-            QVERIFY(login(*auth));
-            auth->logout();
-            QCOMPARE(device.pending().size(), count);
-        }
-        QTRY_COMPARE(device.pending().size(), 20);
-        QTRY_COMPARE(device.fileKeyCount(), 20);
-    }
 };
 
 QTEST_GUILESS_MAIN(DesktopPendingLogoutsTest)

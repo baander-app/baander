@@ -1,22 +1,18 @@
 #include "core/device_identity.h"
 
-#include "core/secure_file.h"
+#include "core/bridge/convert.h"
+#include "core/bridge/qt_loop_host.h"
+#include "core/bridge/qt_storage.h"
 
-#include <QDir>
-#include <QUuid>
+#include "baander/client/auth/device_identity.h"
 
 namespace baander::core {
 
 DeviceIdentity::DeviceIdentity(const QString &directory)
 {
-    const QString path = QDir(directory).filePath(QStringLiteral("device-id"));
-    const QUuid stored = QUuid::fromString(QString::fromLatin1(readPrivateFile(path).value_or(QByteArray())).trimmed());
-    const QUuid id = stored.isNull() ? QUuid::createUuid() : stored;
-    id_ = id.toString(QUuid::WithoutBraces);
-    QString error;
-    if (stored.isNull() && !writePrivateFile(path, id_.toLatin1(), true, &error)) {
-        qWarning("Could not save the device ID: %s", qPrintable(error));
-    }
+    QtPrivateStorage storage(directory);
+    QtLog log;
+    id_ = toQt(client::deviceId(storage, appLoop(), log));
 }
 
 } // namespace baander::core

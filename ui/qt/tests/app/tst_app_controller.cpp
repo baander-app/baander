@@ -684,6 +684,32 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
     }
 
+    void membersOfAnotherServerAreNotListed()
+    {
+        QTemporaryDir directory;
+        FakeSessionServer first({{u"alice"_s, u"token-alice"_s}});
+        FakeSessionServer second({});
+        int withCredentials = 0;
+        second.extraHandler = [&withCredentials](const LocalHttpServer::Request &request) {
+            withCredentials += request.headers.contains("authorization") ? 1 : 0;
+            return mediaFixtureHandler(request);
+        };
+        seedMember(directory.path(), {u"alice"_s, u"token-alice"_s, u"Alice"_s});
+        {
+            AppController controller(fixtureOptions(directory.path(), first));
+            QCOMPARE(controller.memberStore().count(), 1);
+        }
+        AppController controller(fixtureOptions(directory.path(), second));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QCOMPARE(controller.memberStore().count(), 0);
+        QCOMPARE(controller.route(), u"signIn"_s);
+
+        QVERIFY(controller.saveServerUrl(first.baseUrl().toString()));
+        QCOMPARE(controller.memberStore().count(), 1);
+        QCOMPARE(controller.route(), u"picker"_s);
+        QCOMPARE(withCredentials, 0);
+    }
+
     void unconfiguredBoxEntersServerUrlWithSetupAndStartsSignIn()
     {
         QTemporaryDir directory;

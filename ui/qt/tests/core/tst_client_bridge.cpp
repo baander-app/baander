@@ -1,10 +1,13 @@
 #include "core/bridge/convert.h"
 #include "core/bridge/qt_loop_host.h"
+#include "core/bridge/qt_storage.h"
 
 #include "baander/client/base/timer.h"
 
 #include <QEventLoop>
+#include <QFile>
 #include <QJsonDocument>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -46,6 +49,32 @@ private slots:
         host.loop().post([&order] { order += u'a'; });
         QVERIFY(order.isEmpty());
         QTRY_COMPARE(order, u"at"_s);
+    }
+
+    void privateEntriesAreFilesOnlyThisUserCanRead()
+    {
+        QTemporaryDir directory;
+        QtPrivateStorage storage(directory.filePath(u"data"_s));
+        QCOMPARE(storage.read("logouts/a.json").value(), std::nullopt);
+        QVERIFY(storage.list("logouts/").empty());
+
+        const std::string bytes("a\0b", 3);
+        QVERIFY(storage.write("logouts/a.json", "earlier").has_value());
+        QVERIFY(storage.write("logouts/a.json", bytes).has_value());
+        QVERIFY(storage.write("session.json", "x").has_value());
+        QCOMPARE(storage.read("logouts/a.json").value(), std::optional(bytes));
+        QCOMPARE(storage.list("logouts/"), std::vector<std::string>{"logouts/a.json"});
+        QFile file(storage.path("logouts/a.json"));
+        QCOMPARE(file.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ReadOther | QFileDevice::WriteOther),
+                 QFileDevice::Permissions());
+
+        // An entry others could read is not the same as none.
+        QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ReadGroup));
+        QVERIFY(!storage.read("logouts/a.json").has_value());
+
+        QVERIFY(storage.remove("logouts/a.json").has_value());
+        QVERIFY(storage.remove("logouts/a.json").has_value());
+        QVERIFY(!file.exists());
     }
 
     void waitingTasksRunWhileATaskRunsAnEventLoop()

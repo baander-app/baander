@@ -1,12 +1,15 @@
 #pragma once
 
 #include "core/api_client.h"
+#include "core/bridge/qt_storage.h"
 #include "core/key_store.h"
 
-#include <QJsonObject>
+#include "baander/client/auth/member_store.h"
+
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QUrl>
 
 #include <optional>
 
@@ -24,24 +27,24 @@ struct Member
     bool needsApproval = false;
 };
 
-/**
- * Persists members beside the key store and each member's token chain in a 0600 file.
- * The metadata file holds only identity, key backend and approval state; tokens never sit
- * in it. Removing a member deletes their token file with the entry.
- */
+/** The client core's MemberStore over 0600 files, in Qt's types. */
 class MemberStore : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit MemberStore(QString directory = {}, QObject *parent = nullptr);
+    /** The directory is the `members` folder of the client's data; by default that of this user. */
+    explicit MemberStore(const QString &directory = {}, QObject *parent = nullptr);
 
-    QString directory() const { return directory_; }
+    QString directory() const;
     QString membersFilePath() const;
     QString tokenFilePath(const QString &memberId) const;
 
+    /** Members of another server are not listed until its address returns. */
+    void setServerBaseUrl(const QUrl &url);
+
     bool reload(QString *error = nullptr);
-    QList<Member> members() const { return members_; }
+    const QList<Member> &members() const { return members_; }
     int count() const { return static_cast<int>(members_.size()); }
     std::optional<Member> find(const QString &id) const;
     std::optional<Member> findBySubject(const QString &subject) const;
@@ -58,10 +61,13 @@ signals:
     void membersChanged();
 
 private:
-    bool save(QString *error = nullptr);
+    void copyMembers();
 
-    QString directory_;
+    QtPrivateStorage storage_;
+    QtLog log_;
+    client::MemberStore store_;
     QList<Member> members_;
+    client::Scope scope_;
 };
 
 } // namespace baander::core

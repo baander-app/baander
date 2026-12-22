@@ -30,6 +30,9 @@ struct TokenPair {
     QString scope;
 };
 
+client::Tokens tokensToCore(const TokenPair &tokens);
+TokenPair tokensToQt(const client::Tokens &tokens);
+
 /** Reads an answer of the OAuth token endpoint that arrived now. */
 std::optional<TokenPair> tokenPairFromJson(const QJsonObject &json, const QDateTime &now, QString *error = nullptr);
 
@@ -132,6 +135,8 @@ public:
 
     /** Posts parameters to /api/oauth/token with a DPoP proof and no access token or ath. */
     void tokenRequest(const QJsonObject &parameters, Callback callback);
+
+    client::ApiClient &coreClient() { return client_; }
 
 signals:
     void tokensChanged();

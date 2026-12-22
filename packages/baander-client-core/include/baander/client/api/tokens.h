@@ -32,4 +32,8 @@ enum class TokenShape { OAuth, FirstParty };
 std::expected<Tokens, std::string> tokensFromAnswer(TokenShape shape, const Json &answer, WallTime now,
                                                     std::string_view previousRefreshToken = {});
 
+/** The form in which clients store tokens. */
+Json tokensToJson(const Tokens &tokens);
+Tokens tokensFromJson(const Json &json);
+
 } // namespace baander::client

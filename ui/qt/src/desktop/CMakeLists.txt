@@ -4,7 +4,6 @@ qt_add_library(desktop STATIC
     server_discovery.cpp server_discovery.h
     desktop_error.cpp desktop_error.h
     desktop_auth_store.cpp desktop_auth_store.h
-    pending_logouts.cpp pending_logouts.h
     desktop_auth_controller.cpp desktop_auth_controller.h
     desktop_api.cpp desktop_api.h
     desktop_downloads.cpp desktop_downloads.h

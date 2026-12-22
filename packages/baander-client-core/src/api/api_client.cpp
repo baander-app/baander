@@ -145,7 +145,7 @@ void ApiClient::start(const RequestPtr &request)
     http.url = request->url;
     http.body = asked.body;
     http.followRedirects = asked.credentials == Credentials::None && asked.body.empty();
-    http.inactivityTimeout = asked.inactivityTimeout;
+    http.inactivityTimeout = asked.inactivityTimeout > milliseconds(0) ? asked.inactivityTimeout : inactivityTimeout_;
     http.maximumBody = asked.maximumBody;
     http.sink = asked.sink;
     http.headers = {{"Accept", "application/json"}};

@@ -107,6 +107,7 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     , discMenu_()
 {
     const QString dataDirectory = resolveDataDirectory(options_.dataDirectory);
+    memberStore_.setServerBaseUrl(options_.serverBaseUrl);
     memberManager_.setPinStore(&pinStore_);
     flowApi_.setBaseUrl(options_.serverBaseUrl);
     flowApi_.setClientId(QString::fromLatin1(core::kTvDeviceClientId));
@@ -501,6 +502,7 @@ bool AppController::saveServerUrl(const QString &text)
     flowApi_.setBaseUrl(url);
     memberManager_.setServerBaseUrl(url);
     liveSessions_.setServerBaseUrl(url);
+    memberStore_.setServerBaseUrl(url);
     boxServerUrl_ = normalized;
     const core::BoxConfig saved = core::BoxConfig::load(boxConfigPath());
     if (saved.isValid()) {

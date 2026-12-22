@@ -515,6 +515,79 @@ private slots:
         QVERIFY(restored->profile().isEmpty());
     }
 
+    void aSessionOfAnotherServerWaitsForItsAddress()
+    {
+        Fixture fixture;
+        LocalHttpServer first;
+        LocalHttpServer second;
+        const QJsonObject user = profileJson();
+        for (LocalHttpServer *server : {&first, &second}) {
+            const QString name = server == &first ? u"first"_s : u"second"_s;
+            server->setHandler([user, name](const LocalHttpServer::Request &request) {
+                if (request.path == "/api/auth/login") {
+                    return jsonResponse(200, authResponse(u"access-"_s + name, u"refresh-"_s + name, user));
+                }
+                if (request.path == "/api/auth/me") return jsonResponse(200, QJsonObject{{u"data"_s, user}});
+                if (request.path == "/api/auth/logout") return jsonResponse(200, QJsonObject{});
+                return apiError(404, u"404"_s, u"Not found."_s);
+            });
+        }
+        fixture.setServerUrl(first.baseUrl().toString());
+        {
+            auto controller = fixture.controller();
+            QVERIFY(login(*controller));
+        }
+
+        fixture.setServerUrl(second.baseUrl().toString());
+        auto controller = fixture.controller();
+        QVERIFY(!controller->isAuthenticated());
+        QCOMPARE(controller->errorMessage(), QString());
+        QVERIFY(controller->setServerUrl(first.baseUrl().toString()));
+        QVERIFY(controller->isAuthenticated());
+        QTRY_VERIFY(!controller->isInitializing());
+        QCOMPARE(lastRequestTo(first, "/api/auth/me").headers.value("authorization"), QByteArray("DPoP access-first"));
+
+        // Leaving a server that way does not end the session there, a sign-in at another one does.
+        QVERIFY(controller->setServerUrl(second.baseUrl().toString()));
+        QVERIFY(!controller->isAuthenticated());
+        controller->logout();
+        QVERIFY(fixture.sessionFileExists());
+        QCOMPARE(fixture.fileKeyCount(), 1);
+        QVERIFY(second.requests().isEmpty());
+        QVERIFY(login(*controller));
+        QTRY_COMPARE(fixture.fileKeyCount(), 1);
+        QCOMPARE(lastRequestTo(first, "/api/auth/logout").headers.value("authorization"), QByteArray("DPoP access-first"));
+        DesktopPersistedSession saved;
+        QVERIFY(controller->authStore().load(saved));
+        QCOMPARE(saved.server, second.baseUrl().toString());
+    }
+
+    void aSessionThatCannotBeReadStaysStored()
+    {
+        Fixture fixture;
+        LocalHttpServer server;
+        server.setHandler([](const LocalHttpServer::Request &) {
+            return jsonResponse(200, authResponse(u"access"_s, u"refresh"_s, profileJson()));
+        });
+        fixture.setServerUrl(server.baseUrl().toString());
+        QString path;
+        {
+            auto controller = fixture.controller();
+            QVERIFY(login(*controller));
+            path = controller->authStore().sessionFilePath();
+        }
+        QFile file(path);
+        const auto permissions = file.permissions();
+        QVERIFY(file.setPermissions(permissions | QFileDevice::ReadGroup));
+        {
+            auto controller = fixture.controller();
+            QVERIFY(!controller->isAuthenticated());
+            QVERIFY(controller->errorMessage().contains(u"0600"_s));
+        }
+        QVERIFY(file.setPermissions(permissions));
+        QVERIFY(fixture.controller()->isAuthenticated());
+    }
+
     void logoutEndsTheLocalSessionBeforeTheServerAnswers()
     {
         Fixture fixture;

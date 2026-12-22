@@ -11,7 +11,12 @@ add_library(baander-client STATIC
     src/api/failure.cpp
     src/api/query.cpp
     src/api/tokens.cpp
+    src/auth/device_identity.cpp
     src/auth/dpop_proof.cpp
+    src/auth/key_storage.cpp
+    src/auth/member_store.cpp
+    src/auth/pending_logouts.cpp
+    src/auth/session_store.cpp
     src/auth/signature_format.cpp
     src/base/encoding.cpp
     src/base/json.cpp

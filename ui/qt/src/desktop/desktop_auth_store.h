@@ -1,10 +1,14 @@
 #pragma once
 
 #include "core/api_client.h"
+#include "core/bridge/qt_storage.h"
 #include "core/key_store.h"
+
+#include "baander/client/auth/session_store.h"
 
 #include <QJsonObject>
 #include <QString>
+#include <QUrl>
 
 namespace baander::desktop {
 
@@ -14,30 +18,26 @@ struct DesktopPersistedSession {
     baander::core::TokenPair tokens;
     QJsonObject profile;
     QString nonce;
+    /** The origin of the server that gave the tokens. */
+    QString server;
 };
 
-QJsonObject tokensToJson(const baander::core::TokenPair &tokens);
-baander::core::TokenPair tokensFromJson(const QJsonObject &json);
-
-/**
- * Stores the first-party desktop session (DPoP key reference, tokens, profile and nonce) in
- * one 0600 file. Keys live beside it in the injected key store directories.
- */
+/** The client core's SessionStore for the desktop session, in Qt's types. */
 class DesktopAuthStore
 {
 public:
-    explicit DesktopAuthStore(QString directory = {});
+    explicit DesktopAuthStore(baander::core::QtPrivateStorage &storage) : storage_(storage), store_(storage) {}
 
-    QString directory() const { return directory_; }
-    QString sessionFilePath() const;
-    bool exists() const;
+    QString sessionFilePath() const { return storage_.path("session.json"); }
 
-    bool load(DesktopPersistedSession &session, QString *error = nullptr) const;
-    bool save(const DesktopPersistedSession &session, QString *error = nullptr) const;
-    bool clear(QString *error = nullptr) const;
+    /** Fails without an error when no session is stored. */
+    bool load(DesktopPersistedSession &session, QString *error = nullptr, const QUrl &configuredServer = {});
+    bool save(const DesktopPersistedSession &session, QString *error = nullptr);
+    bool clear(QString *error = nullptr);
 
 private:
-    QString directory_;
+    baander::core::QtPrivateStorage &storage_;
+    client::SessionStore store_;
 };
 
 } // namespace baander::desktop

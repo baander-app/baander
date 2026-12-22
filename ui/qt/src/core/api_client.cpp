@@ -25,26 +25,6 @@ QDateTime timeToQt(client::WallTime time)
     return QDateTime::fromMSecsSinceEpoch(time.time_since_epoch().count(), QTimeZone::UTC);
 }
 
-client::Tokens tokensToCore(const TokenPair &tokens)
-{
-    return {
-        .accessToken = toCore(tokens.accessToken),
-        .refreshToken = toCore(tokens.refreshToken),
-        .expiresAt = tokens.expiresAt.isValid() ? std::optional(timeToCore(tokens.expiresAt)) : std::nullopt,
-        .scope = toCore(tokens.scope),
-    };
-}
-
-TokenPair tokensToQt(const client::Tokens &tokens)
-{
-    return {
-        .accessToken = toQt(tokens.accessToken),
-        .refreshToken = toQt(tokens.refreshToken),
-        .expiresAt = tokens.expiresAt ? timeToQt(*tokens.expiresAt) : QDateTime(),
-        .scope = toQt(tokens.scope),
-    };
-}
-
 std::optional<TokenPair> tokenPair(client::TokenShape shape, const QJsonObject &json, const QDateTime &now, QString *error)
 {
     const auto tokens = client::tokensFromAnswer(shape, jsonToCore(json), timeToCore(now));
@@ -108,6 +88,26 @@ private:
 };
 
 } // namespace
+
+client::Tokens tokensToCore(const TokenPair &tokens)
+{
+    return {
+        .accessToken = toCore(tokens.accessToken),
+        .refreshToken = toCore(tokens.refreshToken),
+        .expiresAt = tokens.expiresAt.isValid() ? std::optional(timeToCore(tokens.expiresAt)) : std::nullopt,
+        .scope = toCore(tokens.scope),
+    };
+}
+
+TokenPair tokensToQt(const client::Tokens &tokens)
+{
+    return {
+        .accessToken = toQt(tokens.accessToken),
+        .refreshToken = toQt(tokens.refreshToken),
+        .expiresAt = tokens.expiresAt ? timeToQt(*tokens.expiresAt) : QDateTime(),
+        .scope = toQt(tokens.scope),
+    };
+}
 
 ApiStream::~ApiStream()
 {

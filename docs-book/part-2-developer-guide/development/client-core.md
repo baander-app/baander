@@ -25,11 +25,13 @@ interface for each of these and hands it over:
 |---|---|
 | `LoopHost` | a clock that counts sleep, the time of day, random bytes and a wake-up |
 | `DpopKey` | a private key that signs, wherever the platform keeps it |
+| `KeyStore` | one place that creates, loads and removes such keys, and says whether it works on this device |
+| `Storage` | small named entries that only this user can read, such as `session.json` |
+| `Log` | a line in the app's log, which never holds a token or a key |
 | `Http` | one request at a time, with its head before its body; a body can go to a sink of the app, such as a file or a player's buffer, without passing through the core |
 
 `ui/qt/src/core/bridge` has the Qt client's side, and the conversions between Qt's types and
-the core's. The interfaces for WebSocket, storage and the player follow with the rules that
-need them.
+the core's. The interfaces for WebSocket and the player follow with the rules that need them.
 
 ## Requests
 
@@ -42,6 +44,23 @@ address, because a redirect would carry the token or the password there.
 `failureOf` turns an answer that is not ok into a `Failure`: the server's message where it
 gave one, else a sentence about what happened, with a code such as `server_unreachable`.
 Every client shows that message.
+
+## Stored sign-ins
+
+`KeyStorage` gets the app's key stores in the order they are preferred. A new key goes to the
+first one that works, and to the last one when that fails. What uses a key stores the name of
+the key's store beside its id.
+
+`SessionStore` keeps the session of a client for one person, `MemberStore` the members of a
+shared device. Both record the origin of the server that gave the tokens. After a change of
+the server's address nothing of theirs is sent: the session and the members wait in storage
+until the address returns. A sign-in at the new address ends the stored session it replaces.
+
+`PendingLogouts` tells a server of a logout that happened without it. An entry that exists and
+cannot be read is reported, and never replaced by an empty one.
+
+`tests/stored` holds entries that a client from before the core wrote. The tests read them,
+because a client that updates must stay signed in.
 
 ## One thread and one loop
 

@@ -36,6 +36,14 @@ std::string Loop::uuid() const
     return uuidFromRandom(randomBytes(16));
 }
 
+milliseconds Loop::randomBelow(milliseconds limit) const
+{
+    if (limit <= milliseconds(0)) return milliseconds(0);
+    std::uint32_t number = 0;
+    for (const char byte : randomBytes(4)) number = number << 8 | static_cast<std::uint8_t>(byte);
+    return milliseconds(number % limit.count());
+}
+
 void Loop::post(Task task)
 {
     checkThread();
