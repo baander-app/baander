@@ -11,6 +11,7 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.artist"
@@ -20,8 +21,7 @@ FocusScope {
     readonly property string publicId: page.param("publicId")
     readonly property var artist: artistRead.value || ({})
     readonly property string artistName: String(page.artist.name || "Artist")
-    readonly property string artworkUrl: page.artist.coverImage && page.artist.coverImage.url
-        ? String(page.artist.coverImage.url) : ""
+    readonly property string artworkUrl: String(page.artist.artworkUrl || "")
     readonly property string metaLine: {
         const count = albumsRead.total === 0 ? "" : (albumsRead.total === 1 ? "1 album" : albumsRead.total + " albums");
         return [page.artist.disambiguation, page.artist.type, page.artist.country, count].filter(part => part).join(" · ");
@@ -55,48 +55,34 @@ FocusScope {
         else page.router.navigate("/music/artists");
     }
 
-    Component.onCompleted: {
-        artistRead.load();
-        albumsRead.load();
-        personRead.load();
-    }
-
     Connections {
         target: DesktopSelection
-        function onSaved(kind, item) {
-            if (kind === "album") albumsRead.merge(item);
-            else if (kind === "artist" && item.publicId === page.publicId && artistRead.value !== null) {
-                artistRead.show(Object.assign({}, page.artist, item), artistRead.meta);
-            }
+        function onSaved(kind) {
+            if (kind === "album") albumsRead.refresh();
+            else if (kind === "artist") artistRead.refresh();
         }
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: artistRead
-        api: page.api
-        path: page.publicId.length > 0 ? "/api/artists/" + encodeURIComponent(page.publicId) : ""
-        families: ["catalog"]
-        failure: "Could not load the artist."
+        client: page.client
+        name: page.publicId.length > 0 ? "library.artist" : ""
+        parameters: ({ publicId: page.publicId })
     }
 
-    DesktopPagedRead {
+    ClientRead {
         id: albumsRead
-        api: page.api
-        path: "/api/albums/"
-        query: ({ artistId: page.publicId, sort: "title", order: "asc" })
-        limit: 24
-        families: ["catalog"]
-        failure: "Could not load the artist's albums."
-        moreFailure: "Could not load more albums."
+        client: page.client
+        name: page.publicId.length > 0 ? "library.albums" : ""
+        parameters: ({ artistId: page.publicId, sort: "title", order: "asc", limit: 24 })
     }
 
     // Most artists have no person, and the page is complete without the link.
-    DesktopLiveRead {
+    ClientRead {
         id: personRead
-        api: page.api
-        path: page.publicId.length > 0 ? "/api/artists/" + encodeURIComponent(page.publicId) + "/person" : ""
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: page.client
+        name: page.publicId.length > 0 ? "library.artistPerson" : ""
+        parameters: ({ publicId: page.publicId })
     }
 
     Rectangle {
@@ -149,7 +135,7 @@ FocusScope {
         MusicLoveButton {
             id: loveButton
             objectName: "musicArtistLove"
-            api: page.api
+            client: page.client
             kind: "artist"
             publicId: page.publicId
         }
@@ -182,6 +168,7 @@ FocusScope {
         id: headerMenu
         objectName: "musicArtistHeaderMenu"
         parent: header
+        client: page.client
         api: page.api
         controller: page.controller
         router: page.router
@@ -282,6 +269,7 @@ FocusScope {
                         kind: "album"
                         item: JSON.parse(model.json)
                         subtitle2: String(item.year || "")
+                        client: page.client
                         api: page.api
                         controller: page.controller
                         router: page.router

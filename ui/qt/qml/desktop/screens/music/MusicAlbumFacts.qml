@@ -2,23 +2,12 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** What is known of a release: its type, label, catalog number and identifiers. A fact without a value is left out. */
+/** What is known of a release: its type, label, catalog number and identifiers. */
 Flow {
     id: root
     property var album: ({})
 
-    readonly property var facts: [
-        { label: "Type", value: root.album.type },
-        { label: "Year", value: root.album.year },
-        { label: "Label", value: root.album.label },
-        { label: "Catalog #", value: root.album.catalogNumber },
-        { label: "Country", value: root.album.country },
-        { label: "Barcode", value: root.album.barcode },
-        { label: "Language", value: root.album.language },
-        { label: "Disambiguation", value: root.album.disambiguation },
-        { label: "MusicBrainz release group", value: root.album.mbid },
-        { label: "MusicBrainz release", value: root.album.releaseMbid }
-    ].filter(fact => fact.value !== undefined && fact.value !== null && fact.value !== "")
+    readonly property var facts: (root.album.facts || []).filter(fact => fact.code !== "tracks" && fact.code !== "duration")
 
     spacing: 24
 

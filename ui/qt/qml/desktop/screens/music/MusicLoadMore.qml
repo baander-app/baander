@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The end of a `DesktopPagedRead` that has more rows: the button that reads them, and why the last try failed. */
+/** The end of a `ClientRead` that has more rows: the button that reads them, and why the last try failed. */
 Column {
     id: root
     required property var read

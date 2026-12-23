@@ -3,6 +3,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -31,6 +32,13 @@ TestCase {
 
     function clone(value) {
         return value === undefined || value === null ? value : JSON.parse(JSON.stringify(value));
+    }
+
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** Lets the page play over the client core. */
+    function usePlayer(page) {
+        page.player.client = createTemporaryObject(clientComponent, testCase, { server: page.api });
     }
 
     Component {
@@ -377,6 +385,7 @@ TestCase {
         verify(page.shareButton.visible);
         verify(!page.leaveButton.visible);
 
+        usePlayer(page);
         page.playButton.activate();
         compare(controller.playbackQueue.calls.length, 1);
         compare(controller.playbackQueue.calls[0].id, "pl1");
@@ -496,6 +505,7 @@ TestCase {
             controller: controller, router: createRouter(), auth: createAuth("viewer1"), params: { publicId: "pl1" }
         });
         tryCompare(page, "state", "ready");
+        usePlayer(page);
         const host = createTemporaryObject(selectionHostComponent, testCase);
         DesktopSelection.host = host;
         const click = function(index) {

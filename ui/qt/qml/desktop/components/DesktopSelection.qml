@@ -5,14 +5,14 @@ import QtQuick
  * The item in the Details tab of the shell's context panel. The desktop shell assigns itself as
  * `host`; while no shell exists the calls do nothing. `kind` is `album`, `artist`, `song` or `movie`.
  *
- * `saved` announces that an administrator has changed an item there. `item` holds `publicId` and the new values, and
- * may leave out unchanged ones; a page that shows the item merges them.
+ * `saved` announces that an administrator has changed an item of this kind there. A page that shows such items reads
+ * them again.
  */
 QtObject {
     id: root
     property var host: null
 
-    signal saved(string kind, var item)
+    signal saved(string kind)
 
     /** Whether the Details tab holds the item, for a card or row to mark itself as selected. */
     function shows(kind, publicId) {

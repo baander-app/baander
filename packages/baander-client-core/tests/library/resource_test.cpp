@@ -3,6 +3,7 @@
 #include "library/live_data_fixture.h"
 #include "support/print.h"
 
+#include <algorithm>
 #include <memory>
 
 using namespace baander::client;
@@ -347,4 +348,51 @@ TEST_CASE_FIXTURE(Fixture, "the core describes rows and values, also a saved one
     CHECK(resource->state().value["many"] == Json(true));
     resource->merge(Json::object({{"publicId", "a"}, {"label", "old"}}));
     CHECK(resource->state().rows[0]["label"] == Json("Song a"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a list shows its rows in an order of its own")
+{
+    ResourceRequest request = kPages;
+    // All but "x", each once, the last first.
+    request.arrange = [](const Json::Array &rows) {
+        Json::Array arranged;
+        for (const Json &row : rows) {
+            if (row["publicId"] != Json("x") && !std::ranges::contains(arranged, row["publicId"], [](const Json &other) { return other["publicId"]; })) {
+                arranged.insert(arranged.begin(), row);
+            }
+        }
+        return arranged;
+    };
+    resource->open(request);
+    answer(page("xx", 4, 8));
+    // Of the first part there is nothing to show, so the second one is read as well.
+    CHECK(state().loading);
+    CHECK(asked() == "2 /api/albums/?limit=2&page=2&sort=title");
+    answer(page("ab", 4, 8));
+    CHECK(shown() == "ba");
+    CHECK_FALSE(state().complete);
+    resource->more();
+    CHECK(asked() == "3 /api/albums/?limit=2&page=3&sort=title");
+    answer(page("bc", 4, 8));
+    CHECK(shown() == "cba");
+    CHECK(state().total == 8);
+
+    resource->merge(Json::object({{"publicId", "a"}, {"title", "A"}}));
+    CHECK(state().rows[2]["title"] == Json("A"));
+    resource->more();
+    answer(page("xx", 4, 8));
+    CHECK(shown() == "cba");
+    CHECK(state().complete);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a saved item shows its new values on its own page")
+{
+    resource->open(kSong);
+    answer(Json::object({{"data", Json::object({{"publicId", "s"}, {"title", "Old"}, {"year", 1976}})}}));
+    resource->merge(Json::object({{"publicId", "t"}, {"title", "Other"}}));
+    CHECK(state().value["title"] == Json("Old"));
+    resource->merge(Json::object({{"publicId", "s"}, {"title", "New"}}));
+    CHECK(state().value == Json::object({{"publicId", "s"}, {"title", "New"}, {"year", 1976}}));
+    resource->merge(Json::object({{"title", "Nothing"}}));
+    CHECK(state().value["title"] == Json("New"));
 }

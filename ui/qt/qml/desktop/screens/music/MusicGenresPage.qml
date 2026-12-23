@@ -12,7 +12,7 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.genres"
     property string title: "Genres"
@@ -25,7 +25,7 @@ FocusScope {
     property string newSlug: ""
     property string newMbid: ""
     property string createError: ""
-    property bool createBusy: false
+    readonly property alias createBusy: actions.busy
     property bool slugEditedByUser: false
     property bool autoUpdatingSlug: false
 
@@ -57,18 +57,11 @@ FocusScope {
         else page.forceActiveFocus();
     }
 
-    function slugFromName(name) {
-        return String(name || "").toLowerCase().trim()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-+|-+$/g, "");
-    }
-
     function openCreate() {
         page.newName = "";
         page.newSlug = "";
         page.newMbid = "";
         page.createError = "";
-        page.createBusy = false;
         page.slugEditedByUser = false;
         page.autoUpdatingSlug = false;
         page.createOpen = true;
@@ -76,21 +69,11 @@ FocusScope {
     }
 
     function createGenre() {
-        const name = page.newName.trim();
-        const slug = page.newSlug.trim();
-        if (name.length === 0 || slug.length === 0) {
-            page.createError = "Name and slug are required.";
-            return;
-        }
         if (page.createBusy) return;
-        page.createBusy = true;
         page.createError = "";
-        const body = { name: name, slug: slug };
-        if (page.newMbid.trim().length > 0) body.mbid = page.newMbid.trim();
-        helper.post("/api/genres/", body, function(response) {
-            page.createBusy = false;
-            if (!helper.ok(response)) {
-                page.createError = helper.errorMessage(response, "Failed to create genre.");
+        actions.call("genres.create", { name: page.newName, slug: page.newSlug, mbid: page.newMbid }, answer => {
+            if (!answer.ok) {
+                page.createError = answer.error;
                 return;
             }
             createDialog.close();
@@ -105,16 +88,15 @@ FocusScope {
         page.router.navigate("/music/albums?genre=" + encodeURIComponent(slug));
     }
 
-    Component.onCompleted: genresRead.load()
-
-    MusicApi { id: helper; api: page.api }
-
-    DesktopLiveRead {
+    ClientRead {
         id: genresRead
-        api: page.api
-        path: "/api/genres/"
-        families: ["catalog"]
-        failure: "Could not load genres."
+        client: page.client
+        name: "library.genres"
+    }
+
+    ClientActions {
+        id: actions
+        client: page.client
     }
 
     Rectangle {
@@ -266,7 +248,7 @@ FocusScope {
                     page.newName = text;
                     if (!page.slugEditedByUser) {
                         page.autoUpdatingSlug = true;
-                        page.newSlug = page.slugFromName(text);
+                        actions.call("genres.slug", { name: text }, answer => page.newSlug = answer.ok ? answer.value.slug : "");
                         slugField.text = page.newSlug;
                         page.autoUpdatingSlug = false;
                     }

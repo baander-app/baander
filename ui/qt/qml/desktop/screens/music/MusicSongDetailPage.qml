@@ -11,6 +11,7 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.song"
@@ -24,7 +25,7 @@ FocusScope {
     readonly property string artistName: String(page.song.artistName || "")
     readonly property string albumName: String(page.song.albumName || "")
     readonly property string albumId: String(page.song.albumId || "")
-    readonly property string durationText: player.formatDuration(page.song.length !== undefined ? page.song.length : page.song.duration)
+    readonly property string durationText: String(page.song.lengthText || "")
     readonly property string detailsLine: {
         const parts = [];
         if (page.artistName.length > 0) parts.push(page.artistName);
@@ -37,7 +38,7 @@ FocusScope {
         const parts = [];
         if (page.song.track !== undefined && page.song.track !== null) parts.push("Track " + String(page.song.track));
         if (page.song.disc !== undefined && page.song.disc !== null) parts.push("Disc " + String(page.song.disc));
-        if (page.song.bitrate > 0) parts.push(Math.round(page.song.bitrate / 1000) + " kbps");
+        if (page.song.bitrateText) parts.push(page.song.bitrateText);
         if (page.song.explicit === true) parts.push("Explicit");
         return parts.join(" · ");
     }
@@ -66,36 +67,26 @@ FocusScope {
     }
 
     function play() {
-        if (!player.playTrack(page.song, {
-            artworkUrl: "",
-            albumName: page.albumName,
-            albumId: page.albumId,
-            albumLanguage: String(page.song.albumLanguage || ""),
-            artistName: page.artistName,
-            artists: helper.arrayOf(page.song.artists)
-        })) DesktopToasts.error(player.lastError);
+        player.play({ kind: "song", item: page.song });
     }
-
-    Component.onCompleted: songRead.load()
 
     Connections {
         target: DesktopSelection
-        function onSaved(kind, item) {
-            if (kind !== "song" || item.publicId !== page.publicId || songRead.value === null) return;
-            songRead.show(Object.assign({}, page.song, item), songRead.meta);
-        }
+        function onSaved() { songRead.refresh(); }
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: songRead
-        api: page.api
-        path: page.publicId.length > 0 ? "/api/songs/" + encodeURIComponent(page.publicId) : ""
-        families: ["catalog"]
-        failure: "Could not load the song."
+        client: page.client
+        name: page.publicId.length > 0 ? "library.song" : ""
+        parameters: ({ publicId: page.publicId })
     }
 
-    MusicApi { id: helper; api: page.api }
-    MusicPlayer { id: player; controller: page.controller; api: page.api }
+    MusicPlayer {
+        id: player
+        client: page.client
+        controller: page.controller
+    }
 
     MusicAddToPlaylistDialog {
         id: addDialog
@@ -112,6 +103,7 @@ FocusScope {
         id: headerMenu
         objectName: "musicSongHeaderMenu"
         parent: header
+        client: page.client
         api: page.api
         controller: page.controller
         router: page.router
@@ -157,7 +149,7 @@ FocusScope {
             MusicLoveButton {
                 id: loveButton
                 objectName: "musicSongLove"
-                api: page.api
+                client: page.client
                 kind: "song"
                 publicId: page.publicId
             }

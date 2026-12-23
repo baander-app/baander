@@ -10,21 +10,29 @@ import Baander.Desktop.Screens
  */
 Popup {
     id: root
-    property var api: null
+    property var client: null
     property var controller: null
 
     /** Headings `{ heading, label }` and results `{ kind, item, label, meta, index }`, as listed. */
     property var rows: []
-    property bool loading: false
-    property string errorMessage: ""
-    property int serial: 0
+    /** The results are not those of the words in the field yet. The ones before them stay until then. */
+    readonly property bool loading: root.query !== root.searched || searchRead.loading
+    /** The words that the core searches: the ones in the field as soon as the typing pauses. */
+    property string searched: ""
 
     readonly property alias input: searchField
     readonly property string query: searchField.text.trim()
     readonly property string message: root.query.length === 0 ? "Start typing to search…"
         : root.loading ? ""
-        : root.errorMessage.length > 0 ? root.errorMessage
+        : searchRead.errorMessage.length > 0 ? searchRead.errorMessage
         : root.rows.length > 0 ? "" : "No results for “" + root.query + "”."
+
+    onLoadingChanged: {
+        if (root.loading) return;
+        root.showFound();
+        list.currentIndex = root.rows.length > 0 ? 1 : -1;
+        list.positionViewAtBeginning();
+    }
 
     modal: true
     focus: true
@@ -43,12 +51,9 @@ Popup {
     onAboutToShow: searchField.text = ""
     onOpened: searchField.focusInput()
     onQueryChanged: {
-        // Answers still on their way belong to a query that is no longer wanted.
-        ++root.serial;
-        root.loading = root.query.length > 0;
         if (root.query.length === 0) {
             typing.stop();
-            root.rows = [];
+            root.searched = "";
         } else {
             typing.restart();
         }
@@ -57,39 +62,21 @@ Popup {
     Timer {
         id: typing
         interval: 200
-        onTriggered: root.search()
+        onTriggered: root.searched = root.query
     }
 
-    function search() {
-        const serial = ++root.serial;
-        const query = root.query;
-        const answers = {};
-        let pending = 3;
-        const read = (kind, limit) => helper.get("/api/" + kind + "s/", { q: query, limit: limit }, response => {
-            if (serial !== root.serial) return;
-            answers[kind] = response;
-            if (--pending > 0) return;
-            const failed = Object.values(answers).find(answer => !helper.ok(answer));
-            root.errorMessage = failed ? helper.errorMessage(failed, "The search did not work. Try again.") : "";
-            root.rows = root.rowsOf("artist", "Artists", answers.artist)
-                .concat(root.rowsOf("album", "Albums", answers.album), root.rowsOf("song", "Songs", answers.song));
-            root.loading = false;
-            list.currentIndex = root.rows.length > 0 ? 1 : -1;
-            list.positionViewAtBeginning();
-        });
-        read("album", 8);
-        read("artist", 5);
-        read("song", 8);
+    function showFound() {
+        const found = searchRead.value;
+        root.rows = root.rowsOf("artist", "Artists", found).concat(root.rowsOf("album", "Albums", found), root.rowsOf("song", "Songs", found));
     }
 
-    function rowsOf(kind, heading, response) {
-        const items = helper.arrayOf(helper.payload(response));
+    function rowsOf(kind, heading, found) {
+        const items = found ? found[kind + "s"] : [];
         if (items.length === 0) return [];
         return [{ heading: true, label: heading }].concat(items.map((item, index) => ({
             kind: kind, item: item, index: index,
             label: String(item.title || item.name || "Untitled"),
-            meta: kind === "album" ? helper.arrayOf(item.artists).map(artist => String(artist.name || "")).join(", ")
-                : kind === "song" ? String(item.artistName || "") + (item.available === true ? "" : " · Unavailable") : ""
+            meta: kind === "artist" ? "" : item.artistName + (item.available === false ? " · Unavailable" : "")
         })));
     }
 
@@ -108,23 +95,34 @@ Popup {
         const row = root.rows[index];
         // While a search runs, the list still shows the results of the one before it.
         if (!row || row.heading || root.loading) return;
-        if (row.kind === "song" && row.item.available === true) {
+        if (row.kind === "song" && row.item.available !== false) {
             const songs = root.rows.filter(other => other.kind === "song").map(other => other.item);
-            if (!player.playSongFromList("search", "Search", songs, row.index, {})) {
-                DesktopToasts.error(player.lastError);
-                return;
-            }
+            player.play({ kind: "songs", songs: songs, index: row.index, sourceId: "search", name: "Search" }, error => {
+                if (error.length > 0) DesktopToasts.error(error);
+                else root.close();
+            });
         } else {
             DesktopSelection.select(row.kind, String(row.item.publicId));
+            root.close();
         }
-        root.close();
     }
 
-    MusicApi { id: helper; api: root.api }
-    MusicPlayer { id: player; controller: root.controller; api: root.api }
+    MusicPlayer {
+        id: player
+        client: root.client
+        controller: root.controller
+    }
 
     contentItem: FocusScope {
         implicitHeight: column.implicitHeight + 24
+
+        ClientRead {
+            id: searchRead
+            client: root.client
+            name: root.searched.length > 0 ? "search.music" : ""
+            parameters: ({ q: root.searched, artists: 5, albums: 8, songs: 8 })
+            onChanged: if (!root.loading) root.showFound()
+        }
 
         // A modal popup blocks the shell's own Ctrl+K.
         Shortcut {

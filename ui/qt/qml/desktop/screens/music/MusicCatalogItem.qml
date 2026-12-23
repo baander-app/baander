@@ -1,6 +1,6 @@
 import QtQuick
 
-/** What a card or row shows of an `album`, `artist` or `song` of the server, and the page it opens. */
+/** What a card or row shows of an `album`, `artist` or `song` of the client core, and the page it opens. */
 QtObject {
     id: root
     property string kind: "album"
@@ -17,11 +17,9 @@ QtObject {
         if (root.kind === "artist") {
             return [root.item.disambiguation, root.item.type, root.item.country].filter(part => !!part).join(" · ");
         }
-        return (root.item.artists || []).map(artist => String(artist.name || "")).filter(name => name.length > 0).join(", ")
-            || String(root.item.year || root.item.type || "");
+        return String(root.item.artistName || root.item.year || root.item.type || "");
     }
-    readonly property string artworkUrl: root.item.coverImage && root.item.coverImage.url
-        ? String(root.item.coverImage.url) : ""
+    readonly property string artworkUrl: String(root.item.artworkUrl || "")
     readonly property string iconName: ({ album: "albums", artist: "artists", song: "music" })[root.kind]
 
     function open() {

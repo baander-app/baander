@@ -11,6 +11,7 @@ FocusScope {
     property var song: ({})
     property int songIndex: 0
     property bool focusedRow: false
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -28,18 +29,6 @@ FocusScope {
 
     implicitHeight: 32
     activeFocusOnTab: false
-
-    function formatDuration(seconds) {
-        const value = Number(seconds);
-        if (!isFinite(value) || value <= 0) return "\u2014";
-        const total = Math.round(value);
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        const secs = total % 60;
-        const pad = function(number) { return number < 10 ? "0" + number : String(number); };
-        if (hours > 0) return hours + ":" + pad(minutes) + ":" + pad(secs);
-        return minutes + ":" + pad(secs);
-    }
 
     Rectangle {
         anchors.fill: parent
@@ -127,8 +116,7 @@ FocusScope {
         DesktopText {
             width: 64
             height: row.height
-            text: root.formatDuration(root.song
-                ? (root.song.length !== undefined ? root.song.length : root.song.duration) : 0)
+            text: root.song && root.song.lengthText ? root.song.lengthText : "\u2014"
             typeRole: DesktopTheme.text.monoSm
             color: DesktopTheme.color.mutedForeground
             horizontalAlignment: Text.AlignRight
@@ -144,6 +132,7 @@ FocusScope {
         id: itemContextMenu
         objectName: "columnBrowserSongContextMenu"
         contextItem: root.song || ({})
+        client: root.client
         api: root.api
         controller: root.controller
         router: root.router

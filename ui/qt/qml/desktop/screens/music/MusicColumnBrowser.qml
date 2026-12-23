@@ -9,6 +9,7 @@ import Baander.Desktop.Components
  */
 FocusScope {
     id: root
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -18,15 +19,14 @@ FocusScope {
         .map(genre => ({ id: String(genre.publicId || genre.slug || genre.name || ""),
                          slug: String(genre.slug || genre.name || ""), label: String(genre.name || "") }))
         .filter(genre => genre.id.length > 0))
-    readonly property var artists: root.sortedByLabel(artistsRead.rows
+    readonly property var artists: root.sortedByLabel(root.rowsOf(artistsRead)
         .map(artist => ({ id: String(artist.publicId || ""), label: String(artist.name || "") }))
         .filter(artist => artist.id.length > 0 && artist.label.length > 0))
-    readonly property var albums: root.sortedByLabel(albumsRead.rows
+    readonly property var albums: root.sortedByLabel(root.rowsOf(albumsRead)
         .map(album => ({ id: String(album.publicId || ""), label: String(album.title || "Untitled"),
-                         sublabel: root.albumArtistNames(album) || String(album.year || ""),
-                         artworkUrl: album.coverImage && album.coverImage.url ? String(album.coverImage.url) : "" }))
+                         sublabel: album.artistName || String(album.year || ""), artworkUrl: album.artworkUrl }))
         .filter(album => album.id.length > 0))
-    readonly property alias songs: songsRead.rows
+    readonly property var songs: root.rowsOf(songsRead)
 
     property string selectedGenreId: ""
     property string selectedArtistId: ""
@@ -69,41 +69,14 @@ FocusScope {
         return rows.sort((a, b) => a.label.localeCompare(b.label));
     }
 
-    function albumArtistNames(album) {
-        const list = album && Array.isArray(album.artists) ? album.artists : [];
-        const names = [];
-        for (let i = 0; i < list.length; ++i) {
-            const entry = list[i];
-            if (entry && entry.name) names.push(String(entry.name));
-            else if (typeof entry === "string" && entry.length > 0) names.push(entry);
-        }
-        return names.join(", ");
+    /** The rows of the current choice; those of the one before go as soon as another is made. */
+    function rowsOf(read) {
+        return read.loading ? [] : read.rows;
     }
 
     /** The entry of a column with the ID, or an empty object. */
     function entryOf(entries, id) {
         return entries.find(entry => entry.id === id) || {};
-    }
-
-    function loadArtists() {
-        artistsRead.query = Object.assign({ limit: 100, sort: "name", order: "asc" },
-            root.selectedGenreSlug.length > 0 ? { genre: root.selectedGenreSlug } : {});
-        artistsRead.load();
-    }
-
-    function loadAlbums() {
-        albumsRead.query = Object.assign({ limit: 100, sort: "title", order: "asc" },
-            root.selectedArtistId.length > 0 ? { artistId: root.selectedArtistId } : {});
-        albumsRead.load();
-    }
-
-    function loadSongs() {
-        songsRead.query = Object.assign({ limit: 100 },
-            root.selectedAlbumId.length > 0 ? { albumId: root.selectedAlbumId }
-                : (root.selectedArtistId.length > 0 ? { artistId: root.selectedArtistId } : {}),
-            root.selectedGenreSlug.length > 0 ? { genres: root.selectedGenreSlug } : {});
-        root.focusedSongIndex = 0;
-        songsRead.load();
     }
 
     function selectGenre(id) {
@@ -114,9 +87,6 @@ FocusScope {
         root.selectedArtistName = "";
         root.selectedAlbumId = "";
         root.selectedAlbumTitle = "";
-        root.loadArtists();
-        root.loadAlbums();
-        root.loadSongs();
     }
 
     function selectArtist(id) {
@@ -125,35 +95,21 @@ FocusScope {
         root.selectedArtistName = root.entryOf(root.artists, id).label || "";
         root.selectedAlbumId = "";
         root.selectedAlbumTitle = "";
-        root.loadAlbums();
-        root.loadSongs();
     }
 
     function selectAlbum(id) {
         if (root.selectedAlbumId === id) return;
         root.selectedAlbumId = id;
         root.selectedAlbumTitle = root.entryOf(root.albums, id).label || "";
-        root.loadSongs();
     }
 
     function playSong(index) {
-        const song = root.songs[index];
-        if (!song) return;
-        if (song.available === false) {
-            DesktopToasts.error("This song is unavailable.");
-            return;
-        }
-        const extras = {
-            artistName: root.selectedArtistName || String(song.artistName || ""),
-            albumName: root.selectedAlbumTitle || String(song.albumName || ""),
-            albumId: root.selectedAlbumId || String(song.albumId || "")
-        };
-        const sourceId = root.selectedAlbumId || root.selectedArtistId || root.selectedGenreId || "songs";
-        const name = root.selectedAlbumTitle || root.selectedArtistName ||
-            (root.selectedGenreId.length > 0 ? "Songs by genre" : "Songs");
-        if (!player.playSongFromList(sourceId, name, root.songs, index, extras)) {
-            DesktopToasts.error(player.lastError);
-        }
+        player.play({
+            kind: "songs", songs: root.songs, index: index,
+            sourceId: root.selectedAlbumId || root.selectedArtistId || root.selectedGenreId || "songs",
+            name: root.selectedAlbumTitle || root.selectedArtistName || (root.selectedGenreId.length > 0 ? "Songs by genre" : "Songs"),
+            from: { artistName: root.selectedArtistName, albumName: root.selectedAlbumTitle, albumId: root.selectedAlbumId }
+        });
     }
 
     function focusColumn(column) {
@@ -207,18 +163,11 @@ FocusScope {
         views.remember("columnSplit", pixels);
     }
 
-    Component.onCompleted: {
-        genresRead.load();
-        root.loadArtists();
-        root.loadAlbums();
-        root.loadSongs();
-    }
-
     Connections {
         target: DesktopSelection
-        function onSaved(kind, item) {
+        function onSaved(kind) {
             const read = { album: albumsRead, artist: artistsRead, song: songsRead }[kind];
-            if (read) read.merge(item);
+            if (read) read.refresh();
         }
     }
 
@@ -260,8 +209,8 @@ FocusScope {
 
     MusicPlayer {
         id: player
+        client: root.client
         controller: root.controller
-        api: root.api
     }
 
     DesktopViewMemory {
@@ -269,36 +218,36 @@ FocusScope {
         auth: root.auth
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: genresRead
-        api: root.api
-        path: "/api/genres/"
-        families: ["catalog"]
-        failure: "Could not load genres."
+        client: root.client
+        name: "library.genres"
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: artistsRead
-        api: root.api
-        path: "/api/artists/"
-        families: ["catalog"]
-        failure: "Could not load artists."
+        client: root.client
+        name: "library.artists"
+        parameters: Object.assign({ limit: 100, sort: "name", order: "asc" },
+            root.selectedGenreSlug.length > 0 ? { genre: root.selectedGenreSlug } : {})
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: albumsRead
-        api: root.api
-        path: "/api/albums/"
-        families: ["catalog"]
-        failure: "Could not load albums."
+        client: root.client
+        name: "library.albums"
+        parameters: Object.assign({ limit: 100, sort: "title", order: "asc" },
+            root.selectedArtistId.length > 0 ? { artistId: root.selectedArtistId } : {})
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: songsRead
-        api: root.api
-        path: "/api/songs/"
-        families: ["catalog"]
-        failure: "Could not load songs."
+        client: root.client
+        name: "library.songs"
+        parameters: Object.assign({ limit: 100 },
+            root.selectedAlbumId.length > 0 ? { albumId: root.selectedAlbumId }
+                : (root.selectedArtistId.length > 0 ? { artistId: root.selectedArtistId } : {}),
+            root.selectedGenreSlug.length > 0 ? { genres: root.selectedGenreSlug } : {})
     }
 
     Rectangle {
@@ -331,7 +280,7 @@ FocusScope {
                         isFocused: root.focusedColumn === "genre"
                         onFocused: root.focusColumn("genre")
                         onItemSelected: function(id) { root.selectGenre(id); }
-                        onRetryRequested: genresRead.load()
+                        onRetryRequested: genresRead.retry()
                     }
 
                     MusicBrowserColumn {
@@ -347,7 +296,7 @@ FocusScope {
                         isFocused: root.focusedColumn === "artist"
                         onFocused: root.focusColumn("artist")
                         onItemSelected: function(id) { root.selectArtist(id); }
-                        onRetryRequested: artistsRead.load()
+                        onRetryRequested: artistsRead.retry()
                     }
 
                     MusicBrowserColumn {
@@ -363,7 +312,7 @@ FocusScope {
                         isFocused: root.focusedColumn === "album"
                         onFocused: root.focusColumn("album")
                         onItemSelected: function(id) { root.selectAlbum(id); }
-                        onRetryRequested: albumsRead.load()
+                        onRetryRequested: albumsRead.retry()
                     }
                 }
             }
@@ -572,7 +521,7 @@ FocusScope {
                             text: "Retry"
                             size: "sm"
                             variant: "ghost"
-                            onClicked: songsRead.load()
+                            onClicked: songsRead.retry()
                         }
                     }
 
@@ -601,6 +550,7 @@ FocusScope {
                             song: JSON.parse(model.json)
                             songIndex: index
                             focusedRow: root.focusedColumn === "song" && root.focusedSongIndex === index
+                            client: root.client
                             api: root.api
                             controller: root.controller
                             router: root.router

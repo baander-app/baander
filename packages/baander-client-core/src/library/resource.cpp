@@ -128,7 +128,7 @@ void Resource::more()
     } else if (schedule_.isExpired() && !schedule_.isHeld()) {
         refresh();
     } else {
-        run_ = {.wanted = shownParts_ + 1, .parts = shownParts_, .place = nextPlace_, .value = state_.value, .rows = state_.rows};
+        run_ = {.wanted = shownParts_ + 1, .parts = shownParts_, .place = nextPlace_, .value = state_.value, .rows = serverRows()};
         readPart();
         schedule_.started(false);
     }
@@ -144,13 +144,19 @@ void Resource::setHeld(bool held)
 
 void Resource::merge(const Json &item)
 {
-    Json::Array rows = state_.rows;
-    for (Json &row : rows) {
-        if (row["publicId"] != item["publicId"]) continue;
-        for (const auto &[name, value] : item.members()) row.set(name, value);
-        if (request_.describeRow) request_.describeRow(row);
-    }
-    set(state_.rows, std::move(rows));
+    const Json &id = item["publicId"];
+    if (id.isNull()) return;
+    const auto merged = [&](Json &into, const std::function<void(Json &)> &describe) {
+        if (into["publicId"] != id) return;
+        for (const auto &[name, value] : item.members()) into.set(name, value);
+        if (describe) describe(into);
+    };
+    Json value = state_.value;
+    merged(value, request_.describeValue);
+    set(state_.value, std::move(value));
+    Json::Array rows = serverRows();
+    for (Json &row : rows) merged(row, request_.describeRow);
+    showRows(std::move(rows));
     tell();
 }
 
@@ -207,22 +213,34 @@ void Resource::answered(const ApiAnswer &answer)
     show(meta, std::move(next));
 }
 
+void Resource::showRows(Json::Array rows)
+{
+    if (!request_.arrange) return set(state_.rows, std::move(rows));
+    serverRows_ = std::move(rows);
+    set(state_.rows, request_.arrange(serverRows_));
+}
+
 void Resource::show(const Json &meta, Json next)
 {
-    const std::int64_t total = meta["total"].integer(static_cast<std::int64_t>(run_->rows.size()));
+    const std::int64_t serverTotal = meta["total"].integer(static_cast<std::int64_t>(run_->rows.size()));
     std::int64_t pages = 1;
     if (request_.parts == Parts::Page) pages = std::max<std::int64_t>(1, meta["last_page"].integer(1));
-    if (request_.parts == Parts::Offset) pages = std::max<std::int64_t>(1, (total + request_.size - 1) / request_.size);
+    if (request_.parts == Parts::Offset) pages = std::max<std::int64_t>(1, (serverTotal + request_.size - 1) / request_.size);
     if (run_->rows.empty() && page_ > pages) {
         // The last row of the shown page is gone, and with it the page.
         page_ = static_cast<int>(pages);
         return readAgain(1);
     }
+    if (request_.arrange && !next.isNull() && request_.arrange(run_->rows).empty()) {
+        // Nothing of these parts is shown, but something of the next one may be.
+        run_->place = std::move(next);
+        return readPart();
+    }
     shownParts_ = run_->parts;
     nextPlace_ = std::move(next);
     set(state_.value, std::move(run_->value));
-    set(state_.rows, std::move(run_->rows));
-    set(state_.total, total);
+    showRows(std::move(run_->rows));
+    set(state_.total, meta["total"].integer(static_cast<std::int64_t>(state_.rows.size())));
     set(state_.page, page_);
     set(state_.pages, static_cast<int>(pages));
     set(state_.complete, nextPlace_.isNull());
@@ -262,6 +280,7 @@ void Resource::clear()
     nextPlace_ = {};
     set(state_.value, Json());
     set(state_.rows, Json::Array());
+    serverRows_.clear();
     set<std::int64_t>(state_.total, 0);
     set(state_.complete, true);
     set(state_.outdated, false);

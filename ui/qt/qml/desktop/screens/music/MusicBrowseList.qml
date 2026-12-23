@@ -6,6 +6,7 @@ import Baander.Desktop.Components
 /** The songs of the library as a table that is sorted by its header and reads on near its end. */
 FocusScope {
     id: root
+    property var client: null
     property var api: null
     property var controller: null
     property var router: null
@@ -35,7 +36,6 @@ FocusScope {
     function sortBy(field, order) {
         root.sortField = field;
         root.sortOrder = order;
-        songsRead.load();
         list.positionViewAtBeginning();
     }
 
@@ -47,14 +47,13 @@ FocusScope {
     }
 
     function playSong(index) {
-        if (songsRead.rows[index].available === false) DesktopToasts.error("This song is unavailable.");
-        else if (!player.playSongFromList("songs", "Songs", songsRead.rows, index, {})) DesktopToasts.error(player.lastError);
+        player.play({ kind: "songs", songs: songsRead.rows, index: index, sourceId: "songs", name: "Songs" });
     }
 
     MusicPlayer {
         id: player
+        client: root.client
         controller: root.controller
-        api: root.api
     }
 
     DesktopViewMemory {
@@ -68,21 +67,16 @@ FocusScope {
         availableWidth: list.width - 16
     }
 
-    DesktopPagedRead {
+    ClientRead {
         id: songsRead
-        api: root.api
-        path: "/api/songs/"
-        query: ({ sort: root.sortField, order: root.sortOrder })
-        paging: "cursor"
-        families: ["catalog"]
-        failure: "Could not load songs."
-        moreFailure: "Could not load more songs."
-        Component.onCompleted: load()
+        client: root.client
+        name: "library.songs"
+        parameters: ({ sort: root.sortField, order: root.sortOrder })
     }
 
     Connections {
         target: DesktopSelection
-        function onSaved(kind, item) { if (kind === "song") songsRead.merge(item); }
+        function onSaved(kind) { if (kind === "song") songsRead.refresh(); }
     }
 
     Row {
@@ -132,6 +126,7 @@ FocusScope {
     }
 
     MusicReadState {
+        id: stateView
         anchors.fill: list
         read: songsRead
         loadingText: "Loading songs…"
@@ -144,7 +139,7 @@ FocusScope {
         anchors.top: header.bottom
         anchors.bottom: parent.bottom
         width: parent.width
-        visible: songsRead.rows.length > 0
+        visible: !stateView.visible
         focus: true
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -164,6 +159,7 @@ FocusScope {
             song: JSON.parse(row.model.json)
             songIndex: row.index
             layout: columns
+            client: root.client
             api: root.api
             controller: root.controller
             router: root.router

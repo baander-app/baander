@@ -85,7 +85,7 @@ private slots:
         QCOMPARE(tracks.at(0).toMap(), (QVariantMap{
             {u"kind"_s, u"song"_s}, {u"publicId"_s, u"a"_s}, {u"title"_s, u"Title a"_s}, {u"artistName"_s, QString()},
             {u"albumName"_s, u"Nordlys"_s}, {u"subtitle"_s, u"Nordlys"_s}, {u"albumId"_s, u"album-1"_s}, {u"albumPublicId"_s, u"album-1"_s},
-            {u"albumLanguage"_s, QString()}, {u"length"_s, 201.44}, {u"duration"_s, 201.44}, {u"available"_s, true}, {u"year"_s, 2024}}));
+            {u"albumLanguage"_s, QString()}, {u"artworkUrl"_s, u"/api/albums/album-1/cover?preset=small"_s}, {u"length"_s, 201.44}, {u"duration"_s, 201.44}, {u"available"_s, true}, {u"year"_s, 2024}}));
         QCOMPARE(tracks.at(1).toMap(), own);
         QCOMPARE(tracks.at(2).toMap().value(u"title"_s).toString(), u"Unavailable track"_s);
         QCOMPARE(tracks.at(3).toMap().value(u"title"_s).toString(), u"Unknown track"_s);

@@ -4,6 +4,7 @@ import Baander.Desktop.Components
 /** The albums of the library as cards, page after page. */
 Item {
     id: root
+    property var client: null
     property var api: null
     property var controller: null
     property var router: null
@@ -14,16 +15,11 @@ Item {
     readonly property alias loadMore: footer
     readonly property alias stateView: stateView
 
-    DesktopPagedRead {
+    ClientRead {
         id: albumsRead
-        api: root.api
-        path: "/api/albums/"
-        query: ({ sort: "title", order: "asc" })
-        limit: 24
-        families: ["catalog"]
-        failure: "Could not load albums."
-        moreFailure: "Could not load more albums."
-        Component.onCompleted: load()
+        client: root.client
+        name: "library.albums"
+        parameters: ({ sort: "title", order: "asc", limit: 24 })
     }
 
     MusicReadState {
@@ -38,7 +34,7 @@ Item {
         anchors.fill: parent
         router: root.router
         ready: !albumsRead.loading
-        visible: albumsRead.rows.length > 0
+        visible: !stateView.visible
 
         Column {
             width: parent.width
@@ -56,6 +52,7 @@ Item {
                     delegate: MusicCatalogCard {
                         kind: "album"
                         item: JSON.parse(model.json)
+                        client: root.client
                         api: root.api
                         controller: root.controller
                         router: root.router
@@ -74,6 +71,6 @@ Item {
 
     Connections {
         target: DesktopSelection
-        function onSaved(kind, item) { if (kind === "album") albumsRead.merge(item); }
+        function onSaved(kind) { if (kind === "album") albumsRead.refresh(); }
     }
 }

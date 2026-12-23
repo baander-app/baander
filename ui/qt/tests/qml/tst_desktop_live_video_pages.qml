@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
+import Baander.Test
 
 /** The movie, TV, people and search pages read again what changed on the server, without a loading state. */
 TestCase {
@@ -62,12 +63,18 @@ TestCase {
             width: 1280
             height: 800
             property var api: null
+            readonly property alias client: scripted
             property alias router: routerItem
             property alias routeView: routeViewItem
             readonly property var page: routeViewItem.currentScreen
             property QtObject player: QtObject {
                 property bool playerOpen: false
                 function playViewingItem(item) {}
+            }
+
+            ScriptedClient {
+                id: scripted
+                server: shell.api
             }
 
             DesktopRouter { id: routerItem }
@@ -78,8 +85,9 @@ TestCase {
                 router: routerItem
                 controller: shell.player
                 onScreenLoaded: screen => {
-                    screen.api = shell.api
-                    if (typeof screen.load === "function") screen.load()
+                    if (screen.api !== undefined) screen.api = shell.api
+                    if (screen.client !== undefined) screen.client = shell.client
+                    else if (typeof screen.load === "function") screen.load()
                 }
             }
         }
@@ -196,7 +204,7 @@ TestCase {
         const api = createTemporaryObject(apiComponent, testCase)
         api.routes = Object.assign(library(), routes || {})
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, { api: api })
-        tryVerify(() => shell.page !== null)
+        tryVerify(() => shell.page !== null && shell.client.current)
         shell.router.navigate(route)
         tryVerify(() => shell.page !== null && shell.page.route === route)
         visit(shell.page, item => { if (item.families !== undefined && item.live !== undefined) item.live = live })
@@ -258,7 +266,7 @@ TestCase {
                                                          "/api/tv/episodes/episode-1/videos/video-1/intro-segments"],
               activity: ["/api/tv/episodes/episode-1"] },
             { route: "/search?q=item&scope=all", catalog: ["/api/albums/", "/api/artists/", "/api/movies/search", "/api/songs/"],
-              activity: [] }
+              activity: [], libraries: ["/api/albums/", "/api/artists/", "/api/movies/search", "/api/songs/"] }
         ].map(entry => Object.assign({ tag: entry.route, libraries: [] }, entry))
     }
 
@@ -268,6 +276,7 @@ TestCase {
         for (const family of ["catalog", "activity", "libraries"]) {
             shell.api.requests = []
             live.changed([family])
+            shell.client.change([family])
             if (row[family].length === 0) wait(150)
             else tryVerify(() => shell.api.requests.length >= row[family].length, 1000, family + " is read again")
             compare(shell.api.paths().sort(), row[family].slice().sort(), family)
@@ -331,12 +340,13 @@ TestCase {
         rows[1][rows[1].title !== undefined ? "title" : "name"] = "Another name"
         shell.api.hold = true
         live.changed([row.family])
+        shell.client.change([row.family])
         tryVerify(() => shell.api.count(row.path) === 1)
         verify(scrollArea(shell).ready, "a quiet read shows no loading state")
         compare(keys(shell, row.prefix), before)
         shell.api.release()
 
-        compare(card(shell, first), null)
+        tryVerify(() => card(shell, first) === null)
         verify(card(shell, keep) === shown, "the card of an unchanged title stays")
         verify(shown.activeFocus, "the card keeps the keyboard")
         const moved = before[2]

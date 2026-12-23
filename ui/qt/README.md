@@ -785,7 +785,7 @@ failed `desktopApi` response, and `success(text)`, `error(text)` and `show(text,
 focused button keeps Space. The chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`, `F1`,
 `F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new shortcut is one entry in
 `DesktopShortcuts.groups`. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs: it reads
-200 ms after the last keystroke and drops the answers of an earlier query. An artist or album opens in the Details
+`search.music` 200 ms after the last keystroke. An artist or album opens in the Details
 tab, and a song plays with the other results as the queue.
 
 `DesktopMenu` also opens `submenu` entries beside the main list; a menu taller than the window scrolls and shows an
@@ -922,8 +922,10 @@ played, recently added and playlists), album/artist/song/genre grids and detail 
 paging, loves and add-to-playlist, browse modes (grid, list, column browser, timeline, activity and discover),
 playlist creation, editing, deletion, song add/remove/reorder, sharing/collaborator actions and smart-playlist
 creation, and songs/albums/artists favorites. Each home row reads for itself and shows its own failure with a Retry
-button. Playback actions use the shared `PlaybackQueue.startPlaylist()` and `playAt()`, with `/api/activity/play`
-reporting, so queue/now-playing/lyrics follow navigation. The smart-playlist detail is read-only because the playlist
+button. The pages read through `ClientRead` by the names in the
+[client core's README](../../packages/baander-client-core/README.md). `MusicPlayer` hands what a page wants to hear to
+the core's `music.tracks`, which answers with the tracks and their covers, and starts them with
+`PlaybackQueue.startPlaylist()`, so queue/now-playing/lyrics follow navigation. The smart-playlist detail is read-only because the playlist
 detail endpoint does not return rules and PATCH cannot edit them.
 
 `MusicItemArea` is the pointer of every music card and row: a click selects the item, a double click plays it and a
@@ -955,8 +957,7 @@ Selecting another item before that drops the edits, which a toast says.
 
 `DesktopApi::upload()` posts a cover or photo, and refuses a file that is not JPEG, PNG or WebP or is larger than
 10 MB before it sends a request. "Sync from MusicBrainz" opens `MusicBrainzMatchDialog`. After each change
-`DesktopSelection.saved(kind, item)` carries the new values to the pages, which merge them into the rows they show with
-`MusicApi.updateSaved()`.
+`DesktopSelection.saved(kind)` tells the pages, which read what they show of that kind again.
 
 An administrator also sees `MusicDuplicateNotice` on the page of an album that has likely duplicates. It opens
 `MusicMergeAlbumsDialog`, which the Duplicates tab of the library administration uses as well.
@@ -1075,7 +1076,7 @@ requests one.
 tab. `DesktopRadioController` in the shell plays the chosen station, so it goes on while other pages are open. It
 takes the most reliable stream first and the next one when a stream fails, and starts and stops the server's radio
 session. Pages and the player bar reach it through `DesktopRadio`. Podcasts, Concerts and
-Ebooks have recent-item home pages backed by `/api/user/recent` because the server has no richer media endpoints.
+Ebooks have recent-item home pages on `activity.recent` because the server has no richer media endpoints.
 Party invitations, rooms and session pages cover previews, joining, requests, host controls, queue skip/move/remove,
 step out/return, leave and recap playlist saving; the pages refresh by polling and manual reload, and host
 invitation search/revoke is not exposed. Starting or joining a party plays it on this computer, as
@@ -1153,7 +1154,7 @@ server has newer data. `sampleInterval` also reads at an interval while the page
 the server does not announce. `refused(response)` tells whether the account lost access, in which case the page must
 drop its content, and `differs(shown, answer)` whether an answer changes anything on screen.
 
-The movie, TV, people, search, music and radio pages declare one `DesktopLiveRead` per server read, which holds the
+The movie, TV, people and radio pages declare one `DesktopLiveRead` per server read, which holds the
 `DesktopLiveReload` and the answer:
 
 ```qml
@@ -1170,12 +1171,10 @@ DesktopLiveRead {
 
 `load()` shows the loading state; `refresh()` and live changes keep the content until the answer arrives. `value`,
 `rows`, `meta`, `loading`, `errorMessage` and `notFound` hold the result, and `show(value, meta)` takes over the
-answer of the page's own write. `merge(item)` puts a saved item into its row. When the shown page no longer exists, the
-read goes to the last one. `DesktopPagedRead` is its counterpart for a list that grows with "Load more" or on
-scrolling: `more()` appends the next page, and a live change reads as many pages again as are shown. A `Repeater`
-over such a list takes a `DesktopRowModel`, which keeps the delegate of every item the new list still holds, with its
-focus, open menu and artwork. A delegate takes its item from `JSON.parse(model.json)`. `denied` tells a refusal (403)
-from other errors.
+answer of the page's own write. When the shown page no longer exists, the read goes to the last one. A `Repeater` over
+such a list takes a `DesktopRowModel`, which keeps the delegate of every item the new list still holds, with its focus,
+open menu and artwork. A delegate takes its item from `JSON.parse(model.json)`. `denied` tells a refusal (403) from
+other errors.
 
 The administration pages use the same reads. `OpsOffsetRead` adds the paging by `limit` and `offset`: `open(offset)`
 shows a page and `filter` holds the other parameters. `OpsCursorRead` reads cursor pages: `loadMore()` appends one, and

@@ -11,6 +11,7 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.browse"
@@ -58,12 +59,12 @@ FocusScope {
         auth: page.auth
     }
 
-    Component { id: gridView; MusicBrowseGrid { api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
-    Component { id: listView; MusicBrowseList { api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
-    Component { id: columnsView; MusicColumnBrowser { api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
-    Component { id: timelineView; MusicBrowseTimeline { api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
-    Component { id: activityView; MusicBrowseActivity { api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
-    Component { id: discoverView; MusicBrowseDiscover { api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
+    Component { id: gridView; MusicBrowseGrid { client: page.client; api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
+    Component { id: listView; MusicBrowseList { client: page.client; api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
+    Component { id: columnsView; MusicColumnBrowser { client: page.client; api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
+    Component { id: timelineView; MusicBrowseTimeline { client: page.client; api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
+    Component { id: activityView; MusicBrowseActivity { client: page.client; api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
+    Component { id: discoverView; MusicBrowseDiscover { client: page.client; api: page.api; controller: page.controller; router: page.router; auth: page.auth } }
 
     Rectangle {
         anchors.fill: parent
@@ -90,7 +91,7 @@ FocusScope {
                 iconName: "refresh"
                 size: "sm"
                 variant: "ghost"
-                onClicked: page.view.read.load()
+                onClicked: page.view.read.retry()
             }
         }
 

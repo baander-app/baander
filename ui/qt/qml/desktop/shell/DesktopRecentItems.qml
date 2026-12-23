@@ -1,86 +1,38 @@
 import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
-import Baander.Desktop.Screens
 
 /** The sidebar's five items played last in one media type. A row opens its album, song or movie. */
 Item {
     id: root
-    property var api: null
-    property var live: null
+    property var client: null
     property string media: "music"
 
-    /** Rows `{ title, subtitle, time, artwork, path }`. */
-    property var items: []
+    /** Rows `{ title, subtitle, time, artwork, path }`. The ones of another media type or account go at once. */
+    readonly property var items: recentRead.loading ? [] : recentRead.rows.map(row => ({
+        title: row.title, subtitle: row.subtitle, artwork: row.artworkUrl,
+        time: DesktopRelativeTime.format(row.lastPlayedAt), path: root.pathOf(row)
+    }))
     /** `loading`, `ready` or `error`. */
-    property string status: "loading"
-    property int serial: 0
+    readonly property string status: recentRead.loading ? "loading" : (recentRead.errorMessage.length > 0 ? "error" : "ready")
 
     signal openRequested(string path)
 
     implicitHeight: column.implicitHeight
 
-    onMediaChanged: root.restart()
-    Component.onCompleted: root.restart()
+    /** Drops the shown items and reads those of the account that has signed in. */
+    function restart() { recentRead.retry(); }
 
-    /** Reads the items again and drops the ones of another media type or account. */
-    function restart() {
-        root.items = [];
-        root.status = "loading";
-        root.load();
+    function pathOf(row) {
+        const roots = { album: "/music/albums/", song: "/music/songs/", movie: "/movies/" };
+        return row.openKind in roots ? roots[row.openKind] + encodeURIComponent(row.openId) : "";
     }
 
-    /** With `done`, a failed read keeps the items on screen. */
-    function load(done) {
-        if (!helper.available) return;
-        const serial = ++root.serial;
-        // The common endpoint leaves out the titles and ids of movies.
-        const movies = root.media === "movies";
-        const query = movies ? { limit: 5 } : { limit: 5, mediaType: root.media };
-        helper.get(movies ? "/api/user/movies/recent" : "/api/user/recent", query, response => {
-            const current = serial === root.serial;
-            const usable = current && helper.ok(response);
-            if (usable) {
-                const items = helper.arrayOf(helper.payload(response)).map(movies ? root.movieRow : root.musicRow);
-                if (reloader.differs(root.items, items)) root.items = items;
-                root.status = "ready";
-            } else if (current && root.status === "loading") {
-                root.status = "error";
-            }
-            if (done) done(usable);
-        });
-    }
-
-    function musicRow(item) {
-        const album = String(item.albumPublicId || "");
-        const song = String(item.songPublicId || "");
-        return {
-            title: String(item.songTitle || item.albumTitle || "Unknown"),
-            subtitle: String(item.artistName || ""),
-            time: DesktopRelativeTime.format(item.lastPlayedAt),
-            artwork: String((item.coverImage && item.coverImage.url) || ""),
-            path: album.length > 0 ? "/music/albums/" + encodeURIComponent(album)
-                : (song.length > 0 ? "/music/songs/" + encodeURIComponent(song) : "")
-        };
-    }
-
-    function movieRow(item) {
-        return {
-            title: String(item.title || "Unknown"),
-            subtitle: item.year ? String(item.year) : "",
-            time: "",
-            artwork: String(item.posterUrl || ""),
-            path: "/movies/" + encodeURIComponent(String(item.publicId))
-        };
-    }
-
-    MusicApi { id: helper; api: root.api }
-
-    DesktopLiveReload {
-        id: reloader
-        live: root.live
-        families: ["activity"]
-        reload: done => root.load(done)
+    ClientRead {
+        id: recentRead
+        client: root.client
+        name: "activity.recent"
+        parameters: ({ mediaType: root.media, limit: 5 })
     }
 
     Column {

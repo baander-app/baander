@@ -1,10 +1,12 @@
 #pragma once
 
 #include "baander/client/app/registry.h"
+#include "baander/client/base/scope.h"
 #include "baander/client/library/resource.h"
 #include "baander/client/library/versioned_document.h"
 
 #include <expected>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -17,6 +19,9 @@ namespace baander::client {
  * example. A failure names the parameter that is missing.
  */
 std::expected<std::string, Failure> filledPath(std::string_view path, Json &parameters);
+
+/** Does to the resource what a screen tells the state that it watches. */
+void tell(Resource &resource, WatchCommand command);
 
 /** Adds a server's data to the names, and the changes a client makes to it. */
 class NamedRoutes
@@ -32,6 +37,11 @@ public:
      * answer, or its failure.
      */
     void read(std::string name, ResourceRequest request);
+    /** What to read, by the parameters. It takes those out that are not for the server. */
+    using RequestOf = std::function<ResourceRequest(Json &parameters)>;
+    /** Connects one watch with what changes it besides the server. The scope ends with the watch. */
+    using Follow = std::function<void(const Json &parameters, Resource &resource, Scope &scope)>;
+    void read(std::string name, RequestOf requestOf, Follow follow = {});
     /**
      * An operation that sends its other parameters as a JSON body. Its value is the data of the answer.
      */

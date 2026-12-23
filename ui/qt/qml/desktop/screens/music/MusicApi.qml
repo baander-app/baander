@@ -131,14 +131,4 @@ QtObject {
     function arrayOf(value) {
         return Array.isArray(value) ? value : [];
     }
-
-    /** `rows` with the new values of `item`. */
-    function withSaved(rows, item) {
-        return rows.map(row => row && row.publicId === item.publicId ? Object.assign({}, row, item) : row);
-    }
-
-    /** Merges the new values of `item` into the list `target[name]`. A list without the item keeps its rows. */
-    function updateSaved(target, name, item) {
-        if (target[name].some(row => row && row.publicId === item.publicId)) target[name] = root.withSaved(target[name], item);
-    }
 }

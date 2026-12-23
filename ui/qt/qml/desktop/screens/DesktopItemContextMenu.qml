@@ -1,7 +1,6 @@
 import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
-import "music/play-requests.js" as PlayRequests
 
 /**
  * Right-click menu for music items, shared by the column browser, track rows and cover cards.
@@ -12,18 +11,22 @@ Item {
     id: root
     anchors.fill: parent
 
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string kind: ""
     property var contextItem: ({})
-    property string artworkUrl: ""
-    property string albumNameFallback: ""
-    property string artistNameFallback: ""
-    property string albumLanguage: ""
 
-    property string favoriteLabelText: "Add to Favorites"
+    readonly property string itemId: root.stringValue(root.contextItem.publicId)
+    readonly property string itemName: root.stringValue(root.contextItem.title || root.contextItem.name || "Unknown")
+    readonly property bool available: root.contextItem.available !== false
+    /** The album's first artist, or the song's. */
+    readonly property string artistId: root.stringValue(root.kind === "album" && root.contextItem.artists && root.contextItem.artists.length > 0
+        ? root.contextItem.artists[0].publicId : root.contextItem.artistId)
+    readonly property string albumId: root.stringValue(root.contextItem.albumId || root.contextItem.albumPublicId)
+
     property bool favoriteKnown: false
     property bool favorite: false
     property bool favoriteBusy: false
@@ -38,9 +41,6 @@ Item {
 
     property var menuModel: []
 
-    /** The longest queue a playback session accepts. */
-    readonly property int queueLimit: 10000
-
     readonly property alias menu: menuPopup
     readonly property alias addDialog: addDialog
     readonly property alias lyricsDialog: lyricsDialog
@@ -51,81 +51,6 @@ Item {
         return value === undefined || value === null ? "" : String(value);
     }
 
-    function firstArtist(album) {
-        const artists = album && Array.isArray(album.artists) ? album.artists : [];
-        if (artists.length === 0 || !artists[0]) return ({ name: "", publicId: "" });
-        return {
-            name: stringValue(artists[0].name || artists[0]),
-            publicId: stringValue(artists[0].publicId)
-        };
-    }
-
-    function artworkOf(item) {
-        if (root.artworkUrl.length > 0) return root.artworkUrl;
-        const cover = item && item.coverImage;
-        if (cover && cover.url) return String(cover.url);
-        return stringValue(item && (item.artworkUrl || item.posterUrl));
-    }
-
-    function songData() {
-        const raw = root.contextItem || ({});
-        return {
-            publicId: stringValue(raw.publicId || raw.songId || raw.songPublicId),
-            title: stringValue(raw.title || raw.songTitle || "Unknown"),
-            artistName: stringValue(raw.artistName || root.artistNameFallback),
-            albumName: stringValue(raw.albumName || root.albumNameFallback),
-            albumId: stringValue(raw.albumId || raw.albumPublicId),
-            artistId: stringValue(raw.artistId || raw.artistPublicId),
-            albumLanguage: stringValue(raw.albumLanguage || root.albumLanguage),
-            length: Number(raw.length !== undefined ? raw.length : (raw.duration !== undefined ? raw.duration : 0)) || 0,
-            available: raw.available !== false && raw.songAvailable !== false,
-            artworkUrl: artworkOf(raw)
-        };
-    }
-
-    function albumData() {
-        const raw = root.contextItem || ({});
-        const artist = firstArtist(raw);
-        return {
-            publicId: stringValue(raw.publicId),
-            title: stringValue(raw.title || "Untitled"),
-            artistName: artist.name.length > 0 ? artist.name : stringValue(raw.artistName || root.artistNameFallback),
-            artistId: artist.publicId.length > 0 ? artist.publicId : stringValue(raw.artistId || raw.artistPublicId),
-            year: raw.year,
-            type: stringValue(raw.type),
-            language: stringValue(raw.language),
-            artworkUrl: artworkOf(raw),
-            songs: Array.isArray(raw.songs) ? raw.songs : []
-        };
-    }
-
-    function artistData() {
-        const raw = root.contextItem || ({});
-        return {
-            publicId: stringValue(raw.publicId),
-            name: stringValue(raw.name || raw.title || "Artist"),
-            country: stringValue(raw.country),
-            type: stringValue(raw.type),
-            disambiguation: stringValue(raw.disambiguation),
-            artworkUrl: artworkOf(raw)
-        };
-    }
-
-    function favoritesPlural(kind) {
-        if (kind === "song") return "songs";
-        if (kind === "album") return "albums";
-        if (kind === "artist") return "artists";
-        if (kind === "movie") return "movies";
-        return "";
-    }
-
-    function favoriteId(kind) {
-        if (kind === "song") return songData().publicId;
-        if (kind === "album") return albumData().publicId;
-        if (kind === "artist") return artistData().publicId;
-        return "";
-    }
-
     function favoriteLabel() {
         if (root.favoriteError) return "Favorite status unavailable";
         if (root.favoriteKnown && root.favorite) return "Remove from Favorites";
@@ -133,7 +58,7 @@ Item {
     }
 
     function favoriteEnabled() {
-        return favoriteId(root.kind).length > 0 && root.favoriteKnown && !root.favoriteBusy && !root.favoriteError;
+        return root.favoriteKnown && !root.favoriteBusy && !root.favoriteError;
     }
 
     function pushDetails(entries) {
@@ -164,17 +89,15 @@ Item {
         const k = root.kind;
         const entries = [];
         if (k === "song") {
-            const song = songData();
-            const available = song.available;
-            entries.push({ id: "play", label: "Play", shortcut: "Space", enabled: available });
-            entries.push({ id: "playNext", label: "Play Next", enabled: available });
-            entries.push({ id: "playLast", label: "Play Last", enabled: available });
+            entries.push({ id: "play", label: "Play", shortcut: "Space", enabled: root.available });
+            entries.push({ id: "playNext", label: "Play Next", enabled: root.available });
+            entries.push({ id: "playLast", label: "Play Last", enabled: root.available });
             entries.push({ separator: true });
-            if (song.albumId.length > 0) entries.push({ id: "goToAlbum", label: "Go to Album" });
-            if (song.artistId.length > 0) entries.push({ id: "goToArtist", label: "Go to Artist" });
+            if (root.albumId.length > 0) entries.push({ id: "goToAlbum", label: "Go to Album" });
+            if (root.artistId.length > 0) entries.push({ id: "goToArtist", label: "Go to Artist" });
             if (entries.length > 0 && entries[entries.length - 1].separator !== true) entries.push({ separator: true });
             entries.push({ id: "addToPlaylist", label: "Add to Playlist", submenu: playlistSubmenu() });
-            entries.push({ id: "addToQueue", label: "Add to Queue", enabled: available });
+            entries.push({ id: "addToQueue", label: "Add to Queue", enabled: root.available });
             const songParty = partyHelper.menuEntries();
             for (let i = 0; i < songParty.length; ++i) entries.push(songParty[i]);
             entries.push({ separator: true });
@@ -185,14 +108,13 @@ Item {
             return entries;
         }
         if (k === "album") {
-            const album = albumData();
             entries.push({ id: "playAll", label: "Play All" });
             entries.push({ id: "shuffleAll", label: "Shuffle All" });
             entries.push({ id: "playNext", label: "Play Next" });
             entries.push({ id: "playLast", label: "Play Last" });
             const albumParty = partyHelper.menuEntries();
             for (let i = 0; i < albumParty.length; ++i) entries.push(albumParty[i]);
-            if (album.artistId.length > 0) {
+            if (root.artistId.length > 0) {
                 entries.push({ separator: true });
                 entries.push({ id: "goToArtist", label: "Go to Artist" });
             }
@@ -227,25 +149,15 @@ Item {
         root.favorite = false;
         root.favoriteBusy = false;
         root.favoriteError = false;
-        root.favoriteLabelText = "Add to Favorites";
         root.favoriteGeneration += 1;
         root.playlists = [];
         root.playlistsLoaded = false;
         root.playlistsLoading = false;
         root.playlistsError = "";
         root.playlistsGeneration += 1;
-        const partyType = root.kind === "song" ? "song" : (root.kind === "album" ? "album" : "");
-        let partyId = "";
-        let partyUnavailable = false;
-        if (partyType === "song") {
-            const song = songData();
-            partyId = song.publicId;
-            partyUnavailable = !song.available;
-        } else if (partyType === "album") {
-            partyId = albumData().publicId;
-        }
-        partyHelper.prepare(partyType, partyId, partyUnavailable);
-        if (root.kind.length === 0 || favoriteId(root.kind).length === 0) return;
+        const partyType = root.kind === "song" || root.kind === "album" ? root.kind : "";
+        partyHelper.prepare(partyType, partyType.length > 0 ? root.itemId : "", partyType === "song" && !root.available);
+        if (root.kind.length === 0 || root.itemId.length === 0) return;
         root.refreshModel();
         menu.showAt(x, y);
         root.loadFavorite();
@@ -253,53 +165,29 @@ Item {
     }
 
     function loadFavorite() {
-        const id = favoriteId(root.kind);
-        const plural = favoritesPlural(root.kind);
-        if (id.length === 0 || plural.length === 0 || !root.api) {
-            root.favoriteError = true;
-            root.refreshModel();
-            return;
-        }
         const generation = ++root.favoriteGeneration;
-        const queryKey = root.kind === "song" ? "songIds" : (root.kind === "album" ? "albumIds" : "artistIds");
-        const query = {};
-        query[queryKey] = id;
-        helper.get("/api/user/" + plural + "/loved/state", query, function(response) {
+        actions.call("favorites.state", { kind: root.kind, publicId: root.itemId }, answer => {
             if (generation !== root.favoriteGeneration) return;
-            if (!helper.ok(response)) {
-                root.favoriteKnown = false;
-                root.favoriteError = true;
-                root.refreshModel();
-                return;
-            }
-            const data = helper.payload(response) || ({});
-            root.favorite = data[id] === true;
-            root.favoriteKnown = true;
-            root.favoriteError = false;
+            root.favoriteError = !answer.ok;
+            root.favoriteKnown = answer.ok;
+            root.favorite = answer.ok && answer.value.value.favorite === true;
             root.refreshModel();
         });
     }
 
     function toggleFavorite() {
-        const id = favoriteId(root.kind);
-        const plural = favoritesPlural(root.kind);
-        if (id.length === 0 || plural.length === 0 || root.favoriteBusy || !root.favoriteKnown) return;
-        const target = !root.favorite;
-        const path = "/api/user/" + plural + "/loved/" + encodeURIComponent(id);
+        if (!root.favoriteEnabled()) return;
         const generation = ++root.favoriteGeneration;
         root.favoriteBusy = true;
         root.refreshModel();
-        const finish = function(response) {
-            const saved = helper.ok(response);
-            if (!saved) DesktopToasts.failure(response, "Could not update Favorites. Try again.");
+        actions.call("favorites.set", { kind: root.kind, publicId: root.itemId, favorite: !root.favorite }, answer => {
+            if (!answer.ok) DesktopToasts.error(answer.error);
             // The menu may show another item by now.
             if (generation !== root.favoriteGeneration) return;
             root.favoriteBusy = false;
-            if (saved) root.favorite = target;
+            if (answer.ok) root.favorite = answer.value.favorite;
             root.refreshModel();
-        };
-        if (target) helper.put(path, {}, finish);
-        else helper.remove(path, finish);
+        });
     }
 
     function loadPlaylists() {
@@ -342,108 +230,36 @@ Item {
         });
     }
 
-    function albumExtras(album) {
-        return {
-            artworkUrl: album.artworkUrl,
-            albumName: album.title,
-            albumId: album.publicId,
-            albumLanguage: album.language,
-            artistName: album.artistName
-        };
-    }
-
-    function songExtras(song) {
-        return {
-            artworkUrl: song.artworkUrl,
-            albumName: song.albumName,
-            albumId: song.albumId,
-            albumLanguage: song.albumLanguage,
-            artistName: song.artistName
-        };
-    }
-
-    function availableTracks(songs, extras) {
-        const list = Array.isArray(songs) ? songs : [];
-        const tracks = [];
-        for (let i = 0; i < list.length; ++i) {
-            const track = player.trackFromSong(list[i], extras || {});
-            if (track.publicId.length > 0 && track.available !== false) tracks.push(track);
-        }
-        return tracks;
-    }
-
-    function queueTracks(tracks, mode) {
-        if (tracks.length === 0) {
-            DesktopToasts.error("There are no playable songs here.");
-            return;
-        }
-        const engine = root.controller ? root.controller.musicEngine : null;
-        const queued = !!engine && (mode === "next" ? engine.insertAfterCurrent(tracks) : engine.addToQueue(tracks));
-        if (!queued) DesktopToasts.error("Could not add to the queue.");
-    }
-
     /** Plays an item without its menu, as a double click on its card or row does. */
     function play(itemKind, item, shuffle) {
         root.kind = itemKind;
         root.contextItem = item;
-        if (itemKind === "album") root.playAlbum(shuffle === true);
-        else if (itemKind === "artist") root.playArtist(shuffle === true);
-        else root.playSong();
+        root.playItem(shuffle === true);
     }
 
-    function playSong() {
-        const song = songData();
-        if (!song.available) {
-            DesktopToasts.error("This song is unavailable.");
-            return;
-        }
-        if (!player.playTrack(song, songExtras(song))) DesktopToasts.error(player.lastError);
+    function playItem(shuffle) {
+        player.play({ kind: root.kind, item: root.contextItem, shuffle: shuffle });
     }
 
-    function queueSong(mode) {
-        const song = songData();
-        if (!song.available) return;
-        root.queueTracks([player.trackFromSong(song, songExtras(song))], mode);
+    function queueItem(afterCurrent) {
+        player.queue({ kind: root.kind, item: root.contextItem }, afterCurrent);
     }
 
     /** Calls back with the album's songs. A failed read or an empty album shows a toast instead. */
     function fetchAlbumSongs(callback) {
-        const album = albumData();
-        if (album.songs.length > 0) {
-            callback(album.songs);
+        const known = helper.arrayOf(root.contextItem.songs);
+        if (known.length > 0) {
+            callback(known);
             return;
         }
-        helper.get("/api/albums/" + encodeURIComponent(album.publicId), null, function(response) {
-            if (!helper.ok(response)) {
-                DesktopToasts.failure(response, "Failed to load album.");
-                return;
-            }
-            const songs = helper.arrayOf((helper.payload(response) || ({})).songs);
-            if (songs.length === 0) DesktopToasts.error("This album has no songs.");
-            else callback(songs);
-        });
-    }
-
-    function playAlbum(shuffle) {
-        const album = albumData();
-        const request = PlayRequests.begin();
-        root.fetchAlbumSongs(function(songs) {
-            if (!PlayRequests.isLatest(request)) return;
-            if (!player.playAll(album.publicId, album.title, songs, albumExtras(album), shuffle)) {
-                DesktopToasts.error(player.lastError);
-            }
-        });
-    }
-
-    function queueAlbum(mode) {
-        const album = albumData();
-        root.fetchAlbumSongs(function(songs) {
-            root.queueTracks(availableTracks(songs, albumExtras(album)), mode);
+        actions.call("library.album", { publicId: root.itemId }, answer => {
+            const songs = answer.ok ? answer.value.value.songs : [];
+            if (songs.length > 0) callback(songs);
+            else DesktopToasts.error(answer.ok ? "This album has no songs." : answer.error);
         });
     }
 
     function addAlbumToPlaylist(playlistId) {
-        const album = albumData();
         root.fetchAlbumSongs(function(songs) {
             root.postSongsToPlaylist(playlistId, root.publicIdsOf(songs), 0);
         });
@@ -477,105 +293,38 @@ Item {
     }
 
     function addSongToPlaylist(playlistId) {
-        const song = songData();
-        if (!root.api || song.publicId.length === 0) return;
+        if (!root.api || root.itemId.length === 0) return;
         root.addBusy = true;
         helper.post("/api/playlists/" + encodeURIComponent(playlistId) + "/songs",
-                    { songId: song.publicId }, function(response) {
+                    { songId: root.itemId }, function(response) {
             root.addBusy = false;
             if (!helper.ok(response)) DesktopToasts.failure(response, "Failed to add song to playlist.");
         });
     }
 
-    /**
-     * Calls back with the artist's songs, and whether there are more than a queue holds. A failed read shows its
-     * toast and ends the action.
-     */
-    function fetchArtistSongs(artist, callback) {
-        const rows = [];
-        if (!root.api || artist.publicId.length === 0) {
-            callback(rows, false);
-            return;
-        }
-        const next = function(cursor) {
-            if (rows.length >= root.queueLimit) {
-                callback(rows, true);
-                return;
-            }
-            const query = { artistId: artist.publicId, limit: 100 };
-            if (cursor.length > 0) query.cursor = cursor;
-            helper.get("/api/songs/", query, function(response) {
-                if (!helper.ok(response)) {
-                    DesktopToasts.failure(response, "The artist's songs could not be loaded.");
-                    return;
-                }
-                const raw = helper.arrayOf(helper.payload(response));
-                for (let i = 0; i < raw.length; ++i) rows.push(raw[i]);
-                const meta = helper.meta(response);
-                const nextCursor = meta.next_cursor ? String(meta.next_cursor) : "";
-                if (meta.has_next_page === true && nextCursor.length > 0 && nextCursor !== cursor) {
-                    next(nextCursor);
-                    return;
-                }
-                callback(rows, false);
-            });
-        };
-        next("");
-    }
-
-    function playArtist(shuffle) {
-        const artist = artistData();
-        const request = PlayRequests.begin();
-        root.fetchArtistSongs(artist, function(songs, truncated) {
-            if (!PlayRequests.isLatest(request)) return;
-            if (!player.playAll(artist.publicId, artist.name, songs, { artistName: artist.name, artworkUrl: artist.artworkUrl }, shuffle)) {
-                DesktopToasts.error(player.lastError);
-            } else if (truncated) {
-                DesktopToasts.show("A queue holds at most 10,000 songs, so the artist's later songs were left out.", "info");
-            }
-        });
-    }
-
     function choosePlaylist() {
-        if (root.kind === "album") {
-            const album = albumData();
-            root.fetchAlbumSongs(function(songs) {
-                addDialog.openFor(root.publicIdsOf(songs), album.title);
-            });
-            return;
-        }
-        const song = songData();
-        if (song.publicId.length > 0) addDialog.openFor(song.publicId, song.title);
+        const name = root.itemName;
+        if (root.kind === "album") root.fetchAlbumSongs(songs => addDialog.openFor(root.publicIdsOf(songs), name));
+        else if (root.itemId.length > 0) addDialog.openFor(root.itemId, name);
+    }
+
+    function openPage(path, publicId) {
+        if (root.router && publicId.length > 0) root.router.navigate(path + encodeURIComponent(publicId));
     }
 
     function trigger(id) {
-        if (id === "play") root.playSong();
-        else if (id === "playNext") {
-            if (root.kind === "album") root.queueAlbum("next");
-            else root.queueSong("next");
-        } else if (id === "playLast") {
-            if (root.kind === "album") root.queueAlbum("last");
-            else root.queueSong("last");
-        } else if (id === "addToQueue") root.queueSong("last");
-        else if (id === "playAll") {
-            if (root.kind === "album") root.playAlbum(false);
-            else root.playArtist(false);
-        } else if (id === "shuffleAll") {
-            if (root.kind === "album") root.playAlbum(true);
-            else root.playArtist(true);
-        } else if (id === "goToAlbum") {
-            const song = songData();
-            if (root.router && song.albumId.length > 0) root.router.navigate("/music/albums/" + encodeURIComponent(song.albumId));
-        } else if (id === "goToArtist") {
-            const item = root.kind === "album" ? albumData() : songData();
-            const artistId = root.kind === "album" ? item.artistId : item.artistId;
-            if (root.router && artistId.length > 0) root.router.navigate("/music/artists/" + encodeURIComponent(artistId));
-        } else if (id === "favorite") root.toggleFavorite();
-        else if (id === "lyrics") lyricsDialog.openFor(songData());
-        else if (id === "info") DesktopSelection.select(root.kind, stringValue(root.contextItem.publicId));
-        else if (id === "edit") DesktopSelection.edit(root.kind, stringValue(root.contextItem.publicId));
+        if (id === "play" || id === "playAll") root.playItem(false);
+        else if (id === "shuffleAll") root.playItem(true);
+        else if (id === "playNext") root.queueItem(true);
+        else if (id === "playLast" || id === "addToQueue") root.queueItem(false);
+        else if (id === "goToAlbum") root.openPage("/music/albums/", root.albumId);
+        else if (id === "goToArtist") root.openPage("/music/artists/", root.artistId);
+        else if (id === "favorite") root.toggleFavorite();
+        else if (id === "lyrics") lyricsDialog.openFor(root.contextItem);
+        else if (id === "info") DesktopSelection.select(root.kind, root.itemId);
+        else if (id === "edit") DesktopSelection.edit(root.kind, root.itemId);
         else if (id === "duplicates") {
-            if (root.router) root.router.navigate("/admin/library?tab=duplicates&album=" + encodeURIComponent(albumData().publicId));
+            if (root.router) root.router.navigate("/admin/library?tab=duplicates&album=" + encodeURIComponent(root.itemId));
         } else if (id === "choosePlaylist") root.choosePlaylist();
         else if (id.indexOf("party") === 0) partyHelper.trigger(id);
         else if (id.indexOf("playlist:") === 0) {
@@ -590,10 +339,15 @@ Item {
         api: root.api
     }
 
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
     MusicPlayer {
         id: player
+        client: root.client
         controller: root.controller
-        api: root.api
     }
 
     DesktopPartyActions {

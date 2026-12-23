@@ -13,8 +13,10 @@ add_library(baander-client STATIC
     src/api/tokens.cpp
     src/app/library_names.cpp
     src/app/live_names.cpp
+    src/app/music_names.cpp
     src/app/personal_client.cpp
     src/app/registry.cpp
+    src/app/search_names.cpp
     src/app/server_names.cpp
     src/app/session_names.cpp
     src/auth/account_session.cpp
@@ -47,9 +49,13 @@ add_library(baander-client STATIC
     src/downloads/offline_progress.cpp
     src/downloads/paths.cpp
     src/downloads/transfers.cpp
+    src/library/favorites.cpp
+    src/library/music.cpp
+    src/library/music_tracks.cpp
     src/library/named_routes.cpp
     src/library/reload_schedule.cpp
     src/library/resource.cpp
+    src/library/search.cpp
     src/library/versioned_document.cpp
     src/live/account_live.cpp
     src/live/families.cpp

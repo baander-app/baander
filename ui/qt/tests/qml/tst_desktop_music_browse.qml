@@ -3,6 +3,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -176,10 +177,29 @@ TestCase {
     }
 
     function openBrowse(routes, view) {
-        return createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
-            api: createApi(routes), controller: createController(), router: createRouter(view ? { view: view } : {}),
+        const api = createApi(routes);
+        const page = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
+            client: createClient(api), api: api, controller: createController(), router: createRouter(view ? { view: view } : {}),
             auth: createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
         });
+        tryVerify(() => !page.view.read.loading);
+        return page;
+    }
+
+    function openSongs(api) {
+        const page = createTemporaryObject(songsComponent, testCase.Window.window.contentItem, {
+            client: createClient(api), api: api, controller: createController(), router: createRouter(),
+            auth: createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
+        });
+        const browser = page.columnBrowser;
+        tryVerify(() => [browser.genreColumn, browser.artistColumn, browser.albumColumn].every(column => !column.loading));
+        tryVerify(() => browser.songsList.visible || findChild(browser, "columnBrowserSongsRetry").visible);
+        return page;
+    }
+
+    /** The query of the last request to a path that `matches`. */
+    function asked(api, path, matches) {
+        tryVerify(() => matches(api.lastRequest("GET", path).query), 5000, path);
     }
 
     function songRow(view, index) {
@@ -206,6 +226,15 @@ TestCase {
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem);
         api.routes = routes;
         return api;
+    }
+
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** The client core over the same routes. */
+    function createClient(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        return client;
     }
 
     function createController() {
@@ -236,12 +265,8 @@ TestCase {
                 { publicId: "song2", title: "Song Two", artistName: "Artist Two", albumName: "Album One", albumId: "album1", available: false, length: 180 }
             ], { next_cursor: null, prev_cursor: null, has_next_page: false, has_previous_page: false, total: 2, per_page: 100, stale_cursor: false }))
         });
-        const controller = createController();
-        const router = createRouter();
-        const page = createTemporaryObject(songsComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
-        });
-        wait(0);
+        const page = openSongs(api);
+        const controller = page.controller;
         const browser = page.columnBrowser;
         compare(page.title, "Songs");
         compare(browser.genres.length, 2);
@@ -252,6 +277,7 @@ TestCase {
         compare(browser.genreColumn.listView.count, 3);
         compare(browser.songsList.count, 2);
         compare(browser.genreColumn.rows[0].isAll, true);
+        tryVerify(() => browser.songsList.itemAtIndex(1) !== null);
         const second = browser.songsList.itemAtIndex(1);
         waitForItemPolished(browser.songsList);
         mouseClick(second, 100, 10);
@@ -264,19 +290,21 @@ TestCase {
         compare(browser.songTableHeader.height, 30);
 
         browser.selectGenre("g1");
-        let request = api.lastRequest("GET", "/api/artists/");
-        compare(request.query.genre, "rock");
+        asked(api, "/api/artists/", query => query.genre === "rock");
         compare(browser.selectedGenreId, "g1");
         compare(browser.selectedArtistId, "");
-        compare(api.lastRequest("GET", "/api/songs/").query.genres, "rock");
+        asked(api, "/api/songs/", query => query.genres === "rock");
+        tryVerify(() => browser.artists.length === 2);
 
         browser.selectArtist("artist1");
-        compare(api.lastRequest("GET", "/api/albums/").query.artistId, "artist1");
-        compare(api.lastRequest("GET", "/api/songs/").query.artistId, "artist1");
+        asked(api, "/api/albums/", query => query.artistId === "artist1");
+        asked(api, "/api/songs/", query => query.artistId === "artist1");
+        tryVerify(() => browser.albums.length === 1);
 
         browser.selectAlbum("album1");
-        compare(api.lastRequest("GET", "/api/songs/").query.albumId, "album1");
+        asked(api, "/api/songs/", query => query.albumId === "album1");
         compare(browser.selectedAlbumTitle, "Album One");
+        tryVerify(() => browser.songs.length === 2);
 
         browser.playSong(0);
         compare(controller.playbackQueue.calls.length, 1);
@@ -287,18 +315,38 @@ TestCase {
         compare(testCase.toasts.shown, ["This song is unavailable."]);
 
         browser.albumColumn.selectIndex(0);
-        wait(0);
         compare(browser.selectedAlbumId, "");
-        verify(api.lastRequest("GET", "/api/songs/").query.albumId === undefined);
+        asked(api, "/api/songs/", query => query.albumId === undefined);
         browser.artistColumn.selectIndex(0);
-        wait(0);
         compare(browser.selectedArtistId, "");
-        verify(api.lastRequest("GET", "/api/albums/").query.artistId === undefined);
+        asked(api, "/api/albums/", query => query.artistId === undefined);
         browser.genreColumn.selectIndex(0);
-        wait(0);
         compare(browser.selectedGenreId, "");
         compare(browser.selectedGenreSlug, "");
-        verify(api.lastRequest("GET", "/api/artists/").query.genre === undefined);
+        asked(api, "/api/artists/", query => query.genre === undefined);
+    }
+
+    function test_a_song_brings_the_cover_of_its_album_to_the_player() {
+        const songs = [
+            { publicId: "song1", title: "One", albumId: "album1", available: true },
+            { publicId: "song2", title: "Two", albumId: "album2", available: true, coverImage: { url: "http://baander.app/two.jpg" } },
+            { publicId: "song3", title: "Three", albumId: "album3", available: true, coverImage: null }
+        ];
+        const nothing = ok(envelope([], { current_page: 1, last_page: 1 }));
+        const routes = {
+            "GET /api/genres/": nothing, "GET /api/artists/": nothing, "GET /api/albums/": nothing,
+            "GET /api/songs/": ok(envelope(songs, { next_cursor: null, has_next_page: false, total: 3 }))
+        };
+        const covers = calls => calls[0].tracks.map(track => track.artworkUrl || "");
+        const wanted = ["/api/albums/album1/cover?preset=small", "http://baander.app/two.jpg", ""];
+
+        const page = openSongs(createApi(routes));
+        page.columnBrowser.playSong(0);
+        compare(covers(page.controller.playbackQueue.calls), wanted);
+
+        const list = openBrowse(routes, "list");
+        mouseDoubleClickSequence(songRow(list.view, 0), 100, 10);
+        compare(covers(list.controller.playbackQueue.calls), wanted);
     }
 
     function test_songs_column_browser_surfaces_load_errors_and_retry() {
@@ -309,11 +357,7 @@ TestCase {
             "GET /api/songs/": failure(500, "Songs down")
         };
         const api = createApi(routes);
-        const page = createTemporaryObject(songsComponent, testCase.Window.window.contentItem, {
-            api: api, controller: createController(), router: createRouter(),
-            auth: createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
-        });
-        wait(0);
+        const page = openSongs(api);
         const browser = page.columnBrowser;
         compare(browser.genreColumn.errorMessage, "Genres down");
         compare(browser.artistColumn.errorMessage, "Artists down");
@@ -323,7 +367,7 @@ TestCase {
         ], { next_cursor: null, has_next_page: false, total: 1 }));
         api.routes = routes;
         findChild(browser, "columnBrowserSongsRetry").activate();
-        compare(browser.songs.length, 1);
+        tryVerify(() => browser.songs.length === 1);
         compare(browser.genreColumn.errorMessage, "Genres down");
     }
 
@@ -339,7 +383,7 @@ TestCase {
         compare(page.view.cards.count, 1);
         verify(page.view.loadMore.button.visible);
         page.view.loadMore.button.activate();
-        compare(page.view.cards.count, 2);
+        tryCompare(page.view.cards, "count", 2);
         verify(!page.view.loadMore.visible);
     }
 
@@ -356,21 +400,25 @@ TestCase {
 
         view.list.positionViewAtEnd();
         tryVerify(() => view.read.rows.length === 200);
-        compare(query().cursor, "1");
+        compare(String(query().cursor), "1");
 
         const year = findChild(view.header, "musicListHeader-year");
+        const ordered = (sort, order) => {
+            asked(page.api, "/api/songs/", query => query.sort === sort && query.order === order);
+            tryCompare(view.read, "loading", false);
+        };
         mouseClick(year, 10, 10);
-        compare([query().sort, query().order], ["year", "asc"]);
+        ordered("year", "asc");
         compare(view.read.rows.length, 100);
         mouseClick(year, 10, 10);
-        compare([query().sort, query().order], ["year", "desc"]);
+        ordered("year", "desc");
         mouseClick(year, 10, 10);
-        compare([query().sort, query().order], ["title", "asc"]);
+        ordered("title", "asc");
 
         view.sortCombo.selectIndex(1);
-        compare(query().sort, "artist");
+        ordered("artist", "asc");
         view.orderCombo.selectIndex(1);
-        compare(query().order, "desc");
+        ordered("artist", "desc");
     }
 
     function test_song_list_rows_select_play_and_mark_the_song_that_plays() {
@@ -457,7 +505,7 @@ TestCase {
             ], { current_page: 1, last_page: 1, per_page: 100, total: 3 }))
         }, "timeline");
         const view = page.view;
-        compare(view.decades.map(decade => decade.label), ["2000s", "1990s", "Unknown"]);
+        compare(view.read.rows.map(decade => decade.label), ["2000s", "1990s", "Unknown"]);
         const decade = view.decadeRows.itemAt(0);
         waitForItemPolished(decade.parent);
         const height = decade.height;
@@ -483,12 +531,14 @@ TestCase {
                                                                       { total: 3, limit: 50, offset: query.offset || 0 }))
         }, "activity");
         const view = page.view;
-        compare(view.groups.map(group => group.label), ["Today"]);
+        const groups = () => view.read.rows.map(group => [group.label, group.items.length]);
+        compare(groups(), [["Today", 1]]);
         view.loadMore.button.activate();
+        tryVerify(() => groups().length === 2);
         view.loadMore.button.activate();
+        tryVerify(() => !view.loadMore.visible);
         compare(page.api.lastRequest("GET", "/api/activity/history").query.offset, 2);
-        compare(view.groups.map(group => [group.label, group.items.length]), [["Today", 1], ["Older", 1]]);
-        verify(!view.loadMore.visible);
+        compare(groups(), [["Today", 1], ["Older", 1]]);
 
         const row = findChild(page, "musicActivityRow-act1");
         compare(row.subtitle, "Artist One · Album One");
@@ -517,7 +567,7 @@ TestCase {
         const read = page.api.requests.length;
         verify(page.refreshButton.visible);
         page.refreshButton.activate();
-        compare(page.api.requests.length, read + 1);
+        tryVerify(() => page.api.requests.length === read + 1);
     }
 
     function test_browse_shows_a_failure_with_retry_and_an_empty_library() {
@@ -527,6 +577,6 @@ TestCase {
         compare(state.errorMessage, "Catalog unavailable");
         page.api.routes = { "GET /api/albums/": ok(envelope([], { current_page: 1, last_page: 1, per_page: 24, total: 0 })) };
         state.errorState.retryButton.activate();
-        verify(state.emptyState.visible);
+        tryVerify(() => state.emptyState.visible);
     }
 }

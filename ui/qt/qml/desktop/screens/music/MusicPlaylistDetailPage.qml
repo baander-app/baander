@@ -160,11 +160,11 @@ FocusScope {
     function playAll() {
         page.actionError = "";
         page.statusMessage = "";
-        if (!player.playAll(page.publicId, page.playlistName, page.songs, {
-            albumName: page.playlistName
-        }, false)) {
-            page.actionError = player.lastError;
-        }
+        player.play(page.choice(), error => page.actionError = error);
+    }
+
+    function choice() {
+        return { kind: "songs", songs: page.songs, sourceId: page.publicId, name: page.playlistName, from: { albumName: page.playlistName } };
     }
 
     function playFrom(index) {
@@ -176,11 +176,7 @@ FocusScope {
             page.actionError = "This song is unavailable.";
             return;
         }
-        if (!player.playSongFromList(page.publicId, page.playlistName, page.songs, index, {
-            albumName: page.playlistName
-        })) {
-            page.actionError = player.lastError;
-        }
+        player.play(Object.assign({ index: index }, page.choice()), error => page.actionError = error);
     }
 
     function openSongDetails(index) {
@@ -312,7 +308,7 @@ FocusScope {
     Component.onCompleted: page.load()
 
     MusicApi { id: helper; api: page.api }
-    MusicPlayer { id: player; controller: page.controller; api: page.api }
+    MusicPlayer { id: player; controller: page.controller }
 
     DesktopLiveReload {
         id: liveReload

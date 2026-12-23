@@ -16,19 +16,6 @@ struct Reading
 {
     Reading(Loop &loop, ApiClient &api, LiveUpdates &live) : resource(loop, api, live) {}
 
-    void tell(WatchCommand command)
-    {
-        switch (command) {
-        case WatchCommand::Show: return resource.setShown(true);
-        case WatchCommand::Hide: return resource.setShown(false);
-        case WatchCommand::Hold: return resource.setHeld(true);
-        case WatchCommand::Release: return resource.setHeld(false);
-        case WatchCommand::Refresh: return resource.refresh();
-        case WatchCommand::More: return resource.more();
-        case WatchCommand::Retry: return resource.retry();
-        }
-    }
-
     Resource resource;
     Scope scope;
 };
@@ -92,25 +79,44 @@ std::expected<std::string, Failure> filledPath(std::string_view path, Json &para
     }
 }
 
+void tell(Resource &resource, WatchCommand command)
+{
+    switch (command) {
+    case WatchCommand::Show: return resource.setShown(true);
+    case WatchCommand::Hide: return resource.setShown(false);
+    case WatchCommand::Hold: return resource.setHeld(true);
+    case WatchCommand::Release: return resource.setHeld(false);
+    case WatchCommand::Refresh: return resource.refresh();
+    case WatchCommand::More: return resource.more();
+    case WatchCommand::Retry: return resource.retry();
+    }
+}
+
 void NamedRoutes::read(std::string name, ResourceRequest request)
 {
-    names_.addState(std::move(name), [this_ = *this, request = std::move(request)](const NamedCall &call, const Registry::Report &report) {
+    read(std::move(name), [request = std::move(request)](Json &) { return request; });
+}
+
+void NamedRoutes::read(std::string name, RequestOf requestOf, Follow follow)
+{
+    names_.addState(std::move(name), [this_ = *this, requestOf = std::move(requestOf), follow = std::move(follow)](
+                                         const NamedCall &call, const Registry::Report &report) {
         Json parameters = call.parameters;
-        ResourceRequest filled = request;
+        ResourceRequest request = requestOf(parameters);
         auto path = filledPath(request.path, parameters);
         if (!path) {
             report(std::unexpected(std::move(path.error())));
             return Connection();
         }
-        filled.path = std::move(*path);
+        request.path = std::move(*path);
         const bool numbered = request.parts == Parts::Page || request.parts == Parts::Offset;
         const auto page = numbered ? static_cast<int>(std::max<std::int64_t>(1, parameters["page"].integer(1))) : 1;
         if (numbered) parameters.remove("page");
         if (request.parts != Parts::None) {
-            filled.size = static_cast<int>(parameters["limit"].integer(request.size));
+            request.size = static_cast<int>(parameters["limit"].integer(request.size));
             parameters.remove("limit");
         }
-        for (const auto &[parameter, value] : parameters.members()) filled.parameters.set(parameter, value);
+        for (const auto &[parameter, value] : parameters.members()) request.parameters.set(parameter, value);
 
         auto reading = std::make_shared<Reading>(this_.loop_, this_.api_, this_.live_);
         const bool once = !call.commands;
@@ -121,10 +127,11 @@ void NamedRoutes::read(std::string name, ResourceRequest request)
             report(NamedReply{.value = toJson(state)});
         });
         if (!once) {
-            reading->scope.connect(*call.commands, [reading = reading.get()](WatchCommand command) { reading->tell(command); });
+            reading->scope.connect(*call.commands, [&resource = reading->resource](WatchCommand command) { tell(resource, command); });
         }
+        if (follow) follow(call.parameters, reading->resource, reading->scope);
         reading->resource.setShown(true);
-        reading->resource.open(std::move(filled), page);
+        reading->resource.open(std::move(request), page);
         return Connection([reading]() mutable { reading.reset(); });
     });
 }

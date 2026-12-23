@@ -362,31 +362,34 @@ TestCase {
             [songs]: (body, query) => pageOf(query),
             [albums]: ok({ data: [{ publicId: "al1", title: "Loved Album" }], meta: { current_page: 1, last_page: 1, total: 1 } })
         })
-        const live = makeLive()
-        const page = makePage(favoritesComponent, api, live)
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
+        const page = createTemporaryObject(favoritesComponent, testCase.host, { client: client, auth: { publicId: "viewer1" } })
+        tryCompare(page, "state", "ready")
         page.changePage(1)
-        compare(page.items.length, 2)
+        tryVerify(() => page.items.length === 2)
 
         total = 51
-        live.changed(["activity", "recommendations"])
+        client.change(["activity"])
         tryVerify(() => page.items.length === 3)
         compare(page.state, "ready")
         compare(page.pageNumber, 2)
 
         // The page that was shown no longer exists.
         total = 48
-        live.changed(["activity"])
+        client.change(["activity"])
         tryCompare(page, "pageNumber", 1)
         compare(page.items.length, 48)
         compare(page.lastPage, 1)
 
         // An answer for a tab the user has left is dropped.
         api.hold = true
-        live.changed(["activity"])
+        client.change(["activity"])
         tryVerify(() => api.held.length === 1)
         page.selectTab("albums")
+        tryVerify(() => api.held.length === 2)
         api.release()
-        compare(page.items.length, 1)
+        tryVerify(() => page.items.length === 1)
         compare(page.items[0].publicId, "al1")
     }
 

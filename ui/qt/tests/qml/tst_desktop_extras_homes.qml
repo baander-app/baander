@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -11,6 +12,15 @@ TestCase {
 
     function create(component, properties) {
         return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
+    }
+
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** The client core over the same server. */
+    function createClient(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        return client;
     }
 
     function response(ok, status, data) {
@@ -93,9 +103,9 @@ TestCase {
                 }
                 return response(false, 404, null);
             };
-            const page = create(testCaseData.component, { api: api });
+            const page = create(testCaseData.component, { client: createClient(api) });
             verify(page !== null);
-            wait(0);
+            tryCompare(page, "state", "ready");
             compare(page.routeName, testCaseData.routeName);
             compare(page.title, testCaseData.title);
             compare(page.recentLabel, testCaseData.recentLabel);
@@ -118,9 +128,8 @@ TestCase {
     function test_recent_home_empty_error_and_retry_states() {
         const api = create(fakeApiComponent);
         api.handler = function() { return response(true, 200, { data: [] }); };
-        const page = create(podcastsComponent, { api: api });
-        wait(0);
-        compare(page.state, "ready");
+        const page = create(podcastsComponent, { client: createClient(api) });
+        tryCompare(page, "state", "ready");
         compare(page.items.length, 0);
         compare(page.emptyState.visible, true);
         compare(page.itemsRepeater.count, 0);
@@ -129,22 +138,15 @@ TestCase {
         errorApi.handler = function() {
             return { ok: false, status: 500, data: null, error: "Recent activity unavailable", errorCode: "ERR", errorReason: "", retryAfterSeconds: 0, networkError: 0 };
         };
-        const errorPage = create(concertsComponent, { api: errorApi });
-        wait(0);
-        compare(errorPage.state, "error");
+        const errorPage = create(concertsComponent, { client: createClient(errorApi) });
+        tryCompare(errorPage, "state", "error");
         compare(errorPage.errorMessage, "Recent activity unavailable");
         compare(errorPage.errorState.visible, true);
         errorApi.handler = function() { return response(true, 200, { data: [recentItem("Concert", "Band", "")] }); };
-        errorPage.reload();
-        wait(0);
-        compare(errorPage.state, "ready");
+        errorPage.read.retry();
+        tryCompare(errorPage, "state", "ready");
         compare(errorPage.items.length, 1);
         compare(errorPage.errorState.visible, false);
-
-        const missingApiPage = create(ebooksComponent, { api: null });
-        wait(0);
-        compare(missingApiPage.state, "error");
-        verify(missingApiPage.errorMessage.indexOf("not connected") >= 0);
     }
 
     function test_settings_links_to_downloads() {

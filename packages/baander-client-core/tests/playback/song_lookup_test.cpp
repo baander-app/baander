@@ -83,7 +83,7 @@ TEST_CASE("a song is read into the form of the queue")
     CHECK(tracks[1] == Json::object({
         {"kind", "song"}, {"publicId", "a"}, {"title", "Sne"}, {"artistName", "Bo"}, {"albumName", "Nordlys"}, {"subtitle", "Bo"},
         {"albumId", "album"}, {"albumPublicId", "album"}, {"albumLanguage", "da"}, {"length", 201.44}, {"duration", 201.44},
-        {"available", false}, {"year", 2024}}));
+        {"available", false}, {"year", 2024}, {"artworkUrl", "/api/albums/album/cover?preset=small"}}));
     CHECK(tracks[0]["subtitle"].string() == "Nordlys");
     CHECK(tracks[0]["available"].boolean());
 }

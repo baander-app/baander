@@ -4,13 +4,13 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Global search page with movie/people/franchise/collection results (`GET /api/movies/search`)
- * and music results (`GET /api/albums/`, `/api/artists/`, `/api/songs/`) by query and scope. A song
- * result plays with the other song results queued behind it.
+ * The movies, people, franchises, collections and music that match some words. A song result plays with the other
+ * song results queued behind it.
  */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -26,11 +26,12 @@ FocusScope {
                                                       moviesRead.value)
     readonly property alias moviesLoading: moviesRead.loading
     readonly property alias moviesError: moviesRead.errorMessage
-    readonly property alias musicAlbums: albumsRead.rows
-    readonly property alias musicArtists: artistsRead.rows
-    readonly property alias musicSongs: songsRead.rows
-    readonly property bool musicLoading: albumsRead.loading || artistsRead.loading || songsRead.loading
-    readonly property string musicError: albumsRead.errorMessage || artistsRead.errorMessage || songsRead.errorMessage
+    readonly property var musicResults: musicRead.value || ({ albums: [], artists: [], songs: [] })
+    readonly property var musicAlbums: root.musicResults.albums
+    readonly property var musicArtists: root.musicResults.artists
+    readonly property var musicSongs: root.musicResults.songs
+    readonly property alias musicLoading: musicRead.loading
+    readonly property alias musicError: musicRead.errorMessage
 
     readonly property string activeMedia: root.router && root.router.mediaMode
         ? String(root.router.mediaMode) : "music"
@@ -115,28 +116,18 @@ FocusScope {
         if (root.searchField) root.searchField.text = root.queryText;
     }
 
-    function load() {
-        root.readQuery();
-        moviesRead.load();
-        root.loadMusic();
-    }
-
-    function loadMusic() {
-        albumsRead.load();
-        artistsRead.load();
-        songsRead.load();
-    }
-
     function submitSearch() {
+        const again = root.queryText === root.searchField.text.trim();
         root.queryText = root.searchField.text.trim();
         root.navigate(root.buildPath());
-        root.load();
+        root.readQuery();
+        if (again) for (const read of [moviesRead, musicRead]) read.retry();
     }
 
     function toggleScope() {
         root.scope = root.scope === "all" ? root.activeMedia : "all";
         root.navigate(root.buildPath());
-        root.load();
+        root.readQuery();
     }
 
     function openFranchise(franchise) {
@@ -164,85 +155,41 @@ FocusScope {
         const song = root.musicSongs[index];
         if (song.available === false) {
             root.navigate("/music/songs/" + root.encode(song.publicId));
-        } else if (!player.playSongFromList("search:" + root.queryText, "Search: " + root.queryText,
-                                            root.musicSongs, index, {})) {
-            DesktopToasts.error(player.lastError);
+        } else {
+            player.play({
+                kind: "songs", songs: root.musicSongs, index: index,
+                sourceId: "search:" + root.queryText, name: "Search: " + root.queryText
+            });
         }
     }
 
-    function albumArtist(album) {
-        if (!album || !album.artists || album.artists.length === 0) return "";
-        return album.artists[0] && album.artists[0].name ? String(album.artists[0].name) : "";
-    }
+    Component.onCompleted: root.readQuery()
 
-    function coverOf(item) {
-        return item.coverImage && item.coverImage.url ? String(item.coverImage.url) : "";
-    }
-
-    function formatDuration(seconds) {
-        const value = Number(seconds);
-        if (!isFinite(value) || value <= 0) return "";
-        const total = Math.round(value);
-        const minutes = Math.floor(total / 60);
-        const secs = total % 60;
-        return minutes + ":" + (secs < 10 ? "0" + secs : String(secs));
-    }
-
-    function movieCountText(item) {
-        const count = Number(item && (item.count !== undefined ? item.count : item.movieCount)) || 0;
-        return count + (count === 1 ? " movie" : " movies");
-    }
-
-    Component.onCompleted: root.load()
-
-    DesktopLiveRead {
+    ClientRead {
         id: moviesRead
-        api: root.api
-        path: root.queryText.length > 0 && root.includesMovies ? "/api/movies/search" : ""
-        query: ({ q: root.queryText })
-        failure: "Could not search movies. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: root.queryText.length > 0 && root.includesMovies ? "search.movies" : ""
+        parameters: ({ q: root.queryText })
     }
 
-    DesktopLiveRead {
-        id: albumsRead
-        api: root.api
-        path: root.queryText.length > 0 && root.includesMusic ? "/api/albums/" : ""
-        query: ({ q: root.queryText, limit: 20 })
-        failure: "Could not search music. Try again."
-        families: ["catalog"]
-    }
-
-    DesktopLiveRead {
-        id: artistsRead
-        api: root.api
-        path: root.queryText.length > 0 && root.includesMusic ? "/api/artists/" : ""
-        query: ({ q: root.queryText, limit: 20 })
-        failure: "Could not search music. Try again."
-        families: ["catalog"]
-    }
-
-    DesktopLiveRead {
-        id: songsRead
-        api: root.api
-        path: root.queryText.length > 0 && root.includesMusic ? "/api/songs/" : ""
-        query: ({ q: root.queryText, limit: 20 })
-        failure: "Could not search music. Try again."
-        families: ["catalog"]
+    ClientRead {
+        id: musicRead
+        client: root.client
+        name: root.queryText.length > 0 && root.includesMusic ? "search.music" : ""
+        parameters: ({ q: root.queryText })
     }
 
     Connections {
         target: root.router
         enabled: root.router !== null
         ignoreUnknownSignals: true
-        function onRouteChanged() { if (root.selfNavigating) return; root.load(); }
+        function onRouteChanged() { if (!root.selfNavigating) root.readQuery(); }
     }
 
     MusicPlayer {
         id: player
+        client: root.client
         controller: root.controller
-        api: root.api
     }
 
     Rectangle {
@@ -340,7 +287,7 @@ FocusScope {
                     emptyTitle: "Movies"
                     emptyDescription: root.movieEmptyText
                     loadingText: "Searching movies…"
-                    onRetryRequested: moviesRead.load()
+                    onRetryRequested: moviesRead.retry()
                 }
 
                 Column {
@@ -430,7 +377,7 @@ FocusScope {
                                 person: JSON.parse(model.json)
                                 router: root.router
                                 routePrefix: "/people/"
-                                subtitle: root.movieCountText(person)
+                                subtitle: person.countText
                             }
                         }
                     }
@@ -473,7 +420,7 @@ FocusScope {
                             delegate: DesktopButton {
                                 readonly property var franchise: JSON.parse(model.json)
                                 readonly property string positionKey: "franchise:" + franchise.collectionId
-                                text: franchise.name + " · " + root.movieCountText(franchise)
+                                text: franchise.name + " · " + franchise.countText
                                 variant: "secondary"
                                 size: "sm"
                                 onClicked: root.openFranchise(franchise)
@@ -518,7 +465,7 @@ FocusScope {
                             delegate: DesktopButton {
                                 readonly property var collection: JSON.parse(model.json)
                                 readonly property string positionKey: "collection:" + collection.publicId
-                                text: collection.name + " · " + root.movieCountText(collection)
+                                text: collection.name + " · " + collection.countText
                                 variant: "secondary"
                                 size: "sm"
                                 onClicked: root.openCollection(collection)
@@ -542,7 +489,7 @@ FocusScope {
                     emptyTitle: "Music"
                     emptyDescription: root.musicEmptyText
                     loadingText: "Searching music…"
-                    onRetryRequested: root.loadMusic()
+                    onRetryRequested: musicRead.retry()
                 }
 
                 Column {
@@ -570,12 +517,13 @@ FocusScope {
                                 height: implicitHeight
                                 contextKind: "artist"
                                 contextItem: artist
+                                client: root.client
                                 api: root.api
                                 controller: root.controller
                                 router: root.router
                                 auth: root.auth
                                 title: String(artist.name || "Unknown artist")
-                                artworkSource: root.coverOf(artist)
+                                artworkSource: artist.artworkUrl
                                 iconName: "artists"
                                 onActivated: root.openArtist(artist)
                             }
@@ -608,13 +556,14 @@ FocusScope {
                                 height: implicitHeight
                                 contextKind: "album"
                                 contextItem: album
+                                client: root.client
                                 api: root.api
                                 controller: root.controller
                                 router: root.router
                                 auth: root.auth
                                 title: String(album.title || "Untitled")
-                                subtitle: root.albumArtist(album)
-                                artworkSource: root.coverOf(album)
+                                subtitle: album.artistName
+                                artworkSource: album.artworkUrl
                                 iconName: "albums"
                                 onActivated: root.openAlbum(album)
                             }
@@ -646,11 +595,12 @@ FocusScope {
                                 width: parent.width
                                 title: String(song.title || "Untitled")
                                 subtitle: String(song.artistName || song.albumName || "")
-                                artworkSource: String(song.artworkUrl || "")
-                                durationText: root.formatDuration(song.length)
+                                artworkSource: song.artworkUrl
+                                durationText: song.lengthText
                                 badgeText: song.available === false ? "Unavailable" : ""
                                 available: song.available !== false
                                 songData: song
+                                client: root.client
                                 api: root.api
                                 controller: root.controller
                                 router: root.router

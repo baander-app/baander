@@ -3,6 +3,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Shell
+import Baander.Test
 
 /** The shell's shortcuts, quick search, queue, lyrics, details, panel size and recent items. */
 TestCase {
@@ -162,8 +163,11 @@ TestCase {
         };
     }
 
-    /** The application's client, which pages find under this name. */
+    /** The application's clients, which pages find under these names. */
     property var desktopApi: null
+    property var desktopClient: null
+
+    Component { id: clientComponent; ScriptedClient {} }
 
     function createShell(options) {
         const extra = options || ({});
@@ -174,6 +178,9 @@ TestCase {
         const api = createTemporaryObject(apiComponent, testCase);
         api.routes = Object.assign(baseRoutes(), extra.routes || {});
         testCase.desktopApi = api;
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        testCase.desktopClient = client;
         const live = createTemporaryObject(liveComponent, testCase);
         const settings = createTemporaryObject(settingsComponent, testCase);
         const auth = createTemporaryObject(authComponent, testCase);
@@ -185,7 +192,7 @@ TestCase {
         wait(0);
         shell.focusInitial();
         return { host: host, controller: controller, engine: controller.musicEngine, queue: controller.playbackQueue,
-                 api: api, live: live, settings: settings, auth: auth, shell: shell };
+                 api: api, client: client, live: live, settings: settings, auth: auth, shell: shell };
     }
 
     function titles(queue) { return queue.queue.map(track => track.title); }
@@ -416,6 +423,7 @@ TestCase {
         tryCompare(spotlight, "loading", false);
         compare(labels(spotlight), ["Albums", "New Album"]);
         late();
+        wait(20);
         compare(labels(spotlight), ["Albums", "New Album"]);
 
         // Also while the next query is still being typed.
@@ -423,7 +431,12 @@ TestCase {
         tryVerify(() => f.api.held.length === 3);
         spotlight.input.text = "oldest";
         f.api.held[2]();
+        wait(20);
         compare(labels(spotlight).indexOf("Old Album"), -1);
+
+        // Until the words are those of that answer again.
+        spotlight.input.text = "old";
+        tryVerify(() => labels(spotlight).indexOf("Old Album") > 0);
     }
 
     function test_quick_search_plays_a_song_and_selects_an_album() {
@@ -450,6 +463,7 @@ TestCase {
 
         spotlight = openSpotlight(f);
         compare(spotlight.input.text, "");
+        compare(labels(spotlight), []);
         type("abba");
         tryVerify(() => spotlight.rows.length > 0);
         keyClick(Qt.Key_Down);
@@ -519,7 +533,7 @@ TestCase {
         tryVerify(() => title() === "ABBA");
         tryCompare(findChild(panel, "contextSelectionFact-Albums"), "value", "14");
         findChild(panel, "contextSelectionPlay").activate();
-        compare(f.queue.started.tracks.length, 2);
+        tryVerify(() => f.queue.started && f.queue.started.tracks.length === 2);
 
         DesktopSelection.select("song", "song-92");
         tryVerify(() => title() === "Dancing Queen");
@@ -565,10 +579,13 @@ TestCase {
         f.api.holding = ["/api/albums/album-8", "/api/albums/album-9"];
         f.api.held = [];
         DesktopSelection.select("album", "album-9");
+        tryVerify(() => f.api.held.length === 1);
         DesktopSelection.select("album", "album-8");
-        compare(f.api.held.length, 2);
+        tryVerify(() => f.api.held.length === 2);
         f.api.held[1]();
+        tryCompare(findChild(panel, "contextSelectionTitle"), "text", "Ring Ring");
         f.api.held[0]();
+        wait(20);
         compare(findChild(panel, "contextSelectionTitle").text, "Ring Ring");
     }
 
@@ -712,7 +729,7 @@ TestCase {
         compare(f.api.sent("/api/user/recent")[0].query, { limit: 5, mediaType: "music" });
 
         songs = [{ publicId: "r2", songTitle: "SOS", songPublicId: "s2", albumPublicId: "album-9", artistName: "ABBA", lastPlayedAt: minutes(0) }].concat(songs);
-        f.live.changed(["activity"]);
+        f.client.change(["activity"]);
         tryVerify(() => findChild(sidebar, "sidebarRecent-0").title === "SOS");
         compare(findChild(sidebar, "sidebarRecent-1").title, "Waterloo");
 
@@ -755,6 +772,7 @@ TestCase {
         f.shell.loadAccount();
         compare(f.shell.contextPanel.details.kind, "");
         verify(findChild(sidebar, "sidebarRecent-0") === null);
+        tryVerify(() => f.api.held.length === 1);
         f.api.held[0]();
         tryVerify(() => findChild(sidebar, "sidebarRecent-0") !== null && findChild(sidebar, "sidebarRecent-0").title === "SOS");
         compare(f.api.sent("/api/user/sidebar-config/music").length, configs + 1);

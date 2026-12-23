@@ -258,6 +258,7 @@ FocusScope {
                             objectName: page.prefix + "Card-" + index
                             kind: page.kind
                             item: JSON.parse(model.json)
+                            client: page.client
                             api: page.api
                             controller: page.controller
                             router: page.router
@@ -283,6 +284,7 @@ FocusScope {
                             kind: page.kind
                             item: JSON.parse(model.json)
                             trailingText: String(item.year || "")
+                            client: page.client
                             api: page.api
                             controller: page.controller
                             router: page.router

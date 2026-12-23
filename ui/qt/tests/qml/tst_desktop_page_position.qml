@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
+import Baander.Test
 
 /** Back, Forward and a data reload keep a page's scroll position and focused card. */
 TestCase {
@@ -48,10 +49,16 @@ TestCase {
             width: 1280
             height: 800
             property var api: null
+            readonly property alias client: scripted
             property alias router: routerItem
             property alias routeView: routeViewItem
             property alias outsideField: outsideFieldItem
             property QtObject player: QtObject { property bool playerOpen: false }
+
+            ScriptedClient {
+                id: scripted
+                server: shell.api
+            }
 
             DesktopRouter { id: routerItem }
 
@@ -61,8 +68,9 @@ TestCase {
                 router: routerItem
                 controller: shell.player
                 onScreenLoaded: function(screen) {
-                    screen.api = shell.api;
-                    if (typeof screen.load === "function") screen.load();
+                    if (screen.api !== undefined) screen.api = shell.api;
+                    if (screen.client !== undefined) screen.client = shell.client;
+                    else if (typeof screen.load === "function") screen.load();
                 }
             }
 

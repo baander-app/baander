@@ -9,18 +9,14 @@ import Baander.Desktop.Components
  */
 Item {
     id: root
+    property var client: null
     property var api: null
     property string albumId: ""
     property bool isAdmin: false
     property bool dismissed: false
 
     /** This album first: when another one is kept, this is the album that is merged into it. */
-    readonly property var albums: {
-        const all = duplicatesRead.rows.reduce((albums, group) => albums.concat(helper.arrayOf(group.albums)), []);
-        const distinct = all.filter((album, i) => all.findIndex(other => other.publicId === album.publicId) === i);
-        return distinct.filter(album => album.publicId === root.albumId)
-            .concat(distinct.filter(album => album.publicId !== root.albumId));
-    }
+    readonly property var albums: duplicatesRead.rows
     readonly property int duplicateCount: root.albums.filter(album => album.publicId !== root.albumId).length
     readonly property bool shown: root.duplicateCount > 0 && !root.dismissed
     readonly property alias read: duplicatesRead
@@ -29,18 +25,15 @@ Item {
 
     signal merged(string targetId, string sourceId)
 
-    // It stays visible without a height, because the live read rests while it is hidden.
+    // It stays visible without a height, because the core reads nothing for it while it is hidden.
     implicitHeight: root.shown ? Math.max(label.implicitHeight, actions.height) + 16 : 0
     height: implicitHeight
 
-    MusicApi { id: helper; api: root.api }
-
-    DesktopLiveRead {
+    ClientRead {
         id: duplicatesRead
-        api: root.api
-        path: root.isAdmin && root.albumId.length > 0 ? "/api/albums/" + encodeURIComponent(root.albumId) + "/duplicates" : ""
-        families: ["catalog"]
-        onPathChanged: Qt.callLater(duplicatesRead.load)
+        client: root.client
+        name: root.isAdmin && root.albumId.length > 0 ? "library.albumDuplicates" : ""
+        parameters: ({ publicId: root.albumId })
     }
 
     Rectangle {
@@ -108,7 +101,7 @@ Item {
         onMerged: (targetId, sourceId) => {
             DesktopToasts.success("The albums have been merged.");
             root.merged(targetId, sourceId);
-            duplicatesRead.load();
+            duplicatesRead.retry();
         }
     }
 }

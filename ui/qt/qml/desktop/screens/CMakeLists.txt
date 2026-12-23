@@ -36,7 +36,6 @@ qt_add_qml_module(desktop_screens
         music/MusicCatalogCard.qml
         music/MusicCatalogRow.qml
         music/MusicCatalogPage.qml
-        music/play-requests.js
         music/MusicListColumns.qml
         music/MusicListHeader.qml
         music/MusicListRow.qml
@@ -51,7 +50,6 @@ qt_add_qml_module(desktop_screens
         media/DesktopPageScrollArea.qml
         media/DesktopLiveRead.qml
         media/DesktopRowModel.qml
-        media/DesktopPagedRead.qml
         media/DesktopViewMemory.qml
         media/DesktopTile.qml
         media/DesktopTextLink.qml

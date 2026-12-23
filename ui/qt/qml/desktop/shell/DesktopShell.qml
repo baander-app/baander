@@ -15,6 +15,7 @@ FocusScope {
     property var controller: typeof appController !== "undefined" ? appController : null
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property var auth: null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var live: typeof desktopLive !== "undefined" ? desktopLive : null
     property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
@@ -452,8 +453,8 @@ FocusScope {
             anchors.bottom: parent.bottom
             router: router
             controller: root.controller
+            client: root.client
             api: root.api
-            live: root.live
             notificationCenter: notificationCenter
             isAdmin: root.isAdmin
             isSuperAdmin: root.isSuperAdmin
@@ -487,8 +488,8 @@ FocusScope {
             visible: root.contextPanelOpen
             enabled: visible
             controller: root.controller
+            client: root.client
             api: root.api
-            live: root.live
             isAdmin: root.isAdmin
             panelWidth: root.localSettings && root.localSettings.contextPanelWidth > 0
                 ? root.localSettings.contextPanelWidth : DesktopTheme.layout.contextPanelWidth
@@ -555,7 +556,7 @@ FocusScope {
     DesktopSpotlight {
         id: spotlight
         objectName: "desktopSpotlight"
-        api: root.api
+        client: root.client
         controller: root.controller
     }
 

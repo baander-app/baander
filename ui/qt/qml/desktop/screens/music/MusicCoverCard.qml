@@ -24,6 +24,7 @@ FocusScope {
     property string selectId: root.contextItem && root.contextItem.publicId ? String(root.contextItem.publicId) : ""
     /** Marks the card, for what a card shows apart from the selection. */
     property bool marked: false
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -158,11 +159,11 @@ FocusScope {
         id: itemContextMenu
         objectName: "musicCardContextMenu"
         contextItem: root.contextItem
+        client: root.client
         api: root.api
         controller: root.controller
         router: root.router
         auth: root.auth
-        artworkUrl: root.artworkSource
     }
 
     Keys.onPressed: function(event) {

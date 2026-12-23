@@ -87,7 +87,10 @@ routes.upload("albums.setCover", "/api/albums/{albumId}/cover", "cover");
   cursor parts. A change in one of its data families reads it again, but only while the screen is
   shown. The changes of 100 ms become one read, reads keep 500 ms between them, and a failed one
   is repeated after 1 second and then after ever longer waits, up to 30 seconds. What is shown
-  stays until the whole answer is there. Only the newest read counts.
+  stays until the whole answer is there. Only the newest read counts. `describeRow` and
+  `describeValue` add what every client shows of the data, such as a length as text, and `arrange`
+  groups or leaves out rows of the parts read so far. Pass a function instead when the request
+  depends on the parameters.
 - `write` adds an operation. A parameter in braces goes into the path, the others into the body.
 - `upload` adds an operation that sends a picture as a form.
 - `document` adds preferences that clients save over each other with a version. One save runs at a

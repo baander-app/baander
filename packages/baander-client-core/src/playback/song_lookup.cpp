@@ -1,6 +1,7 @@
 #include "baander/client/playback/song_lookup.h"
 
 #include "baander/client/base/text.h"
+#include "baander/client/library/music.h"
 
 #include <algorithm>
 #include <set>
@@ -12,29 +13,6 @@ namespace {
 
 /** The most songs the server gives in one answer. */
 constexpr std::size_t kPageSize = 100;
-
-Json trackFromSong(const Json &song)
-{
-    const std::string artist = song["artistName"].string();
-    const std::string album = song["albumName"].string();
-    const std::string albumId = song["albumId"].string();
-    const double length = song["length"].number();
-    return Json::object({
-        {"kind", "song"},
-        {"publicId", song["publicId"].string()},
-        {"title", song["title"].string()},
-        {"artistName", artist},
-        {"albumName", album},
-        {"subtitle", artist.empty() ? album : artist},
-        {"albumId", albumId},
-        {"albumPublicId", albumId},
-        {"albumLanguage", song["albumLanguage"].string()},
-        {"length", length},
-        {"duration", length},
-        {"available", song["available"].boolean(true)},
-        {"year", song["year"]},
-    });
-}
 
 } // namespace
 

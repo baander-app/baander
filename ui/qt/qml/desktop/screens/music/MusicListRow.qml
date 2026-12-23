@@ -12,6 +12,7 @@ FocusScope {
     property int songIndex: 0
     /** The `MusicListColumns` that the header above shares. */
     required property var layout
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -35,8 +36,8 @@ FocusScope {
         case "album": return String(item.albumName || "");
         case "year": return String(item.year || "");
         case "genre": return String(item.genre || "");
-        case "duration": return itemContextMenu.player.formatDuration(item.length || item.duration) || "\u2014";
-        case "bitrate": return item.bitrate > 0 ? Math.round(item.bitrate / 1000) + " kbps" : "";
+        case "duration": return item.lengthText || "\u2014";
+        case "bitrate": return String(item.bitrateText || "");
         case "format": return String(item.format || "");
         case "createdAt": return DesktopRelativeTime.date(item.createdAt);
         }
@@ -118,6 +119,7 @@ FocusScope {
         id: itemContextMenu
         objectName: "musicListRowContextMenu"
         contextItem: root.song
+        client: root.client
         api: root.api
         controller: root.controller
         router: root.router

@@ -3,8 +3,8 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Home page for a media type whose only web surface is the recent-items list read from
- * `/api/user/recent`. The server has no dedicated podcast, concert or ebook endpoints yet.
+ * Home page of a media type that has nothing but its recent items. The server has no dedicated podcast, concert or
+ * ebook endpoints yet.
  */
 FocusScope {
     id: root
@@ -13,7 +13,7 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string routeName: ""
     property string title: "Media"
     property string subtitle: ""
@@ -23,10 +23,10 @@ FocusScope {
     property string mediaType: "music"
     property int limit: 10
 
-    property string state: "loading"
-    property string errorMessage: ""
-    property var items: []
-    property int loadGeneration: 0
+    readonly property string state: recentRead.loading ? "loading" : (recentRead.errorMessage.length > 0 ? "error" : "ready")
+    readonly property alias errorMessage: recentRead.errorMessage
+    readonly property alias items: recentRead.rows
+    readonly property alias read: recentRead
 
     readonly property alias header: header
     readonly property alias loadingSpinner: loadingSpinner
@@ -36,68 +36,12 @@ FocusScope {
 
     function focusInitial() { root.forceActiveFocus(); }
 
-    function responseError(response) {
-        if (!response) return "The request failed.";
-        if (response.error && String(response.error).length > 0) return String(response.error);
-        if (response.errorReason && String(response.errorReason).length > 0) return String(response.errorReason);
-        if (response.status) return "The server answered with status " + response.status + ".";
-        return "The request failed.";
+    ClientRead {
+        id: recentRead
+        client: root.client
+        name: "activity.recent"
+        parameters: ({ mediaType: root.mediaType, limit: root.limit })
     }
-
-    function mapItem(item) {
-        const title = item.songTitle || item.albumTitle || item.movieTitle || item.title || "Unknown";
-        const subtitle = item.artistName || item.directorName || "";
-        const cover = item.coverImage && item.coverImage.url ? String(item.coverImage.url) : "";
-        const poster = item.posterImage && item.posterImage.url ? String(item.posterImage.url) : "";
-        const isMovie = item.movieId !== undefined && item.movieId !== null
-            || item.moviePublicId !== undefined && item.moviePublicId !== null
-            || (item.movieTitle !== undefined && item.movieTitle !== null);
-        return {
-            title: String(title),
-            subtitle: String(subtitle),
-            thumbnailUrl: cover.length > 0 ? cover : poster,
-            mediaType: isMovie ? "movies" : "music",
-            publicId: isMovie
-                ? String(item.moviePublicId || item.publicId || "")
-                : String(item.songPublicId || item.publicId || ""),
-            lastPlayedAt: item.lastPlayedAt ? String(item.lastPlayedAt) : ""
-        };
-    }
-
-    function load() {
-        if (!root.api) {
-            root.state = "error";
-            root.errorMessage = "The desktop API bridge is not connected.";
-            return;
-        }
-        root.loadGeneration += 1;
-        const generation = root.loadGeneration;
-        root.state = "loading";
-        root.errorMessage = "";
-        const callback = function(response) {
-            if (generation !== root.loadGeneration) return;
-            if (!response || response.ok !== true) {
-                root.state = "error";
-                root.errorMessage = root.responseError(response);
-                return;
-            }
-            const payload = response.data;
-            const raw = payload && payload.data !== undefined ? payload.data : payload;
-            const list = Array.isArray(raw) ? raw : [];
-            const mapped = [];
-            for (let i = 0; i < list.length; ++i) mapped.push(root.mapItem(list[i] || {}));
-            root.items = mapped;
-            root.state = "ready";
-        };
-        if (typeof root.api.getWithQuery === "function") {
-            root.api.getWithQuery("/api/user/recent", { limit: root.limit, mediaType: root.mediaType }, callback);
-        } else {
-            root.api.get("/api/user/recent?limit=" + encodeURIComponent(String(root.limit))
-                + "&mediaType=" + encodeURIComponent(root.mediaType), callback);
-        }
-    }
-
-    function reload() { root.load(); }
 
     anchors.fill: parent
     focus: false
@@ -140,7 +84,7 @@ FocusScope {
                 visible: root.state === "error"
                 title: "Could not load " + root.title.toLowerCase()
                 message: root.errorMessage
-                onRetryRequested: root.reload()
+                onRetryRequested: recentRead.retry()
             }
 
             DesktopEmptyState {
@@ -194,7 +138,7 @@ FocusScope {
                                 DesktopArtwork {
                                     width: 140
                                     height: 150
-                                    source: itemData && itemData.thumbnailUrl ? String(itemData.thumbnailUrl) : ""
+                                    source: itemData ? itemData.artworkUrl : ""
                                     iconName: root.iconName
                                     iconSize: 26
                                 }
@@ -224,6 +168,4 @@ FocusScope {
             Item { width: 1; height: 24 }
         }
     }
-
-    Component.onCompleted: root.load()
 }

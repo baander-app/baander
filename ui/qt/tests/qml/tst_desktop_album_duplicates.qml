@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 /** The duplicate notice of the album page and the dialog that merges two albums. */
 TestCase {
@@ -28,6 +29,7 @@ TestCase {
             function post(path, body, callback) { api.send("POST", path, body, {}, callback); }
         }
     }
+    Component { id: clientComponent; ScriptedClient {} }
     Component { id: authComponent; QtObject { property bool isAdmin: true } }
     Component { id: routerComponent; QtObject { property var replaced: []; function replace(path) { replaced = replaced.concat([path]); } } }
     Component { id: toastHostComponent; QtObject { property var shown: []; function notify(text, kind) { shown = shown.concat([[kind, text]]); } } }
@@ -56,26 +58,15 @@ TestCase {
                               { albumIds: ["album-1", "album-3"], confidence: 0.8, albumCount: 2, albums: albums.slice(1) }]),
             [merge]: ok({ publicId: "album-1" })
         }, extra.routes || {});
+        f.client = createTemporaryObject(clientComponent, testCase, { server: f.api });
+        tryCompare(f.client, "current", true);
         DesktopToasts.host = f.toasts;
         f.page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem,
-                                       { api: f.api, auth: f.auth, router: f.router, params: { publicId: "album-1" } });
+                                       { client: f.client, api: f.api, auth: f.auth, router: f.router, params: { publicId: "album-1" } });
         tryVerify(() => f.page.read.value !== null);
         f.notice = findChild(f.page, "musicDuplicateNotice");
-        if (f.auth.isAdmin) tryVerify(() => f.notice.read.generation > 0 && !f.notice.read.loading);
+        if (f.auth.isAdmin) tryVerify(() => f.api.sent(duplicates).length > 0 && !f.notice.read.loading);
         return f;
-    }
-
-    Component {
-        id: liveComponent
-        QtObject {
-            property bool ready: true
-            property var families: ["catalog"]
-            signal changed(var families)
-        }
-    }
-
-    function findReload(read) {
-        return Array.from(read.children).find(child => child.newerAvailable !== undefined);
     }
 
     function openMerge(f) {
@@ -97,12 +88,10 @@ TestCase {
     function test_the_notice_follows_the_library() {
         const f = openPage({ routes: { [duplicates]: ok([]) } });
         compare(f.notice.height, 0);
-        const reload = findReload(f.notice.read);
-        reload.live = createTemporaryObject(liveComponent, testCase);
         f.api.routes = Object.assign({}, f.api.routes, {
             [duplicates]: ok([{ albums: [{ publicId: "album-1", title: "Gold" }, { publicId: "album-2", title: "Gold" }] }])
         });
-        reload.live.changed(["catalog"]);
+        f.client.change(["catalog"]);
         tryVerify(() => f.notice.shown);
         verify(f.notice.height > 0);
     }
@@ -139,8 +128,7 @@ TestCase {
         dialog.confirmButton.activate();
         compare(f.api.sent(merge)[0].body, { targetPublicId: "album-1", sourcePublicId: "album-2" });
         compare(f.toasts.shown, [["success", "The albums have been merged."]]);
-        compare(f.api.sent("GET /api/albums/album-1").length, 2);
-        compare(f.api.sent(duplicates).length, 2);
+        tryVerify(() => f.api.sent("GET /api/albums/album-1").length === 2 && f.api.sent(duplicates).length === 2);
         compare(f.router.replaced, []);
     }
 

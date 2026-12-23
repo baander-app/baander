@@ -11,8 +11,8 @@ Rectangle {
     id: root
     property var router: null
     property var controller: null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
-    property var live: null
     property var notificationCenter: null
     property bool collapsed: false
     property bool isAdmin: false
@@ -598,8 +598,7 @@ Rectangle {
                 id: recentItems
                 width: parent.width
                 visible: !root.adminMode && !root.collapsed
-                api: root.api
-                live: root.live
+                client: root.client
                 media: root.router ? root.router.mediaMode : "music"
                 onOpenRequested: path => root.navigate(path)
             }

@@ -5,6 +5,7 @@ import Baander.Desktop.Components
 /** Every album of the library by decade and year, newest first. A decade can be collapsed. */
 Item {
     id: root
+    property var client: null
     property var api: null
     property var controller: null
     property var router: null
@@ -15,44 +16,20 @@ Item {
 
     readonly property alias read: albumsRead
     readonly property alias decadeRows: decadeRows
-    readonly property var decades: root.group(albumsRead.rows)
-
-    /** `[{ label, years: [{ label, albums }] }]`; albums without a year come last. */
-    function group(albums) {
-        const years = {};
-        const undated = [];
-        for (const album of albums) {
-            const year = Number(album.year) || 0;
-            if (year > 0) (years[year] = years[year] || []).push(album);
-            else undated.push(album);
-        }
-        const result = [];
-        for (const year of Object.keys(years).map(Number).sort((a, b) => b - a)) {
-            const label = Math.floor(year / 10) * 10 + "s";
-            if (result.length === 0 || result[result.length - 1].label !== label) result.push({ label: label, years: [] });
-            result[result.length - 1].years.push({ label: String(year), albums: years[year] });
-        }
-        if (undated.length > 0) result.push({ label: "Unknown", years: [{ label: "Unknown", albums: undated }] });
-        return result;
-    }
 
     function toggle(label) {
         root.collapsed = root.collapsed.indexOf(label) >= 0
             ? root.collapsed.filter(other => other !== label) : root.collapsed.concat([label]);
     }
 
-    DesktopPagedRead {
+    ClientRead {
         id: albumsRead
-        api: root.api
-        path: "/api/albums/"
-        query: ({ sort: "year", order: "asc" })
-        whole: true
-        families: ["catalog"]
-        failure: "Could not load albums."
-        Component.onCompleted: load()
+        client: root.client
+        name: "library.timeline"
     }
 
     MusicReadState {
+        id: stateView
         anchors.fill: parent
         read: albumsRead
         loadingText: "Loading albums…"
@@ -63,7 +40,7 @@ Item {
         anchors.fill: parent
         router: root.router
         ready: !albumsRead.loading
-        visible: albumsRead.rows.length > 0
+        visible: !stateView.visible
 
         Column {
             id: decadeColumn
@@ -74,7 +51,7 @@ Item {
             Repeater {
                 id: decadeRows
                 model: DesktopRowModel {
-                    items: root.decades
+                    items: albumsRead.rows
                     keyField: "label"
                 }
 
@@ -124,6 +101,7 @@ Item {
                                         width: 112
                                         kind: "album"
                                         item: JSON.parse(model.json)
+                                        client: root.client
                                         api: root.api
                                         controller: root.controller
                                         router: root.router
@@ -140,6 +118,6 @@ Item {
 
     Connections {
         target: DesktopSelection
-        function onSaved(kind, item) { if (kind === "album") albumsRead.merge(item); }
+        function onSaved(kind) { if (kind === "album") albumsRead.refresh(); }
     }
 }

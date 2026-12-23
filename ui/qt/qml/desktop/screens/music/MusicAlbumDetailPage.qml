@@ -11,6 +11,7 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.album"
@@ -21,17 +22,15 @@ FocusScope {
 
     readonly property string publicId: page.param("publicId")
     readonly property var album: albumRead.value || ({})
-    readonly property var songs: helper.arrayOf(page.album.songs)
-    readonly property var artists: helper.arrayOf(page.album.artists)
+    readonly property var songs: page.album.songs || []
+    readonly property var artists: page.album.artists || []
     readonly property string albumTitle: String(page.album.title || "Album")
-    readonly property string artistName: page.artists.map(artist => String(artist.name || ""))
-        .filter(name => name.length > 0).join(", ")
+    readonly property string artistName: String(page.album.artistName || "")
     readonly property string firstArtistId: page.artists.length > 0 ? String(page.artists[0].publicId || "") : ""
-    readonly property string artworkUrl: page.album.coverImage && page.album.coverImage.url
-        ? String(page.album.coverImage.url) : ""
+    readonly property string artworkUrl: String(page.album.artworkUrl || "")
     readonly property string metaLine: [page.artistName, page.album.year, page.album.type, page.album.label, page.album.language]
         .filter(part => part).join(" · ")
-    readonly property bool playable: page.songs.some(song => song.available !== false)
+    readonly property bool playable: page.album.playable === true
     readonly property bool isAdmin: page.auth !== null && page.auth.isAdmin === true
 
     readonly property alias read: albumRead
@@ -62,51 +61,30 @@ FocusScope {
         else page.router.navigate("/music/albums");
     }
 
-    function extras() {
-        return {
-            artworkUrl: page.artworkUrl,
-            albumName: page.albumTitle,
-            albumId: page.publicId,
-            albumLanguage: String(page.album.language || ""),
-            artistName: page.artistName
-        };
-    }
-
     function playAll(shuffle) {
-        if (!player.playAll(page.publicId, page.albumTitle, page.songs, page.extras(), shuffle)) {
-            DesktopToasts.error(player.lastError);
-        }
+        player.play({ kind: "album", item: page.album, shuffle: shuffle });
     }
 
     function playFrom(index) {
-        if (!player.playSongFromList(page.publicId, page.albumTitle, page.songs, index, page.extras())) {
-            DesktopToasts.error(player.lastError);
-        }
+        player.play({ kind: "album", item: page.album, index: index });
     }
-
-    Component.onCompleted: albumRead.load()
 
     Connections {
         target: DesktopSelection
-        function onSaved(kind, item) {
-            if (albumRead.value === null) return;
-            // A MusicBrainz match can bring the songs as well.
-            const changes = kind === "album" && item.publicId === page.publicId ? item
-                : (kind === "song" ? { songs: helper.withSaved(page.songs, item) }
-                    : (kind === "artist" ? { artists: helper.withSaved(page.artists, item) } : {}));
-            albumRead.show(Object.assign({}, page.album, changes), albumRead.meta);
-        }
+        function onSaved() { albumRead.refresh(); }
     }
 
-    MusicApi { id: helper; api: page.api }
-    MusicPlayer { id: player; controller: page.controller; api: page.api }
+    MusicPlayer {
+        id: player
+        client: page.client
+        controller: page.controller
+    }
 
-    DesktopLiveRead {
+    ClientRead {
         id: albumRead
-        api: page.api
-        path: page.publicId.length > 0 ? "/api/albums/" + encodeURIComponent(page.publicId) : ""
-        families: ["catalog"]
-        failure: "Could not load the album."
+        client: page.client
+        name: page.publicId.length > 0 ? "library.album" : ""
+        parameters: ({ publicId: page.publicId })
     }
 
     MusicAddToPlaylistDialog {
@@ -172,7 +150,7 @@ FocusScope {
             MusicLoveButton {
                 id: loveButton
                 objectName: "musicAlbumLove"
-                api: page.api
+                client: page.client
                 kind: "album"
                 publicId: page.publicId
             }
@@ -215,12 +193,13 @@ FocusScope {
         MusicDuplicateNotice {
             objectName: "musicDuplicateNotice"
             width: parent.width
+            client: page.client
             api: page.api
             albumId: page.publicId
             isAdmin: page.isAdmin
             onMerged: (targetId, sourceId) => {
                 if (sourceId === page.publicId) page.router.replace("/music/albums/" + encodeURIComponent(targetId));
-                else albumRead.load();
+                else albumRead.retry();
             }
         }
     }
@@ -229,6 +208,7 @@ FocusScope {
         id: headerMenu
         objectName: "musicAlbumHeaderMenu"
         parent: header
+        client: page.client
         api: page.api
         controller: page.controller
         router: page.router
@@ -335,6 +315,7 @@ FocusScope {
                         width: tracks.width
                         selects: true
                         songData: song
+                        client: page.client
                         api: page.api
                         controller: page.controller
                         router: page.router
@@ -343,7 +324,7 @@ FocusScope {
                         title: String(song.title || "Unknown")
                         subtitle: [song.artistName, song.albumName || page.albumTitle].filter(part => part).join(" · ")
                         artworkSource: page.artworkUrl
-                        durationText: player.formatDuration(song.length)
+                        durationText: song.lengthText
                         available: song.available !== false
                         badgeText: song.available === false ? "Unavailable" : ""
                         showAdd: true

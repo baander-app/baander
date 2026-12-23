@@ -59,9 +59,26 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 |---|---|
 | `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
 | `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
-| `library.albums` | A list, with the parameters of the server's: `q`, `sort`, `order`, `genre`, `artistId` |
-| `library.artists` | A list, with `q`, `sort`, `order`, `genre` |
+| `library.albums` | A list, with the parameters of the server's: `q`, `sort`, `order`, `genre`, `artistId`. A row also has `artistName` and `artworkUrl` |
+| `library.artists` | A list, with `q`, `sort`, `order`, `genre`. A row also has `artworkUrl` |
 | `library.genres` | A list without parts: the genres that have no parent, or all of them with `flat` |
+| `library.songs` | A list, with `q`, `sort`, `order`, `genres`, `artistId`, `albumId`, `publicIds`. A row also has `artworkUrl`, `lengthText` and `bitrateText` |
+| `library.song`, `library.album`, `library.artist` | The one with `publicId`, and `facts` about it as `code`, `label` and `value`. An album also has `playable`, and its songs are those of a list |
+| `library.artistPerson` | The person behind the artist `publicId`; the failure has the status 404 when there is none |
+| `library.albumDuplicates` | Albums that look like `publicId`, with that one first |
+| `library.timeline` | Every album: rows with a decade as `label` and its `years`, each with `label` and `albums` |
+| `library.playlists` | A list. A row also has `songsText` |
+| `radio.starred` | The starred stations, each with its `stationId` |
+| `recommendations.forYou` | Suggested songs, at most `limit`: `song`, `explanation` |
+| `recommendations.bySource` | Rows with `key`, `title` and `items`; an item has the `target` it recommends and its `target_type` |
+| `activity.history` | A list of the music that was played: `title`, `song`, `album`, `playedAt`, `playsText` |
+| `activity.periods` | The same in rows with `label` and `items`, from today on back. `utcOffset` is that of the clock of the device, in minutes |
+| `activity.recent` | What was played last in `mediaType`, at most `limit`: `title`, `subtitle`, `artworkUrl`, `openKind` and `openId` |
+| `favorites.state` | `favorite` of the song, album, artist or movie with `kind` and `publicId` |
+| `favorites.songs`, `favorites.albums`, `favorites.artists` | Lists of 48 rows in a part |
+| `search.music` | `artists`, `albums` and `songs` for the words `q`, at most as many as the parameters of these names say, or 20. It is loading until all three are there; a failure of one leaves the others |
+| `search.movies` | `movies`, `people`, `franchises` and `collections` for the words `q` |
+| `movies.movie` | The movie `movieId` |
 | `live.changes` | `families` of data to read again. It reports nothing before the first change |
 
 A list or another state read from the server has these members. It reads again when the server
@@ -110,6 +127,15 @@ those of the server's list. A call instead of a watch gives the first answer.
 | `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
 | `live.pause`, `live.resume` | | nothing |
 | `library.image` | `address` from a row of the server | bytes with their media type |
+| `music.tracks` | What to play: `kind` (`song`, `album` or `artist`) with the `item` as a state has it, or `songs` with the list, its `name`, its `sourceId` and `from`, the names its songs lack. `index` or `songId` is the song to begin with, `shuffle` mixes them, and `queue` says that they join the queue | `sourceId`, `name`, `tracks`, `index` of the first one to play, and `notice`, a sentence to show or an empty one |
+| `favorites.set` | `kind`, `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
+| `genres.create` | `name`, `slug`, `mbid` | the genre |
+| `genres.slug` | `name` | `slug` to offer |
+
+`music.tracks` reads the songs of an album or an artist that has none in its `item`, and leaves out the
+ones that cannot be played. It fails with `song_unavailable`, `album_empty` or `nothing_playable`. One
+that plays ends with `overtaken` when the next one is called before its songs are there; an app says
+nothing of it.
 
 An operation of `session` fails with `busy` while another one keeps `loading` true, and with
 `abandoned` when a logout, another account, another server or a newer call of the same name

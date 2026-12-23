@@ -46,6 +46,11 @@ struct ResourceRequest
      */
     std::function<void(Json &row)> describeRow{};
     std::function<void(Json &value)> describeValue{};
+    /**
+     * Makes the rows to show of the described rows of every part, for a list that leaves some of them out,
+     * orders them itself or shows them in groups.
+     */
+    std::function<Json::Array(const Json::Array &rows)> arrange{};
     /** For data whose changes the server does not announce; 0 for never. */
     seconds sampleEvery{0};
     /** What to say when the server gives no reason. */
@@ -109,7 +114,7 @@ public:
     /** During the screen's own writes and a person's edits. The answer of a read before them is dropped. */
     void setHeld(bool held);
 
-    /** Puts the new values of a saved item into its row. */
+    /** Puts the new values of a saved item into its row, or into the value when that is the item. */
     void merge(const Json &item);
 
     /** The state has changed. */
@@ -135,6 +140,10 @@ private:
     void drop();
     void clear();
 
+    /** The rows of the server that are shown, before arrange(). */
+    const Json::Array &serverRows() const { return request_.arrange ? serverRows_ : state_.rows; }
+    void showRows(Json::Array rows);
+
     template<class Value>
     void set(Value &member, Value value)
     {
@@ -153,6 +162,8 @@ private:
     /** The page that is shown first. */
     int page_ = 1;
     int shownParts_ = 0;
+    /** Empty for a list that shows every row as it comes. */
+    Json::Array serverRows_;
     Json nextPlace_;
     std::optional<Run> run_;
     /** The part that is on its way, or 0. */

@@ -130,19 +130,23 @@ TestCase {
             "GET /api/user/songs/loved/state": ok({ data: { "song-91": false } }),
             "PATCH /api/albums/album-9": patchRoute(items, "album"),
             "PATCH /api/artists/artist-9": patchRoute(items, "artist"),
-            "PATCH /api/songs/song-91": patchRoute(items, "song")
+            "PATCH /api/songs/song-91": body => {
+                const answer = patchRoute(items, "song")(body);
+                items.album.songs[0].title = items.song.title;
+                return answer;
+            }
         }, extra.routes || {});
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
         const live = createTemporaryObject(liveComponent, testCase);
         const auth = createTemporaryObject(authComponent, testCase, { isAdmin: extra.isAdmin !== false });
         const shell = createTemporaryObject(shellComponent, host, {
-            controller: createTemporaryObject(controllerComponent, testCase), api: api, live: live, auth: auth, isAdmin: auth.isAdmin
+            controller: createTemporaryObject(controllerComponent, testCase), client: client, api: api, live: live, auth: auth, isAdmin: auth.isAdmin
         });
         verify(shell !== null);
         tryVerify(() => shell.routeView.currentScreen !== null);
         // The new screen takes the focus from the event loop.
         wait(0);
-        const client = createTemporaryObject(clientComponent, testCase, { server: api });
-        tryCompare(client, "current", true);
         return { host: host, items: items, api: api, client: client, live: live, auth: auth, shell: shell, panel: shell.contextPanel };
     }
 
@@ -153,7 +157,7 @@ TestCase {
         wait(0);
         const page = f.shell.routeView.currentScreen;
         page.auth = f.auth;
-        page.api = f.api;
+        if (page.api !== undefined) page.api = f.api;
         if (page.client !== undefined) page.client = f.client;
         return page;
     }
@@ -195,7 +199,6 @@ TestCase {
     function test_an_edited_title_is_saved_alone_and_shows_in_details_and_on_the_page() {
         const f = createShell();
         const page = openPage(f, "/music/albums/album-9", "music.album");
-        page.read.load();
         tryCompare(page, "albumTitle", "Arrival");
         findChild(page, "musicAlbumEdit").activate();
         compare(f.shell.activeContextTab, "details");
@@ -206,13 +209,13 @@ TestCase {
         tryVerify(() => f.api.sent(patchAlbum).length === 1);
         compare(f.api.sent(patchAlbum)[0].body, { title: "Arrivals" });
         compare(toasts(f), ["Album updated"]);
-        compare(page.albumTitle, "Arrivals");
+        tryCompare(page, "albumTitle", "Arrivals");
         compare(page.artworkUrl, testCase.oldCover);
         compare(page.songs.length, 1);
 
         findChild(f.panel, "contextSelectionEdit").activate();
         tryVerify(() => findChild(f.panel, "metadataEditor") === null);
-        compare(findChild(f.panel, "contextSelectionTitle").text, "Arrivals");
+        tryCompare(findChild(f.panel, "contextSelectionTitle"), "text", "Arrivals");
         compare(findChild(f.panel, "contextSelectionTrack-0").title, "Dancing Queen");
         wait(900);
         compare(f.api.sent(patchAlbum).length, 1);
@@ -229,7 +232,7 @@ TestCase {
         compare(page.rows[0].artists[0].name, "ABBA");
 
         const album = openPage(f, "/music/albums/album-9", "music.album");
-        album.read.load();
+        tryVerify(() => album.songs.length === 1);
         DesktopSelection.edit("song", "song-91");
         tryVerify(() => findChild(f.panel, "metadataField-track") !== null);
         type(f, "title", "Dancing King");
@@ -237,25 +240,25 @@ TestCase {
     }
 
     function test_a_long_song_list_stays_where_it_is_scrolled_data() {
-        return [{ tag: "column browser", path: "/music/songs", name: "music.songs", list: "columnBrowserSongs",
-                  load: page => page.columnBrowser.loadSongs() },
+        return [{ tag: "column browser", path: "/music/songs", name: "music.songs", list: "columnBrowserSongs", open: () => {} },
                 { tag: "browse list", path: "/music/browse", name: "music.browse", list: "musicBrowseSongList",
-                  load: page => page.setViewMode("list") }];
+                  open: page => page.setViewMode("list") }];
     }
 
     function test_a_long_song_list_stays_where_it_is_scrolled(data) {
         const songs = Array.from({ length: 200 }, (_, i) => ({ publicId: "song-" + i, title: "Song " + i, artistName: "ABBA", length: 200, available: true }));
-        const f = createShell({ routes: { "GET /api/songs/": ok({ data: songs, meta: { total: 200 } }), "GET /api/artists/": ok({ data: [] }) } });
+        const f = createShell({ routes: { "GET /api/songs/": () => ok({ data: songs, meta: { total: 200 } }), "GET /api/artists/": ok({ data: [] }) } });
         const page = openPage(f, data.path, data.name);
-        data.load(page);
+        data.open(page);
         const list = findChild(page, data.list);
         verify(list !== null);
         tryVerify(() => list.count >= 200);
         list.contentY = 1600;
-        DesktopSelection.saved("song", { publicId: "song-60", title: "Waterloo" });
-        const saved = JSON.parse(list.model.get(60).json);
-        compare(saved.title, "Waterloo");
-        compare(saved.artistName, "ABBA");
+        songs[60] = Object.assign({}, songs[60], { title: "Waterloo" });
+        DesktopSelection.saved("song");
+        const saved = () => JSON.parse(list.model.get(60).json);
+        tryVerify(() => saved().title === "Waterloo");
+        compare(saved().artistName, "ABBA");
         wait(50);
         compare(list.contentY, 1600);
     }
@@ -370,7 +373,7 @@ TestCase {
         type(f, "title", "Mine");
         f.items.album.title = "Theirs";
         f.items.album.label = "Polydor";
-        f.live.changed(["catalog"]);
+        f.client.change(["catalog"]);
         const notice = findChild(f.panel, "metadataConflict");
         tryCompare(notice, "visible", true);
         const row = findChild(notice, "metadataConflictField-title");
@@ -392,7 +395,7 @@ TestCase {
         const f = openEditor();
         type(f, "title", "Mine");
         f.items.album.title = "Theirs";
-        f.live.changed(["catalog"]);
+        f.client.change(["catalog"]);
         tryCompare(findChild(f.panel, "metadataConflict"), "visible", true);
         DesktopSelection.follow("artist", "artist-9");
         compare(toasts(f), ["Your unsaved edits were dropped, because the album changed on the server."]);
@@ -403,35 +406,39 @@ TestCase {
     function test_a_read_that_began_before_a_save_does_not_bring_the_old_value_back() {
         const f = openEditor();
         type(f, "title", "Mine");
-        const old = JSON.parse(JSON.stringify(f.items.album));
-        f.api.routes = Object.assign({}, f.api.routes, { "GET /api/albums/album-9": ok({ data: old }) });
         f.api.holding = ["GET /api/albums/album-9"];
-        f.live.changed(["catalog"]);
+        f.client.change(["catalog"]);
         tryVerify(() => f.api.held.length === 1);
         tryVerify(() => f.api.sent(patchAlbum).length === 1);
         f.api.held[0]();
+        wait(20);
         compare(field(f, "title").input.text, "Mine");
-        compare(f.panel.details.title, "Mine");
+        verify(!findChild(f.panel, "metadataConflict").visible);
+        // It is read again after the save.
+        tryVerify(() => f.api.held.length === 2);
+        f.api.held[1]();
+        tryCompare(f.panel.details, "title", "Mine");
+        compare(field(f, "title").input.text, "Mine");
     }
 
     function test_a_match_shows_on_the_album_page() {
         const f = createShell();
         const page = openPage(f, "/music/albums/album-9", "music.album");
-        page.read.load();
+        tryVerify(() => page.songs.length === 1);
         DesktopSelection.edit("album", "album-9");
         tryVerify(() => f.panel.details.matchDialog !== null);
         f.items.album.label = "Epic";
         f.items.album.songs[0].title = "Dancing King";
         f.panel.details.matchDialog.applied({ fields: ["label"] });
-        compare(page.album.label, "Epic");
+        tryVerify(() => page.album.label === "Epic");
         compare(page.songs[0].title, "Dancing King");
-        compare(field(f, "label").input.text, "Epic");
+        tryVerify(() => field(f, "label").input.text === "Epic");
     }
 
     function test_an_item_that_is_gone_leaves_the_form() {
         const f = openEditor();
         f.api.routes = Object.assign({}, f.api.routes, { "GET /api/albums/album-9": failure(404, "This album no longer exists.") });
-        f.live.changed(["catalog"]);
+        f.client.change(["catalog"]);
         tryCompare(f.panel.details, "status", "error");
         compare(f.panel.details.errorMessage, "This album no longer exists.");
         tryVerify(() => findChild(f.panel, "metadataEditor") === null);
@@ -481,23 +488,29 @@ TestCase {
 
     function test_an_uploaded_and_a_removed_cover_show_in_details_and_on_the_page() {
         const f = createShell({ routes: {
-            [uploadCover]: ok({ publicId: "new", url: testCase.newCover }),
-            "DELETE /api/albums/album-9/cover": { ok: true, status: 204, data: null, error: "" }
+            [uploadCover]: () => {
+                f.items.album.coverImage = { url: testCase.newCover };
+                return ok({ publicId: "new", url: testCase.newCover });
+            },
+            "DELETE /api/albums/album-9/cover": () => {
+                f.items.album.coverImage = null;
+                return { ok: true, status: 204, data: null, error: "" };
+            }
         } });
         const page = openPage(f, "/music/albums/album-9", "music.album");
-        page.read.load();
+        tryCompare(page, "artworkUrl", testCase.oldCover);
         DesktopSelection.edit("album", "album-9");
         tryVerify(() => findChild(f.panel, "metadataArtworkRemove") !== null);
         f.panel.details.draft.uploadImage("file:///pictures/cover.png");
         compare(f.api.sent(uploadCover)[0].body, { field: "cover", url: "file:///pictures/cover.png" });
         compare(toasts(f), ["Image uploaded"]);
-        compare(f.panel.details.artworkSource, testCase.newCover);
-        compare(page.artworkUrl, testCase.newCover);
+        tryCompare(f.panel.details, "artworkSource", testCase.newCover);
+        tryCompare(page, "artworkUrl", testCase.newCover);
 
         findChild(f.panel, "metadataArtworkRemove").activate();
         compare(toasts(f).slice(-1)[0], "Image removed");
-        compare(f.panel.details.artworkSource, "");
-        compare(page.artworkUrl, "");
+        tryCompare(f.panel.details, "artworkSource", "");
+        tryCompare(page, "artworkUrl", "");
         verify(!findChild(f.panel, "metadataArtworkRemove").visible);
     }
 
@@ -535,7 +548,6 @@ TestCase {
     function test_a_member_sees_no_edit_entry() {
         const f = createShell({ isAdmin: false });
         const page = openPage(f, "/music/albums/album-9", "music.album");
-        page.read.load();
         DesktopSelection.edit("album", "album-9");
         tryCompare(findChild(f.panel, "contextSelectionTitle"), "text", "Arrival");
         verify(!findChild(f.panel, "contextSelectionEdit").visible);

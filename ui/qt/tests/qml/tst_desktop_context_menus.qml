@@ -3,6 +3,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -157,12 +158,21 @@ TestCase {
             auth: createTemporaryObject(fakeAuthComponent, parent, extra || {})
         };
         const host = createTemporaryObject(contextMenuHostComponent, parent, {
-            api: setup.api, controller: setup.controller, router: setup.router, auth: setup.auth
+            client: createClient(setup.api), api: setup.api, controller: setup.controller, router: setup.router, auth: setup.auth
         });
         setup.menuRoot = host.menu;
         setup.menuRoot.openFor(10, 10, kind, item);
-        wait(0);
+        tryVerify(() => setup.menuRoot.favoriteKnown || setup.menuRoot.favoriteError);
         return setup;
+    }
+
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** The client core over the same routes. */
+    function createClient(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        return client;
     }
 
     function createApi(routes) {
@@ -305,6 +315,7 @@ TestCase {
         Item {
             width: 600
             height: 500
+            property var client: null
             property var api: null
             property var controller: null
             property var router: null
@@ -313,6 +324,7 @@ TestCase {
             DesktopItemContextMenu {
                 id: menu
                 anchors.fill: parent
+                client: parent.client
                 api: parent.api
                 controller: parent.controller
                 router: parent.router
@@ -327,13 +339,13 @@ TestCase {
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(contextMenuHostComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: auth
+            client: createClient(api), api: api, controller: controller, router: router, auth: auth
         });
         const menuRoot = host.menu;
         menuRoot.openFor(10, 10, "song", sampleSong());
         wait(0);
         compare(menuRoot.menu.opened, true);
-        compare(menuRoot.favoriteKnown, true);
+        tryCompare(menuRoot, "favoriteKnown", true);
         compare(menuRoot.favorite, false);
         verify(entryIndex(menuRoot, "play") >= 0);
         verify(entryIndex(menuRoot, "goToAlbum") >= 0);
@@ -391,14 +403,12 @@ TestCase {
         menuRoot.addDialog.close();
 
         triggerMenuId(menuRoot, "favorite");
-        wait(0);
+        tryCompare(menuRoot, "favorite", true);
         compare(api.requestsFor("PUT", "/api/user/songs/loved/song1").length, 1);
-        compare(menuRoot.favorite, true);
         compare(menuRoot.favoriteLabel(), "Remove from Favorites");
         triggerMenuId(menuRoot, "favorite");
-        wait(0);
+        tryCompare(menuRoot, "favorite", false);
         compare(api.requestsFor("DELETE", "/api/user/songs/loved/song1").length, 1);
-        compare(menuRoot.favorite, false);
 
         triggerMenuId(menuRoot, "lyrics");
         wait(0);
@@ -436,7 +446,7 @@ TestCase {
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(contextMenuHostComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: auth
+            client: createClient(api), api: api, controller: controller, router: router, auth: auth
         });
         const menuRoot = host.menu;
         const album = {
@@ -448,24 +458,21 @@ TestCase {
         verify(entryIndex(menuRoot, "playAll") >= 0);
         verify(entryIndex(menuRoot, "shuffleAll") >= 0);
         verify(entryIndex(menuRoot, "addToPlaylist") >= 0);
-        compare(menuRoot.favorite, true);
+        tryCompare(menuRoot, "favorite", true);
         compare(menuRoot.favoriteLabel(), "Remove from Favorites");
         menuRoot.menu.close();
 
         triggerMenuId(menuRoot, "playNext");
-        wait(0);
-        compare(controller.musicEngine.inserted.length, 1);
+        tryVerify(() => controller.musicEngine.inserted.length === 1);
         compare(controller.musicEngine.inserted[0].length, 2);
         compare(controller.musicEngine.inserted[0][0].publicId, "song1");
 
         triggerMenuId(menuRoot, "playLast");
-        wait(0);
-        compare(controller.musicEngine.appended.length, 1);
+        tryVerify(() => controller.musicEngine.appended.length === 1);
         compare(controller.musicEngine.appended[0].length, 2);
 
         triggerMenuId(menuRoot, "playAll");
-        wait(0);
-        compare(controller.playbackQueue.calls.length, 1);
+        tryVerify(() => controller.playbackQueue.calls.length === 1);
         compare(controller.playbackQueue.calls[0].id, "album1");
         compare(controller.playbackQueue.calls[0].tracks.length, 2);
 
@@ -473,25 +480,20 @@ TestCase {
         compare(router.navigations[0], "/music/artists/artist1");
 
         triggerMenuId(menuRoot, "favorite");
-        wait(0);
+        tryCompare(menuRoot, "favorite", false);
         compare(api.requestsFor("DELETE", "/api/user/albums/loved/album1").length, 1);
-        compare(menuRoot.favorite, false);
 
         menuRoot.openFor(10, 10, "artist", { publicId: "artist1", name: "Artist One" });
-        wait(0);
-        compare(menuRoot.favoriteKnown, true);
+        tryCompare(menuRoot, "favoriteKnown", true);
         menuRoot.menu.close();
         triggerMenuId(menuRoot, "shuffleAll");
-        wait(0);
-        compare(controller.playbackQueue.calls.length, 2);
+        tryVerify(() => controller.playbackQueue.calls.length === 2);
         compare(controller.playbackQueue.calls[1].tracks[0].publicId, "song3");
         triggerMenuId(menuRoot, "playAll");
-        wait(0);
-        compare(controller.playbackQueue.calls.length, 3);
+        tryVerify(() => controller.playbackQueue.calls.length === 3);
         compare(controller.playbackQueue.calls[2].id, "artist1");
         triggerMenuId(menuRoot, "favorite");
-        wait(0);
-        compare(api.requestsFor("PUT", "/api/user/artists/loved/artist1").length, 1);
+        tryVerify(() => api.requestsFor("PUT", "/api/user/artists/loved/artist1").length === 1);
     }
 
     function test_party_entries_start_in_room_and_add_to_active_party() {
@@ -507,7 +509,7 @@ TestCase {
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(contextMenuHostComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: auth
+            client: createClient(api), api: api, controller: controller, router: router, auth: auth
         });
         const menuRoot = host.menu;
         menuRoot.openFor(10, 10, "song", sampleSong());
@@ -608,8 +610,7 @@ TestCase {
         routes[row.path] = failure(409, "The server says no to " + row.tag + ".");
         const setup = openMenu(row.kind, row.item, routes);
         setup.menuRoot.trigger(row.entry);
-        wait(0);
-        compare(toasts.shown.length, 1);
+        tryVerify(() => toasts.shown.length === 1);
         compare(toasts.shown[0].text, "The server says no to " + row.tag + ".");
         compare(toasts.shown[0].kind, "error");
         compare(setup.controller.playbackQueue.calls.length, 0);
@@ -622,12 +623,13 @@ TestCase {
         }));
         setup.api.holding = true;
         setup.menuRoot.trigger("favorite");
+        tryVerify(() => setup.api.held.length === 1);
         setup.api.holding = false;
         const other = sampleSong();
         other.publicId = "song2";
         setup.menuRoot.openFor(10, 10, "song", other);
         setup.api.held[0]();
-        compare(toasts.shown.length, 1);
+        tryVerify(() => toasts.shown.length === 1);
         compare(toasts.shown[0].text, "Favorites are offline.");
         compare(setup.menuRoot.favoriteBusy, false);
     }
@@ -642,7 +644,7 @@ TestCase {
         }));
         const dialog = setup.menuRoot.addDialog;
         setup.menuRoot.trigger("choosePlaylist");
-        compare(dialog.opened, true);
+        tryCompare(dialog, "opened", true);
         compare(dialog.songTitle, "Album One");
         dialog.addToPlaylist("pl1", "Chill");
         const added = setup.api.requestsFor("POST", "/api/playlists/pl1/songs");
@@ -663,7 +665,7 @@ TestCase {
             "GET /api/albums/album1": ok(envelope({ publicId: "album1", songs: [] }))
         }));
         setup.menuRoot.trigger(row.entry);
-        compare(toasts.shown.length, 1);
+        tryVerify(() => toasts.shown.length === 1);
         compare(toasts.shown[0].text, "This album has no songs.");
         compare(setup.menuRoot.addDialog.opened, false);
     }
@@ -682,6 +684,7 @@ TestCase {
         Item {
             width: 800
             height: 600
+            property var client: null
             property var api: null
             property var controller: null
             property var router: null
@@ -699,6 +702,7 @@ TestCase {
                 subtitle: "Artist One · Album One"
                 durationText: "3:20"
                 songData: ({ publicId: "song1", title: "Song One", artistName: "Artist One", albumName: "Album One", albumId: "album1", available: true, length: 200 })
+                client: parent.client
                 api: parent.api
                 controller: parent.controller
                 router: parent.router
@@ -713,6 +717,7 @@ TestCase {
                 title: "Album One"
                 contextKind: "album"
                 contextItem: ({ publicId: "album1", title: "Album One", artists: [{ publicId: "artist1", name: "Artist One" }] })
+                client: parent.client
                 api: parent.api
                 controller: parent.controller
                 router: parent.router
@@ -741,7 +746,7 @@ TestCase {
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(rowHostComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: auth
+            client: createClient(api), api: api, controller: controller, router: router, auth: auth
         });
         wait(0);
 

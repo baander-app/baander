@@ -24,8 +24,6 @@ Item {
     property var conflicts: ({})
     property string saveError: ""
     property bool imageBusy: false
-    /** Grows when a write starts and ends: an answer to a read that began in an earlier edition is out of date. */
-    property int edition: 0
     /** The running save. `after` runs once it has ended, when the item was let go meanwhile. */
     property var run: null
 
@@ -38,8 +36,6 @@ Item {
 
     /** The server has saved a change of `item.publicId`; `item` holds the new values. */
     signal saved(string kind, var item)
-
-    onWritingChanged: ++root.edition
 
     function receive(kind, publicId, item) {
         if (kind !== root.kind || publicId !== root.publicId) {

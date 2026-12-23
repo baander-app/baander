@@ -55,7 +55,7 @@ Item {
     }
 
     MusicApi { id: helper; api: root.api }
-    MusicPlayer { id: player; api: root.api }
+    MusicPlayer { id: player }
 
     Row {
         id: form

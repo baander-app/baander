@@ -4,8 +4,10 @@ add_executable(baander_client_tests
     api/query_test.cpp
     api/tokens_test.cpp
     app/library_names_test.cpp
+    app/music_names_test.cpp
     app/personal_client_test.cpp
     app/registry_test.cpp
+    app/search_names_test.cpp
     auth/account_session_test.cpp
     auth/device_flow_test.cpp
     auth/device_identity_test.cpp
@@ -27,9 +29,13 @@ add_executable(baander_client_tests
     downloads/offline_progress_test.cpp
     downloads/paths_test.cpp
     downloads/transfers_test.cpp
+    library/favorites_test.cpp
+    library/music_test.cpp
+    library/music_tracks_test.cpp
     library/named_routes_test.cpp
     library/reload_schedule_test.cpp
     library/resource_test.cpp
+    library/search_test.cpp
     library/versioned_document_test.cpp
     live/families_test.cpp
     live/live_message_test.cpp

@@ -316,10 +316,14 @@ TestCase {
     })
 
     function openHome(routes, controller, router) {
-        return createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
-            api: createApi(Object.assign({}, testCase.homeRoutes, routes)), controller: controller || createController(),
+        const api = createApi(Object.assign({}, testCase.homeRoutes, routes));
+        const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
+            client: createClient(api), api: api, controller: controller || createController(),
             router: router || createRouter(), auth: createAuth()
         });
+        verify(!page.empty);
+        tryCompare(page, "loading", false);
+        return page;
     }
 
     function test_home_cards_select_play_and_open() {
@@ -327,7 +331,6 @@ TestCase {
         const router = createRouter();
         const calls = controller.playbackQueue.calls;
         const page = openHome({}, controller, router);
-        verify(!page.empty);
         tryVerify(() => !page.radioRow.visible);
         verify(page.api.requestsFor("GET", "/api/albums/").some(({ query }) => query.sort === "added" && query.order === "desc"));
 
@@ -364,7 +367,7 @@ TestCase {
         page.api.routes = testCase.homeRoutes;
         page.recentRow.retryButton.activate();
         compare(page.recentRow.errorMessage, "");
-        verify(page.recentRow.cards.visible);
+        tryVerify(() => page.recentRow.cards.visible);
         compare(page.api.requests.length, read + 1);
     }
 
@@ -488,7 +491,7 @@ TestCase {
         compare(router.navigations, []);
 
         mouseDoubleClickSequence(card, 60, 60);
-        compare(calls.length, 1);
+        tryVerify(() => calls.length === 1);
         compare(calls[0].tracks.map(track => track.publicId), ["song1", "song2"]);
         wait(Application.styleHints.mouseDoubleClickInterval + 50);
         compare(calls.length, 1);
@@ -520,12 +523,12 @@ TestCase {
         const controller = createController();
         const router = createRouter();
         const page = createTemporaryObject(albumDetailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: createAuth(),
+            client: createClient(api), api: api, controller: controller, router: router, auth: createAuth(),
             params: { publicId: "album1" }
         });
-        compare(page.songs.length, 2);
+        tryVerify(() => page.songs.length === 2);
         compare(page.albumTitle, "Gold");
-        verify(page.loveButton.loved);
+        tryVerify(() => page.loveButton.loved);
         compare(page.loveButton.text, "Unfavorite");
         const calls = controller.playbackQueue.calls;
 
@@ -534,17 +537,18 @@ TestCase {
         compare(calls[0].id, "album1");
         compare(calls[0].tracks.map(track => track.publicId), ["song1"]);
         compare(calls[0].tracks[0].albumId, "album1");
+        compare(calls[0].tracks[0].artworkUrl, "http://baander.app/gold.jpg");
 
         page.shuffleButton.activate();
         compare(calls.length, 2);
 
         page.loveButton.activate();
+        tryVerify(() => !page.loveButton.loved);
         verify(api.lastRequest("DELETE", "/api/user/albums/loved/album1") !== null);
-        verify(!page.loveButton.loved);
         compare(page.loveButton.text, "Favorite");
         page.loveButton.activate();
+        tryVerify(() => page.loveButton.loved);
         verify(api.lastRequest("PUT", "/api/user/albums/loved/album1") !== null);
-        verify(page.loveButton.loved);
         compare(testCase.toasts.shown, ["Removed from Favorites.", "Added to Favorites."]);
 
         const track = named(page, "musicAlbumTrack-0");
@@ -567,8 +571,8 @@ TestCase {
         compare(router.navigations, ["/music/artists/artist1"]);
 
         api.routes["GET /api/albums/album1"] = failure(404, "Album not found");
-        page.read.load();
-        verify(page.stateView.errorState.visible);
+        page.read.retry();
+        tryVerify(() => page.stateView.errorState.visible);
         compare(page.stateView.errorMessage, "Album not found");
     }
 
@@ -618,29 +622,30 @@ TestCase {
 
         const controller = createController();
         const detail = createTemporaryObject(artistDetailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: createAuth(),
+            client: createClient(api), api: api, controller: controller, router: router, auth: createAuth(),
             params: { publicId: "artist1" }
         });
-        compare(detail.artistName, "Miles");
-        compare(detail.albumsRead.rows.length, 1);
+        tryCompare(detail, "artistName", "Miles");
+        tryVerify(() => detail.albumsRead.rows.length === 1);
         compare(detail.albumsRead.total, 25);
         verify(detail.loadMore.button.visible);
-        verify(detail.personLink.visible);
+        tryVerify(() => detail.personLink.visible);
         mouseClick(named(detail, "musicArtistPerson"));
         compare(router.navigations[router.navigations.length - 1], "/people/person1");
 
         detail.playButton.activate();
-        compare(controller.playbackQueue.calls.length, 1);
+        tryVerify(() => controller.playbackQueue.calls.length === 1);
         compare(controller.playbackQueue.calls[0].id, "artist1");
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "s1");
 
+        tryVerify(() => detail.loveButton.known);
         detail.loveButton.activate();
+        tryVerify(() => detail.loveButton.loved);
         verify(api.lastRequest("PUT", "/api/user/artists/loved/artist1") !== null);
-        verify(detail.loveButton.loved);
 
         const beforeAlbums = api.requestsFor("GET", "/api/albums/").length;
         detail.loadMore.button.activate();
-        compare(api.requestsFor("GET", "/api/albums/").length, beforeAlbums + 1);
+        tryVerify(() => api.requestsFor("GET", "/api/albums/").length === beforeAlbums + 1);
         compare(api.lastRequest("GET", "/api/albums/").query.page, 2);
     }
 
@@ -656,20 +661,22 @@ TestCase {
         });
         const controller = createController();
         const page = createTemporaryObject(artistDetailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: createRouter(), auth: createAuth(), params: { publicId: "artist1" }
+            client: createClient(api), api: api, controller: controller, router: createRouter(), auth: createAuth(),
+            params: { publicId: "artist1" }
         });
-        wait(0);
+        tryCompare(page, "artistName", "Miles");
         const queued = function(call) {
             return controller.playbackQueue.calls[call].tracks.map(function(track) { return track.publicId; });
         };
 
         page.shuffleButton.activate();
-        compare(controller.playbackQueue.calls.length, 1);
+        tryVerify(() => controller.playbackQueue.calls.length === 1);
         compare(queued(0).length, 40);
         verify(queued(0).join() !== inOrder);
         compare(queued(0).sort().join(), inOrder.split(",").sort().join());
 
         page.playButton.activate();
+        tryVerify(() => controller.playbackQueue.calls.length === 2);
         compare(queued(1).join(), inOrder);
         verify(!page.personLink.visible);
     }
@@ -688,10 +695,10 @@ TestCase {
         const controller = createController();
         const router = createRouter();
         const page = createTemporaryObject(songDetailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: createAuth(),
+            client: createClient(api), api: api, controller: controller, router: router, auth: createAuth(),
             params: { publicId: "song1" }
         });
-        compare(page.songTitle, "One");
+        tryCompare(page, "songTitle", "One");
         compare(page.artistName, "ABBA");
         compare(page.durationText, "3:01");
         compare(page.technicalLine, "Track 1 · Disc 1 · 320 kbps");
@@ -701,12 +708,13 @@ TestCase {
         compare(controller.playbackQueue.calls[0].name, "One");
         compare(controller.playbackQueue.calls[0].tracks[0].albumId, "alb1");
 
+        tryVerify(() => page.loveButton.known);
         page.loveButton.activate();
+        tryVerify(() => page.loveButton.loved);
         verify(api.lastRequest("PUT", "/api/user/songs/loved/song1") !== null);
-        verify(page.loveButton.loved);
         page.loveButton.activate();
+        tryVerify(() => !page.loveButton.loved);
         verify(api.lastRequest("DELETE", "/api/user/songs/loved/song1") !== null);
-        verify(!page.loveButton.loved);
 
         mouseClick(named(page, "musicSongAlbumLink"));
         compare(router.navigations[router.navigations.length - 1], "/music/albums/alb1");
@@ -714,8 +722,8 @@ TestCase {
         api.routes["GET /api/songs/song1"] = ok(envelope({
             publicId: "song1", albumId: "alb1", title: "One", available: false, length: 181
         }));
-        page.read.load();
-        verify(!page.available);
+        page.read.retry();
+        tryVerify(() => !page.available);
         verify(!page.playButton.enabled);
     }
 
@@ -734,9 +742,9 @@ TestCase {
         });
         const router = createRouter();
         const page = createTemporaryObject(genresComponent, testCase.Window.window.contentItem, {
-            api: api, router: router, controller: createController(), auth: createAuth({ isAdmin: true })
+            client: createClient(api), router: router, controller: createController(), auth: createAuth({ isAdmin: true })
         });
-        compare(page.genres.length, 2);
+        tryVerify(() => page.genres.length === 2);
         compare(page.genres[0].name, "Ambient");
         verify(page.createButton.visible);
         mouseClick(named(page, "musicGenreCard-1"));
@@ -753,17 +761,15 @@ TestCase {
         page.newSlug = "synth";
         page.newMbid = "";
         page.createGenre();
-        wait(0);
+        tryVerify(() => page.genres.length === 3);
         const request = api.lastRequest("POST", "/api/genres/");
         compare(request.body.name, "Synth");
         compare(request.body.slug, "synth");
-        compare(page.genres.length, 3);
         compare(page.createOpen, false);
 
         const nonAdmin = createTemporaryObject(genresComponent, testCase.Window.window.contentItem, {
-            api: api, router: createRouter(), controller: createController(), auth: createAuth({ isAdmin: false })
+            client: createClient(api), router: createRouter(), controller: createController(), auth: createAuth({ isAdmin: false })
         });
-        wait(0);
         verify(!nonAdmin.createButton.visible);
     }
 
@@ -790,17 +796,19 @@ TestCase {
         const controller = createController();
         const router = createRouter();
         const page = createTemporaryObject(favoritesComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: createAuth()
+            client: createClient(api), api: api, controller: controller, router: router, auth: createAuth()
         });
-        wait(0);
         compare(page.tab, "songs");
-        compare(page.state, "ready");
+        tryCompare(page, "state", "ready");
         compare(page.items.length, 1);
         compare(page.lastPage, 2);
+        const pageAsked = () => api.lastRequest("GET", "/api/user/songs/loved").query.page;
         page.nextButton.activate();
-        compare(api.lastRequest("GET", "/api/user/songs/loved").query.page, 2);
+        tryVerify(() => pageAsked() === 2);
+        tryCompare(page, "state", "ready");
         page.changePage(-1);
-        compare(api.lastRequest("GET", "/api/user/songs/loved").query.page, 1);
+        tryVerify(() => pageAsked() === 1);
+        tryCompare(page, "state", "ready");
 
         compare(router.navigations, ["/music/favorites?tab=songs&page=2", "/music/favorites?tab=songs"]);
 
@@ -812,39 +820,40 @@ TestCase {
         compare(controller.playbackQueue.calls.length, 1);
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
 
-        page.unlove("songs", "song1");
-        wait(0);
+        named(page, "musicFavoriteSong-0").loveButton.activate();
+        tryCompare(page, "state", "empty");
+        compare(page.statusMessage, "Removed from Favorites.");
         const deleteRequest = api.lastRequest("DELETE", "/api/user/songs/loved/song1");
         verify(deleteRequest !== null);
         verify(!deleteRequest.body || Object.keys(deleteRequest.body).length === 0);
 
         page.tabs.select("albums");
-        wait(0);
         compare(page.tab, "albums");
-        compare(page.state, "ready");
+        tryCompare(page, "state", "ready");
         compare(page.items[0].title, "Loved Album");
         mouseClick(named(page, "albumsFavoriteCard-0").titleText);
         compare(router.navigations[router.navigations.length - 1], "/music/albums/album1");
-        page.unlove("albums", "album1");
-        wait(0);
+        named(page, "albumsFavoriteUnlove-0").activate();
+        tryCompare(page, "state", "empty");
         verify(api.lastRequest("DELETE", "/api/user/albums/loved/album1") !== null);
 
         page.tabs.select("artists");
-        wait(0);
         compare(page.tab, "artists");
-        compare(page.state, "error");
+        tryCompare(page, "state", "error");
         verify(page.stateView.errorState.visible);
         compare(page.errorMessage, "Favorite artists unavailable");
     }
+
     function test_favorites_open_the_tab_and_page_of_the_route() {
         const router = createRouter();
         router.query = { tab: "albums", page: "2" };
         const page = createTemporaryObject(favoritesComponent, testCase.Window.window.contentItem, {
-            api: createApi({ "GET /api/user/albums/loved": ok(envelope([], { current_page: 1, last_page: 1, total: 0 })) }),
+            client: createClient(createApi({ "GET /api/user/albums/loved": ok(envelope([], { current_page: 1, last_page: 1, total: 0 })) })),
             controller: createController(), router: router, auth: createAuth()
         });
         compare(page.tab, "albums");
-        compare(page.api.requestsFor("GET", "/api/user/albums/loved")[0].query.page, 2);
+        tryCompare(page, "state", "empty");
+        compare(page.client.server.requestsFor("GET", "/api/user/albums/loved")[0].query.page, 2);
         compare(page.stateView.emptyState.description, "Favorite an album from its menu or page to find it here.");
     }
 }

@@ -11,6 +11,7 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.favorites"
@@ -18,17 +19,18 @@ FocusScope {
     property string subtitle: "Loved songs, albums and artists."
 
     property string tab: "songs"
-    property string state: "loading"
-    property string errorMessage: ""
     property string actionError: ""
     property string statusMessage: ""
-    property var items: []
-    property int pageNumber: 1
-    property int lastPage: 1
-    property int total: 0
-    property int limit: 48
-    property int generation: 0
-    property bool unloveBusy: false
+    property alias pageNumber: favoritesRead.page
+    readonly property int limit: 48
+    readonly property alias lastPage: favoritesRead.pages
+    readonly property alias total: favoritesRead.total
+    readonly property alias errorMessage: favoritesRead.errorMessage
+    readonly property alias unloveBusy: actions.busy
+    readonly property string state: favoritesRead.loading ? "loading"
+        : (page.errorMessage.length > 0 ? "error" : (favoritesRead.rows.length === 0 ? "empty" : "ready"))
+    /** Those of another tab are of another kind, so they do not stay while this one is read. */
+    readonly property var items: page.state === "ready" ? favoritesRead.rows : []
     property bool selfNavigating: false
 
     readonly property var tabModel: [
@@ -37,8 +39,7 @@ FocusScope {
         { key: "artists", label: "Artists", icon: "artists" }
     ]
 
-    readonly property alias apiHelper: helper
-    readonly property alias liveReload: liveReload
+    readonly property alias read: favoritesRead
     readonly property alias player: player
     readonly property alias tabs: tabs
     readonly property alias stateView: stateView
@@ -70,13 +71,14 @@ FocusScope {
         const query = page.router && page.router.query ? page.router.query : {};
         page.tab = page.tabModel.some(tab => tab.key === query.tab) ? query.tab : "songs";
         page.pageNumber = Math.max(1, Math.trunc(Number(query.page)) || 1);
-        page.load();
+        page.actionError = "";
     }
 
     /** Shows a page of a tab and puts both into the route. */
     function show(tab, number) {
         page.tab = tab;
         page.pageNumber = number;
+        page.actionError = "";
         page.statusMessage = "";
         page.selfNavigating = true;
         try {
@@ -84,58 +86,10 @@ FocusScope {
         } finally {
             page.selfNavigating = false;
         }
-        page.load();
-    }
-
-    function load() {
-        page.state = "loading";
-        page.errorMessage = "";
-        page.actionError = "";
-        page.items = [];
-        page.fetch(null);
-    }
-
-    /** With `done`, the read replaces what is shown only once it answers and keeps it when it fails. */
-    function fetch(done) {
-        const generation = ++page.generation;
-        helper.get("/api/user/" + page.tab + "/loved", { page: page.pageNumber, limit: page.limit }, function(response) {
-            if (generation !== page.generation) {
-                if (done) done(false);
-                return;
-            }
-            if (!helper.ok(response)) {
-                const refused = liveReload.refused(response);
-                if (!done || refused || page.state === "loading") {
-                    page.items = [];
-                    page.errorMessage = helper.errorMessage(response, "Could not load your favorite " + page.tab + ".");
-                    page.state = "error";
-                }
-                if (done) done(refused);
-                return;
-            }
-            const raw = helper.arrayOf(helper.payload(response));
-            const meta = helper.meta(response);
-            const lastPage = meta.last_page !== undefined ? Math.max(1, Number(meta.last_page)) : 1;
-            if (raw.length === 0 && page.pageNumber > lastPage) {
-                // The last favorite of the shown page is gone, and with it the page.
-                page.pageNumber = lastPage;
-                page.fetch(done);
-                return;
-            }
-            if (liveReload.differs(page.items, raw)) page.items = raw;
-            page.pageNumber = meta.current_page !== undefined ? Number(meta.current_page) : page.pageNumber;
-            page.lastPage = lastPage;
-            page.total = meta.total !== undefined ? Number(meta.total) : raw.length;
-            page.state = raw.length === 0 ? "empty" : "ready";
-            if (done) done(true);
-        });
     }
 
     function selectTab(key) {
-        if (page.tab === key) return;
-        page.lastPage = 1;
-        page.total = 0;
-        page.show(key, 1);
+        if (page.tab !== key) page.show(key, 1);
     }
 
     function changePage(delta) {
@@ -145,15 +99,8 @@ FocusScope {
 
     function playSong(index) {
         page.actionError = "";
-        const song = page.items[index];
-        if (!song) return;
-        if (song.available === false) {
-            page.actionError = "This song is unavailable.";
-            return;
-        }
-        if (!player.playSongFromList("favorites", "Favorite songs", page.items, index, { artworkUrl: "" })) {
-            page.actionError = player.lastError;
-        }
+        player.play({ kind: "songs", songs: page.items, index: index, sourceId: "favorites", name: "Favorite songs" },
+            error => page.actionError = error);
     }
 
     function openSongDetails(index) {
@@ -168,20 +115,14 @@ FocusScope {
         addDialog.openFor(String(song.publicId), String(song.title || ""));
     }
 
+    /** `kind` is `song`, `album` or `artist`. */
     function unlove(kind, publicId) {
         if (page.unloveBusy || !publicId) return;
-        page.unloveBusy = true;
         page.actionError = "";
         page.statusMessage = "";
-        ++page.generation;
-        helper.remove("/api/user/" + kind + "/loved/" + encodeURIComponent(String(publicId)), function(response) {
-            page.unloveBusy = false;
-            if (!helper.ok(response)) {
-                page.actionError = helper.errorMessage(response, "Could not update Favorites. Try again.");
-                return;
-            }
-            page.statusMessage = "Removed from Favorites.";
-            page.load();
+        actions.call("favorites.set", { kind: kind, publicId: publicId, favorite: false }, answer => {
+            if (answer.ok) page.statusMessage = answer.value.message;
+            else page.actionError = answer.error;
         });
     }
 
@@ -195,17 +136,25 @@ FocusScope {
 
     Connections {
         target: DesktopSelection
-        function onSaved(kind, item) { if (kind + "s" === page.tab) helper.updateSaved(page, "items", item); }
+        function onSaved(kind) { if (kind + "s" === page.tab) favoritesRead.refresh(); }
     }
 
-    MusicApi { id: helper; api: page.api }
-    MusicPlayer { id: player; controller: page.controller; api: page.api }
+    ClientRead {
+        id: favoritesRead
+        client: page.client
+        name: "favorites." + page.tab
+        parameters: ({ limit: page.limit })
+    }
 
-    DesktopLiveReload {
-        id: liveReload
-        families: ["activity"]
-        held: page.unloveBusy
-        reload: done => page.fetch(done)
+    ClientActions {
+        id: actions
+        client: page.client
+    }
+
+    MusicPlayer {
+        id: player
+        client: page.client
+        controller: page.controller
     }
 
     MusicAddToPlaylistDialog {
@@ -270,7 +219,7 @@ FocusScope {
                 id: stateView
                 anchors.fill: parent
                 visible: page.state !== "ready"
-                state: page.state === "empty" ? "empty" : (page.state === "error" ? "error" : "loading")
+                state: page.state
                 errorMessage: page.errorMessage
                 loadingText: "Loading favorite " + page.tab + "…"
                 emptyTitle: page.emptyTitle()
@@ -279,7 +228,7 @@ FocusScope {
                     albums: "Favorite an album from its menu or page to find it here.",
                     artists: "Favorite an artist from its menu or page to find it here."
                 })[page.tab]
-                onRetryRequested: page.load()
+                onRetryRequested: favoritesRead.retry()
             }
 
             DesktopPageScrollArea {
@@ -311,6 +260,7 @@ FocusScope {
                                 width: songColumn.width
                                 selects: true
                                 songData: song
+                                client: page.client
                                 api: page.api
                                 controller: page.controller
                                 router: page.router
@@ -318,7 +268,7 @@ FocusScope {
                                 numberText: String((page.pageNumber - 1) * page.limit + index + 1)
                                 title: String(song.title || "Unknown")
                                 subtitle: [song.artistName, song.albumName].filter(part => part).join(" · ")
-                                durationText: player.formatDuration(song.length)
+                                durationText: song.lengthText
                                 available: song.available !== false
                                 badgeText: song.available === false ? "Unavailable" : ""
                                 loved: true
@@ -326,7 +276,7 @@ FocusScope {
                                 showAdd: true
                                 showDetails: true
                                 onActivated: page.playSong(index)
-                                onLovedToggled: page.unlove("songs", song.publicId)
+                                onLovedToggled: page.unlove("song", song.publicId)
                                 onAddRequested: page.openAddDialog(index)
                                 onDetailsRequested: page.openSongDetails(index)
                             }
@@ -355,6 +305,7 @@ FocusScope {
                                     objectName: page.tab + "FavoriteCard-" + index
                                     kind: page.tab === "artists" ? "artist" : "album"
                                     item: favorite.item
+                                    client: page.client
                                     api: page.api
                                     controller: page.controller
                                     router: page.router
@@ -369,7 +320,7 @@ FocusScope {
                                     size: "sm"
                                     variant: "ghost"
                                     enabled: !page.unloveBusy
-                                    onClicked: page.unlove(page.tab, favorite.item.publicId)
+                                    onClicked: page.unlove(card.kind, favorite.item.publicId)
                                 }
                             }
                         }

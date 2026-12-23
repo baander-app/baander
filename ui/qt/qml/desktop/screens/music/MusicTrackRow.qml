@@ -32,6 +32,7 @@ FocusScope {
     /** Names the row to `DesktopPageScrollArea`. */
     property string positionKey: String(root.contextItem.publicId || "")
     property var songData: ({})
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -275,6 +276,7 @@ FocusScope {
         id: itemContextMenu
         objectName: "musicTrackContextMenu"
         contextItem: root.contextItem
+        client: root.client
         api: root.api
         controller: root.controller
         router: root.router

@@ -3,6 +3,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -118,7 +119,7 @@ TestCase {
 
     function openSearch(api, controller, router) {
         const page = createTemporaryObject(searchComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            client: createClient(api), api: api, controller: controller, router: router
         });
         tryVerify(function() { return page.songRepeater.count > 0; });
         waitForRendering(page);
@@ -129,6 +130,15 @@ TestCase {
     Component { id: personComponent; PersonDetailPage { anchors.fill: parent } }
     Component { id: searchComponent; SearchPage { anchors.fill: parent } }
     Component { id: searchHostComponent; Item { width: 616; height: 626 } }
+
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** The client core over the same server. */
+    function createClient(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        return client;
+    }
 
     function makeApi(parent) {
         return createTemporaryObject(fakeApiComponent, parent);
@@ -328,14 +338,14 @@ TestCase {
             return respondOk({ data: [] });
         };
         const page = createTemporaryObject(searchComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            client: createClient(api), api: api, controller: controller, router: router
         });
         wait(0);
         compare(page.routeName, "search");
         compare(page.scope, "movies");
         compare(page.includesMovies, true);
         compare(page.includesMusic, false);
-        compare(page.movieResults.movies.length, 1);
+        tryVerify(() => page.movieResults.movies.length === 1);
         compare(page.movieResults.people.length, 1);
         compare(page.movieResults.franchises.length, 1);
         compare(page.movieResults.collections.length, 1);
@@ -352,6 +362,7 @@ TestCase {
         page.peopleRepeater.itemAt(0).activate();
         compare(router.navigated[router.navigated.length - 1], "/people/person-1");
         router.navigate("/search?q=night&scope=movies");
+        tryVerify(() => page.movieRepeater.count === 1);
         page.openFranchise(page.movieResults.franchises[0]);
         compare(router.navigated[router.navigated.length - 1], "/movies/franchises/41");
         page.openCollection(page.movieResults.collections[0]);
@@ -365,7 +376,7 @@ TestCase {
         compare(page.scope, "all");
         compare(page.includesMovies, true);
         compare(page.includesMusic, true);
-        compare(page.musicAlbums.length, 1);
+        tryVerify(() => page.musicAlbums.length === 1);
         compare(page.musicArtists.length, 1);
         compare(page.musicSongs.length, 1);
         compare(page.musicLoading, false);
@@ -462,8 +473,9 @@ TestCase {
             } });
         };
         const page = createTemporaryObject(searchComponent, host, {
-            api: api, controller: null, router: makeRouter(host, "/search?q=night&scope=movies", "movies")
+            client: createClient(api), api: api, controller: null, router: makeRouter(host, "/search?q=night&scope=movies", "movies")
         });
+        tryVerify(() => page.collectionRepeater.count === 1);
         waitForRendering(page);
         const links = ["searchAllMoviesLink", "searchAllPeopleLink", "searchAllFranchisesLink", "searchAllCollectionsLink"];
         for (const name of links) {
@@ -487,7 +499,7 @@ TestCase {
             return respondOk({ data: [] });
         };
         const page = createTemporaryObject(searchComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            client: createClient(api), api: api, controller: controller, router: router
         });
         wait(0);
         compare(page.scope, "movies");
@@ -498,17 +510,20 @@ TestCase {
 
         page.searchField.text = "night";
         page.submitSearch();
-        wait(0);
         compare(page.queryText, "night");
-        compare(page.moviesError, "Search unavailable");
+        tryCompare(page, "moviesError", "Search unavailable");
         verify(page.moviesStateView.hasError);
         fail = false;
         page.moviesStateView.retryButton.activate();
-        wait(0);
+        tryCompare(page, "moviesEmpty", true);
         compare(page.moviesError, "");
-        verify(page.moviesEmpty);
         compare(page.moviesStateView.emptyState.descriptionText.text, "No movie results for “night”.");
         verify(router.navigated[router.navigated.length - 1].indexOf("/search?q=night&scope=movies") === 0);
+
+        // The same words again read again.
+        const reads = requestsFor(api, "GET", "/api/movies/search").length;
+        page.submitSearch();
+        tryVerify(() => requestsFor(api, "GET", "/api/movies/search").length === reads + 1);
     }
 
     function test_search_header_controls_stay_inside_narrow_content_width() {
@@ -520,7 +535,7 @@ TestCase {
         const router = makeRouter(host, "/search?q=night&scope=movies", "movies");
         const controller = createTemporaryObject(fakeControllerComponent, host);
         const page = createTemporaryObject(searchComponent, host, {
-            api: api, controller: controller, router: router
+            client: createClient(api), api: api, controller: controller, router: router
         });
         verify(page !== null);
         wait(0);
