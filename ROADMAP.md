@@ -81,24 +81,23 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 49895830430 on `433ad31e4` (2026-12-16). Run
-51259638383 on `42d2abd48` (2026-12-23) failed these jobs, and its red `build` job
-skipped every job that needs the CI image:
+The last run that passed every job is 49895830430 on `433ad31e4` (2026-12-16). Runs up to
+51283165459 on `7050b41a8` (2026-12-23) failed `build`, `production-image`,
+`production-image-arm64` and `qt-client-quality`, and the red `build` job skipped every
+job that needs the CI image. The pinned FFmpeg image lacked `libvvenc`, which the
+capability gate requires since `46f822ab3`, and had no ARM64 manifest, and GitHub had no Qt
+media prefix. The image that "Build FFmpeg Image" run 51277966944 published is pinned now,
+and that run stored the prefix; no CI run has used either yet. Open beside that:
 
-- `build` and `production-image`: the capability gate requires `libvvenc` since
-  `46f822ab3`, and the pinned FFmpeg image (`sha256:29a74416…`) lacks it. "Build FFmpeg
-  Image" run 51256059886 built and pushed both architectures, but published no index of
-  them, because its last step checked the Qt media prefix in a container without
-  `libdrm`. That check is gone; the next green run gives the digest to pin.
-- `production-image-arm64`: the pinned FFmpeg image has no ARM64 manifest, which the
-  same digest solves.
-- `qt-client-quality`: GitHub has no Qt media prefix cache until that workflow passes. In
-  this run a package mirror timed out first; the job now refreshes up to three times.
-  `registry.opensuse.org` deletes Tumbleweed images after about three months, so the
-  digest that this job and `qt-release.yaml` pin has to be renewed or mirrored before
-  March 2027.
-- The Qt Media Prefix workflow: Windows passed in run 51263056241. The macOS job has not
-  run since the change, because GitHub had no free ARM64 machine for it, twice.
+- Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
+  `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
+  `ffmpeg.yaml` has published it there.
+- `registry.opensuse.org` deletes Tumbleweed images after about three months, so the
+  digest that `qt-client-quality` and `qt-release.yaml` pin has to be renewed or mirrored
+  before March 2027.
+- The Qt Media Prefix workflow: the Windows job passes on `master`. The macOS job passed in
+  run 51283339305 on a branch whose fix has not landed: a change under `docker/ffmpeg/`
+  gives the Linux prefix a new cache key and rebuilds the image for over an hour.
 
 These failed in run 50554944593 on `18f424344`, the last to reach them, and have not
 been rerun:

@@ -56,7 +56,7 @@
             ]
         },
         "ffmpeg": {
-            "reference": "ghcr.io/baander-app/ffmpeg-baander-static@sha256:29a74416bfe059254d04db9be471f9f52c308282ba57d559d204bc8759002da8",
+            "reference": "ghcr.io/baander-app/ffmpeg-baander-static@sha256:08d98e4ff7a1dd249b7280946091edcb8907051b8ae30c0555704b07395101e3",
             "capabilities": [
                 "ffmpeg"
             ]
