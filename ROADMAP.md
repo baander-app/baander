@@ -600,8 +600,8 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - **Disc titles that jump.** FFmpeg's DVD demuxer ends at a title's first jump back and
   reports no error. Of nine titles of 130 to 1200 seconds on the owner's two discs, six
   quizzes and galleries gave 0 to 74 seconds. A download of such a title now fails with
-  `encode_failed`, but the choices still offer it, and how live playback treats it was not
-  checked.
+  `encode_failed`, but the choices still offer it. Live playback ends there too, without a
+  message: title 21 of the second disc stops after 20.9 of 391 seconds.
 - **Subtitle files beside a video** that are not UTF-8 fail to convert, in playback and in
   downloads. In playback, the prepared subtitles of one video stop at 64 MiB together and
   one extraction at 120 s, which a very large file on a slow disk exceeds.

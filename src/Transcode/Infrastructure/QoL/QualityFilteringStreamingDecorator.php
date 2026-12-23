@@ -126,11 +126,6 @@ final readonly class QualityFilteringStreamingDecorator implements TranscodeStre
         return $this->inner->getSegmentPath($jobPublicId, $track, $segmentIndex, $generation);
     }
 
-    public function resolveSegmentAvailability(PublicId $jobPublicId, MediaTrack $track, int $segmentIndex, int $generation): ?array
-    {
-        return $this->inner->resolveSegmentAvailability($jobPublicId, $track, $segmentIndex, $generation);
-    }
-
     public function getInitSegmentPath(PublicId $jobPublicId, MediaTrack $track, int $generation): ?string
     {
         return $this->inner->getInitSegmentPath($jobPublicId, $track, $generation);

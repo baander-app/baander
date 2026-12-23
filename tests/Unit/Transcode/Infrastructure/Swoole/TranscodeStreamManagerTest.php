@@ -11,7 +11,6 @@ use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Tests\Support\PublishedPresentationFixture;
-use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\Exception\FFmpegProcessFailedException;
@@ -38,7 +37,6 @@ use Psr\Log\NullLogger;
  */
 final class TranscodeStreamManagerTest extends TestCase
 {
-    private SegmentAvailabilityInterface $availability;
     private TranscodeStoragePortInterface $storage;
     private SegmentEncoder $segmentEncoder;
     private StubSpawner $spawner;
@@ -46,7 +44,6 @@ final class TranscodeStreamManagerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->availability = $this->createStub(SegmentAvailabilityInterface::class);
         $this->storage = $this->createStub(TranscodeStoragePortInterface::class);
 
         $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), encoderProfile: EncoderProfile::software('libx265'));
@@ -64,7 +61,6 @@ final class TranscodeStreamManagerTest extends TestCase
     private function createTranscodeStreamManagerFixture(): TranscodeStreamManager
     {
         $fixture = new TranscodeStreamManager(
-            availability: $this->availability,
             storage: $this->storage,
             segmentEncoder: $this->segmentEncoder,
             logger: new NullLogger(),
@@ -344,79 +340,18 @@ final class TranscodeStreamManagerTest extends TestCase
         }
     }
 
-    public function testPollOnceMarksNewSegmentsAvailable(): void
+    public function testAPollReadsThePublishedTracksWhoseOrdinalsStartAtZero(): void
     {
-        $availability = $this->createMock(SegmentAvailabilityInterface::class);
-        $this->availability = $availability;
-        $this->manager = $this->createTranscodeStreamManagerFixture();
+        $directory = $this->scannerDirectory();
+        try {
+            PublishedPresentationFixture::write($directory, audio: true, startNumber: 8);
+            [$manager, $job] = $this->scannerManager($directory);
+            self::assertNull($manager->publication($job->getId()));
 
-        $job = $this->makeJob();
-        $outputDir = sys_get_temp_dir() . '/stream-avail-test-' . uniqid('', true);
-        @mkdir($outputDir, 0755, true);
+            self::assertTrue($manager->pollOnce($job->getId()));
 
-        // Native numbering starts at six, but the public ordinal starts at zero.
-        $segPath = $outputDir . '/track-0-seg-00006.m4s';
-        PublishedPresentationFixture::write($outputDir, startNumber: 6);
-
-        // Override storage to return our dir
-        $storage = $this->createStub(TranscodeStoragePortInterface::class);
-        $storage->method('resolveJobDirectory')->willReturn($outputDir);
-
-        $manager = new TranscodeStreamManager(
-            availability: $this->availability,
-            storage: $storage,
-            segmentEncoder: $this->segmentEncoder,
-            logger: new NullLogger(),
-            spawner: $this->spawner,
-        );
-
-        $this->spawner->running = true;
-        $manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
-
-        $availability
-            ->expects(self::once())
-            ->method('markReady')
-            ->with($job->getId(), '720p/video', 0, $segPath);
-
-        $manager->pollOnce($job->getId());
-
-        // Clean up
-        $this->removeScannerDirectory($outputDir);
-    }
-
-    public function testPollOnceDoesNotRemarkAlreadyMarkedSegments(): void
-    {
-        $availability = $this->createMock(SegmentAvailabilityInterface::class);
-        $this->availability = $availability;
-        $this->manager = $this->createTranscodeStreamManagerFixture();
-
-        $job = $this->makeJob();
-        $outputDir = sys_get_temp_dir() . '/stream-remark-test-' . uniqid('', true);
-        @mkdir($outputDir, 0755, true);
-
-        PublishedPresentationFixture::write($outputDir);
-
-        $storage = $this->createStub(TranscodeStoragePortInterface::class);
-        $storage->method('resolveJobDirectory')->willReturn($outputDir);
-
-        $manager = new TranscodeStreamManager(
-            availability: $this->availability,
-            storage: $storage,
-            segmentEncoder: $this->segmentEncoder,
-            logger: new NullLogger(),
-            spawner: $this->spawner,
-        );
-
-        $this->spawner->running = true;
-        $manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
-
-        $availability->expects(self::once())->method('markReady');
-
-        // Poll twice — markReady should only fire once
-        $manager->pollOnce($job->getId());
-        $manager->pollOnce($job->getId());
-
-        $this->removeScannerDirectory($outputDir);
+            self::assertSame(['video' => ['track-0-seg-00008.m4s'], 'audio' => ['track-1-seg-00008.m4s']], self::published($manager, $job));
+        } finally { $this->removeScannerDirectory($directory); }
     }
 
     public function testScannerPublishesOnlyFilesReferencedByNativeIndex(): void
@@ -429,11 +364,9 @@ final class TranscodeStreamManagerTest extends TestCase
                 file_put_contents($directory . '/' . $name . '.m4s', 'not-this-rendition');
             }
             mkdir($directory . '/v0_a0_720p_6.m4s');
-            $availability = $this->createMock(SegmentAvailabilityInterface::class);
-            $availability->expects(self::once())->method('markReady')
-                ->with(self::anything(), '720p/video', 0, $directory . '/track-0-seg-00001.m4s');
-            [$manager, $job] = $this->scannerManager($directory, $availability);
+            [$manager, $job] = $this->scannerManager($directory);
             self::assertTrue($manager->pollOnce($job->getId()));
+            self::assertSame(['video' => ['track-0-seg-00001.m4s']], self::published($manager, $job));
         } finally { $this->removeScannerDirectory($directory); }
     }
 
@@ -445,18 +378,12 @@ final class TranscodeStreamManagerTest extends TestCase
             $temporary = $published . '.tmp';
             PublishedPresentationFixture::write($directory, startNumber: 6);
             rename($published, $temporary);
-            $observed = [];
-            $availability = $this->createStub(SegmentAvailabilityInterface::class);
-            $availability->method('markReady')->willReturnCallback(static function (Uuid $jobId, string $tier, int $index, string $path) use (&$observed): void {
-                $observed[] = [$tier, $index, $path];
-            });
-            [$manager, $job] = $this->scannerManager($directory, $availability);
+            [$manager, $job] = $this->scannerManager($directory);
             $manager->pollOnce($job->getId());
-            self::assertSame([], $observed);
+            self::assertSame([], self::published($manager, $job));
             self::assertTrue(rename($temporary, $published));
             $manager->pollOnce($job->getId());
-            $manager->pollOnce($job->getId());
-            self::assertSame([['720p/video', 0, $published]], $observed);
+            self::assertSame(['video' => ['track-0-seg-00006.m4s']], self::published($manager, $job));
         } finally { $this->removeScannerDirectory($directory); }
     }
 
@@ -470,15 +397,15 @@ final class TranscodeStreamManagerTest extends TestCase
             file_put_contents($published, '');
             file_put_contents($temporary, PublishedPresentationFixture::fragment());
             self::assertSame(0, filesize($published));
-            $availability = $this->createMock(SegmentAvailabilityInterface::class);
-            $availability->expects(self::once())->method('markReady')->with(self::anything(), '720p/video', 0, $published);
-            [$manager, $job] = $this->scannerManager($directory, $availability);
+            [$manager, $job] = $this->scannerManager($directory);
             $manager->pollOnce($job->getId());
+            self::assertSame([], self::published($manager, $job));
             // A separate producer does not invalidate this process's stat cache.
             $process = proc_open([PHP_BINARY, '-r', 'exit(rename($argv[1], $argv[2]) ? 0 : 1);', $temporary, $published], [], $pipes);
             self::assertIsResource($process);
             self::assertSame(0, proc_close($process));
             $manager->pollOnce($job->getId());
+            self::assertSame(['video' => ['track-0-seg-00001.m4s']], self::published($manager, $job));
         } finally { $this->removeScannerDirectory($directory); }
     }
 
@@ -487,9 +414,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $directory = $this->scannerDirectory();
         try {
             file_put_contents($directory . '/v0_a0_1080p_0.m4s', 'other-tier');
-            $availability = $this->createMock(SegmentAvailabilityInterface::class);
-            $availability->expects(self::never())->method('markReady');
-            [$manager, $job] = $this->scannerManager($directory, $availability);
+            [$manager, $job] = $this->scannerManager($directory);
             $this->spawner->running = false;
             $this->spawner->exitCode = 1;
             $this->expectException(FFmpegProcessFailedException::class);
@@ -502,7 +427,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $directory = $this->scannerDirectory();
         try {
             file_put_contents($directory . '/init.mp4', 'init');
-            [$manager, $job] = $this->scannerManager($directory, $this->createStub(SegmentAvailabilityInterface::class));
+            [$manager, $job] = $this->scannerManager($directory);
             $this->spawner->running = false;
             $this->spawner->exitCode = 0;
             $this->expectException(FFmpegProcessFailedException::class);
@@ -516,7 +441,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $directory = $this->scannerDirectory();
         try {
             PublishedPresentationFixture::write($directory);
-            [$manager, $job] = $this->scannerManager($directory, $this->createStub(SegmentAvailabilityInterface::class));
+            [$manager, $job] = $this->scannerManager($directory);
             $this->spawner->running = false;
             $this->spawner->exitCode = $exitCode;
             try {
@@ -528,36 +453,12 @@ final class TranscodeStreamManagerTest extends TestCase
         } finally { $this->removeScannerDirectory($directory); }
     }
 
-    public function testTrackAvailabilityUsesGenerationAndIndependentPublicOrdinals(): void
-    {
-        $directory = $this->scannerDirectory();
-        try {
-            PublishedPresentationFixture::write($directory, audio: true, startNumber: 8);
-            $observed = [];
-            $availability = $this->createStub(SegmentAvailabilityInterface::class);
-            $availability->method('markReady')->willReturnCallback(static function (Uuid $jobId, string $tier, int $index, string $path) use (&$observed): void {
-                $observed[] = [$tier, $index, basename($path)];
-            });
-            $storage = $this->createStub(TranscodeStoragePortInterface::class);
-            $storage->method('resolveJobDirectory')->willReturn($directory);
-            $manager = new TranscodeStreamManager($availability, $storage, $this->segmentEncoder, new NullLogger(), $this->spawner);
-            $job = $this->makeJob();
-            $manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '', generation: 4);
-            $manager->pollOnce($job->getId());
-            $manager->pollOnce($job->getId());
-            self::assertSame([
-                ['720p/generation-4/video', 0, 'track-0-seg-00008.m4s'],
-                ['720p/generation-4/audio', 0, 'track-1-seg-00008.m4s'],
-            ], $observed);
-        } finally { $this->removeScannerDirectory($directory); }
-    }
-
     public function testSuccessfulExitRequiresFinalNativeManifest(): void
     {
         $directory = $this->scannerDirectory();
         try {
             PublishedPresentationFixture::write($directory, complete: false);
-            [$manager, $job] = $this->scannerManager($directory, $this->createStub(SegmentAvailabilityInterface::class));
+            [$manager, $job] = $this->scannerManager($directory);
             $this->spawner->running = false;
             $this->expectException(FFmpegProcessFailedException::class);
             $manager->pollOnce($job->getId());
@@ -579,14 +480,26 @@ final class TranscodeStreamManagerTest extends TestCase
     }
 
     /** @return array{TranscodeStreamManager,TranscodeJob} */
-    private function scannerManager(string $directory, SegmentAvailabilityInterface $availability): array
+    private function scannerManager(string $directory): array
     {
         $storage = $this->createStub(TranscodeStoragePortInterface::class);
         $storage->method('resolveJobDirectory')->willReturn($directory);
-        $manager = new TranscodeStreamManager($availability, $storage, $this->segmentEncoder, new NullLogger(), $this->spawner);
+        $manager = new TranscodeStreamManager($storage, $this->segmentEncoder, new NullLogger(), $this->spawner);
         $job = $this->makeJob();
         $manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
         return [$manager, $job];
+    }
+
+    /** @return array<string, list<string>> the files of each track, whose ordinals count from zero */
+    private static function published(TranscodeStreamManager $manager, TranscodeJob $job): array
+    {
+        $tracks = [];
+        foreach ($manager->publication($job->getId())->tracks ?? [] as $track) {
+            self::assertSame(array_keys($track->segments), array_column($track->segments, 'ordinal'));
+            $tracks[$track->kind->value] = array_column($track->segments, 'file');
+        }
+
+        return $tracks;
     }
 
     private function removeScannerDirectory(string $directory): void

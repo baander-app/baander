@@ -7,7 +7,6 @@ namespace App\Tests\Unit\Transcode\Infrastructure\Swoole;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Support\PublishedPresentationFixture;
-use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\Model\TranscodeJob;
@@ -27,14 +26,11 @@ final class TranscodeStreamManagerOwnershipTest extends TestCase
     private TranscodeJob $job;
     private ?\Closure $onRunning = null;
     private ?\Closure $onClose = null;
-    private ?\Closure $onReady = null;
     private ?\Closure $onExit = null;
     private int $spawned = 0;
     private bool $running = true;
     /** @var list<mixed> */
     private array $closed = [];
-    /** @var list<int> */
-    private array $published = [];
 
     protected function setUp(): void
     {
@@ -66,21 +62,14 @@ final class TranscodeStreamManagerOwnershipTest extends TestCase
             $callback?->__invoke();
             return 0.0;
         });
-        $availability = $this->createStub(SegmentAvailabilityInterface::class);
-        $availability->method('markReady')->willReturnCallback(function (Uuid $jobId, string $tier, int $index): void {
-            $this->published[] = $index;
-            $callback = $this->onReady;
-            $this->onReady = null;
-            $callback?->__invoke();
-        });
-        $this->manager = new TranscodeStreamManager($availability, $storage, $encoder, new NullLogger(), $spawner);
+        $this->manager = new TranscodeStreamManager($storage, $encoder, new NullLogger(), $spawner);
         $this->job = TranscodeJob::create(Uuid::generate(), QualityTier::p720(), $this->directory, Uuid::generate());
         $this->start();
     }
 
     protected function tearDown(): void
     {
-        $this->onRunning = $this->onClose = $this->onReady = $this->onExit = null;
+        $this->onRunning = $this->onClose = $this->onExit = null;
         $this->manager->stopAll();
         foreach (glob($this->directory . '/*') ?: [] as $path) {
             unlink($path);
@@ -121,32 +110,6 @@ final class TranscodeStreamManagerOwnershipTest extends TestCase
         self::assertSame(2, $this->spawned);
         self::assertSame(1, $this->manager->getActiveStreamCount());
         self::assertTrue($this->manager->pollOnce($this->job->getId()));
-        self::assertCount(1, $this->closed);
-    }
-
-    public function testStopDuringPublicationPreventsFurtherOldPublications(): void
-    {
-        $this->writeFragments();
-        $this->onReady = fn() => $this->manager->stopStream($this->job->getId());
-
-        self::assertFalse($this->manager->pollOnce($this->job->getId()));
-        self::assertSame([0], $this->published);
-        self::assertSame(0, $this->manager->getActiveStreamCount());
-        self::assertCount(1, $this->closed);
-    }
-
-    public function testReplacementDuringPublicationKeepsItsOwnDedupeState(): void
-    {
-        $this->writeFragments();
-        $this->onReady = function (): void {
-            $this->manager->stopStream($this->job->getId());
-            $this->start();
-        };
-
-        self::assertFalse($this->manager->pollOnce($this->job->getId()));
-        self::assertSame([0], $this->published);
-        self::assertTrue($this->manager->pollOnce($this->job->getId()));
-        self::assertSame([0, 0, 1], $this->published);
         self::assertCount(1, $this->closed);
     }
 

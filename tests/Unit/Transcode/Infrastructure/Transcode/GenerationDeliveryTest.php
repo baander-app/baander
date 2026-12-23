@@ -23,9 +23,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\Port\SubtitleAssetPreparationPort;
-use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\LiveDeliveryAccessPort;
-use App\Shared\Application\Port\SleeperInterface;
 use App\Transcode\Interface\Controller\StreamSegmentController;
 use App\Transcode\Interface\Security\SignedStreamRequest;
 use Symfony\Component\HttpFoundation\Request;
@@ -303,8 +301,6 @@ final class GenerationDeliveryTest extends TestCase
         $controller = new StreamSegmentController(
             $service,
             new SignedStreamRequest($auth),
-            $this->createStub(SegmentAvailabilityInterface::class),
-            $this->createStub(SleeperInterface::class),
             $this->createStub(LiveDeliveryAccessPort::class),
         );
         $urls = explode("\n", $child) |> (static fn(array $lines): array => array_filter($lines, static fn(string $line): bool => str_starts_with($line, '/api/'))) |> array_values(...);
@@ -413,8 +409,6 @@ final class GenerationDeliveryTest extends TestCase
         $controller = new StreamSegmentController(
             $service,
             new SignedStreamRequest($auth),
-            $this->createStub(SegmentAvailabilityInterface::class),
-            $this->createStub(SleeperInterface::class),
             $this->createStub(LiveDeliveryAccessPort::class),
         );
         self::assertSame(503, $controller->subtitleSegment((string) $this->job->getPublicId(), $key, 'full', $request)->getStatusCode());

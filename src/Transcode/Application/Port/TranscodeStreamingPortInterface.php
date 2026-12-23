@@ -41,17 +41,6 @@ interface TranscodeStreamingPortInterface
 
     public function getSegmentPath(PublicId $jobPublicId, MediaTrack $track, int $segmentIndex, int $generation): ?string;
 
-    /**
-     * Resolve the availability-table key for a published track segment.
-     *
-     * Returns [jobId, tierKey, path] so the HTTP layer can check
-     * SegmentAvailabilityInterface::isReady() before falling back to
-     * file-stat polling. Returns null when the job/segment is unknown.
-     *
-     * @return array{jobId: Uuid, tierKey: string, path: string}|null
-     */
-    public function resolveSegmentAvailability(PublicId $jobPublicId, MediaTrack $track, int $segmentIndex, int $generation): ?array;
-
     public function getInitSegmentPath(PublicId $jobPublicId, MediaTrack $track, int $generation): ?string;
 
     /**

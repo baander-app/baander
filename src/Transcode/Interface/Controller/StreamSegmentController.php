@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace App\Transcode\Interface\Controller;
 
-use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Application\Exception\SubtitleAssetPending;
-use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
 use App\Transcode\Application\Port\LiveDeliveryAccessPort;
-use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Interface\Security\SignedStreamRequest;
 use App\Transcode\Application\Port\TranscodeStreamingPortInterface;
 use OpenApi\Spec as OA;
@@ -35,8 +32,6 @@ final class StreamSegmentController
     public function __construct(
         private readonly TranscodeStreamingPortInterface $streamingService,
         private readonly SignedStreamRequest $signedRequest,
-        private readonly SegmentAvailabilityInterface $segmentAvailability,
-        private readonly SleeperInterface $sleeper,
         private readonly LiveDeliveryAccessPort $ownerAccess,
     ) {}
 
@@ -169,17 +164,7 @@ final class StreamSegmentController
             return $this->notFound('Init segment not found.');
         }
 
-        $valid = fn(): bool => $resolve() === $path;
-        $readyPath = $this->waitForFilePath($path, 5, $valid);
-        if ($readyPath === null) {
-            return new StreamedResponse(
-                static fn() => print '',
-                Response::HTTP_SERVICE_UNAVAILABLE,
-                ['Content-Type' => $track === MediaTrack::Video ? 'video/mp4' : 'audio/mp4', 'Retry-After' => '2'],
-            );
-        }
-
-        return $this->streamFile($readyPath, $track === MediaTrack::Video ? 'video/mp4' : 'audio/mp4', $valid);
+        return $this->streamPublished($path, $track, fn(): bool => $resolve() === $path);
     }
 
     #[OA\Operation\Get(
@@ -279,32 +264,14 @@ final class StreamSegmentController
         }
 
         $generation = $request->query->getInt('generation');
-        $resolve = fn(): ?array => $this->streamingService->resolveSegmentAvailability($job, $track, $index, $generation);
-        $resolved = $resolve();
+        $resolve = fn(): ?string => $this->streamingService->getSegmentPath($job, $track, $index, $generation);
+        $path = $resolve();
 
-        if ($resolved === null) {
+        if ($path === null) {
             return $this->notFound('Segment index out of range.');
         }
 
-        $valid = fn(): bool => ($resolve()['path'] ?? null) === $resolved['path'];
-        $readyPath = $this->waitForSegment(
-            $resolved['jobId'],
-            $resolved['tierKey'],
-            $index,
-            $resolved['path'],
-            5,
-            $valid,
-        );
-
-        if ($readyPath === null) {
-            return new StreamedResponse(
-                static fn() => print '',
-                Response::HTTP_SERVICE_UNAVAILABLE,
-                ['Content-Type' => $track === MediaTrack::Video ? 'video/mp4' : 'audio/mp4', 'Retry-After' => '2'],
-            );
-        }
-
-        return $this->streamFile($readyPath, $track === MediaTrack::Video ? 'video/mp4' : 'audio/mp4', $valid);
+        return $this->streamPublished($path, $track, fn(): bool => $resolve() === $path);
     }
 
     // --- Subtitle Segment Delivery ---
@@ -423,96 +390,25 @@ final class StreamSegmentController
     }
 
     /**
-     * Use the encoder's hint only for the path resolved for this request.
-     * A late readiness write must not redirect delivery to another file.
-     * A nonempty, unchanged snapshot remains a readiness heuristic, not proof
-     * of completed publication or encoding-attempt ownership.
+     * Streams a file of the published index. FFmpeg's DASH muxer closes a segment before it renames
+     * the index that lists it into place, and the index's reader has checked the file's boxes, so
+     * the file is complete.
+     *
+     * @param callable(): bool $valid whether the index still resolves to the file
      */
-    private function waitForSegment(Uuid $jobId, string $tierKey, int $index, string $path, int $timeoutSeconds = 10, ?callable $valid = null): ?string
+    private function streamPublished(string $path, MediaTrack $track, callable $valid): Response
     {
-        if ($valid !== null && !$valid()) {
-            return null;
-        }
-        $ready = $this->segmentAvailability->isReady($jobId, $tierKey, $index);
-        if ($ready === $path) {
-            $stable = $this->isFileSizeStable($path);
-            if ($stable !== null && ($valid === null || $valid())) {
-                return $stable;
-            }
-        }
-
-        return $this->waitForFilePath($path, $timeoutSeconds, $valid);
-    }
-
-    /**
-     * Observe the same nonempty regular file across two fresh samples.
-     * An unchanged snapshot does not prove that the writer has closed the file.
-     */
-    private function isFileSizeStable(string $path): ?string
-    {
-        $first = $this->readFileSnapshot($path);
-        if ($first === null) {
-            return null;
-        }
-
-        $this->sleeper->sleep(0.25);
-        return $this->readFileSnapshot($path) === $first ? $path : null;
-    }
-
-    /**
-     * Poll until three consecutive fresh observations agree, or the deadline
-     * expires. Detect replacement as well as growth; a missing/empty file resets
-     * the observation window. Atomic producer publication is still required to
-     * turn this quiet-window heuristic into a completion guarantee.
-     */
-    private function waitForFilePath(string $path, int $timeoutSeconds = 10, ?callable $valid = null): ?string
-    {
-        $deadline = hrtime(true) / 1_000_000_000 + $timeoutSeconds;
-        $stableChecks = 0;
-        $last = null;
-
-        while (hrtime(true) / 1_000_000_000 < $deadline) {
-            if ($valid !== null && !$valid()) {
-                return null;
-            }
-            $snapshot = $this->readFileSnapshot($path);
-            if ($snapshot !== null && $snapshot === $last) {
-                if (++$stableChecks >= 2) {
-                    return $path;
-                }
-            } else {
-                $stableChecks = 0;
-            }
-            $last = $snapshot;
-
-            $remaining = $deadline - hrtime(true) / 1_000_000_000;
-            if ($remaining <= 0) {
-                break;
-            }
-            $this->sleeper->sleep(min(0.25, $remaining));
-        }
-
-        return null;
-    }
-
-    /** @return array{device: int, inode: int, size: int, modified: int, changed: int}|null */
-    private function readFileSnapshot(string $path): ?array
-    {
-        // FFmpeg runs outside this PHP process, so its writes do not invalidate
-        // PHP's stat cache. Clear it before every observation, including the first.
+        $contentType = $track === MediaTrack::Video ? 'video/mp4' : 'audio/mp4';
         clearstatcache(true, $path);
-        $stat = @stat($path);
-        if ($stat === false || ($stat['mode'] & 0170000) !== 0100000 || $stat['size'] <= 0) {
-            return null;
+        if (!is_file($path)) {
+            return new StreamedResponse(
+                static fn() => print '',
+                Response::HTTP_SERVICE_UNAVAILABLE,
+                ['Content-Type' => $contentType, 'Retry-After' => '2'],
+            );
         }
 
-        return [
-            'device' => $stat['dev'],
-            'inode' => $stat['ino'],
-            'size' => $stat['size'],
-            'modified' => $stat['mtime'],
-            'changed' => $stat['ctime'],
-        ];
+        return $this->streamFile($path, $contentType, $valid);
     }
 
     /**

@@ -7,7 +7,6 @@ namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\MediaTrack;
-use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\Model\TranscodeJob;
@@ -147,7 +146,7 @@ final class SegmentEncoderVideoEndpointMediaTest extends TestCase
             public function close(mixed $handle): float { return 0.0; }
         };
         $output = $this->directory.'/output';
-        $manager = new TranscodeStreamManager($this->createStub(SegmentAvailabilityInterface::class),
+        $manager = new TranscodeStreamManager(
             $this->createStub(TranscodeStoragePortInterface::class), $encoder, new NullLogger(), $spawner);
         $job = TranscodeJob::create(videoId: Uuid::generate(), qualityTier: $tier, outputDirectory: $output, ownerUserId: Uuid::generate());
         $job->updateProbeData($serialized);

@@ -126,11 +126,11 @@ final readonly class ReceiverStreamController
         if ($index < 0 || $this->jobGrant($request, $jobPublicId, $generation) === null) {
             return $index < 0 ? new JsonResponse(['error' => 'Missing or invalid index parameter'], Response::HTTP_BAD_REQUEST) : $this->notFound();
         }
-        $resolved = $this->streaming->resolveSegmentAvailability(PublicId::fromString($jobPublicId), $track, $index, $generation);
-        if ($resolved === null) {
+        $path = $this->streaming->getSegmentPath(PublicId::fromString($jobPublicId), $track, $index, $generation);
+        if ($path === null) {
             return $this->notFound();
         }
-        if (!is_file($resolved['path'])) {
+        if (!is_file($path)) {
             return new StreamedResponse(
                 static fn() => print '',
                 Response::HTTP_SERVICE_UNAVAILABLE,
@@ -142,7 +142,7 @@ final readonly class ReceiverStreamController
             );
         }
 
-        return $this->streamFile($resolved['path'], $track === MediaTrack::Video ? 'video/mp4' : 'audio/mp4');
+        return $this->streamFile($path, $track === MediaTrack::Video ? 'video/mp4' : 'audio/mp4');
     }
 
     #[OA\Operation\Get(

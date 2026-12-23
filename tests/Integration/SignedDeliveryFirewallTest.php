@@ -30,7 +30,6 @@ use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Shared\SignedDeliveryRoutes;
 use App\Tests\Unit\Transcode\AcceptingTranscodeStartup;
-use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\CompletedVideoDeliveryPort;
 use App\Transcode\Application\Port\EncodePresentationPort;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
@@ -97,7 +96,7 @@ final class SignedDeliveryFirewallTest extends TestCase
     private const string SIGN_REQUEST_REFUSED = 'Expected a video manifest path, a client session UUID, a lifetime from 1 to 86400 seconds, and exact job IDs when refreshing.';
     private const array STREAMING_METHODS = [
         'getMasterManifest', 'getMediaManifest', 'getDashManifest', 'getSubtitleManifest',
-        'getInitSegmentPath', 'getSubtitleSegmentPath', 'resolveSegmentAvailability',
+        'getInitSegmentPath', 'getSubtitleSegmentPath', 'getSegmentPath',
     ];
 
     private static string $directory;
@@ -177,13 +176,9 @@ final class SignedDeliveryFirewallTest extends TestCase
         $this->streaming->method('getSubtitleManifest')->willReturn('#EXTINF:6');
         $this->streaming->method('getInitSegmentPath')->willReturn(self::$directory . '/segment.mp4');
         $this->streaming->method('getSubtitleSegmentPath')->willReturn(self::$directory . '/segment.mp4');
-        $this->streaming->method('resolveSegmentAvailability')->willReturn([
-            'jobId' => new Uuid(), 'tierKey' => '720p', 'path' => self::$directory . '/segment.mp4',
-        ]);
+        $this->streaming->method('getSegmentPath')->willReturn(self::$directory . '/segment.mp4');
         $this->streaming->method('getQualityLadderForVideo')->willReturn([]);
         $this->streaming->method('getPlaybackState')->willReturnCallback(static fn (Uuid $video, array $allowed) => ['jobId' => $allowed[0], 'generation' => 3, 'revision' => 1, 'ready' => true, 'position' => 0.0, 'status' => 'running', 'startTime' => 0.0, 'duration' => 10.0, 'renditionSet' => $allowed[0].'.3']);
-        $availability = $this->createStub(SegmentAvailabilityInterface::class);
-        $availability->method('isReady')->willReturn(self::$directory . '/segment.mp4');
         $this->bus = $this->createMock(MessageBusInterface::class);
         $this->completed = $this->createMock(CompletedVideoDeliveryPort::class);
         $this->completed->method('master')->willReturn('#EXTM3U');
@@ -195,7 +190,6 @@ final class SignedDeliveryFirewallTest extends TestCase
         $this->admittedSessions = [];
         $this->admittedJobs = [];
         $container->set(TranscodeStreamingPortInterface::class, $this->streaming);
-        $container->set(SegmentAvailabilityInterface::class, $availability);
         $container->set('messenger.bus.default', $this->bus);
         // The bus admits the fixture's sessions, so every tier selects a fixed presentation first.
         $presentations = $this->createStub(EncodePresentationPort::class);
@@ -253,7 +247,7 @@ final class SignedDeliveryFirewallTest extends TestCase
         $jwt = $actor === 'anonymous' ? null : $this->actorToken($actor);
         $this->bus->expects($this->never())->method('dispatch');
         foreach (self::STREAMING_METHODS as $method) {
-            $this->streaming->expects(in_array($method, ['getInitSegmentPath', 'getSubtitleSegmentPath', 'resolveSegmentAvailability'], true) ? $this->atLeastOnce() : $this->once())->method($method);
+            $this->streaming->expects(in_array($method, ['getInitSegmentPath', 'getSubtitleSegmentPath', 'getSegmentPath'], true) ? $this->atLeastOnce() : $this->once())->method($method);
         }
         $this->completed->expects($this->once())->method('master');
         $this->completed->expects($this->once())->method('playlist');
@@ -474,7 +468,7 @@ final class SignedDeliveryFirewallTest extends TestCase
             $this->completed->expects($status === 200 ? $this->exactly($sends) : $this->never())->method($method);
         } else {
             $this->streaming->expects($status === 200 ? ($route === 'stream_master_manifest' ? $this->exactly($sends) : $this->atLeast($sends)) : $this->never())
-                ->method($route === 'stream_master_manifest' ? 'getMasterManifest' : 'resolveSegmentAvailability');
+                ->method($route === 'stream_master_manifest' ? 'getMasterManifest' : 'getSegmentPath');
         }
         $url = $this->signedUrl($this->deliveryPaths()[$route]);
         if ($condition === 'reused proof') {
@@ -511,7 +505,7 @@ final class SignedDeliveryFirewallTest extends TestCase
     {
         $this->bus->expects($this->never())->method('dispatch');
         foreach (self::STREAMING_METHODS as $method) {
-            $this->streaming->expects(in_array($method, ['getInitSegmentPath', 'getSubtitleSegmentPath', 'resolveSegmentAvailability'], true) ? $this->atLeastOnce() : $this->once())->method($method);
+            $this->streaming->expects(in_array($method, ['getInitSegmentPath', 'getSubtitleSegmentPath', 'getSegmentPath'], true) ? $this->atLeastOnce() : $this->once())->method($method);
         }
         $urls = array_map($this->signedUrl(...), $this->livePaths($this->videoId->toString(), $this->jobId->toString()));
         foreach ($urls as $route => $url) {
@@ -1166,7 +1160,7 @@ final class SignedDeliveryKernel extends ProductionOAuthKernel
         $container->addCompilerPass(new class implements CompilerPassInterface {
             public function process(ContainerBuilder $container): void
             {
-                foreach ([CompletedVideoDeliveryPort::class, TranscodeStreamingPortInterface::class, SegmentAvailabilityInterface::class, EncodePresentationPort::class, TranscodeStartupWait::class, 'messenger.bus.default'] as $id) {
+                foreach ([CompletedVideoDeliveryPort::class, TranscodeStreamingPortInterface::class, EncodePresentationPort::class, TranscodeStartupWait::class, 'messenger.bus.default'] as $id) {
                     $container->removeAlias($id);
                     $container->setDefinition($id, (new Definition())->setSynthetic(true)->setPublic(true));
                 }

@@ -104,7 +104,6 @@ Other `Swoole\Table` uses in `src/`, as of 2026-10-12 (`grep -rn "new Table(" sr
 | `src/Shared/Infrastructure/Swoole/Drain/DrainStateTable.php:49` | `max(8, 2 * (workers + 1))` | the drain row plus one per event worker | Proportion 1.0 and twice the key count. A refused `set()` throws, so a failed write is never read as "not draining". |
 | `src/Shared/Infrastructure/Swoole/WorkerMemoryTable.php:49` | `max(8, 2 * workers)` | one per HTTP worker | Proportion 1.0. `set()` runs with `@` and its result is returned, so a refused report is a `false`, not an exception. |
 | `src/Shared/Infrastructure/Health/HealthAlertTable.php:42` and `:48` | 32 alert rows; 2 for the sighting flag | one per health component (five today); one flag | Proportion 1.0. `set()` runs with `@` and its result is checked. |
-| `src/Transcode/Infrastructure/Swoole/SegmentAvailabilityTable.php:61` | 16384 by default | one per ready segment | Sized with headroom (see its docblock). It checks `set()`, warns, and falls back to polling the file system. |
 
 ## Related Issues
 

@@ -40,7 +40,6 @@ use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\TranscodeExecutionClaim;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
-use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\SubtitleAssetPreparationPort;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
@@ -295,7 +294,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software('libx264'));
         $lazyEncoder = fn(): SegmentEncoder => $this->forbidEncoder ? throw new \RuntimeException('Copy resolved an encoder') : $this->segmentEncoder;
         $this->spawner = new VideoExecutionSpawner();
-        $streams = new TranscodeStreamManager($this->createStub(SegmentAvailabilityInterface::class), $storage, $lazyEncoder, new NullLogger(), $this->spawner);
+        $streams = new TranscodeStreamManager($storage, $lazyEncoder, new NullLogger(), $this->spawner);
         $this->helpers = new TranscodeProcessPool($pool, new NullLogger(), new JsonEncoder(), new DeploymentProfile());
         $this->logs = new TestHandler();
         $logger = new Logger('worker', [$this->logs]);

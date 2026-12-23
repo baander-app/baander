@@ -1357,17 +1357,6 @@ services:
         alias: App\Transcode\Infrastructure\Storage\TranscodeFileStorage
     App\Transcode\Application\Port\SegmentCachePortInterface:
         alias: App\Transcode\Infrastructure\Cache\InMemorySegmentCache
-    App\Transcode\Application\Port\SegmentAvailabilityInterface:
-        alias: App\Transcode\Infrastructure\Swoole\SegmentAvailabilityTable
-
-    # --- Segment Availability Table (Swoole shared memory) ---
-    # Sized for ~4 concurrent streams × tiers × ~106 segments/10min video,
-    # with headroom. overflow degrades to file-stat polling (logged).
-    App\Transcode\Infrastructure\Swoole\SegmentAvailabilityTable:
-        arguments:
-            $tableSize: 16384
-        tags:
-            - { name: 'swoole_bundle.bootable_service' }
 
     # --- Transcode Stream Manager (long-lived FFmpeg processes) ---
     App\Transcode\Infrastructure\Swoole\ProcessSpawnerInterface:

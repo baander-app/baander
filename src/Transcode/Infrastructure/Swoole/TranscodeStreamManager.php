@@ -9,7 +9,6 @@ use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 use App\QoL\Domain\ValueObject\EncoderWork;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Swoole\Async;
-use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentation;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
@@ -34,8 +33,7 @@ use RuntimeException;
  *
  * Each (job, tier) gets ONE continuous FFmpeg process that produces all video
  * segments via the DASH muxer with separate fMP4 tracks. The manager polls the output
- * directory for new segment files and signals their availability through the
- * SegmentAvailabilityInterface (Swoole Table).
+ * directory for the index that lists the finished segments.
  *
  * Lifecycle (hybrid seek/throttle):
  * - Throttle: SIGSTOP/SIGCONT (preserves amortized encoder init; 0.38s resume)
@@ -50,14 +48,13 @@ final class TranscodeStreamManager
     private const int DEFAULT_MAX_CONCURRENT = 4;
     private const float POLL_INTERVAL_SECONDS = 0.1;
 
-    /** @var array<string, array{identity: \stdClass, handle: mixed, output_dir: string, tier_name: string, availability_tier: string, marked: array<string, bool>, publication: ?PublishedPresentation, cpu_seconds: float}> */
+    /** @var array<string, array{identity: \stdClass, handle: mixed, output_dir: string, tier_name: string, publication: ?PublishedPresentation, cpu_seconds: float}> */
     private array $streams = [];
 
     /** @var array<string, EncoderWork> encoder work of each job's stopped attempts */
     private array $retiredWork = [];
 
     public function __construct(
-        private readonly SegmentAvailabilityInterface $availability,
         private readonly TranscodeStoragePortInterface $storage,
         private readonly SegmentEncoder|Closure $segmentEncoder,
         private readonly LoggerInterface $logger,
@@ -165,8 +162,6 @@ final class TranscodeStreamManager
             'handle' => $spawned,
             'output_dir' => $outputDir,
             'tier_name' => $tierName,
-            'availability_tier' => $generation === null ? $tierName : $tierName . '/generation-' . $generation,
-            'marked' => [],
             'publication' => null,
             'cpu_seconds' => 0.0,
         ];
@@ -180,7 +175,7 @@ final class TranscodeStreamManager
     }
 
     /**
-     * Poll the output directory for new segment files and mark them ready.
+     * Read the output directory's index of finished segments.
      *
      * Returns true if the FFmpeg process is still running, false if it has exited.
      * The caller should stop polling when this returns false.
@@ -198,7 +193,7 @@ final class TranscodeStreamManager
         }
 
         try {
-            $this->scanForNewSegments($jobKey, $entry);
+            $entry['publication'] = $this->presentations->read($entry['output_dir']);
             $this->assertStreamIdentity($jobKey, $entry['identity']);
 
             // Preserve segment publication state across status RPCs.
@@ -213,7 +208,7 @@ final class TranscodeStreamManager
             $this->assertStreamIdentity($jobKey, $entry['identity']);
 
             // Status RPCs may yield while the producer publishes another index.
-            $this->scanForNewSegments($jobKey, $entry);
+            $entry['publication'] = $this->presentations->read($entry['output_dir']);
             $this->assertStreamIdentity($jobKey, $entry['identity']);
             $this->streams[$jobKey] = $entry;
 
@@ -400,33 +395,6 @@ final class TranscodeStreamManager
     public function publication(Uuid $jobId): ?PublishedPresentation
     {
         return $this->streams[$jobId->toString()]['publication'] ?? null;
-    }
-
-    /**
-     * @param array{identity: \stdClass, handle: mixed, output_dir: string, tier_name: string, availability_tier: string, marked: array<string,bool>, publication: ?PublishedPresentation, cpu_seconds: float} $entry
-     */
-    private function scanForNewSegments(string $jobKey, array &$entry): void
-    {
-        $this->assertStreamIdentity($jobKey, $entry['identity']);
-        $entry['publication'] = $this->presentations->read($entry['output_dir']);
-        $jobId = Uuid::fromString($jobKey);
-        foreach ($entry['publication']->tracks ?? [] as $track) {
-            foreach ($track->segments as $segment) {
-                $this->assertStreamIdentity($jobKey, $entry['identity']);
-                $key = $track->kind->value . ':' . $segment->ordinal;
-                if (isset($entry['marked'][$key])) {
-                    continue;
-                }
-                $this->availability->markReady(
-                    $jobId,
-                    $entry['availability_tier'] . '/' . $track->kind->value,
-                    $segment->ordinal,
-                    $entry['output_dir'] . '/' . $segment->file,
-                );
-                $this->assertStreamIdentity($jobKey, $entry['identity']);
-                $entry['marked'][$key] = true;
-            }
-        }
     }
 
     /**

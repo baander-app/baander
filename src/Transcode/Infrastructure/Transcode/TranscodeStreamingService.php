@@ -290,15 +290,6 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
 
     public function getSegmentPath(PublicId $jobPublicId, MediaTrack $track, int $segmentIndex, int $generation): ?string
     {
-        return $this->resolveSegmentAvailability($jobPublicId, $track, $segmentIndex, $generation)['path'] ?? null;
-    }
-
-    public function resolveSegmentAvailability(
-        PublicId $jobPublicId,
-        MediaTrack $track,
-        int $segmentIndex,
-        int $generation,
-    ): ?array {
         $job = $this->jobRepository->findByPublicId($jobPublicId);
         $context = $job === null ? null : $this->context($job, $generation);
         $published = $context === null ? null : $context['presentation']->track($track);
@@ -306,8 +297,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         if ($segment === null || $segment->ordinal !== $segmentIndex) {
             return null;
         }
-        return ['jobId' => $job->getId(), 'tierKey' => $job->getQualityTierName() . '/generation-' . $generation . '/' . $track->value,
-            'path' => $context['directory'] . '/' . $segment->file];
+        return $context['directory'] . '/' . $segment->file;
     }
 
     public function getInitSegment(PublicId $jobPublicId, MediaTrack $track, int $generation): ?string

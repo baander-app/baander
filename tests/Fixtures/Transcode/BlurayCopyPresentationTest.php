@@ -19,7 +19,6 @@ use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\TranscodeExecutionClaim;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
-use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
@@ -152,7 +151,7 @@ final class BlurayCopyPresentationTest extends TestCase
             $storage = new TranscodeFileStorage(new SegmentFileResolver($root . '/cache'));
             $encoder = static fn() => throw new \LogicException('A copy must not resolve an encoder');
             $logger = new NullLogger();
-            $manager = new TranscodeStreamManager($this->createStub(SegmentAvailabilityInterface::class), $storage, $encoder, $logger, new NativeProcessSpawner($native->client));
+            $manager = new TranscodeStreamManager($storage, $encoder, $logger, new NativeProcessSpawner($native->client));
             $worker = new TranscodeSessionSubscriber(new MediaExecutionPolicy($profile), $jobs, $sessions, $storage,
                 new TranscodeProcessPool($native->client, $logger, new JsonEncoder(), new DeploymentProfile()), $encoder, $videos, $logger, $ownership, $ownership, $manager,
                 new StubAacImplementationProbe(), $timer);
