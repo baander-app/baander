@@ -564,6 +564,12 @@ def bundle_macos_dependencies(prefix: Path) -> None:
             pending.append(target)
 
 
+def absolute_rpaths(load_commands: str) -> list[str]:
+    """The rpaths of `otool -l` that name a folder of this computer, such as the one of Xcode's Swift libraries."""
+    rpaths = re.findall(r"cmd LC_RPATH\n\s*cmdsize \d+\n\s*path (.+) \(offset \d+\)", load_commands)
+    return [rpath for rpath in rpaths if not rpath.startswith("@")]
+
+
 def rewrite_macos_prefix(prefix: Path) -> None:
     if not sys.platform == "darwin":
         return
@@ -588,6 +594,8 @@ def rewrite_macos_prefix(prefix: Path) -> None:
         else:
             rpath = "@executable_path/../lib"
         existing = run(["otool", "-l", path], capture=True, check=False).stdout
+        for absolute in absolute_rpaths(existing):
+            run(["install_name_tool", "-delete_rpath", absolute, path], capture=True)
         if f"path {rpath} (offset" not in existing:
             run(["install_name_tool", "-add_rpath", rpath, path], capture=True)
         # The changes above invalidate the signature, without which arm64 refuses to load the file.
