@@ -16,8 +16,7 @@ flowchart TB
     accDescr: The browser application, the Electron app and the native Qt client call the HTTP API over HTTPS with DPoP proofs and open the WebSocket with a ticket issued over HTTP; the planned local casting companion is drawn with a dotted edge. The HTTP API dispatches on the message bus, which runs inline handlers against the aggregates in PostgreSQL or sends routed messages to the Redis async stream. Committed events enter the outbox, which the control unit relays to the async stream; capture triggers fill the change inbox, whose revisions reach the WebSocket as change hints. The control unit also relays scheduled occurrences to the scheduler stream. The execution unit consumes both streams, writes exhausted deliveries to the failed messages table and calls the external metadata, email, push and webhook services; the web application calls external services only for request-time work. Redis also holds DPoP nonces, WebSocket tickets and the worker heartbeat. The registry is reached by clients only.
     subgraph clients[Clients]
         browser[Browser app]
-        electron[Electron app]
-        native[Qt client]
+        apps[Electron & Qt apps]
         companion["Casting (planned)"]
         registry[Registry]
     end
