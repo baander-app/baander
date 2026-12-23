@@ -56,13 +56,6 @@ struct BaanderClientTests {
         return client
     }
 
-    /// Lets the core work until this is so, for five seconds at most.
-    private func until(_ what: Comment, _ holds: () -> Bool) async throws {
-        let end = ContinuousClock.now + .seconds(5)
-        while !holds() && .now < end { await Task.yield() }
-        try #require(holds(), what)
-    }
-
     @Test func anUnknownNameFails() async {
         let client = BaanderClient(services: services)
         let failure = await #expect(throws: ClientFailure.self) { try await client.perform("nothing") }
@@ -139,6 +132,58 @@ struct BaanderClientTests {
 
         let failure = await #expect(throws: ClientFailure.self) { try await client.perform("queue.start") }
         #expect(failure?.code == "unknown_name")
+    }
+
+    struct Queue: Encodable {
+        struct Track: Encodable { var publicId = "song-1", title = "Tiger", length = 200 }
+        var sourceId = "album-1", name = "Gold", tracks = [Track()], index = 0
+    }
+
+    /// An app that plays a song which the server has to encode. The answer to the encode stays open.
+    private func playsAnEncode(on player: FakePlayer) async throws -> (client: BaanderClient, buffer: BufferID, encode: HTTPAnswer) {
+        services.player = player
+        services.device.music = PlayableMedia(containers: ["ogg"], audioCodecs: ["opus"], transports: ["file"])
+        let client = try await signedIn()
+        let answered = services.network.respond
+        services.network.respond = {
+            $0.url.contains("/api/stream/delivery")
+                ? (200, [HTTPHeader("Content-Type", "application/json")], Data(#"{"kind":"encoded"}"#.utf8)) : answered($0)
+        }
+        try await client.perform("queue.start", Queue())
+        try await until("an item") { player.item != nil }
+        guard case .buffer(let buffer) = player.item?.source else { throw ServiceError("The item has no buffer.") }
+        player.events?.needsBuffer()
+        try await until("the encode") { services.network.isAsked("/api/stream/track") }
+        let request = try #require(services.network.requests.last { $0.url.contains("/api/stream/track") })
+        return (client, buffer, try #require(services.network.open[request.id]))
+    }
+
+    @Test func mediaOfTheServerFillsTheBufferOfThePlayer() async throws {
+        let player = FakePlayer()
+        let (client, buffer, encode) = try await playsAnEncode(on: player)
+        encode.head(status: 200, headers: [])
+        encode.body(Data("Ogg".utf8))
+        encode.body(Data("S".utf8))
+        #expect(player.buffers[buffer] == nil, "The core has not said yet where the body goes.")
+        encode.done()
+        try await until("the whole song") { player.ends[buffer] == true }
+        #expect(player.buffers[buffer] == Data("OggS".utf8))
+        player.events?.started()
+        var states = client.watch("playback", as: Playing.self).makeAsyncIterator()
+        while let state = try await states.next(), !state.playing {}
+        #expect(player.isPaused == false)
+    }
+
+    @Test func aBufferThatCannotKeepItsBytesFails() async throws {
+        let player = FakePlayer()
+        player.isFull = true
+        let (client, buffer, encode) = try await playsAnEncode(on: player)
+        encode.head(status: 200, headers: [])
+        encode.body(Data("Ogg".utf8))
+        encode.done()
+        try await until("the reason") { services.lines.contains("The disk is full.") }
+        try await until("the end of the buffer") { player.ends[buffer] == false }
+        withExtendedLifetime(client) {}
     }
 
     @Test func aCancelledCallEndsItsRequest() async throws {

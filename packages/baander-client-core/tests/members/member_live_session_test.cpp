@@ -254,6 +254,54 @@ TEST_CASE_FIXTURE(Fixture, "the end of the app is reported and registers nothing
     CHECK(registrations() == 1);
 }
 
+TEST_CASE_FIXTURE(Fixture, "a device that wakes registers again")
+{
+    play(42.5);
+    session->setListening(true);
+    clock.settle();
+    REQUIRE(server.said("live.subscribe").size() == 1);
+    shutDown();
+    session->start();
+    // A registration that comes before the report of the end would be closed by it.
+    CHECK(closed().empty());
+    clock.settle();
+    CHECK(answers == std::vector<std::string>{"over"});
+    CHECK(closed().size() == 1);
+    CHECK(registrations() == 2);
+    CHECK(session->endpoint().isRegistered());
+    CHECK(server.said("live.subscribe").size() == 2);
+
+    shutDown();
+    session->start();
+    shutDown();
+    clock.settle();
+    CHECK(answers == std::vector<std::string>{"over", "over", "over"});
+    CHECK_FALSE(session->socket().isConnected());
+    CHECK(registrations() == 2);
+    session->start();
+    clock.settle();
+    CHECK(registrations() == 3);
+    leave();
+    clock.settle();
+    CHECK(answers.back() == "released");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a device that plays hears of changes for whoever reads the member's data, on its one connection")
+{
+    CHECK(server.said("live.subscribe").empty());
+    session->setListening(true);
+    clock.settle();
+    CHECK(server.said("live.subscribe").size() == 1);
+    session->setListening(false);
+    clock.settle();
+    CHECK(session->endpoint().isRegistered());
+    CHECK(session->updates().state().status != LiveStatus::Off);
+    session->setListening(true);
+    clock.settle();
+    CHECK(server.said("live.subscribe").size() == 1);
+    CHECK(registrations() == 1);
+}
+
 TEST_CASE_FIXTURE(Fixture, "the end of the app overtakes a release")
 {
     play(10);

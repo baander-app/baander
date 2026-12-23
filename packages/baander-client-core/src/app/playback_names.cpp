@@ -60,10 +60,10 @@ Json trackOf(const Track &track, std::string label)
     return Json::object({{"key", track.key}, {"label", std::move(label)}, {"language", track.language}});
 }
 
-Json openVideoOf(const PersonalPlayer &player, const PlaybackCoordinator &coordinator)
+Json openVideoOf(const DevicePlayers &players, const PlaybackCoordinator &coordinator)
 {
-    const VideoSession &session = player.players().videoSession;
-    const VideoPlayback &video = player.players().video;
+    const VideoSession &session = players.videoSession;
+    const VideoPlayback &video = players.video;
     Json audio = Json::array();
     for (const AudioTrack &track : session.information().audioTracks) audio.append(trackOf(track, audioTrackLabel(track)));
     Json subtitles = Json::array();
@@ -135,10 +135,9 @@ int indexOf(const Json &parameters, std::string_view name)
     return static_cast<int>(parameters[name].integer(-1));
 }
 
-void addControls(const Wishes &wishes, PersonalPlayer &player)
+void addControls(const Wishes &wishes, DevicePlayer &player)
 {
     NowPlaying &playing = player.nowPlaying();
-    PlaybackSessionClient &session = player.session();
     MusicPlayback &music = player.players().music;
     wishes.add("playback.play", [&playing] { playing.play(); });
     wishes.add("playback.pause", [&playing] { playing.pause(); });
@@ -152,20 +151,11 @@ void addControls(const Wishes &wishes, PersonalPlayer &player)
         playing.setVolume(volume);
         return true;
     });
-    wishes.add("playback.moveTo", [&session](const Json &given) { session.transferTo(given["device"].string()); });
-    wishes.add("playback.checkDevice", [&session] { session.checkDestination(); });
     wishes.add("queue.playAt", [&music](const Json &given) { music.playAt(indexOf(given, "index")); });
 }
 
-void addPlaying(const Wishes &wishes, PersonalPlayer &player)
+void addMusic(const Wishes &wishes, const DevicePlayers &players)
 {
-    const DevicePlayers &players = player.players();
-    PlaybackSessionClient &session = player.session();
-    PlaybackCoordinator &coordinator = player.coordinator();
-    wishes.add("playback.playHere", [&session] { session.playHere(); });
-    wishes.add("playback.playHereAnyway", [&session] { session.playHereAnyway(); });
-    wishes.add("playback.retryRecovery", [&session] { session.retryRecovery(); });
-
     constexpr const char *kNotNow = "The queue cannot be changed now.";
     MusicPlayback &music = players.music;
     // A start that another device or a party takes over leaves the queue of this device as it is.
@@ -188,16 +178,23 @@ void addPlaying(const Wishes &wishes, PersonalPlayer &player)
         return NamedReply{};
     });
     wishes.add("radio.stop", [&radio = players.radio] { radio.stop(); });
+}
 
-    wishes.addRefusable("video.open", "The video to play is missing.", [&coordinator](const Json &given) {
+void addVideo(const Wishes &wishes, DevicePlayer &player, const VideoDoor &door)
+{
+    PlaybackCoordinator &coordinator = player.coordinator();
+    wishes.addRefusable("video.open", "The video to play is missing.", [open = door.open](const Json &given) {
         const std::string video = given["videoId"].string();
         if (video.empty()) return false;
-        coordinator.playVideo(videoOf(video, given["titleKind"].string(), given["titleId"].string(), given["title"].string(), given["position"].number()));
+        open(videoOf(video, given["titleKind"].string(), given["titleId"].string(), given["title"].string(), given["position"].number()));
         return true;
     });
-    wishes.add("video.close", [&coordinator] { coordinator.leaveVideo(); });
+    wishes.names.addAction("video.close", [close = door.close](const NamedCall &) -> NamedOutcome {
+        if (const auto refused = close()) return std::unexpected(*refused);
+        return NamedReply{};
+    });
     wishes.add("video.retry", [&coordinator] { coordinator.retryVideo(); });
-    VideoSession &video = players.videoSession;
+    VideoSession &video = player.players().videoSession;
     constexpr const char *kNoTrack = "This video has no such track.";
     wishes.addRefusable("video.selectAudio", kNoTrack, [&video](const Json &given) { return video.selectAudio(given["key"].string()); });
     wishes.addRefusable("video.selectSubtitle", kNoTrack, [&video](const Json &given) { return video.selectSubtitle(given["key"].string()); });
@@ -208,8 +205,26 @@ void addPlaying(const Wishes &wishes, PersonalPlayer &player)
     wishes.add("video.cancelCountdown", [&video] { video.cancelCountdown(); });
 }
 
-void addPartyPlaying(const Wishes &wishes, PartyPlayback &party)
+void addSession(const Wishes &wishes, Loop &loop, DevicePlayer &player)
 {
+    PlaybackSessionClient &session = player.session();
+    wishes.names.addState("playback.devices", loop, [&session] { return devicesOf(session); }, session.changed);
+    wishes.add("playback.moveTo", [&session](const Json &given) { session.transferTo(given["device"].string()); });
+    wishes.add("playback.checkDevice", [&session] { session.checkDestination(); });
+    if (!player.plays()) return;
+    wishes.add("playback.playHere", [&session] { session.playHere(); });
+    wishes.add("playback.playHereAnyway", [&session] { session.playHereAnyway(); });
+    wishes.add("playback.retryRecovery", [&session] { session.retryRecovery(); });
+}
+
+void addPartyPlaying(const Wishes &wishes, Loop &loop, PartyPlayback &party)
+{
+    wishes.names.addState("party.playback", loop, [&party] { return partyOf(party); }, party.changed, party.pendingStartChanged);
+    wishes.names.addState("party.messages", [&party](const NamedCall &, Registry::Report report) {
+        return party.message.connect([report = std::move(report)](const std::string &text, PartyMessageKind kind) {
+            report(NamedReply{.value = Json::object({{"text", text}, {"error", kind == PartyMessageKind::Error}})});
+        });
+    });
     wishes.addRefusable("party.playHere", "There is no connection to the party now.", [&party](const Json &) { return party.playHere(); });
     wishes.addRefusable("party.resolveStart", "The choice is leave, add or cancel.", [&party](const Json &given) {
         const std::string choice = given["choice"].string();
@@ -223,32 +238,43 @@ void addPartyPlaying(const Wishes &wishes, PartyPlayback &party)
 
 } // namespace
 
-void addPlaybackNames(Registry &names, Loop &loop, PersonalPlayer &player)
+void addPlayingStates(Registry &names, Loop &loop, DevicePlayer &player)
 {
     NowPlaying &playing = player.nowPlaying();
-    PlaybackSessionClient &session = player.session();
+    PlaybackCoordinator &coordinator = player.coordinator();
     const DevicePlayers &players = player.players();
     names.addState("playback", loop, [&playing] { return toJson(playing.item()); }, playing.changed);
     names.addState("playback.position", loop, [&playing] { return Json::object({{"position", playing.position()}}); },
                    playing.positionChanged, playing.changed);
-    names.addState("playback.devices", loop, [&session] { return devicesOf(session); }, session.changed);
     names.addState("queue", loop, [&players] { return queueOf(players); }, players.queue.changed, players.music.changed);
+    if (!player.plays()) return;
+    names.addState("video", loop, [&players, &coordinator] { return openVideoOf(players, coordinator); }, coordinator.changed,
+                   players.video.changed, players.videoSession.changed);
+}
+
+void addPlayingOperations(Registry &names, DevicePlayer &player, const VideoDoor &door)
+{
     const Wishes wishes{names};
     addControls(wishes, player);
     if (!player.plays()) return;
+    addMusic(wishes, player.players());
+    addVideo(wishes, player, door);
+}
 
+void addPlaybackNames(Registry &names, Loop &loop, DevicePlayer &player)
+{
     PlaybackCoordinator &coordinator = player.coordinator();
-    PartyPlayback &party = player.party();
-    names.addState("video", loop, [&player, &coordinator] { return openVideoOf(player, coordinator); }, coordinator.changed,
-                   players.video.changed, players.videoSession.changed);
-    names.addState("party.playback", loop, [&party] { return partyOf(party); }, party.changed, party.pendingStartChanged);
-    names.addState("party.messages", [&party](const NamedCall &, Registry::Report report) {
-        return party.message.connect([report = std::move(report)](const std::string &text, PartyMessageKind kind) {
-            report(NamedReply{.value = Json::object({{"text", text}, {"error", kind == PartyMessageKind::Error}})});
-        });
+    addPlayingStates(names, loop, player);
+    addPlayingOperations(names, player, {
+        .open = [&coordinator](const VideoRequest &video) { coordinator.playVideo(video); },
+        .close = [&coordinator]() -> std::optional<Failure> {
+            coordinator.leaveVideo();
+            return std::nullopt;
+        },
     });
-    addPlaying(wishes, player);
-    addPartyPlaying(wishes, party);
+    const Wishes wishes{names};
+    addSession(wishes, loop, player);
+    if (player.plays()) addPartyPlaying(wishes, loop, player.party());
 }
 
 } // namespace baander::client

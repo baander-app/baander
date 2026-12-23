@@ -37,7 +37,7 @@ struct CommandFixture : test::DeviceFixture
     {
         return Json::object({
             {"media", videoMedia("video-1", "movie", "movie-1")}, {"queue", Json::array()}, {"currentTrackIndex", 0},
-            {"position", position}, {"desiredState", "playing"}, {"title", "Arrival"}});
+            {"position", position}, {"desiredState", "playing"}});
     }
 
     /** What a step reports, or nothing while it has not. */
@@ -104,6 +104,7 @@ TEST_CASE("a queue from another device leaves the current song playing")
     CHECK(f.execute("queue", f.song({"s1", "s2", "s3", "s4"}, 0)).state() == "playing");
     CHECK(f.execute("queue", f.song({"new", "s2", "s1", "s4"}, 2)).state() == "playing");
     CHECK(f.queued() == Strings{"new", "s2", "s1", "s4"});
+    CHECK(f.queue.state().tracks[0]["title"].string() == "Title new");
     CHECK(f.queue.state().currentIndex == 2);
     CHECK(f.music.currentIndex() == 2);
     CHECK(f.execute("queue", f.song({}, 0, "s1")).state() == "playing");
@@ -143,8 +144,8 @@ TEST_CASE("a song goes on where it was on the other device")
     CHECK(f.queued() == Strings{"s1", "s2", "s1"});
     CHECK(f.musicPlayer.opens.back().start == 42);
     CHECK(f.queue.state().playing);
+    CHECK(f.queue.state().tracks[1]["title"].string() == "Title s2");
     if (local) {
-        CHECK(f.queue.state().tracks[1]["title"].string() == "Title s2");
         const PlaybackContent held = f.commands.content();
         CHECK((held.loaded && held.busy));
         CHECK(held.queue == Strings{"s1", "s2", "s1"});
@@ -252,6 +253,63 @@ TEST_CASE("neither is a downloaded film or a disc")
     CHECK(f.commands.content().media.isNull());
 }
 
+TEST_CASE("what another device sends to a box has its name")
+{
+    CommandFixture f(false);
+    REQUIRE(f.execute("start", f.song({"s1", "s2"}, 0)).state() == "playing");
+    CHECK(f.queue.state().tracks[0]["title"].string() == "Title s1");
+    CHECK(f.execute("start", f.song({"gone-1", "s2"}, 0)).reason() == "media_unavailable");
+    CHECK(f.queued() == Strings{"s1", "s2"});
+    CHECK(f.execute("pause").state() == "paused");
+
+    REQUIRE(f.execute("start", f.movie(600)).state() == "playing");
+    CHECK(f.video.request().title == "Arrival");
+    CHECK(f.queued().empty());
+
+    // The film goes on when a song cannot start.
+    CHECK(f.execute("start", f.song({"gone-1"}, 0)).reason() == "media_unavailable");
+    CHECK(f.commands.observe().state == "playing");
+    CHECK(f.execute("pause").state() == "paused");
+    CHECK(f.video.state() == VideoState::Paused);
+}
+
+TEST_CASE("songs whose names the server does not tell")
+{
+    bool local = false;
+    SUBCASE("are refused on the listener's own device") { local = true; }
+    SUBCASE("play on a box") { local = false; }
+    CommandFixture f(local);
+    f.server.intercept = [](const test::FakePlaybackServer::Request &request) -> std::optional<test::FakePlaybackServer::Reply> {
+        if (request.path != "/api/songs/") return std::nullopt;
+        return test::FakePlaybackServer::refusal(503, "Later.");
+    };
+    const auto start = f.execute("start", f.song({"s1", "s2"}, 0));
+    if (local) {
+        CHECK(start.reason() == "unknown");
+        CHECK(f.musicPlayer.opens.empty());
+        return;
+    }
+    CHECK(start.state() == "playing");
+    CHECK(f.queued() == Strings{"s1", "s2"});
+    CHECK(f.queue.state().tracks[0]["title"].string() == "Unknown track");
+    CHECK(f.execute("queue", f.song({"s1", "s3"}, 0)).state() == "playing");
+    CHECK(f.queued() == Strings{"s1", "s3"});
+}
+
+TEST_CASE("a queue whose names arrive after its member has left changes nothing")
+{
+    CommandFixture f(false);
+    REQUIRE(f.execute("start", f.song({"s1"}, 0)).state() == "playing");
+    CommandFixture::Step step;
+    f.commands.execute(f.command("queue", f.song({"s1", "s2"}, 0)), f.to(step));
+    CHECK_FALSE(step.outcome);
+    f.commands.setApiClient(nullptr);
+    f.songs.setApiClient(nullptr);
+    CHECK(f.until([&] { return step.outcome.has_value(); }));
+    CHECK(step.reason() == "unknown");
+    CHECK(f.queued() == Strings{"s1"});
+}
+
 TEST_CASE("a film from another device gets its name and leaves the music queue")
 {
     CommandFixture f(true);
@@ -259,7 +317,6 @@ TEST_CASE("a film from another device gets its name and leaves the music queue")
     Strings films;
     const Connection told = f.commands.videoStarted.connect([&](const std::string &title) { films.push_back(title); });
     Json payload = f.movie(600);
-    payload.remove("title");
     CHECK(f.execute("start", payload).state() == "playing");
     CHECK(films == Strings{"Arrival"});
     CHECK(f.video.request().title == "Arrival");

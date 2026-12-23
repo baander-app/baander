@@ -14,12 +14,15 @@ PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
     , socket_(services.loop, session_.api(), services.webSocket)
     , updates_(services.loop, session_.api(), socket_)
     , live_(session_, updates_)
-    , player_({.loop = services.loop, .storage = services.storage, .log = services.log, .player = services.player, .device = services.device},
-              session_, socket_, updates_)
+    , player_({.loop = services.loop, .storage = services.storage, .log = services.log, .player = services.player, .device = services.device})
+    , listener_(player_, session_, socket_, updates_)
 {
     addSessionNames(names, services.loop, session_, server_);
     addLiveStates(names, services.loop, updates_);
-    addPauseNames(names, [this] { live_.pause(); }, [this] { live_.resume(); });
+    addPauseNames(names, [this](const std::function<void()> &done) {
+        live_.pause();
+        done();
+    }, [this] { live_.resume(); });
     addServerNames(names, services.loop, session_, updates_, &player_.parties());
     addPlaybackNames(names, services.loop, player_);
 

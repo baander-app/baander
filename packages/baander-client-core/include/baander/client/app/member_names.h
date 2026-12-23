@@ -6,11 +6,17 @@
 #include "baander/client/base/loop.h"
 #include "baander/client/base/signal.h"
 #include "baander/client/members/active_member.h"
+#include "baander/client/members/household_playback.h"
+#include "baander/client/members/member_done.h"
 #include "baander/client/members/member_live_sessions.h"
 #include "baander/client/members/member_manager.h"
 #include "baander/client/members/member_picker.h"
 #include "baander/client/members/pin_service.h"
 #include "baander/client/members/pin_store.h"
+#include "baander/client/members/send_arbitrator.h"
+
+#include <optional>
+#include <string>
 
 namespace baander::client {
 
@@ -30,10 +36,23 @@ struct MemberRules
     Signal<> &serverChanged;
     /** The platform can hash a PIN. */
     bool hasPins = false;
+    /** Both are null in an app that plays nothing. */
+    HouseholdPlayback *playback = nullptr;
+    SendArbitrator *sends = nullptr;
 };
 
 /** The failure of every name that is for the member who uses the device while nobody does. */
 Failure noActiveMember();
+/** The failure of what a member with a PIN can only do once it is entered. */
+Failure pinNeeded();
+/** Why a PIN was not accepted. */
+std::optional<Failure> failureOf(const PinResult &result);
+/** Whether this member has to enter their PIN before they use the device from here. */
+bool asksPin(const MemberRules &rules, const std::string &member);
+/** Why the member has no session on this device, after another try to begin one. */
+std::optional<Failure> sessionRefusal(const MemberRules &rules, const std::string &member);
+/** Gives the outcome of an operation about a member to whoever asked. */
+MemberDone answering(Registry::Report report);
 
 /**
  * The state `members`: the `server`, whether the device can keep `pins`, and the `members` with `id`, the
@@ -55,8 +74,9 @@ Failure noActiveMember();
  *
  * The command `retry` asks a server that could not be reached at once, and begins again after a failure.
  *
- * `members.choose` with `member` lets them use the device. It fails with `pin_needed` for one with a PIN.
- * `members.unlock` with `member` and `pin` does the same for them. Both release the member before.
+ * `members.choose` with `member` lets them use the device. It fails with `pin_needed` for one with a PIN, also
+ * for one who already uses it but came in by a send. `members.unlock` with `member` and `pin` does the same for
+ * them. Both release the member before.
  * `members.leave` releases the member who uses the device, and nobody does then.
  * `members.setPin` with `pin`, and `current` when there is one, is for the member who uses the device.
  * `members.signOut` with `member` ends their sign-in at the server and removes them from the device.

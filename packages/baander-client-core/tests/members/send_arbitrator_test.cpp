@@ -21,7 +21,8 @@ namespace {
 using Names = std::vector<std::string>;
 
 const Json kSong = test::FakePlaybackServer::song("song-1");
-const Json kMovie = Json::object({{"kind", "video"}, {"publicId", "video-1"}});
+const Json kMovie = Json::object({{"kind", "video"}, {"publicId", "video-1"}, {"viewing", Json::object({{"titleKind", "movie"}, {"titleId", "movie-1"}})}});
+const Json kEpisode = Json::object({{"kind", "video"}, {"publicId", "video-2"}, {"viewing", Json::object({{"titleKind", "episode"}, {"titleId", "episode-1"}})}});
 
 struct Fixture : test::Household
 {
@@ -30,7 +31,11 @@ struct Fixture : test::Household
         for (const char *id : {"a", "b", "c"}) add(id);
         sessions.setServer(address);
         sessions.start();
-        for (const auto &session : sessions.all()) session->setPlayer(&players[session->member().id]);
+        for (const auto &session : sessions.all()) {
+            test::FakePlaybackAdapter &player = players[session->member().id];
+            session->setPlayer(&player);
+            player.changed = [this] { showPlayer(); };
+        }
         clock.settle();
         scope.connect(sends->wanted, [this] { ++wakes; });
         scope.connect(sends->resumed, [this](const InterruptedPlayback &playback) { resumed.push_back(playback); });
@@ -75,6 +80,20 @@ struct Fixture : test::Household
     }
 
     bool plays(const std::string &id) { return players[id].state.state == "playing"; }
+
+    /** The app shows its player while there is something in it. */
+    void showPlayer()
+    {
+        const bool isOpen = std::ranges::any_of(players, [](const auto &player) { return player.second.state.state != "stopped"; });
+        if (sends) sends->setPlayerOpen(isOpen);
+    }
+
+    /** The people at the device close the player, or what it plays ends. */
+    void closePlayer(const std::string &id)
+    {
+        players[id].listenerSets("stopped");
+        clock.settle();
+    }
 
     test::FakeHouseholdServer servers{clock.loop};
     std::map<std::string, test::FakePlaybackAdapter> players;
@@ -145,6 +164,10 @@ TEST_CASE_FIXTURE(Fixture, "a send of another member asks, and a no leaves every
 
     send("c", kSong);
     CHECK(sends->question()->message == "c sent music to this TV.");
+    sends->decline();
+    clock.settle();
+    send("c", kEpisode);
+    CHECK(sends->question()->message == "c sent a video to this TV.");
 }
 
 TEST_CASE_FIXTURE(Fixture, "without an answer in 30 seconds it is a no")
@@ -259,6 +282,39 @@ TEST_CASE_FIXTURE(Accepted, "an accepted send that does not play offers to go on
         CHECK_FALSE(sends->failure());
         CHECK(active.id() == "b");
     }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a send that fails has nothing to go on with when it interrupted nothing")
+{
+    use("a");
+    players["b"].refusal = "media_unavailable";
+    SUBCASE("because the device was silent") {}
+    SUBCASE("because the member's title has ended")
+    {
+        servers.of("a").media = kMovie;
+        ++servers.of("a").revision;
+        servers.of("a").push();
+        clock.settle();
+    }
+    send("b");
+    CHECK(sends->accept());
+    clock.settle();
+    CHECK(sends->failure() == SendFailure{.name = "b", .message = "b's send could not be played (media_unavailable).", .interrupted = {}});
+    CHECK_FALSE(sends->resume());
+    CHECK_FALSE(sends->failure());
+}
+
+TEST_CASE_FIXTURE(Fixture, "what a member started at the device is interrupted too")
+{
+    sends->setPlaying([] { return PlayingMedia{.media = kEpisode, .position = 7}; });
+    use("a");
+    players["b"].refusal = "media_unavailable";
+    send("b");
+    CHECK(sends->accept());
+    clock.settle();
+    REQUIRE(sends->failure()->interrupted);
+    CHECK(*sends->failure()->interrupted
+          == InterruptedPlayback{.member = "a", .name = "a", .media = kEpisode, .position = 7, .resumeText = "Resume a's video"});
 }
 
 TEST_CASE_FIXTURE(Fixture, "a question ends when nobody waits for its answer")
@@ -386,14 +442,17 @@ TEST_CASE_FIXTURE(Accepted, "a yes opens only the player of a member with a PIN"
     REQUIRE(pins.change("b", {}, "2468").ok());
     int changes = 0;
     scope.connect(sends->pinChanged, [&] { ++changes; });
+    CHECK_FALSE(sends->showsOnlyPlayer());
     accept();
     CHECK(plays("b"));
+    CHECK(sends->showsOnlyPlayer());
     CHECK_FALSE(sends->duePin());
     CHECK_FALSE(sends->enterPin("2468"));
+    CHECK(changes == 1);
 
     CHECK_FALSE(sends->leavePlayer());
     CHECK(sends->duePin() == DuePin{.member = "b", .name = "b", .message = {}});
-    CHECK(changes == 1);
+    CHECK(changes == 2);
     CHECK_FALSE(sends->enterPin("0000"));
     CHECK(sends->duePin()->message == "That PIN is incorrect. 4 attempts left.");
     CHECK(sends->duePin()->lockedFor == 0s);
@@ -402,14 +461,31 @@ TEST_CASE_FIXTURE(Accepted, "a yes opens only the player of a member with a PIN"
     {
         CHECK(sends->enterPin("2468"));
         CHECK_FALSE(sends->duePin());
+        CHECK_FALSE(sends->showsOnlyPlayer());
         CHECK(sends->leavePlayer());
+        closePlayer("b");
+        CHECK_FALSE(sends->duePin());
     }
     SUBCASE("without one the player stays")
     {
         sends->cancelPin();
+        clock.settle();
         CHECK_FALSE(sends->duePin());
+        CHECK(active.id() == "b");
         CHECK_FALSE(sends->leavePlayer());
         CHECK(sends->duePin()->message.empty());
+    }
+    SUBCASE("it stays due when what plays ends meanwhile, with what was said about the last one")
+    {
+        closePlayer("b");
+        CHECK(sends->duePin()->message == "That PIN is incorrect. 4 attempts left.");
+    }
+    SUBCASE("the member has none any more")
+    {
+        REQUIRE(pins.erase("b"));
+        CHECK_FALSE(sends->duePin());
+        CHECK_FALSE(sends->showsOnlyPlayer());
+        CHECK(sends->leavePlayer());
     }
     SUBCASE("too many wrong ones lock it")
     {
@@ -433,6 +509,94 @@ TEST_CASE_FIXTURE(Accepted, "a yes opens only the player of a member with a PIN"
         use("b");
         CHECK(sends->leavePlayer());
     }
+}
+
+TEST_CASE_FIXTURE(Accepted, "the PIN of a sender is due as soon as nothing covers their pages")
+{
+    REQUIRE(pins.change("b", {}, "2468").ok());
+
+    SUBCASE("because what they sent has ended")
+    {
+        accept();
+        CHECK_FALSE(sends->duePin());
+        closePlayer("b");
+        REQUIRE(sends->duePin());
+
+        SUBCASE("which another send of theirs covers again")
+        {
+            send("b");
+            CHECK(plays("b"));
+            CHECK_FALSE(sends->duePin());
+            CHECK(sends->showsOnlyPlayer());
+        }
+        SUBCASE("and without it nobody uses the device any more")
+        {
+            sends->cancelPin();
+            clock.settle();
+            CHECK(active.id().empty());
+            CHECK_FALSE(sends->duePin());
+            CHECK_FALSE(sends->showsOnlyPlayer());
+        }
+        SUBCASE("which the right one ends")
+        {
+            CHECK(sends->enterPin("2468"));
+            CHECK_FALSE(sends->duePin());
+            CHECK(active.id() == "b");
+        }
+    }
+    SUBCASE("because it did not play")
+    {
+        players["b"].refusal = "media_unavailable";
+        accept();
+        REQUIRE(sends->failure());
+        CHECK_FALSE(sends->duePin());
+
+        SUBCASE("once somebody has read that") { sends->dismissFailure(); }
+        SUBCASE("but not when the device goes back")
+        {
+            bool asked = false;
+            scope.connect(sends->pinChanged, [&] { asked = asked || sends->duePin(); });
+            CHECK(sends->resume());
+            clock.settle();
+            CHECK(active.id() == "a");
+            CHECK_FALSE(asked);
+            return;
+        }
+        SUBCASE("also when the member before cannot come back")
+        {
+            auto &server = servers.of("b");
+            server.intercept = [](const auto &) { return test::FakePlaybackServer::refusal(503, "Away."); };
+            sessions.find("b")->shutDown({});
+            CHECK(sends->resume());
+            clock.settle();
+        }
+        CHECK(active.id() == "b");
+        CHECK(sends->duePin() == DuePin{.member = "b", .name = "b", .message = {}});
+    }
+    SUBCASE("because the server gave the send up after the device was ready for it")
+    {
+        servers.of("b").holdsStart = true;
+        accept();
+        CHECK(answerTo("b") == "prepared");
+        CHECK_FALSE(plays("b"));
+        CHECK_FALSE(sends->duePin());
+        CHECK(sends->showsOnlyPlayer());
+        dropTransfer("b");
+        CHECK(sends->duePin());
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "nobody is asked for a PIN while the sender is being released")
+{
+    REQUIRE(pins.change("b", {}, "2468").ok());
+    send("b");
+    REQUIRE(plays("b"));
+    bool asked = false;
+    scope.connect(sends->pinChanged, [&] { asked = asked || sends->duePin(); });
+    use("a");
+    CHECK(active.id() == "a");
+    CHECK_FALSE(plays("b"));
+    CHECK_FALSE(asked);
 }
 
 TEST_CASE_FIXTURE(Fixture, "a member who sends to themselves owes no PIN")

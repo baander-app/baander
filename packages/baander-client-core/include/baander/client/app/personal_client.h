@@ -1,6 +1,7 @@
 #pragma once
 
 #include "baander/client/app/app_client.h"
+#include "baander/client/app/device_player.h"
 #include "baander/client/app/personal_player.h"
 #include "baander/client/app/registry.h"
 #include "baander/client/auth/account_session.h"
@@ -26,7 +27,8 @@ private:
     LiveSocket socket_;
     LiveUpdates updates_;
     AccountLive live_;
-    PersonalPlayer player_;
+    DevicePlayer player_;
+    PersonalPlayer listener_;
 };
 
 } // namespace baander::client

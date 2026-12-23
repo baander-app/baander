@@ -4,6 +4,13 @@
 
 namespace baander::client {
 
+void sendProgress(const PlaybackAccount &account, const ProgressReport &report, std::function<void(bool taken)> done)
+{
+    if (account.reports == nullptr) return sendProgress(account.api, report, std::move(done));
+    account.reports->add({.path = progressPath(report.videoId), .body = report.body});
+    done(true);
+}
+
 PlaybackCoordinator::PlaybackCoordinator(Loop &loop, const DevicePlayers &players, const Parts &parts, DiscMenus discMenus)
     : loop_(loop)
     , players_(players)
@@ -172,6 +179,7 @@ void PlaybackCoordinator::forgetClient()
     const Update update(*this);
     account_.api = nullptr;
     account_.socket = nullptr;
+    account_.reports = nullptr;
     parts_.session.detach();
     parts_.parties.detach();
     bind();

@@ -336,6 +336,16 @@ TEST_CASE("an account whose client is gone tells the server nothing")
     CHECK(f.queued() == Strings{"s1", "s2"});
 }
 
+TEST_CASE("the reports of an account go with its client, which sends them")
+{
+    WholeDevice f;
+    OfflineReportQueue reports(f.api, [] { return true; });
+    f.coordinator.setAccount({.api = &f.api, .name = "anna", .local = false, .reports = &reports});
+    REQUIRE(f.coordinator.account().reports == &reports);
+    f.coordinator.forgetClient();
+    CHECK(f.coordinator.account().reports == nullptr);
+}
+
 TEST_CASE("a new connection that nobody announced is noticed")
 {
     WholeDevice f;

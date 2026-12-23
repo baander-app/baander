@@ -14,26 +14,21 @@ public struct HTTPAnswer {
             let pairs = stride(from: 0, to: parts.count, by: 2).map { baander_header(name: parts[$0], value: parts[$0 + 1]) }
             _ = baander_client_http_head(client, id, Int32(status), pairs, pairs.count)
         }
+        core?.receivedHead(of: id)
     }
 
     /// The next part of the body.
     public func body(_ data: Data) {
-        guard let client = core?.client else { return }
-        data.withBytes { _ = baander_client_http_body(client, id, $0) }
+        core?.received(data, of: id)
     }
 
     public func done() {
-        finish(Int32(BAANDER_HTTP_COMPLETE), "")
+        core?.finished(id, Int32(BAANDER_HTTP_COMPLETE), "")
     }
 
     /// The reason is the system's words for the problem.
     public func fail(_ problem: HTTPProblem, reason: String) {
-        finish(problem.rawValue, reason)
-    }
-
-    private func finish(_ error: Int32, _ detail: String) {
-        guard let client = core?.client else { return }
-        Data(detail.utf8).withBytes { _ = baander_client_http_done(client, id, error, $0) }
+        core?.finished(id, problem.rawValue, reason)
     }
 }
 

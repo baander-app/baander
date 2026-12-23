@@ -188,7 +188,6 @@ PlaybackContent PlaybackCommands::content()
 void PlaybackCommands::begin(Kind kind, bool paused, Done done)
 {
     supersede();
-    started_ = kind;
     start_ = {.kind = kind, .wanted = paused ? kPaused : kPlaying, .done = std::move(done)};
 }
 
@@ -281,6 +280,8 @@ PlaybackObservation PlaybackCommands::halt()
     left.state = kStopped;
     supersede();
     players_.music.stop();
+    // Nobody at a box closes the player before the member's turn ends, and the pause is what reports their position.
+    if (!local_) players_.video.pause();
     players_.videoSession.close();
     if (!local_) players_.queue.clear();
     started_ = Kind::Nothing;
@@ -375,10 +376,6 @@ void PlaybackCommands::startMedia(const Json &payload, bool paused, Done done)
 
 void PlaybackCommands::startSong(const Json &payload)
 {
-    if (!local_) {
-        const std::vector<std::string> ids = queueOf(payload);
-        return playSong(payload, tracksFor(ids), indexOf(payload, ids));
-    }
     resolveQueue(payload, starting_.callback([this, payload](const std::expected<void, std::string> &resolved) {
         if (!resolved) return finish(refused(resolved.error()));
         const std::vector<std::string> ids = queueOf(payload);
@@ -390,6 +387,7 @@ void PlaybackCommands::playSong(const Json &payload, Json::Array tracks, int ind
 {
     const PlaybackAuthority::Driver driver(players_.authority);
     const bool paused = start_->wanted == kPaused;
+    started_ = Kind::Song;
     players_.videoSession.close();
     musicStarted();
     players_.music.startQueue(std::move(tracks), index, positionOf(payload), paused);
@@ -399,10 +397,7 @@ void PlaybackCommands::playSong(const Json &payload, Json::Array tracks, int ind
 void PlaybackCommands::startVideo(const Json &payload)
 {
     players_.music.stop();
-    if (!local_) {
-        players_.queue.clear();
-        return openVideo(payload, payload["title"].string());
-    }
+    if (!local_) players_.queue.clear();
     readVideoTitle(loop_, api_, payload["media"], starting_.callback([this, payload](const VideoTitle &title) {
         openVideo(payload, title.name.empty() ? "Video" : title.name);
     }));
@@ -422,6 +417,7 @@ void PlaybackCommands::openVideo(const Json &payload, const std::string &title)
     request.subtitleOffsetMs = static_cast<int>(media["subtitleOffsetMs"].integer());
     request.subtitleRendererSupported = payload["subtitleRendererSupported"].boolean(true);
     request.party = media["party"].string();
+    started_ = Kind::Video;
     videoStarted(title);
     players_.videoSession.open(std::move(request));
     await(kLongestVideoStart);
@@ -460,10 +456,11 @@ void PlaybackCommands::applyQueue(const Json &payload, Done done)
     for (const Json &id : queue.items()) ids.push_back(id.string());
     const bool isPlace = index >= 0 && (ids.empty() ? index == 0 : std::cmp_less(index, ids.size()));
     if (!queue.isArray() || !isPlace || std::ranges::contains(ids, std::string())) return done(refused());
+    players_.songs.remember(players_.queue.state().tracks);
     whenKnown(ids, [this, ids, index, done = std::move(done)](bool known) {
         if (!known) return done(refused());
         const PlaybackAuthority::Driver driver(players_.authority);
-        const bool applied = players_.music.editQueue(tracksFor(ids), static_cast<int>(index));
+        const bool applied = players_.music.editQueue(players_.songs.tracks(ids), static_cast<int>(index));
         done(applied ? PlaybackOutcome(observe()) : refused());
     });
 }
@@ -481,28 +478,11 @@ void PlaybackCommands::resolveQueue(const Json &payload, std::function<void(cons
 void PlaybackCommands::whenKnown(const std::vector<std::string> &ids, std::function<void(bool)> then)
 {
     const auto isKnown = [this](const std::string &id) { return id.empty() || players_.songs.isKnown(id); };
-    if (!local_ || std::ranges::all_of(ids, isKnown)) return then(true);
-    players_.songs.resolve(ids, scope_.callback(std::move(then)));
-}
-
-Json::Array PlaybackCommands::tracksFor(const std::vector<std::string> &ids) const
-{
-    const Json::Array &queued = players_.queue.state().tracks;
-    if (local_) {
-        players_.songs.remember(queued);
-        return players_.songs.tracks(ids);
-    }
-    Json::Array tracks;
-    for (const std::string &id : ids) {
-        const auto known = std::ranges::find_if(queued, [&](const Json &track) { return track["publicId"].string() == id; });
-        if (known != queued.end()) {
-            tracks.push_back(*known);
-            continue;
-        }
-        tracks.push_back(Json::object({
-            {"kind", "song"}, {"publicId", id}, {"title", id}, {"artistName", ""}, {"albumName", ""}, {"subtitle", ""}, {"available", true}}));
-    }
-    return tracks;
+    if (std::ranges::all_of(ids, isKnown)) return then(true);
+    players_.songs.resolve(ids, scope_.callback([this, api = api_, then = std::move(then)](bool known) {
+        // Where a member may only listen to what is sent, a song plays without its name rather than not at all.
+        then(known || (!local_ && api == api_));
+    }));
 }
 
 } // namespace baander::client

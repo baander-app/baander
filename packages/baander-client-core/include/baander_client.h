@@ -420,8 +420,12 @@ typedef struct baander_pin_hasher
  * theirs follows. A watch does not start over for the next member, because its parameters name what the
  * earlier one had.
  *
- * Nobody can have a PIN without a `pin_hasher`, and `pins` in the state `members` is false then. This client
- * has none of the names for playback: it leaves the player alone.
+ * Nobody can have a PIN without a `pin_hasher`, and `pins` in the state `members` is false then.
+ *
+ * With a player the device plays for the member who uses it, and the account's other devices can send to
+ * every member here. An app that ends or that the system puts to sleep calls `live.pause` first and waits
+ * for its event: until then the server hears that playback has ended. Without a player there are no names
+ * for playback, and nothing can be sent.
  */
 baander_client *baander_client_create_for_household(const baander_platform *platform, const baander_pin_hasher *pin_hasher);
 

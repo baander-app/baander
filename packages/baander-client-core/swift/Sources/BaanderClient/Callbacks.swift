@@ -45,9 +45,11 @@ nonisolated func callbacks() -> baander_platform {
             followsRedirects: details.follow_redirects != 0,
             inactivityTimeout: details.inactivity_timeout_ms > 0 ? .milliseconds(details.inactivity_timeout_ms) : nil
         )
-        on(context) { $0.services.networking.start(request, answer: HTTPAnswer(core: $0, id: id)) }
+        let buffer = details.buffer
+        on(context) { $0.start(request, filling: buffer) }
     }
-    platform.http_cancel = { context, id in on(context) { $0.services.networking.cancel(id) } }
+    platform.http_cancel = { context, id in on(context) { $0.cancelRequest(id) } }
+    platform.http_receive = { context, id, intoBuffer in on(context) { $0.receive(id, intoBuffer: intoBuffer != 0) } }
 
     platform.socket_open = { context, id, details in
         guard let details = details?.pointee else { return }
@@ -139,7 +141,7 @@ nonisolated func pinHasher() -> baander_pin_hasher {
     return hasher
 }
 
-private func on<Answer: Sendable, Failure: Error>(
+func on<Answer: Sendable, Failure: Error>(
     _ context: UnsafeMutableRawPointer?, _ body: @MainActor (Core) throws(Failure) -> Answer
 ) throws(Failure) -> Answer {
     guard let context else { preconditionFailure("The client core passed no context.") }
@@ -156,7 +158,7 @@ private func on<Answer: Sendable, Failure: Error>(
 }
 
 /// Nil means that there is no such entry or key.
-private func answer(_ output: OpaquePointer?, _ body: () throws(ServiceError) -> Data?) -> Int32 {
+func answer(_ output: OpaquePointer?, _ body: () throws(ServiceError) -> Data?) -> Int32 {
     do {
         guard let data = try body() else { return Int32(BAANDER_MISSING) }
         write(data, to: output)

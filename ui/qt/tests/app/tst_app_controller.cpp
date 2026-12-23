@@ -634,6 +634,64 @@ private slots:
         QVERIFY(!controller.playerOpen());
     }
 
+    void thePagesOfWhoSentMusicWaitForTheirPin()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        seedMember(directory.path(), {u"member-b"_s, u"access-b"_s, u"Bob"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}, {u"member-b"_s, u"access-b"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            if (request.path != "/api/songs/") return mediaFixtureHandler(request);
+            return LocalHttpServer::Response{200, {}, QByteArrayLiteral(R"({"data":[{"publicId":"song-remote","title":"Tiger","length":200}]})")};
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QVERIFY(controller.pinStore().setPin(u"member-b"_s, u"2468"_s).ok());
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.liveSessions().session(u"member-b"_s) != nullptr
+                                 && controller.liveSessions().session(u"member-b"_s)->isRegistered(), 5000);
+        server.sendTransferPrepare(u"member-b"_s, QJsonObject{{u"kind"_s, u"song"_s}, {u"publicId"_s, u"song-remote"_s}});
+        QTRY_VERIFY_WITH_TIMEOUT(controller.sendArbitrator().promptOpen(), 5000);
+        QVERIFY(controller.sendArbitrator().acceptPrompt());
+        QTRY_VERIFY_WITH_TIMEOUT(hasAck(server, u"member-b"_s, u"start"_s, u"started"_s), 5000);
+        QCOMPARE(controller.playbackQueue().currentTrack().value(u"title"_s).toString(), u"Tiger"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.railPinPromptOpen(), 5000);
+        QCOMPARE(controller.railPinMemberName(), u"Bob"_s);
+
+        controller.submitRailPin(u"2468"_s);
+        QVERIFY(!controller.railPinPromptOpen());
+        QCOMPARE(controller.activeMemberId(), u"member-b"_s);
+        QVERIFY(controller.musicPlaying());
+    }
+
+    void theEndOfTheAppKeepsThePositionOfTheMember()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        QStringList reports;
+        server.extraHandler = [&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/activity/videos/video-movie-arrival/progress") {
+                const QString token = QString::fromUtf8(request.headers.value("authorization")).section(u' ', 1);
+                reports.append(token + u' ' + QJsonDocument::fromJson(request.body).object().value(u"action"_s).toString());
+            }
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+        controller.openMovieDetail(u"movie-arrival"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieDetail().isEmpty(), 5000);
+        controller.playMovieVideo(u"video-movie-arrival"_s, 0.0);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
+        controller.shutdown();
+        QTRY_VERIFY_WITH_TIMEOUT(controller.shutdownComplete(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(reports, QStringList{u"access-a pause"_s}, 5000);
+    }
+
     void membersWithoutTheTitleAreNamedBeforeItPlays()
     {
         QTemporaryDir directory;

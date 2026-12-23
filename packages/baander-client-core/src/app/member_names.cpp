@@ -247,6 +247,24 @@ private:
 
 // Who uses the device
 
+void choose(const MemberRules &rules, const std::string &member, const Registry::Report &report)
+{
+    if (const auto refused = sessionRefusal(rules, member)) return report(std::unexpected(*refused));
+    rules.active.switchTo(member, answering(report));
+}
+
+} // namespace
+
+Failure noActiveMember()
+{
+    return failure("no_active_member", "Choose who uses the device first.");
+}
+
+Failure pinNeeded()
+{
+    return failure("pin_needed", "Enter this member's PIN.");
+}
+
 std::optional<Failure> failureOf(const PinResult &result)
 {
     const auto because = [&result](const char *code) { return failure(code, result.message); };
@@ -263,7 +281,6 @@ std::optional<Failure> failureOf(const PinResult &result)
     return locked;
 }
 
-/** Why the member has no session on this device, after another try to begin one. */
 std::optional<Failure> sessionRefusal(const MemberRules &rules, const std::string &member)
 {
     if (rules.sessions.find(member)) return std::nullopt;
@@ -286,17 +303,10 @@ MemberDone answering(Registry::Report report)
     };
 }
 
-void choose(const MemberRules &rules, const std::string &member, const Registry::Report &report)
+bool asksPin(const MemberRules &rules, const std::string &member)
 {
-    if (const auto refused = sessionRefusal(rules, member)) return report(std::unexpected(*refused));
-    rules.active.switchTo(member, answering(report));
-}
-
-} // namespace
-
-Failure noActiveMember()
-{
-    return failure("no_active_member", "Choose who uses the device first.");
+    if (!rules.pins.has(member)) return false;
+    return member != rules.active.id() || (rules.sends != nullptr && rules.sends->showsOnlyPlayer());
 }
 
 void addMemberNames(Registry &names, const MemberRules &rules)
@@ -314,7 +324,7 @@ void addMemberNames(Registry &names, const MemberRules &rules)
     names.addOperation("members.choose", [rules](const NamedCall &call, const Registry::Report &report) {
         const std::string member = call.parameters["member"].string();
         if (const auto refused = rules.active.refusal(member)) report(std::unexpected(*refused));
-        else if (member != rules.active.id() && rules.pins.has(member)) report(std::unexpected(failure("pin_needed", "Enter this member's PIN.")));
+        else if (asksPin(rules, member)) report(std::unexpected(pinNeeded()));
         else choose(rules, member, report);
         return Connection();
     });
@@ -322,8 +332,12 @@ void addMemberNames(Registry &names, const MemberRules &rules)
         const std::string member = call.parameters["member"].string();
         auto refused = rules.active.refusal(member);
         if (!refused) refused = failureOf(rules.pins.check(member, call.parameters["pin"].string()));
-        if (refused) report(std::unexpected(*refused));
-        else choose(rules, member, report);
+        if (refused) {
+            report(std::unexpected(*refused));
+            return Connection();
+        }
+        if (rules.playback != nullptr) rules.playback->memberPicked(member);
+        choose(rules, member, report);
         return Connection();
     });
     names.addOperation("members.leave", [rules](const NamedCall &, Registry::Report report) {

@@ -5,6 +5,8 @@
 #include "baander/client/base/scope.h"
 #include "baander/client/base/signal.h"
 #include "baander/client/live/live_socket.h"
+#include "baander/client/media/viewing_progress.h"
+#include "baander/client/members/offline_report_queue.h"
 #include "baander/client/party/party_client.h"
 #include "baander/client/party/party_playback.h"
 #include "baander/client/playback/device_party_player.h"
@@ -32,9 +34,14 @@ struct PlaybackAccount
     std::string user;
     /** The listener starts what plays here. A box that only plays what it is sent has no part in a session. */
     bool local = true;
+    /** Holds the reports of what the account watches while they cannot go out. Without it nothing waits for a connection. */
+    OfflineReportQueue *reports = nullptr;
 
     friend bool operator==(const PlaybackAccount &, const PlaybackAccount &) = default;
 };
+
+/** Sends a report of what plays for its account. `done` hears whether it is settled or in the account's queue. */
+void sendProgress(const PlaybackAccount &account, const ProgressReport &report, std::function<void(bool taken)> done);
 
 /** The menus of a disc, which only some apps can show. */
 struct DiscMenus

@@ -26,8 +26,12 @@ void MemberLiveSessions::setSocketAddress(std::optional<Url> address)
 
 void MemberLiveSessions::start()
 {
-    running_ = true;
+    const auto earlier = std::exchange(running_, true) ? std::vector<std::shared_ptr<MemberLiveSession>>() : all();
+    auto startAgain = scope_.callback([this](const std::shared_ptr<MemberLiveSession> &session) {
+        if (find(session->member().id) == session) session->start();
+    });
     reconcile();
+    for (const auto &session : earlier) startAgain(session);
 }
 
 void MemberLiveSessions::reconcile()
@@ -97,11 +101,13 @@ void MemberLiveSessions::leave(std::string_view memberId, MemberDone done)
 void MemberLiveSessions::shutDown(std::function<void()> done)
 {
     running_ = false;
-    const auto sessions = all();
+    auto sessions = all();
     if (sessions.empty()) {
         if (done) scope_.post(access_.loop, std::move(done));
         return;
     }
+    // The members share one player, and the first stop learns where it is.
+    std::ranges::stable_partition(sessions, [](const auto &session) { return session->playsHere(); });
     const auto remaining = std::make_shared<std::size_t>(sessions.size());
     for (const auto &session : sessions) {
         session->shutDown(scope_.callback([remaining, done] {

@@ -37,6 +37,7 @@
 #include "playback/video_player_session.h"
 
 #include "baander/client/library/title_pages.h"
+#include "baander/client/members/household_playback.h"
 #include "baander/client/members/watch_together_access.h"
 #include "baander/client/playback/device_party_player.h"
 #include "baander/client/playback/now_playing.h"
@@ -423,20 +424,16 @@ private:
     void attachLiveSession(const QString &memberId);
     void bindActiveMemberClient();
     client::ApiClient *mediaCoreApi() const;
-    /** Has the players play for that account from now on. */
-    void playForAccount();
+    /** Has the players play for the desktop account from now on. */
+    void playForDesktop();
     void sendViewingProgress(const QString &videoId, const QJsonObject &body,
                              std::function<void(bool ok, const QString &error)> done);
     void showPages(client::TitlePages::Part part);
     void updateMusicPlaying();
-    void updateWatchTogetherPlaybackActive();
-    /** Starts what plays this title once the people who watch together may see it. */
-    void startAfterAccessCheck(const client::VideoRequest &title, std::function<void()> start);
     void startVideo(const client::VideoRequest &request);
     client::DuePin railPin() const { return sendArbitrator_.core().duePin().value_or(client::DuePin()); }
     std::optional<client::VideoRequest> viewingItemRequest(const QVariantMap &item) const;
     void connectPlayback();
-    core::ApiClient *apiForMember(const QString &memberId) const;
 
     AppOptions options_;
 
@@ -472,14 +469,15 @@ private:
     core::SongLookup songLookup_;
     const client::DevicePlayers players_;
     client::PlaybackCommands playbackCommands_;
-    client::GatedPlaybackAdapter tvPlayer_;
     std::unique_ptr<core::PlaybackSessionClient> playbackSession_;
     core::PartyClient partyClient_;
     std::unique_ptr<client::DevicePartyPlayer> partyPlayer_;
     std::unique_ptr<playback::PartyPlayback> party_;
     std::unique_ptr<client::PlaybackCoordinator> coordinator_;
     std::unique_ptr<client::NowPlaying> nowPlaying_;
-    /** Receives the end of the API client and the socket that the coordinator uses. */
+    /** Has the players play for the members in TV mode. */
+    std::unique_ptr<client::HouseholdPlayback> household_;
+    /** Receives the end of the API client and the socket that the desktop account plays with. */
     std::unique_ptr<QObject> accountGuard_;
     client::TitlePages titlePages_{core::appLoop()};
     std::unique_ptr<input::InputManager> input_;

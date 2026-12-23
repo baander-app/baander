@@ -53,7 +53,8 @@ public:
     QString failureMessage() const { return toQt(failure().message); }
     QString previousMemberName() const { return toQt(interrupted().name); }
     double previousPosition() const { return interrupted().position; }
-    QString resumeText() const;
+    /** Empty when nothing played before. */
+    QString resumeText() const { return toQt(interrupted().resumeText); }
 
     Q_INVOKABLE bool acceptPrompt() { return arbitrator_.accept(); }
     Q_INVOKABLE bool declinePrompt() { return arbitrator_.decline(); }

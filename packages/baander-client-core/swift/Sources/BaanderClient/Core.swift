@@ -14,22 +14,40 @@ final class Core {
 
     let services: any ClientServices
     let pins: (any PINHashing)?
+    let player: (any MediaPlaying)?
     /// Nil once the client has ended.
     private(set) var client: OpaquePointer?
     private var receivers: [Int64: Receiver] = [:]
     private var keys: [Int64: any PrivateKey] = [:]
+    private var fillings: [RequestID: Filling] = [:]
     private var wakeUp: Task<Void, Never>?
     private let start = ContinuousClock.now
+
+    /// A request that can fill a buffer of the player. Between its head and the core's word where the body
+    /// goes, what arrives of it waits here.
+    private struct Filling {
+        let buffer: BufferID
+        var hasHead = false
+        var goesIntoBuffer: Bool?
+        var waiting: [@MainActor (Core) -> Void] = []
+
+        var waits: Bool { hasHead && goesIntoBuffer == nil }
+    }
 
     init(services: any ClientServices, household: Household?) {
         self.services = services
         pins = household?.pins
+        player = services.player
         var platform = callbacks()
         platform.context = Unmanaged.passRetained(self).toOpaque()
         platform.key_store_count = Int32(services.keyStores.count)
+        var table = playerCallbacks()
         client = encoded(services.device).withBytes { device in
-            platform.device = device
-            return if let household { create(&platform, for: household) } else { baander_client_create(&platform) }
+            withUnsafePointer(to: &table) { table in
+                platform.device = device
+                platform.player = player == nil ? nil : table
+                return if let household { create(&platform, for: household) } else { baander_client_create(&platform) }
+            }
         }
         precondition(client != nil, "A client needs at least one key store.")
     }
@@ -105,6 +123,64 @@ final class Core {
             baander_client_run(client)
         }
     }
+
+    // MARK: Requests
+
+    func start(_ request: HTTPRequest, filling buffer: BufferID) {
+        if buffer != 0 { fillings[request.id] = Filling(buffer: buffer) }
+        services.networking.start(request, answer: HTTPAnswer(core: self, id: request.id))
+    }
+
+    func cancelRequest(_ id: RequestID) {
+        fillings[id] = nil
+        services.networking.cancel(id)
+    }
+
+    func receivedHead(of id: RequestID) {
+        fillings[id]?.hasHead = true
+    }
+
+    func receive(_ id: RequestID, intoBuffer: Bool) {
+        guard let filling = fillings[id] else { return }
+        fillings[id]?.goesIntoBuffer = intoBuffer
+        fillings[id]?.waiting = []
+        if intoBuffer { player?.empty(filling.buffer) }
+        for step in filling.waiting { step(self) }
+    }
+
+    func received(_ data: Data, of id: RequestID) {
+        guard let client else { return }
+        guard let filling = fillings[id] else { return data.withBytes { _ = baander_client_http_body(client, id, $0) } }
+        if filling.waits {
+            fillings[id]?.waiting.append { $0.received(data, of: id) }
+        } else if filling.goesIntoBuffer == true {
+            do throws(ServiceError) {
+                try player?.add(data, to: filling.buffer)
+                report(BAANDER_BUFFER_GREW, filling.buffer)
+            } catch {
+                services.log(error.reason)
+                report(BAANDER_BUFFER_FAILED, filling.buffer)
+            }
+        } else {
+            data.withBytes { _ = baander_client_http_body(client, id, $0) }
+        }
+    }
+
+    func finished(_ id: RequestID, _ error: Int32, _ detail: String) {
+        guard let client else { return }
+        if fillings[id]?.waits == true {
+            fillings[id]?.waiting.append { $0.finished(id, error, detail) }
+            return
+        }
+        fillings[id] = nil
+        Data(detail.utf8).withBytes { _ = baander_client_http_done(client, id, error, $0) }
+    }
+
+    func report(_ event: Int, _ id: Int64, _ value: Double = 0) {
+        if let client { _ = baander_client_player_event(client, Int32(event), id, value) }
+    }
+
+    // MARK: Keys
 
     func open(_ key: any PrivateKey, as id: Int64) -> Data {
         keys[id] = key

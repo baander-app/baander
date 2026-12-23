@@ -58,14 +58,21 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 
 An app creates either the client of one person or the client of a device that a household shares.
 `session` and the operations that begin with `session.` belong to the first, and the names that
-begin with `members` to the second. Both have all others.
+begin with `members` or `together` to the second. Both have all others, except that a shared device has
+no `playback.devices`, `playback.moveTo`, `playback.checkDevice`, `playback.playHere`,
+`playback.playHereAnyway`, `playback.retryRecovery`, `party.playback`, `party.messages`,
+`party.playHere` and `party.resolveStart`. Without a player the first client has no names that play
+on the device, and the second none that begin with `playback`, `queue`, `video` or `together`, nor
+`radio.play`, `radio.stop`, `members.send` and the operations on a send.
 
-On a shared device those names, except `server.set`, `live.pause` and `live.resume`, belong to the
-member who uses it. They fail with `no_active_member` while nobody does. When that member's turn
-ends, their calls and watches fail with `member_changed`, and nothing follows; the app watches
-again for the next member. The server refuses the sign-in of a shared device the administration,
-the account's own data, notifications, parties, movie collections, the search for movies, the
-sidebar, the layout and the theme, so those names fail there with its answer.
+On a shared device `server.set`, `live.pause`, `live.resume`, the names that begin with `members` or
+`together`, and the states `playback`, `playback.position`, `queue` and `video` belong to the device.
+A watch of them goes on when the member changes. All others, the operations on what plays among them,
+belong to the member who uses the device. They fail with `no_active_member` while nobody does. When
+that member's turn ends, their calls and watches fail with `member_changed`, and nothing follows; the
+app watches again for the next member. The server refuses the sign-in of a shared device the
+administration, the account's own data, notifications, parties, movie collections, the search for
+movies, the sidebar, the layout and the theme, so those names fail there with its answer.
 
 ### States
 
@@ -73,6 +80,8 @@ sidebar, the layout and the theme, so those names fail there with its answer.
 |---|---|
 | `members` | `server`, `pins`, whether the device can keep any, and `members` with `id`, `account`, `name`, `avatar`, `active`, `hasPin`, `lockedForSeconds` and `asks`: `nothing`, `pin` or `approval`, what comes before the member can use the device. It reports again when a PIN locks and when that ends |
 | `members.pair` | The sign-in of a member by code, which goes on while it is watched and shown. With `member` that member approves the device again, and with `forgetPin` loses their PIN by it. See below |
+| `members.send` | What another device sent to a member here: `question`, `failure`, `playerOnly` and `pin`. See below |
+| `together` | The group that watches together: `members`, their ids, `starter`, `playing`, `denied`, those with `id` and `name` who cannot see the title that is shown or plays, and the `warning` about them, or an empty one |
 | `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
 | `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
 | `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `canSkip` and `canSeek` |
@@ -257,6 +266,15 @@ again after a failure.
 | `otherAccount` | the name of the account that approved in place of the expected one |
 | `error`, `notice` | why there is no sign-in, and that a request was denied |
 
+`members.send` has these members, each of them null or false when there is nothing to do.
+
+| Member | Value |
+|---|---|
+| `question` | A send to somebody who does not use the device waits for a yes or a no: `member`, `name`, the sentences `title` and `message`, and `secondsLeft` |
+| `failure` | A send that was accepted and does not play: `name`, `message`, and `interrupted`, what it ended, with `member`, `name`, `position` and `resumeText` for a button. That is null when nothing played |
+| `playerOnly` | The member came in by a send and has a PIN that nobody has entered: show the player and none of their pages |
+| `pin` | That PIN is asked for now: `member` and `name`. `members.unlock` answers it |
+
 `account` in `session` is null or has `id`, `name`, `email`, `admin`, `superAdmin`, `guest`, `hasPassword`,
 `totpEnabled`, `awaitsVerification`, `pendingEmail` and `guestExpiresAt`. The other members of
 `session` that hold a step of their own:
@@ -276,6 +294,14 @@ again after a failure.
 | `members.choose` | `member` | nothing. It fails with `pin_needed` for a member with a PIN |
 | `members.unlock` | `member`, `pin` | nothing. The member uses the device as after `members.choose`. A wrong PIN fails with `pin_wrong`; the fifth one in a row and all others for a minute fail with `pin_locked` |
 | `members.leave` | | nothing. Nobody uses the device then |
+| `members.acceptSend`, `members.declineSend` | | nothing. A yes ends what plays, and the device is the sender's |
+| `members.resumeInterrupted` | | nothing. The device goes back to the member whose playback a failed send ended. Nothing plays by itself |
+| `members.dismissSendFailure` | | nothing. `failure` is null then |
+| `members.leavePlayer` | | nothing. It closes the video player and lets music go on. While `playerOnly` is true it fails with `pin_needed` instead, and `pin` is set |
+| `members.cancelPin` | | nothing. The player goes on, or the member's turn ends when none is open |
+| `together.start` | `members`, a list with `member` and, for those who have one, `pin`; `starter`, whose pages are shown, or the first one | nothing. A failure about one member has their id as its `reason` |
+| `together.leave`, `together.end` | `member` | nothing |
+| `together.look` | `titleKind` and `titleId` of the page that is shown | nothing: `together` says who cannot see it |
 | `members.setPin` | `pin`, and `current` when there is one | nothing. It is the PIN of the member who uses the device |
 | `members.signOut` | `member` | nothing. The member's sign-in ends at the server, and what is stored of them goes |
 | `session.login` | `email`, `password`, and `secondFactor` once `secondFactorRequired` is true | `message` |
@@ -292,7 +318,7 @@ again after a failure.
 | `session.inspectAccess` | `clientId`, `requestUri` | `message` |
 | `session.decideAccess` | `clientId`, `requestUri`, `approve` | `message` |
 | `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
-| `live.pause`, `live.resume` | | nothing |
+| `live.pause`, `live.resume` | | nothing. An app calls them when the system puts it to sleep and wakes it. In a household `live.pause` answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too |
 | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous` | | nothing: the states show what follows, as for all names of `playback`, `queue`, `radio.play` and `video` |
 | `playback.seek`, `playback.setVolume` | `position` in seconds; `volume` from 0 to 1 | nothing |
 | `playback.moveTo`, `playback.checkDevice` | `device`, an `id` of `playback.devices`; nothing for asking an uncertain device to stop | nothing |

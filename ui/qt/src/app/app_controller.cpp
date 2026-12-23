@@ -101,7 +101,6 @@ AppController::AppController(const AppOptions &options, QObject *parent)
                .progress = videoEngine_.progressReporter()->coreProgress(),
                .songs = songLookup_.coreLookup()}
     , playbackCommands_(core::appLoop(), players_)
-    , tvPlayer_(playbackCommands_, [this] { return !desktopMode_; })
 {
     const QString dataDirectory = resolveDataDirectory(options_.dataDirectory);
     memberStore_.setServerBaseUrl(options_.serverBaseUrl);
@@ -124,15 +123,8 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     });
     scope_.connect(sendArbitrator_.core().pinChanged, [this] { emit railPinChanged(); });
     scope_.connect(titleAccess_.changed, [this] { emit creditWarningChanged(); });
-    togetherReporter_.setApiResolver([this](const QString &memberId) { return apiForMember(memberId); });
     togetherReporter_.setQueue([this](const QString &memberId, const QString &path, const QJsonObject &body) {
-        if (core::MemberLiveSession *session = liveSessions_.session(memberId)) {
-            session->queueReport(path, body);
-            return;
-        }
-        if (core::ApiClient *api = apiForMember(memberId)) {
-            api->postJson(path, body, [](const core::ApiResponse &) {});
-        }
+        if (core::MemberLiveSession *session = liveSessions_.session(memberId)) session->queueReport(path, body);
     });
 
     musicEngine_.setQueue(&playbackQueue_);
@@ -154,7 +146,6 @@ AppController::AppController(const AppOptions &options, QObject *parent)
         }
     }
     videoEngine_.setRefreshRateMatchingEnabled(boxRefreshRateMatching_);
-    playerSession_.setWatchTogetherReporter(&togetherReporter_);
     discMenu_.setTitlePlaybackHandler([this](const playback::VideoPlaybackRequest &request) {
         coordinator_->playDiscTitle(request.toCore());
     });
@@ -231,12 +222,7 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     if (options_.webSocketUrl.isValid()) liveSessions_.setWebSocketUrl(options_.webSocketUrl);
 
     connect(&playbackQueue_, &core::PlaybackQueue::playingChanged, this, &AppController::updateMusicPlaying);
-    connect(&musicEngine_, &playback::MusicEngine::stateChanged, this, [this] {
-        updateMusicPlaying();
-        updateWatchTogetherPlaybackActive();
-    });
-    connect(&videoEngine_, &playback::VideoPlaybackEngine::stateChanged, this,
-            &AppController::updateWatchTogetherPlaybackActive);
+    connect(&musicEngine_, &playback::MusicEngine::stateChanged, this, &AppController::updateMusicPlaying);
 
     // Create the per-member sessions and endpoints first so the initial route reflects the
     // stored members and an approved member is live immediately. An unconfigured box has no
@@ -257,6 +243,7 @@ AppController::~AppController()
         discMenu_.close();
     }
     nowPlaying_.reset();
+    household_.reset();
     coordinator_.reset();
     party_.reset();
     partyPlayer_.reset();
@@ -505,22 +492,9 @@ void AppController::submitPickerPin(const QString &memberId, const QString &pin)
                         result.lockedForSeconds);
 }
 
-core::ApiClient *AppController::apiForMember(const QString &memberId) const
-{
-    if (memberId.isEmpty()) return nullptr;
-    if (core::MemberLiveSession *session = liveSessions_.session(memberId)) return session->apiClient();
-    if (activeMember_.memberId() == memberId) return activeApi_.data();
-    return nullptr;
-}
-
 void AppController::attachLiveSession(const QString &memberId)
 {
-    core::MemberLiveSession *session = liveSessions_.session(memberId);
-    if (session == nullptr) return;
-    session->setPlayer(&tvPlayer_);
-    if (memberId != activeMember_.memberId()) return;
-    bindActiveMemberClient();
-    playForAccount();
+    if (memberId == activeMember_.memberId()) bindActiveMemberClient();
 }
 
 void AppController::handleDesktopSessionEnded()
@@ -537,21 +511,19 @@ void AppController::setDesktopSession(core::ApiClient *api, const QString &accou
     desktopUserId_ = userId;
     if (!desktopMode_) return;
     bindActiveMemberClient();
-    playForAccount();
+    playForDesktop();
 }
 
 void AppController::setDesktopMode(bool desktop)
 {
     if (desktopMode_ == desktop) return;
     desktopMode_ = desktop;
+    titlePages_.clear();
+    bindActiveMemberClient();
     // The TV's arbitration has no screen to ask on in desktop mode, and its members' media would
     // play as the desktop account.
-    sendArbitrator_.core().setReceiving(!desktop);
-    playerSession_.setWatchTogetherReporter(desktop ? nullptr : &togetherReporter_);
-    titlePages_.clear();
-    titleAccess_.clear();
-    bindActiveMemberClient();
-    playForAccount();
+    household_->setOn(!desktop);
+    if (desktop) playForDesktop();
     if (!desktop && activeMember_.hasActiveMember()) {
         homeModel_.reload();
         titlePages_.loadPages();
@@ -562,14 +534,7 @@ void AppController::sendViewingProgress(const QString &videoId, const QJsonObjec
                                         std::function<void(bool, const QString &)> done)
 {
     // The account of the players and not the active one: this may be what the last member watched.
-    const client::PlaybackAccount &account = coordinator_->account();
-    core::MemberLiveSession *session = account.local ? nullptr : liveSessions_.session(core::toQt(account.name));
-    if (session != nullptr) {
-        session->queueReport(playback::ViewingProgressReporter::progressPath(videoId), body);
-        done(true, {});
-        return;
-    }
-    client::sendProgress(account.api, {.videoId = core::toCore(videoId), .body = core::jsonToCore(body)},
+    client::sendProgress(coordinator_->account(), {.videoId = core::toCore(videoId), .body = core::jsonToCore(body)},
                          [done](bool taken) { done(taken, {}); });
 }
 
@@ -599,20 +564,23 @@ void AppController::bindActiveMemberClient()
     discMenu_.setLiveSocket(desktopMode_ ? desktopSocket_.data() : session != nullptr ? session->socket() : nullptr);
 }
 
-void AppController::playForAccount()
+void AppController::playForDesktop()
 {
-    core::ApiClient *api = mediaApi();
-    core::LiveSocket *socket = desktopMode_ ? desktopSocket_.data() : nullptr;
+    core::ApiClient *api = desktopApi_.data();
+    core::LiveSocket *socket = desktopSocket_.data();
     coordinator_->setAccount({
         .api = mediaCoreApi(),
         .socket = socket == nullptr ? nullptr : &socket->coreSocket(),
-        .name = core::toCore(desktopMode_ ? desktopAccount_ : activeMember_.memberId()),
-        .user = core::toCore(desktopMode_ ? desktopUserId_ : QString()),
-        .local = desktopMode_,
+        .name = core::toCore(desktopAccount_),
+        .user = core::toCore(desktopUserId_),
+        .local = true,
     });
     accountGuard_ = std::make_unique<QObject>();
     for (QObject *part : std::initializer_list<QObject *>{api, socket}) {
-        if (part != nullptr) connect(part, &QObject::destroyed, accountGuard_.get(), [this] { coordinator_->forgetClient(); });
+        if (part == nullptr) continue;
+        connect(part, &QObject::destroyed, accountGuard_.get(), [this] {
+            if (desktopMode_) coordinator_->forgetClient();
+        });
     }
 }
 
@@ -639,6 +607,19 @@ void AppController::connectPlayback()
                           },
                           .close = [this] { discMenu_.close(); }});
     nowPlaying_ = std::make_unique<client::NowPlaying>(core::appLoop(), players_, parts, *coordinator_);
+    household_ = std::make_unique<client::HouseholdPlayback>(client::HouseholdPlayback::Parts{
+        .loop = core::appLoop(),
+        .sessions = liveSessions_.core(),
+        .active = activeMember_.core(),
+        .sends = sendArbitrator_.core(),
+        .group = watchTogether_.coreGroup(),
+        .reporter = togetherReporter_.coreReporter(),
+        .access = titleAccess_,
+        .players = players_,
+        .commands = playbackCommands_,
+        .coordinator = *coordinator_,
+        .showsPagesBesideMusic = true,
+    });
     scope_.connect(titlePages_.changed, [this](client::TitlePages::Part part) { showPages(part); });
     scope_.connect(nowPlaying_->changed, [this] { emit nowPlayingChanged(); });
     scope_.connect(playbackCommands_.musicStarted, [this] { emit nowPlayingRequested(); });
@@ -653,8 +634,6 @@ void AppController::onActiveMemberChanged()
 {
     const QString memberId = activeMember_.memberId();
     bindActiveMemberClient();
-    if (!desktopMode_) playForAccount();
-    titleAccess_.clear();
     emit activeMemberIdChanged();
     if (!memberId.isEmpty()) {
         homeModel_.reload();
@@ -713,12 +692,11 @@ void AppController::startWatchTogether(const QVariantList &memberIds, const QStr
         emit memberSwitchFinished(false, watchTogether_.lastError());
         return;
     }
-    const QString starter = watchTogether_.starterId();
     QPointer<AppController> self(this);
-    activeMember_.switchTo(starter, [self](bool ok, const QString &error) {
+    household_->beginGroup([self](const std::optional<client::Failure> &failure) {
         if (!self) return;
-        if (!ok) {
-            emit self->memberSwitchFinished(false, error);
+        if (failure) {
+            emit self->memberSwitchFinished(false, core::toQt(failure->message));
             return;
         }
         self->setRoute(QStringLiteral("shell"));
@@ -797,17 +775,6 @@ void AppController::updateMusicPlaying()
     emit musicPlayingChanged();
 }
 
-void AppController::updateWatchTogetherPlaybackActive()
-{
-    const QString musicState = musicEngine_.state();
-    const QString videoState = videoEngine_.state();
-    const bool active = musicState == QStringLiteral("playing") || musicState == QStringLiteral("loading")
-                        || musicState == QStringLiteral("paused")
-                        || videoState == QStringLiteral("playing") || videoState == QStringLiteral("loading")
-                        || videoState == QStringLiteral("negotiating") || videoState == QStringLiteral("paused");
-    watchTogether_.setPlaybackActive(active);
-}
-
 void AppController::showPages(client::TitlePages::Part part)
 {
     using Part = client::TitlePages::Part;
@@ -828,9 +795,8 @@ void AppController::showPages(client::TitlePages::Part part)
         seriesCredits_ = rowsToQt(pages.openSeries().credits);
     }
     emit viewingChanged();
-    if (desktopMode_) return;
-    if (part == Part::OpenMovie && !pages.openMovie().movie.isNull()) titleAccess_.look("movie", pages.openMovie().id);
-    else if (part == Part::OpenSeries && !pages.openSeries().series.isNull()) titleAccess_.look("series", pages.openSeries().id);
+    if (part == Part::OpenMovie && !pages.openMovie().movie.isNull()) household_->look("movie", pages.openMovie().id);
+    else if (part == Part::OpenSeries && !pages.openSeries().series.isNull()) household_->look("series", pages.openSeries().id);
 }
 
 void AppController::refreshViewing() { titlePages_.loadPages(); }
@@ -860,16 +826,9 @@ QVariantList AppController::creditExcludedMembers() const
     return members;
 }
 
-void AppController::startAfterAccessCheck(const client::VideoRequest &title, std::function<void()> start)
-{
-    // The group belongs to the TV mode; the desktop account watches alone.
-    if (desktopMode_) return start();
-    titleAccess_.beforeStart(title.titleKind, title.titleId, std::move(start));
-}
-
 void AppController::startVideo(const client::VideoRequest &request)
 {
-    startAfterAccessCheck(request, [this, request] {
+    household_->beforeStart(request, [this, request] {
         // The TV opens a disc at its menu; the desktop pages have a separate action for it.
         if (!desktopMode_ && titlePages_.hasDiscMenu(request.videoId)) coordinator_->openDiscMenu(request);
         else coordinator_->playVideo(request);
@@ -925,7 +884,7 @@ void AppController::openDiscMenu(const QVariantMap &item)
         if (!videoId.isEmpty() && !titleId.isEmpty()) extras.emplace(core::toCore(videoId), core::toCore(titleId));
     }
     discMenu_.setPopupSupported(item.value(QStringLiteral("format")).toString() == QStringLiteral("bluray"));
-    startAfterAccessCheck(*film, [this, film = *film, extras] { coordinator_->openDiscMenu(film, extras); });
+    household_->beforeStart(*film, [this, film = *film, extras] { coordinator_->openDiscMenu(film, extras); });
 }
 
 void AppController::playDiscFeature()
@@ -935,9 +894,8 @@ void AppController::playDiscFeature()
 
 void AppController::requestLeavePlayer()
 {
-    if (!playerOpen()) return;
-    // The party goes on, and coming back to it opens the player again.
-    if (coordinator_->showsParty() || sendArbitrator_.core().leavePlayer()) coordinator_->leaveVideo();
+    // A party goes on, and coming back to it opens the player again.
+    if (playerOpen()) household_->leavePlayer();
 }
 
 void AppController::retryVideoPlayback()
@@ -947,7 +905,7 @@ void AppController::retryVideoPlayback()
 
 void AppController::submitRailPin(const QString &pin)
 {
-    if (sendArbitrator_.core().enterPin(core::toCore(pin))) coordinator_->leaveVideo();
+    household_->enterPin(core::toCore(pin));
 }
 
 void AppController::cancelRailPin()
@@ -962,8 +920,6 @@ void AppController::shutdown()
     if (input_) input_->stop();
     emit shutdownChanged();
     deviceFlow_.setActive(false);
-    // The sender still hears an answer to an open question.
-    sendArbitrator_.core().setReceiving(false);
     QPointer<AppController> self(this);
     const auto finished = [self, remaining = std::make_shared<int>(2)] {
         if (--*remaining > 0 || !self) return;
@@ -971,8 +927,9 @@ void AppController::shutdown()
         emit self->shutdownChanged();
         emit self->shutdownFinished();
     };
+    // The reports of the members carry the position the players are at, so they come before the players end.
+    household_->suspend(finished);
     coordinator_->shutDown(finished);
-    liveSessions_.shutdown([finished](bool, const QString &) { finished(); });
 }
 
 } // namespace baander::app

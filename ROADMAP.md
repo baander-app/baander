@@ -790,15 +790,19 @@ stays open for its hardware checks, and the
 [desktop parity plan](docs/plans/2026-12-22-1725-feat-qt-desktop-parity-plan.md) for the
 features the Electron desktop app has and the Qt client lacks. Open:
 
-- Client core: a household's client, which the Apple TV app will use, plays nothing yet,
-  neither what a member starts nor what is sent to it. The
-  [client core plan](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md) has the
-  rest (U24 and U27).
+- Client core: the close-out with its review (U24 of the
+  [client core plan](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md)).
+- TV mode: "Resume" after a send that failed gives the TV back to the member before, but
+  starts nothing. It should go on with the title at the position the core keeps, and with
+  the queue for music.
 - Apple TV app: planned in Swift and SwiftUI on the client core, with its own adapters
   for networking, Keychain and `AVPlayer`. It is for a household, like the Qt client's TV
   mode: a member picker, pairing by code and optional PINs (owner, 2026-12-23). It has no
   plan yet; its player adapter comes first, because the core's player interface has only
-  met libmpv.
+  met libmpv. The Swift package's `MediaPlaying` covers what every player does. Following
+  items, equalizer, outputs, choice of tracks, subtitles, chapters and HDR reports are
+  still missing there. Songs that the server encodes arrive as Opus in Ogg, and whether
+  `AVPlayer` plays those is not checked.
 - Desktop parity: the close-out with its reviews and documentation (U22 of the parity
   plan). A jam between the Qt client and a browser has been run on one computer; a film
   party has not, and HDR in full screen has not met an HDR screen.

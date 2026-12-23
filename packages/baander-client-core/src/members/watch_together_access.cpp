@@ -29,7 +29,7 @@ WatchTogetherAccess::WatchTogetherAccess(Loop &loop, const MemberStore &members,
 {
     // The requests of a session end with it. The group hears later than this that the member has gone.
     scope_.connect(sessions_.ended, [this](const std::string &memberId) {
-        answers_.post(loop_, [this, memberId] { answered(memberId, false); });
+        answers_.post(loop_, [this, memberId] { answered(memberId, std::nullopt); });
     });
 }
 
@@ -44,18 +44,31 @@ void WatchTogetherAccess::beforeStart(std::string_view titleKind, std::string_vi
     check(pathOf(titleKind, titleId), std::move(start));
 }
 
+void WatchTogetherAccess::playing(std::string_view titleKind, std::string_view titleId)
+{
+    check(pathOf(titleKind, titleId), nullptr);
+}
+
 void WatchTogetherAccess::clear()
 {
     forget();
-    finish();
+    announce();
 }
 
 void WatchTogetherAccess::check(std::string path, std::function<void()> start)
 {
-    if (path.empty() || !group_.isActive()) forget();
-    else if (path != path_ || group_.members() != asked_) ask(std::move(path));
+    if (path.empty() || !group_.isActive()) {
+        forget();
+    } else if (path != path_ || group_.members() != asked_) {
+        forget();
+        path_ = std::move(path);
+        asked_ = group_.members();
+    }
     start_ = std::move(start);
+    ask();
     if (awaited_.empty()) finish();
+    // Whoever could not see the title before may see this one.
+    else announce();
 }
 
 void WatchTogetherAccess::forget()
@@ -64,49 +77,51 @@ void WatchTogetherAccess::forget()
     path_.clear();
     asked_.clear();
     awaited_.clear();
-    refused_.clear();
+    sees_.clear();
     start_ = nullptr;
 }
 
-void WatchTogetherAccess::ask(std::string path)
+void WatchTogetherAccess::ask()
 {
-    forget();
-    path_ = std::move(path);
-    asked_ = group_.members();
     for (const std::string &memberId : asked_) {
         const auto session = sessions_.find(memberId);
-        if (!session) {
-            refused_.insert(memberId);
-            continue;
-        }
-        awaited_.insert(memberId);
-        session->api().send(getRequest(path_), answers_.callback([this, memberId](const ApiAnswer &answer) { answered(memberId, answer.ok()); }));
+        if (!session || sees_.contains(memberId) || !awaited_.insert(memberId).second) continue;
+        session->api().send(getRequest(path_), answers_.callback([this, memberId](const ApiAnswer &answer) {
+            const bool refused = answer.status == 403 || answer.status == 404;
+            answered(memberId, answer.ok() || refused ? std::optional(answer.ok()) : std::nullopt);
+        }));
     }
 }
 
-void WatchTogetherAccess::answered(const std::string &memberId, bool sees)
+void WatchTogetherAccess::answered(const std::string &memberId, std::optional<bool> sees)
 {
     if (awaited_.erase(memberId) == 0) return;
-    if (!sees) refused_.insert(memberId);
+    if (sees) sees_[memberId] = *sees;
     if (awaited_.empty()) finish();
 }
 
 void WatchTogetherAccess::finish()
 {
+    auto start = scope_.callback([start = std::exchange(start_, nullptr)] {
+        if (start) start();
+    });
+    announce();
+    start();
+}
+
+void WatchTogetherAccess::announce()
+{
     std::vector<Member> denied;
     std::vector<std::string> ids;
     for (const std::string &memberId : asked_) {
         const auto member = members_.find(memberId);
-        if (!member || !refused_.contains(memberId) || !group_.contains(memberId)) continue;
+        const auto sees = sees_.find(memberId);
+        if (!member || sees == sees_.end() || sees->second || !group_.contains(memberId)) continue;
         denied.push_back(*member);
         ids.push_back(memberId);
     }
     reporter_.setExcluded(std::move(ids));
-    auto start = scope_.callback([start = std::exchange(start_, nullptr)] {
-        if (start) start();
-    });
-    change(denied_, denied, changed);
-    start();
+    change(denied_, std::move(denied), changed);
 }
 
 std::string WatchTogetherAccess::warning() const

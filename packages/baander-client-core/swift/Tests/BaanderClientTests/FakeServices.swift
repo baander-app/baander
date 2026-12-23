@@ -1,5 +1,6 @@
 import BaanderClient
 import Foundation
+import Testing
 
 /// The services of an app in memory. A test answers the requests with `respond`.
 @MainActor
@@ -12,8 +13,17 @@ final class FakeServices: ClientServices {
     var networking: any Networking { network }
     var storage: any PrivateStorage { entries }
     var keyStores: [any KeyStore] { [keys] }
-    let device = DeviceDescription(name: "Living room", kind: .television)
+    var player: (any MediaPlaying)?
+    var device = DeviceDescription(name: "Living room", kind: .television)
     func log(_ line: String) { lines.append(line) }
+}
+
+/// Lets the core work until this is so, for five seconds at most.
+@MainActor
+func until(_ what: Comment, _ holds: () -> Bool) async throws {
+    let end = ContinuousClock.now + .seconds(5)
+    while !holds() && .now < end { await Task.yield() }
+    try #require(holds(), what)
 }
 
 @MainActor
@@ -24,7 +34,9 @@ final class FakeNetwork: Networking {
     var respond: (HTTPRequest) -> Response? = { _ in nil }
     private(set) var requests: [HTTPRequest] = []
     private(set) var open: [RequestID: HTTPAnswer] = [:]
+    /// The connection that was opened last.
     private(set) var socket: (request: SocketRequest, events: SocketEvents)?
+    private(set) var openSockets: Set<ConnectionID> = []
     private(set) var sent: [String] = []
 
     /// Whether a request to this path is open.
@@ -45,12 +57,51 @@ final class FakeNetwork: Networking {
 
     func cancel(_ request: RequestID) { open[request] = nil }
 
-    func open(_ request: SocketRequest, events: SocketEvents) { socket = (request, events) }
+    func open(_ request: SocketRequest, events: SocketEvents) {
+        socket = (request, events)
+        openSockets.insert(request.id)
+    }
     func send(_ text: String, on connection: ConnectionID) -> Bool {
         sent.append(text)
-        return socket?.request.id == connection
+        return openSockets.contains(connection)
     }
-    func close(_ connection: ConnectionID) { socket = nil }
+    func close(_ connection: ConnectionID) { openSockets.remove(connection) }
+}
+
+/// A player that opens everything and plays nothing. A test reports what becomes of an item with `events`.
+@MainActor
+final class FakePlayer: MediaPlaying {
+    private(set) var item: PlayerItem?
+    private(set) var events: PlayerEvents?
+    private(set) var isPaused = false
+    private(set) var buffers: [BufferID: Data] = [:]
+    /// Whether each buffer that ended was whole.
+    private(set) var ends: [BufferID: Bool] = [:]
+    /// No buffer can keep its bytes.
+    var isFull = false
+
+    func open(_ item: PlayerItem, paused: Bool, events: PlayerEvents) throws(ServiceError) {
+        self.item = item
+        self.events = events
+        isPaused = paused
+    }
+    func close(_ item: ItemID) {
+        if self.item?.id == item { self.item = nil }
+    }
+    func setPaused(_ paused: Bool, _ item: ItemID) { isPaused = paused }
+    func seek(_ item: ItemID, to seconds: Double) {}
+    func position(of item: ItemID) -> Double { 12 }
+    func setLevel(_ level: Double, of item: ItemID) {}
+    func setVolume(_ volume: Double) {}
+    func setMuted(_ muted: Bool) {}
+    func setSpeed(_ speed: Double) {}
+    func add(_ data: Data, to buffer: BufferID) throws(ServiceError) {
+        guard !isFull else { throw ServiceError("The disk is full.") }
+        buffers[buffer, default: Data()].append(data)
+    }
+    func empty(_ buffer: BufferID) { buffers[buffer] = Data() }
+    func end(_ buffer: BufferID, whole: Bool) { ends[buffer] = whole }
+    func drop(_ buffer: BufferID) { buffers[buffer] = nil }
 }
 
 @MainActor

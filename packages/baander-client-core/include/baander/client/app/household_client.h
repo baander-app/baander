@@ -18,6 +18,7 @@
 #include "baander/client/members/pin_store.h"
 #include "baander/client/platform/pin_hasher.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,6 +36,16 @@ namespace baander::client {
  *
  * Nobody uses the device at first. `server.set` with `address` is the one name for the server, `live.pause`
  * and `live.resume` hold for whoever has their turn, and addMemberNames() has the others.
+ *
+ * An app with a player plays for the member who uses the device, and every member can send playback to it. There
+ * is one player, so its states belong to the device and stay through a switch, which empties them: `playback`,
+ * `playback.position`, `queue` and `video`. So do the names of addHouseholdPlaybackNames(), which are about
+ * sends and about watching together. What starts, steers and ends playback belongs to the member as their data
+ * does, so that no call of theirs reaches what the next one plays. Moving playback to another device and
+ * following a party need an account that is at home on the device, so their names do not exist here.
+ *
+ * With a player, `live.pause` ends what plays and answers when the server knows of every member that the device
+ * is gone. The app waits for that before it ends or sleeps.
  */
 class HouseholdClient final : public AppClient
 {
@@ -45,13 +56,15 @@ public:
 
 private:
     class Turn;
+    struct Playback;
 
     void addDataNames(const ClientServices &services, Registry &names);
     void setServer(const Url &server);
     /** Keeps to the member who uses the device and to the session they have. */
     void followMember();
     void endTurn();
-    void setPaused(bool paused);
+    void pause(std::function<void()> done);
+    void resume();
 
     Loop &loop_;
     KeyStorage keys_;
@@ -66,6 +79,8 @@ private:
     ActiveMember active_;
     MemberPicker picker_;
     MemberManager manager_;
+    /** Null in an app that plays nothing. */
+    const std::unique_ptr<Playback> playback_;
     Signal<> serverChanged_;
     /** Null while nobody uses the device. */
     std::shared_ptr<Turn> turn_;

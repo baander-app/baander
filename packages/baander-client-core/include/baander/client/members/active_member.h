@@ -35,6 +35,8 @@ public:
     bool isSwitching() const { return switching_; }
 
     Signal<> changed;
+    /** The switch came to nothing, so the member before goes on. */
+    Signal<> stayed;
 
 private:
     /** An empty id is for nobody. */

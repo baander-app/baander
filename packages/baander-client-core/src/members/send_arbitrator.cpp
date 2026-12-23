@@ -14,9 +14,18 @@ constexpr std::string_view kUnknown = "unknown";
 /** The gate's answer that lets a `prepare` go on. */
 constexpr std::string_view kGoOn;
 
-bool isVideo(const Json &media)
+/** What a member sent or was at, in a sentence. */
+struct Words
 {
-    return media["kind"].string() == "video";
+    const char *sent;
+    const char *own;
+};
+
+Words wordsFor(const Json &media)
+{
+    if (media["kind"].string() != "video") return {.sent = "music", .own = "music"};
+    if (media["viewing"]["titleKind"].string() == "movie") return {.sent = "a movie", .own = "movie"};
+    return {.sent = "a video", .own = "video"};
 }
 
 bool isSignedIn(const std::optional<Member> &member)
@@ -40,7 +49,9 @@ SendArbitrator::SendArbitrator(Loop &loop, MemberStore &members, ActiveMember &a
     for (const auto &session : sessions_.all()) follow(session->member().id);
     scope_.connect(sessions_.started, [this](const std::string &memberId) { follow(memberId); });
     scope_.connect(sessions_.ended, [this](const std::string &memberId) {
+        auto next = scope_.callback([this] { checkPin(); });
         if (send_ && send_->member == memberId) lapse();
+        next();
     });
     scope_.connect(members_.changed, [this] {
         if (!failure_ || !failure_->interrupted || isSignedIn(members_.find(failure_->interrupted->member))) return;
@@ -48,10 +59,11 @@ SendArbitrator::SendArbitrator(Loop &loop, MemberStore &members, ActiveMember &a
         failureChanged();
     });
     scope_.connect(active_.changed, [this] {
-        if (unverified_ == active_.id()) return;
-        unverified_.clear();
-        change(pin_, std::nullopt, pinChanged);
+        if (unverified_ != active_.id()) unverified_.clear();
+        checkPin();
     });
+    scope_.connect(active_.stayed, [this] { checkPin(); });
+    scope_.connect(pins_.changed, [this](const std::string &) { checkPin(); });
 }
 
 void SendArbitrator::follow(const std::string &memberId)
@@ -73,9 +85,14 @@ void SendArbitrator::follow(const std::string &memberId)
     scope_.connect(endpoint.commandRejected, [this, isAccepted](const std::string &commandId, const std::string &reason) {
         if (isAccepted(commandId)) fail(reason);
     });
+    const auto check = [this] { checkPin(); };
     scope_.connect(endpoint.snapshotChanged, [this, memberId, &endpoint] {
+        auto next = scope_.callback([this] { checkPin(); });
         if (send_ && send_->member == memberId && endpoint.revision() > send_->revision) lapse();
+        next();
     });
+    scope_.connect(endpoint.registered, check);
+    scope_.connect(endpoint.socketClosed, check);
 }
 
 void SendArbitrator::setReceiving(bool receiving)
@@ -99,14 +116,13 @@ void SendArbitrator::receive(const std::string &memberId, const PlaybackCommand 
 void SendArbitrator::ask(const Member &sender, const PlaybackCommand &command, Answer answer)
 {
     const std::string &name = sender.shownName();
-    const char *what = isVideo(command.payload["media"]) ? "a movie" : "music";
     send_ = Send{
         .member = sender.id,
         .name = name,
         .commandId = command.id,
         .revision = command.revision,
         .expiresAt = command.expiresAt,
-        .message = name + " sent " + what + " to this TV.",
+        .message = name + " sent " + wordsFor(command.payload["media"]).sent + " to this TV.",
         .answer = std::move(answer),
     };
     deadline_.start(kAnswerTime);
@@ -121,7 +137,7 @@ void SendArbitrator::letIn(const std::string &memberId, const Answer &answer)
     // A listener may destroy this or change who uses the device.
     auto step = scope_.callback([](const auto &work) { work(); });
     step([this] { wanted(); });
-    step([this] { change(failure_, std::nullopt, failureChanged); });
+    step([this] { dismissFailure(); });
     step([this, &memberId, &answer] {
         const std::string starter = group_.contains(memberId) ? group_.starter() : std::string();
         if (active_.id() == memberId && (starter.empty() || starter == memberId)) return answer(kGoOn);
@@ -131,8 +147,12 @@ void SendArbitrator::letIn(const std::string &memberId, const Answer &answer)
             // Somebody at the device may have picked another member meanwhile.
             if (failure || active_.id() != memberId) return answer(kUnknown);
             if (withoutPin) unverified_ = memberId;
+            auto goOn = scope_.callback([this, answer] {
+                answer(kGoOn);
+                checkPin();
+            });
             group_.setStarter(memberId);
-            answer(kGoOn);
+            goOn();
         }));
     });
 }
@@ -173,11 +193,13 @@ bool SendArbitrator::accept()
         handOver(memberId, starter, scope_.callback([this, memberId, answer](const std::optional<Failure> &failure) {
             if (failure || active_.id() != memberId) return answer(kUnknown);
             unverified_ = memberId;
+            auto check = scope_.callback([this] { checkPin(); });
             answer(kGoOn);
+            check();
         }));
     });
     step([this] { questionChanged(); });
-    step([this] { change(failure_, std::nullopt, failureChanged); });
+    step([this] { dismissFailure(); });
     step([this] { group_.end(); });
     takeOver();
     return true;
@@ -218,30 +240,42 @@ void SendArbitrator::fail(std::string_view reason)
         .message = send.name + "'s send could not be played (" + std::string(reason) + ").",
         .interrupted = std::move(send.interrupted),
     };
+    auto next = scope_.callback([this] { checkPin(); });
     failureChanged();
+    next();
 }
 
 std::optional<InterruptedPlayback> SendArbitrator::playbackOf(const std::string &memberId) const
 {
     const auto member = members_.find(memberId);
-    if (!member) return std::nullopt;
-    InterruptedPlayback playback{.member = memberId, .name = member->shownName(), .media = {}, .resumeText = {}};
-    if (const auto session = sessions_.find(memberId)) {
-        const Json &snapshot = session->endpoint().snapshot();
-        playback.media = snapshot["media"];
-        playback.position = snapshot["position"].number();
-        const PlaybackObservation seen = session->player() == nullptr ? PlaybackObservation{} : session->player()->observe();
-        // It is ahead of what the server heard last.
-        if (seen.state == "playing" || seen.state == "paused") playback.position = seen.position;
-        playback.position = std::max(0.0, playback.position);
-    }
-    playback.resumeText = "Resume " + playback.name + "'s " + (isVideo(playback.media) ? "movie" : "music");
-    return playback;
+    const auto playing = playingOf(memberId);
+    if (!member || !playing) return std::nullopt;
+    const std::string &name = member->shownName();
+    return InterruptedPlayback{
+        .member = memberId,
+        .name = name,
+        .media = playing->media,
+        .position = std::max(0.0, playing->position),
+        .resumeText = "Resume " + name + "'s " + wordsFor(playing->media).own,
+    };
+}
+
+std::optional<PlayingMedia> SendArbitrator::playingOf(const std::string &memberId) const
+{
+    if (playing_) return playing_();
+    const auto session = sessions_.find(memberId);
+    if (!session || session->player() == nullptr) return std::nullopt;
+    const Json &media = session->endpoint().snapshot()["media"];
+    const PlaybackObservation seen = session->player()->observe();
+    if (!media.isObject() || (seen.state != "playing" && seen.state != "paused")) return std::nullopt;
+    return PlayingMedia{.media = media, .position = seen.position};
 }
 
 void SendArbitrator::dismissFailure()
 {
+    auto next = scope_.callback([this] { checkPin(); });
     change(failure_, std::nullopt, failureChanged);
+    next();
 }
 
 bool SendArbitrator::resume()
@@ -250,23 +284,52 @@ bool SendArbitrator::resume()
         dismissFailure();
         return false;
     }
-    auto giveBack = scope_.callback([this, playback = *failure_->interrupted] {
-        active_.switchTo(playback.member, scope_.callback([this, playback](const std::optional<Failure> &failure) {
-            if (!failure) resumed(playback);
-        }));
-    });
-    dismissFailure();
-    giveBack();
+    auto dismiss = scope_.callback([this] { dismissFailure(); });
+    active_.switchTo(failure_->interrupted->member, scope_.callback([this, playback = *failure_->interrupted](const std::optional<Failure> &failure) {
+        if (!failure) resumed(playback);
+    }));
+    dismiss();
     return true;
 }
 
 // The PIN of a member who came in by a send
 
+void SendArbitrator::setPlayerOpen(bool open)
+{
+    playerOpen_ = open;
+    checkPin();
+}
+
+bool SendArbitrator::isStarting() const
+{
+    const auto session = sessions_.find(unverified_);
+    if (!session || !session->endpoint().isRegistered()) return false;
+    const PlaybackEndpointClient &endpoint = session->endpoint();
+    return endpoint.ownsIncarnation(endpoint.snapshot()["transfer"]["targetIncarnationId"].string());
+}
+
+void SendArbitrator::checkPin()
+{
+    const auto member = unverified_.empty() ? std::nullopt : members_.find(unverified_);
+    const bool only = member && pins_.has(unverified_);
+    // A failure covers the pages too, and may give the device back to somebody else, as a switch under way does.
+    const bool isUncovered = !playerOpen_ && !failure_ && !isStarting() && !active_.isSwitching();
+    std::optional<DuePin> due;
+    if (only && (leaving_ || isUncovered)) {
+        due = pin_ && pin_->member == unverified_ ? pin_ : DuePin{.member = unverified_, .name = member->shownName(), .message = {}};
+    }
+    if (!due) leaving_ = false;
+    if (only == onlyPlayer_ && due == pin_) return;
+    onlyPlayer_ = only;
+    pin_ = std::move(due);
+    pinChanged();
+}
+
 bool SendArbitrator::leavePlayer()
 {
-    const auto member = members_.find(unverified_);
-    if (!member || !pins_.has(unverified_)) return true;
-    change(pin_, DuePin{.member = unverified_, .name = member->shownName(), .message = {}}, pinChanged);
+    if (!onlyPlayer_) return true;
+    leaving_ = true;
+    checkPin();
     return false;
 }
 
@@ -276,7 +339,7 @@ bool SendArbitrator::enterPin(std::string_view pin)
     const PinResult result = pins_.check(pin_->member, pin);
     if (result.ok()) {
         unverified_.clear();
-        change(pin_, std::nullopt, pinChanged);
+        checkPin();
         return true;
     }
     DuePin refused = *pin_;
@@ -288,14 +351,17 @@ bool SendArbitrator::enterPin(std::string_view pin)
 
 void SendArbitrator::cancelPin()
 {
-    change(pin_, std::nullopt, pinChanged);
+    if (!pin_) return;
+    leaving_ = false;
+    if (playerOpen_) checkPin();
+    else active_.leave({});
 }
 
 void SendArbitrator::memberPicked(std::string_view memberId)
 {
     if (unverified_ != memberId) return;
     unverified_.clear();
-    change(pin_, std::nullopt, pinChanged);
+    checkPin();
 }
 
 } // namespace baander::client

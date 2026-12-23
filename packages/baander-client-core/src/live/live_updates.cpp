@@ -63,7 +63,9 @@ void LiveUpdates::start()
     session_ = {};
     fallback_.repeat(kRegularRead);
     socket_.start();
-    publish();
+    // One that somebody else keeps open announces no connection.
+    if (socket_.isConnected()) subscribe();
+    else publish();
 }
 
 void LiveUpdates::stop()

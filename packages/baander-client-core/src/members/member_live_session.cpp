@@ -12,20 +12,19 @@ MemberLiveSession::MemberLiveSession(Loop &loop, WebSocket &webSocket, std::uniq
     , socket_(loop, api_->client(), webSocket)
     , endpoint_(loop)
     , reports_(api_->client(), [this] { return phase_ == Phase::Live && endpoint_.isRegistered(); })
+    , updates_(loop, api_->client(), socket_)
     , plays_(!device.capabilities.empty())
     , deadline_(loop, [this] { phase_ == Phase::Stopping ? release() : registerAgain(); })
 {
-    if (plays_) {
-        endpoint_.configure(std::move(device), loop.uuid());
-        endpoint_.attach(api_->client(), socket_);
-    }
+    endpoint_.configure(std::move(device), loop.uuid());
     scope_.connect(endpoint_.registered, [this] { endpointRegistered(); });
     scope_.connect(endpoint_.snapshotChanged, [this] { followStop(); });
     scope_.connect(endpoint_.failed, [this](const std::string &message) { failed(message); });
     scope_.connect(socket_.failed, [this](const std::string &message) { failed(message); });
     scope_.connect(api_->signInEnded, [this] {
+        auto tell = scope_.callback([this] { failed("The member's sign-in ended; approve the box again."); });
         disconnect();
-        failed("The member's sign-in ended; approve the box again.");
+        tell();
     });
 }
 
@@ -37,7 +36,28 @@ void MemberLiveSession::setPlayer(PlaybackAdapter *player)
 
 void MemberLiveSession::start()
 {
-    if (plays_) socket_.start();
+    // A registration that overtakes the report of the end would be closed by it.
+    if (phase_ == Phase::Ending) startsAgain_ = true;
+    if (phase_ != Phase::Over) return;
+    phase_ = Phase::Live;
+    if (plays_) {
+        endpoint_.attach(api_->client(), socket_);
+        socket_.start();
+    }
+    if (listening_) updates_.start();
+}
+
+void MemberLiveSession::setListening(bool listening)
+{
+    listening_ = listening;
+    if (phase_ == Phase::Ending || phase_ == Phase::Over) return;
+    if (listening) updates_.start();
+    else if (!plays_) updates_.stop();
+}
+
+bool MemberLiveSession::playsHere() const
+{
+    return endpoint_.ownsIncarnation(endpoint_.snapshot()["activeIncarnationId"].string());
 }
 
 void MemberLiveSession::endpointRegistered()
@@ -55,7 +75,7 @@ void MemberLiveSession::endpointRegistered()
 
 void MemberLiveSession::leave(MemberDone done)
 {
-    if (phase_ == Phase::Over) {
+    if (phase_ == Phase::Over || phase_ == Phase::Ending) {
         return answerLater(loop_, scope_, std::move(done), failure("shutting_down", "The box is shutting down."));
     }
     if (phase_ != Phase::Live) {
@@ -117,7 +137,7 @@ void MemberLiveSession::silenceAndClose(std::function<void()> then)
     auto close = steps_.callback([this, then = std::move(then)](const PlaybackOutcome &stopped) {
         std::optional<double> position;
         // The player of the device may be at another member's media.
-        if (stopped && !endpoint_.snapshot()["media"].isNull()) position = stopped->position;
+        if (stopped && playsHere()) position = stopped->position;
         endpoint_.close(position, steps_.callback([then](bool) { then(); }));
     });
     if (player_ != nullptr) player_->stop(std::move(close));
@@ -132,31 +152,46 @@ void MemberLiveSession::shutDown(std::function<void()> done)
         if (done) scope_.post(loop_, std::move(done));
         return;
     }
+    if (phase_ == Phase::Ending) {
+        startsAgain_ = false;
+        done_ = [first = std::exchange(done_, nullptr), done = std::move(done)](const auto &failure) {
+            if (first) first(failure);
+            if (done) done();
+        };
+        return;
+    }
     answerLater(loop_, scope_, std::exchange(done_, nullptr), failure("shutting_down", "The box is shutting down."));
-    phase_ = Phase::Over;
+    phase_ = Phase::Ending;
     if (done) done_ = [done = std::move(done)](const auto &) { done(); };
     deadline_.stop();
     steps_.restart();
     endpoint_.stopRegistering();
     silenceAndClose([this] {
+        phase_ = Phase::Over;
+        auto next = scope_.callback([this] {
+            if (std::exchange(startsAgain_, false)) start();
+            finish();
+        });
         disconnect();
-        finish();
+        next();
     });
 }
 
 void MemberLiveSession::end()
 {
     const bool playing = phase_ == Phase::Stopping || phase_ == Phase::Closing;
+    PlaybackAdapter *const player = playing ? player_ : nullptr;
     phase_ = Phase::Over;
+    startsAgain_ = false;
     deadline_.stop();
     steps_.restart();
     endpoint_.stopRegistering();
-    disconnect();
     // This goes on without the session, which may be destroyed next.
     const auto answer = [&loop = loop_, done = std::exchange(done_, nullptr)] {
         if (done) loop.post([done] { done({}); });
     };
-    if (playing && player_ != nullptr) player_->stop([answer](const PlaybackOutcome &) { answer(); });
+    disconnect();
+    if (player != nullptr) player->stop([answer](const PlaybackOutcome &) { answer(); });
     else answer();
 }
 
@@ -164,6 +199,7 @@ void MemberLiveSession::disconnect()
 {
     socket_.stop();
     endpoint_.handleSocketClosed();
+    updates_.stop();
 }
 
 void MemberLiveSession::finish(const std::optional<Failure> &failure)

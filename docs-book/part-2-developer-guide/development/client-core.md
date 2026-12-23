@@ -95,7 +95,8 @@ and gives `titleRequest()` to `VideoSession` when `changed` says that the disc s
 
 `WatchTogetherAccess` asks the server for a title with the account of each member. `look()` is for the
 page of a title and `beforeStart()` for its start, which waits for the answers. `warning()` then names
-the members who cannot see the title, and the reporter leaves them out.
+the members who cannot see the title, and the reporter leaves them out. A member cannot see it when the
+server answers 403 or 404. After any other failure the member is not named, and the next look asks again.
 
 ## A send to a shared device
 
@@ -114,15 +115,15 @@ seconds is a no. While the question is open, and after a yes until the title is 
 other send is refused as busy. The question ends by itself when the server gives the transfer up or the
 sender's sign-in ends.
 
-When an accepted send does not play, `failure()` says so and holds what it interrupted. `resume()` gives
-the device back to that member and emits `resumed`; the app starts the playback.
+When an accepted send does not play, `failure()` says so. It also holds what the send interrupted, if
+something played. `resume()` gives the device back to that member and emits `resumed`, and starts nothing.
 
-A send does not ask for the sender's PIN, so it opens only the player. The app calls `leavePlayer()`
-before the player closes. When that returns false, `duePin()` is the PIN to ask for, and the player
-closes once `enterPin()` returns true.
-
-An app that stops receiving calls `setReceiving(false)`. An app that exits does so before
-`MemberLiveSessions::shutDown()`, so that the sender still gets an answer.
+A send does not ask for the sender's PIN, so it opens only the player, and `showsOnlyPlayer()` is true
+for a sender who has one. `duePin()` has that PIN as soon as nothing covers the sender's pages any more:
+when the player has closed, when its media has ended, and when the send did not play. `setPlayerOpen()`
+says whether a player covers them. Before the app closes the player it calls `leavePlayer()`. When that
+returns false, the player closes once `enterPin()` returns true. `cancelPin()` goes back to the player,
+or ends the member's turn when none is open.
 
 ## Which player plays
 
@@ -142,10 +143,12 @@ decide between them:
   times, and whether it can be skipped or moved in. The player bar, the full-screen page and the
   system's media controls all read this description, so they show the same.
 
-An app with one `Player` for everything gives it to `PersonalClient`. `SharedPlayer` presents it to
-the core as one player for music and one for video, and `PersonalPlayer` keeps the four classes and
-the session of the signed-in account together. An app without a player is a remote control: it
-follows and controls the account's other devices, and the names that would play on this one do not exist.
+An app with one `Player` for everything gives it to `PersonalClient` or `HouseholdClient`.
+`SharedPlayer` presents it to the core as one player for music and one for video, and `DevicePlayer`
+keeps the four classes together. Two classes tell it whose playback it is: `PersonalPlayer` follows
+the signed-in account, and `HouseholdPlayback` the member who uses a shared device. An app of one
+person without a player is a remote control: it follows and controls the account's other devices, and
+the names that would play on this one do not exist.
 
 `TitlePages` in `src/library` has the pages of films and series that a television shows, and knows
 which video belongs to the title that is open. A change of the member empties the pages and reads
@@ -297,6 +300,31 @@ session, because only one client may refresh a member's tokens. When the turn en
 and watch fails with `member_changed`. A watch does not start over for the next member: its
 parameters can name an album or a playlist that only the earlier one may see.
 
+`HouseholdPlayback` gives the device's one player to the members. The Qt client's TV mode and
+`HouseholdClient` both use it, so what follows holds for both:
+
+- The player belongs to the member who uses the device. A change of the member ends what plays, and
+  the position goes to the member who watched, also after their turn. A report that could not be sent
+  waits until their connection is back, and is dropped when they sign out.
+- `beforeStart()` starts a title once the server has been asked about each member of the group. The
+  warning is about the title that plays, and about the page given to `look()` while none does.
+- `leavePlayer()` closes the player, or asks for the PIN of a sender first.
+- A group ends when somebody who did not start it uses the device.
+- `suspend()` is for an app that sleeps or exits: senders get an answer, the last position is sent, and
+  the server hears that playback has ended before `done` is called. `resume()` registers the device again.
+
+In `HouseholdClient` some names of playback belong to the device and others to a turn. A state that
+shows what the device does, such as `playback`, `video` or `members.send`, keeps its watchers when the
+member changes, because the player is the same and the next value is about the next member. The
+operations on sends and on the group are the device's too, since they decide whose turn is next. An
+operation on what plays, such as `playback.pause` or `video.open`, belongs to the turn: one that a
+member called may not act on the next member's playback, so it fails with `member_changed`. Names for
+other devices, such as `playback.moveTo`, do not exist: whoever stands at a shared device does not
+control the phones of its members.
+
+Without a player there are none of these names. The device then announces no endpoint, so the server
+offers nobody to send to it.
+
 The token of a member comes from the device sign-in, and the server refuses it some routes that a
 person's own session may use. One is `/api/live/recovery`, which tells a client after a change of
 rights what it may follow. `LiveUpdates` opens a new connection when it is refused there, since a
@@ -336,7 +364,8 @@ player can play.
 - An app reports what became of a request with the id the core gave it. A report for a
   request that has ended or was cancelled does nothing and says so.
 - `baander_client_destroy()` cancels what is open and then releases the app's context, once.
-  Inside a callback the release waits until the core's own functions have returned.
+  Inside a callback the release waits until the core's own functions have returned. It sends
+  nothing, so an app with a player calls `live.pause` first and waits for its event.
 - No C++ exception leaves the library. A fault of the core is an event with the code
   `internal_error`.
 
@@ -368,6 +397,12 @@ no Argon2id, so the app brings a library for it.
 let client = BaanderClient(services: services, household: Household(pins: hasher))
 for try await pairing in client.watch("members.pair", as: Pairing.self) { show(pairing.code) }
 ```
+
+An app that plays has a `MediaPlaying`, and its `DeviceDescription` says what that plays. The
+protocol has what every player does and none of the `PlayerAbilities`: the core opens each item after
+the end of the one before it, and the server makes streams with the chosen sound and subtitles. The
+package passes the body of a request on to the buffer that it fills, so `Networking` has nothing to
+do for it.
 
 The Swift layer holds no rule. `swift test` runs its tests on macOS, and also on Linux with
 GCC 14's standard library installed.

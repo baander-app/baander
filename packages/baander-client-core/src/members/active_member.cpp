@@ -59,7 +59,8 @@ void ActiveMember::released(const std::string &memberId, const std::optional<Fai
     switching_ = false;
     const std::optional<Failure> refused = failure || memberId.empty() ? failure : refusal(memberId);
     // A listener may destroy this.
-    if (!refused) change(id_, memberId, changed);
+    if (refused) stayed();
+    else change(id_, memberId, changed);
     if (done) done(refused);
 }
 

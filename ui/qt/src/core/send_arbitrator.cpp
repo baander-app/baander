@@ -13,10 +13,4 @@ SendArbitrator::SendArbitrator(MemberStore &store, ActiveMember &active, MemberL
     scope_.connect(arbitrator_.failureChanged, [this] { emit failureChanged(); });
 }
 
-QString SendArbitrator::resumeText() const
-{
-    const QString text = toQt(interrupted().resumeText);
-    return text.isEmpty() ? QStringLiteral("Resume previous playback") : text;
-}
-
 } // namespace baander::core

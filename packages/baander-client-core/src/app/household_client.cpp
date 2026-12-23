@@ -1,11 +1,19 @@
 #include "baander/client/app/household_client.h"
 
+#include "baander/client/app/device_player.h"
+#include "baander/client/app/household_playback_names.h"
 #include "baander/client/app/live_names.h"
 #include "baander/client/app/member_names.h"
+#include "baander/client/app/playback_names.h"
 #include "baander/client/app/server_names.h"
 #include "baander/client/auth/signed_in_account.h"
 #include "baander/client/live/live_socket.h"
 #include "baander/client/live/live_updates.h"
+#include "baander/client/members/household_playback.h"
+#include "baander/client/members/send_arbitrator.h"
+#include "baander/client/members/watch_together.h"
+#include "baander/client/members/watch_together_access.h"
+#include "baander/client/members/watch_together_reporter.h"
 
 #include <map>
 #include <utility>
@@ -54,29 +62,73 @@ private:
     Account account_;
 };
 
-/** The names that belong to a member. */
-void addNamesOf(SignedInAccount &account, LiveUpdates &updates, Loop &loop, Registry &names)
+/** What plays here, told what the device is: a shared one is a `tv` to the other devices, whatever the app calls it. */
+DevicePlayer::Services playerServices(const ClientServices &services)
 {
-    addServerNames(names, loop, account, updates);
-    addLiveStates(names, loop, updates);
+    AppDevice device = services.device;
+    device.kind = "tv";
+    return {.loop = services.loop, .storage = services.storage, .log = services.log, .player = services.player, .device = std::move(device)};
 }
 
 } // namespace
+
+/** What plays on the device, for whoever uses it. */
+struct HouseholdClient::Playback
+{
+    Playback(const ClientServices &services, HouseholdClient &client)
+        : player(playerServices(services))
+        , group(client.members_)
+        , sends(services.loop, client.members_, client.active_, client.sessions_, client.pins_, group)
+        , reporter(group, [&sessions = client.sessions_](const std::string &member, const std::string &path, const Json &body) {
+            if (const auto session = sessions.find(member)) session->reports().add({.path = path, .body = body});
+        })
+        , access(services.loop, client.members_, client.sessions_, group, reporter)
+        , household({
+              .loop = services.loop, .sessions = client.sessions_, .active = client.active_, .sends = sends, .group = group,
+              .reporter = reporter, .access = access, .players = player.players(), .commands = player.commands(),
+              .coordinator = player.coordinator(),
+          })
+    {
+    }
+
+    VideoDoor door()
+    {
+        return {
+            .open = [this](const VideoRequest &video) { household.playVideo(video); },
+            .close = [this]() -> std::optional<Failure> {
+                if (!household.leavePlayer()) return pinNeeded();
+                return std::nullopt;
+            },
+        };
+    }
+
+    DevicePlayer player;
+    WatchTogether group;
+    SendArbitrator sends;
+    WatchTogetherReporter reporter;
+    WatchTogetherAccess access;
+    HouseholdPlayback household;
+};
 
 /** The time in which one member uses the device: their data, and every call and watch of it. */
 class HouseholdClient::Turn
 {
 public:
-    Turn(Loop &loop, std::shared_ptr<MemberLiveSession> session)
-        : session_(std::move(session))
-        , account_(session_->api(), session_->member())
-        , updates_(loop, session_->api(), session_->socket())
+    Turn(Loop &loop, std::shared_ptr<MemberLiveSession> session, Playback *playback)
+        : session_(std::move(session)), account_(session_->api(), session_->member())
     {
-        addNamesOf(account_, updates_, loop, names_);
+        addNames(names_, loop, account_, session_->updates(), playback);
+    }
+
+    /** The names that belong to a member. */
+    static void addNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &updates, Playback *playback)
+    {
+        addServerNames(names, loop, account, updates);
+        addLiveStates(names, loop, updates);
+        if (playback != nullptr) addPlayingOperations(names, playback->player, playback->door());
     }
 
     const std::shared_ptr<MemberLiveSession> &session() const { return session_; }
-    LiveUpdates &updates() { return updates_; }
 
     Connection start(const std::string &name, const NamedCall &call, const Registry::Report &report)
     {
@@ -91,7 +143,7 @@ public:
 
     void end()
     {
-        updates_.stop();
+        session_->setListening(false);
         auto ended = std::exchange(running_, {});
         // Nothing of this member may follow the first failure that somebody hears.
         for (auto &[id, running] : ended) running.work.disconnect();
@@ -109,7 +161,6 @@ private:
 
     std::shared_ptr<MemberLiveSession> session_;
     MemberAccount account_;
-    LiveUpdates updates_;
     Registry names_;
     int lastId_ = 0;
     std::map<int, Running> running_;
@@ -125,28 +176,39 @@ HouseholdClient::HouseholdClient(const ClientServices &services, PinHasher *pinH
     , signIns_(services.loop, services.http)
     , flow_(services.loop, signIns_, keys_, members_, {.id = kDeviceClient, .scopes = kDeviceScopes, .deviceName = services.device.name})
     , pinService_(services.loop, pins_, flow_)
-    , sessions_(MemberAccess{services.loop, services.http, members_, keys_, services.log, kDeviceClient}, services.webSocket, PlaybackDevice{})
+    , sessions_(MemberAccess{services.loop, services.http, members_, keys_, services.log, kDeviceClient}, services.webSocket,
+                services.player == nullptr ? PlaybackDevice{} : DevicePlayer::endpointOf(playerServices(services)))
     , active_(services.loop, members_, &sessions_)
     , picker_(members_, pins_, active_)
     , manager_(MemberAccess{services.loop, services.http, members_, keys_, services.log, kDeviceClient})
+    , playback_(services.player == nullptr ? nullptr : std::make_unique<Playback>(services, *this))
 {
     manager_.setPinStore(&pins_);
     scope_.connect(active_.changed, [this] { followMember(); });
     scope_.connect(sessions_.ended, [this](const std::string &) { followMember(); });
 
     addDataNames(services, names);
-    addPauseNames(names, [this] { setPaused(true); }, [this] { setPaused(false); });
+    addPauseNames(names, [this](std::function<void()> done) { pause(std::move(done)); }, [this] { resume(); });
     names.addAction("server.set", [this](const NamedCall &call) -> NamedOutcome {
         const auto saved = server_.save(call.parameters["address"].string());
         if (!saved) return std::unexpected(failure("server_address", saved.error()));
         setServer(*saved);
         return NamedReply{.value = Json::object({{"message", savedSentence(*saved)}})};
     });
-    addMemberNames(names, {
+    const MemberRules rules{
         .loop = loop_, .signIns = signIns_, .sessions = sessions_, .active = active_, .pins = pins_, .picker = picker_,
         .flow = flow_, .pinService = pinService_, .manager = manager_, .serverChanged = serverChanged_,
         .hasPins = pinHasher != nullptr,
-    });
+        .playback = playback_ ? &playback_->household : nullptr,
+        .sends = playback_ ? &playback_->sends : nullptr,
+    };
+    addMemberNames(names, rules);
+    if (playback_) {
+        addPlayingStates(names, loop_, playback_->player);
+        addHouseholdPlaybackNames(names, rules, {
+            .playback = playback_->household, .sends = playback_->sends, .group = playback_->group, .access = playback_->access,
+        });
+    }
 
     keys_.probe();
     const auto server = server_.load();
@@ -165,7 +227,7 @@ void HouseholdClient::addDataNames(const ClientServices &services, Registry &nam
     LiveUpdates updates(services.loop, api, socket);
     MemberAccount nobody(api, {});
     Registry data;
-    addNamesOf(nobody, updates, services.loop, data);
+    Turn::addNames(data, services.loop, nobody, updates, playback_.get());
     names.addNamesOf(data, [this](const std::string &name, const NamedCall &call, const Registry::Report &report) {
         // A report may end the turn.
         if (const auto turn = turn_) return turn->start(name, call, report);
@@ -192,8 +254,8 @@ void HouseholdClient::followMember()
     // Whoever heard of the end may have changed the member again, which was followed already.
     if (turn_) return;
     if (const auto session = sessions_.find(active_.id())) {
-        turn_ = std::make_shared<Turn>(loop_, session);
-        if (!paused_) turn_->updates().start();
+        turn_ = std::make_shared<Turn>(loop_, session, playback_.get());
+        if (!paused_) session->setListening(true);
     } else if (!active_.id().empty()) {
         // Without a session there is nothing of theirs to show, and nothing to release.
         active_.leave({});
@@ -210,12 +272,22 @@ void HouseholdClient::endTurn()
     turn->end();
 }
 
-void HouseholdClient::setPaused(bool paused)
+void HouseholdClient::pause(std::function<void()> done)
 {
-    paused_ = paused;
-    if (!turn_) return;
-    if (paused) turn_->updates().stop();
-    else turn_->updates().start();
+    paused_ = true;
+    auto end = scope_.callback([this, done = std::move(done)]() mutable {
+        if (playback_) playback_->household.suspend(std::move(done));
+        else done();
+    });
+    if (turn_) turn_->session()->setListening(false);
+    end();
+}
+
+void HouseholdClient::resume()
+{
+    paused_ = false;
+    if (playback_) playback_->household.resume();
+    if (turn_) turn_->session()->setListening(true);
 }
 
 } // namespace baander::client

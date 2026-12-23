@@ -229,6 +229,65 @@ TEST_CASE_FIXTURE(Fixture, "the end of the app is reported for every member, and
     CHECK(started == std::vector<std::string>{"a", "b"});
 }
 
+TEST_CASE_FIXTURE(Fixture, "a device that wakes has the sessions of those who are still members")
+{
+    start();
+    const auto earlier = sessions->find("a");
+    sessions->shutDown({});
+    clock.settle();
+    add("c");
+    REQUIRE(members.remove("b"));
+    start();
+    CHECK(sessions->find("a") == earlier);
+    CHECK(isLive("a"));
+    CHECK(isLive("c"));
+    CHECK(sessions->find("b") == nullptr);
+    CHECK(started == std::vector<std::string>{"a", "b", "c"});
+    CHECK(ended == std::vector<std::string>{"b"});
+    start();
+    CHECK(std::ranges::count(servers.of("a").log, std::string("register")) == 2);
+}
+
+TEST_CASE_FIXTURE(Fixture, "the end of the app leaves the title of the member who plays where the player is")
+{
+    test::FakePlaybackAdapter player;
+    start();
+    for (const auto &session : sessions->all()) session->setPlayer(&player);
+    // The next stop finds nothing any more.
+    player.changed = [&player] {
+        if (player.state.state == "stopped") player.state.position = 0;
+    };
+    player.listenerPlays({"song-1"}, 0, 42.5);
+    auto &server = servers.of("b");
+    server.media = test::FakePlaybackServer::song("song-1");
+    server.desired = server.observed = "playing";
+    server.active = server.client()->incarnationId;
+    ++server.revision;
+    server.push();
+    clock.settle();
+    REQUIRE(sessions->find("b")->playsHere());
+
+    sessions->shutDown({});
+    clock.settle();
+    REQUIRE(server.bodies("/api/session/close").size() == 1);
+    CHECK(server.bodies("/api/session/close").front()["checkpoint"]["position"].number() == 42.5);
+    CHECK_FALSE(servers.of("a").bodies("/api/session/close").front()["checkpoint"]["position"].number() == 42.5);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a session that only listens keeps its connection while somebody does")
+{
+    sessions.emplace(access(servers), servers, PlaybackDevice{});
+    sessions->setServer(address);
+    start();
+    const auto session = sessions->find("a");
+    session->setListening(true);
+    clock.settle();
+    CHECK(servers.of("a").said("live.subscribe").size() == 1);
+    CHECK(servers.of("a").client() == nullptr);
+    session->setListening(false);
+    CHECK_FALSE(session->socket().isConnected());
+}
+
 TEST_CASE_FIXTURE(Fixture, "a device without members ends at once")
 {
     REQUIRE(members.remove("a"));

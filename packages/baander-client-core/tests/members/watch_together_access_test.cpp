@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -114,10 +115,6 @@ TEST_CASE_FIXTURE(Fixture, "members who cannot see the title are named and get n
     std::string warning = "b cannot see this title in their library and will get no credit.";
     SUBCASE("the server hides it") { refuse("b", 404); }
     SUBCASE("the server refuses it") { refuse("b", 403); }
-    SUBCASE("the server does not answer")
-    {
-        refusals["b"] = {.status = 0, .body = {}, .error = HttpError::Unreachable};
-    }
     SUBCASE("two of them")
     {
         refuse("b", 404);
@@ -138,6 +135,50 @@ TEST_CASE_FIXTURE(Fixture, "members who cannot see the title are named and get n
     for (const Member &member : access->denied()) ids.push_back(member.id);
     CHECK(ids == missing);
     CHECK(recipients().size() == (missing.size() == 1 ? 1 : 0));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a member of whom the server says nothing is not named, keeps their reports and is asked for again")
+{
+    REQUIRE(group.start({"a", "b", "c"}));
+    SUBCASE("because nobody answers") { refusals["b"] = {.status = 0, .body = {}, .error = HttpError::Unreachable}; }
+    SUBCASE("because the server is in trouble") { refuse("b", 503); }
+    refuse("c", 404);
+    access->beforeStart("movie", "m", start());
+    clock.advanceUntil([&] { return !started.empty(); });
+    CHECK(started == Names{"start"});
+    CHECK(access->warning() == "c cannot see this title in their library and will get no credit.");
+    CHECK(recipients() == Names{"b"});
+
+    refuse("b", 404);
+    asked.clear();
+    access->look("movie", "m");
+    clock.settle();
+    CHECK(asked == Names{"b /api/movies/m"});
+    CHECK(access->warning() == "b and c cannot see this title in their libraries and will get no credit.");
+    CHECK(recipients().empty());
+
+    asked.clear();
+    access->look("movie", "m");
+    clock.settle();
+    CHECK(asked.empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a title that plays without this knowing first drops the earlier one's exclusions and a start that waits")
+{
+    REQUIRE(group.start({"a", "b"}));
+    refuse("b", 404);
+    access->look("movie", "m");
+    clock.settle();
+    REQUIRE(recipients().empty());
+
+    refusals.clear();
+    access->beforeStart("movie", "n", start());
+    access->playing("episode", "e");
+    CHECK(access->denied().empty());
+    CHECK(recipients() == Names{"b"});
+    clock.settle();
+    CHECK(started.empty());
+    CHECK(std::ranges::contains(asked, std::string("b /api/tv/episodes/e")));
 }
 
 TEST_CASE_FIXTURE(Fixture, "what the page of a title knows holds for its start, until it is forgotten")

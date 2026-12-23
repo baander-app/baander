@@ -24,6 +24,7 @@ add_executable(baander_client_tests
     app/admin_people_names_test.cpp
     app/download_names_test.cpp
     app/household_client_test.cpp
+    app/household_playback_names_test.cpp
     app/library_names_test.cpp
     app/lyrics_names_test.cpp
     app/metadata_names_test.cpp

@@ -4,7 +4,7 @@ import Baander.Components
 
 /**
  * Shown when an accepted send's prepare fails. It names the failure and offers the previous
- * member's item at its stored position; nothing restarts until Resume is chosen.
+ * member's item at its stored position, if one played; nothing restarts until Resume is chosen.
  */
 FocusScope {
     id: root
@@ -12,7 +12,9 @@ FocusScope {
     property bool failureOpen: false
     property string senderName: ""
     property string message: ""
-    property string resumeText: "Resume previous playback"
+    /** Empty when nothing played before the send. */
+    property string resumeText: ""
+    readonly property bool canResume: resumeText.length > 0
     property string previousMemberName: ""
     property double previousPosition: 0
     property bool wasOpen: false
@@ -44,7 +46,7 @@ FocusScope {
     }
 
     function focusInitial() {
-        if (root.failureOpen) resumeControl.forceActiveFocus();
+        if (root.failureOpen) (root.canResume ? resumeControl : dismissControl).forceActiveFocus();
     }
 
     function resume() {
@@ -61,7 +63,7 @@ FocusScope {
         if (root.wasOpen) return;
         root.wasOpen = true;
         root.savedFocusItem = root.Window.activeFocusItem;
-        resumeControl.forceActiveFocus();
+        root.focusInitial();
     }
 
     function deactivateOpen() {
@@ -157,6 +159,7 @@ FocusScope {
 
                     FocusButton {
                         id: resumeControl
+                        visible: root.canResume
                         text: root.resumeText
                         variant: "primary"
                         onActivated: root.resume()
@@ -173,7 +176,7 @@ FocusScope {
             event.accepted = true;
         } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
             if (resumeControl.activeFocus) dismissControl.forceActiveFocus();
-            else if (dismissControl.activeFocus) resumeControl.forceActiveFocus();
+            else if (dismissControl.activeFocus && root.canResume) resumeControl.forceActiveFocus();
             event.accepted = true;
         }
     }

@@ -113,6 +113,18 @@ TEST_CASE_FIXTURE(Fixture, "Starting subscribes and stopping closes the connecti
     CHECK(http.count() == 1);
 }
 
+TEST_CASE_FIXTURE(Fixture, "A connection that is open already is subscribed to at once")
+{
+    socket.start();
+    giveTicket().open();
+    CHECK(webSocket.last().sent.empty());
+    live->start();
+    REQUIRE(webSocket.last().sent.size() == 1);
+    CHECK(webSocket.last().sent.front() == Json::object({{"type", "live.subscribe"}, {"version", 1}}));
+    tell("live.ready", families);
+    CHECK(status() == "current");
+}
+
 TEST_CASE_FIXTURE(Fixture, "Another account gets a session of its own")
 {
     becomeCurrent();

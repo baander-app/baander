@@ -32,9 +32,11 @@ add_library(baander-client STATIC
     src/app/admin_library_names.cpp
     src/app/admin_operations_names.cpp
     src/app/admin_people_names.cpp
+    src/app/device_player.cpp
     src/app/download_names.cpp
     src/app/favorite_names.cpp
     src/app/household_client.cpp
+    src/app/household_playback_names.cpp
     src/app/library_names.cpp
     src/app/live_names.cpp
     src/app/lyrics_names.cpp
@@ -150,6 +152,7 @@ add_library(baander-client STATIC
     src/media/viewing_client.cpp
     src/media/viewing_progress.cpp
     src/members/active_member.cpp
+    src/members/household_playback.cpp
     src/members/member_api.cpp
     src/members/member_live_session.cpp
     src/members/member_live_sessions.cpp

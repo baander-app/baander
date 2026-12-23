@@ -7,12 +7,18 @@ public protocol ClientServices: AnyObject {
     var storage: any PrivateStorage { get }
     /// The places where the app can keep private keys, the preferred one first. At least one.
     var keyStores: [any KeyStore] { get }
+    /// Read once, when the client begins. Nil for an app that plays nothing.
+    var player: (any MediaPlaying)? { get }
     var device: DeviceDescription { get }
     /// One line, which never holds a token or a key.
     func log(_ line: String)
 }
 
-/// What the account's other devices and its list of sign-ins show of this one.
+extension ClientServices {
+    public var player: (any MediaPlaying)? { nil }
+}
+
+/// What the account's other devices and its list of sign-ins show of this one, and what its player plays.
 public struct DeviceDescription: Sendable, Encodable {
     public enum Kind: String, Sendable, Encodable {
         case television = "tv"
@@ -21,10 +27,15 @@ public struct DeviceDescription: Sendable, Encodable {
 
     public var name: String
     public var kind: Kind
+    /// A player plays nothing of a kind that is not described.
+    public var music: PlayableMedia?
+    public var video: PlayableMedia?
 
-    public init(name: String, kind: Kind) {
+    public init(name: String, kind: Kind, music: PlayableMedia? = nil, video: PlayableMedia? = nil) {
         self.name = name
         self.kind = kind
+        self.music = music
+        self.video = video
     }
 }
 

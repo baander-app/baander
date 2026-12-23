@@ -1331,9 +1331,12 @@ The Qt class of that name shows its question and its failure to QML: `TvPromptOv
 and the seconds left, with Decline as the default focus, and `TvSendFailureOverlay` offers to go on with what the
 send interrupted. That choice gives the TV back to the member before and starts nothing.
 
+The core's `HouseholdPlayback` has the players play for the active member and closes the video player. `AppController`
+creates it, tells it about desktop mode with `setOn()` and about the exit with `suspend()`. In desktop mode, and from the moment the app exits, the TV receives nothing: an open question ends, and every send is refused as busy.
+
 `AppController` turns the TV on over CEC when the core says that a send plays or asks. It shows `railPinEntry` while
-`SendArbitrator` has a PIN that is due, and leaves the player once that PIN is right. In desktop mode, and from the
-moment the app exits, the TV receives nothing: an open question ends, and every send is refused as busy.
+`SendArbitrator` has a PIN that is due. The rail and its pages stay beside music, so the PIN of a member who sent
+music is due as soon as the music plays. Who cancels it ends that member's turn, and the music with it.
 
 `PlaybackOverlay` exposes `promptVisible`: while the prompt is shown the overlay takes Exclusive keyboard mode even
 during video playback and restores the previous mode when the prompt closes.
@@ -1342,18 +1345,18 @@ during video playback and restores the previous mode when the prompt closes.
 
 `WatchTogether` and `WatchTogetherReporter` hold the client core's classes of the same names, and `AppController` has
 the core's `WatchTogetherAccess`. `start()` takes the selected members in the order of the picker, and the first one is
-the starter unless another is named. `leaveMember()` refuses the starter while `playbackActive` is set, which
-`AppController` keeps in step with the players. Movies and episodes credit every member, while music credits only
-`starterId()`.
+the starter unless another is named. `leaveMember()` refuses the starter while `playbackActive` is set, which the
+core's `HouseholdPlayback` keeps in step with the players. Movies and episodes credit every member, while music
+credits only `starterId()`.
 
-`AppController` tells `WatchTogetherAccess` which movie or series is open, and starts a title through it. The movie and
+`AppController` tells `HouseholdPlayback` which movie or series is open, and starts a title through it. The movie and
 series screens and the player show its warning through `creditExcludedMembers`, `creditWarning` and
 `playbackCreditWarning`.
 
 The core's reporter owns the reports that the starter's player does not send. It mirrors each progress report of the
 starter to every other member whose access passed, dropping `sourceGeneration`, and sends the credits report to each
-non-starter once when the credits countdown starts. `VideoPlayerSession::setWatchTogetherReporter()` hands it to the
-core's `VideoSession`; an autoplayed next episode keeps the group's starter. With `setQueue()` the reports go through
+non-starter once when the credits countdown starts. `HouseholdPlayback` hands it to the core's `VideoSession`; an
+autoplayed next episode keeps the group's starter. With `setQueue()` the reports go through
 each member's `MemberLiveSession::queueReport()`, so they keep the offline queue's original `reportedAt`.
 
 `PickerScreen` offers Watch together, turning member entries into toggles with Starter and Selected

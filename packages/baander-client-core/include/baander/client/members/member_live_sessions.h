@@ -30,14 +30,14 @@ public:
     /** Connects to this address instead of the server's. */
     void setSocketAddress(std::optional<Url> address);
 
-    /** From now on the members have sessions. */
+    /** From now on the members have sessions, those from before shutDown() again. */
     void start();
     /** A caller may keep a session longer than its member stays. It is then over and does nothing more. */
     std::shared_ptr<MemberLiveSession> find(std::string_view memberId) const;
     std::vector<std::shared_ptr<MemberLiveSession>> all() const;
 
     void leave(std::string_view memberId, MemberDone done);
-    /** Reports for every member that the app ends. No session starts any more. */
+    /** Reports for every member that the app ends or sleeps. No session starts before the next start(). */
     void shutDown(std::function<void()> done);
 
     Signal<const std::string &> started;

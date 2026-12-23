@@ -102,6 +102,8 @@ public:
     std::function<void(const Json &message, const std::function<void(const Json &)> &reply)> heard;
     /** Holds the answers to controls back, so that the snapshots they cause arrive first. */
     milliseconds controlDelay{0};
+    /** Another device takes its time to stop, so no start follows a `prepare`. */
+    bool holdsStart = false;
 
     static Json song(std::string_view id) { return Json::object({{"kind", "song"}, {"publicId", id}}); }
 
@@ -178,6 +180,15 @@ public:
         transferResults_[requestId] = Json::object({{"requestId", requestId}, {"state", "preparing"}});
         ++revision;
         order(target, "prepare", transfer["attemptId"].string(), requestId);
+        push();
+    }
+
+    /** Another device stops the session. */
+    void orderStop()
+    {
+        ++revision;
+        desired = "stopped";
+        order(active, "stop", newId("attempt"), newId("request"));
         push();
     }
 
@@ -469,6 +480,8 @@ private:
             if (rejected || type == "stop") {
                 setTransferResult("failed", reason);
                 transfer = {};
+            } else if (type == "prepare" && holdsStart) {
+                transfer.set("state", "quiescing");
             } else if (type == "prepare" && !source.empty()) {
                 transfer.set("state", "quiescing");
                 order(source, "quiesce", attempt, request);

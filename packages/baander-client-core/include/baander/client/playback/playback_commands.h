@@ -92,8 +92,6 @@ private:
     /** Reads the songs of the queue that are not known yet. The reason is why the current one cannot play. */
     void resolveQueue(const Json &payload, std::function<void(const std::expected<void, std::string> &)> done);
     void whenKnown(const std::vector<std::string> &ids, std::function<void(bool)> then);
-    /** The tracks of the queue as they are, and an entry with only its id for a song that is not in it. */
-    Json::Array tracksFor(const std::vector<std::string> &ids) const;
     /** Stops both players and leaves the position they were at. */
     PlaybackObservation halt();
 

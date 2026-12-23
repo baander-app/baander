@@ -12,6 +12,7 @@ WatchTogether::WatchTogether(MemberStore &store, QObject *parent)
 {
     scope_.connect(group_.changed, [this](const client::WatchTogetherChange &change) {
         if (change.playing) emit playbackActiveChanged();
+        if (change.playing && !group_.isPlaying()) setLastError({});
         if (change.members) emit membersChanged();
         if (change.starter) emit starterChanged();
         if (std::exchange(watching_, group_.isActive()) != watching_) emit watchingTogetherChanged();
@@ -54,7 +55,6 @@ QStringList WatchTogether::creditedMemberIds(const QString &mediaKind) const
 void WatchTogether::setPlaybackActive(bool active)
 {
     group_.setPlaying(active);
-    if (!active) setLastError({});
 }
 
 bool WatchTogether::accept(const std::expected<void, std::string> &result)

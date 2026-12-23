@@ -275,4 +275,19 @@ TestCase {
         pressKey(Qt.Key_Escape);
         compare(fixture.dismissals, 1);
     }
+
+    function test_failure_overlay_offers_no_resume_when_nothing_played_before() {
+        const fixture = create(failureFixtureComponent);
+        fixture.failure.message = "Ben's send could not be played.";
+        fixture.failure.failureOpen = true;
+        verify(!fixture.failure.resumeButton.visible);
+        verify(fixture.failure.dismissButton.activeFocus);
+        compare(visibleFocusRings(fixture), 1);
+
+        pressKey(Qt.Key_Right);
+        verify(fixture.failure.dismissButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(fixture.dismissals, 1);
+        compare(fixture.resumeRequests, 0);
+    }
 }

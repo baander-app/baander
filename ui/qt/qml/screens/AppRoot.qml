@@ -502,7 +502,7 @@ FocusScope {
         message: root.controller && root.controller.sendArbitrator
                  ? root.controller.sendArbitrator.failureMessage : ""
         resumeText: root.controller && root.controller.sendArbitrator
-                    ? root.controller.sendArbitrator.resumeText : "Resume previous playback"
+                    ? root.controller.sendArbitrator.resumeText : ""
         previousMemberName: root.controller && root.controller.sendArbitrator
                             ? root.controller.sendArbitrator.previousMemberName : ""
         previousPosition: root.controller && root.controller.sendArbitrator

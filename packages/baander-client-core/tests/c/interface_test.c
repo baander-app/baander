@@ -1,4 +1,4 @@
-/* Whole clients as an app in C has them: one person signs in, reads albums and a cover and hears of a change, and a household takes turns. */
+/* Whole clients as an app in C has them: one person signs in, reads albums and a cover and hears of a change, and a household takes turns and plays. */
 
 #include "baander_client.h"
 
@@ -58,8 +58,9 @@ struct app
     int request_count;
     struct event events[MAXIMUM];
     int event_count;
+    /* The connection that was opened last, how many are open, and what was sent last on any of them. */
     int64_t socket;
-    int socket_open;
+    int sockets_open;
     char sent[LENGTH];
     int open_keys;
     /* The next request is answered while it is started. */
@@ -177,7 +178,7 @@ static void socket_open(void *context, int64_t id, const baander_socket_request 
 {
     struct app *app = context;
     app->socket = id;
-    app->socket_open = 1;
+    app->sockets_open++;
     CHECK(details->url.size > 0);
 }
 
@@ -185,13 +186,13 @@ static int32_t socket_send(void *context, int64_t id, baander_bytes text)
 {
     struct app *app = context;
     copy(app->sent, sizeof(app->sent), text);
-    return id == app->socket && app->socket_open;
+    return id > 0;
 }
 
 static void socket_close(void *context, int64_t id)
 {
-    struct app *app = context;
-    if (id == app->socket) app->socket_open = 0;
+    (void)id;
+    ((struct app *)context)->sockets_open--;
 }
 
 static struct entry *entry_named(struct app *app, baander_bytes name, int add)
@@ -543,7 +544,7 @@ static void finish(struct app *app)
     if (!app->released) baander_client_destroy(app->client);
     CHECK(app->released == 1);
     CHECK(app->open_keys == 0);
-    CHECK(!app->socket_open);
+    CHECK(app->sockets_open == 0);
     free(app);
 }
 
@@ -572,7 +573,7 @@ static void a_person_uses_the_client(void)
     CHECK(strcmp(event_of(app, id)->body_type, "image/webp") == 0);
 
     reply(app, "/api/ws/tickets", 201, "{\"data\":{\"ticket\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"expiresAt\":\"2026-12-22T21:45:00+00:00\"}}");
-    CHECK(app->socket_open);
+    CHECK(app->sockets_open == 1);
     CHECK(baander_client_socket_opened(app->client, app->socket) == BAANDER_DONE);
     run(app);
     CHECK(contains(app->sent, "live.subscribe"));
@@ -605,7 +606,7 @@ static void a_person_uses_the_client(void)
 
     call(app, "session.logout", "");
     CHECK(contains(event_of(app, session)->json, "\"signedIn\":false"));
-    CHECK(!app->socket_open);
+    CHECK(app->sockets_open == 0);
     finish(app);
 }
 
@@ -870,6 +871,120 @@ static void a_person_plays_a_queue(void)
     finish(app);
 }
 
+/* The server tells this member's connection what their playback session is now. */
+static void session_is(struct app *app, int64_t socket, int revision, const char *more)
+{
+    char json[2048];
+    snprintf(json, sizeof(json),
+             "{\"type\":\"session.snapshot\",\"data\":{\"schemaVersion\":1,\"publicId\":\"session\",\"revision\":%d,\"media\":null,\"queue\":[],"
+             "\"currentTrackIndex\":0,\"position\":0,\"desiredState\":\"stopped\",\"observedState\":\"stopped\",\"activeIncarnationId\":null,"
+             "\"transfer\":null,\"destinations\":[]%s}}", revision, more);
+    CHECK(baander_client_socket_received(app->client, socket, bytes(json)) == BAANDER_DONE);
+    run(app);
+}
+
+/* The device asks to be registered for this member, and the server does it. */
+static void registers(struct app *app, int64_t socket, int revision, const char *incarnation)
+{
+    char more[512];
+    CHECK(contains(app->sent, "\"session.endpoint\""));
+    CHECK(contains(app->sent, "\"kind\":\"tv\"") && contains(app->sent, "\"video\""));
+    snprintf(more, sizeof(more),
+             ",\"commands\":[],\"endpoint\":{\"destinationId\":\"device\",\"incarnationId\":\"%s\",\"epoch\":1,\"capability\":\"capability\"}", incarnation);
+    session_is(app, socket, revision, more);
+}
+
+static int64_t connects(struct app *app, const char *incarnation)
+{
+    reply(app, "/api/ws/tickets", 201, "{\"data\":{\"ticket\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"expiresAt\":\"2026-12-22T21:45:00+00:00\"}}");
+    CHECK(baander_client_socket_opened(app->client, app->socket) == BAANDER_DONE);
+    run(app);
+    reply(app, "/api/devices", 200, "{\"data\":{}}");
+    registers(app, app->socket, 1, incarnation);
+    return app->socket;
+}
+
+/* One command of the session for the device. */
+static void commands(struct app *app, int64_t socket, int revision, const char *incarnation, const char *type)
+{
+    char more[1024];
+    snprintf(more, sizeof(more),
+             ",\"transfer\":{\"attemptId\":\"attempt\",\"targetIncarnationId\":\"%s\"},\"commands\":[{\"id\":\"%s\",\"attemptId\":\"attempt\",\"requestId\":\"send\","
+             "\"revision\":%d,\"incarnationId\":\"%s\",\"epoch\":1,\"type\":\"%s\",\"expiresAt\":\"2027-01-01T00:00:00+00:00\",\"payload\":{"
+             "\"media\":{\"kind\":\"song\",\"publicId\":\"song-9\"},\"queue\":[\"song-9\"],\"currentTrackIndex\":0,\"position\":0,\"desiredState\":\"playing\"}}]",
+             incarnation, type, revision, incarnation, type);
+    session_is(app, socket, revision, more);
+}
+
+static void a_household_plays_what_is_sent_to_it(void)
+{
+    baander_player player = smallest_player();
+    struct app *app;
+    char anna[64];
+    char ben[64];
+    char request[128];
+    char more[256];
+    int64_t annas;
+    int64_t bens;
+    int64_t send;
+    int64_t playing;
+    int64_t id;
+    player.open = player_plays;
+    player.set_paused = player_set_paused;
+    app = started_with(&player, 1, NULL);
+    call(app, "server.set", "{\"address\":\"https://music.baander.app\"}");
+    pair(app, "anna", anna, sizeof(anna));
+    annas = connects(app, "annas");
+    pair(app, "ben", ben, sizeof(ben));
+    bens = connects(app, "bens");
+    CHECK(app->sockets_open == 2);
+    CHECK(failed_with(app, call(app, "playback.play", ""), "\"no_active_member\""));
+    CHECK(failed_with(app, call(app, "playback.devices", ""), "\"unknown_name\""));
+    for_member(app, "members.choose", anna, "");
+    send = baander_client_watch(app->client, bytes("members.send"), bytes(""));
+    playing = baander_client_watch(app->client, bytes("playback"), bytes(""));
+    run(app);
+    CHECK(contains(event_of(app, send)->json, "\"question\":null"));
+
+    commands(app, bens, 2, "bens", "prepare");
+    CHECK(contains(event_of(app, send)->json, "\"title\":\"Switch to ben?\""));
+    CHECK(contains(event_of(app, send)->json, "\"secondsLeft\":30"));
+    id = call(app, "members.acceptSend", "");
+    CHECK(events_of(app, id) == 1 && !event_of(app, id)->failed);
+    CHECK(contains(event_of(app, send)->json, "\"question\":null"));
+
+    /* Anna's session ends on the device before Ben's begins, and she can send something to it again. */
+    CHECK(contains(app->sent, "\"action\":\"stop\""));
+    text_of(request, sizeof(request), app->sent, "\"requestId\":\"");
+    snprintf(more, sizeof(more), ",\"commands\":[],\"requestResult\":{\"requestId\":\"%s\",\"outcome\":\"retained\"}", request);
+    session_is(app, annas, 2, more);
+    CHECK(strcmp(authorization(app, "/api/session/close"), "DPoP access-anna") == 0);
+    reply(app, "/api/session/close", 200, "{\"data\":{}}");
+    registers(app, annas, 3, "annas-next");
+
+    CHECK(contains(app->sent, "\"outcome\":\"prepared\""));
+    commands(app, bens, 3, "bens", "start");
+    reply(app, "/api/songs", 200, "{\"data\":[{\"publicId\":\"song-9\",\"title\":\"Tiger\",\"length\":200,\"available\":true}]}");
+    CHECK(strcmp(authorization(app, "/api/stream/delivery"), "DPoP access-ben") == 0);
+    song_starts(app, "https://media.baander.app/song-9");
+    CHECK(contains(app->sent, "\"outcome\":\"started\""));
+    CHECK(contains(event_of(app, playing)->json, "\"playing\":true") && contains(event_of(app, playing)->json, "\"title\":\"Tiger\""));
+    /* It is Ben's turn. */
+    call(app, "library.albums", "");
+    CHECK(strcmp(authorization(app, "/api/albums/"), "DPoP access-ben") == 0);
+
+    /* The app waits for this answer before it ends. */
+    id = call(app, "live.pause", "");
+    CHECK(events_of(app, id) == 0);
+    reply(app, "/api/session/close", 200, "{\"data\":{}}");
+    CHECK(events_of(app, id) == 0);
+    reply(app, "/api/session/close", 200, "{\"data\":{}}");
+    CHECK(events_of(app, id) == 1 && !event_of(app, id)->failed);
+    CHECK(app->sockets_open == 0);
+    CHECK(contains(event_of(app, playing)->json, "\"playing\":false"));
+    finish(app);
+}
+
 int main(void)
 {
     CHECK(baander_client_interface() == BAANDER_CLIENT_INTERFACE);
@@ -880,6 +995,7 @@ int main(void)
     an_app_has_a_player();
     a_household_takes_turns();
     a_person_plays_a_queue();
+    a_household_plays_what_is_sent_to_it();
     if (failures > 0) printf("%d checks failed\n", failures);
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

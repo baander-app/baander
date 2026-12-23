@@ -37,11 +37,11 @@ void addLiveStates(Registry &names, Loop &loop, LiveUpdates &updates)
     });
 }
 
-void addPauseNames(Registry &names, std::function<void()> pause, std::function<void()> resume)
+void addPauseNames(Registry &names, std::function<void(std::function<void()> done)> pause, std::function<void()> resume)
 {
-    names.addAction("live.pause", [pause = std::move(pause)](const NamedCall &) {
-        pause();
-        return NamedReply{};
+    names.addOperation("live.pause", [pause = std::move(pause)](const NamedCall &, Registry::Report report) {
+        pause([report = std::move(report)] { report(NamedReply{}); });
+        return Connection();
     });
     names.addAction("live.resume", [resume = std::move(resume)](const NamedCall &) {
         resume();

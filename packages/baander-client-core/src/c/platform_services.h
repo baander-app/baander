@@ -2,7 +2,7 @@
 
 #include "baander_client.h"
 
-#include "baander/client/app/personal_player.h"
+#include "baander/client/app/device_player.h"
 #include "baander/client/base/loop.h"
 #include "baander/client/platform/http.h"
 #include "baander/client/platform/keys.h"
