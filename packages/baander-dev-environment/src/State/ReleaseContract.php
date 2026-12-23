@@ -32,7 +32,7 @@ final readonly class ReleaseContract
                 throw new WorkflowError('Invalid prepared release ' . $field . '.');
             }
         }
-        foreach (['layout', 'target', 'images', 'effective', 'inputs', 'sourceIdentity'] as $field) {
+        foreach (['layout', 'target', 'images', 'effective', 'inputs'] as $field) {
             if (!is_array($data[$field] ?? null)) {
                 throw new WorkflowError('Invalid prepared release ' . $field . '.');
             }
@@ -57,19 +57,10 @@ final readonly class ReleaseContract
                 throw new WorkflowError('Invalid saved activation configuration.');
             }
         }
-        if (!str_starts_with($data['source'], '/') || $data['sourceIdentity'] === []
-            || !is_string($data['sourceDigest'] ?? null)
-            || !hash_equals(self::sourceDigest($data['sourceIdentity']), $data['sourceDigest'])
+        if (!str_starts_with($data['source'], '/')
+            || !is_string($data['sourceDigest'] ?? null) || preg_match('/^[a-f0-9]{32}$/D', $data['sourceDigest']) !== 1
             || !is_string($data['environmentFile'] ?? null) || !isset($data['inputs'][$data['environmentFile']])) {
-            throw new WorkflowError('Prepared release has an incomplete materialized-source or private-input inventory.');
-        }
-        foreach ($data['sourceIdentity'] as $relative => $identity) {
-            if (!is_string($relative) || $relative === '' || str_starts_with($relative, '/') || in_array('..', explode('/', $relative), true)
-                || !is_array($identity) || !in_array($identity['type'] ?? null, ['file', 'link'], true)
-                || !is_int($identity['mode'] ?? null) || !is_string($identity['digest'] ?? null)
-                || preg_match('/^[a-f0-9]{32}$/D', $identity['digest']) !== 1) {
-                throw new WorkflowError('Invalid materialized source inventory.');
-            }
+            throw new WorkflowError('Prepared release has an incomplete materialized-source or private-input identity.');
         }
         new WorkflowBudgets($data['effective']['budgets']);
         return new self($data);
@@ -122,10 +113,19 @@ final readonly class ReleaseContract
             'redis_image' => $dataImage('redis_image'),
         ];
         $release['environmentFile'] = $store->directory($instance['id']) . '/env.json';
-        $release['sourceIdentity'] = self::sourceIdentity($release['source']);
-        $release['sourceDigest'] = self::sourceDigest($release['sourceIdentity']);
+        $release['sourceDigest'] = self::sourceDigest($release['source']);
         $release['inputs'] = self::inputIdentities($release['source'], $store->directory($instance['id']) . '/env.json');
         return self::fromArray($release);
+    }
+
+    /** Digest of every entry's path, type, mode and content; saved state holds it instead of the entries. */
+    public static function sourceDigest(string $source): string
+    {
+        $identity = self::sourceIdentity($source);
+        if ($identity === []) {
+            throw new WorkflowError('Materialized release source is empty.');
+        }
+        return hash('xxh128', json_encode($identity, JSON_THROW_ON_ERROR));
     }
 
     /** @return array<string,array{type:string,digest:string,mode:int}> */
@@ -190,7 +190,7 @@ final readonly class ReleaseContract
         if (($instance['generated_inputs']['release'] ?? null) === $this->data['sourceDigest']) {
             self::validateGeneratedInputs($instance);
         }
-        if (self::sourceIdentity($this->data['source']) !== $this->data['sourceIdentity']) {
+        if (!hash_equals($this->data['sourceDigest'], self::sourceDigest($this->data['source']))) {
             throw new WorkflowError('Materialized release source changed; preserve and restore the recorded release inputs.');
         }
         foreach ($this->data['inputs'] as $path => $digest) {
@@ -230,11 +230,5 @@ final readonly class ReleaseContract
     public function toArray(): array
     {
         return $this->data;
-    }
-
-    /** @param array<mixed> $sourceIdentity */
-    private static function sourceDigest(array $sourceIdentity): string
-    {
-        return hash('xxh128', json_encode($sourceIdentity, JSON_THROW_ON_ERROR));
     }
 }

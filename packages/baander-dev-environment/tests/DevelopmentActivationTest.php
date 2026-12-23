@@ -608,7 +608,7 @@ final class DevelopmentActivationTest extends TestCase
             self::assertSame('blocked', $saved['phase']);
         }
         self::assertSame($checkpoint, $saved['checkpoint']);
-        foreach (['revision', 'source', 'sourceDigest', 'sourceIdentity', 'inputs'] as $field) {
+        foreach (['revision', 'source', 'sourceDigest', 'inputs'] as $field) {
             self::assertEquals($this->new[$field], $saved['prepared_release'][$field]);
         }
         self::assertSame($mutated, $saved['database_mutation_started']);

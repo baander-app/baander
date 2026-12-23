@@ -73,10 +73,12 @@ final class DevelopmentReleaseInputIntegrityTest extends TestCase
         $data = $contract->toArray();
         self::assertSame($environment, $data['environmentFile']);
         self::assertSame(hash_file('sha256', $environment), $data['inputs'][$environment]);
-        self::assertEquals(['type' => 'file', 'digest' => hash('xxh128', '<?php // original migration'), 'mode' => 0600], $data['sourceIdentity']['migrations/Version20261029000000.php']);
-        self::assertEquals(['type' => 'link', 'digest' => hash('xxh128', '../bin/console'), 'mode' => 0777], $data['sourceIdentity']['src/console-link']);
-        $identityJson = json_encode($data['sourceIdentity'], JSON_THROW_ON_ERROR);
+        $identity = ReleaseContract::sourceIdentity($data['source']);
+        self::assertEquals(['type' => 'file', 'digest' => hash('xxh128', '<?php // original migration'), 'mode' => 0600], $identity['migrations/Version20261029000000.php']);
+        self::assertEquals(['type' => 'link', 'digest' => hash('xxh128', '../bin/console'), 'mode' => 0777], $identity['src/console-link']);
+        $identityJson = json_encode($identity, JSON_THROW_ON_ERROR);
         self::assertSame(hash('xxh128', $identityJson), $data['sourceDigest']);
+        self::assertArrayNotHasKey('sourceIdentity', $data);
         $contract->validateInputs($this->instance);
         self::assertDirectoryDoesNotExist($this->root . '/missing-media');
     }
@@ -105,8 +107,6 @@ final class DevelopmentReleaseInputIntegrityTest extends TestCase
         AtomicFile::writeJson($path, $this->prepared()->toArray());
         $saved = AtomicFile::readJson($path);
         $digestLengths = static fn(array $digests): array => array_map(strlen(...), $digests) |> array_unique(...) |> array_values(...);
-        $identityDigests = array_column($saved['sourceIdentity'], 'digest');
-        self::assertSame([32], $digestLengths($identityDigests));
         self::assertSame(32, strlen($saved['sourceDigest']));
         self::assertSame([64], $digestLengths($saved['inputs']));
         $contract = ReleaseContract::fromArray($saved);
@@ -191,8 +191,8 @@ final class DevelopmentReleaseInputIntegrityTest extends TestCase
     /** @return iterable<string,array{string}> */
     public static function incompleteInventories(): iterable
     {
-        yield 'source entry omitted' => ['source'];
-        yield 'all source entries omitted' => ['empty-source'];
+        yield 'source digest omitted' => ['source'];
+        yield 'source digest of another length' => ['source-length'];
         yield 'private environment omitted' => ['environment'];
     }
 
@@ -201,10 +201,9 @@ final class DevelopmentReleaseInputIntegrityTest extends TestCase
     {
         $data = $this->prepared()->toArray();
         if ($missing === 'source') {
-            unset($data['sourceIdentity']['src/Entry.php']);
-        } elseif ($missing === 'empty-source') {
-            $data['sourceIdentity'] = [];
-            $data['sourceDigest'] = hash('xxh128', json_encode([], JSON_THROW_ON_ERROR));
+            unset($data['sourceDigest']);
+        } elseif ($missing === 'source-length') {
+            $data['sourceDigest'] = str_repeat('0', 64);
         } else {
             unset($data['inputs'][$data['environmentFile']]);
         }
@@ -212,13 +211,12 @@ final class DevelopmentReleaseInputIntegrityTest extends TestCase
         ReleaseContract::fromArray($data);
     }
 
-    public function testASourceIdentityDigestOfAnotherLengthIsRefused(): void
+    public function testAnEmptySourceHasNoIdentity(): void
     {
-        $data = $this->prepared()->toArray();
-        $data['sourceIdentity']['src/Entry.php']['digest'] = str_repeat('0', 64);
-        $data['sourceDigest'] = hash('xxh128', json_encode($data['sourceIdentity'], JSON_THROW_ON_ERROR));
-        $this->expectExceptionMessage('Invalid materialized source inventory.');
-        ReleaseContract::fromArray($data);
+        $empty = $this->root . '/empty-source';
+        mkdir($empty);
+        $this->expectExceptionMessage('Materialized release source is empty.');
+        ReleaseContract::sourceDigest($empty);
     }
 
     public function testEmptyInputInventoryCannotBecomeAValidSavedContract(): void
