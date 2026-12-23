@@ -465,7 +465,6 @@ def build_mpv(prefix: Path, build_dir: Path, sources: dict[str, Path], platform:
         "-Dgpl=false",
         "-Dlibmpv=true",
         "-Dcplayer=false",
-        "-Dlibplacebo=enabled",
         "-Dvulkan=enabled",
         "-Dx11=disabled",
         "-Dxv=disabled",
@@ -718,12 +717,13 @@ def write_provenance(prefix: Path, platform: str, arch: str, env: dict[str, str]
         f"FFmpeg: 8.1 from docker/ffmpeg ({FFMPEG_ARCHIVE} sha256:{sources['ffmpeg_archive_sha']}; libbac, disc playlist and Vulkan header patches)",
         f"FFmpeg configuration: --enable-shared --disable-static --enable-libbac --enable-libplacebo --enable-openssl --enable-vulkan --enable-version3 {platform_flags} (H.264/HEVC/VVC/AV1 decoders)",
         f"libplacebo: 7.387.0 commit {LIBPLACEBO_COMMIT} (Vulkan loader, vkGetInstanceProcAddr and Shaderc)",
-        f"libmpv: {MPV_VERSION} ({MPV_URL}, sha256:{MPV_SHA256}) built with -Dgpl=false -Dlibmpv=true -Dlibplacebo=enabled -Dvulkan=enabled",
+        f"libmpv: {MPV_VERSION} ({MPV_URL}, sha256:{MPV_SHA256}) built with -Dgpl=false -Dlibmpv=true -Dvulkan=enabled",
         "License manifest:",
         "  - Bånder Audio Core (libbac): Apache-2.0",
         "  - FFmpeg 8.1: LGPL-2.1-or-later (no GPL or non-free components)",
         "  - libplacebo 7.387.0: LGPL-2.1-or-later",
         "  - libmpv 0.42.0: LGPL-2.1-or-later (-Dgpl=false)",
+        "  - libass: ISC",
         "Source manifest: docker/ffmpeg/build-script/sources.txt",
     ]
     (share / PROVENANCE_NAME).write_text("\n".join(lines) + "\n", encoding="utf-8")

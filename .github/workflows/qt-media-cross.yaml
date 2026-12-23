@@ -54,7 +54,7 @@ jobs:
                 if: runner.os == 'macOS'
                 run: |
                     brew update
-                    brew install cmake ninja meson pkgconf nasm git openssl@3 shaderc spirv-cross vulkan-headers vulkan-loader molten-vk
+                    brew install cmake ninja meson pkgconf nasm git libass openssl@3 shaderc spirv-cross vulkan-headers vulkan-loader molten-vk
 
             -   name: Install Qt (macOS)
                 if: runner.os == 'macOS'
@@ -78,6 +78,7 @@ jobs:
                         mingw-w64-ucrt-x86_64-meson
                         mingw-w64-ucrt-x86_64-pkgconf
                         mingw-w64-ucrt-x86_64-nasm
+                        mingw-w64-ucrt-x86_64-libass
                         mingw-w64-ucrt-x86_64-openssl
                         mingw-w64-ucrt-x86_64-shaderc
                         mingw-w64-ucrt-x86_64-spirv-cross

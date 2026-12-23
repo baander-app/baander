@@ -106,9 +106,10 @@ static int detect_x86_flags() {
   int has_fma3_cpu = (ecx & (1u << 12)) != 0;
 
   if (has_osxsave && has_avx_cpu) {
-#if defined(_WIN32)
+#if defined(_MSC_VER) && !defined(__clang__)
     unsigned long long xcr0 = _xgetbv(0);
 #else
+    /* GCC and Clang inline _xgetbv() only into code built with -mxsave. */
     unsigned int xcr0_lo = 0, xcr0_hi = 0;
     __asm__ volatile("xgetbv" : "=a"(xcr0_lo), "=d"(xcr0_hi) : "c"(0));
     unsigned long long xcr0 = ((unsigned long long)xcr0_hi << 32) | xcr0_lo;
