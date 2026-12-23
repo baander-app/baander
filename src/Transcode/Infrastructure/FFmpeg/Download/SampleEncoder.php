@@ -111,6 +111,7 @@ final readonly class SampleEncoder
         if ($index === null) {
             return null;
         }
+        $video->assertReadWhole($index->length() / 1_000_000);
         $samples = self::samples($index, $contentHash, ChunkPlanner::entries($video->source));
         // The index does not tell whether the frames keep to the stated rate. Timed for a variable one, a sample loses none.
         $video = $video->withVariableRate();

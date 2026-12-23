@@ -12,6 +12,7 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\SourceInputClauses;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * The picture a download encodes and the encoder that encodes it, the same for every chunk.
@@ -28,6 +29,9 @@ final readonly class DownloadVideo
 {
     /** SVT-AV1 refuses a target rate above it. */
     private const int SVT_AV1_HIGHEST_BITRATE = 100_000_000;
+
+    /** The least share of a disc title's stated length that FFmpeg has to read. */
+    private const float DISC_TITLE_SHARE = 0.9;
 
     /**
      * @param ?QualityTier $tier the ladder tier whose frame bounds the picture, or null to keep the source's frame
@@ -92,6 +96,21 @@ final readonly class DownloadVideo
             sourceStartTime: $this->sourceStartTime,
             trimsLead: true,
         );
+    }
+
+    /**
+     * Refuses a disc title of which FFmpeg reads less than nine tenths. FFmpeg's DVD demuxer ends at a
+     * title's first jump back, as a quiz or a picture gallery makes, and reports no error.
+     *
+     * @param float $seconds how much of the source FFmpeg reads
+     *
+     * @throws RuntimeException when the disc title ends early
+     */
+    public function assertReadWhole(float $seconds): void
+    {
+        if ($this->source->isDisc() && $seconds < self::DISC_TITLE_SHARE * $this->probe->duration) {
+            throw new RuntimeException(sprintf('FFmpeg reads only %.1f of the disc title\'s %.1f seconds, as of a title that jumps between its parts.', $seconds, $this->probe->duration));
+        }
     }
 
     /**

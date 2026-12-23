@@ -306,7 +306,10 @@ final readonly class OfflineDownloadEncode
 
     private function plan(DownloadVideo $video, string $workDirectory, OfflineEncodeMonitorInterface $monitor): ChunkManifest
     {
-        return ChunkManifest::create($workDirectory, $this->planner->plan($video->source, $video->probe->sourceTimestampOrigin, $workDirectory, $monitor->proceed(...), $video->probe->framerate));
+        $plan = $this->planner->plan($video->source, $video->probe->sourceTimestampOrigin, $workDirectory, $monitor->proceed(...), $video->probe->framerate);
+        $video->assertReadWhole($plan->duration());
+
+        return ChunkManifest::create($workDirectory, $plan);
     }
 
     /**

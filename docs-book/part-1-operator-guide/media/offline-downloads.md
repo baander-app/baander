@@ -29,6 +29,8 @@ An average bitrate goes up to 1000 Mbps and a target size up to 1024 GB. No code
 
 A target size is a ceiling: the file may exceed it by at most 2%. A server that cannot get the file that small says so with the reason `target_exceeded` instead of delivering a larger one.
 
+A DVD's quizzes, picture galleries and other titles that jump between their parts cannot be converted, because FFmpeg stops reading at the first jump. When it reads less than nine tenths of a disc title, the download fails with `encode_failed` instead of delivering a file that ends early.
+
 ### Estimates
 
 Before the download starts, the member sees how large the file will be. For the original file, a bitrate and a target size, the server computes the size at once.
