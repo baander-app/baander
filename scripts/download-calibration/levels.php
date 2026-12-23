@@ -55,7 +55,7 @@ function reaching(array $curve, float $score): ?float
 }
 
 $scores = $bitrates = [];
-foreach (array_slice($argv, 1) as $file) {
+foreach (array_slice($_SERVER['argv'], 1) as $file) {
     foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
         $row = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
         if ($row['command'] === 'scan' && isset($row['mean'])) {
@@ -67,7 +67,7 @@ foreach (array_slice($argv, 1) as $file) {
 }
 foreach ([&$scores, &$bitrates] as &$measured) {
     foreach ($measured as &$scans) {
-        array_walk($scans, static fn (array &$curve): bool => ksort($curve));
+        array_walk($scans, static fn(array &$curve): bool => ksort($curve));
     }
     unset($scans);
 }
@@ -75,7 +75,8 @@ unset($measured);
 
 printf("%s's mean VMAF at CRF %s\n", REFERENCE, implode(', ', LEVELS));
 foreach ($scores[REFERENCE] ?? [] as $scan => $curve) {
-    printf("  %-32s %s\n", $scan, implode('  ', array_map(static fn (int $crf): string => sprintf('%5.1f', at($curve, $crf) ?? NAN), LEVELS)));
+    $means = array_map(static fn(int $crf): string => sprintf('%5.1f', at($curve, $crf) ?? NAN), LEVELS);
+    printf("  %-32s %s\n", $scan, implode('  ', $means));
 }
 foreach (array_diff_key($scores, [REFERENCE => true]) as $encoder => $scans) {
     $scans = array_intersect_key($scans, $scores[REFERENCE] ?? []);
@@ -94,7 +95,7 @@ foreach (array_diff_key($scores, [REFERENCE => true]) as $encoder => $scans) {
             $chosen[$index] ?? 'none',
             count($matched),
             count($scans),
-            implode(' ', array_map(static fn (float $value): string => sprintf('%.1f', $value), $matched)),
+            implode(' ', array_map(static fn(float $value): string => sprintf('%.1f', $value), $matched)),
         );
     }
     foreach ($scans as $scan => $curve) {

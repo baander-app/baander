@@ -3305,7 +3305,8 @@ jobs:
 
     qt-client-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        timeout-minutes: 60
+        # The tests take about 40 minutes, a media prefix that is still being built an hour more.
+        timeout-minutes: 150
         # The distribution the TV box runs; the image carries no git, so the toolchain comes first.
         container:
             image: registry.opensuse.org/opensuse/tumbleweed@sha256:93a8cf2588d0ce056299f8d3524d6eccccf28eb85bbeb30546916e1f6046020a
@@ -3313,6 +3314,8 @@ jobs:
             contents: read
             # Forgejo restores the media prefix from its generic package registry.
             packages: read
+            # GitHub's list of caches and workflow runs, for the wait below.
+            actions: read
         env:
             QT_QPA_PLATFORM: offscreen
             # Built and published by ffmpeg.yaml on master from docker/ffmpeg; the GitHub
@@ -3363,16 +3366,34 @@ jobs:
                 env:
                     FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                 run: php scripts/ci-package-store.php restore "$QT_MEDIA_CACHE_PACKAGE" qt-media-ffmpeg.tar.zst "$PWD/$QT_MEDIA_CACHE_PREFIX"
+            -   name: Wait for a media prefix that is being built on GitHub
+                # A push that changes the prefix's inputs starts ffmpeg.yaml beside this workflow.
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master'
+                env:
+                    GH_TOKEN: ${{ github.token }}
+                    MEDIA_CACHE_KEY: qt-media-ffmpeg-${{ hashFiles('docker/ffmpeg/**', '!docker/ffmpeg/build-qt-media-native.py', 'packages/baander-audio-core/CMakeLists.txt', 'packages/baander-audio-core/cmake/**', 'packages/baander-audio-core/include/**', 'packages/baander-audio-core/src/**') }}
+                run: |
+                    api() { curl --fail --silent --show-error --retry 5 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/$1"; }
+                    for _ in $(seq 100); do
+                        # The builds come first: one that ends between the two requests has saved its cache.
+                        builds="$(api 'workflows/ffmpeg.yaml/runs?branch=master&per_page=20' | node -e 'console.log(JSON.parse(require("fs").readFileSync(0)).workflow_runs.filter((run) => run.status !== "completed").length)')"
+                        caches="$(api "caches?ref=refs/heads/master&key=$MEDIA_CACHE_KEY" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0)).total_count)')"
+                        if [ "$caches" != 0 ] || [ "$builds" = 0 ]; then
+                            break
+                        fi
+                        echo "Waiting for the Build FFmpeg Image workflow to publish $MEDIA_CACHE_KEY."
+                        sleep 60
+                    done
             -   name: Restore media prefix cache on GitHub
                 id: qt-media-cache
                 if: github.server_url == 'https://github.com'
                 uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: ui/qt/build/qt-media
-                    key: qt-media-ffmpeg-${{ hashFiles('docker/ffmpeg/**', '!docker/ffmpeg/build-qt-media-native.py', 'packages/baander-audio-core/**') }}
+                    key: qt-media-ffmpeg-${{ hashFiles('docker/ffmpeg/**', '!docker/ffmpeg/build-qt-media-native.py', 'packages/baander-audio-core/CMakeLists.txt', 'packages/baander-audio-core/cmake/**', 'packages/baander-audio-core/include/**', 'packages/baander-audio-core/src/**') }}
             -   name: Check exported FFmpeg and libmpv prefix
                 # ffmpeg.yaml publishes this prefix from docker/ffmpeg on master. A missing
-                # cache means that workflow has not run for these build inputs yet.
+                # cache means that workflow failed or has not run for these build inputs.
                 run: |
                     if [ ! -f "$PWD/$QT_MEDIA_CACHE_PREFIX/share/baander-qt-media/provenance.txt" ]; then
                         echo "::error::The Qt media prefix cache is missing. Run the Build FFmpeg Image workflow on master for these FFmpeg inputs first."

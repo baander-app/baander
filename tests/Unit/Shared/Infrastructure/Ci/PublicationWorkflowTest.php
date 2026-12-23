@@ -1289,6 +1289,29 @@ SH;
         }
     }
 
+    public function testTheQtClientJobWaitsForTheMediaPrefixOfItsOwnInputs(): void
+    {
+        $image = $this->workflow('ffmpeg.yaml');
+        $job = $this->workflow('ci.yaml')['jobs']['qt-client-quality'];
+        $key = $this->step($image['jobs']['build'], 'Publish the Qt media prefix cache on GitHub')['with']['key'];
+
+        $wait = $this->step($job, 'Wait for a media prefix that is being built on GitHub');
+        self::assertSame($key, $wait['env']['MEDIA_CACHE_KEY']);
+        self::assertSame('read', $job['permissions']['actions']);
+        self::assertSame($key, $this->step($job, 'Restore media prefix cache on GitHub')['with']['key']);
+        self::assertStringContainsString($key, (string) file_get_contents(dirname(__DIR__, 5) . '/.github/workflows/qt-release.yaml'));
+        $names = array_column($job['steps'], 'name');
+        self::assertLessThan(
+            array_search('Restore media prefix cache on GitHub', $names, true),
+            array_search('Wait for a media prefix that is being built on GitHub', $names, true),
+        );
+
+        self::assertSame(1, preg_match('~hashFiles\((.+)\)~', $key, $arguments));
+        preg_match_all("~'([^']+)'~", $arguments[1], $patterns);
+        self::assertNotEmpty($patterns[1]);
+        self::assertSame([], array_diff($patterns[1], $image['on']['push']['paths']) |> array_values(...), 'A change of the key has to start the build that publishes it.');
+    }
+
     public function testHostDiskCleanupRunsOnlyOnGitHubBeforeTheDiskHeavyJobs(): void
     {
         $workflow = $this->workflow('ci.yaml');

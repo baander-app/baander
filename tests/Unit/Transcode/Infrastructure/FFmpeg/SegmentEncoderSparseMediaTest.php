@@ -44,9 +44,14 @@ final class SegmentEncoderSparseMediaTest extends TestCase
     public function testSparseMoviesPublishGrowingPlayableTracksBeforeEncoderExit(string $encoderName): void
     {
         $this->artifactName = 'sparse-paced-'.$encoderName;
-        $source = $this->createSource(0.1, 30.0, true, 0.0);
+        // Six pictures five seconds apart. x264 publishes nothing before it has read the third one, so
+        // a film of three pictures would show its growth only while the encoder ends.
+        $rate = 0.2;
+        $duration = 30.0;
+        $lastPictureRead = $duration - 1 / $rate;
+        $source = $this->createSource($rate, $duration, true, 0.0);
         $probe = VideoProbeResult::fromProbeOutput($this->probe($source));
-        self::assertEqualsWithDelta(0.1, $probe->framerate, 0.0001);
+        self::assertEqualsWithDelta($rate, $probe->framerate, 0.0001);
         $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software($encoderName));
         $tier = new QualityTier('fixture', 64, 64, 100_000, 200_000, 200_000,
             $encoderName === 'libx264' ? 'avc1' : 'hvc1', $encoderName === 'libx264' ? 'avc1.64001f' : 'hvc1.1.6.L93.B0');
@@ -107,8 +112,8 @@ final class SegmentEncoderSparseMediaTest extends TestCase
                         self::assertTrue($process->isRunning(), 'The first playable fragments must precede encoder exit.');
                     } elseif ($edge > $firstEdge && $process->isRunning()) {
                         $elapsed = (hrtime(true) - $started) / 1_000_000_000;
-                        // The one-second margin before the paced 30-second EOF excludes encoder flushes.
-                        if ($elapsed < 29.0) {
+                        // Growth after the last picture was read may be the encoder's final flush.
+                        if ($elapsed < $lastPictureRead - 1.0) {
                             $growthElapsed ??= $elapsed;
                             $growing = true;
                         }
@@ -120,12 +125,12 @@ final class SegmentEncoderSparseMediaTest extends TestCase
             } while ($running);
             self::assertTrue($process->isSuccessful(), $process->getOutput().$process->getErrorOutput());
             self::assertNotNull($firstEdge, 'A paced sparse movie must publish independently playable video and audio before encoder exit.');
-            self::assertTrue($growing, 'The published video edge must increase again before paced source EOF, while the encoder is running and the presentation is incomplete.');
+            self::assertTrue($growing, 'The published video edge must increase again before the last picture is read, while the encoder is running and the presentation is incomplete.');
             $completed = $reader->read($output);
             self::assertNotNull($completed);
             self::assertTrue($completed->complete);
-            self::assertEqualsWithDelta(30.0, $completed->tracks['video']->end(), 0.002);
-            self::assertEqualsWithDelta(30.0, $completed->tracks['audio']->end(), 0.05);
+            self::assertEqualsWithDelta($duration, $completed->tracks['video']->end(), 0.002);
+            self::assertEqualsWithDelta($duration, $completed->tracks['audio']->end(), 0.05);
         } finally {
             if ($process->isRunning()) {
                 $process->stop(0.5);

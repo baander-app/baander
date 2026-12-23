@@ -61,7 +61,7 @@ require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 $options = ['results' => '/results/results.jsonl', 'work' => '/results/work', 'cache' => '/results/qualification', 'threads' => '4', 'model' => 'Desktop'];
 $arguments = [];
-foreach (array_slice($argv, 1) as $argument) {
+foreach (array_slice($_SERVER['argv'], 1) as $argument) {
     if (str_starts_with($argument, '--')) {
         [$name, $value] = [...explode('=', substr($argument, 2), 2), ''];
         $options[$name] = $value;
@@ -79,7 +79,7 @@ if ($command === 'encoders') {
 }
 [$path, $encoderName, $tier] = $arguments;
 $values = array_slice($arguments, 3);
-$encoder = array_find($qualified->encoders, static fn (DownloadEncoder $candidate): bool => $candidate->encoder === $encoderName)
+$encoder = array_find($qualified->encoders, static fn(DownloadEncoder $candidate): bool => $candidate->encoder === $encoderName)
     ?? throw new RuntimeException($encoderName . ' did not qualify.');
 $only = new QualifiedDownloadEncoders($qualified->ffmpegBuild, [$encoder], $qualified->libplacebo);
 $keepHdr = isset($options['keep-hdr']);
@@ -88,15 +88,14 @@ $model = constant(VmafModel::class . '::' . $options['model']);
 $title = basename($path);
 $hash = 'calibration:' . $title . ':' . filesize($path);
 
-$monitor = new class () implements OfflineEncodeMonitorInterface {
+$monitor = new class implements OfflineEncodeMonitorInterface {
+    /** @phpstan-pure */
     public function proceed(): bool
     {
         return true;
     }
 
-    public function encoderChosen(string $encoder, string $ffmpegBuild): void
-    {
-    }
+    public function encoderChosen(string $encoder, string $ffmpegBuild): void {}
 
     public function progress(OfflineEncodeStage $stage, int $percent): void
     {
@@ -136,7 +135,7 @@ $catalog = new class ($path, $hash) implements VideoPortInterface {
         return [];
     }
 };
-$settings = new class () implements SystemSettingsPortInterface {
+$settings = new class implements SystemSettingsPortInterface {
     public function get(string $key): string
     {
         return 'ffmpeg';
@@ -151,14 +150,15 @@ $input = VideoSourceInput::file($path);
 $probe = new FFprobeAdapter(new JsonEncoder())->probeVideo($path);
 $bitDepth = DownloadEncoder::outputBitDepth($encoder->codec, $keepHdr ? 10 : 8);
 $ladder = $tier === QualityTier::SOURCE ? null : QualityTier::fromString($tier);
-$directory = sprintf('%s/%s', $options['work'], hash('xxh128', implode('|', [$title, $encoderName, $tier, $command, (int) $keepHdr, $model->name])));
+$run = implode('|', [$title, $encoderName, $tier, $command, (int) $keepHdr, $model->name]);
+$directory = sprintf('%s/%s', $options['work'], hash('xxh128', $run));
 $files = new Filesystem();
 $files->mkdir($directory);
 
 $measured = [];
 foreach (is_file($options['results']) ? file($options['results'], FILE_IGNORE_NEW_LINES) : [] as $line) {
     $row = json_decode($line, true);
-    $measured[implode('|', array_map(static fn (string $key): string => (string) json_encode($row[$key] ?? null), ['command', 'title', 'encoder', 'tier', 'hdr', 'model', 'value']))] = true;
+    $measured[implode('|', array_map(static fn(string $key): string => (string) json_encode($row[$key] ?? null), ['command', 'title', 'encoder', 'tier', 'hdr', 'model', 'value']))] = true;
 }
 foreach ($values as $value) {
     $row = ['command' => $command, 'title' => $title, 'encoder' => $encoderName, 'tier' => $tier, 'hdr' => $keepHdr, 'model' => $model->name, 'value' => (int) $value];
@@ -166,8 +166,24 @@ foreach ($values as $value) {
         continue;
     }
     $started = hrtime(true);
-    $request = static fn (DownloadRateMode $mode, string $work, string $output): OfflineEncodeRequest => new OfflineEncodeRequest(
-        Uuid::v7(), $hash, (int) filesize($path), (int) filemtime($path), $tier, $encoder->codec, $mode, (int) $value, [], [], [], null, $keepHdr, $encoderName, $work, $output, $threads,
+    $request = static fn(DownloadRateMode $mode, string $work, string $output): OfflineEncodeRequest => new OfflineEncodeRequest(
+        Uuid::v7(),
+        $hash,
+        (int) filesize($path),
+        (int) filemtime($path),
+        $tier,
+        $encoder->codec,
+        $mode,
+        (int) $value,
+        [],
+        [],
+        [],
+        null,
+        $keepHdr,
+        $encoderName,
+        $work,
+        $output,
+        $threads,
     );
     if ($command === 'scan') {
         [, $device] = OfflineDownloadEncode::encoderAndDevice($only, $encoder->codec, $bitDepth, DownloadRateMode::Quality, $encoderName, $picture ??= new HdrSideDataProbe()->probe($input), $probe, $keepHdr, $ladder);
@@ -186,7 +202,20 @@ foreach ($values as $value) {
         $mode = DownloadRateMode::from($command);
         if ($mode === DownloadRateMode::Quality) {
             $estimate = $downloads->estimate(new OfflineEstimateRequest(
-                Uuid::v7(), $hash, (int) filesize($path), (int) filemtime($path), $tier, $encoder->codec, (int) $value, [], [], $keepHdr, $encoderName, $model, $work . '-samples', $threads,
+                Uuid::v7(),
+                $hash,
+                (int) filesize($path),
+                (int) filemtime($path),
+                $tier,
+                $encoder->codec,
+                (int) $value,
+                [],
+                [],
+                $keepHdr,
+                $encoderName,
+                $model,
+                $work . '-samples',
+                $threads,
             ), $monitor, $only) ?? throw new RuntimeException('The estimate stopped.');
             $row += ['estimate' => $estimate->estimatedBytes, 'samples' => $estimate->samples, 'mean' => $estimate->meanScore, 'low' => $estimate->lowScore, 'estimateSeconds' => round((hrtime(true) - $started) / 1e9, 1)];
         }
