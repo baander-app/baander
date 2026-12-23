@@ -45,6 +45,9 @@ TestCase {
         }
     }
 
+    // A new timeline that appears under the pointer of the test before counts as hovered.
+    function init() { mouseMove(testCase, 0, 0); }
+
     function makeTimeline(properties) {
         const timeline = createTemporaryObject(timelineComponent, testCase, properties || {});
         verify(timeline !== null);
