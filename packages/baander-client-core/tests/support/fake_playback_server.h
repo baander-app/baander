@@ -10,6 +10,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <deque>
 #include <functional>
 #include <list>
 #include <map>
@@ -83,6 +84,10 @@ public:
     Json transfer;
     std::vector<Json> commands;
     std::list<Endpoint> endpoints;
+    /** What the next registrations get instead: a text refuses one, and an empty one leaves it without an answer. */
+    std::deque<std::string> refusals;
+    /** Tells the accounts apart when a test has several. */
+    std::string ticket = std::string(64, 'a');
 
     /** What the clients asked over HTTP and what they said on the socket, in order. */
     std::vector<Request> requests;
@@ -522,11 +527,20 @@ private:
                 position = endpoint->position;
             }
             push();
+        } else if (type == "session.control") {
+            const Reply reply = coordinate("/api/session/control", message);
+            if (reply.status == 200) sendTo(socket, snapshotMessage(reply.body["data"]));
         }
     }
 
     void registerEndpoint(const SocketPtr &socket, const Json &message)
     {
+        if (!refusals.empty()) {
+            const std::string refusal = refusals.front();
+            refusals.pop_front();
+            if (!refusal.empty()) sendTo(socket, Json::object({{"type", "session.error"}, {"message", refusal}}));
+            return;
+        }
         Endpoint endpoint;
         endpoint.endpointId = message["endpointId"].string();
         endpoint.destinationId = endpoint.endpointId;
@@ -578,7 +592,7 @@ private:
             if (auto reply = intercept(requests.back())) return *std::move(reply);
         }
         if (path == "/api/ws/tickets") {
-            return data(Json::object({{"ticket", std::string(64, 'a')}, {"expiresAt", isoTime(loop_.wallNow() + seconds(30))}}));
+            return data(Json::object({{"ticket", ticket}, {"expiresAt", isoTime(loop_.wallNow() + seconds(30))}}));
         }
         if (path == "/api/devices") return data(Json::object({{"message", "ok"}}));
         if (path == "/api/songs/") return data(songs(request.url.query().value_or("")));

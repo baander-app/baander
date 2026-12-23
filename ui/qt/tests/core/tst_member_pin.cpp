@@ -3,7 +3,6 @@
 #include "core/device_flow.h"
 #include "core/file_key_store.h"
 #include "core/key_storage.h"
-#include "core/member_manager.h"
 #include "core/member_settings_model.h"
 #include "core/member_store.h"
 #include "core/pin_service.h"
@@ -260,59 +259,6 @@ private slots:
         QCOMPARE(authorizeJson.value(u"device_name"_s).toString(), defaultDeviceName());
     }
 
-    void mismatchedReapprovalLeavesPinInPlace()
-    {
-        Fixture fixture;
-        QVERIFY(fixture.directory.isValid());
-        const Member a = fixture.addMember(u"member-a"_s, u"subject-alice"_s, u"Alice"_s);
-        QVERIFY(fixture.pins.setPin(a.id, u"2468"_s).ok());
-
-        LocalHttpServer server;
-        server.setHandler([](const LocalHttpServer::Request &request) {
-            if (request.path == "/api/oauth/device/authorize") {
-                return jsonResponse(200, deviceAuthorization());
-            }
-            if (request.path == "/api/oauth/token") {
-                return jsonResponse(200, tokenResponse(u"ben-access"_s, u"ben-refresh"_s));
-            }
-            if (request.path == "/api/auth/me") {
-                return jsonResponse(200, profile(u"subject-ben"_s, u"Ben"_s));
-            }
-            if (request.path == "/api/oauth/revoke") {
-                return jsonResponse(200, QJsonObject{});
-            }
-            return jsonResponse(404, QJsonObject{{u"error"_s, u"not_found"_s}});
-        });
-
-        ApiClient api;
-        api.setBaseUrl(server.baseUrl());
-        DeviceFlow flow(&api, fixture.keyStorage, fixture.store);
-        flow.setTimeScale(0.005);
-        PinService service(fixture.pins, flow);
-        bool done = false;
-        bool ok = true;
-        QString error;
-        service.requestClearPin(a.id, {}, [&](bool resultOk, const QString &resultError) {
-            done = true;
-            ok = resultOk;
-            error = resultError;
-        });
-        QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
-        QVERIFY(!ok);
-        QVERIFY(!error.isEmpty());
-        QVERIFY(fixture.pins.hasPin(a.id));
-        QVERIFY(fixture.pins.verifyPin(a.id, u"2468"_s).ok());
-
-        bool noPinDone = false;
-        bool noPinOk = true;
-        service.requestClearPin(u"member-without-pin"_s, {}, [&](bool resultOk, const QString &) {
-            noPinDone = true;
-            noPinOk = resultOk;
-        });
-        QVERIFY(noPinDone);
-        QVERIFY(!noPinOk);
-    }
-
     void memberSettingsShowsKeyStorageAndChangesPin()
     {
         Fixture fileFixture(TpmProbeResult::missing());
@@ -354,34 +300,6 @@ private slots:
         MemberSettingsModel tpmSettings(tpmFixture.store, tpmFixture.pins, tpmService, tpmFixture.keyStorage);
         QCOMPARE(tpmSettings.keyStorageBackend(), u"tpm2"_s);
         QVERIFY(tpmSettings.keyStorageSummary().contains(u"TPM"_s));
-    }
-
-    void removingMemberAlsoRemovesItsPin()
-    {
-        Fixture fixture;
-        QVERIFY(fixture.directory.isValid());
-        const Member a = fixture.addMember(u"member-a"_s, u"subject-alice"_s, u"Alice"_s);
-        QVERIFY(fixture.pins.setPin(a.id, u"2468"_s).ok());
-
-        LocalHttpServer server;
-        server.setHandler([](const LocalHttpServer::Request &request) {
-            if (request.path == "/api/oauth/revoke") return jsonResponse(200, QJsonObject{});
-            return jsonResponse(404, QJsonObject{});
-        });
-        MemberManager manager(fixture.store, fixture.keyStorage, server.baseUrl());
-        manager.setPinStore(&fixture.pins);
-        bool done = false;
-        bool ok = true;
-        QString error;
-        manager.removeMember(a.id, [&](bool resultOk, const QString &resultError) {
-            done = true;
-            ok = resultOk;
-            error = resultError;
-        });
-        QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
-        QVERIFY2(ok, qPrintable(error));
-        QVERIFY(!fixture.pins.hasPin(a.id));
-        QVERIFY(!QFileInfo::exists(fixture.pins.pinFilePath(a.id)));
     }
 };
 

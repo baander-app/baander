@@ -27,6 +27,9 @@ struct Member
     /** The server ended the sign-in, and the member has to approve the device again. */
     bool needsApproval = false;
 
+    /** The id of a member without a name. */
+    const std::string &shownName() const { return displayName.empty() ? id : displayName; }
+
     friend bool operator==(const Member &, const Member &) = default;
 };
 
@@ -51,6 +54,8 @@ public:
 
     /** Members stored without a server are taken to be of the first one that is set. */
     void setServer(const Url &server);
+    /** Whether the members here may be named to this server. */
+    bool serves(const Url &server) const { return server_.empty() || server.origin() == server_; }
 
     std::vector<Member> members() const;
     std::optional<Member> find(std::string_view id) const;

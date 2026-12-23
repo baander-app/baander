@@ -1,7 +1,6 @@
 #include "core/api_client.h"
 #include "core/file_key_store.h"
 #include "core/key_storage.h"
-#include "core/member_manager.h"
 #include "core/member_store.h"
 #include "core/tpm_key_store.h"
 #include "core/viewing_client.h"
@@ -259,7 +258,7 @@ struct ClientFixture {
         Q_ASSERT(saved);
     }
 
-    bool configure(ApiClient &api, const QUrl &baseUrl, MemberManager &manager)
+    bool configure(ApiClient &api, const QUrl &baseUrl)
     {
         QString error;
         const auto tokens = memberStore.loadTokens(member.id, &error);
@@ -270,7 +269,6 @@ struct ClientFixture {
         api.setClientId(u"baander_tv_device_001"_s);
         api.setDpopKey(key);
         api.setTokens(*tokens);
-        manager.trackClient(member.id, &api);
         return true;
     }
 };
@@ -294,8 +292,7 @@ private slots:
         });
 
         ApiClient api;
-        MemberManager manager(fixture.memberStore, fixture.keyStorage, server.baseUrl());
-        QVERIFY(fixture.configure(api, server.baseUrl(), manager));
+        QVERIFY(fixture.configure(api, server.baseUrl()));
         ViewingClient viewing(&api);
 
         bool continueDone = false;
@@ -358,8 +355,7 @@ private slots:
         });
 
         ApiClient api;
-        MemberManager manager(fixture.memberStore, fixture.keyStorage, server.baseUrl());
-        QVERIFY(fixture.configure(api, server.baseUrl(), manager));
+        QVERIFY(fixture.configure(api, server.baseUrl()));
         ViewingClient viewing(&api);
 
         bool gridDone = false;
@@ -426,8 +422,7 @@ private slots:
         });
 
         ApiClient api;
-        MemberManager manager(fixture.memberStore, fixture.keyStorage, server.baseUrl());
-        QVERIFY(fixture.configure(api, server.baseUrl(), manager));
+        QVERIFY(fixture.configure(api, server.baseUrl()));
         ViewingClient viewing(&api);
 
         bool gridDone = false;
@@ -491,8 +486,7 @@ private slots:
         });
 
         ApiClient api;
-        MemberManager manager(fixture.memberStore, fixture.keyStorage, server.baseUrl());
-        QVERIFY(fixture.configure(api, server.baseUrl(), manager));
+        QVERIFY(fixture.configure(api, server.baseUrl()));
         ViewingClient viewing(&api);
 
         bool done = false;

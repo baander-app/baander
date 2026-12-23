@@ -1,45 +1,34 @@
 #include "core/member_api.h"
 
-#include "core/member_manager.h"
+#include "core/bridge/convert.h"
+#include "core/bridge/qt_loop_host.h"
 #include "core/tv_client.h"
 
 namespace baander::core {
 
-MemberApi::MemberApi(MemberStore &store, KeyStorage &keys, QUrl baseUrl, QString memberId,
-                     QNetworkAccessManager *manager, QObject *parent)
-    : QObject(parent)
-    , memberId_(std::move(memberId))
+client::MemberAccess memberAccess(client::Http &http, MemberStore &store, KeyStorage &keys)
 {
-    const auto member = store.find(memberId_);
-    if (!member) {
-        error_ = QStringLiteral("The member entry does not exist.");
+    static QtLog log;
+    return {
+        .loop = appLoop(),
+        .http = http,
+        .members = store.core(),
+        .keys = keys.core(),
+        .log = log,
+        .oauthClient = kTvDeviceClientId.data(),
+    };
+}
+
+MemberApi::MemberApi(MemberStore &store, KeyStorage &keys, const QUrl &baseUrl, const QString &memberId, QObject *parent)
+    : QObject(parent)
+{
+    auto api = client::MemberApi::open(memberAccess(http_, store, keys), toCore(memberId), urlToCore(baseUrl).value_or(client::Url()));
+    if (!api) {
+        error_ = toQt(api.error().message);
         return;
     }
-
-    QString keyError;
-    const auto key = keys.loadKey(member->keyId, member->keyBackend, &keyError);
-    if (!key) {
-        error_ = keyError.isEmpty() ? QStringLiteral("Could not load the member's DPoP key.") : keyError;
-        return;
-    }
-
-    QString tokenError;
-    const auto tokens = store.loadTokens(memberId_, &tokenError);
-    if (!tokens) {
-        error_ = tokenError.isEmpty() ? QStringLiteral("The member has no saved tokens.") : tokenError;
-        return;
-    }
-
-    auto *client = new ApiClient(manager, this);
-    client->setBaseUrl(baseUrl);
-    client->setClientId(QString::fromLatin1(kTvDeviceClientId));
-    client->setDpopKey(key);
-    client->setTokens(*tokens);
-    client_ = client;
-
-    auto *memberManager = new MemberManager(store, keys, baseUrl, manager, this);
-    memberManager->trackClient(memberId_, client);
-    connect(memberManager, &MemberManager::memberNeedsApproval, this, &MemberApi::memberNeedsApproval);
+    api_ = std::move(*api);
+    client_ = std::make_unique<ApiClient>(api_->client());
 }
 
 } // namespace baander::core

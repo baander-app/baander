@@ -197,6 +197,30 @@ cannot be read is reported, and never replaced by an empty one.
 `tests/stored` holds entries that a client from before the core wrote. The tests read them,
 because a client that updates must stay signed in.
 
+## The members of a shared device
+
+Several members can be signed in on a television at the same time, and one of them uses it.
+`MemberStore` holds them all. The classes in `members` that speak to the server take a
+`MemberAccess`, which names that store and the platform services they share.
+
+| Class | What it decides |
+|---|---|
+| `MemberApi` | the API client of one member: it stores new tokens, and marks the member when the server has ended the sign-in |
+| `MemberLiveSessions` | which members have a `MemberLiveSession`, the live connection through which they can play on the device |
+| `ActiveMember` | who uses the device now |
+| `MemberPicker` | what the choice of a member shows, and what choosing one asks for |
+| `PinStore`, `PinService` | the PINs, and clearing a forgotten one after its member has approved the device again |
+| `MemberSettings` | the settings of one member |
+| `MemberManager` | signing a member out at the server and removing what is stored of them |
+
+`ActiveMember::switchTo()` releases the member before. Their session stops what it plays on
+the device, reports that registration as closed and registers the device again. The next
+member becomes active after that. A second switch is refused while one runs.
+
+The sessions follow `MemberStore`. A session ends when its member is removed, has to approve
+the device again, signs in with a new key, or belongs to another server than the current one.
+An answer that arrives afterwards changes nothing.
+
 ## One thread and one loop
 
 An app calls the core from one thread. `Loop` keeps the core's tasks and timers, and the app

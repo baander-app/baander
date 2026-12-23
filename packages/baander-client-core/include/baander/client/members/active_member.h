@@ -1,0 +1,48 @@
+#pragma once
+
+#include "baander/client/auth/member_store.h"
+#include "baander/client/base/scope.h"
+#include "baander/client/base/signal.h"
+#include "baander/client/members/member_done.h"
+#include "baander/client/members/member_live_sessions.h"
+
+#include <optional>
+#include <string>
+
+namespace baander::client {
+
+/**
+ * The member who uses a shared device now. The next one takes over when the one before is released, so
+ * that nothing they started goes on for somebody else.
+ */
+class ActiveMember
+{
+public:
+    /** Without live sessions there is nothing to release. */
+    ActiveMember(Loop &loop, MemberStore &members, MemberLiveSessions *sessions);
+
+    /** Empty while nobody was chosen, and after the member has gone. */
+    const std::string &id() const { return id_; }
+    std::optional<Member> member() const { return members_.find(id_); }
+
+    /** Why this member cannot take over now. */
+    std::optional<Failure> refusal(const std::string &memberId) const;
+    /** When nobody has to be released the member changes during this call, but `done` still follows later. */
+    void switchTo(const std::string &memberId, MemberDone done);
+    /** The member before is being released. */
+    bool isSwitching() const { return switching_; }
+
+    Signal<> changed;
+
+private:
+    void released(const std::string &memberId, const std::optional<Failure> &failure, const MemberDone &done);
+
+    Loop &loop_;
+    MemberStore &members_;
+    MemberLiveSessions *sessions_;
+    std::string id_;
+    bool switching_ = false;
+    Scope scope_;
+};
+
+} // namespace baander::client

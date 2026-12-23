@@ -319,7 +319,7 @@ SendArbitrator::PreviousPlayback SendArbitrator::capturePrevious(const QString &
     const QJsonValue media = snapshot.value(QStringLiteral("media"));
     if (media.isObject()) previous.media = media.toObject().toVariantMap();
     previous.position = snapshot.value(QStringLiteral("position")).toDouble(0);
-    if (PlaybackAdapter *adapter = session->endpoint()->adapter()) {
+    if (PlaybackAdapter *adapter = session->adapter()) {
         const PlaybackObservation observation = adapter->observe();
         if ((observation.observedState == QStringLiteral("playing")
              || observation.observedState == QStringLiteral("paused"))

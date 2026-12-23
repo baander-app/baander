@@ -13,9 +13,12 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPointer>
 #include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <functional>
 
 using namespace Qt::StringLiterals;
 using namespace baander::core;
@@ -71,30 +74,16 @@ class TestAdapter : public PlaybackAdapter
 {
 public:
     PlaybackObservation observation;
-    bool failPrepare = false;
-    QString failReason;
-    int prepareCalls = 0;
-    int stopCalls = 0;
-    int executeCalls = 0;
 
     void prepare(const PlaybackCommand &, PlaybackAdapterCallback done) override
     {
-        ++prepareCalls;
         PlaybackAdapterResult result;
-        if (failPrepare) {
-            result.ok = false;
-            result.rejectionReason = failReason;
-            result.error = QStringLiteral("Test prepare failure");
-        } else {
-            result.ok = true;
-            result.observation = observation;
-        }
+        result.observation = observation;
         done(result);
     }
 
     void execute(const PlaybackCommand &command, PlaybackAdapterCallback done) override
     {
-        ++executeCalls;
         PlaybackAdapterResult result;
         result.observation = observation;
         if (command.type == QStringLiteral("stop")) {
@@ -109,7 +98,6 @@ public:
 
     void stop(PlaybackAdapterCallback done) override
     {
-        ++stopCalls;
         PlaybackAdapterResult result;
         result.observation = observation;
         result.observation.observedState = QStringLiteral("stopped");
@@ -206,101 +194,29 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(shutdownDone, 5000);
     }
 
-    void failedPreparesAlwaysReturnAReason()
+    void aMemberWhoHasToApproveAgainHasNoSessionMeanwhile()
     {
         Fixture fixture;
         QVERIFY(fixture.directory.isValid());
         fixture.addMember(u"member-a"_s);
         FakeSessionServer server(fixture.tokens({u"member-a"_s}));
+        MemberLiveSessions sessions(fixture.store, fixture.keyStorage, server.baseUrl());
+        sessions.setWebSocketUrl(server.webSocketUrl());
+        sessions.start();
+        const QPointer<MemberLiveSession> first = sessions.session(u"member-a"_s);
+        QVERIFY(first);
+        QTRY_VERIFY_WITH_TIMEOUT(first->isRegistered(), 5000);
 
-        MemberLiveSession session(fixture.store, fixture.keyStorage, u"member-a"_s, server.baseUrl(),
-                                  u"11111111-1111-4111-8111-111111111111"_s, u"Living room TV"_s);
-        session.setWebSocketUrl(server.webSocketUrl());
-        TestAdapter adapter;
-        session.setAdapter(&adapter);
-        session.start();
-        QTRY_VERIFY_WITH_TIMEOUT(session.isRegistered(), 5000);
+        QVERIFY(fixture.store.setNeedsApproval(u"member-a"_s, true));
+        QVERIFY(!sessions.session(u"member-a"_s));
+        QVERIFY(!first->isConnected());
+        QTRY_VERIFY(!first);
 
-        // An adapter rejection keeps its reason.
-        adapter.failPrepare = true;
-        adapter.failReason = u"audio_codec_unsupported"_s;
-        server.sendTransferPrepare(u"member-a"_s, movie(u"video0000000000000001"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(server.acks.size() == 1, 5000);
-        QCOMPARE(server.acks.last().type, u"prepare"_s);
-        QCOMPARE(server.acks.last().ack.value(u"outcome"_s).toString(), u"rejected"_s);
-        QCOMPARE(server.acks.last().ack.value(u"rejectionReason"_s).toString(), u"audio_codec_unsupported"_s);
-
-        // A failure without a reason still names one.
-        adapter.failReason.clear();
-        server.sendTransferPrepare(u"member-a"_s, movie(u"video0000000000000001"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(server.acks.size() == 2, 5000);
-        QCOMPARE(server.acks.last().ack.value(u"outcome"_s).toString(), u"rejected"_s);
-        QCOMPARE(server.acks.last().ack.value(u"rejectionReason"_s).toString(), u"unknown"_s);
-
-        // A prompt refusal keeps its own server reason and never reaches the player.
-        int prepareCallsBefore = adapter.prepareCalls;
-        session.setPrepareDecision([](const PlaybackCommand &) { return QStringLiteral("destination_busy"); });
-        server.sendTransferPrepare(u"member-a"_s, movie(u"video0000000000000001"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(server.acks.size() == 3, 5000);
-        QCOMPARE(server.acks.last().ack.value(u"rejectionReason"_s).toString(), u"destination_busy"_s);
-        QCOMPARE(adapter.prepareCalls, prepareCallsBefore);
-
-        session.stop();
-    }
-
-    void socketDropKeepsPageIdentityQueuesReportsAndReRegisters()
-    {
-        Fixture fixture;
-        QVERIFY(fixture.directory.isValid());
-        fixture.addMember(u"member-a"_s);
-        FakeSessionServer server(fixture.tokens({u"member-a"_s}));
-
-        MemberLiveSession session(fixture.store, fixture.keyStorage, u"member-a"_s, server.baseUrl(),
-                                  u"11111111-1111-4111-8111-111111111111"_s, u"Living room TV"_s);
-        session.setWebSocketUrl(server.webSocketUrl());
-        session.setReconnectPolicy(60, 120);
-        session.start();
-        QTRY_VERIFY_WITH_TIMEOUT(session.isRegistered(), 5000);
-        const FakeSessionServer::Registration first = server.registrations.last();
-        QCOMPARE(first.epoch, 1);
-
-        server.dropSocket(u"member-a"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(!session.isConnected(), 5000);
-        QVERIFY(!session.isRegistered());
-
-        const QString firstReportedAt = u"2026-12-18T20:00:01.000Z"_s;
-        const QString secondReportedAt = u"2026-12-18T20:00:02.000Z"_s;
-        session.queueReport(u"/api/test/reports"_s, QJsonObject{
-            {u"reportedAt"_s, firstReportedAt}, {u"positionSeconds"_s, 12.5},
-        });
-        session.queueReport(u"/api/test/reports"_s, QJsonObject{
-            {u"reportedAt"_s, secondReportedAt}, {u"positionSeconds"_s, 15.0},
-        });
-        QCOMPARE(session.reports()->size(), 2);
-        QCOMPARE(server.reports.size(), 0);
-
-        QTRY_VERIFY_WITH_TIMEOUT(session.isRegistered(), 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(server.registrations.size() == 2, 5000);
-        const FakeSessionServer::Registration second = server.registrations.last();
-        QCOMPARE(second.memberId, first.memberId);
-        QCOMPARE(second.endpointId, first.endpointId);
-        QCOMPARE(second.pageId, first.pageId);
-        QCOMPARE(second.pageId, processPageIdentity());
-        QCOMPARE(second.epoch, first.epoch + 1);
-        QVERIFY(second.incarnationId != first.incarnationId);
-        QVERIFY(session.endpoint()->endpoint().incarnationId == second.incarnationId);
-
-        QTRY_VERIFY_WITH_TIMEOUT(server.reports.size() == 2, 5000);
-        QCOMPARE(server.reports.at(0).body.value(u"reportedAt"_s).toString(), firstReportedAt);
-        QCOMPARE(server.reports.at(0).body.value(u"positionSeconds"_s).toDouble(), 12.5);
-        QCOMPARE(server.reports.at(1).body.value(u"reportedAt"_s).toString(), secondReportedAt);
-        QCOMPARE(server.reports.at(1).body.value(u"positionSeconds"_s).toDouble(), 15.0);
-        QVERIFY(server.reports.at(0).seq < server.reports.at(1).seq);
-        // Reports waited for the registration answer after the reconnect.
-        QVERIFY(second.seq < server.reports.at(0).seq);
-        // The server records a report before its answer reaches the client, which dequeues it.
-        QTRY_VERIFY_WITH_TIMEOUT(session.reports()->size() == 0, 5000);
-        session.stop();
+        QVERIFY(fixture.store.setNeedsApproval(u"member-a"_s, false));
+        QVERIFY(sessions.session(u"member-a"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(sessions.session(u"member-a"_s)->isRegistered(), 5000);
+        // The app may end before a session that is over has been deleted.
+        QVERIFY(fixture.store.setNeedsApproval(u"member-a"_s, true));
     }
 
     void leavingMemberReleasesSessionAndNextSendArrivesAsPrepare()
@@ -375,8 +291,10 @@ private slots:
         QVERIFY(boxB->isRegistered());
         QVERIFY(sessions.session(u"member-a"_s)->isRegistered());
 
-        // AE8: after the switch B's next send is a transfer with a prepare, not a direct control.
-        boxB->setPrepareDecision([](const PlaybackCommand &) { return QStringLiteral("declined_at_destination"); });
+        // After the switch B's next send is a transfer with a prepare, not a direct control.
+        boxB->setPrepareGate([](const PlaybackCommand &, const std::function<void(const QString &)> &answer) {
+            answer(u"declined_at_destination"_s);
+        });
         const int commandsBefore = server.commandsSent.size();
         const int acksBefore = server.acks.size();
         server.sendTransferPrepare(u"member-b"_s, movie(u"video0000000000000001"_s), 0.0);

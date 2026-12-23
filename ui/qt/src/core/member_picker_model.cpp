@@ -1,49 +1,38 @@
 #include "core/member_picker_model.h"
 
+#include "core/bridge/convert.h"
+
 #include <QVariantMap>
 
 namespace baander::core {
 
 MemberPickerModel::MemberPickerModel(MemberStore &store, PinStore &pins, ActiveMember *active, QObject *parent)
     : QObject(parent)
-    , store_(store)
-    , pins_(pins)
-    , active_(active)
+    , picker_(store.core(), pins.core(), active->core())
 {
-    connect(&store_, &MemberStore::membersChanged, this, &MemberPickerModel::entriesChanged);
-    connect(&pins_, &PinStore::pinChanged, this, [this](const QString &) { emit entriesChanged(); });
-    if (active_ != nullptr) {
-        connect(active_, &ActiveMember::activeMemberChanged, this, &MemberPickerModel::entriesChanged);
-    }
+    scope_.connect(picker_.changed, [this] { emit entriesChanged(); });
 }
 
 QVariantList MemberPickerModel::entries() const
 {
-    QVariantList result;
-    const QList<Member> members = store_.members();
-    for (const Member &member : members) {
-        QVariantMap entry;
-        entry.insert(QStringLiteral("id"), member.id);
-        entry.insert(QStringLiteral("displayName"), member.displayName);
-        entry.insert(QStringLiteral("avatar"), member.avatar);
-        entry.insert(QStringLiteral("needsApproval"), member.needsApproval);
-        entry.insert(QStringLiteral("hasPin"), pins_.hasPin(member.id));
-        entry.insert(QStringLiteral("isActive"), active_ != nullptr && active_->memberId() == member.id);
-        int lockedSeconds = 0;
-        pins_.isLocked(member.id, &lockedSeconds);
-        entry.insert(QStringLiteral("lockedForSeconds"), lockedSeconds);
-        result.append(entry);
+    QVariantList entries;
+    for (const client::PickerEntry &entry : picker_.entries()) {
+        entries.append(QVariantMap{
+            {QStringLiteral("id"), toQt(entry.member.id)},
+            {QStringLiteral("displayName"), toQt(entry.member.displayName)},
+            {QStringLiteral("avatar"), toQt(entry.member.avatar)},
+            {QStringLiteral("needsApproval"), entry.member.needsApproval},
+            {QStringLiteral("hasPin"), entry.hasPin},
+            {QStringLiteral("isActive"), entry.isActive},
+            {QStringLiteral("lockedForSeconds"), static_cast<int>(entry.lockedFor.count())},
+        });
     }
-    return result;
+    return entries;
 }
 
 MemberPickerModel::PickAction MemberPickerModel::actionFor(const QString &memberId) const
 {
-    const auto member = store_.find(memberId);
-    if (!member) return PickAction::Missing;
-    if (member->needsApproval) return PickAction::ApproveAgain;
-    if (pins_.hasPin(memberId)) return PickAction::AskPin;
-    return PickAction::Select;
+    return picker_.actionFor(toCore(memberId));
 }
 
 } // namespace baander::core

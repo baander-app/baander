@@ -111,6 +111,14 @@ add_executable(baander_client_tests
     media/viewing_client_test.cpp
     media/viewing_progress_test.cpp
     media/viewing_test.cpp
+    members/active_member_test.cpp
+    members/member_api_test.cpp
+    members/member_lists_test.cpp
+    members/member_live_session_test.cpp
+    members/member_live_sessions_test.cpp
+    members/member_manager_test.cpp
+    members/offline_report_queue_test.cpp
+    members/pin_service_test.cpp
     members/pin_store_test.cpp
     members/watch_together_test.cpp
     party/party_client_test.cpp

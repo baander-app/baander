@@ -9,6 +9,8 @@
 #include <QString>
 #include <QUrl>
 
+#include <memory>
+
 namespace baander::core {
 
 class ApiClient;
@@ -23,6 +25,8 @@ class LiveSocket : public QObject
 
 public:
     explicit LiveSocket(ApiClient *api, QObject *parent = nullptr);
+    /** Shows a socket and its API client that another object of the core owns and that outlive this one. */
+    LiveSocket(client::LiveSocket &socket, client::ApiClient &api, QObject *parent = nullptr);
 
     /** Connects to this address instead of the server's. */
     void setWebSocketUrl(const QUrl &url);
@@ -46,9 +50,13 @@ signals:
     void errorOccurred(const QString &message);
 
 private:
+    void connectSignals();
+
     client::ApiClient &api_;
     QtWebSocket webSocket_;
-    client::LiveSocket socket_;
+    /** Only for a socket of its own. */
+    std::unique_ptr<client::LiveSocket> own_;
+    client::LiveSocket &socket_;
     client::Scope scope_;
 };
 

@@ -142,6 +142,15 @@ add_library(baander-client STATIC
     src/media/viewing.cpp
     src/media/viewing_client.cpp
     src/media/viewing_progress.cpp
+    src/members/active_member.cpp
+    src/members/member_api.cpp
+    src/members/member_live_session.cpp
+    src/members/member_live_sessions.cpp
+    src/members/member_manager.cpp
+    src/members/member_picker.cpp
+    src/members/member_settings.cpp
+    src/members/offline_report_queue.cpp
+    src/members/pin_service.cpp
     src/members/pin_store.cpp
     src/members/watch_together.cpp
     src/members/watch_together_reporter.cpp

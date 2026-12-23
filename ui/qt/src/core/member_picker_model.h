@@ -4,33 +4,25 @@
 #include "core/member_store.h"
 #include "core/pin_store.h"
 
+#include "baander/client/base/scope.h"
+#include "baander/client/members/member_picker.h"
+
 #include <QObject>
 #include <QString>
 #include <QVariantList>
 
 namespace baander::core {
 
-/**
- * The who's-listening picker entries: members with their avatar, approval-again mark, PIN
- * presence, lock state and active mark. It follows the member store, the PIN store and the
- * active member.
- */
+/** The client core's MemberPicker as a list for QML. */
 class MemberPickerModel : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
 
 public:
-    enum class PickAction {
-        Select,
-        AskPin,
-        ApproveAgain,
-        Missing,
-    };
-    Q_ENUM(PickAction)
+    using PickAction = client::PickAction;
 
-    MemberPickerModel(MemberStore &store, PinStore &pins, ActiveMember *active = nullptr,
-                      QObject *parent = nullptr);
+    MemberPickerModel(MemberStore &store, PinStore &pins, ActiveMember *active, QObject *parent = nullptr);
 
     QVariantList entries() const;
     PickAction actionFor(const QString &memberId) const;
@@ -39,9 +31,8 @@ signals:
     void entriesChanged();
 
 private:
-    MemberStore &store_;
-    PinStore &pins_;
-    ActiveMember *active_ = nullptr;
+    client::MemberPicker picker_;
+    client::Scope scope_;
 };
 
 } // namespace baander::core

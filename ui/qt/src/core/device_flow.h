@@ -27,6 +27,8 @@ public:
 
     DeviceFlow(ApiClient *api, KeyStorage &keyStorage, MemberStore &memberStore, QObject *parent = nullptr);
 
+    client::DeviceFlow &core() { return flow_; }
+
     State state() const { return flow_.state(); }
     QString stateName() const;
     QString serverBaseUrl() const { return api_->baseUrl().toString(); }

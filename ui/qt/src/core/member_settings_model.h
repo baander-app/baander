@@ -5,15 +5,15 @@
 #include "core/pin_service.h"
 #include "core/pin_store.h"
 
+#include "baander/client/base/scope.h"
+#include "baander/client/members/member_settings.h"
+
 #include <QObject>
 #include <QString>
 
 namespace baander::core {
 
-/**
- * Member settings for one entry: its PIN state and change/clear actions, plus the box's key
- * storage backend and summary in use for new sign-in keys.
- */
+/** The client core's MemberSettings in Qt's types, with where this device keeps new sign-in keys. */
 class MemberSettingsModel : public QObject
 {
     Q_OBJECT
@@ -29,24 +29,23 @@ class MemberSettingsModel : public QObject
     Q_PROPERTY(bool clearingPin READ clearingPin NOTIFY clearingPinChanged)
 
 public:
-    MemberSettingsModel(MemberStore &store, PinStore &pins, PinService &pinService,
-                        KeyStorage &keyStorage, QObject *parent = nullptr);
+    MemberSettingsModel(MemberStore &store, PinStore &pins, PinService &pinService, KeyStorage &keyStorage, QObject *parent = nullptr);
 
-    QString memberId() const { return memberId_; }
+    QString memberId() const;
     void setMemberId(const QString &memberId);
     QString displayName() const;
     QString avatar() const;
     bool hasPin() const;
-    bool pinLocked() const;
+    bool pinLocked() const { return lockedForSeconds() > 0; }
     int lockedForSeconds() const;
     QString keyStorageBackend() const;
     QString keyStorageSummary() const;
-    QString errorMessage() const { return errorMessage_; }
-    bool clearingPin() const { return clearingPin_; }
+    QString errorMessage() const;
+    bool clearingPin() const { return settings_.isClearingPin(); }
 
-    Q_INVOKABLE bool setPin(const QString &newPin);
+    Q_INVOKABLE bool setPin(const QString &newPin) { return changePin({}, newPin); }
     Q_INVOKABLE bool changePin(const QString &currentPin, const QString &newPin);
-    Q_INVOKABLE void clearPin();
+    Q_INVOKABLE void clearPin() { settings_.clearPin(); }
 
 signals:
     void changed();
@@ -56,16 +55,10 @@ signals:
     void clearPinFinished(bool ok, const QString &error);
 
 private:
-    bool applyPinResult(const PinStore::Result &result);
-    void setErrorMessage(const QString &message);
-
-    MemberStore &store_;
     PinStore &pins_;
-    PinService &pinService_;
     KeyStorage &keyStorage_;
-    QString memberId_;
-    QString errorMessage_;
-    bool clearingPin_ = false;
+    client::MemberSettings settings_;
+    client::Scope scope_;
 };
 
 } // namespace baander::core

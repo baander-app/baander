@@ -1,64 +1,59 @@
 #pragma once
 
+#include "core/bridge/member_done.h"
+#include "core/bridge/qt_http.h"
+#include "core/bridge/qt_web_socket.h"
 #include "core/key_storage.h"
 #include "core/member_live_session.h"
 #include "core/member_store.h"
 
+#include "baander/client/base/scope.h"
+#include "baander/client/members/member_live_sessions.h"
+
 #include <QHash>
+#include <QList>
+#include <QNetworkAccessManager>
 #include <QObject>
 #include <QString>
 #include <QUrl>
 
-#include <functional>
-
 namespace baander::core {
 
-/**
- * The live sockets and `tv` playback endpoints of every signed-in member on the box. Each member
- * has their own API client, socket, endpoint and report queue; all share the process page identity.
- */
+/** The client core's MemberLiveSessions for this TV, in Qt's types. */
 class MemberLiveSessions : public QObject
 {
     Q_OBJECT
 
 public:
-    using DoneCallback = std::function<void(bool ok, const QString &error)>;
-
-    MemberLiveSessions(MemberStore &store, KeyStorage &keys, QUrl serverBaseUrl,
-                       QString deviceId = {}, QString deviceName = {},
-                       QObject *parent = nullptr);
+    /** Without an ID the device gets one for this run, and without a name that of a TV. */
+    MemberLiveSessions(MemberStore &store, KeyStorage &keys, const QUrl &serverBaseUrl, const QString &deviceId = {},
+                       const QString &deviceName = {}, QObject *parent = nullptr);
     ~MemberLiveSessions() override;
 
-    QString deviceId() const { return deviceId_; }
-    QString deviceName() const { return deviceName_; }
-    QString pageId() const { return processPageIdentity(); }
-    void setServerBaseUrl(const QUrl &url) { serverBaseUrl_ = url; }
+    client::MemberLiveSessions &core() { return sessions_; }
+
+    void setServerBaseUrl(const QUrl &url);
+    /** Connects to this address instead of the server's. */
     void setWebSocketUrl(const QUrl &url);
 
-    void start();
-    MemberLiveSession *startMember(const QString &memberId);
-    MemberLiveSession *session(const QString &memberId) const;
-    QList<MemberLiveSession *> sessions() const;
-    void leaveMember(const QString &memberId, DoneCallback callback = {});
-    void shutdown(DoneCallback callback = {});
+    void start() { sessions_.start(); }
+    MemberLiveSession *session(const QString &memberId) const { return shown_.value(memberId); }
+    QList<MemberLiveSession *> sessions() const { return shown_.values(); }
+    void leaveMember(const QString &memberId, MemberDone callback = {});
+    void shutdown(MemberDone callback = {});
 
 signals:
     void sessionStarted(const QString &memberId);
-    void memberLeft(const QString &memberId);
     void memberError(const QString &memberId, const QString &message);
-    void shutdownFinished();
 
 private:
-    void reconcileMembers();
-    void emitShutdownFinished();
-
-    MemberStore &store_;
-    KeyStorage &keys_;
-    QUrl serverBaseUrl_;
-    QString deviceId_;
-    QString deviceName_;
-    QUrl webSocketUrl_;
-    QHash<QString, MemberLiveSession *> sessions_;
+    client::PlaybackDevice device_;
+    QNetworkAccessManager network_;
+    QtHttp http_{&network_};
+    QtWebSocket webSocket_;
+    client::MemberLiveSessions sessions_;
+    QHash<QString, MemberLiveSession *> shown_;
+    client::Scope scope_;
 };
 
 } // namespace baander::core

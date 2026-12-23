@@ -1,6 +1,7 @@
 qt_add_library(core STATIC
     identity.cpp identity.h
     device_identity.cpp device_identity.h
+    bridge/member_done.h
     bridge/continuous_clock.cpp bridge/continuous_clock.h
     bridge/convert.cpp bridge/convert.h
     bridge/qt_files.cpp bridge/qt_files.h
@@ -32,7 +33,6 @@ qt_add_library(core STATIC
     tv_client.h
     playback_adapter.cpp playback_adapter.h
     live_socket.cpp live_socket.h
-    offline_report_queue.cpp offline_report_queue.h
     playback_authority.cpp playback_authority.h
     playback_endpoint_client.cpp playback_endpoint_client.h
     playback_session_client.cpp playback_session_client.h

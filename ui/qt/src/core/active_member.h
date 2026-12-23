@@ -1,21 +1,18 @@
 #pragma once
 
+#include "core/bridge/member_done.h"
 #include "core/member_live_sessions.h"
 #include "core/member_store.h"
+
+#include "baander/client/base/scope.h"
+#include "baander/client/members/active_member.h"
 
 #include <QObject>
 #include <QString>
 
-#include <functional>
-#include <optional>
-
 namespace baander::core {
 
-/**
- * The member currently listening on the box. Switching to another member releases the previous
- * member's live session through MemberLiveSessions (stop acknowledgement, close report and a
- * fresh endpoint incarnation), so nothing the previous member started stays playing on the box.
- */
+/** The client core's ActiveMember in Qt's types. */
 class ActiveMember : public QObject
 {
     Q_OBJECT
@@ -24,29 +21,25 @@ class ActiveMember : public QObject
     Q_PROPERTY(bool hasActiveMember READ hasActiveMember NOTIFY activeMemberChanged)
 
 public:
-    using DoneCallback = std::function<void(bool ok, const QString &error)>;
+    using DoneCallback = MemberDone;
 
     ActiveMember(MemberStore &store, MemberLiveSessions *sessions = nullptr, QObject *parent = nullptr);
 
-    QString memberId() const { return memberId_; }
+    client::ActiveMember &core() { return active_; }
+
+    QString memberId() const;
     QString displayName() const;
-    bool hasActiveMember() const { return !memberId_.isEmpty(); }
-    std::optional<Member> member() const;
+    bool hasActiveMember() const { return !active_.id().empty(); }
 
-    void setSessions(MemberLiveSessions *sessions) { sessions_ = sessions; }
-
+    /** The callback comes during this call when nobody has to be released. */
     void switchTo(const QString &memberId, DoneCallback callback = {});
-    void clear();
 
 signals:
     void activeMemberChanged();
 
 private:
-    void activate(const QString &memberId);
-
-    MemberStore &store_;
-    MemberLiveSessions *sessions_ = nullptr;
-    QString memberId_;
+    client::ActiveMember active_;
+    client::Scope scope_;
 };
 
 } // namespace baander::core

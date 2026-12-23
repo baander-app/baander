@@ -15,7 +15,21 @@ QString serializedOrigin(const QUrl &baseUrl)
 LiveSocket::LiveSocket(ApiClient *api, QObject *parent)
     : QObject(parent)
     , api_(api->coreClient())
-    , socket_(appLoop(), api_, webSocket_)
+    , own_(std::make_unique<client::LiveSocket>(appLoop(), api_, webSocket_))
+    , socket_(*own_)
+{
+    connectSignals();
+}
+
+LiveSocket::LiveSocket(client::LiveSocket &socket, client::ApiClient &api, QObject *parent)
+    : QObject(parent)
+    , api_(api)
+    , socket_(socket)
+{
+    connectSignals();
+}
+
+void LiveSocket::connectSignals()
 {
     scope_.connect(socket_.connected, [this] { emit connected(); });
     scope_.connect(socket_.disconnected, [this] { emit disconnected(); });

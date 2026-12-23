@@ -43,6 +43,8 @@ public:
     /** The directory is the `pins` one of the data directory, as for the member store. */
     explicit PinStore(const QString &directory = {}, QObject *parent = nullptr);
 
+    client::PinStore &core() { return pins_; }
+
     QString directory() const { return storage_.path("pins"); }
     QString pinFilePath(const QString &memberId) const;
 

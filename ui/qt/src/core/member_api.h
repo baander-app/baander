@@ -1,8 +1,11 @@
 #pragma once
 
 #include "core/api_client.h"
+#include "core/bridge/qt_http.h"
 #include "core/key_storage.h"
 #include "core/member_store.h"
+
+#include "baander/client/members/member_api.h"
 
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -13,34 +16,27 @@
 
 namespace baander::core {
 
-/**
- * An ApiClient configured for one stored member: loads that member's DPoP key from the
- * recorded backend and its token pair from the member store, signs requests with the TV
- * device client id and persists token refreshes back to the member store.
- */
+/** What the client core's member classes share here: the app's loop and log, and the TV client. */
+client::MemberAccess memberAccess(client::Http &http, MemberStore &store, KeyStorage &keys);
+
+/** The client core's MemberApi in Qt's types. */
 class MemberApi : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(bool ready READ isReady NOTIFY readyChanged)
-    Q_PROPERTY(QString error READ error NOTIFY readyChanged)
-    Q_PROPERTY(QString memberId READ memberId CONSTANT)
 
 public:
-    MemberApi(MemberStore &store, KeyStorage &keys, QUrl baseUrl, QString memberId,
-              QNetworkAccessManager *manager = nullptr, QObject *parent = nullptr);
+    MemberApi(MemberStore &store, KeyStorage &keys, const QUrl &baseUrl, const QString &memberId, QObject *parent = nullptr);
 
-    bool isReady() const { return client_ != nullptr && error_.isEmpty(); }
+    bool isReady() const { return client_ != nullptr; }
+    /** Why there is no client. */
     QString error() const { return error_; }
-    QString memberId() const { return memberId_; }
-    ApiClient *client() const { return client_; }
-
-signals:
-    void readyChanged();
-    void memberNeedsApproval(const QString &memberId);
+    ApiClient *client() const { return client_.get(); }
 
 private:
-    QString memberId_;
-    ApiClient *client_ = nullptr;
+    QNetworkAccessManager network_;
+    QtHttp http_{&network_};
+    std::unique_ptr<client::MemberApi> api_;
+    std::unique_ptr<ApiClient> client_;
     QString error_;
 };
 
