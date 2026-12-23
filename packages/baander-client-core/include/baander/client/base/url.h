@@ -81,4 +81,7 @@ private:
     std::optional<std::string> fragment_;
 };
 
+/** Whether this is a whole address on the web. A player opens other ones too, a path or a file of the device among them. */
+bool isWebAddress(std::string_view text);
+
 } // namespace baander::client

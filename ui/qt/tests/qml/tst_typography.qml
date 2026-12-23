@@ -14,6 +14,14 @@ TestCase {
     Component { id: desktopField; DesktopTextField { width: 240 } }
     Component { id: desktopArea; DesktopTextArea { width: 240; height: 120 } }
 
+    function test_tv_text_shows_markup_literally() {
+        const name = "Bad <img src=\"http://127.0.0.1:1/x.png\" width=\"400\" height=\"400\"> <b>name</b>";
+        const label = createTemporaryObject(tvText, this, { text: name });
+        const reference = createTemporaryObject(tvText, this, { text: "Bad name" });
+        compare(label.implicitHeight, reference.implicitHeight);
+        verify(label.implicitWidth > reference.implicitWidth * 4);
+    }
+
     function test_script_profile_and_tokens_match_the_design_rules() {
         const thai = Typography.scriptProfile("ไทย");
         compare(thai.thai, true);

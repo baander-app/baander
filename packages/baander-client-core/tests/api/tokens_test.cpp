@@ -2,6 +2,9 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
+#include <limits>
+
 using namespace baander::client;
 using namespace std::chrono_literals;
 
@@ -34,6 +37,14 @@ TEST_CASE("an answer without a refresh token keeps the previous one")
 {
     const Json answer = Json::object({{"access_token", "a"}, {"expires_in", 60}});
     CHECK(tokensFromAnswer(TokenShape::OAuth, answer, kNow, "earlier")->refreshToken == "earlier");
+}
+
+TEST_CASE("a lifetime that no clock reaches ends far in the future")
+{
+    const Json answer = Json::object({{"access_token", "a"}, {"expires_in", std::numeric_limits<std::int64_t>::max()}});
+    const auto tokens = tokensFromAnswer(TokenShape::OAuth, answer, kNow);
+    REQUIRE(tokens);
+    CHECK(*tokens->expiresAt > kNow + std::chrono::years(1));
 }
 
 TEST_CASE("an answer without a token or a lifetime is refused")

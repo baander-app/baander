@@ -61,7 +61,7 @@ struct ApiRequest {
     /** Fails the request when nothing is transferred for this long; 0 waits as long as the system does. */
     int timeoutMs = 0;
     /** Fails the request when the answer is larger; 0 for no limit. */
-    qsizetype maximumBody = 0;
+    qsizetype maximumBody = baander::client::kMaximumBody;
 };
 
 /** The client core's ApiClient for one signed-in member, in Qt's types and on the app's loop. */

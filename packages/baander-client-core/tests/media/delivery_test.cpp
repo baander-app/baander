@@ -154,6 +154,8 @@ TEST_CASE("a delivery that cannot be played from is refused")
              R"({"kind": "original", "url": "https://tv.baander.app/stream", "requestId": "request-2"})",
              R"({"kind": "original", "requestId": "request-1"})",
              R"({"kind": "cached", "url": " ", "requestId": "request-1"})",
+             R"({"kind": "cached", "url": "file:///etc/hostname", "requestId": "request-1"})",
+             R"({"kind": "original", "url": "/etc/hostname", "requestId": "request-1"})",
              R"({"kind": "copy", "url": "https://tv.baander.app/stream", "requestId": "request-1"})",
              R"({"kind": "encoded", "requestId": "request-1", "selection": {"container": "mp4", "transport": "tape"}})",
              R"({"kind": "encoded", "requestId": "request-1", "selection": {"transport": "hls"}})",
@@ -166,7 +168,7 @@ TEST_CASE("a delivery that cannot be played from is refused")
         CHECK(delivery.error().status == 200);
     }
     // A song has no request id to compare.
-    CHECK(f.answered(R"({"kind": "original", "url": "/stream"})", ""));
+    CHECK(f.answered(R"({"kind": "original", "url": "https://tv.baander.app/stream"})", ""));
 }
 
 TEST_CASE("a refused delivery keeps the server's words and reason")

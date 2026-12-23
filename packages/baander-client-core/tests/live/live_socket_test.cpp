@@ -138,6 +138,15 @@ TEST_CASE_FIXTURE(Fixture, "Without a server the socket says so and tries again"
     CHECK(ticketsAsked() == 1);
 }
 
+TEST_CASE_FIXTURE(Fixture, "A ticket that does not come is asked for again")
+{
+    socket->start();
+    CHECK(http.last().request.inactivityTimeout == 15s);
+    http.last().fail(HttpError::TimedOut);
+    clock.advance(30s);
+    CHECK(ticketsAsked() == 2);
+}
+
 TEST_CASE_FIXTURE(Fixture, "A connection that does not open in 15 seconds is given up")
 {
     socket->start();

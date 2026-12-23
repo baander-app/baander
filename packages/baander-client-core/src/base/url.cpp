@@ -291,4 +291,10 @@ std::string Url::text() const
     return out;
 }
 
+bool isWebAddress(std::string_view text)
+{
+    const auto address = Url::parse(text);
+    return address && address->isHttp() && !address->host().empty();
+}
+
 } // namespace baander::client

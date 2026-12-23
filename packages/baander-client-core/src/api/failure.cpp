@@ -19,7 +19,7 @@ Described describe(NotSent reason)
     switch (reason) {
     case NotSent::NoServer: return {"no_server", "No server is set up."};
     case NotSent::SignedOut: return {"signed_out", "You are not signed in."};
-    case NotSent::AccountChanged: return {"account_changed", "The signed-in account changed before the request was sent."};
+    case NotSent::AccountChanged: return {"account_changed", "The signed-in account changed before the server answered."};
     case NotSent::KeyFailed: return {"key_failed", "The key of this sign-in cannot be used."};
     case NotSent::None: break;
     }

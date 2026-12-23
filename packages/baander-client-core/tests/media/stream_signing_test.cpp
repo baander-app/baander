@@ -69,12 +69,12 @@ TEST_CASE("a signed stream tells where it starts and until when it plays")
 {
     Fixture f;
     f.sign();
-    f.http.last().answer(200, *Json::parse(R"({"url": "/api/transcode/video-1/master.m3u8?exp=100", "exp": 200, "sessionId": "session-1",
+    f.http.last().answer(200, *Json::parse(R"({"url": "https://tv.baander.app/api/transcode/video-1/master.m3u8?exp=100", "exp": 200, "sessionId": "session-1",
         "jobIds": ["job-1", null], "duration": 6960.5, "startTime": 0, "ready": true, "status": "running", "renditionSet": "set-1"})"));
     REQUIRE(f.answer);
     REQUIRE(*f.answer);
     const SignedStream &stream = **f.answer;
-    CHECK(stream.url == "/api/transcode/video-1/master.m3u8?exp=100");
+    CHECK(stream.url == "https://tv.baander.app/api/transcode/video-1/master.m3u8?exp=100");
     CHECK(stream.sessionId == "session-1");
     CHECK(stream.jobIds == std::vector<std::string>{"job-1"});
     CHECK(stream.duration == 6960.5);
@@ -85,7 +85,7 @@ TEST_CASE("a signed stream tells where it starts and until when it plays")
     CHECK(stream.expiresAt == WallTime(seconds(201)));
 
     f.sign();
-    f.http.last().answer(200, *Json::parse(R"({"url": "/api/transcode/video-1/master.m3u8?exp=100", "ready": false, "preparationStage": "probing"})"));
+    f.http.last().answer(200, *Json::parse(R"({"url": "https://tv.baander.app/api/transcode/video-1/master.m3u8?exp=100", "ready": false, "preparationStage": "probing"})"));
     CHECK((*f.answer)->expiresAt == WallTime(seconds(101)));
     CHECK_FALSE((*f.answer)->startTime);
     CHECK((*f.answer)->preparationStage == "probing");
@@ -115,11 +115,14 @@ TEST_CASE("ended sessions give the reason next to the error")
     CHECK(f.answer->error().failure.reason == "expired");
 }
 
-TEST_CASE("a signing answer that is no object cannot be used")
+TEST_CASE("a signing answer that is no object or leads off the web cannot be used")
 {
     Fixture f;
-    f.sign();
-    f.http.last().answer(200);
-    REQUIRE(f.answer);
-    CHECK(f.answer->error().failure.code == "answer_invalid");
+    for (const Json &answer : {Json(), Json::object({{"url", "file:///etc/hostname"}, {"ready", true}}), Json::object({{"url", "/etc/hostname"}, {"ready", true}})}) {
+        f.sign();
+        f.http.last().answer(200, answer);
+        REQUIRE(f.answer);
+        REQUIRE_FALSE(*f.answer);
+        CHECK(f.answer->error().failure.code == "answer_invalid");
+    }
 }

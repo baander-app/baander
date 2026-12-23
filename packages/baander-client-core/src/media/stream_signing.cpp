@@ -35,8 +35,9 @@ Json requestBody(const StreamSignRequest &request)
     return body;
 }
 
-SignedStream readStream(const Json &answer)
+std::optional<SignedStream> readStream(const Json &answer)
 {
+    if (!answer.isObject()) return std::nullopt;
     SignedStream stream{
         .url = answer["url"].string(),
         .sessionId = answer["sessionId"].string(),
@@ -49,6 +50,7 @@ SignedStream readStream(const Json &answer)
         .preparationStage = answer["preparationStage"].string(),
         .expiresAt = {},
     };
+    if (!stream.url.empty() && !isWebAddress(stream.url)) return std::nullopt;
     const std::int64_t expires = answer["exp"].integer();
     stream.expiresAt = expires > 0 ? std::optional(WallTime(seconds(expires + 1))) : signedUrlExpiry(stream.url);
     return stream;
@@ -61,7 +63,9 @@ ApiClient::RequestId signStream(Loop &loop, ApiClient &api, const StreamSignRequ
 {
     return api.send(jsonRequest("POST", "/api/stream/sign", requestBody(request)), [&loop, done = std::move(done)](const ApiAnswer &answer) {
         const Json &json = answer.json();
-        if (answer.ok() && json.isObject()) return done(readStream(json));
+        if (answer.ok()) {
+            if (const auto stream = readStream(json)) return done(*stream);
+        }
         SignRefusal refusal{
             .failure = answer.ok() ? unreadable(answer, loop.wallNow()) : failureOf(answer, loop.wallNow()),
             .preparationStage = json["error"]["details"]["preparationStage"].string(),

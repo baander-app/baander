@@ -36,6 +36,9 @@ public:
     virtual ~HttpSink() = default;
 };
 
+/** Far above every answer of the server that is kept in memory. */
+inline constexpr std::size_t kMaximumBody = 64 * 1024 * 1024;
+
 struct HttpRequest
 {
     std::string method = "GET";
@@ -47,7 +50,7 @@ struct HttpRequest
     /** Fails the request when nothing is transferred for this long; 0 waits as long as the system does. */
     milliseconds inactivityTimeout{0};
     /** Fails the request when more bytes than this are kept in memory; 0 for no limit. */
-    std::size_t maximumBody = 0;
+    std::size_t maximumBody = kMaximumBody;
     std::shared_ptr<HttpSink> sink;
 };
 

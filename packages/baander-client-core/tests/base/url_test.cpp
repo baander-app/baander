@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <string>
+
 using namespace baander::client;
 
 namespace {
@@ -80,4 +82,17 @@ TEST_CASE("queries and segments")
     CHECK(Query{{"a", "1"}}.appendedTo("/api/x?b=2") == "/api/x?b=2&a=1");
     CHECK(percentEncoded("AC/DC ø") == "AC%2FDC%20%C3%B8");
     CHECK(percentDecoded("AC%2fDC%20%C3%B8 100%") == "AC/DC ø 100%");
+}
+
+TEST_CASE("only a whole address on the web is one")
+{
+    for (const std::string address : {"https://tv.baander.app/stream?sig=1", "http://192.0.2.7:8000/;", "HTTP://radio.baander.app"}) {
+        CAPTURE(address);
+        CHECK(isWebAddress(address));
+    }
+    for (const std::string address : {"", " ", "/api/stream", "/etc/hostname", "file:///etc/hostname", "av://lavfi:sine", "smb://host/share",
+                                "\\\\host\\share", "C:\\file.mp3", "https:stream", "https://", "//tv.baander.app/stream"}) {
+        CAPTURE(address);
+        CHECK_FALSE(isWebAddress(address));
+    }
 }

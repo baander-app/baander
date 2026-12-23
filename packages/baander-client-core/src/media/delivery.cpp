@@ -1,7 +1,7 @@
 #include "baander/client/media/delivery.h"
 
 #include "baander/client/api/fetch.h"
-#include "baander/client/base/text.h"
+#include "baander/client/base/url.h"
 
 #include <algorithm>
 #include <array>
@@ -110,7 +110,7 @@ std::optional<Delivery> readDelivery(const Json &answer, const std::string &requ
     if (delivery.kind == DeliveryKind::Copy && !delivery.selection) return std::nullopt;
     if (delivery.kind != DeliveryKind::Encoded && delivery.kind != DeliveryKind::Incompatible) {
         delivery.url = answer["url"].string();
-        if (trimmed(delivery.url).empty()) return std::nullopt;
+        if (!isWebAddress(delivery.url)) return std::nullopt;
     }
     return delivery;
 }

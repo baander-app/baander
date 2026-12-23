@@ -197,6 +197,18 @@ TEST_CASE("the first-party refresh has its own route and its own refusals")
         CHECK(rejections.empty());
         CHECK(f.failure(0).status == 503);
     }
+    SUBCASE("neither does one that does not answer, and the next request asks again")
+    {
+        CHECK(f.http.last().request.inactivityTimeout == 10s);
+        CHECK(f.http.last().request.maximumBody == kMaximumBody);
+        f.get("/api/b");
+        f.http.last().fail(HttpError::TimedOut);
+        CHECK(rejections.empty());
+        CHECK(f.failure(0).code == "server_timeout");
+        CHECK(f.answers.size() == 2);
+        f.get("/api/c");
+        CHECK(f.http.last().target() == "https://music.baander.app/api/auth/refresh");
+    }
     SUBCASE("neither does a lost connection")
     {
         f.http.last().fail(HttpError::Unreachable, "Connection refused");

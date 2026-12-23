@@ -10,6 +10,8 @@ namespace baander::client {
 namespace {
 
 constexpr seconds kLiveTimeout{5};
+/** The other requests wait for a refresh. The server takes the same refresh token again for a while after a lost answer. */
+constexpr seconds kTokenTimeout{10};
 /** A token that expires within this time is refreshed. */
 constexpr seconds kRefreshLeeway{30};
 
@@ -95,6 +97,7 @@ ApiClient::RequestId ApiClient::requestToken(const Json &parameters, Callback ca
 {
     ApiRequest request = jsonRequest("POST", "/api/oauth/token", parameters);
     request.credentials = Credentials::Key;
+    request.inactivityTimeout = kTokenTimeout;
     return send(std::move(request), std::move(callback));
 }
 
@@ -248,6 +251,7 @@ void ApiClient::refresh(RefreshWaiter waiter)
     if (shape_ == TokenShape::FirstParty) {
         ApiRequest request = jsonRequest("POST", "/api/auth/refresh", Json::object({{"refreshToken", tokens_.refreshToken}}));
         request.credentials = Credentials::Key;
+        request.inactivityTimeout = kTokenTimeout;
         send(std::move(request), answered);
         return;
     }

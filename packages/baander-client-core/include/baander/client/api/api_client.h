@@ -39,7 +39,7 @@ struct ApiRequest
     /** Replace the ones the client sets. */
     HttpHeaders headers;
     milliseconds inactivityTimeout{0};
-    std::size_t maximumBody = 0;
+    std::size_t maximumBody = kMaximumBody;
     /** Takes the body of a 2xx answer. Any other answer arrives whole. */
     std::shared_ptr<HttpSink> sink;
 };

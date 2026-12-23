@@ -73,6 +73,7 @@ void LiveSocket::requestTicket()
     phase_ = Phase::Ticket;
     ApiRequest request = jsonRequest("POST", "/api/ws/tickets", Json::object());
     request.headers = {{"Origin", api_.server().origin()}};
+    request.inactivityTimeout = kOpenDeadline;
     // The API client may go before this object or after it.
     api_.send(std::move(request), attempt_.callback([this](const ApiAnswer &answer) {
         std::string message = "The server answered with an invalid WebSocket ticket.";

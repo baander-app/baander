@@ -14,6 +14,8 @@ Text {
     readonly property var scriptRules: Typography.textRules(root.text, root.typeRole, Theme.font, root.mono)
     readonly property string family: root.scriptRules.family
 
+    // Titles and names come from a server or a file. As rich text they could load pictures and pose as the app.
+    textFormat: Text.PlainText
     color: Theme.color.foreground
     font.family: root.family
     font.pixelSize: root.scriptRules.size
