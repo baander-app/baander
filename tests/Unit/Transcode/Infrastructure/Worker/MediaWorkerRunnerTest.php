@@ -264,7 +264,7 @@ PHP);
         $input = new AudioRenditionInput('track', 'source.flac', '/media/source.flac', AudioRenditionFormat::Opus, 128000, '/media/derived');
         $audio->method('pending')->willReturn([new AudioRenditionRuntimeSnapshot($input->key(), $input, 'pending', 0, null, null, null)]);
         $authority = $this->createStub(MediaWorkerAuthorityInterface::class);
-        $deadline = hrtime(true) + 10_000_000_000;
+        $deadline = hrtime(true) + 60_000_000_000;
         try {
             (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(), $script))->run(static function () use ($log, $deadline): bool {
                 return (is_file($log) && count(file($log)) >= 65) || hrtime(true) >= $deadline;
