@@ -203,6 +203,169 @@ Validation errors include a `details` key mapping each field path to its list of
 | `details` | `object`, optional | Field-level error details for validation failures or structured error reasons. |
 
 
+## Offline Downloads
+
+An app that keeps media on a device asks the server to prepare one file, waits until it is ready, fetches it, and confirms it. This section lists the codes the client meets and what to do about each. The [Download context](../contexts/download.md) explains the mechanisms behind them, and `openapi.json` defines the fields.
+
+| Step | Request |
+|------|---------|
+| List what the video offers this device | `POST /api/downloads/choices` |
+| Get the size of a selection | `POST /api/downloads/estimates`, then `GET /api/downloads/estimates/{estimate}` |
+| Start the download | `POST /api/downloads` |
+| Follow it | `GET /api/downloads/{download}`, or `GET /api/downloads` for all of the member's |
+| Fetch the file | `GET /api/downloads/{download}/file`, at the `transferUrl` of the download |
+| Confirm the file | `POST /api/downloads/{download}/fetched` |
+| Try a failed download again | `POST /api/downloads/{download}/retry` |
+| Cancel it, or free the server's copy | `DELETE /api/downloads/{download}` |
+
+Saved choices for one device are at `/api/devices/{deviceId}/download-presets`. Administrators list and discard every member's downloads at `/api/admin/downloads`. A token delegated to another client needs the `library` scope for the member routes. The file route takes no access token.
+
+### Starting a Download
+
+The app sends a `requestId`, a UUID it makes for the request. When the answer is lost, it sends the same request again: the server answers the existing download with `200` instead of creating a second one with `201`. The body names either a `selection` or a `presetId`, and describes the device in `device`.
+
+A `selection` takes its values from the choices:
+
+| Field | Values |
+|-------|--------|
+| `resolution` | `source`, or a tier: `360p`, `480p`, `720p`, `1080p`, `1440p`, `4K`, `6K`, `8K`, `10K`, `12K` |
+| `videoCodec` | `h264`, `hevc`, `av1`, `vvc` |
+| `rateMode` | `quality`, a level from 1 to 5; `bitrate`, in bits per second, at most 1,000,000,000; `size`, in bytes, at most 1024⁴. The number goes into `rateValue`. |
+| `audioStreams` | The `streamIndex` of each audio track, the first one the default. At least one, unless the video has none. |
+| `subtitles` | The `key` of each text subtitle track the file carries, the first one the default |
+| `burnInSubtitle` | The `key` of one subtitle track of either kind to draw into the picture, or `null`. `subtitles` does not name the same track. |
+| `keepHdr` | Whether an HDR source stays HDR |
+
+With `original` set to true, the server ignores the other fields and prepares the library's own file.
+
+The answer names what the download is of: `title` holds the `kind` (`movie`, `episode` or `extra`), the public `id` under which progress is reported, the `name`, and for an episode its `series`, `seasonNumber` and `episodeNumber`. `fileName` is the name the transfer suggests. Both are `null` when the member's libraries no longer name the video.
+
+The device names its `screenClass`: `phone`, `tablet`, `laptop`, `desktop`, `tv_1080p` or `tv_2160p`. The class decides how an estimate is scored.
+
+### Choices
+
+An option with `available` false carries one of these reasons. Show the option as unavailable; the same code comes back when a request asks for it anyway.
+
+| Reason | Meaning | Client action |
+|--------|---------|---------------|
+| `above_source` | The tier is larger than the source, or HDR was asked of an SDR source | Offer the smaller tiers, or SDR |
+| `server_cannot_encode` | The server has no encoder for it, or is still checking its encoders after a start | Offer other options, and ask for the choices again later |
+| `device_cannot_decode` | The device, as described, does not play it | Offer other options |
+| `quality_policy` | The server's quality policy does not qualify the tier | Offer other tiers |
+| `user_cap` | It is above the member's highest download resolution | Offer smaller tiers |
+| `duration_unknown` | The bitrate mode needs the length of the video, which is unknown | Offer a quality level or a target size |
+| `disc_title` | A disc title has no original file | Offer the conversions |
+| `dolby_vision_profile` | The source is Dolby Vision profile 5, and the server cannot convert it or the device cannot play it | Offer what remains |
+| `downloads_disabled` | The member may not download | Show that an administrator can allow it |
+| `no_download_slots` | The server makes no conversions | Offer the original |
+
+Each audio track has an `action`, `copy` or `convert`. Each subtitle track has a `delivery`, `soft` or `burn_in`, and a track of pictures the reason `image_subtitle`. Only a `soft` track can be named in `subtitles`; either kind can be the `burnInSubtitle`.
+
+`rate_too_low` is no reason of an option, because it depends on the number: a request gets it when the audio tracks alone use up the bitrate or the size.
+
+### Estimates
+
+The original, a bitrate and a target size are answered at once with `200` and no `id`. A quality level is measured: the server answers `202` with a `Location`, and the app reads that route until the state is final. A measurement that already exists is answered with `200`.
+
+| State | Meaning | Client action |
+|-------|---------|---------------|
+| `queued` | Waits for a download slot, at `queuePosition` | Read it again |
+| `running` | Encodes samples, at `progressPercent` | Read it again |
+| `ready` | `estimatedBytes` and `quality` hold the result | Show them |
+| `failed` | Ended with a failure reason | Explain the reason; the member can still pick another selection |
+| `cancelled` | Ended with a cancellation reason | After `member`, use the newer estimate that replaced it |
+
+The reasons are the failure and cancellation reasons of [a download](#reasons). A member has one estimate in work, and asking for another selection cancels the one before it.
+
+`quality.model` names the VMAF model that gave the scores: `vmaf_v1.0.16_5d0h` for phones and tablets, `vmaf_v1.0.16_3d0h` for laptops, desktops and 1080p televisions, and `vmaf_v1.0.16_1d5h_2160` for 2160p televisions. Never compare scores of different models. `quality.basis` is `sdr`, or `sdr_approximation` when an HDR picture was scored through SDR copies; mark such a score as approximate.
+
+### States
+
+| State | Meaning | Client action |
+|-------|---------|---------------|
+| `queued` | Waits, with the reason `slot` or `storage` | Show `queuePosition` and read the download again |
+| `preparing` | The server works on the file; `stage` and `progressPercent` tell how far | Show the progress |
+| `paused` | Lost its slot for a while and continues by itself | Show the reason; offer no resume |
+| `ready` | The file can be fetched | Fetch it from `transferUrl`, check it and confirm it |
+| `fetched` | A device confirmed the file; the server keeps it until `purgeAfter` | Nothing. Until then the app can fetch it again if it lost its copy. |
+| `expired` | The server removed its copy after a fetch | Keep the local file; to fetch again, create a new download |
+| `released` | The server gave up its copy | Keep a local file that was fetched before; otherwise create a new download |
+| `failed` | Ended with a failure reason | Explain it and offer a retry |
+| `cancelled` | Ended with a cancellation reason | Stop any transfer |
+
+`progressPercent` is the progress of the stage, so it starts again at each one:
+
+| Stage | What the server does |
+|-------|----------------------|
+| `sampling` | Measures samples of a quality level that has no estimate |
+| `audio` | Prepares the audio tracks |
+| `video` | Encodes the video |
+| `finishing` | Joins and checks the file |
+| `checksum` | Computes the SHA-256; the only stage of an original file |
+
+A change of state, stage, reason or progress reaches the member's sessions through the `downloads` family of [live updates](../contexts/download.md#live-updates). An app without that connection reads the list again while a download is active.
+
+### Reasons
+
+| Reason | State | Meaning | Client action |
+|--------|-------|---------|---------------|
+| `slot` | `queued` | Waits for a download slot | Wait |
+| `storage` | `queued` | Waits for room in the download storage, or filled the server's disk while it was encoded and continues once there is room | Wait, or let the member delete prepared downloads |
+| `live_playback` | `paused` | A playback start took the slot | Wait |
+| `estimate` | `paused` | A size estimate took the slot | Wait |
+| `source_unavailable` | `failed` | The video or its file is gone | A retry answers `409` until the file is back |
+| `source_changed` | `failed` | The source is not the file the download began with | Retry; the server starts a new download from the changed file |
+| `encoder_unavailable` | `failed` | The server lost the encoder for the selection | Read the choices again and offer another selection |
+| `server_storage_full` | `failed` | The file needs more than the whole download storage | Offer a smaller file |
+| `encode_failed` | `failed` | An encode or a check of the file failed | Offer a retry |
+| `run_time_exceeded` | `failed` | An encode ran past its time limit | Offer a smaller resolution or another codec |
+| `target_exceeded` | `failed` | The file does not fit the target size | Offer a larger size or a smaller resolution |
+| `member` | `cancelled` | The member cancelled or deleted it | Nothing |
+| `permission_revoked` | `cancelled` | The member may no longer download | Say so; offer no retry |
+| `access_revoked` | `cancelled` | The member's libraries no longer hold the video | Say so; offer no retry |
+| `account_departed` | `cancelled` | The account was disabled | Nothing |
+| `admin` | `cancelled` | An administrator discarded it | Say so |
+
+### Transfer
+
+`transferUrl` is a path on the server the app is signed in to. It is present while the download is `ready` or `fetched`, and only for a session signed in with an access token. The path carries a token, so a background download manager can fetch it without credentials. It has no expiry time and works while the file stays and the session that read it lives.
+
+1. Request the file and write it under a temporary name.
+2. After an interruption, continue with `Range` and with `If-Range` set to the `ETag` of the first answer. `206` continues the file. `200` is the whole file, because the server's file is another one: start again from the first byte.
+3. Hash the stored file with SHA-256 and compare it with `sha256` of the download. `Repr-Digest` carries the same value in Base64.
+4. Give the file its final name; `Content-Disposition` suggests one with the right extension.
+5. Send the hash to `POST /api/downloads/{download}/fetched`. Repeat the confirmation when its answer is lost: a repeated one changes nothing.
+
+| Answer | Reason | Client action |
+|--------|--------|---------------|
+| `403` on the file | None | The session that read the download ended, or the member may no longer have the file. Read the download again and try its new `transferUrl` once; when that is refused too, stop. |
+| `409` on the file | `source_changed` | The library file behind an original changed. Delete the partial file and create a new download. |
+| `410` on the file or the confirmation | None | The server no longer keeps the file. Stop the transfer; keep a file whose checksum already matched. |
+| `416` on the file | None | The range starts past the end. Compare the partial file with `fileBytes`, or start again. |
+| `409` on the confirmation | `not_ready` | The download is not prepared. Read it again. |
+| `422` on the confirmation | `checksum_mismatch` | The stored file is damaged. Delete it and fetch it again. |
+
+### Refused Requests
+
+A refused request names its cause in `error.details.reason`. Creating a download from a preset answers a choice reason with `409`, because the preset was valid and the video does not offer it; a `selection` gets `422`.
+
+| Status | Reason | Request | Meaning |
+|--------|--------|---------|---------|
+| `403` | `guest_account` | Choices, estimate, create, retry | A guest account never downloads |
+| `403` | `account_disabled` | Choices, estimate, create, retry | The account is disabled |
+| `403` | `downloads_disabled` | Estimate, create, retry | The member may not download |
+| `403` | `media_unavailable` | Retry | The member's libraries no longer hold the video |
+| `409` | `active_limit` | Create, retry | The member has as many active downloads as allowed |
+| `409` | `not_retryable` | Retry | The download did not fail |
+| `409` | `source_changed` | Retry | The source changed and lacks a track the download chose, or the download is older than the stored device description a retry needs; create a new download |
+| `409` | `source_unavailable` | Retry | The video or its file is gone |
+| `409` | `name_taken` | Preset create and update | The device has a preset with that name |
+| `422`, `409` | `rate_too_low` | Estimate and create with `422`; create from a preset and retry with `409` | The audio tracks alone use up the bitrate or the size |
+| `422` | `unknown_device` | Create | `deviceId` is not one of the member's devices |
+| `422` | `unknown_preset` | Create | `presetId` is not one of the device's presets |
+
+A retry answers `200` with the same download, queued again. When the source changed, it answers `201` with a new download and its `Location`, and the failed one stays failed. The new one is checked against the choices for the device as the failed one's request described it, so it can be refused with a choice reason and `409`.
+
 ## Resource Pattern
 
 Controllers never serialize domain models directly. Each context defines `AbstractResource` subclasses that map domain models to API response shapes. A resource class exposes a static `from()` method that accepts a domain model or read view and returns the serialized array. This excerpt from `PlaylistResource` shows the public identifier and timestamp field names:

@@ -16,11 +16,11 @@ In this order (2026-12-23):
 
 1. Offline downloads with quality control
    ([plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)): U20, the
-   calibration and measurements, then U21, the docs. Open beside them: the stored
-   encoder pin leaves out the tone-map path (a deviation from KTD21); the operator guide
-   does not describe the Vulkan devices downloads use; the desktop smoke run (`yarn
-   test:smoke`) and a browser run have not covered the download service, page and
-   offline player (U17 to U19).
+   calibration and measurements, then U21, which ends the plan. The quality levels are set
+   from three of the five calibration titles so far, and VVC keeps its documented default.
+   Open beside them: a run of the desktop apps against a real server for the subtitles,
+   tags, covers and background fetching that converted downloads have gained, and
+   burned-in subtitles on a VAAPI encoder in a test.
 2. U11 of the [test runner
    consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
    job selection in `ci.yaml`. It waits for a passing scheduled full run and for a third
@@ -38,8 +38,6 @@ The owner answered the open decisions and reviews on 2026-12-16; the answers tha
 for work are in their area sections, marked "owner, 2026-12-16". Waiting on the owner:
 
 - Rotate the Docker Hub token (`DOCKERHUB_TOKEN`) exposed in chat.
-- Make `baander-worker` and `baander-operator` public in GHCR if their first publication
-  creates them private.
 - Keep or remove `FFmpegAdapter::analyzeAudioLoudness`, `encodeAudioInitSegment`,
   `encodeAudioSegment` and `extractSubtitleTrack`, the transcode storage port's audio
   and track resolvers, and two-pass measured loudness
@@ -66,12 +64,11 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
   reverses KTD5's "library probe unchanged", because a profile 5 stream carries no PQ
   tags and otherwise reads as SDR HEVC; and the tone-map path enters the chunk
   parameter hash and the sample identity but not the stored encoder pin.
-- Review three choices offline downloads U11 took under the autonomy instruction
+- Review two choices offline downloads U11 took under the autonomy instruction
   (2026-12-17): a retry after the source changed creates a new download instead of
-  pinning the old one again; a download whose reservation exceeds the whole storage
+  pinning the old one again; and a download whose reservation exceeds the whole storage
   limit is created and fails at once with `server_storage_full` (201), so the client
-  sees it and its reason; and subtitles stay out of the request until the encode can
-  burn them in.
+  sees it and its reason.
 - Whether the four 201 answers that are still flat move into the `data` envelope, after
   which `ApiResponsesTrait::created()` goes: playlist creation, adding a song to a
   playlist, transcode session creation and the discovery pairing code. Each body
@@ -80,10 +77,7 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 51345125417 on `ac380c8e6` (2026-12-23). Its
-`build-and-push` passed on the third attempt: the first push to a repository name creates the
-package on GitHub, and the next write a moment later was denied, once for `baander-worker` and
-once for `baander-operator`. Open:
+The last run that passed every job is 51356649266 on `4c3b6b527` (2026-12-23). Open:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
@@ -91,18 +85,16 @@ once for `baander-operator`. Open:
 - `registry.opensuse.org` deletes Tumbleweed images after about three months, so the
   digest that `qt-client-quality` and `qt-release.yaml` pin has to be renewed or mirrored
   before March 2027.
-- The Qt Media Prefix workflow: the Windows job passes on `master`. The macOS job passed in
-  run 51283339305 on a branch with the fix that is now on `master`, and has not run there
-  yet. GitHub cancels a macOS job that finds no runner, as it did both macOS jobs of the
-  Client core workflow in run 51345124436.
+- GitHub cancels a macOS job that finds no runner, as it did both macOS jobs of the Client
+  core workflow in run 51345124436, so its run counts as failed although no check did.
 
 Open from earlier runs:
 
 - `web-runtime-drills` (run 49852262924 on `398d70e8e`): "The health monitor did not
   report PostgreSQL unhealthy while it was stopped." `e32931ec7` bounds the connect that
   caused it at 10 s. The hold never occurred in 24 local runs, so only CI runs without
-  the failure confirm the fix; runs 49895830430, 50025639622, 50554944593 and
-  51345125417 passed the job.
+  the failure confirm the fix; runs 49895830430, 50025639622, 50554944593,
+  51345125417 and 51356649266 passed the job.
 - The CI failures of the lock-wait tests in runs 49822643091 and 50025639622 have no
   verified cause, because neither run recorded its blocker.
 
@@ -588,6 +580,36 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   ([pacing solution](docs/solutions/performance-issues/pace-a-stream-copy-with-a-read-rate-burst-counted-from-the-seek-boundary.md)).
 - GitHub reported 171 Dependabot alerts on the default branch on 2026-12-22 (2 critical,
   107 high, 52 moderate, 10 low); they need an inventory by package and reachability.
+
+### Offline downloads
+
+- **Hardware.** Downloads encode on hardware only where it has been measured: `h264_vaapi`
+  and `av1_vaapi` on Mesa's `radeonsi` (an RX 9070 XT). NVENC, Quick Sync, AMF,
+  VideoToolbox, VAAPI on Intel, and NVIDIA's and Intel's Vulkan drivers need a run of
+  `scripts/download-calibration/` on such hardware. On Mesa 25.0.7 `hevc_vaapi` passes no
+  download check.
+- **Turned videos.** The library stores a video's coded width and height without its
+  rotation (`VideoFileIngest`), so the choices for a phone video filmed upright name its
+  sizes with the sides swapped. Its download is upright, but it is fitted into the
+  tier's landscape frame.
+- **Variable frame rate in VVC.** libvvenc takes no time base finer than the frame
+  rate, so frames off the beat lose their exact times. The other encoders keep them.
+- **Disc audio.** A disc title that is entered inside a group of pictures has its audio
+  converted although the choice said it would be copied.
+- **Subtitle files beside a video** that are not UTF-8 fail to convert, in playback and in
+  downloads. In playback, the prepared subtitles of one video stop at 64 MiB together and
+  one extraction at 120 s, which a very large file on a slow disk exceeds.
+- **Burned-in subtitles in streams**, read from the code and not reproduced: a track whose
+  first cue lies before the container's start time is shifted, a PGS canvas of another
+  size than the picture is drawn unscaled, and text is drawn at the peak of an HDR picture
+  before the tone map. Downloads handle all three.
+- **Order of the queue.** Downloads are admitted strictly in order, so one that fits the
+  storage limit but not the disk holds back the smaller ones behind it.
+- **Lists.** The member's and the administrator's download lists have no pages.
+- **Transfer address.** The address of a file carries its token, and nginx writes the
+  request line of a failed request to its error log. The access log leaves the query out.
+- **Memory.** `ChunkPlanner` holds a source's packet times in lists: 73 MiB for a million
+  packets, and 286 MiB when each is a keyframe.
 
 ### Playback destinations and notifications
 

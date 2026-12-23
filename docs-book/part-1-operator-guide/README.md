@@ -18,7 +18,7 @@ before carrying a command from one environment to another.
 | [Getting Started](getting-started/README.md) | Component overview, deployment topology, storage requirements, host sizing, and installation through the deployment preset |
 | [Configuration](configuration/README.md) | Deployment capability and size, media slots, PgBouncer pooler, environment variables, authentication limits, and live server/user settings |
 | [Workers and Background Work](workers/README.md) | Control/execution worker pair, queue and outbox flow, version 9 manifest, credentials, and host lifecycle controller |
-| [Media and Playback](media/README.md) | Library management, file watching, external metadata/lyrics APIs, video/audio transcoding, and watch parties |
+| [Media and Playback](media/README.md) | Library management, file watching, external metadata/lyrics APIs, video/audio transcoding, offline downloads, and watch parties |
 | [TV Box](tv-box/README.md) | Living-room TV setup, server address and `box.conf`, HDMI-CEC adapter, arrival HDR check, qualification tool, and recovery |
 | [Administration](administration/README.md) | User accounts, roles, passkeys, OAuth clients, notifications, and the optional server-discovery registry |
 | [Monitoring and Troubleshooting](operations/README.md) | Health probes, Prometheus metrics, Swoole stats, job and transport monitoring, logs, and symptom-led diagnostics |
@@ -53,6 +53,7 @@ before carrying a command from one environment to another.
 | Add users or change access, passkeys and OAuth clients | [User Management](administration/user-management.md) |
 | Configure metadata, artwork or lyrics enrichment | [External APIs](media/external-apis.md) |
 | Understand original playback or converted audio/video | [Transcoding](media/transcoding.md) |
+| Allow, limit or troubleshoot offline downloads | [Offline Downloads](media/offline-downloads.md) |
 | Configure email, push or webhooks | [Notifications](administration/notifications.md) |
 | Use synchronized playback through the supported API | [Watch Parties](media/watch-parties.md) |
 | Move playback between browsers, use Safari AirPlay or connect a Subsonic client | [Playback Destinations](media/playback-destinations.md) |

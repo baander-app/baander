@@ -1057,7 +1057,7 @@ it only where the latest delivery decision found it playable.
 
 ### Offline download
 
-Planned. A movie, episode or disc title that the server prepares as one plain media
+A movie, episode, extra or disc title that the server prepares as one plain media
 file for a member's device to fetch and play without a connection. The member
 chooses its resolution, video codec, tracks and one rate mode (quality level,
 average bitrate or target file size), or the original file when the device plays
@@ -1066,8 +1066,8 @@ does not need, and pauses, giving the slot back, when a playback start needs the
 While a live start on another slot waits for its first picture, the download is held
 instead: it keeps its slot, and its commands stop until the start is ready, for at most
 10 s. Unlike a streaming presentation it is not a resolution tier: the same height can
-carry any rate. The [offline downloads plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)
-holds the requirements.
+carry any rate. The [operator guide](docs-book/part-1-operator-guide/media/offline-downloads.md)
+describes it.
 *Avoid: sync, which names the separate automatic keeping of next-up episodes on a device.*
 
 ### Download manifest
@@ -1081,7 +1081,7 @@ queue sits beside the manifest for replay through the account's API session.
 
 ### Download preset
 
-Planned. A named set of [offline download](#offline-download) choices that a member
+A named set of [offline download](#offline-download) choices that a member
 saves for one device, such as "1080p HEVC, high quality", and starts a download
 from in one action. One preset per device can be its default.
 
@@ -1097,6 +1097,30 @@ samples and model answers again for 30 days. A member measures one estimate at a
 A download created without an estimate measures one in its sampling stage, and a
 download reserves 2.2 times its estimate in storage.
 *Avoid: preview, which names a playable sample of a video.*
+
+### Download slot limit
+
+How many [offline downloads](#offline-download) and [download estimates](#download-estimate)
+may encode at once: the setting `download.slots`, capped at the deployment's video slots.
+Each takes a [media job slot](#media-job-slot) that live playback does not need. At 0
+only original files are offered.
+*Avoid: download slot for a slot of its own; the slot is a media job slot.*
+
+### Download storage limit
+
+How much converted [offline downloads](#offline-download) may hold on the server: the
+setting `download.storage_limit_gb`, in units of 1024³ bytes. The reservations of admitted
+downloads and the bytes of prepared files count; an original file counts nothing. A
+download that does not fit waits in queue order; one whose reservation alone exceeds the
+limit fails.
+
+### Download transfer token
+
+The HMAC in a download's transfer URL that lets a device fetch the file without an access
+token. It binds the download, its transfer generation and the refresh-token chain of the
+session that read the download, so it has no expiry time and ends with that session or
+with the file. Each request still checks the member's permission.
+*Avoid: signed stream URL, which signs a path.*
 
 ### Published presentation
 

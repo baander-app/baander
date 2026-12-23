@@ -203,8 +203,8 @@ the startup error view, whose button reopens setup.
 For the video runtime it checks that no start flag turns the GPU off, and that
 the start after the hardware acceleration setting is turned off runs without
 acceleration. It then generates an MP4 with two AAC tracks, a 440 Hz tone in
-English and a 2 kHz tone in Danish. The shipped main process serves no download
-yet, so the test serves the fixture through the scheme's own handler: the main
+English and a 2 kHz tone in Danish. The test has no server to download it from,
+so it serves the fixture through the scheme's own handler: the main
 window plays it from `baander-media:`, the handler answers the media element's
 range request with 206, and the page sees both audio tracks. Web Audio receives
 media from another origin as silence, so the same bytes then play from a blob

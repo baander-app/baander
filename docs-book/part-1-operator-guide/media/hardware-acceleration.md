@@ -99,3 +99,27 @@ without an Intel device stops when it opens the device or the encoder's session.
 Under Docker's default seccomp profile, Mesa's amdgpu driver logs `amdgpu: os_same_file_description couldn't determine if two DRM fds reference the same file description` once per FFmpeg process. The profile refuses the `kcmp` system call that Mesa uses to compare descriptors unless the container holds `CAP_SYS_PTRACE`. Without that comparison, Mesa treats two descriptors of one opened device as distinct.
 
 The difference matters only when Mesa passes buffers between them as kernel buffer handles, which FFmpeg's decode, scale and encode pipeline does not do: on the RX 9070 XT, 20-second H.264 and HEVC encodes produced bit-identical output with the default profile and without seccomp. Keep the default profile; do not add `CAP_SYS_PTRACE` or disable seccomp to silence the line.
+
+### Encoders and GPUs for downloads
+
+[Offline downloads](offline-downloads.md) choose their encoder apart from live playback. A `transcode` worker checks `libx264`, `libx265`, `libsvtav1` and `libvvenc`, and on a hardware profile the H.264, HEVC and AV1 encoders of the named accelerator. One worker can therefore make downloads in several codecs while live playback uses one encoder.
+
+Hardware encoders and GPU drivers are used for downloads only when they have been measured. The measurement covers how closely an encoder keeps to a chosen rate or quality and what its work costs a playback start on the same GPU. A device that has not been measured is still checked, but downloads encode in software and convert Dolby Vision on the CPU.
+
+Measured so far are the H.264 and AV1 encoders of AMD GPUs with Mesa's `radeonsi` driver, on an RX 9070 XT. Downloads in those codecs use them before the software encoders. They leave the CPU to other work, but their files are larger than a software encoder's at the same quality level. A quality level aims at the same picture quality with every encoder. HEVC on that driver, and every encoder of NVIDIA, Intel and Apple hardware, is not in use for downloads, and neither is any GPU for Dolby Vision profile 5.
+
+The check runs after each worker start, once the live encoder is ready, and pauses while a playback start needs the machine. For each encoder, bit depth and rate control the worker encodes two consecutive one-second parts and joins them. The encoder passes when the joined file decodes without errors and matches the source picture. A quality control must also follow its value: a second encode 20 steps coarser has to come out at least a quarter smaller, because a driver can accept a control and then ignore its number. An encoder that fails one of these checks loses only that rate control at that bit depth.
+
+A worker with a VAAPI device then also checks that GPU's Vulkan device, and every worker checks lavapipe. The device has to turn a Dolby Vision profile 5 test clip back into its original picture, and its output has to feed at least one of the encoders that passed. Downloads convert pictures on lavapipe up to 1920x1080 only, since one 4K frame takes it about 4 CPU-seconds.
+
+The result is kept in the worker's encoder qualification directory. A later start with the same FFmpeg build, device and checks reads it instead of encoding again. Until the first result is there, converted downloads are refused with `server_cannot_encode`.
+
+The worker log shows what a worker offers:
+
+| Message | Meaning |
+|---------|---------|
+| `Qualified the download encoders` or `Read the qualified download encoders from the cache` | The check is done; the entry lists each encoder |
+| `A download encoder check failed` | One encoder failed at one bit depth and rate control; the entry names them with the reason |
+| `A Vulkan device failed the libplacebo check` | The device did not reproduce the test clip; without another device, Dolby Vision profile 5 sources cannot be converted |
+| `A Vulkan device fed no download encoder` | The device passed the clip, but no encoder took its output |
+| `No Vulkan device was qualified: the Dolby Vision known-answer clips are missing` | The image lacks the test clips, so profile 5 sources cannot be converted |
