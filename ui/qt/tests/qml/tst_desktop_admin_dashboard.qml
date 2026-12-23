@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
+import Baander.Test
 
 /** The dashboard of the administration: recent alerts, the way from a card to its page, and live figures. */
 TestCase {
@@ -12,6 +13,7 @@ TestCase {
     height: 900
 
     Component { id: serverComponent; FakeServer {} }
+    Component { id: clientComponent; ScriptedClient {} }
     Component { id: routerComponent; DesktopRouter {} }
     Component { id: pageComponent; AdminOverviewPage {} }
 
@@ -32,11 +34,12 @@ TestCase {
     }
 
     function openPage(server, auth) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: server })
+        tryCompare(client, "current", true)
         const router = createTemporaryObject(routerComponent, testCase, { route: "/admin", entries: ["/admin"] })
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem,
-                                           { api: server, auth: auth || server.superAdmin, router: router })
+                                           { client: client, auth: auth || server.superAdmin, router: router })
         tryVerify(() => page.tabLoader.item !== null)
-        server.watch(page)
         waitForRendering(page)
         return page
     }
@@ -54,15 +57,17 @@ TestCase {
     function test_recent_alerts_name_the_event_when_they_have_no_title() {
         const server = makeServer()
         const dashboard = openPage(server).tabLoader.item
-        compare(alertTitles(dashboard), ["Storage is low", "worker.lost"])
+        tryVerify(() => alertTitles(dashboard).join() === "Storage is low,worker.lost")
         compare(server.last("GET", "/api/notifications/").query, { category: "admin_operations", limit: 10 })
     }
 
     function test_a_new_alert_appears_without_a_refresh() {
         const server = makeServer()
-        const dashboard = openPage(server).tabLoader.item
+        const page = openPage(server)
+        const dashboard = page.tabLoader.item
+        tryVerify(() => alertTitles(dashboard).length === 2)
         server.routes = Object.assign({}, server.routes, { "/api/notifications/": [{ publicId: "alert-3", title: "Queue stopped", createdAt: "2026-12-20T10:00:00Z" }] })
-        server.live.changed(["admin-alerts"])
+        page.client.change(["admin-alerts"])
         tryVerify(() => alertTitles(dashboard).join() === "Queue stopped")
     }
 
@@ -98,15 +103,17 @@ TestCase {
 
     function test_the_figures_follow_the_server_and_keep_their_place_when_a_read_fails() {
         const server = makeServer()
-        const dashboard = openPage(server).tabLoader.item
-        compare(dashboard.totalJobs, 3)
+        const page = openPage(server)
+        const dashboard = page.tabLoader.item
+        tryCompare(dashboard, "totalJobs", 3)
         server.routes = Object.assign({}, server.routes, { "/api/monitor/status": { counts: { queued: 5 }, running: [] } })
-        server.live.changed(["admin-jobs"])
+        page.client.change(["admin-jobs"])
         tryCompare(dashboard, "totalJobs", 5)
         server.routes = Object.assign({}, server.routes, { "/api/monitor/status": server.refusal(500, "Down") })
         const before = server.reads("/api/monitor/status")
-        server.live.changed(["admin-jobs"])
+        page.client.change(["admin-jobs"])
         tryVerify(() => server.reads("/api/monitor/status") > before)
+        wait(50)
         compare(dashboard.totalJobs, 5)
         compare(dashboard.statusError, "")
     }

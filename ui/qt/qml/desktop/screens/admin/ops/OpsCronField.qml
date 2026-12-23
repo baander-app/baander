@@ -5,6 +5,7 @@ import Baander.Desktop.Components
 /** Editor of a cron expression: the usual schedules as buttons, or the five fields, and what the expression means. */
 Column {
     id: root
+    property var client: null
     /** The expression. One that is no list of five fields stays as it is until a field is edited. */
     property string text: ""
 
@@ -35,28 +36,10 @@ Column {
         root.text = parts.join(" ")
     }
 
-    /** The meaning of an expression, or the expression where no short sentence says it. */
-    function describe(expression) {
-        const [minute, hour, day, month, weekday] = root.fieldsOf(expression)
-        const everyDay = day === "*" && month === "*" && weekday === "*"
-        const minutes = /^\*\/(\d+)$/.exec(minute)
-        const hours = /^\*\/(\d+)$/.exec(hour)
-        if (expression.trim().split(/\s+/).length !== 5) return expression
-        if (everyDay && hour === "*") {
-            if (minute === "*") return "Runs every minute"
-            if (minutes) return "Runs every " + minutes[1] + " minutes"
-            if (minute === "0") return "Runs at the start of every hour"
-        }
-        if (everyDay && minute === "0" && hours) return "Runs every " + hours[1] + " hours"
-        if (!/^\d+$/.test(minute) || !/^\d+$/.test(hour) || month !== "*") return expression
-        const at = " at " + hour.padStart(2, "0") + ":" + minute.padStart(2, "0")
-        if (everyDay) return "Runs daily" + at
-        const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-        if (day === "*" && names[weekday] !== undefined) return "Runs every " + names[weekday] + at
-        if (weekday === "*" && day === "1") return "Runs on the 1st of every month" + at
-        if (weekday === "*" && /^\d+$/.test(day)) return "Runs on day " + day + " of every month" + at
-        return expression
-    }
+    onTextChanged: actions.call("adminScheduler.explain", { expression: root.text },
+        answer => description.text = answer.ok ? answer.value.text : root.text)
+
+    ClientActions { id: actions; client: root.client }
 
     DesktopText {
         text: "Schedule"
@@ -129,9 +112,9 @@ Column {
             color: DesktopTheme.color.foreground
         }
         DesktopText {
+            id: description
             objectName: "cronDescription"
             width: parent.width - expressionText.width - parent.spacing
-            text: root.describe(root.text)
             typeRole: DesktopTheme.text.bodySm
             color: DesktopTheme.color.mutedForeground
             wrapMode: Text.WordWrap

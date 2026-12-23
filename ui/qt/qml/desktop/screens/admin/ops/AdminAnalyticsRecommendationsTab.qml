@@ -8,13 +8,9 @@ FocusScope {
     id: root
     objectName: "adminAnalyticsRecommendationsTab"
 
-    property var api: null
+    property var client: null
     property var router: null
     property var controller: null
-
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
     readonly property alias coverage: coverageRead.value
     readonly property alias quality: qualityRead.value
@@ -33,55 +29,37 @@ FocusScope {
     property string dialogJobId: ""
 
     property string selectedJobId: ""
-    readonly property alias selectedJob: detailRead.value
+    readonly property var selectedJob: detailRead.loading ? null : detailRead.value
     readonly property alias jobDetailLoading: detailRead.loading
 
-    readonly property var activeJob: {
-        for (let i = 0; i < root.jobs.length; ++i) {
-            const status = String(root.jobs[i].status || "")
-            if (status === "pending" || status === "in_progress") return root.jobs[i]
-        }
-        return null
-    }
+    readonly property var activeJob: root.jobs.find(job => job.canCancel) || null
     readonly property bool generatingBlocked: root.generating || root.activeJob !== null
-    readonly property var sourceQualityRows: {
-        const rows = []
-        const map = root.quality && root.quality.by_source_type ? root.quality.by_source_type : ({})
-        const keys = Object.keys(map)
-        for (let i = 0; i < keys.length; ++i) rows.push([keys[i], String(map[keys[i]])])
-        return rows
-    }
+    readonly property var sourceQualityRows: root.quality
+        ? root.quality.sources.map(source => [source.type, String(source.count)]) : []
 
     anchors.fill: parent
     focus: false
     activeFocusOnTab: true
 
-    OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
-    component FigureRead: DesktopLiveRead {
-        api: root.effectiveApi
-        families: ["admin-metadata"]
-        sampleInterval: 30000
-    }
+    component FigureRead: ClientRead { client: root.client }
 
-    FigureRead { id: coverageRead; path: "/api/admin/recommendations/coverage" }
-    FigureRead { id: qualityRead; path: "/api/admin/recommendations/source-quality" }
-    FigureRead { id: freshnessRead; path: "/api/admin/recommendations/freshness" }
-    FigureRead { id: jobsRead; path: "/api/admin/recommendations/jobs"; query: ({ limit: 5 }); sampleInterval: 5000 }
+    FigureRead { id: coverageRead; name: "adminRecommendations.coverage" }
+    FigureRead { id: qualityRead; name: "adminRecommendations.sourceQuality" }
+    FigureRead { id: freshnessRead; name: "adminRecommendations.freshness" }
+    FigureRead { id: jobsRead; name: "adminRecommendations.jobs" }
     FigureRead {
         id: detailRead
-        path: root.selectedJobId.length > 0
-            ? "/api/admin/recommendations/jobs/" + encodeURIComponent(root.selectedJobId) : ""
-        sampleInterval: 5000
+        name: root.selectedJobId.length > 0 ? "adminRecommendations.job" : ""
+        parameters: ({ publicId: root.selectedJobId })
     }
+    ClientActions { id: actions; client: root.client }
 
     DesktopRowModel { id: jobRows; keyField: "public_id"; items: root.jobs }
 
-    Component.onCompleted: root.refreshAll()
-
     function refreshAll() {
-        for (const read of [coverageRead, qualityRead, freshnessRead, jobsRead]) read.load()
+        for (const read of [coverageRead, qualityRead, freshnessRead, jobsRead]) read.retry()
     }
 
     /** After an action that this tab started: what is shown stays until the answers arrive. */
@@ -89,32 +67,20 @@ FocusScope {
         for (const read of [coverageRead, qualityRead, freshnessRead, jobsRead, detailRead]) read.refresh()
     }
 
-    function ageText(seconds) {
-        if (seconds === null || seconds === undefined) return "—"
-        const value = Number(seconds)
-        if (!isFinite(value)) return "—"
-        if (value < 3600) return Math.floor(value / 60) + " minutes"
-        if (value < 86400) return (value / 3600).toFixed(1) + " hours"
-        return (value / 86400).toFixed(1) + " days"
-    }
-
     function generate() {
         root.actionMessage = ""
         root.generating = true
-        net.post("/api/admin/recommendations/generate", { mode: root.mode }, {}, function(response) {
+        actions.call("adminRecommendations.generate", { mode: root.mode }, function(answer) {
             root.generating = false
-            if (!response || !response.ok) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to generate recommendations: " + fmt.apiError(response)
+                root.actionMessage = "Failed to generate recommendations: " + answer.error
                 return
             }
-            const data = fmt.payload(response) || ({})
             root.actionKind = "success"
-            if (data.execution === "async") {
-                root.actionMessage = "Recommendation generation started (job " + String(data.public_id || data.job_id || "") + ")."
-            } else {
-                root.actionMessage = "Recommendation generation completed."
-            }
+            root.actionMessage = answer.value !== null && answer.value.execution === "async"
+                ? "Recommendation generation started (job " + String(answer.value.public_id || answer.value.job_id || "") + ")."
+                : "Recommendation generation completed."
             root.refreshShown()
         })
     }
@@ -139,10 +105,10 @@ FocusScope {
 
     function cancelJob(publicId) {
         root.actionMessage = ""
-        net.remove("/api/admin/recommendations/jobs/" + encodeURIComponent(publicId), {}, function(response) {
-            if (!response || !response.ok) {
+        actions.call("adminRecommendations.cancel", { publicId: publicId }, function(answer) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to cancel recommendation job: " + fmt.apiError(response)
+                root.actionMessage = "Failed to cancel recommendation job: " + answer.error
                 return
             }
             root.actionKind = "success"
@@ -153,24 +119,22 @@ FocusScope {
 
     function requeueJob(publicId) {
         root.actionMessage = ""
-        net.post("/api/admin/recommendations/jobs/" + encodeURIComponent(publicId) + "/requeue", {}, {}, function(response) {
-            if (!response || !response.ok) {
+        actions.call("adminRecommendations.requeue", { publicId: publicId }, function(answer) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to requeue recommendation job: " + fmt.apiError(response)
+                root.actionMessage = "Failed to requeue recommendation job: " + answer.error
                 return
             }
-            const data = fmt.payload(response) || ({})
             root.actionKind = "success"
             root.actionMessage = "Recommendation job requeued"
-                + (data.public_id ? " as " + String(data.public_id) : "") + "."
+                + (answer.value !== null && answer.value.public_id ? " as " + answer.value.public_id : "") + "."
             root.refreshShown()
         })
     }
 
     function openJob(publicId) {
         root.selectedJobId = String(publicId || "")
-        detailRead.show(null, {})
-        detailRead.load()
+        detailRead.retry()
     }
 
     function jobStatusVariant(status) {
@@ -250,7 +214,7 @@ FocusScope {
                             variant: root.activeJob ? root.jobStatusVariant(root.activeJob.status) : "default"
                         }
                         DesktopText {
-                            text: root.activeJob && root.activeJob.is_full ? "Full" : "Incremental"
+                            text: root.activeJob ? root.activeJob.modeText : ""
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.foreground
                         }
@@ -258,8 +222,7 @@ FocusScope {
                     DesktopText {
                         width: parent.width
                         text: root.activeJob
-                            ? String(root.activeJob.completed_songs || 0) + " / " + String(root.activeJob.total_songs || 0)
-                                + " songs · " + Number(root.activeJob.progress_percentage || 0).toFixed(0) + "%"
+                            ? root.activeJob.songsText + " · " + Math.round(root.activeJob.share * 100) + "%"
                                 + (root.activeJob.current_strategy ? " · " + String(root.activeJob.current_strategy) : "")
                             : ""
                         typeRole: DesktopTheme.text.bodySm
@@ -271,7 +234,7 @@ FocusScope {
                         radius: 3
                         color: DesktopTheme.color.secondary
                         Rectangle {
-                            width: parent.width * Math.min(1, Math.max(0, Number(root.activeJob ? root.activeJob.progress_percentage : 0) / 100))
+                            width: parent.width * (root.activeJob ? root.activeJob.share : 0)
                             height: parent.height
                             radius: 3
                             color: DesktopTheme.color.primary
@@ -312,7 +275,7 @@ FocusScope {
                         Row {
                             spacing: 12
                             DesktopText {
-                                text: root.coverage ? Number(root.coverage.coverage_percentage || 0).toFixed(1) + "%" : "—"
+                                text: root.coverage ? root.coverage.text : "—"
                                 typeRole: DesktopTheme.text.title
                                 color: DesktopTheme.color.foreground
                             }
@@ -329,7 +292,7 @@ FocusScope {
                             radius: 4
                             color: DesktopTheme.color.secondary
                             Rectangle {
-                                width: parent.width * Math.min(1, Math.max(0, Number(root.coverage ? root.coverage.coverage_percentage : 0) / 100))
+                                width: parent.width * (root.coverage ? root.coverage.share : 0)
                                 height: parent.height
                                 radius: 4
                                 color: DesktopTheme.color.primary
@@ -338,17 +301,17 @@ FocusScope {
                         Row {
                             spacing: 24
                             DesktopText {
-                                text: fmt.count(root.coverage ? root.coverage.tracks_with_recommendations : 0) + " covered"
+                                text: root.coverage ? root.coverage.coveredText : ""
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                             }
                             DesktopText {
-                                text: fmt.count(root.coverage ? root.coverage.tracks_without_recommendations : 0) + " uncovered"
+                                text: root.coverage ? root.coverage.uncoveredText : ""
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                             }
                             DesktopText {
-                                text: fmt.count(root.coverage ? root.coverage.total_tracks : 0) + " total"
+                                text: root.coverage ? root.coverage.totalText : ""
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                             }
@@ -378,7 +341,7 @@ FocusScope {
                             spacing: 4
                             visible: root.quality !== null
                             DesktopText {
-                                text: "Avg confidence: " + (root.quality ? (Number(root.quality.avg_confidence_score || 0) * 100).toFixed(1) + "%" : "—")
+                                text: "Avg confidence: " + (root.quality ? root.quality.confidenceText : "—")
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                             }
@@ -415,7 +378,7 @@ FocusScope {
                             spacing: 4
                             visible: root.freshness !== null
                             DesktopText {
-                                text: "Average age: " + root.ageText(root.freshness ? root.freshness.avg_age_seconds : null)
+                                text: "Average age: " + (root.freshness ? root.freshness.ageText : "—")
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                             }
@@ -439,7 +402,7 @@ FocusScope {
                     spacing: 6
                     OpsReadState { width: parent.width; read: jobsRead; subject: "jobs" }
                     DesktopText {
-                        visible: jobsRead.value !== null && root.jobs.length === 0
+                        visible: jobsRead.empty
                         text: "No jobs yet."
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
@@ -474,7 +437,7 @@ FocusScope {
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         Layout.alignment: Qt.AlignVCenter
-                                        text: (job.is_full ? "Full" : "Incremental") + " · "
+                                        text: job.modeText + " · "
                                             + String(job.completed_songs || 0) + "/" + String(job.total_songs || 0)
                                             + " · " + fmt.dateTime(job.created_at)
                                             + (job.fail_reason ? " · " + String(job.fail_reason) : "")
@@ -492,7 +455,7 @@ FocusScope {
                                     }
                                     DesktopButton {
                                         objectName: "recommendationJobRequeue-" + String(job.public_id)
-                                        visible: job.status === "failed" || job.status === "cancelled"
+                                        visible: job.canRequeue
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "Retry"
                                         size: "sm"
@@ -501,7 +464,7 @@ FocusScope {
                                     }
                                     DesktopButton {
                                         objectName: "recommendationJobCancel-" + String(job.public_id)
-                                        visible: job.status === "pending" || job.status === "in_progress"
+                                        visible: job.canCancel
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "Cancel"
                                         size: "sm"
@@ -554,9 +517,9 @@ FocusScope {
                             columnSpacing: 16
                             rowSpacing: 6
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Status"; value: root.selectedJob ? String(root.selectedJob.status || "") : "" }
-                            OpsKeyValue { width: (parent.width - 16) / 2; label: "Mode"; value: root.selectedJob ? (root.selectedJob.is_full ? "Full" : "Incremental") : "" }
-                            OpsKeyValue { width: (parent.width - 16) / 2; label: "Progress"; value: root.selectedJob ? String(root.selectedJob.completed_songs || 0) + " / " + String(root.selectedJob.total_songs || 0) + " songs" : "" }
-                            OpsKeyValue { width: (parent.width - 16) / 2; label: "Percentage"; value: root.selectedJob ? Number(root.selectedJob.progress_percentage || 0).toFixed(1) + "%" : "" }
+                            OpsKeyValue { width: (parent.width - 16) / 2; label: "Mode"; value: root.selectedJob ? root.selectedJob.modeText : "" }
+                            OpsKeyValue { width: (parent.width - 16) / 2; label: "Progress"; value: root.selectedJob ? root.selectedJob.songsText : "" }
+                            OpsKeyValue { width: (parent.width - 16) / 2; label: "Percentage"; value: root.selectedJob ? root.selectedJob.percentText : "" }
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Current strategy"; value: root.selectedJob && root.selectedJob.current_strategy ? String(root.selectedJob.current_strategy) : "—" }
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Created"; value: root.selectedJob ? fmt.dateTime(root.selectedJob.created_at) : "" }
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Started"; value: root.selectedJob ? fmt.dateTime(root.selectedJob.started_at) : "" }
@@ -588,14 +551,14 @@ FocusScope {
                         Row {
                             spacing: 8
                             DesktopButton {
-                                visible: root.selectedJob !== null && (root.selectedJob.status === "pending" || root.selectedJob.status === "in_progress")
+                                visible: root.selectedJob !== null && root.selectedJob.canCancel
                                 text: "Cancel Job"
                                 size: "sm"
                                 variant: "destructive"
                                 onClicked: root.askCancel(root.selectedJobId)
                             }
                             DesktopButton {
-                                visible: root.selectedJob !== null && (root.selectedJob.status === "failed" || root.selectedJob.status === "cancelled")
+                                visible: root.selectedJob !== null && root.selectedJob.canRequeue
                                 text: "Requeue"
                                 size: "sm"
                                 variant: "secondary"

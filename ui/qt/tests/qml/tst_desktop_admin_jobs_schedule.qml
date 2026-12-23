@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
+import Baander.Test
 
 /** Ranges, figures and schedules of the job, activity and scheduler tabs. */
 TestCase {
@@ -14,6 +15,7 @@ TestCase {
     readonly property real hour: 3600000
 
     Component { id: serverComponent; FakeServer {} }
+    Component { id: clientComponent; ScriptedClient {} }
     Component { id: routerComponent; DesktopRouter {} }
     Component { id: overview; AdminOverviewPage {} }
     Component { id: analytics; AdminAnalyticsPage {} }
@@ -22,11 +24,12 @@ TestCase {
         const server = createTemporaryObject(serverComponent, testCase)
         server.routes = routes || {}
         const router = createTemporaryObject(routerComponent, testCase, { route: route, entries: [route] })
+        const client = createTemporaryObject(clientComponent, testCase, { server: server })
+        tryCompare(client, "current", true)
         const page = createTemporaryObject(component, testCase.Window.window.contentItem,
-                                           { api: server, auth: server.superAdmin, router: router, width: 1280, height: 900 })
-        server.watch(page)
+                                           { client: client, auth: server.superAdmin, router: router, width: 1280, height: 900 })
         tryVerify(() => server.requests.length > 0)
-        return { server: server, page: page, router: router }
+        return { server: server, client: client, page: page, router: router }
     }
 
     function texts(item, name) {
@@ -59,15 +62,16 @@ TestCase {
         findChild(page, "jobsAnalyticsFrom").text = "2026-12-01T00:00:00Z"
         findChild(page, "jobsAnalyticsApply").activate()
         compare(button.checked, false)
-        compare(server.last("GET", reads[0]).query.from, "2026-12-01T00:00:00Z")
+        tryVerify(() => server.last("GET", reads[0]).query.from === "2026-12-01T00:00:00Z")
     }
 
     function test_an_activity_preset_requests_its_days() {
         const { server, page } = open(analytics, "/admin/analytics?tab=activity")
         findChild(page, "rangePreset-168").activate()
-        const query = server.last("GET", "/api/admin/activity/top-tracks").query
+        const last = () => server.last("GET", "/api/admin/activity/top-tracks")
+        tryVerify(() => last() !== null && last().query.from === findChild(page, "activityFrom").text)
+        const query = last().query
         compare(Date.parse(query.to) - Date.parse(query.from), 7 * 24 * testCase.hour)
-        compare(findChild(page, "activityFrom").text, query.from)
         verify(/^\d{4}-\d\d-\d\d$/.test(query.from))
     }
 
@@ -97,8 +101,11 @@ TestCase {
 
     function test_the_list_grows_and_stays_current() {
         const all = Array.from({ length: 60 }, (_, index) => job("job-" + index))
-        const { server, page } = open(overview, "/admin?tab=jobs", {
-            "/api/monitor/jobs": query => ({ items: all.slice(0, query.limit), next_cursor: "c", has_next_page: query.limit < all.length })
+        const { client, page } = open(overview, "/admin?tab=jobs", {
+            "/api/monitor/jobs": query => {
+                const end = Number(query.cursor || 0) + query.limit
+                return { items: all.slice(end - query.limit, end), next_cursor: String(end), has_next_page: end < all.length }
+            }
         })
         const tab = page.tabLoader.item
         tryCompare(tab.jobs, "length", 25)
@@ -109,7 +116,7 @@ TestCase {
         tryVerify(() => tab.jobs.length === 50)
         verify(row.activeFocus)
         all[3] = job("job-3", { status: "finished", progress: null })
-        server.live.changed(["admin-jobs"])
+        client.change(["admin-jobs"])
         tryVerify(() => row.subtitle.indexOf("finished") === 0)
         verify(row.activeFocus)
         compare(tab.jobs.length, 50)
@@ -163,12 +170,12 @@ TestCase {
     }
 
     function test_an_open_form_holds_the_read() {
-        const { page, server } = open(overview, "/admin?tab=scheduler")
+        const { page, server, client } = open(overview, "/admin?tab=scheduler")
         const path = "/api/admin/scheduler/jobs"
         tryVerify(() => server.reads(path) === 1)
         findChild(page, "schedulerCreateButton").activate()
-        server.live.changed(["admin-jobs"])
-        wait(250)
+        client.change(["admin-jobs"])
+        wait(700)
         compare(server.reads(path), 1)
         findChild(page, "schedulerFormCancel").activate()
         tryVerify(() => server.reads(path) === 2)

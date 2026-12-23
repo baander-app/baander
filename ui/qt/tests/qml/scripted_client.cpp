@@ -69,9 +69,13 @@ client::Json queryOf(const client::Url &url)
     for (const auto &[name, value] : QUrlQuery(core::urlToQt(url)).queryItems(QUrl::FullyDecoded)) {
         bool isNumber = false;
         const qint64 number = value.toLongLong(&isNumber);
-        if (isNumber && QString::number(number) == value) query.set(core::toCore(name), number);
-        else if (value == u"true" || value == u"false") query.set(core::toCore(name), value == u"true");
-        else query.set(core::toCore(name), core::toCore(value));
+        client::Json given = core::toCore(value);
+        if (isNumber && QString::number(number) == value) given = number;
+        else if (value == u"true" || value == u"false") given = value == u"true";
+        const std::string key = core::toCore(name);
+        if (key.ends_with("[]") && !query.contains(key)) query.set(key, client::Json::array());
+        if (query[key].isArray()) query.member(key).append(std::move(given));
+        else query.set(key, std::move(given));
     }
     return query;
 }

@@ -194,6 +194,45 @@ private slots:
         adminOne("admin.userPermissions", u"createUsers"_s);
         adminRow("admin.oauthClients", u"typeLabel authMethodLabel"_s);
         adminRow("admin.loginBlocks");
+
+        const QString week = text(R"({"from": "2026-12-16", "to": "2026-12-23"})");
+        const QString weekOfJobs = text(R"({"from": "2026-12-16T00:00:00Z", "to": "2026-12-23T00:00:00Z"})");
+        adminOne("adminLogs.entries", u"snapshot"_s, text(R"({"range": "24h"})"));
+        adminOne("adminLogs.sources", u"available unavailable channels"_s);
+        adminRow("adminSpans.list", u"trace"_s, text(R"({"limit": 50})"));
+        adminRow("adminSettings.definitions", u"title"_s);
+        adminRow("adminDiagnostics.stats");
+        adminRow("adminDiagnostics.coroutines");
+        adminRow("adminDiagnostics.workers");
+        adminRow("adminDiagnostics.health");
+        adminRow("adminDiagnostics.configuration");
+        adminRow("adminDiagnostics.rateLimiters");
+        adminRow("adminDiagnostics.alerts");
+        adminRow("adminJobs.status");
+        adminRow("adminJobs.list", u"status canRetry canCancel"_s);
+        adminRow("adminJobs.summary", {}, weekOfJobs);
+        adminRow("adminJobs.timing", {}, weekOfJobs);
+        adminRow("adminJobs.failures", {}, weekOfJobs);
+        adminRow("adminQueue.status");
+        adminRow("adminQueue.failed");
+        adminRow("adminScheduler.jobs");
+        adminRow("adminScheduler.commands");
+        adminRow("adminMedia.storage");
+        adminRow("adminMedia.missingImages");
+        adminRow("adminMedia.transcodes");
+        adminRow("adminMedia.downloads");
+        adminRow("adminActivity.summary", {}, week);
+        adminRow("adminActivity.engagement", {}, week);
+        adminRow("adminActivity.topTracks", {}, week);
+        adminRow("adminActivity.topArtists", {}, week);
+        adminRow("adminRecommendations.coverage");
+        adminRow("adminRecommendations.sourceQuality");
+        adminRow("adminRecommendations.freshness");
+        adminRow("adminRecommendations.jobs");
+        adminRow("adminParties.list");
+        adminRow("adminParties.rooms");
+        adminRow("adminRadio.stations");
+        adminRow("adminRadio.countries");
     }
 
     void reads()

@@ -17,78 +17,89 @@ OpsPage {
     iconName: "admin"
     requiresSuperAdmin: true
 
-    /** The parts of the page exist; its first bindings run before that. */
-    property bool completed: false
-    property bool started: false
     property bool following: true
     property bool sqlMode: false
 
     /** What the messages are limited to; `since` and `until` count for the range "custom". */
     property var filter: root.readFilter("")
     property string filterError: ""
-    /** The filter that the shown messages came from. */
-    property string shownFilter: ""
+    /** The filter of the messages that are shown. */
+    property var shownFilter: root.filter
 
     readonly property alias records: logs.records
-    readonly property alias limited: logs.limited
+    readonly property bool limited: root.collection.limited === true
     readonly property alias sourcesData: sourcesRead.value
     readonly property alias sourcesLoading: sourcesRead.loading
-    property var snapshot: null
-    property string nextCursor: ""
-    /** The filter of the first page with its times resolved, as the cursor of the older pages needs it. */
-    property var historyFilter: null
-    property bool entriesLoading: false
-    property bool loadingOlder: false
-    property string entriesError: ""
-    property string tailError: ""
-    property var historyCoverage: []
-    property var tailCoverage: null
-    /** More messages came between two samples than one sample holds. */
-    property bool tailSkipped: false
-    /** Counts the reads of the list, so the answer to one that a later read replaced is dropped. */
-    property int generation: 0
+    /** What is known of the collection that the shown messages came from. */
+    readonly property var collection: entriesRead.state && entriesRead.state.value ? entriesRead.state.value : ({})
+    readonly property var snapshot: root.collection.snapshot || null
+    readonly property alias entriesLoading: entriesRead.loading
+    readonly property alias loadingOlder: entriesRead.loadingMore
+    readonly property string entriesError: entriesRead.errorMessage || entriesRead.moreError
+    readonly property alias tailError: entriesRead.refreshError
 
     property string selectedRecordId: ""
-    property var selectedRecord: null
-    property bool detailLoading: false
-    property string detailError: ""
+    /** The message of the list, until all of it is read. */
+    property var listedRecord: null
+    /** The message that is read in full. */
+    property string readRecordId: ""
+    readonly property bool detailed: root.readRecordId === root.selectedRecordId
+    readonly property var selectedRecord: root.detailed && !detailRead.loading && detailRead.value
+        ? detailRead.value : root.listedRecord
+    readonly property bool detailLoading: detailDelay.running || detailRead.loading
+    readonly property string detailError: root.detailed ? detailRead.errorMessage : ""
 
     readonly property alias sqlLoading: sqlPanel.loading
     readonly property alias sqlError: sqlPanel.errorText
     readonly property alias sqlResult: sqlPanel.result
     readonly property alias sqlTableRows: sqlPanel.rows
 
-    readonly property int pageSize: 200
-    readonly property var minutesOf: ({
-        "5m": 5, "15m": 15, "30m": 30, "1h": 60, "3h": 180, "6h": 360, "12h": 720, "1w": 10080, "1mo": 0, "1y": 0
-    })
+    readonly property var ranges: [
+        { label: "All time", value: "all" },
+        { label: "Custom", value: "custom" },
+        { label: "5 minutes", value: "5m" },
+        { label: "15 minutes", value: "15m" },
+        { label: "30 minutes", value: "30m" },
+        { label: "1 hour", value: "1h" },
+        { label: "3 hours", value: "3h" },
+        { label: "6 hours", value: "6h" },
+        { label: "12 hours", value: "12h" },
+        { label: "1 week", value: "1w" },
+        { label: "1 month", value: "1mo" },
+        { label: "1 year", value: "1y" }
+    ]
     readonly property var channels: {
-        const known = root.sourcesData ? root.sourcesData.channels || [] : []
+        const known = root.sourcesData ? root.sourcesData.channels : []
         return Array.from(new Set(known.concat(root.filter.channels))).sort((a, b) => a.localeCompare(b))
     }
-    readonly property var coverage: root.historyCoverage.concat(root.tailCoverage ? [root.tailCoverage] : [])
-    readonly property var coverageReasons: root.coverage.reduce((all, report) => all.concat(report.reasons || []), [])
-        .concat(root.tailSkipped
-            ? ["Live sampling exceeded " + root.pageSize + " records; reload history to inspect the skipped interval."] : [])
 
-    OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
     AdminLogModel { id: logs }
+    ClientActions { id: actions; client: root.client }
 
-    DesktopLiveRead {
+    ClientRead {
         id: sourcesRead
-        api: root.effectiveApi
-        path: root.allowed ? "/api/admin/logs/sources" : ""
-        families: ["admin-runtime"]
-        sampleInterval: 5000
+        client: root.client
+        name: "adminLogs.sources"
+        active: root.allowed
         held: !root.following || root.sqlMode
     }
 
-    DesktopLiveReload {
-        families: ["admin-runtime"]
-        sampleInterval: 5000
-        held: !root.following || root.sqlMode || root.entriesLoading || !root.started
-        reload: done => root.loadTail(done)
+    ClientRead {
+        id: entriesRead
+        client: root.client
+        name: "adminLogs.entries"
+        parameters: root.shownFilter
+        active: root.allowed
+        held: !root.following || root.sqlMode
+        onStateChanged: root.showChange(entriesRead.state.change)
+    }
+
+    ClientRead {
+        id: detailRead
+        client: root.client
+        name: root.readRecordId.length > 0 ? "adminLogs.entry" : ""
+        parameters: ({ id: root.readRecordId })
     }
 
     Connections {
@@ -102,18 +113,7 @@ OpsPage {
         }
     }
 
-    Component.onCompleted: {
-        root.completed = true
-        root.start()
-    }
-    onAllowedChanged: root.start()
-
-    function start() {
-        if (root.started || !root.completed || !root.allowed) return
-        root.started = true
-        sourcesRead.load()
-        root.showFilter(root.readFilter(root.router ? root.router.queryString || "" : ""))
-    }
+    Component.onCompleted: root.showFilter(root.readFilter(root.router ? root.router.queryString || "" : ""))
 
     /** The filter of a route. A name that repeats, such as `channel`, holds one value each time. */
     function readFilter(queryString) {
@@ -126,11 +126,11 @@ OpsPage {
             if (value.length > 0) values[name] = (values[name] || []).concat([value])
         }
         const first = name => values[name] ? values[name][0] : ""
-        const custom = first("range") === "custom" || first("since").length > 0 || first("until").length > 0
+        const range = root.ranges.some(option => option.value === first("range")) ? first("range") : "all"
         return {
-            timeRange: root.minutesOf[first("range")] !== undefined ? first("range") : (custom ? "custom" : "all"),
+            range: range === "all" && (first("since").length > 0 || first("until").length > 0) ? "custom" : range,
             sources: values.source || [],
-            level: first("level"),
+            levels: (values.level || []).slice(0, 1),
             channels: values.channel || [],
             search: first("search"),
             correlationId: first("correlationId"),
@@ -142,9 +142,9 @@ OpsPage {
     function routeOf(filter) {
         const pairs = []
         const add = (name, value) => { if (value.length > 0) pairs.push(name + "=" + encodeURIComponent(value)) }
-        if (filter.timeRange !== "all") add("range", filter.timeRange)
+        if (filter.range !== "all") add("range", filter.range)
         filter.sources.forEach(source => add("source", source))
-        add("level", filter.level)
+        filter.levels.forEach(level => add("level", level))
         filter.channels.forEach(channel => add("channel", channel))
         for (const name of ["search", "correlationId", "since", "until"]) add(name, filter[name])
         return "/admin/logs" + (pairs.length > 0 ? "?" + pairs.join("&") : "")
@@ -157,8 +157,8 @@ OpsPage {
         correlationField.text = filter.correlationId
         sinceField.text = filter.since
         untilField.text = filter.until
-        levelField.value = filter.level
-        rangeField.value = filter.timeRange
+        levelField.value = filter.levels[0] || ""
+        rangeField.value = filter.range
         root.applyFilters()
     }
 
@@ -167,14 +167,14 @@ OpsPage {
         typing.stop()
         const custom = rangeField.value === "custom"
         const next = Object.assign({}, root.filter, {
-            timeRange: rangeField.value,
-            level: levelField.value,
+            range: rangeField.value,
+            levels: levelField.value.length > 0 ? [levelField.value] : [],
             search: searchField.text.trim(),
             correlationId: correlationField.text.trim(),
             since: custom ? sinceField.text.trim() : "",
             until: custom ? untilField.text.trim() : ""
         }, changes || {})
-        root.filterError = root.problemOf(next)
+        actions.call("adminLogs.checkFilter", next, answer => root.filterError = answer.error)
         if (root.filterError.length > 0) return
         root.filter = next
         root.showRoute(root.routeOf(next))
@@ -183,172 +183,49 @@ OpsPage {
 
     function clearFilters() { root.showFilter(root.readFilter("")) }
 
-    function problemOf(filter) {
-        const since = filter.since.length > 0 ? Date.parse(filter.since) : 0
-        const until = filter.until.length > 0 ? Date.parse(filter.until) : Infinity
-        if (isNaN(since)) return "Since must be a valid ISO date/time."
-        if (isNaN(until)) return "Until must be a valid ISO date/time."
-        return since > until ? "Since must be before or equal to Until." : ""
-    }
-
-    /** The filter as the server takes it: a range such as "1h" becomes the times that it has now. */
-    function resolve(filter) {
-        let since = filter.since.length > 0 ? new Date(filter.since).toISOString() : ""
-        let until = filter.until.length > 0 ? new Date(filter.until).toISOString() : ""
-        const minutes = root.minutesOf[filter.timeRange]
-        if (minutes !== undefined) {
-            const now = new Date()
-            until = now.toISOString()
-            since = (minutes > 0 ? new Date(now.getTime() - minutes * 60000)
-                : root.monthsBefore(now, filter.timeRange === "1y" ? 12 : 1)).toISOString()
-        }
-        return {
-            sources: filter.sources,
-            levels: filter.level.length > 0 ? [filter.level] : [],
-            channels: filter.channels,
-            search: filter.search,
-            correlationId: filter.correlationId,
-            since: since,
-            until: until
-        }
-    }
-
-    /** The same day in an earlier month, or its last day where that month is shorter. */
-    function monthsBefore(date, months) {
-        const first = new Date(date.getTime())
-        first.setUTCDate(1)
-        first.setUTCMonth(first.getUTCMonth() - months)
-        const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
-        first.setUTCDate(Math.min(date.getUTCDate(), days))
-        return first
-    }
-
-    function entryQuery(filter, cursor) {
-        const query = { limit: root.pageSize, order: "desc" }
-        if (filter.sources.length > 0) query.sources = filter.sources.join(",")
-        if (filter.levels.length > 0) query.levels = filter.levels.join(",")
-        if (filter.channels.length > 0) query["channels[]"] = filter.channels
-        for (const name of ["search", "correlationId", "since", "until"]) {
-            if (filter[name].length > 0) query[name] = filter[name]
-        }
-        if (cursor.length > 0) query.cursor = cursor
-        return query
-    }
-
-    function reloadHistory(pause) {
-        if (pause === true) root.following = false
-        const generation = ++root.generation
+    function reloadHistory() {
         root.closeInspector()
-        logs.reset()
-        root.historyFilter = root.resolve(root.filter)
-        root.shownFilter = JSON.stringify(root.filter)
-        root.historyCoverage = []
-        root.tailCoverage = null
-        root.tailSkipped = false
-        root.nextCursor = ""
-        root.entriesError = ""
-        root.tailError = ""
-        root.loadingOlder = false
-        root.entriesLoading = true
-        net.get("/api/admin/logs/entries", root.entryQuery(root.historyFilter, ""), function(response) {
-            if (generation !== root.generation) return
-            root.entriesLoading = false
-            if (response && response.ok) root.takePage(fmt.payload(response))
-            else root.entriesError = fmt.apiError(response)
-        })
+        root.shownFilter = root.filter
+        entriesRead.retry()
     }
 
     function loadOlder() {
-        if (root.nextCursor.length === 0 || root.loadingOlder) return
         root.following = false
-        const generation = root.generation
-        root.loadingOlder = true
-        root.entriesError = ""
-        net.get("/api/admin/logs/entries", root.entryQuery(root.historyFilter, root.nextCursor), function(response) {
-            if (generation !== root.generation) return
-            root.loadingOlder = false
-            if (response && response.ok) root.takePage(fmt.payload(response))
-            else root.entriesError = fmt.apiError(response)
-        })
+        entriesRead.more()
     }
 
-    /** One page of the history, whose cursor leads to the next older one. */
-    function takePage(page) {
-        logs.merge(page.items || [])
-        root.snapshot = page.snapshot || null
-        root.historyCoverage = root.historyCoverage.concat(page.coverage ? [page.coverage] : [])
-        root.nextCursor = page.nextCursor ? String(page.nextCursor) : ""
-    }
+    function loadTail() { entriesRead.refresh() }
 
-    function loadTail(done) {
-        const generation = root.generation
-        const filter = root.resolve(root.filter)
-        net.get("/api/admin/logs/entries", root.entryQuery(filter, ""), function(response) {
-            const wanted = generation === root.generation && root.following && !root.sqlMode
-            const answered = !!response && response.ok
-            if (wanted) {
-                root.tailError = answered ? "" : fmt.apiError(response)
-                if (answered) root.takeTail(fmt.payload(response), filter)
-            }
-            if (done) done(wanted && answered)
-        })
-    }
-
-    function takeTail(page, filter) {
-        const items = page.items || []
+    function showChange(change) {
         const atTop = messages.list.atYBeginning
-        const shown = logs.count
-        const added = logs.merge(items)
-        if (shown > 0 && items.length === root.pageSize && added === items.length) root.tailSkipped = true
-        // A view of the last minutes moves on with them.
-        if (root.minutesOf[root.filter.timeRange] !== undefined) logs.dropBefore(Date.parse(filter.since))
+        logs.apply(change)
         if (atTop) messages.list.positionViewAtBeginning()
-        root.snapshot = page.snapshot || null
-        root.tailCoverage = page.coverage || null
     }
 
-    function toggleFollowing() {
-        root.following = !root.following
-        if (root.following) root.loadTail()
-    }
+    function toggleFollowing() { root.following = !root.following }
 
     function toggleSqlMode() {
         root.sqlMode = !root.sqlMode
         root.following = !root.sqlMode
-        if (root.sqlMode) return
-        if (root.shownFilter !== JSON.stringify(root.filter)) root.reloadHistory()
-        else root.loadTail()
+        if (!root.sqlMode && JSON.stringify(root.shownFilter) !== JSON.stringify(root.filter)) root.reloadHistory()
     }
 
     function selectRecord(record) {
         root.selectedRecordId = record.id
-        root.selectedRecord = record
-        root.detailError = ""
-        root.detailLoading = true
+        root.listedRecord = record
         detailDelay.restart()
-    }
-
-    function loadDetail() {
-        const id = root.selectedRecordId
-        net.get("/api/admin/logs/entries/" + encodeURIComponent(id), {}, function(response) {
-            if (id !== root.selectedRecordId) return
-            root.detailLoading = false
-            if (!response || !response.ok) root.detailError = fmt.apiError(response)
-            else if (fmt.payload(response)) root.selectedRecord = fmt.payload(response)
-        })
     }
 
     function closeInspector() {
         detailDelay.stop()
         if (root.selectedRecord !== null && inspector.activeFocus) messages.list.forceActiveFocus()
         root.selectedRecordId = ""
-        root.selectedRecord = null
-        root.detailLoading = false
-        root.detailError = ""
+        root.listedRecord = null
+        root.readRecordId = ""
     }
 
     // A held arrow key passes many messages; only the one it stops at is read in full.
-    Timer { id: detailDelay; interval: 150; onTriggered: root.loadDetail() }
+    Timer { id: detailDelay; interval: 150; onTriggered: root.readRecordId = root.selectedRecordId }
 
     Timer {
         id: typing
@@ -403,20 +280,7 @@ OpsPage {
             objectName: "logsTimeRange"
             width: 130
             value: "all"
-            options: [
-                { label: "All time", value: "all" },
-                { label: "Custom", value: "custom" },
-                { label: "5 minutes", value: "5m" },
-                { label: "15 minutes", value: "15m" },
-                { label: "30 minutes", value: "30m" },
-                { label: "1 hour", value: "1h" },
-                { label: "3 hours", value: "3h" },
-                { label: "6 hours", value: "6h" },
-                { label: "12 hours", value: "12h" },
-                { label: "1 week", value: "1w" },
-                { label: "1 month", value: "1mo" },
-                { label: "1 year", value: "1y" }
-            ]
+            options: root.ranges
             // A custom range counts once its times are applied.
             onOptionSelected: value => { if (value !== "custom") root.applyFilters() }
         }
@@ -522,8 +386,8 @@ OpsPage {
                 objectName: "logsCoverage"
                 Layout.fillWidth: true
                 title: "Message collection issues"
-                complete: !root.tailSkipped && root.coverage.every(report => report.complete !== false)
-                groups: [{ title: "", reasons: root.coverageReasons }]
+                complete: root.collection.complete !== false
+                groups: [{ title: "", reasons: root.collection.reasons || [] }]
             }
 
             AdminLogSqlPanel {
@@ -531,10 +395,10 @@ OpsPage {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: root.sqlMode
-                api: root.effectiveApi
+                client: root.client
                 filterOf: () => {
                     root.applyFilters()
-                    return root.filterError.length > 0 ? null : root.resolve(root.filter)
+                    return root.filterError.length > 0 ? null : root.filter
                 }
             }
 
@@ -545,8 +409,8 @@ OpsPage {
                 text: root.entriesError.length > 0 ? "Message history unavailable: " + root.entriesError : ""
                 kind: "error"
                 actionText: "Retry"
-                // The pages that did load stay, and the cursor still leads to the next one.
-                onActionActivated: root.nextCursor.length > 0 ? root.loadOlder() : root.reloadHistory()
+                // What did load stays, and the older messages are asked for again.
+                onActionActivated: entriesRead.moreError.length > 0 ? root.loadOlder() : root.reloadHistory()
             }
 
             OpsNotice {
@@ -584,14 +448,17 @@ OpsPage {
                     size: "sm"
                     variant: "ghost"
                     iconName: "refresh"
-                    onClicked: root.reloadHistory(true)
+                    onClicked: {
+                        root.following = false
+                        root.reloadHistory()
+                    }
                 }
                 DesktopButton {
                     objectName: "logsLoadOlder"
                     text: root.loadingOlder ? "Loading older messages..." : "Load older messages"
                     size: "sm"
                     variant: "ghost"
-                    enabled: root.nextCursor.length > 0 && !root.loadingOlder && !root.limited
+                    enabled: !entriesRead.complete && !root.loadingOlder && !root.limited
                     onClicked: root.loadOlder()
                 }
             }
@@ -606,7 +473,7 @@ OpsPage {
                 loading: root.detailLoading
                 errorText: root.detailError
                 onCloseRequested: root.closeInspector()
-                onRetryRequested: root.loadDetail()
+                onRetryRequested: detailRead.retry()
             }
         }
     }

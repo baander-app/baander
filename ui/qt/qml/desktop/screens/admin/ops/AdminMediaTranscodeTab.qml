@@ -8,32 +8,14 @@ FocusScope {
     id: root
     objectName: "adminMediaTranscodeTab"
 
-    property var api: null
-
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
+    property var client: null
 
     readonly property alias sessions: sessionsRead.rows
     readonly property alias loading: sessionsRead.loading
     readonly property alias loadError: sessionsRead.errorMessage
 
-    readonly property var activeSessions: {
-        const list = []
-        for (let i = 0; i < root.sessions.length; ++i) {
-            const state = String(root.sessions[i].state || "")
-            if (state === "pending" || state === "preparing" || state === "active") list.push(root.sessions[i])
-        }
-        return list
-    }
-    readonly property var historySessions: {
-        const list = []
-        for (let i = 0; i < root.sessions.length; ++i) {
-            const state = String(root.sessions[i].state || "")
-            if (state === "completed" || state === "failed" || state === "cancelled") list.push(root.sessions[i])
-        }
-        return list.slice(0, 20)
-    }
+    readonly property var activeSessions: root.sessions.filter(session => session.group === "active")
+    readonly property var historySessions: root.sessions.filter(session => session.group === "history").slice(0, 20)
     readonly property int activeCount: countState("active")
     readonly property int preparingCount: countState("preparing") + countState("pending")
     readonly property int completedCount: countState("completed")
@@ -45,27 +27,10 @@ FocusScope {
 
     OpsFormat { id: fmt }
 
-    DesktopLiveRead {
-        id: sessionsRead
-        api: root.effectiveApi
-        path: "/api/transcode/sessions/"
-        families: ["admin-media"]
-        sampleInterval: 5000
-    }
-
-    Component.onCompleted: sessionsRead.load()
+    ClientRead { id: sessionsRead; client: root.client; name: "adminMedia.transcodes" }
 
     function countState(state) {
-        let count = 0
-        for (let i = 0; i < root.sessions.length; ++i) {
-            if (String(root.sessions[i].state || "") === state) count += 1
-        }
-        return count
-    }
-
-    function stateLabel(state) {
-        const value = String(state || "")
-        return value.length > 0 ? value.charAt(0).toUpperCase() + value.slice(1) : "Unknown"
+        return root.sessions.filter(session => session.state === state).length
     }
 
     function stateVariant(state) {
@@ -73,13 +38,6 @@ FocusScope {
         if (state === "completed") return "success"
         if (state === "active" || state === "preparing") return "warning"
         return "default"
-    }
-
-    function elapsed(iso) {
-        if (!iso) return "—"
-        const date = new Date(iso)
-        if (isNaN(date.getTime())) return "—"
-        return fmt.durationSeconds(Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000)))
     }
 
     DesktopScrollArea {
@@ -99,7 +57,7 @@ FocusScope {
                     size: "sm"
                     variant: "secondary"
                     iconName: "refresh"
-                    onClicked: sessionsRead.load()
+                    onClicked: sessionsRead.retry()
                 }
             }
 
@@ -117,7 +75,7 @@ FocusScope {
                 text: root.loadError.length > 0 ? "Failed to load transcode sessions: " + root.loadError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: sessionsRead.load()
+                onActionActivated: sessionsRead.retry()
             }
 
             GridLayout {
@@ -153,7 +111,7 @@ FocusScope {
                         delegate: RowLayout {
                             width: parent.width
                             spacing: 12
-                            DesktopBadge { Layout.alignment: Qt.AlignVCenter; text: root.stateLabel(modelData.state); variant: root.stateVariant(modelData.state) }
+                            DesktopBadge { Layout.alignment: Qt.AlignVCenter; text: modelData.stateText; variant: root.stateVariant(modelData.state) }
                             Column {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -161,15 +119,14 @@ FocusScope {
                                 spacing: 2
                                 DesktopText {
                                     width: parent.width
-                                    text: String(modelData.priority || "normal") + " · video " + fmt.truncate(modelData.videoId, 8)
+                                    text: modelData.title
                                     typeRole: DesktopTheme.text.bodySm
                                     color: DesktopTheme.color.foreground
                                     elide: Text.ElideRight
                                 }
                                 DesktopText {
                                     width: parent.width
-                                    text: "Session " + fmt.truncate(modelData.publicId, 12)
-                                        + (modelData.currentSegmentIndex != null ? " · seg " + String(modelData.currentSegmentIndex) : "")
+                                    text: modelData.subtitle
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                     elide: Text.ElideRight
@@ -179,7 +136,7 @@ FocusScope {
                                 Layout.preferredWidth: 120
                                 Layout.alignment: Qt.AlignVCenter
                                 horizontalAlignment: Text.AlignRight
-                                text: root.elapsed(modelData.createdAt)
+                                text: modelData.elapsedText
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 elide: Text.ElideRight
@@ -203,7 +160,7 @@ FocusScope {
                         delegate: RowLayout {
                             width: parent.width
                             spacing: 12
-                            DesktopBadge { Layout.alignment: Qt.AlignVCenter; text: root.stateLabel(modelData.state); variant: root.stateVariant(modelData.state) }
+                            DesktopBadge { Layout.alignment: Qt.AlignVCenter; text: modelData.stateText; variant: root.stateVariant(modelData.state) }
                             Column {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -211,14 +168,14 @@ FocusScope {
                                 spacing: 2
                                 DesktopText {
                                     width: parent.width
-                                    text: String(modelData.priority || "normal") + " · video " + fmt.truncate(modelData.videoId, 8)
+                                    text: modelData.title
                                     typeRole: DesktopTheme.text.bodySm
                                     color: DesktopTheme.color.foreground
                                     elide: Text.ElideRight
                                 }
                                 DesktopText {
                                     width: parent.width
-                                    text: "Session " + fmt.truncate(modelData.publicId, 12)
+                                    text: modelData.subtitle
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                     elide: Text.ElideRight

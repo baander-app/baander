@@ -8,13 +8,9 @@ FocusScope {
     id: root
     objectName: "adminMediaStorageTab"
 
-    property var api: null
+    property var client: null
     property var router: null
     property bool superAuthorized: false
-
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
     readonly property alias stats: statsRead.value
     readonly property alias statsLoading: statsRead.loading
@@ -34,18 +30,8 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
 
-    OpsApi { id: net; api: root.effectiveApi }
-    OpsFormat { id: fmt }
-
-    DesktopLiveRead {
-        id: statsRead
-        api: root.effectiveApi
-        path: "/api/admin/media/storage-stats"
-        families: ["admin-media"]
-        sampleInterval: 5000
-    }
-
-    Component.onCompleted: statsRead.load()
+    ClientRead { id: statsRead; client: root.client; name: "adminMedia.storage" }
+    ClientActions { id: actions; client: root.client }
 
     function checkMissing() {
         if (!root.superAuthorized) {
@@ -55,13 +41,13 @@ FocusScope {
         root.showMissing = true
         root.missingLoading = true
         root.missingError = ""
-        net.get("/api/admin/media/missing-check", {}, function(response) {
+        actions.call("adminMedia.missingImages", {}, function(answer) {
             root.missingLoading = false
-            if (!response || !response.ok) {
-                root.missingError = fmt.apiError(response)
+            if (!answer.ok) {
+                root.missingError = answer.error
                 return
             }
-            root.missingResult = fmt.payload(response)
+            root.missingResult = answer.value.value
         })
     }
 
@@ -78,16 +64,15 @@ FocusScope {
         root.pruneConfirmOpen = false
         root.pruning = true
         root.pruneMessage = ""
-        net.post("/api/admin/media/prune-missing", {}, {}, function(response) {
+        actions.call("adminMedia.pruneMissing", {}, function(answer) {
             root.pruning = false
-            if (!response || !response.ok) {
+            if (!answer.ok) {
                 root.pruneKind = "error"
-                root.pruneMessage = "Failed to dispatch prune job: " + fmt.apiError(response)
+                root.pruneMessage = "Failed to dispatch prune job: " + answer.error
                 return
             }
-            const data = fmt.payload(response) || ({})
             root.pruneKind = "success"
-            root.pruneMessage = data.dispatched === true
+            root.pruneMessage = answer.value !== null && answer.value.dispatched === true
                 ? "Prune job dispatched. Check the Job Monitor for progress."
                 : "Prune request accepted."
             root.showMissing = false
@@ -156,7 +141,7 @@ FocusScope {
                 text: root.statsError.length > 0 ? "Failed to load storage stats: " + root.statsError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: statsRead.load()
+                onActionActivated: statsRead.retry()
             }
 
             GridLayout {
@@ -171,27 +156,22 @@ FocusScope {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 130
                     label: "Total Images"
-                    value: root.stats && root.stats.totalImages != null ? String(root.stats.totalImages) : "0"
+                    value: root.stats ? root.stats.countText : "0"
                 }
                 OpsStatCard {
                     objectName: "mediaTotalSizeCard"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 130
                     label: "Total Size"
-                    value: root.stats && root.stats.totalSize != null ? fmt.bytes(root.stats.totalSize) : "0 B"
+                    value: root.stats ? root.stats.sizeText : "0 B"
                 }
                 OpsStatCard {
                     objectName: "mediaTypesCard"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 130
                     label: "Types"
-                    value: root.stats && root.stats.byType ? String(root.stats.byType.length) : "0"
-                    sub: {
-                        if (!root.stats || !root.stats.byType) return ""
-                        const parts = []
-                        for (let i = 0; i < root.stats.byType.length; ++i) parts.push(String(root.stats.byType[i].type) + ": " + String(root.stats.byType[i].count))
-                        return parts.join(", ")
-                    }
+                    value: root.stats ? String(root.stats.byType.length) : "0"
+                    sub: root.stats ? root.stats.typesText : ""
                 }
             }
 
@@ -199,14 +179,14 @@ FocusScope {
                 objectName: "mediaStorageByTypeCard"
                 width: parent.width
                 visible: !root.statsLoading && root.statsError.length === 0 && root.stats !== null
-                    && root.stats.byType && root.stats.byType.length > 0
+                    && root.stats.byType.length > 0
                 title: "Storage by Type"
 
                 Column {
                     width: parent.width
                     spacing: 6
                     Repeater {
-                        model: root.stats && root.stats.byType ? root.stats.byType : []
+                        model: root.stats ? root.stats.byType : []
                         delegate: RowLayout {
                             width: parent.width
                             spacing: 8
@@ -221,7 +201,7 @@ FocusScope {
                             DesktopText {
                                 Layout.preferredWidth: 110
                                 horizontalAlignment: Text.AlignRight
-                                text: String(modelData.count) + " images"
+                                text: modelData.countText
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 elide: Text.ElideRight
@@ -229,7 +209,7 @@ FocusScope {
                             DesktopText {
                                 Layout.preferredWidth: 100
                                 horizontalAlignment: Text.AlignRight
-                                text: fmt.bytes(modelData.size)
+                                text: modelData.sizeText
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                                 elide: Text.ElideRight
@@ -276,11 +256,9 @@ FocusScope {
                     spacing: 6
                     DesktopText {
                         width: parent.width
-                        text: root.missingResult && Number(root.missingResult.missingCount) > 0
-                            ? String(root.missingResult.missingCount) + " of " + String(root.missingResult.totalImages) + " images have missing files"
-                            : "All image files are present (" + String(root.missingResult ? root.missingResult.totalImages : 0) + " images)"
+                        text: root.missingResult ? root.missingResult.text : ""
                         typeRole: DesktopTheme.text.bodySm
-                        color: root.missingResult && Number(root.missingResult.missingCount) > 0
+                        color: root.missingResult && root.missingResult.anyMissing
                             ? DesktopTheme.color.warning : DesktopTheme.color.success
                     }
                     Column {

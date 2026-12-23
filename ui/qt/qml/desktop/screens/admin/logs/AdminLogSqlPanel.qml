@@ -5,31 +5,26 @@ import Baander.Desktop.Components
 /** Read-only SQL over the log messages that the filter selects. */
 DesktopScrollArea {
     id: root
-    property var api: null
+    property var client: null
     /** Returns the filter to send, or null when the page shows why there is none. */
     property var filterOf: null
     property bool allowPartial: false
-    property bool loading: false
+    readonly property alias loading: actions.busy
     property string errorText: ""
     property var result: null
-    readonly property var rows: root.result
-        ? (root.result.rows || []).map(row => row.map(value => value === null ? "NULL" : fmt.safeText(String(value)))) : []
+    readonly property var rows: root.result ? root.result.rows || [] : []
 
-    OpsApi { id: net; api: root.api }
+    ClientActions { id: actions; client: root.client }
     OpsFormat { id: fmt }
 
     function run() {
         const filter = root.filterOf()
         if (filter === null) return
-        root.loading = true
         root.errorText = ""
-        net.post("/api/admin/logs/query", { sql: input.text, allowPartial: root.allowPartial, filter: filter }, {}, function(response) {
-            root.loading = false
-            if (!response || !response.ok) {
-                root.errorText = "Query failed: " + fmt.apiError(response)
-                return
-            }
-            root.result = fmt.payload(response)
+        const query = { sql: input.text, allowPartial: root.allowPartial, filter: filter }
+        actions.call("adminLogs.query", query, function(answer) {
+            if (answer.ok) root.result = answer.value
+            else root.errorText = "Query failed: " + answer.error
         })
     }
 

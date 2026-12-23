@@ -34,8 +34,11 @@ class ClientRead : public ClientWatch
     Q_PROPERTY(bool denied READ isDenied NOTIFY failureChanged)
     /** The server answered with a list without rows. */
     Q_PROPERTY(bool empty READ isEmpty NOTIFY emptyChanged)
+    /** What refresh() asked for has not come yet. */
+    Q_PROPERTY(bool refreshing READ isRefreshing NOTIFY progressChanged)
     /** The last read again failed. */
     Q_PROPERTY(bool outdated READ isOutdated NOTIFY progressChanged)
+    Q_PROPERTY(QString refreshError READ refreshError NOTIFY progressChanged)
     /** The server has newer data, which only `held` keeps from being read. */
     Q_PROPERTY(bool newerHeld READ isNewerHeld NOTIFY progressChanged)
 
@@ -56,7 +59,9 @@ public:
     bool isNotFound() const { return failure_["status"].integer() == 404; }
     bool isDenied() const { return failure_["status"].integer() == 403; }
     bool isEmpty() const;
+    bool isRefreshing() const { return shown_["refreshing"].boolean(); }
     bool isOutdated() const { return shown_["outdated"].boolean(); }
+    QString refreshError() const;
     bool isNewerHeld() const { return shown_["newerHeld"].boolean(); }
 
     /** Reads the next part of the list too. */

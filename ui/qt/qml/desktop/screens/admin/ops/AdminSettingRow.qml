@@ -7,44 +7,26 @@ import Baander.Desktop.Components
 Rectangle {
     id: root
 
-    property var api: null
+    property var client: null
     property var definition: ({})
     property var setting: null
     property bool canEdit: false
 
     readonly property string settingKey: String(root.definition.key || "")
     readonly property string settingType: String(root.definition.type || "string")
-    readonly property var effectiveSetting: {
-        if (root.setting !== null && root.setting !== undefined) return root.setting
-        return root.definition.default !== undefined ? root.definition.default : null
-    }
     property var currentValue: root.setting && root.setting.value !== undefined ? root.setting.value : root.definition.default
     property bool explicitNow: !!(root.setting && root.setting.isExplicit)
     property bool storedValueValid: !(root.setting && root.setting.storedValueValid === false)
     property string draftText: root.currentValue === null || root.currentValue === undefined ? "" : String(root.currentValue)
     property string errorMessage: ""
     property string statusMessage: ""
-    property bool saving: false
+    readonly property alias saving: actions.busy
     /** The row holds a value that the server does not have. */
     readonly property bool editing: root.saving || root.draftText
         !== (root.currentValue === null || root.currentValue === undefined ? "" : String(root.currentValue))
 
     /** The server took a value or a reset. */
     signal saved()
-
-    function _api() {
-        if (root.api !== null && root.api !== undefined) return root.api
-        if (typeof desktopApi !== "undefined") return desktopApi
-        return null
-    }
-
-    function valueFromResponse(settingArray) {
-        if (!Array.isArray(settingArray)) return null
-        for (let i = 0; i < settingArray.length; ++i) {
-            if (settingArray[i] && String(settingArray[i].key) === root.settingKey) return settingArray[i]
-        }
-        return null
-    }
 
     function applySettingResource(resource) {
         if (!resource) return
@@ -62,95 +44,40 @@ Rectangle {
             root.errorMessage = "Only super admins can change server settings."
             return
         }
-        root.saving = true
         root.errorMessage = ""
         root.statusMessage = ""
-        const settings = {}
-        settings[root.settingKey] = value
-        net.call("PATCH", "/api/admin/settings", { settings: settings }, {}, function(response) {
-            root.saving = false
-            if (!response || !response.ok) {
-                root.errorMessage = "Could not save: " + fmt.apiError(response)
+        actions.call("adminSettings.save", { definition: root.definition, value: value }, function(answer) {
+            if (answer.code === "invalid_setting") {
+                root.errorMessage = answer.error
+                return
+            }
+            if (!answer.ok) {
+                root.errorMessage = "Could not save: " + answer.error
                 root.applySettingResource(root.setting)
                 return
             }
-            const data = fmt.payload(response)
-            const updated = root.valueFromResponse(data)
-            if (updated) root.applySettingResource(updated)
-            else {
-                root.currentValue = value
-                root.explicitNow = true
-                root.draftText = value === null || value === undefined ? "" : String(value)
-            }
+            root.applySettingResource(answer.value.find(setting => setting.key === root.settingKey))
             root.statusMessage = "Saved."
             root.saved()
         })
     }
 
-    function saveBoolean(value) {
-        root.submitValue(value)
-    }
-
-    function saveEnum(chosenString) {
-        const options = root.definition.options || []
-        for (let i = 0; i < options.length; ++i) {
-            if (String(options[i].value) === chosenString) {
-                root.submitValue(options[i].value)
-                return
-            }
-        }
-        root.submitValue(chosenString)
-    }
-
-    function saveText() {
-        const value = root.settingType === "integer" || root.settingType === "string"
-            ? textControl.text : root.draftText
-        if (root.settingType === "integer") {
-            const trimmed = value.trim()
-            if (trimmed.length === 0 || !/^-?\d+$/.test(trimmed)) {
-                root.errorMessage = "Enter a whole number."
-                return
-            }
-            const numeric = Number(trimmed)
-            if (root.definition.min !== null && root.definition.min !== undefined && numeric < Number(root.definition.min)) {
-                root.errorMessage = "Value must be at least " + String(root.definition.min) + "."
-                return
-            }
-            if (root.definition.max !== null && root.definition.max !== undefined && numeric > Number(root.definition.max)) {
-                root.errorMessage = "Value must be at most " + String(root.definition.max) + "."
-                return
-            }
-            root.submitValue(numeric)
-            return
-        }
-        root.submitValue(value)
-    }
-
     function resetSetting() {
         if (!root.canEdit) return
-        root.saving = true
         root.errorMessage = ""
         root.statusMessage = ""
-        net.remove("/api/admin/settings/" + encodeURIComponent(root.settingKey), {}, function(response) {
-            root.saving = false
-            if (!response || !response.ok) {
-                root.errorMessage = "Could not reset: " + fmt.apiError(response)
+        actions.call("adminSettings.reset", { key: root.settingKey }, function(answer) {
+            if (!answer.ok) {
+                root.errorMessage = "Could not reset: " + answer.error
                 return
             }
-            const updated = fmt.payload(response)
-            if (updated) root.applySettingResource(updated)
-            else {
-                root.currentValue = root.definition.default
-                root.explicitNow = false
-                root.draftText = root.currentValue === null || root.currentValue === undefined ? "" : String(root.currentValue)
-            }
+            root.applySettingResource(answer.value)
             root.statusMessage = "Reset to default."
             root.saved()
         })
     }
 
-    OpsApi { id: net; api: root.api }
-    OpsFormat { id: fmt }
+    ClientActions { id: actions; client: root.client }
 
     onSettingChanged: {
         if (!root.saving) root.applySettingResource(root.setting)
@@ -245,7 +172,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     enabled: root.canEdit && !root.saving
                     checked: root.currentValue === true
-                    onToggled: function(checked) { root.saveBoolean(checked) }
+                    onToggled: function(checked) { root.submitValue(checked) }
                 }
 
                 DesktopComboBox {
@@ -263,7 +190,7 @@ Rectangle {
                         return list
                     }
                     value: root.currentValue === null || root.currentValue === undefined ? "" : String(root.currentValue)
-                    onOptionSelected: function(value) { root.saveEnum(value) }
+                    onOptionSelected: function(value) { root.submitValue(value) }
                 }
 
                 DesktopTextField {
@@ -274,7 +201,7 @@ Rectangle {
                     enabled: root.canEdit && !root.saving
                     text: root.draftText
                     inputMethodHints: root.settingType === "integer" ? Qt.ImhDigitsOnly : Qt.ImhNone
-                    onAccepted: root.saveText()
+                    onAccepted: root.submitValue(textControl.text)
 
                     Binding {
                         target: textControl
@@ -300,7 +227,7 @@ Rectangle {
                 size: "sm"
                 variant: "secondary"
                 enabled: root.canEdit && !root.saving
-                onClicked: root.saveText()
+                onClicked: root.submitValue(textControl.text)
             }
 
             DesktopButton {

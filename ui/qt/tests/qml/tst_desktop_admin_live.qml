@@ -3,7 +3,7 @@ import QtTest
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
 
-/** Every admin tab reads again what changed on the server, and keeps what it shows until the answer arrives. */
+/** The library pages read again what changed on the server. */
 TestCase {
     id: testCase
     name: "DesktopAdminLive"
@@ -13,13 +13,7 @@ TestCase {
 
     Component { id: serverComponent; FakeServer {} }
     Component { id: routerComponent; DesktopRouter {} }
-    Component { id: overview; AdminOverviewPage {} }
-    Component { id: media; AdminMediaPage {} }
-    Component { id: analytics; AdminAnalyticsPage {} }
-    Component { id: settings; AdminSettingsPage {} }
     Component { id: library; AdminLibraryPage {} }
-    Component { id: radio; AdminRadioPage {} }
-    Component { id: parties; AdminPartiesPage {} }
     Component { id: detail; AdminLibraryDetailPage { params: ({ id: "lib1" }) } }
 
     readonly property var tvLibrary: ({
@@ -49,36 +43,6 @@ TestCase {
         const rows = []
         const add = (component, route, path, family, interval) => rows.push({ tag: route + " " + path, component: component,
             route: route, path: path, family: family, interval: interval, routes: component === detail ? tvLibrary : {} })
-        add(overview, "/admin", "/api/debug/stats", "admin-runtime", 5000)
-        add(overview, "/admin", "/api/monitor/status", "admin-jobs", 5000)
-        add(overview, "/admin", "/api/transcode/sessions/", "admin-media", 5000)
-        add(overview, "/admin", "/api/admin/media/storage-stats", "admin-media", 5000)
-        add(overview, "/admin", "/api/admin/recommendations/freshness", "admin-metadata", 30000)
-        add(overview, "/admin", "/api/notifications/", "admin-alerts", 0)
-        add(overview, "/admin?tab=rate-limits", "/api/monitor/rate-limiters", "admin-security", 5000)
-        add(overview, "/admin?tab=diagnostics", "/api/debug/stats", "admin-runtime", 5000)
-        add(overview, "/admin?tab=diagnostics", "/api/debug/coroutines", "admin-runtime", 5000)
-        add(overview, "/admin?tab=diagnostics", "/api/debug/workers", "admin-runtime", 5000)
-        add(overview, "/admin?tab=diagnostics", "/api/debug/spans", "admin-runtime", 10000)
-        add(overview, "/admin?tab=jobs", "/api/monitor/status", "admin-jobs", 5000)
-        add(overview, "/admin?tab=jobs", "/api/monitor/jobs", "admin-jobs", 5000)
-        add(overview, "/admin?tab=jobs", "/api/monitor/analytics/summary", "admin-jobs", 30000)
-        add(overview, "/admin?tab=jobs", "/api/monitor/analytics/timing", "admin-jobs", 30000)
-        add(overview, "/admin?tab=jobs", "/api/monitor/analytics/failures", "admin-jobs", 30000)
-        add(overview, "/admin?tab=jobs", "/api/monitor/transport/status", "admin-jobs", 30000)
-        add(overview, "/admin?tab=scheduler", "/api/admin/scheduler/jobs", "admin-jobs", 0)
-        add(analytics, "/admin/analytics", "/api/admin/activity/summary", "activity", 30000)
-        add(analytics, "/admin/analytics", "/api/admin/activity/engagement", "activity", 30000)
-        add(analytics, "/admin/analytics", "/api/admin/activity/top-tracks", "activity", 30000)
-        add(analytics, "/admin/analytics", "/api/admin/activity/top-artists", "activity", 30000)
-        add(analytics, "/admin/analytics?tab=recommendations", "/api/admin/recommendations/coverage", "admin-metadata", 30000)
-        add(analytics, "/admin/analytics?tab=recommendations", "/api/admin/recommendations/source-quality", "admin-metadata", 30000)
-        add(analytics, "/admin/analytics?tab=recommendations", "/api/admin/recommendations/jobs", "admin-metadata", 5000)
-        add(settings, "/admin/settings", "/api/admin/settings", "admin-settings", 0)
-        add(settings, "/admin/settings?tab=config-health", "/api/debug/config-check", "admin-runtime", 30000)
-        add(media, "/admin/media?tab=transcode", "/api/transcode/sessions/", "admin-media", 5000)
-        add(media, "/admin/media?tab=storage", "/api/admin/media/storage-stats", "admin-media", 5000)
-        add(media, "/admin/media?tab=downloads", "/api/admin/downloads", "admin-media", 5000)
         for (const tab of ["metadata", "lyrics"])
             add(library, "/admin/library?tab=" + tab, "/api/admin/" + tab + "/sync-status", "admin-metadata", 30000)
         add(library, "/admin/library?tab=metadata", "/api/admin/metadata/providers", "admin-metadata", 0)
@@ -87,10 +51,6 @@ TestCase {
         add(library, "/admin/library?tab=metadata", "/api/libraries", "libraries", 0)
         add(library, "/admin/library?tab=genres", "/api/genres/", "admin-metadata", 0)
         add(library, "/admin/library?tab=lyrics", "/api/admin/lyrics/coverage", "admin-metadata", 30000)
-        add(radio, "/admin/radio", "/api/radio/stations", "radio", 0)
-        add(radio, "/admin/radio", "/api/radio/countries", "radio", 0)
-        add(parties, "/admin/parties", "/api/admin/parties", "admin-runtime", 5000)
-        add(parties, "/admin/parties", "/api/admin/party-rooms", "admin-runtime", 5000)
         add(library, "/admin/library", "/api/libraries", "libraries", 0)
         add(detail, "/admin/library/lib1", "/api/libraries/lib1", "libraries", 0)
         add(detail, "/admin/library/lib1", "/api/libraries/lib1/stats", "libraries", 0)
@@ -114,10 +74,6 @@ TestCase {
 
     function test_a_page_loads_only_the_tab_of_its_route_data() {
         return [
-            { tag: "overview", component: overview, route: "/admin?tab=rate-limits", other: "/api/debug/stats" },
-            { tag: "media", component: media, route: "/admin/media?tab=storage", other: "/api/transcode/sessions/" },
-            { tag: "analytics", component: analytics, route: "/admin/analytics?tab=recommendations", other: "/api/admin/activity" },
-            { tag: "settings", component: settings, route: "/admin/settings?tab=config-health", other: "/api/admin/settings" },
             { tag: "library", component: library, route: "/admin/library?tab=lyrics", other: "/api/libraries" }
         ]
     }
@@ -131,53 +87,6 @@ TestCase {
         wait(50)
         compare(server.requests.filter(request => request.path.indexOf(row.other) === 0).length, 0)
         compare(server.requests.length, shown)
-    }
-
-    function test_a_tab_that_closed_ignores_the_late_answer() {
-        failOnWarning(/TypeError|invalid context/)
-        const { server, page } = open(media, "/admin/media?tab=storage")
-        server.hold = true
-        findChild(page, "mediaCheckMissing").activate()
-        compare(server.held.length, 1)
-        page.selectTab("transcode")
-        wait(0)
-        server.release()
-        wait(50)
-    }
-
-    function test_a_refresh_keeps_the_focus_of_a_row() {
-        const row = id => ({ id: id, userId: "u", userName: "Astrid", title: id, device: "d", state: "ready", sizeBytes: 1, ageSeconds: 1 })
-        const { server, page } = open(media, "/admin/media?tab=downloads", { "/api/admin/downloads": [row("one"), row("two")] })
-        tryVerify(() => findChild(page, "downloadDiscard-two") !== null)
-        const button = findChild(page, "downloadDiscard-two")
-        button.forceActiveFocus()
-        server.routes = { "/api/admin/downloads": [row("two"), row("three")] }
-        server.live.changed(["admin-media"])
-        tryVerify(() => findChild(page, "downloadDiscard-three") !== null)
-        verify(button.activeFocus)
-        verify(findChild(page, "downloadDiscard-one") === null)
-    }
-
-    function test_an_unsaved_setting_holds_the_read() {
-        const path = "/api/admin/settings"
-        const setting = value => [{ key: "scan.limit", value: value, isExplicit: true, storedValueValid: true }]
-        const { server, page } = open(settings, "/admin/settings", {
-            "/api/admin/settings/definitions": [{ key: "scan.limit", label: "Scan limit", type: "integer", scope: "system", group: "Scan", default: 1 }],
-            "/api/admin/settings": setting(4)
-        })
-        tryVerify(() => findChild(page, "settingInput-scan.limit") !== null)
-        const field = findChild(page, "settingInput-scan.limit")
-        compare(field.text, "4")
-        field.text = "7"
-        server.routes = Object.assign({}, server.routes, { "/api/admin/settings": setting(5), "PATCH /api/admin/settings": setting(7) })
-        server.live.changed(["admin-settings"])
-        wait(250)
-        compare(field.text, "7")
-        compare(server.reads(path), 1)
-        server.routes = Object.assign({}, server.routes, { "/api/admin/settings": setting(9) })
-        findChild(page, "settingSave-scan.limit").activate()
-        tryCompare(field, "text", "9")
-        compare(server.last("PATCH", path).body.settings["scan.limit"], 7)
     }
 
     function test_an_unsaved_provider_order_holds_the_read() {

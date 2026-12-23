@@ -76,7 +76,7 @@ OpsPage {
     Component {
         id: generalComponent
         AdminSettingsGeneralTab {
-            api: root.effectiveApi
+            client: root.client
             superAuthorized: root.superAdmin
         }
     }
@@ -84,7 +84,7 @@ OpsPage {
     Component {
         id: configHealthComponent
         AdminSettingsConfigHealthTab {
-            api: root.effectiveApi
+            client: root.client
             superAuthorized: root.superAdmin
         }
     }

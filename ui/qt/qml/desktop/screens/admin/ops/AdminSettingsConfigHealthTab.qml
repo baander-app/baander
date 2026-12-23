@@ -3,17 +3,13 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Configuration health tab: GET /api/debug/config-check grouped results. */
+/** Configuration health tab: the results of the server's configuration check in groups. */
 FocusScope {
     id: root
     objectName: "adminSettingsConfigHealthTab"
 
-    property var api: null
+    property var client: null
     property bool superAuthorized: false
-
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
     readonly property var results: checkRead.value ? checkRead.value.results || [] : []
     readonly property var summary: checkRead.value ? checkRead.value.summary || {} : {}
@@ -21,8 +17,8 @@ FocusScope {
     readonly property alias loadError: checkRead.errorMessage
     property string lastUpdated: ""
 
-    readonly property var categories: root._buildCategories(root.results)
-    readonly property bool allPassed: Number(root.summary.errors || 0) === 0 && Number(root.summary.warnings || 0) === 0
+    readonly property var categories: checkRead.value ? checkRead.value.categories : []
+    readonly property bool allPassed: checkRead.value !== null && checkRead.value.allPassed
 
     anchors.fill: parent
     focus: false
@@ -30,51 +26,16 @@ FocusScope {
 
     OpsFormat { id: fmt }
 
-    DesktopLiveRead {
+    ClientRead {
         id: checkRead
-        api: root.effectiveApi
-        path: root.superAuthorized ? "/api/debug/config-check" : ""
-        families: ["admin-runtime"]
-        sampleInterval: 30000
+        client: root.client
+        name: root.superAuthorized ? "adminDiagnostics.configuration" : ""
         // A run that finds the same does not change the value.
         onLoadingChanged: if (!checkRead.loading) root.lastUpdated = fmt.time(new Date())
         onChanged: root.lastUpdated = fmt.time(new Date())
     }
 
-    Component.onCompleted: checkRead.load()
-
-    function _buildCategories(resultList) {
-        const env = []
-        const framework = []
-        const list = Array.isArray(resultList) ? resultList : []
-        for (let i = 0; i < list.length; ++i) {
-            const r = list[i] || ({})
-            const component = String(r.component || "")
-            if (component.indexOf("env") === 0 || component === "app_secret"
-                    || component === "oauth_keys" || component === "api_keys") {
-                env.push(r)
-            } else {
-                framework.push(r)
-            }
-        }
-        const out = []
-        if (env.length > 0) out.push({ category: "Environment Variables", results: env })
-        if (framework.length > 0) out.push({ category: "Framework Config", results: framework })
-        return out
-    }
-
-    function statusLabel(result) {
-        if (!result) return "N/A"
-        const status = String(result.status || "")
-        const severity = result.details ? String(result.details.severity || "") : ""
-        if (status === "healthy") return "OK"
-        if (severity === "error" || status === "unhealthy") return "FAIL"
-        if (severity === "warning") return "WARN"
-        return "N/A"
-    }
-
-    function statusVariant(result) {
-        const label = statusLabel(result)
+    function statusVariant(label) {
         if (label === "OK") return "success"
         if (label === "FAIL") return "danger"
         if (label === "WARN") return "warning"
@@ -109,7 +70,7 @@ FocusScope {
                     variant: "secondary"
                     iconName: "refresh"
                     enabled: !root.loading
-                    onClicked: checkRead.load()
+                    onClicked: checkRead.retry()
                 }
             }
 
@@ -127,7 +88,7 @@ FocusScope {
                 text: root.loadError.length > 0 ? "Failed to load configuration check: " + root.loadError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: checkRead.load()
+                onActionActivated: checkRead.retry()
             }
 
             Column {
@@ -188,10 +149,10 @@ FocusScope {
                 Repeater {
                     model: root.categories
                     delegate: DesktopCard {
-                        objectName: "configHealthCategory-" + String(modelData.category)
+                        objectName: "configHealthCategory-" + modelData.title
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
-                        title: String(modelData.category)
+                        title: modelData.title
 
                         Column {
                             width: parent.width
@@ -225,8 +186,8 @@ FocusScope {
                                                 elide: Text.ElideRight
                                             }
                                             DesktopBadge {
-                                                text: root.statusLabel(modelData)
-                                                variant: root.statusVariant(modelData)
+                                                text: modelData.outcome
+                                                variant: root.statusVariant(modelData.outcome)
                                             }
                                         }
                                         DesktopText {
@@ -234,8 +195,8 @@ FocusScope {
                                             visible: !!(modelData.details && modelData.details.message)
                                             text: modelData.details && modelData.details.message ? String(modelData.details.message) : ""
                                             typeRole: DesktopTheme.text.caption
-                                            color: root.statusLabel(modelData) === "FAIL" ? DesktopTheme.color.destructive
-                                                : (root.statusLabel(modelData) === "WARN" ? DesktopTheme.color.warning : DesktopTheme.color.mutedForeground)
+                                            color: modelData.outcome === "FAIL" ? DesktopTheme.color.destructive
+                                                : (modelData.outcome === "WARN" ? DesktopTheme.color.warning : DesktopTheme.color.mutedForeground)
                                             wrapMode: Text.WordWrap
                                             elide: Text.ElideNone
                                         }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 /** The waterfall of a trace: order, branches, zoom, keyboard and figures. */
 TestCase {
@@ -11,6 +12,7 @@ TestCase {
     height: 900
 
     Component { id: serverComponent; FakeServer {} }
+    Component { id: clientComponent; ScriptedClient {} }
     Component { id: spansPage; AdminSpansPage {} }
 
     function span(id, parent, start, duration, values) {
@@ -31,11 +33,12 @@ TestCase {
     function open(spans) {
         const server = createTemporaryObject(serverComponent, testCase)
         server.routes = { "/api/debug/spans": spans }
+        const client = createTemporaryObject(clientComponent, testCase, { server: server })
+        tryCompare(client, "current", true)
         const page = createTemporaryObject(spansPage, testCase.Window.window.contentItem,
-                                           { api: server, auth: server.superAdmin, width: 1280, height: 900 })
-        server.watch(page)
+                                           { client: client, auth: server.superAdmin, width: 1280, height: 900 })
         tryCompare(page, "loading", false)
-        return { server: server, page: page, list: findChild(page, "spansTimelineList") }
+        return { server: server, client: client, page: page, list: findChild(page, "spansTimelineList") }
     }
 
     function toggle(page, id) {
@@ -126,14 +129,14 @@ TestCase {
     }
 
     function test_live_reads_only_while_it_is_on() {
-        const { server, page } = open(trace())
-        server.live.changed(["admin-runtime"])
-        wait(250)
+        const { server, client, page } = open(trace())
+        client.change(["admin-runtime"])
+        wait(700)
         compare(server.reads("/api/debug/spans"), 1)
         findChild(page, "spansLiveToggle").activate()
-        compare(server.reads("/api/debug/spans"), 2)
+        tryVerify(() => server.reads("/api/debug/spans") === 2)
         server.routes = { "/api/debug/spans": trace().slice(1) }
-        server.live.changed(["admin-runtime"])
+        client.change(["admin-runtime"])
         tryVerify(() => page.spans.length === 6)
     }
 }

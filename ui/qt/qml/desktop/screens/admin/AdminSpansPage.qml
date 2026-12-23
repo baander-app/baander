@@ -14,18 +14,15 @@ OpsPage {
     iconName: "admin"
     requiresSuperAdmin: true
 
-    property bool started: false
-    property var spans: []
-    property bool loading: false
-    property string loadError: ""
-    property bool refreshing: false
-    property string refreshError: ""
+    readonly property alias spans: spansRead.rows
+    readonly property alias loading: spansRead.loading
+    readonly property alias loadError: spansRead.errorMessage
+    readonly property alias refreshing: spansRead.refreshing
+    readonly property alias refreshError: spansRead.refreshError
     property bool live: false
-    property bool deleting: false
+    readonly property alias deleting: actions.busy
     property string actionMessage: ""
     property string actionKind: "info"
-    /** Counts the reads, so the answer to one that a later read or the deletion replaced is dropped. */
-    property int generation: 0
 
     /** The span that opened the trace that is shown. */
     property string focusedKey: ""
@@ -34,54 +31,44 @@ OpsPage {
 
     readonly property var services: Array.from(new Set(root.spans.map(span => String(span.service))
         .concat(serviceField.value.length > 0 ? [serviceField.value] : []))).sort((a, b) => a.localeCompare(b))
-    readonly property var minDuration: root.durationOf(minField.text)
-    readonly property var maxDuration: root.durationOf(maxField.text)
-    readonly property bool durationsCross: root.minDuration !== null && root.maxDuration !== null && root.minDuration > root.maxDuration
-    readonly property bool filterValid: !isNaN(root.minDuration) && !isNaN(root.maxDuration) && !root.durationsCross
-    readonly property var filteredSpans: root.filterValid ? root.matching() : []
+    /** What the two duration fields limit the list to, in microseconds, with what is wrong with them. */
+    property var durations: ({ min: null, max: null, minError: "", maxError: "", valid: true })
+    readonly property alias minText: minField.text
+    readonly property alias maxText: maxField.text
+    readonly property var filteredSpans: root.durations.valid ? root.matching() : []
     readonly property var focusedSpan: root.spanOf(root.focusedKey)
     readonly property var selectedSpan: root.spanOf(root.selectedKey)
     readonly property var timeline: root.focusedSpan !== null
         ? spanFormat.trace(root.spans, root.focusedSpan.trace_id) : spanFormat.timeline(root.filteredSpans)
     readonly property alias timelineRows: waterfall.visibleRows
 
-    OpsApi { id: net; api: root.effectiveApi }
-    OpsFormat { id: fmt }
     AdminSpanFormat { id: spanFormat }
-
-    DesktopLiveReload {
-        families: ["admin-runtime"]
-        sampleInterval: 10000
-        held: !root.live || root.loading || root.deleting
-        reload: done => root.refreshSpans(false, done)
+    ClientActions { id: actions; client: root.client }
+    ClientRead {
+        id: spansRead
+        client: root.client
+        name: "adminSpans.list"
+        parameters: ({ limit: 500 })
+        active: root.allowed
+        held: !root.live || root.deleting
     }
 
-    Component.onCompleted: root.start()
-    onAllowedChanged: root.start()
-
-    function start() {
-        if (root.started || !root.allowed || root.effectiveApi === null) return
-        root.started = true
-        root.refreshSpans(true)
-    }
+    onMinTextChanged: root.checkDurations()
+    onMaxTextChanged: root.checkDurations()
 
     // Looks the spans up itself: this can run before the bindings on `spans`.
     onSpansChanged: {
-        if (root.focusedKey.length > 0 && root.spanOf(root.focusedKey) === null) {
-            root.backToResults()
-            root.evicted = true
-        } else if (root.spanOf(root.selectedKey) === null) {
-            root.selectedKey = ""
-        }
+        root.evicted = root.focusedKey.length > 0 && root.spanOf(root.focusedKey) === null
+        if (root.evicted) root.backToResults()
+        else if (root.spanOf(root.selectedKey) === null) root.selectedKey = ""
     }
 
-    function spanOf(key) { return root.spans.find(span => spanFormat.key(span) === key) || null }
+    function spanOf(key) { return root.spans.find(span => span.key === key) || null }
 
-    /** Microseconds of a duration that is typed in milliseconds: null for none, NaN for one that is no duration. */
-    function durationOf(text) {
-        if (text.trim().length === 0) return null
-        const ms = Number(text)
-        return isFinite(ms) && ms >= 0 ? ms * 1000 : NaN
+    function checkDurations() {
+        actions.call("adminSpans.checkDurations", { min: root.minText, max: root.maxText }, answer => {
+            if (answer.ok) root.durations = answer.value
+        })
     }
 
     function matching() {
@@ -89,9 +76,9 @@ OpsPage {
         const found = root.spans.filter(span => {
             const us = Number(span.duration_us)
             if (serviceField.value.length > 0 && span.service !== serviceField.value) return false
-            if (statusField.value !== "all" && spanFormat.isError(span) !== (statusField.value === "error")) return false
-            if (root.minDuration !== null && us < root.minDuration) return false
-            if (root.maxDuration !== null && us > root.maxDuration) return false
+            if (statusField.value !== "all" && span.isError !== (statusField.value === "error")) return false
+            if (root.durations.min !== null && us < root.durations.min) return false
+            if (root.durations.max !== null && us > root.durations.max) return false
             return text.length === 0 || [span.operation_name, span.service, span.trace_id, span.span_id,
                 span.parent_span_id || "", JSON.stringify(span.attributes)].join(" ").toLowerCase().indexOf(text) >= 0
         })
@@ -101,38 +88,13 @@ OpsPage {
             || a.trace_id.localeCompare(b.trace_id) || a.span_id.localeCompare(b.span_id))
     }
 
-    function refreshSpans(showLoading, done) {
-        const generation = ++root.generation
-        root.loading = showLoading
-        root.refreshing = true
-        root.loadError = ""
-        root.refreshError = ""
-        net.get("/api/debug/spans", { limit: 500 }, function(response) {
-            if (generation !== root.generation) {
-                if (done) done(false)
-                return
-            }
-            root.loading = false
-            root.refreshing = false
-            if (response && response.ok) {
-                root.evicted = false
-                root.spans = fmt.payload(response) || []
-            } else if (root.spans.length > 0) {
-                root.refreshError = fmt.apiError(response)
-            } else {
-                root.loadError = fmt.apiError(response)
-            }
-            if (done) done(!!response && response.ok)
-        })
-    }
-
     function toggleLive() {
         root.live = !root.live
-        if (root.live) root.refreshSpans(false)
+        if (root.live) spansRead.refresh()
     }
 
     function openTrace(span) {
-        root.focusedKey = spanFormat.key(span)
+        root.focusedKey = span.key
         root.selectedKey = ""
         root.evicted = false
         waterfall.collapsed = {}
@@ -147,7 +109,7 @@ OpsPage {
     }
 
     function toggleSelected(span) {
-        const key = spanFormat.key(span)
+        const key = span.key
         root.selectedKey = root.selectedKey === key ? "" : key
     }
 
@@ -166,22 +128,14 @@ OpsPage {
     }
 
     function deleteSpans() {
-        root.deleting = true
         root.actionMessage = ""
-        net.remove("/api/debug/spans", {}, function(response) {
-            root.deleting = false
-            if (!response || !response.ok) {
-                root.actionKind = "error"
-                root.actionMessage = "Failed to delete spans: " + fmt.apiError(response)
-                return
-            }
-            ++root.generation
-            root.refreshing = false
+        actions.call("adminSpans.clear", {}, function(answer) {
+            root.actionKind = answer.ok ? "success" : "error"
+            root.actionMessage = answer.ok ? "Recorded spans deleted." : "Failed to delete spans: " + answer.error
+            if (!answer.ok) return
             root.backToResults()
-            root.spans = []
             root.evicted = false
-            root.actionKind = "success"
-            root.actionMessage = "Recorded spans deleted."
+            spansRead.refresh()
         })
     }
 
@@ -223,7 +177,7 @@ OpsPage {
                 size: "sm"
                 variant: "ghost"
                 enabled: !root.refreshing
-                onClicked: root.refreshSpans(true)
+                onClicked: spansRead.refresh()
             }
             DesktopButton {
                 objectName: "spansDelete"
@@ -247,7 +201,7 @@ OpsPage {
             text: root.loadError.length > 0 ? "Failed to load spans: " + root.loadError : ""
             kind: "error"
             actionText: "Retry"
-            onActionActivated: root.refreshSpans(true)
+            onActionActivated: spansRead.retry()
         }
         OpsNotice {
             objectName: "spansRefreshError"
@@ -256,7 +210,7 @@ OpsPage {
                 ? "Failed to refresh spans: " + root.refreshError + " Showing the last retained snapshot." : ""
             kind: "warning"
             actionText: "Retry"
-            onActionActivated: root.refreshSpans(false)
+            onActionActivated: spansRead.refresh()
         }
         OpsNotice {
             objectName: "spansEvictedNotice"
@@ -297,15 +251,14 @@ OpsPage {
                 objectName: "spansMinDuration"
                 width: 160
                 placeholderText: "Min duration (ms)"
-                errorText: isNaN(root.minDuration) ? "Enter zero or more milliseconds." : ""
+                errorText: root.durations.minError
             }
             DesktopTextField {
                 id: maxField
                 objectName: "spansMaxDuration"
                 width: 160
                 placeholderText: "Max duration (ms)"
-                errorText: isNaN(root.maxDuration) ? "Enter zero or more milliseconds."
-                    : (root.durationsCross ? "Less than the minimum." : "")
+                errorText: root.durations.maxError
             }
             DesktopComboBox {
                 id: sortField
@@ -339,7 +292,7 @@ OpsPage {
             objectName: "spansTraceHeader"
             Layout.fillWidth: true
             visible: root.focusedSpan !== null
-            trace: visible ? root.timeline : ({ start: 0, duration: 0, rows: [] })
+            trace: visible ? root.timeline : ({ duration: 0, rows: [] })
         }
 
         Flow {
@@ -377,7 +330,7 @@ OpsPage {
                 if (root.loading) return "Loading spans..."
                 if (root.loadError.length > 0) return ""
                 if (root.spans.length === 0) return "No spans recorded."
-                return root.filterValid ? "No spans match the current filters." : "Correct the duration filters to show results."
+                return root.durations.valid ? "No spans match the current filters." : "Correct the duration filters to show results."
             }
             onActivated: span => root.focusedSpan === null ? root.openTrace(span) : root.toggleSelected(span)
             onCloseRequested: root.closeInspector()
@@ -390,7 +343,6 @@ OpsPage {
             Layout.preferredHeight: Math.min(280, root.height * 0.4)
             visible: root.selectedSpan !== null
             span: root.selectedSpan
-            traceStart: root.timeline.start
             onCloseRequested: root.closeInspector()
         }
     }

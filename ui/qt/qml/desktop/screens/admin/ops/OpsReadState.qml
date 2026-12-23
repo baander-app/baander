@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** What a `DesktopLiveRead` shows besides its value: that it loads, or why it failed with a retry. */
+/** What a `ClientRead` shows besides its value: that it loads, or why it failed with a retry. */
 Column {
     id: root
     property var read: null
@@ -28,6 +28,6 @@ Column {
         text: root.read.errorMessage.length > 0 ? "Failed to load " + root.subject + ": " + root.read.errorMessage : ""
         kind: "error"
         actionText: "Retry"
-        onActionActivated: root.read.load()
+        onActionActivated: root.read.retry()
     }
 }

@@ -7,14 +7,10 @@ FocusScope {
     id: root
     objectName: "adminDiagnosticsTab"
 
-    property var api: null
+    property var client: null
     property var router: null
     property var controller: null
     property bool superAuthorized: false
-
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
     readonly property alias stats: statsRead.value
     readonly property alias statsLoading: statsRead.loading
@@ -37,108 +33,48 @@ FocusScope {
     property string actionKind: "info"
     property bool deleteOpen: false
 
-    readonly property var workerRows: {
-        const rows = []
-        const workers = root.stats && root.stats.workers ? root.stats.workers : []
-        for (let i = 0; i < workers.length; ++i) {
-            const w = workers[i] || ({})
-            const memory = w.memory || ({})
-            const process = w.process || ({})
-            const coroutines = w.coroutines || ({})
-            rows.push([
-                String(w.worker_id),
-                String(process.pid != null ? process.pid : "—"),
-                fmt.uptime(process.uptime),
-                fmt.count(memory.usage) + " / " + fmt.count(memory.peak) + " MB",
-                fmt.count(memory.real) + " / " + fmt.count(memory.real_peak) + " MB",
-                fmt.count(coroutines.coroutine_num) + " / " + fmt.count(coroutines.coroutine_peak_num)
-            ])
-        }
-        return rows
-    }
+    readonly property var workerRows: root.stats ? root.stats.workers.map(worker => [
+        String(worker.worker_id), String(worker.process && worker.process.pid != null ? worker.process.pid : "—"),
+        worker.uptimeText, worker.memoryText, worker.realMemoryText, worker.coroutineText
+    ]) : []
+    readonly property var coroutineRows: root.coroutines ? root.coroutines.workers.map(worker => [
+        String(worker.worker_id), worker.count, worker.peak, String(worker.activeCount), String(worker.channelCount)
+    ]) : []
 
-    readonly property var coroutineRows: {
-        const rows = []
-        const workers = root.coroutines && root.coroutines.workers ? root.coroutines.workers : []
-        for (let i = 0; i < workers.length; ++i) {
-            const w = workers[i] || ({})
-            const c = w.coroutines || ({})
-            rows.push([
-                String(w.worker_id),
-                fmt.count(c.coroutine_num),
-                fmt.count(c.coroutine_peak_num),
-                String(Array.isArray(w.active_cids) ? w.active_cids.length : 0),
-                String(Array.isArray(w.channels) ? w.channels.length : 0)
-            ])
-        }
-        return rows
-    }
-
-    readonly property var spanRows: {
-        const rows = []
-        const list = Array.isArray(root.spans) ? root.spans : []
-        for (let i = 0; i < list.length; ++i) {
-            const s = list[i] || ({})
-            const ms = Number(s.start_time_us) / 1000
-            const iso = isFinite(ms) ? new Date(ms).toISOString() : null
-            rows.push([
-                String(s.service || "—"),
-                String(s.operation_name || "—"),
-                fmt.micros(s.duration_us),
-                String(s.status_code || "—"),
-                fmt.dateTime(iso)
-            ])
-        }
-        return rows
-    }
+    readonly property var spanRows: root.spans.map(span => [
+        String(span.service || "—"), String(span.operation_name || "—"), span.shortDurationText, String(span.status_code || "—"),
+        fmt.dateTime(Number(span.start_time_us) / 1000)
+    ])
 
     anchors.fill: parent
     focus: false
     activeFocusOnTab: true
 
-    OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
-    component RuntimeRead: DesktopLiveRead {
-        api: root.effectiveApi
-        families: ["admin-runtime"]
-        sampleInterval: 5000
+    component RuntimeRead: ClientRead {
+        client: root.client
+        active: root.superAuthorized
     }
 
-    RuntimeRead { id: statsRead; path: "/api/debug/stats" }
-    RuntimeRead { id: coroutinesRead; path: "/api/debug/coroutines" }
-    RuntimeRead { id: workerStatsRead; path: "/api/debug/workers" }
-    RuntimeRead {
-        id: spansRead
-        path: "/api/debug/spans"
-        query: ({ limit: 50 })
-        sampleInterval: 10000
-        held: root.clearing
-    }
-
-    Component.onCompleted: root.refreshAll()
-
-    /** Names every worker that is missing from a snapshot, so a partial one never looks complete. */
-    function workerFailures(snapshot) {
-        if (!snapshot) return ""
-        const missing = (snapshot.missing_workers || []).map(id => "Worker " + id + " did not answer in time.")
-        const failed = (snapshot.worker_errors || []).map(entry => "Worker " + entry.worker_id + " failed: " + (entry.error || ""))
-        return missing.concat(failed).join(" ")
-    }
+    RuntimeRead { id: statsRead; name: "adminDiagnostics.stats" }
+    RuntimeRead { id: coroutinesRead; name: "adminDiagnostics.coroutines" }
+    RuntimeRead { id: workerStatsRead; name: "adminDiagnostics.workers" }
+    RuntimeRead { id: spansRead; name: "adminSpans.list"; parameters: ({ limit: 50 }); held: root.clearing }
+    ClientActions { id: actions; client: root.client }
 
     function refreshAll() {
-        if (!root.superAuthorized) return
-        for (const read of [statsRead, coroutinesRead, workerStatsRead, spansRead]) read.load()
+        for (const read of [statsRead, coroutinesRead, workerStatsRead, spansRead]) read.retry()
     }
 
     function deleteSpans() {
         root.clearing = true
         root.actionMessage = ""
-        net.remove("/api/debug/spans", {}, function(response) {
+        actions.call("adminSpans.clear", {}, function(answer) {
             root.clearing = false
-            if (!response || !response.ok) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to delete spans: " + fmt.apiError(response)
+                root.actionMessage = "Failed to delete spans: " + answer.error
                 return
             }
             root.actionKind = "success"
@@ -221,11 +157,11 @@ FocusScope {
                         text: root.statsError.length > 0 ? "Failed to load server diagnostics: " + root.statsError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: statsRead.load()
+                        onActionActivated: statsRead.retry()
                     }
                     OpsNotice {
                         width: parent.width
-                        text: root.workerFailures(root.stats)
+                        text: root.stats ? root.stats.workerFailures : ""
                         kind: "warning"
                     }
                     DesktopTable {
@@ -243,17 +179,9 @@ FocusScope {
                         DesktopText { text: "Redis"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
                         DesktopText {
                             width: parent.width
-                            text: root.stats && root.stats.redis
-                                ? (root.stats.redis.connected
-                                    ? "Connected · ping " + (root.stats.redis.ping ? "PONG" : "failed")
-                                        + " · DB size " + fmt.count(root.stats.redis.db_size)
-                                        + " · clients " + fmt.count(root.stats.redis.connected_clients)
-                                        + " · used " + (root.stats.redis.used_memory != null ? String(root.stats.redis.used_memory) + " MB" : "—")
-                                        + " · max " + (root.stats.redis.maxmemory != null ? String(root.stats.redis.maxmemory) + " MB" : "—")
-                                    : "Disconnected" + (root.stats.redis.error ? ": " + String(root.stats.redis.error) : ""))
-                                : ""
+                            text: root.stats ? root.stats.redisText : ""
                             typeRole: DesktopTheme.text.bodySm
-                            color: root.stats && root.stats.redis && root.stats.redis.connected ? DesktopTheme.color.foreground : DesktopTheme.color.destructive
+                            color: root.stats && root.stats.redisConnected ? DesktopTheme.color.foreground : DesktopTheme.color.destructive
                             wrapMode: Text.WordWrap
                             elide: Text.ElideNone
                         }
@@ -281,11 +209,11 @@ FocusScope {
                         text: root.coroutinesError.length > 0 ? "Failed to load coroutine statistics: " + root.coroutinesError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: coroutinesRead.load()
+                        onActionActivated: coroutinesRead.retry()
                     }
                     OpsNotice {
                         width: parent.width
-                        text: root.workerFailures(root.coroutines)
+                        text: root.coroutines ? root.coroutines.workerFailures : ""
                         kind: "warning"
                     }
                     DesktopTable {
@@ -319,17 +247,12 @@ FocusScope {
                         text: root.workerStatsError.length > 0 ? "Failed to load worker pool statistics: " + root.workerStatsError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: workerStatsRead.load()
+                        onActionActivated: workerStatsRead.retry()
                     }
                     DesktopText {
                         width: parent.width
                         visible: root.workerStats !== null && !root.workerStatsLoading && root.workerStatsError.length === 0
-                        text: root.workerStats !== null
-                            ? "HTTP total " + fmt.count(root.workerStats.http_workers ? root.workerStats.http_workers.total : null)
-                                + " · active " + fmt.count(root.workerStats.http_workers ? root.workerStats.http_workers.active : null)
-                                + " · idle " + fmt.count(root.workerStats.http_workers ? root.workerStats.http_workers.idle : null)
-                                + " · user workers " + fmt.count(root.workerStats.user_workers ? root.workerStats.user_workers.total : null)
-                            : ""
+                        text: root.workerStats ? root.workerStats.text : ""
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.foreground
                         wrapMode: Text.WordWrap
@@ -358,7 +281,7 @@ FocusScope {
                         text: root.spansError.length > 0 ? "Failed to load spans: " + root.spansError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: spansRead.load()
+                        onActionActivated: spansRead.retry()
                     }
                     DesktopTable {
                         visible: !root.spansLoading && root.spansError.length === 0

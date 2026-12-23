@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -68,6 +69,15 @@ TestCase {
     Component { id: radioComponent; AdminRadioPage {} }
     Component { id: analyticsComponent; AdminAnalyticsPage {} }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** A client of the server `api` that hears of changes, so a page reads its data once. */
+    function clientOf(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
+        return client
+    }
+
     function ok(data) {
         return { ok: true, status: 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false }
     }
@@ -98,7 +108,7 @@ TestCase {
             return testCase.ok({ data: null })
         }
         const auth = createTemporaryObject(superAuthComponent, testCase.Window.window.contentItem)
-        const page = createTemporaryObject(mediaComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
+        const page = createTemporaryObject(mediaComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: auth })
         compare(page.routeName, "admin.media")
         tryVerify(function() { return page.tabLoader.item !== null && page.tabLoader.item.objectName === "adminMediaTranscodeTab" })
         const transcode = page.tabLoader.item
@@ -129,7 +139,7 @@ TestCase {
 
         // Regular admins cannot see the missing/prune actions.
         const adminAuth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
-        const adminPage = createTemporaryObject(mediaComponent, testCase.Window.window.contentItem, { api: api, auth: adminAuth })
+        const adminPage = createTemporaryObject(mediaComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: adminAuth })
         tryVerify(function() { return adminPage.tabLoader.item !== null && adminPage.tabLoader.item.objectName === "adminMediaTranscodeTab" })
         tryVerify(function() { return !adminPage.tabLoader.item.loading && adminPage.tabLoader.item.sessions.length === 3 })
         adminPage.tabs.select("storage")
@@ -154,7 +164,7 @@ TestCase {
     function openDownloadsTab(api) {
         const auth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
         const router = createTemporaryObject(routerComponent, testCase.Window.window.contentItem, { query: { tab: "downloads" } })
-        const page = createTemporaryObject(mediaComponent, testCase.Window.window.contentItem, { api: api, auth: auth, router: router })
+        const page = createTemporaryObject(mediaComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: auth, router: router })
         tryVerify(function() { return page.tabLoader.item !== null && page.tabLoader.item.objectName === "adminMediaDownloadsTab" })
         return page.tabLoader.item
     }
@@ -248,7 +258,7 @@ TestCase {
             return testCase.ok({ data: null })
         }
         const auth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
-        const page = createTemporaryObject(radioComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
+        const page = createTemporaryObject(radioComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: auth })
         compare(page.routeName, "admin.radio")
         tryVerify(function() { return !page.loading && page.stations.length === 2 && !page.countriesLoading && page.countries.length === 2 })
         compare(page.total, 3)
@@ -334,7 +344,7 @@ TestCase {
             return testCase.ok({ data: null })
         }
         const auth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
-        const page = createTemporaryObject(analyticsComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
+        const page = createTemporaryObject(analyticsComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: auth })
         compare(page.routeName, "admin.analytics")
         tryVerify(function() { return page.tabLoader.item !== null && page.tabLoader.item.objectName === "adminAnalyticsActivityTab" })
         const activity = page.tabLoader.item

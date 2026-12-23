@@ -7,60 +7,26 @@ FocusScope {
     id: root
     objectName: "adminRateLimitsTab"
 
-    property var api: null
+    property var client: null
     property var router: null
     property var controller: null
     property bool superAuthorized: false
 
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
-
-    readonly property var limiters: {
-        const map = limitersRead.value && limitersRead.value.limiters ? limitersRead.value.limiters : {}
-        return Object.keys(map).sort().map(name => ({ name: name, config: map[name] || {} }))
-    }
     readonly property alias loading: limitersRead.loading
     readonly property alias loadError: limitersRead.errorMessage
     property bool clearing: false
     property string actionMessage: ""
     property string actionKind: "info"
 
-    readonly property var limiterRows: {
-        const rows = []
-        for (let i = 0; i < root.limiters.length; ++i) {
-            const entry = root.limiters[i]
-            const config = entry.config || ({})
-            const policy = String(config.policy || "")
-            const policyLabel = policy === "sliding_window" ? "Sliding Window"
-                : (policy === "fixed_window" ? "Fixed Window" : policy)
-            rows.push([
-                String(entry.name),
-                policyLabel,
-                String(config.limit != null ? config.limit : ""),
-                config.interval != null ? String(config.interval) : "—",
-                config.description != null ? String(config.description) : ""
-            ])
-        }
-        return rows
-    }
+    readonly property var limiters: limitersRead.value ? limitersRead.value.limiters : []
+    readonly property var limiterRows: root.limiters.map(one => [one.name, one.policyText, one.limitText, one.intervalText, one.description])
 
     anchors.fill: parent
     focus: false
     activeFocusOnTab: true
 
-    OpsApi { id: net; api: root.effectiveApi }
-    OpsFormat { id: fmt }
-
-    DesktopLiveRead {
-        id: limitersRead
-        api: root.effectiveApi
-        path: "/api/monitor/rate-limiters"
-        families: ["admin-security"]
-        sampleInterval: 5000
-    }
-
-    Component.onCompleted: limitersRead.load()
+    ClientRead { id: limitersRead; client: root.client; name: "adminDiagnostics.rateLimiters" }
+    ClientActions { id: actions; client: root.client }
 
     function askClear() {
         clearDialog.open()
@@ -74,19 +40,17 @@ FocusScope {
         }
         root.clearing = true
         root.actionMessage = ""
-        net.remove("/api/monitor/rate-limiters/clear", { confirm: "true" }, function(response) {
+        actions.call("adminDiagnostics.clearRateLimiters", {}, function(answer) {
             root.clearing = false
-            if (!response || !response.ok) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to clear rate limiters: " + fmt.apiError(response)
+                root.actionMessage = "Failed to clear rate limiters: " + answer.error
                 return
             }
-            const data = fmt.payload(response) || ({})
             root.actionKind = "success"
-            const cleared = data.limiters && Array.isArray(data.limiters) ? data.limiters.length : 0
-            root.actionMessage = data.cleared === false
+            root.actionMessage = answer.value.cleared === false
                 ? "Rate limiter clear did not complete."
-                : "Cleared rate limiter state for " + cleared + " limiter(s)."
+                : "Cleared rate limiter state for " + (answer.value.limiters || []).length + " limiter(s)."
             limitersRead.refresh()
         })
     }
@@ -149,7 +113,7 @@ FocusScope {
                 text: root.loadError.length > 0 ? "Error loading rate limiters: " + root.loadError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: limitersRead.load()
+                onActionActivated: limitersRead.retry()
             }
 
             DesktopTable {

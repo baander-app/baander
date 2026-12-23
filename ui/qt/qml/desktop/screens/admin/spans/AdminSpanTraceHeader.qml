@@ -6,15 +6,15 @@ import Baander.Desktop.Components
 Column {
     id: root
     /** What `AdminSpanFormat.trace()` returned. */
-    property var trace: ({ start: 0, duration: 0, rows: [] })
+    property var trace: ({ duration: 0, rows: [] })
 
-    readonly property var first: root.trace.rows.find(row => row.depth === 0 && !row.missingParent) || root.trace.rows[0]
-    readonly property var facts: root.trace.rows.length === 0 ? [] : [
-        { label: "Start", value: spanFormat.time(root.trace.start) },
-        { label: "Duration", value: spanFormat.duration(root.trace.duration) },
-        { label: "Services", value: String(new Set(root.trace.rows.map(row => row.span.service)).size) },
-        { label: "Depth", value: String(1 + root.trace.rows.reduce((max, row) => Math.max(max, row.depth), 0)) },
-        { label: "Spans", value: String(root.trace.rows.length) }
+    readonly property var summary: root.trace.summary || null
+    readonly property var facts: root.summary === null ? [] : [
+        { label: "Start", value: root.summary.startText },
+        { label: "Duration", value: root.summary.durationText },
+        { label: "Services", value: String(root.summary.services) },
+        { label: "Depth", value: String(root.summary.depth) },
+        { label: "Spans", value: String(root.summary.spans) }
     ]
 
     spacing: 8
@@ -24,7 +24,7 @@ Column {
     DesktopText {
         objectName: "spanTraceTitle"
         width: parent.width
-        text: root.first ? root.first.span.service + ": " + root.first.span.operation_name + "  " + root.first.span.trace_id.slice(0, 7) : ""
+        text: root.summary ? root.summary.title : ""
         typeRole: DesktopTheme.text.subtitle
         color: DesktopTheme.color.foreground
         elide: Text.ElideRight
@@ -32,7 +32,7 @@ Column {
 
     DesktopText {
         width: parent.width
-        visible: root.first !== undefined && root.first.missingParent
+        visible: root.summary !== null && root.summary.rootMissing
         text: "Root span unavailable in the retained snapshot; showing the entry span."
         typeRole: DesktopTheme.text.caption
         color: DesktopTheme.color.mutedForeground

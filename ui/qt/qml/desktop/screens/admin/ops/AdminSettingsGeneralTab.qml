@@ -7,60 +7,24 @@ FocusScope {
     id: root
     objectName: "adminSettingsGeneralTab"
 
-    property var api: null
+    property var client: null
     property bool superAuthorized: false
 
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
-
-    readonly property alias definitions: definitionsRead.rows
     readonly property alias settings: settingsRead.rows
     /** Rows with a value that is typed but not saved, or that is on its way. */
     property int openEdits: 0
 
     readonly property bool loading: definitionsRead.loading || settingsRead.loading
     readonly property string loadError: definitionsRead.errorMessage || settingsRead.errorMessage
-    readonly property var groups: root._buildGroups(root.definitions)
+    readonly property alias groups: definitionsRead.rows
+    readonly property bool loaded: !root.loading && root.loadError.length === 0
 
     anchors.fill: parent
     focus: false
     activeFocusOnTab: true
 
-    DesktopLiveRead {
-        id: definitionsRead
-        api: root.effectiveApi
-        path: "/api/admin/settings/definitions"
-    }
-
-    DesktopLiveRead {
-        id: settingsRead
-        api: root.effectiveApi
-        path: "/api/admin/settings"
-        families: ["admin-settings"]
-        held: root.openEdits > 0
-    }
-
-    Component.onCompleted: root.loadAll()
-
-    function _buildGroups(definitionList) {
-        const map = {}
-        const order = []
-        const list = Array.isArray(definitionList) ? definitionList : []
-        for (let i = 0; i < list.length; ++i) {
-            const definition = list[i]
-            if (!definition || String(definition.scope || "") !== "system") continue
-            const title = String(definition.group || "General")
-            if (!map[title]) {
-                map[title] = []
-                order.push(title)
-            }
-            map[title].push(definition)
-        }
-        const result = []
-        for (let i = 0; i < order.length; ++i) result.push({ title: order[i], definitions: map[order[i]] })
-        return result
-    }
+    ClientRead { id: definitionsRead; client: root.client; name: "adminSettings.definitions" }
+    ClientRead { id: settingsRead; client: root.client; name: "admin.settings"; held: root.openEdits > 0 }
 
     function settingForKey(key) {
         for (let i = 0; i < root.settings.length; ++i) {
@@ -70,8 +34,8 @@ FocusScope {
     }
 
     function loadAll() {
-        definitionsRead.load()
-        settingsRead.load()
+        definitionsRead.retry()
+        settingsRead.retry()
     }
 
     DesktopScrollArea {
@@ -110,14 +74,14 @@ FocusScope {
 
             DesktopText {
                 width: parent.width
-                visible: !root.loading && root.loadError.length === 0 && root.groups.length === 0
+                visible: root.loaded && root.groups.length === 0
                 text: "No server settings are defined."
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.mutedForeground
             }
 
             Repeater {
-                model: definitionsRead.value !== null && settingsRead.value !== null ? root.groups : []
+                model: root.loaded ? root.groups : []
                 delegate: DesktopCard {
                     objectName: "settingsGroup-" + String(modelData.title)
                     width: parent.width
@@ -130,7 +94,7 @@ FocusScope {
                             model: modelData.definitions
                             delegate: AdminSettingRow {
                                 width: parent.width
-                                api: root.effectiveApi
+                                client: root.client
                                 definition: modelData
                                 setting: root.settingForKey(modelData.key)
                                 canEdit: root.superAuthorized

@@ -171,7 +171,6 @@ qt_add_qml_module(desktop_screens
         party/PartyStandingPanel.qml
         party/PartyRecapPanel.qml
         admin/ops/OpsPage.qml
-        admin/ops/OpsApi.qml
         admin/ops/OpsFormat.qml
         admin/ops/OpsNotice.qml
         admin/ops/OpsKeyValue.qml

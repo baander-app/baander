@@ -91,11 +91,31 @@ TEST_CASE_FIXTURE(Fixture, "one answer is shown and read again after a change")
     answer(Json::object({{"data", Json::object({{"title", "One"}})}}));
     // The same answer changes nothing on the screen.
     CHECK(changes == 2);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a person who asks again sees that it is read and why it failed")
+{
+    resource->open(kSong);
+    answer(Json::object({{"title", "One"}}));
 
     resource->refresh();
+    CHECK(state().refreshing);
+    CHECK_FALSE(state().loading);
+    refuse(422, "Not now.");
+    CHECK_FALSE(state().refreshing);
+    CHECK(state().outdated);
+    CHECK(state().refreshFailure->message == "Not now.");
+    CHECK(state().value["title"] == Json("One"));
+
+    // A read after a change of the server is not the person's.
+    change("playlists");
+    pass(500ms);
+    CHECK_FALSE(state().refreshing);
+    CHECK(asked() == "3 /api/songs/s");
     answer(Json::object({{"title", "Two"}}));
     CHECK(state().value["title"] == Json("Two"));
-    CHECK(changes == 3);
+    CHECK_FALSE(state().outdated);
+    CHECK_FALSE(state().refreshFailure);
 }
 
 TEST_CASE_FIXTURE(Fixture, "only the newest read is answered")

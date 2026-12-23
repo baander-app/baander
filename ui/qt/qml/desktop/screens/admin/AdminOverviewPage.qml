@@ -92,7 +92,7 @@ OpsPage {
     Component {
         id: dashboardComponent
         AdminDashboardTab {
-            api: root.effectiveApi
+            client: root.client
             router: root.router
             controller: root.controller
             superAuthorized: root.superAdmin
@@ -102,7 +102,7 @@ OpsPage {
     Component {
         id: jobsComponent
         AdminJobsTab {
-            api: root.effectiveApi
+            client: root.client
             router: root.router
             controller: root.controller
         }
@@ -111,7 +111,7 @@ OpsPage {
     Component {
         id: schedulerComponent
         AdminSchedulerTab {
-            api: root.effectiveApi
+            client: root.client
             router: root.router
             controller: root.controller
         }
@@ -120,7 +120,7 @@ OpsPage {
     Component {
         id: rateLimitsComponent
         AdminRateLimitsTab {
-            api: root.effectiveApi
+            client: root.client
             router: root.router
             controller: root.controller
             superAuthorized: root.superAdmin
@@ -130,7 +130,7 @@ OpsPage {
     Component {
         id: diagnosticsComponent
         AdminDiagnosticsTab {
-            api: root.effectiveApi
+            client: root.client
             router: root.router
             controller: root.controller
             superAuthorized: root.superAdmin

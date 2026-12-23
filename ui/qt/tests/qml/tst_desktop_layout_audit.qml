@@ -4,6 +4,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -468,17 +469,9 @@ TestCase {
     }
 
     Component {
-        id: adminApiComponent
-        QtObject {
-            function request(method, path, body, query, callback) {
-                if (typeof callback === "function") {
-                    callback({
-                        ok: true, status: 200, data: { data: [] }, error: "", errorCode: "",
-                        errorReason: "", retryAfterSeconds: 0, networkError: 0
-                    });
-                }
-                return 1;
-            }
+        id: adminClientComponent
+        ScriptedClient {
+            server: FakeServer { routes: ({ "/api/debug/spans": [] }) }
         }
     }
 
@@ -494,21 +487,21 @@ TestCase {
     Component {
         id: spansHostComponent
         Item {
-            property var api: null
+            property var client: null
             property var auth: null
             AdminSpansPage {
                 anchors.fill: parent
-                api: parent.api
+                client: parent.client
                 auth: parent.auth
             }
         }
     }
 
     function test_admin_spans_filters_wrap_at_minimum_content_width() {
-        const api = createTemporaryObject(adminApiComponent, testCase.Window.window.contentItem);
+        const client = createTemporaryObject(adminClientComponent, testCase.Window.window.contentItem);
         const auth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(spansHostComponent, testCase.Window.window.contentItem, {
-            width: 752, height: 588, api: api, auth: auth
+            width: 752, height: 588, client: client, auth: auth
         });
         verify(host !== null);
         wait(50);

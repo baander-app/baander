@@ -74,14 +74,14 @@ OpsPage {
     Component {
         id: transcodeComponent
         AdminMediaTranscodeTab {
-            api: root.effectiveApi
+            client: root.client
         }
     }
 
     Component {
         id: storageComponent
         AdminMediaStorageTab {
-            api: root.effectiveApi
+            client: root.client
             router: root.router
             superAuthorized: root.superAdmin
         }
@@ -90,7 +90,7 @@ OpsPage {
     Component {
         id: downloadsComponent
         AdminMediaDownloadsTab {
-            api: root.effectiveApi
+            client: root.client
         }
     }
 }

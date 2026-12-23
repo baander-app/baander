@@ -185,6 +185,38 @@ TestCase {
         compare(testCase.titles(), "Gold Silver")
     }
 
+    function test_aRefreshTellsWhatItDoes() {
+        const read = testCase.page.read
+        testCase.settle(1)
+        const albums = fake.routes["/api/albums/"]
+        fake.routes["/api/albums/"] = () => fake.refusal(503, "The server is busy.")
+        fake.hold = true
+        read.refresh()
+        verify(read.refreshing)
+        verify(!read.loading)
+        tryCompare(fake.held, "length", 1)
+        fake.release()
+        tryCompare(read, "refreshing", false)
+        compare(read.refreshError, "The server is busy.")
+        compare(read.errorMessage, "")
+        compare(testCase.titles(), "Gold Silver")
+        fake.routes["/api/albums/"] = albums
+        read.refresh()
+        tryCompare(read, "refreshing", false)
+        compare(read.refreshError, "")
+    }
+
+    function test_otherParametersAndARetryAreOneRead() {
+        const read = testCase.page.read
+        testCase.settle(1)
+        read.parameters = { limit: 1 }
+        read.retry()
+        testCase.settle(2)
+        wait(100)
+        compare(testCase.reads(), 2)
+        compare(testCase.titles(), "Gold")
+    }
+
     function test_nothingIsReadWithoutANameOrWhileInactive() {
         const read = testCase.page.read
         testCase.settle(1)

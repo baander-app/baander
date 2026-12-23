@@ -13,10 +13,6 @@ OpsPage {
     iconName: "admin"
     requiresSuperAdmin: true
 
-    OpsApi { id: net; api: root.effectiveApi }
-    OpsFormat { id: fmt }
-
-    property bool _started: false
     readonly property var parties: partiesRead.rows
     readonly property bool partiesLoading: partiesRead.loading
     readonly property string partiesError: partiesRead.errorMessage
@@ -24,138 +20,72 @@ OpsPage {
     readonly property bool roomsLoading: roomsRead.loading
     readonly property string roomsError: roomsRead.errorMessage
 
-    DesktopLiveRead {
-        id: partiesRead
-        api: root.effectiveApi
-        path: "/api/admin/parties"
-        families: ["admin-runtime"]
-        sampleInterval: 5000
-        held: !root._started || root.deleting
+    component PartyRead: ClientRead {
+        client: root.client
+        active: root.allowed
+        held: actions.busy
     }
-    DesktopLiveRead {
-        id: roomsRead
-        api: root.effectiveApi
-        path: "/api/admin/party-rooms"
-        families: ["admin-runtime"]
-        sampleInterval: 5000
-        held: !root._started || root.deleting
-    }
+
+    PartyRead { id: partiesRead; name: "adminParties.list" }
+    PartyRead { id: roomsRead; name: "adminParties.rooms" }
+    ClientActions { id: actions; client: root.client }
     DesktopRowModel { id: partyRows; items: root.parties; keyField: "publicId" }
     DesktopRowModel { id: roomRows; items: root.rooms; keyField: "publicId" }
 
     property string actionMessage: ""
     property string actionKind: "info"
-    property bool deleting: false
 
+    /** The operation that the dialog confirms, its parameters, and what to say when it is done. */
     property string dialogAction: ""
-    property string dialogPartyId: ""
-    property string dialogUserId: ""
-    property string dialogRoomId: ""
+    property var dialogTarget: ({})
+    property string dialogDoneText: ""
     property string dialogTitleText: ""
     property string dialogMessageText: ""
     property string dialogConfirmText: "Confirm"
     property bool dialogOpen: false
 
-    function start() {
-        if (root._started || !root.allowed) return
-        root._started = true
-        root.loadAll()
-    }
-    Component.onCompleted: root.start()
-    onAllowedChanged: if (root.allowed) root.start()
-
     function loadAll() {
-        partiesRead.load()
-        roomsRead.load()
+        partiesRead.retry()
+        roomsRead.retry()
+    }
+
+    function ask(action, target, title, message, confirmText, doneText) {
+        root.dialogAction = action
+        root.dialogTarget = target
+        root.dialogTitleText = title
+        root.dialogMessageText = message
+        root.dialogConfirmText = confirmText
+        root.dialogDoneText = doneText
+        root.dialogOpen = true
     }
 
     function askEndParty(party) {
-        if (!party) return
-        root.dialogAction = "endParty"
-        root.dialogPartyId = String(party.publicId || "")
-        root.dialogUserId = ""
-        root.dialogRoomId = ""
-        root.dialogTitleText = "End party?"
-        root.dialogMessageText = "End this " + String(party.kind || "party") + " for every member? This cannot be undone."
-        root.dialogConfirmText = "End Party"
-        root.dialogOpen = true
+        root.ask("adminParties.end", { publicId: party.publicId }, "End party?",
+            "End this " + party.kindText.toLowerCase() + " for every member? This cannot be undone.", "End Party", "Party ended.")
     }
 
     function askRemoveMember(partyId, userId, memberName) {
         if (!partyId || !userId) return
-        root.dialogAction = "removeMember"
-        root.dialogPartyId = String(partyId || "")
-        root.dialogUserId = String(userId || "")
-        root.dialogRoomId = ""
-        root.dialogTitleText = "Remove party member?"
-        root.dialogMessageText = "Remove " + String(memberName || "this member")
-            + " from the party? They will be barred from joining again."
-        root.dialogConfirmText = "Remove Member"
-        root.dialogOpen = true
+        root.ask("adminParties.removeMember", { publicId: partyId, userPublicId: userId }, "Remove party member?",
+            "Remove " + String(memberName || "this member") + " from the party? They will be barred from joining again.",
+            "Remove Member", "Member removed from the party.")
     }
 
     function askDeleteRoom(room) {
-        if (!room) return
-        root.dialogAction = "deleteRoom"
-        root.dialogPartyId = ""
-        root.dialogUserId = ""
-        root.dialogRoomId = String(room.publicId || "")
-        root.dialogTitleText = "Delete party room?"
-        root.dialogMessageText = "Delete room " + String(room.name || "") + "? This cannot be undone."
-        root.dialogConfirmText = "Delete Room"
-        root.dialogOpen = true
+        root.ask("adminParties.deleteRoom", { publicId: room.publicId }, "Delete party room?",
+            "Delete room " + String(room.name || "") + "? This cannot be undone.", "Delete Room", "Party room deleted.")
     }
 
     function runConfirmAction() {
-        const action = root.dialogAction
-        const partyId = root.dialogPartyId
-        const userId = root.dialogUserId
-        const roomId = root.dialogRoomId
         root.dialogOpen = false
-        root.dialogAction = ""
-        let path = ""
-        let successText = ""
-        if (action === "endParty") {
-            path = "/api/admin/parties/" + encodeURIComponent(partyId)
-            successText = "Party ended."
-        } else if (action === "removeMember") {
-            path = "/api/admin/parties/" + encodeURIComponent(partyId) + "/members/" + encodeURIComponent(userId)
-            successText = "Member removed from the party."
-        } else if (action === "deleteRoom") {
-            path = "/api/admin/party-rooms/" + encodeURIComponent(roomId)
-            successText = "Party room deleted."
-        } else {
-            return
-        }
-        root.deleting = true
         root.actionMessage = ""
-        net.remove(path, {}, function(response) {
-            root.deleting = false
-            if (!response || !response.ok) {
-                root.actionKind = "error"
-                root.actionMessage = "Request failed: " + fmt.apiError(response)
-            } else {
-                root.actionKind = "success"
-                root.actionMessage = successText
-            }
+        const doneText = root.dialogDoneText
+        actions.call(root.dialogAction, root.dialogTarget, function(answer) {
+            root.actionKind = answer.ok ? "success" : "error"
+            root.actionMessage = answer.ok ? doneText : "Request failed: " + answer.error
             partiesRead.refresh()
             roomsRead.refresh()
         })
-    }
-
-    function playbackLabel(state) {
-        const value = String(state || "")
-        if (value === "playing") return "Playing"
-        if (value === "paused") return "Paused"
-        if (value === "stopped") return "Stopped"
-        return value
-    }
-
-    function kindLabel(kind) {
-        const value = String(kind || "")
-        if (value === "watch") return "Watch party"
-        if (value === "jam") return "Jam"
-        return value
     }
 
     DesktopScrollArea {
@@ -211,7 +141,7 @@ OpsPage {
                     text: root.partiesError.length > 0 ? "Failed to load parties: " + root.partiesError : ""
                     kind: "error"
                     actionText: "Retry"
-                    onActionActivated: partiesRead.load()
+                    onActionActivated: partiesRead.retry()
                 }
 
                 DesktopText {
@@ -228,7 +158,7 @@ OpsPage {
                         readonly property var party: JSON.parse(model.json)
                         objectName: "partyCard-" + String(party.publicId)
                         width: parent.width
-                        title: root.kindLabel(party.kind)
+                        title: party.kindText
 
                         Column {
                             width: parent.width
@@ -286,18 +216,17 @@ OpsPage {
                                 OpsKeyValue {
                                     width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Playback"
-                                    value: root.playbackLabel(party.playbackState)
+                                    value: party.playbackText
                                 }
                                 OpsKeyValue {
                                     width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Running time"
-                                    value: fmt.durationSeconds(party.runningSeconds)
+                                    value: party.runningText
                                 }
                                 OpsKeyValue {
                                     width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Members"
-                                    value: String(party.members && party.members.length !== undefined ? party.members.length : 0)
-                                        + " / " + String(party.maxMembers)
+                                    value: party.membersText
                                 }
                                 OpsKeyValue {
                                     width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
@@ -354,7 +283,7 @@ OpsPage {
                     text: root.roomsError.length > 0 ? "Failed to load party rooms: " + root.roomsError : ""
                     kind: "error"
                     actionText: "Retry"
-                    onActionActivated: roomsRead.load()
+                    onActionActivated: roomsRead.retry()
                 }
 
                 DesktopText {

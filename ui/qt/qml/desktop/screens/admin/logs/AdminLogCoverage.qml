@@ -11,8 +11,7 @@ Rectangle {
     property var groups: []
     property bool open: false
 
-    readonly property var shownGroups: root.groups.map(group => ({ title: group.title, reasons: Array.from(new Set(group.reasons)) }))
-    readonly property int issueCount: root.shownGroups.reduce((sum, group) => sum + group.reasons.length, 0)
+    readonly property int issueCount: root.groups.reduce((sum, group) => sum + group.reasons.length, 0)
     readonly property string summary: (root.complete ? "" : "Incomplete · ") + root.issueCount
         + (root.issueCount === 1 ? " issue" : " issues")
 
@@ -23,8 +22,6 @@ Rectangle {
     color: DesktopTheme.color.card
     border.width: 1
     border.color: DesktopTheme.color.warning
-
-    OpsFormat { id: fmt }
 
     Column {
         id: content
@@ -62,7 +59,7 @@ Rectangle {
                     color: DesktopTheme.color.mutedForeground
                 }
                 Repeater {
-                    model: root.open ? root.shownGroups : []
+                    model: root.open ? root.groups : []
                     delegate: Column {
                         readonly property var group: modelData
                         width: issues.width
@@ -70,7 +67,7 @@ Rectangle {
                         DesktopText {
                             width: parent.width
                             visible: text.length > 0
-                            text: fmt.safeText(group.title || "")
+                            text: group.title
                             typeRole: DesktopTheme.text.label
                             color: DesktopTheme.color.foreground
                             wrapMode: Text.WrapAnywhere
@@ -81,7 +78,7 @@ Rectangle {
                             delegate: DesktopText {
                                 objectName: "logCoverageReason"
                                 width: issues.width
-                                text: fmt.safeText(modelData)
+                                text: modelData
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 wrapMode: Text.WordWrap

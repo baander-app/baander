@@ -42,6 +42,7 @@ the Swift package and runs its tests.
 | `include/baander/client/settings` | What the settings pages and the equalizer's editor may change and send: checks, defaults, sidebars, profile files |
 | `include/baander/client/app` | The client of one person, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |
+| `include/baander/client/admin` | The administration of the server: its logs, spans, settings, jobs, scheduler, diagnostics and figures, media, parties and radio stations |
 | `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version |
 | `api-routes.json` | Each route the clients call, its method, the request fields they send and the response fields they read per status. A dotted field such as `data.artist.name` walks into nested objects and array items |
 | `src` | The implementation, in the same areas |
@@ -126,6 +127,7 @@ tells of a change, while its screen is shown and does not hold it.
 | `rows`, `value` | the rows of the parts that are shown, and what the answer says besides them |
 | `total`, `page`, `pages`, `complete` | the rows on the server, the first part that is shown, how many parts there are, and whether nothing follows |
 | `failure`, `moreFailure` | why there is nothing to show, and why the next part did not come |
+| `refreshing`, `refreshFailure` | whether a person has asked for a read again that is on its way, and why the last read again failed |
 | `outdated`, `newerHeld` | whether the last read again failed, and whether the server has newer data that a hold keeps back |
 
 Reads of movies, series, people and what is being watched add these members to the server's, in
@@ -257,3 +259,60 @@ nothing of it.
 An operation of `session` fails with `busy` while another one keeps `loading` true, and with
 `abandoned` when a logout, another account, another server or a newer call of the same name
 ends it early.
+
+### Administration of the server
+
+Each state has the members of a state that is read from the server. The headers in
+`include/baander/client/admin` say which texts and figures the core adds to a row or a value.
+
+| State | Parameters | Value |
+|---|---|---|
+| `adminLogs.entries` | `range`, or `since` and `until`; `sources`, `levels`, `channels`, `search`, `correlationId` | see below |
+| `adminLogs.entry` | `id` | one message in full |
+| `adminLogs.sources` | | `available` and `unavailable` sources in groups, `channels`, `issues` |
+| `adminSpans.list` | `limit` | spans, each with its place in the waterfall of its `trace` |
+| `adminSettings.definitions` | | the settings in groups. `admin.settings` says what they are set to |
+| `adminDiagnostics.stats`, `.coroutines`, `.workers`, `.health`, `.configuration`, `.rateLimiters`, `.alerts` | | what the server says of itself |
+| `adminJobs.status`, `.summary`, `.timing`, `.failures` | `from` and `to`, except for `status` | figures of the background jobs |
+| `adminJobs.list`, `adminJobs.job` | `status`, `name`, `queue`; `jobId` | the jobs, and one of them |
+| `adminQueue.status`, `.failed`, `.failedMessage` | `id` for the last | the queue and the messages that it could not handle |
+| `adminScheduler.jobs`, `.job`, `.commands` | `id` for one job | the scheduled jobs, and what can be scheduled |
+| `adminMedia.storage`, `.missingImages`, `.transcodes`, `.downloads` | | images, conversions and the downloads of all members |
+| `adminActivity.summary`, `.engagement`, `.topTracks`, `.topArtists` | `from`, `to` | what the members listened to |
+| `adminRecommendations.coverage`, `.sourceQuality`, `.freshness`, `.jobs`, `.job` | `publicId` for one job | the recommendations and the runs that make them |
+| `adminParties.list`, `adminParties.rooms` | | the parties that run, and the rooms |
+| `adminRadio.stations`, `adminRadio.countries` | `q`, `country` | radio stations |
+
+`adminLogs.entries` merges the history and the newest messages into one list of at most 5,000,
+newest first, and reports what has changed in it instead of the list. `change` has `reset`,
+whether the list begins empty, then `inserted`, places `at` with their `records` in the order
+to insert them, and `count`, the length to cut the list to. `value` has `snapshot`, `complete`
+with the `reasons` why messages may be missing, `count`, and `limited` once the list is full.
+
+| Operation | Parameters | Value |
+|---|---|---|
+| `adminLogs.checkFilter` | those of `adminLogs.entries` | the filter with fixed times |
+| `adminLogs.query` | `sql`, `allowPartial`, `filter` | `columns` and `rows` of texts |
+| `adminSpans.checkDurations` | `min` and `max` in milliseconds, as typed | `min` and `max` in microseconds, `minError`, `maxError`, `valid` |
+| `adminSpans.clear` | | nothing |
+| `adminSettings.save` | the `definition` and the `value` as typed | the setting |
+| `adminSettings.reset` | `key` | the setting |
+| `adminDiagnostics.clearRateLimiters`, `adminQueue.flush` | | what was cleared |
+| `adminJobs.range` | `hours`, or `from` and `to` | `from` and `to` |
+| `adminJobs.retry`, `adminJobs.cancel` | `jobId` | the job that was made, or nothing |
+| `adminQueue.retry`, `adminQueue.delete` | `id` | nothing |
+| `adminScheduler.create`, `adminScheduler.update` | `name`, `command`, `expression`, `parameters` and more; `id` to update | the job |
+| `adminScheduler.explain` | `expression` | `text`, the schedule in a sentence |
+| `adminScheduler.pause`, `.resume`, `.enable`, `.disable`, `.trigger`, `.delete` | `id` | nothing |
+| `adminMedia.pruneMissing`, `adminMedia.fetchLyrics` | | nothing: a job of the server does it |
+| `adminMedia.discardDownload` | `download` | the download |
+| `adminActivity.range` | `from`, `to` | the same, once both are there |
+| `adminRecommendations.generate` | `mode` | the run |
+| `adminRecommendations.cancel`, `adminRecommendations.requeue` | `publicId` | nothing, or the new run |
+| `adminParties.end`, `adminParties.deleteRoom` | `publicId` | nothing |
+| `adminParties.removeMember` | `publicId`, `userPublicId` | nothing |
+
+An operation that checks what a person has entered fails before it asks the server, with
+`invalid_filter`, `invalid_range`, `invalid_setting` or `invalid_job` and a sentence that names
+the limit. `adminLogs.checkFilter`, `adminSpans.checkDurations`, `adminJobs.range`,
+`adminActivity.range` and `adminScheduler.explain` answer within the call.

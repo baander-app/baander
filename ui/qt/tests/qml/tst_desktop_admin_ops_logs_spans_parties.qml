@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -63,6 +64,15 @@ TestCase {
     Component { id: spansComponent; AdminSpansPage {} }
     Component { id: partiesComponent; AdminPartiesPage {} }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** A client of the server `api` that hears of changes, so a page reads its data once. */
+    function clientOf(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
+        return client
+    }
+
     function ok(data) {
         return { ok: true, status: 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false }
     }
@@ -120,7 +130,7 @@ TestCase {
         api.responder = logsResponder(state)
 
         const adminAuth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
-        const denied = createTemporaryObject(logsComponent, testCase.Window.window.contentItem, { api: api, auth: adminAuth })
+        const denied = createTemporaryObject(logsComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: adminAuth })
         wait(0)
         compare(denied.routeName, "admin.logs")
         verify(!denied.allowed)
@@ -128,10 +138,10 @@ TestCase {
         denied.destroy()
 
         const auth = createTemporaryObject(superAuthComponent, testCase.Window.window.contentItem)
-        const page = createTemporaryObject(logsComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
+        const page = createTemporaryObject(logsComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: auth })
         tryVerify(function() { return page.allowed && !page.sourcesLoading && page.sourcesData !== null
             && !page.entriesLoading && page.records.length === 2 })
-        compare(page.sourcesData.items.length, 2)
+        compare(page.sourcesData.count, 2)
         compare(page.records[0].id, "log-1")
         compare(page.snapshot.id, "snap-1")
         compare(page.following, true)
@@ -272,6 +282,7 @@ TestCase {
             }
             if (method === "DELETE" && path === "/api/debug/spans") {
                 if (state.failDelete) return testCase.fail(403, "Forbidden")
+                state.spans = []
                 return testCase.ok({ status: "cleared" })
             }
             return testCase.ok({ data: null })
@@ -283,7 +294,7 @@ TestCase {
         const state = { fail: false, failDelete: false, spans: null }
         api.responder = spansResponder(state)
         const auth = createTemporaryObject(superAuthComponent, testCase.Window.window.contentItem)
-        const page = createTemporaryObject(spansComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
+        const page = createTemporaryObject(spansComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: auth })
         compare(page.routeName, "admin.spans")
         tryVerify(function() { return !page.loading && page.spans.length === 3 && page.loadError.length === 0 })
         compare(api.calls("GET", "/api/debug/spans")[0].query.limit, 500)
@@ -384,7 +395,7 @@ TestCase {
 
     function partiesResponder(state) {
         const party = {
-            publicId: "party-1", kind: "watch", hostUserId: "user-host", hostName: "Host User",
+            publicId: "party-1", kind: "watch_party", hostUserId: "user-host", hostName: "Host User",
             currentItem: { publicId: "item-1", mediaKind: "video", mediaId: "video-1", title: "Example Movie", subtitle: null },
             playbackState: "playing",
             members: [
@@ -421,7 +432,7 @@ TestCase {
         api.responder = partiesResponder(state)
 
         const adminAuth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
-        const denied = createTemporaryObject(partiesComponent, testCase.Window.window.contentItem, { api: api, auth: adminAuth })
+        const denied = createTemporaryObject(partiesComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: adminAuth })
         wait(0)
         compare(denied.routeName, "admin.parties")
         verify(!denied.allowed)
@@ -429,7 +440,7 @@ TestCase {
         denied.destroy()
 
         const auth = createTemporaryObject(superAuthComponent, testCase.Window.window.contentItem)
-        const page = createTemporaryObject(partiesComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
+        const page = createTemporaryObject(partiesComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: auth })
         tryVerify(function() { return !page.partiesLoading && page.parties.length === 1
             && !page.roomsLoading && page.rooms.length === 1 })
         compare(api.calls("GET", "/api/admin/parties").length, 1)

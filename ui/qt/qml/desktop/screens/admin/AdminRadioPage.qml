@@ -12,7 +12,7 @@ OpsPage {
     requiresSuperAdmin: false
 
     readonly property var stations: stationsRead.rows
-    readonly property int total: stationsRead.meta.total !== undefined ? Number(stationsRead.meta.total) : root.stations.length
+    readonly property alias total: stationsRead.total
     readonly property var countries: countriesRead.rows
     readonly property bool loading: stationsRead.loading
     readonly property string loadError: stationsRead.errorMessage
@@ -21,77 +21,34 @@ OpsPage {
     property string searchText: ""
 
     readonly property bool filtersActive: searchText.length > 0 || countryFilter.length > 0
-    readonly property bool complete: root.stations.length >= root.total
-    readonly property string statsCountries: {
-        if (!root.complete) return ""
-        const seen = {}
-        const list = root.stations
-        for (let i = 0; i < list.length; ++i) seen[String(list[i].country || "")] = true
-        return String(Object.keys(seen).length)
-    }
-    readonly property string statsWithLogo: {
-        if (!root.complete) return ""
-        let count = 0
-        for (let i = 0; i < root.stations.length; ++i) if (root.stations[i].logo) count += 1
-        return String(count)
-    }
-    readonly property var countryOptions: {
-        const options = [{ label: "All countries", value: "" }]
-        for (let i = 0; i < root.countries.length; ++i) {
-            const c = root.countries[i] || ({})
-            options.push({ label: (c.name ? String(c.name) + " (" + String(c.code || "") + ")" : String(c.code || "")), value: String(c.code || "") })
-        }
-        return options
-    }
-    readonly property var stationRows: {
-        const rows = []
-        for (let i = 0; i < root.stations.length; ++i) {
-            const s = root.stations[i] || ({})
-            const genres = Array.isArray(s.genres) ? s.genres.slice(0, 2).join(", ") : ""
-            const streams = Array.isArray(s.streams) ? s.streams : []
-            const bitrate = streams.length > 0 && streams[0] && streams[0].bitrate ? String(streams[0].bitrate) + "k" : "—"
-            rows.push([
-                String(s.name || "—"),
-                String(s.country || "—"),
-                genres.length > 0 ? genres : "—",
-                bitrate,
-                String(streams.length),
-                s.lastCheckedAt ? fmt.relative(s.lastCheckedAt) : "—"
-            ])
-        }
-        return rows
-    }
+    readonly property alias complete: stationsRead.complete
+    readonly property string statsCountries: root.complete
+        ? String(new Set(root.stations.map(station => station.country || "")).size) : ""
+    readonly property string statsWithLogo: root.complete ? String(root.stations.filter(station => station.logo).length) : ""
+    readonly property var countryOptions: [{ label: "All countries", value: "" }]
+        .concat(root.countries.map(country => ({ label: country.label, value: country.code })))
+    readonly property var stationRows: root.stations.map(station => [
+        String(station.name || "—"), station.countryText, station.genreText, station.bitrateText, String(station.streamCount),
+        station.lastCheckedAt ? fmt.relative(station.lastCheckedAt) : "—"
+    ])
 
-    DesktopLiveRead {
-        id: stationsRead
-        api: root.effectiveApi
-        path: "/api/radio/stations"
-        query: ({ limit: 500, offset: 0 })
-        families: ["radio"]
-    }
-    DesktopLiveRead {
-        id: countriesRead
-        api: root.effectiveApi
-        path: "/api/radio/countries"
-        families: ["radio"]
-    }
+    ClientRead { id: stationsRead; client: root.client; name: "adminRadio.stations" }
+    ClientRead { id: countriesRead; client: root.client; name: "adminRadio.countries" }
     OpsFormat { id: fmt }
 
     Component.onCompleted: {
         const query = root.router && root.router.query ? root.router.query : ({})
         if (query.q) searchField.text = String(query.q)
         if (query.country) root.countryFilter = String(query.country)
-        countriesRead.load()
         root.loadStations()
     }
 
     function loadStations() {
         root.searchText = searchField.text.trim()
-        const query = { limit: 500, offset: 0 }
-        if (root.countryFilter.length > 0) query.country = root.countryFilter
-        if (root.searchText.length > 0) query.q = root.searchText
-        stationsRead.query = query
-        stationsRead.load()
+        stationsRead.parameters = Object.assign({},
+            root.countryFilter.length > 0 ? { country: root.countryFilter } : {},
+            root.searchText.length > 0 ? { q: root.searchText } : {})
+        stationsRead.retry()
     }
 
     function applyFilters() {
@@ -190,7 +147,7 @@ OpsPage {
                 text: root.countriesError.length > 0 ? "Failed to load country filter: " + root.countriesError : ""
                 kind: "warning"
                 actionText: "Retry"
-                onActionActivated: countriesRead.load()
+                onActionActivated: countriesRead.retry()
             }
 
             Row {

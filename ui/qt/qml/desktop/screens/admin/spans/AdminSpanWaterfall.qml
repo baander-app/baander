@@ -11,7 +11,7 @@ import Baander.Desktop.Components
 Rectangle {
     id: root
     /** What `AdminSpanFormat.timeline()` or `trace()` returned. */
-    property var timeline: ({ start: 0, duration: 0, rows: [] })
+    property var timeline: ({ duration: 0, rows: [] })
     property bool branches: false
     property string selectedKey: ""
     property string emptyText: ""
@@ -176,7 +176,7 @@ Rectangle {
             id: rowItem
             objectName: "spanRow-" + row.span.span_id
             readonly property var row: JSON.parse(model.json)
-            readonly property bool failed: spanFormat.isError(row.span)
+            readonly property bool failed: row.span.isError
             readonly property color barColor: spanFormat.color(row.span)
             width: list.width
             height: 34
@@ -233,7 +233,7 @@ Rectangle {
                     anchors.leftMargin: 8
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    text: [rowItem.row.span.service + " · " + rowItem.row.span.operation_name, spanFormat.errorLabel(rowItem.row.span),
+                    text: [rowItem.row.span.service + " · " + rowItem.row.span.operation_name, rowItem.row.span.errorLabel,
                         rowItem.row.missingParent ? "Missing parent" : ""].filter(part => part.length > 0).join(" · ")
                     typeRole: DesktopTheme.text.bodySm
                     color: rowItem.failed ? DesktopTheme.color.destructive : DesktopTheme.color.foreground
@@ -280,7 +280,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: root.durationWidth
                 horizontalAlignment: Text.AlignRight
-                text: spanFormat.duration(rowItem.row.span.duration_us)
+                text: rowItem.row.span.durationText
                 mono: true
             }
         }

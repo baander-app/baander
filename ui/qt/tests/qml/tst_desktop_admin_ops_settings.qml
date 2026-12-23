@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -56,6 +57,15 @@ TestCase {
     }
 
     Component { id: settingsComponent; AdminSettingsPage {} }
+
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** A client of the server `api` that hears of changes, so a page reads its data once. */
+    function clientOf(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
+        return client
+    }
 
     function ok(data) {
         return { ok: true, status: 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false }
@@ -138,7 +148,7 @@ TestCase {
         api.responder = settingsResponder(state)
 
         const adminAuth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
-        const adminPage = createTemporaryObject(settingsComponent, testCase.Window.window.contentItem, { api: api, auth: adminAuth })
+        const adminPage = createTemporaryObject(settingsComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: adminAuth })
         tryVerify(function() { return adminPage.tabLoader.item !== null && adminPage.tabLoader.item.objectName === "adminSettingsGeneralTab" })
         const adminTab = adminPage.tabLoader.item
         tryVerify(function() { return !adminTab.loading && adminTab.groups.length === 2 })
@@ -148,11 +158,11 @@ TestCase {
         compare(findChild(adminTab, "settingSwitch-feature.enabled").enabled, false)
         compare(findChild(adminTab, "settingReset-library.scanInterval").visible, false)
         // User-scoped definitions are filtered out.
-        compare(adminTab.definitions.filter(function(d) { return d.scope === "user" }).length, 1)
+        verify(adminTab.groups.every(function(group) { return group.definitions.every(function(d) { return d.scope === "system" }) }))
         verify(adminTab.groups[0].title === "General" && adminTab.groups[1].title === "Library")
 
         const superAuth = createTemporaryObject(superAuthComponent, testCase.Window.window.contentItem)
-        const page = createTemporaryObject(settingsComponent, testCase.Window.window.contentItem, { api: api, auth: superAuth })
+        const page = createTemporaryObject(settingsComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: superAuth })
         compare(page.routeName, "admin.settings")
         tryVerify(function() { return page.tabLoader.item !== null && page.tabLoader.item.objectName === "adminSettingsGeneralTab" })
         const tab = page.tabLoader.item
@@ -218,10 +228,10 @@ TestCase {
         tryVerify(function() { return !config.loading && config.results.length === 3 })
         compare(api.calls("GET", "/api/debug/config-check").length, 1)
         compare(config.categories.length, 2)
-        compare(config.categories[0].category, "Environment Variables")
-        compare(config.categories[1].category, "Framework Config")
-        compare(config.statusLabel(config.results[1]), "FAIL")
-        compare(config.statusLabel(config.results[2]), "WARN")
+        compare(config.categories[0].title, "Environment Variables")
+        compare(config.categories[1].title, "Framework Config")
+        compare(config.categories[0].results[1].outcome, "FAIL")
+        compare(config.categories[1].results[0].outcome, "WARN")
 
         findChild(config, "configHealthRerun").activate()
         tryVerify(function() { return api.calls("GET", "/api/debug/config-check").length === 2 && !config.loading })

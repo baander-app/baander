@@ -8,37 +8,24 @@ FocusScope {
     id: root
     objectName: "adminJobsTab"
 
-    property var api: null
+    property var client: null
     property var router: null
     property var controller: null
-
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
     readonly property alias overview: overviewRead.value
     readonly property alias overviewLoading: overviewRead.loading
 
-    /** The live read answers at most this many jobs. Older ones are read once, and hold the live read. */
-    readonly property int liveJobLimit: 200
-    property int jobLimit: 25
-    property string jobStatus: ""
-    property string jobName: ""
-    property string jobQueue: ""
-    property var olderJobs: []
-    property var olderPage: null
-    readonly property var jobPage: root.olderPage !== null ? root.olderPage : (jobsRead.value || ({}))
-    readonly property var jobs: jobsRead.rows.concat(root.olderJobs)
+    /** What the list was last read with: `status`, `name` and `queue`. */
+    property var jobFilter: ({})
+    readonly property alias jobs: jobsRead.rows
     readonly property alias jobsLoading: jobsRead.loading
-    property bool jobsLoadingMore: false
-    property string jobsMoreError: ""
 
     property string selectedJobId: ""
-    readonly property alias jobDetail: detailRead.value
+    readonly property var jobDetail: detailRead.loading ? null : detailRead.value
     readonly property alias jobDetailLoading: detailRead.loading
 
-    property string fromValue: ""
-    property string toValue: ""
+    /** The time range that is shown, or null before the first. */
+    property var range: null
     property string analyticsError: ""
     readonly property alias analyticsSummary: summaryRead.value
     readonly property alias summaryLoading: summaryRead.loading
@@ -46,14 +33,7 @@ FocusScope {
     readonly property alias timingLoading: timingRead.loading
     readonly property alias analyticsFailures: failuresRead.value
     readonly property alias failuresLoading: failuresRead.loading
-    readonly property var statusShares: {
-        const counts = root.analyticsSummary ? root.analyticsSummary.statusCounts || {} : {}
-        const order = ["finished", "failed", "cancelled", "running", "queued"]
-        const place = status => order.indexOf(status) >= 0 ? order.indexOf(status) : order.length
-        const shown = Object.keys(counts).filter(status => counts[status] > 0).sort((a, b) => place(a) - place(b))
-        const total = shown.reduce((sum, status) => sum + counts[status], 0)
-        return shown.map(status => ({ status: status, count: counts[status], share: counts[status] / total }))
-    }
+    readonly property var statusShares: root.analyticsSummary ? root.analyticsSummary.shares : []
 
     readonly property alias transport: transportRead.value
     readonly property alias transportLoading: transportRead.loading
@@ -61,7 +41,7 @@ FocusScope {
     readonly property alias failedItems: failedRead.rows
     readonly property alias failedLoading: failedRead.loading
     property string selectedFailedId: ""
-    readonly property alias selectedFailed: failedDetailRead.value
+    readonly property var selectedFailed: failedDetailRead.loading ? null : failedDetailRead.value
     readonly property alias failedDetailLoading: failedDetailRead.loading
 
     property string actionMessage: ""
@@ -73,72 +53,44 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
 
-    OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
-    component JobRead: DesktopLiveRead {
-        api: root.effectiveApi
-        families: ["admin-jobs"]
-        sampleInterval: 5000
-    }
+    component JobRead: ClientRead { client: root.client }
     component RangeRead: JobRead {
-        query: ({ from: root.fromValue, to: root.toValue })
-        sampleInterval: 30000
+        active: root.range !== null
+        parameters: root.range || ({})
     }
 
-    JobRead { id: overviewRead; path: "/api/monitor/status" }
-    JobRead {
-        id: jobsRead
-        path: "/api/monitor/jobs"
-        query: root.jobsQuery(root.jobLimit)
-        rowsOf: value => value ? value.items : []
-        held: root.olderJobs.length > 0
-    }
+    JobRead { id: overviewRead; name: "adminJobs.status" }
+    JobRead { id: jobsRead; name: "adminJobs.list"; parameters: root.jobFilter }
     JobRead {
         id: detailRead
-        path: root.selectedJobId.length > 0 ? "/api/monitor/jobs/" + encodeURIComponent(root.selectedJobId) : ""
+        name: root.selectedJobId.length > 0 ? "adminJobs.job" : ""
+        parameters: ({ jobId: root.selectedJobId })
     }
-    RangeRead { id: summaryRead; path: "/api/monitor/analytics/summary" }
-    RangeRead { id: timingRead; path: "/api/monitor/analytics/timing" }
-    RangeRead {
-        id: failuresRead
-        path: "/api/monitor/analytics/failures"
-        query: ({ from: root.fromValue, to: root.toValue, limit: 50 })
-    }
-    JobRead { id: transportRead; path: "/api/monitor/transport/status"; sampleInterval: 30000 }
-    JobRead { id: failedRead; path: "/api/monitor/transport/failed"; limit: 20; sampleInterval: 30000 }
+    RangeRead { id: summaryRead; name: "adminJobs.summary" }
+    RangeRead { id: timingRead; name: "adminJobs.timing" }
+    RangeRead { id: failuresRead; name: "adminJobs.failures" }
+    JobRead { id: transportRead; name: "adminQueue.status" }
+    JobRead { id: failedRead; name: "adminQueue.failed" }
     JobRead {
         id: failedDetailRead
-        path: root.selectedFailedId.length > 0
-            ? "/api/monitor/transport/failed/" + encodeURIComponent(root.selectedFailedId) : ""
-        sampleInterval: 0
+        name: root.selectedFailedId.length > 0 ? "adminQueue.failedMessage" : ""
+        parameters: ({ id: root.selectedFailedId })
     }
+    ClientActions { id: actions; client: root.client }
 
     DesktopRowModel { id: jobRows; keyField: "jobId"; items: root.jobs }
     DesktopRowModel { id: failedRows; keyField: "id"; items: root.failedItems }
 
-    Component.onCompleted: {
-        root.showPreset(24)
-        for (const read of [overviewRead, jobsRead, transportRead, failedRead]) read.load()
-    }
-
-    function jobsQuery(limit) {
-        const query = { limit: limit }
-        if (root.jobStatus.length > 0) query.status = root.jobStatus
-        if (root.jobName.length > 0) query.name = root.jobName
-        if (root.jobQueue.length > 0) query.queue = root.jobQueue
-        return query
-    }
+    Component.onCompleted: root.showPreset(24)
 
     function applyFilters() {
-        root.jobStatus = statusField.value
-        root.jobName = nameField.text.trim()
-        root.jobQueue = queueField.text.trim()
-        root.olderJobs = []
-        root.olderPage = null
-        root.jobLimit = 25
-        root.jobsMoreError = ""
-        jobsRead.load()
+        const name = nameField.text.trim()
+        const queue = queueField.text.trim()
+        root.jobFilter = Object.assign({}, statusField.value.length > 0 ? { status: statusField.value } : {},
+            name.length > 0 ? { name: name } : {}, queue.length > 0 ? { queue: queue } : {})
+        jobsRead.retry()
     }
 
     function clearFilters() {
@@ -148,42 +100,9 @@ FocusScope {
         root.applyFilters()
     }
 
-    function loadMoreJobs() {
-        if (root.jobsLoadingMore) return
-        root.jobsLoadingMore = true
-        root.jobsMoreError = ""
-        if (root.jobLimit < root.liveJobLimit) {
-            root.jobLimit += 25
-            jobsRead.fetch(function(answered) {
-                root.jobsLoadingMore = false
-                if (answered) return
-                root.jobLimit -= 25
-                root.jobsMoreError = "Could not load more jobs. Try again."
-            })
-            return
-        }
-        const query = Object.assign(root.jobsQuery(root.liveJobLimit), { cursor: root.jobPage.next_cursor })
-        net.get(jobsRead.path, query, function(response) {
-            root.jobsLoadingMore = false
-            if (!response || !response.ok) {
-                root.jobsMoreError = "Could not load more jobs: " + fmt.apiError(response)
-                return
-            }
-            root.olderPage = fmt.payload(response)
-            root.olderJobs = root.olderJobs.concat(root.olderPage.items)
-        })
-    }
-
-    function jobTime(job) {
-        if (!job.startedAt) return "not started"
-        const end = job.finishedAt ? Date.parse(job.finishedAt) : Date.now()
-        return fmt.durationSeconds((end - Date.parse(job.startedAt)) / 1000)
-    }
-
     function openJob(jobId) {
         root.selectedJobId = String(jobId || "")
-        detailRead.show(null, {})
-        detailRead.load()
+        detailRead.retry()
     }
 
     function closeJob() { root.openJob("") }
@@ -199,33 +118,27 @@ FocusScope {
 
     function openFailed(id) {
         root.selectedFailedId = String(id || "")
-        failedDetailRead.show(null, {})
-        failedDetailRead.load()
+        failedDetailRead.retry()
     }
 
     function showPreset(hours) {
-        // Whole seconds, so the range holds exactly the hours of the preset.
-        const to = Math.floor(Date.now() / 1000) * 1000
-        fromField.text = root.isoSeconds(to - hours * 3600000)
-        toField.text = root.isoSeconds(to)
-        root.loadAnalytics()
-        presets.hours = hours
+        actions.call("adminJobs.range", { hours: hours }, function(answer) {
+            if (!answer.ok) return
+            fromField.text = answer.value.from
+            toField.text = answer.value.to
+            root.loadAnalytics()
+            presets.hours = hours
+        })
     }
 
-    function isoSeconds(time) { return new Date(time).toISOString().slice(0, 19) + "Z" }
-
     function loadAnalytics() {
-        const from = fromField.text.trim()
-        const to = toField.text.trim()
         presets.hours = 0
-        if (from.length === 0 || to.length === 0) {
-            root.analyticsError = "Both range fields are required."
-            return
-        }
-        root.analyticsError = ""
-        root.fromValue = from
-        root.toValue = to
-        for (const read of [summaryRead, timingRead, failuresRead]) read.load()
+        actions.call("adminJobs.range", { from: fromField.text, to: toField.text }, function(answer) {
+            root.analyticsError = answer.error
+            if (!answer.ok) return
+            root.range = answer.value
+            for (const read of [summaryRead, timingRead, failuresRead]) read.retry()
+        })
     }
 
     function statusColor(status) {
@@ -261,25 +174,24 @@ FocusScope {
 
     function retryJob(jobId) {
         root.actionMessage = ""
-        net.post("/api/monitor/jobs/" + encodeURIComponent(jobId) + "/retry", {}, {}, function(response) {
-            if (!response || !response.ok) {
+        actions.call("adminJobs.retry", { jobId: jobId }, function(answer) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to retry job: " + fmt.apiError(response)
+                root.actionMessage = "Failed to retry job: " + answer.error
                 return
             }
-            const data = fmt.payload(response) || ({})
             root.actionKind = "success"
-            root.actionMessage = "Job retried. New job ID: " + String(data.newJobId || "—")
+            root.actionMessage = "Job retried. New job ID: " + String(answer.value && answer.value.newJobId || "—")
             root.refreshJobs()
         })
     }
 
     function cancelJob(jobId) {
         root.actionMessage = ""
-        net.post("/api/monitor/jobs/" + encodeURIComponent(jobId) + "/cancel", {}, {}, function(response) {
-            if (!response || !response.ok) {
+        actions.call("adminJobs.cancel", { jobId: jobId }, function(answer) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to cancel job: " + fmt.apiError(response)
+                root.actionMessage = "Failed to cancel job: " + answer.error
                 return
             }
             root.actionKind = "success"
@@ -290,10 +202,10 @@ FocusScope {
 
     function retryFailedItem(id) {
         root.actionMessage = ""
-        net.post("/api/monitor/transport/failed/" + encodeURIComponent(id) + "/retry", {}, {}, function(response) {
-            if (!response || !response.ok) {
+        actions.call("adminQueue.retry", { id: id }, function(answer) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to retry failed item: " + fmt.apiError(response)
+                root.actionMessage = "Failed to retry failed item: " + answer.error
                 return
             }
             root.actionKind = "success"
@@ -304,10 +216,10 @@ FocusScope {
 
     function deleteFailedItem(id) {
         root.actionMessage = ""
-        net.remove("/api/monitor/transport/failed/" + encodeURIComponent(id), {}, function(response) {
-            if (!response || !response.ok) {
+        actions.call("adminQueue.delete", { id: id }, function(answer) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to delete failed item: " + fmt.apiError(response)
+                root.actionMessage = "Failed to delete failed item: " + answer.error
                 return
             }
             root.actionKind = "success"
@@ -319,15 +231,14 @@ FocusScope {
 
     function flushFailed() {
         root.actionMessage = ""
-        net.post("/api/monitor/transport/failed/flush", {}, { confirm: "true" }, function(response) {
-            if (!response || !response.ok) {
+        actions.call("adminQueue.flush", {}, function(answer) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to flush failed transport: " + fmt.apiError(response)
+                root.actionMessage = "Failed to flush failed transport: " + answer.error
                 return
             }
-            const data = fmt.payload(response) || ({})
             root.actionKind = "success"
-            root.actionMessage = "Flushed " + String(data.flushed != null ? data.flushed : 0) + " failed message(s)."
+            root.actionMessage = "Flushed " + String(answer.value.flushed || 0) + " failed message(s)."
             root.openFailed("")
             root.refreshTransport()
         })
@@ -385,7 +296,7 @@ FocusScope {
                                 Layout.fillWidth: true
                                 label: modelData.label
                                 accent: modelData.accent
-                                value: fmt.count(overviewGrid.counts[modelData.status] || 0)
+                                value: String(overviewGrid.counts[modelData.status] || 0)
                             }
                         }
                         OpsStatCard {
@@ -393,7 +304,7 @@ FocusScope {
                             Layout.fillWidth: true
                             label: "Active"
                             accent: "info"
-                            value: fmt.count((overviewGrid.counts.queued || 0) + (overviewGrid.counts.running || 0))
+                            value: root.overview ? String(root.overview.active) : ""
                         }
                     }
                 }
@@ -463,7 +374,7 @@ FocusScope {
                     OpsReadState { width: parent.width; read: jobsRead; subject: "jobs" }
 
                     DesktopText {
-                        visible: jobsRead.value !== null && root.jobs.length === 0
+                        visible: jobsRead.empty
                         text: "No jobs found"
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
@@ -478,11 +389,9 @@ FocusScope {
                                 readonly property var job: JSON.parse(model.json)
                                 objectName: "jobRow-" + job.jobId
                                 width: parent.width
-                                title: String(job.name || job.jobId)
-                                subtitle: job.status + " · queue " + (job.queue || "—") + " · attempt " + job.attempt
-                                    + " · " + root.jobTime(job)
-                                trailingText: job.status === "running" && job.progress !== null
-                                    ? Math.round(job.progress) + "%" : fmt.relative(job.createdAt)
+                                title: job.title
+                                subtitle: job.summary
+                                trailingText: job.progressText || fmt.relative(job.createdAt)
                                 selected: root.selectedJobId === job.jobId
                                 showSeparator: true
                                 onClicked: root.openJob(job.jobId)
@@ -492,28 +401,18 @@ FocusScope {
 
                     OpsNotice {
                         width: parent.width
-                        text: root.jobsMoreError
+                        text: jobsRead.moreError
                         kind: "error"
-                    }
-
-                    DesktopText {
-                        width: parent.width
-                        visible: root.olderJobs.length > 0
-                        text: "A list of more than " + root.liveJobLimit + " jobs does not update itself. Apply the filters to read it again."
-                        typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                     }
 
                     DesktopButton {
                         objectName: "jobsLoadMore"
-                        visible: root.jobPage.has_next_page === true
-                        text: root.jobsLoadingMore ? "Loading..." : "Load more"
+                        visible: !jobsRead.complete
+                        text: jobsRead.loadingMore ? "Loading..." : "Load more"
                         size: "sm"
                         variant: "outline"
-                        enabled: !root.jobsLoadingMore
-                        onClicked: root.loadMoreJobs()
+                        enabled: !jobsRead.loadingMore
+                        onClicked: jobsRead.more()
                     }
                 }
             }
@@ -568,7 +467,7 @@ FocusScope {
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Created"; value: root.jobDetail ? fmt.dateTime(root.jobDetail.createdAt) : "" }
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Started"; value: root.jobDetail ? fmt.dateTime(root.jobDetail.startedAt) : "" }
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Finished"; value: root.jobDetail ? fmt.dateTime(root.jobDetail.finishedAt) : "" }
-                            OpsKeyValue { width: (parent.width - 16) / 2; label: "Duration"; value: root.jobDetail ? fmt.durationMs(root.jobDetail.duration) : "" }
+                            OpsKeyValue { width: (parent.width - 16) / 2; label: "Duration"; value: root.jobDetail ? root.jobDetail.durationText : "" }
                         }
 
                         OpsNotice {
@@ -582,7 +481,7 @@ FocusScope {
                             spacing: 8
                             DesktopButton {
                                 objectName: "jobsRetryButton"
-                                visible: root.jobDetail !== null && root.jobDetail.status === "failed" && root.jobDetail.retried !== true
+                                visible: root.jobDetail !== null && root.jobDetail.canRetry
                                 text: "Retry Job"
                                 size: "sm"
                                 variant: "secondary"
@@ -591,7 +490,7 @@ FocusScope {
                             }
                             DesktopButton {
                                 objectName: "jobsCancelButton"
-                                visible: root.jobDetail !== null && root.jobDetail.cancellable === true
+                                visible: root.jobDetail !== null && root.jobDetail.canCancel
                                 text: "Cancel Job"
                                 size: "sm"
                                 variant: "destructive"
@@ -664,8 +563,7 @@ FocusScope {
 
                     DesktopText {
                         objectName: "jobsNoData"
-                        visible: root.analyticsSummary !== null && root.statusShares.length === 0
-                            && !(root.analyticsSummary.throughputPerHour > 0)
+                        visible: root.analyticsSummary !== null && root.analyticsSummary.empty
                         text: "No job data in the selected time range."
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
@@ -680,12 +578,12 @@ FocusScope {
                         OpsStatCard {
                             Layout.fillWidth: true
                             label: "Success rate"
-                            value: root.analyticsSummary ? Math.round(Number(root.analyticsSummary.successRate || 0) * 100) + "%" : ""
+                            value: root.analyticsSummary ? root.analyticsSummary.successText : ""
                         }
                         OpsStatCard {
                             Layout.fillWidth: true
                             label: "Throughput"
-                            value: root.analyticsSummary ? Number(root.analyticsSummary.throughputPerHour || 0).toFixed(1) + "/hr" : ""
+                            value: root.analyticsSummary ? root.analyticsSummary.throughputText : ""
                         }
                     }
 
@@ -720,8 +618,7 @@ FocusScope {
                                 }
                                 DesktopText {
                                     objectName: "jobsStatusShare"
-                                    text: modelData.status.charAt(0).toUpperCase() + modelData.status.slice(1) + " " + modelData.count
-                                        + " (" + (modelData.share * 100).toFixed(1) + "%)"
+                                    text: modelData.text
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                 }
@@ -733,9 +630,7 @@ FocusScope {
                     ChartTitle { text: "Execution times"; visible: executionBars.count > 0 }
                     Repeater {
                         id: executionBars
-                        readonly property var times: root.analyticsTiming ? root.analyticsTiming.executionTimes || [] : []
-                        readonly property real longest: times.reduce((max, time) => Math.max(max, time.p95, time.median, time.avg), 0)
-                        model: times
+                        model: root.analyticsTiming ? root.analyticsTiming.executionTimes : []
                         delegate: Column {
                             readonly property var time: modelData
                             width: parent.width
@@ -751,23 +646,23 @@ FocusScope {
                                 model: [
                                     { label: "P95", key: "p95", color: DesktopTheme.color.chart3 },
                                     { label: "Median", key: "median", color: DesktopTheme.color.chart1 },
-                                    { label: "Average", key: "avg", color: DesktopTheme.color.chart2 }
+                                    { label: "Average", key: "average", color: DesktopTheme.color.chart2 }
                                 ]
                                 delegate: OpsBar {
                                     width: parent.width
                                     label: modelData.label
-                                    valueText: fmt.durationMs(time[modelData.key])
-                                    fraction: executionBars.longest > 0 ? time[modelData.key] / executionBars.longest : 0
+                                    valueText: time[modelData.key + "Text"]
+                                    fraction: time[modelData.key + "Share"]
                                     barColor: modelData.color
                                 }
                             }
                         }
                     }
                     Repeater {
-                        model: root.analyticsTiming ? root.analyticsTiming.queueLatency || [] : []
+                        model: root.analyticsTiming ? root.analyticsTiming.queueLatency : []
                         delegate: DesktopText {
                             width: parent.width
-                            text: "Queue latency " + modelData.name + " · avg " + fmt.durationMs(modelData.avg)
+                            text: "Queue latency " + modelData.name + " · avg " + modelData.averageText
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                             elide: Text.ElideRight
@@ -778,21 +673,19 @@ FocusScope {
                     ChartTitle { text: "Top failure types"; visible: failureBars.count > 0 }
                     Repeater {
                         id: failureBars
-                        model: root.analyticsFailures ? root.analyticsFailures.topExceptionClasses || [] : []
+                        model: root.analyticsFailures ? root.analyticsFailures.topExceptionClasses : []
                         delegate: OpsBar {
                             width: parent.width
-                            label: String(modelData["class"]).split("\\").pop()
+                            label: modelData.label
                             labelWidth: Math.min(260, parent.width * 0.4)
                             valueText: String(modelData.count)
-                            fraction: modelData.count / failureBars.model.reduce((max, entry) => Math.max(max, entry.count), 1)
+                            fraction: modelData.share
                             barColor: DesktopTheme.color.destructive
                         }
                     }
                     DesktopText {
-                        visible: !!root.analyticsFailures && !!root.analyticsFailures.retryFrequency
-                        text: visible ? "Retries: " + root.analyticsFailures.retryFrequency.retried + "/"
-                            + root.analyticsFailures.retryFrequency.total + " ("
-                            + Math.round(Number(root.analyticsFailures.retryFrequency.rate || 0) * 100) + "%)" : ""
+                        visible: text.length > 0
+                        text: root.analyticsFailures ? root.analyticsFailures.retryText : ""
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
                     }
@@ -831,24 +724,24 @@ FocusScope {
                         DesktopText {
                             text: "Failed queue: " + (root.transport ? String(root.transport.failedQueueDepth) : "—")
                             typeRole: DesktopTheme.text.bodySm
-                            color: root.transport && Number(root.transport.failedQueueDepth) > 0 ? DesktopTheme.color.destructive : DesktopTheme.color.foreground
+                            color: root.transport && root.transport.failedCount > 0 ? DesktopTheme.color.destructive : DesktopTheme.color.foreground
                         }
                         DesktopText {
-                            text: "Consumer: " + (root.transport ? String(root.transport.consumerName || "—") + (root.transport.consumerRunning ? " (running)" : " (stopped)") : "—")
+                            text: "Consumer: " + (root.transport ? root.transport.consumerText : "—")
                             typeRole: DesktopTheme.text.bodySm
                             color: root.transport && root.transport.consumerRunning ? DesktopTheme.color.success : DesktopTheme.color.destructive
                         }
                     }
                     Row {
                         spacing: 8
-                        visible: root.transport !== null && Number(root.transport.failedQueueDepth || 0) > 0
+                        visible: root.transport !== null && root.transport.failedCount > 0
                         DesktopButton {
                             objectName: "jobsFlushFailed"
                             text: "Flush Failed Queue"
                             size: "sm"
                             variant: "destructive"
                             onClicked: root.askDialog("flushFailed", "", "Flush failed transport?",
-                                "All " + String(root.transport ? root.transport.failedQueueDepth : 0)
+                                "All " + String(root.transport ? root.transport.failedCount : 0)
                                 + " failed message(s) will be discarded. This cannot be undone.", "Confirm Flush", true)
                         }
                     }
@@ -865,10 +758,9 @@ FocusScope {
                     spacing: 8
                     OpsReadState { width: parent.width; read: failedRead; subject: "failed messages" }
                     DesktopText {
-                        readonly property int total: Number(failedRead.meta.total) || 0
-                        visible: failedRead.value !== null && (root.failedItems.length === 0 || total > root.failedItems.length)
+                        visible: failedRead.empty || failedRead.total > root.failedItems.length
                         text: root.failedItems.length === 0 ? "No failed messages"
-                            : "The newest " + root.failedItems.length + " of " + total + " failed messages"
+                            : "The newest " + root.failedItems.length + " of " + failedRead.total + " failed messages"
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
                     }
@@ -897,8 +789,7 @@ FocusScope {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             Layout.alignment: Qt.AlignVCenter
-                                            text: String(failure.messageClass || "Message") + " · " + String(failure.id)
-                                                + (failure.errorClass ? " · " + String(failure.errorClass) : "")
+                                            text: failure.title
                                             typeRole: DesktopTheme.text.bodySm
                                             color: DesktopTheme.color.foreground
                                             elide: Text.ElideRight
@@ -957,7 +848,7 @@ FocusScope {
                                 OpsKeyValue { width: parent.width; label: "ID"; value: root.selectedFailed ? String(root.selectedFailed.id) : ""; mono: true }
                                 OpsKeyValue { width: parent.width; label: "Message class"; value: root.selectedFailed ? String(root.selectedFailed.messageClass) : ""; mono: true }
                                 OpsKeyValue { width: parent.width; label: "Original transport"; value: root.selectedFailed ? String(root.selectedFailed.originalTransport || "—") : "" }
-                                OpsKeyValue { width: parent.width; label: "Error"; value: root.selectedFailed ? String(root.selectedFailed.errorClass || "—") + (root.selectedFailed.errorMessage ? ": " + String(root.selectedFailed.errorMessage) : "") : "" }
+                                OpsKeyValue { width: parent.width; label: "Error"; value: root.selectedFailed ? root.selectedFailed.errorText : "" }
                                 OpsKeyValue { width: parent.width; label: "Failed at"; value: root.selectedFailed ? fmt.dateTime(root.selectedFailed.failedAt) : "" }
                                 OpsKeyValue { width: parent.width; label: "Retry count"; value: root.selectedFailed ? String(root.selectedFailed.retryCount) : "" }
                                 Row {

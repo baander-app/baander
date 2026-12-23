@@ -25,8 +25,6 @@ Rectangle {
     border.width: list.activeFocus ? DesktopTheme.focus.ringWidth : 1
     border.color: list.activeFocus ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
 
-    OpsFormat { id: fmt }
-
     function select(index) {
         root.selected(root.logs.records[index])
         list.positionViewAtIndex(index, ListView.Contain)
@@ -111,8 +109,7 @@ Rectangle {
             readonly property bool isSelected: row.recordId === root.selectedId
             readonly property color ink: row.isSelected ? DesktopTheme.color.primaryForeground : DesktopTheme.color.foreground
             readonly property color faintInk: row.isSelected ? DesktopTheme.color.primaryForeground : DesktopTheme.color.mutedForeground
-            // A row shows one line; a message can hold a whole stack trace.
-            readonly property string message: fmt.safeText(String(row.record.message || "").slice(0, 2000)).replace(/\s+/g, " ")
+            readonly property string message: row.record.line || ""
             readonly property int matchAt: root.search.length > 0
                 ? row.message.toLowerCase().indexOf(root.search.toLowerCase()) : -1
 

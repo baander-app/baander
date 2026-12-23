@@ -28,7 +28,7 @@ Rectangle {
     TextEdit { id: clipboard; visible: false }
 
     function copyRaw() {
-        clipboard.text = fmt.safeText(root.record.raw)
+        clipboard.text = root.record.raw || ""
         clipboard.selectAll()
         clipboard.copy()
         root.copyStatus = "Copied raw record"
@@ -127,7 +127,7 @@ Rectangle {
             }
             Block {
                 objectName: "logsInspectorMessage"
-                text: root.record ? fmt.safeText(root.record.message) : ""
+                text: root.record ? root.record.message || "" : ""
                 typeRole: DesktopTheme.text.bodySm
             }
             OpsNotice {
@@ -155,18 +155,18 @@ Rectangle {
                     delegate: OpsKeyValue {
                         width: (parent.width - 16) / 2
                         label: modelData.label
-                        value: fmt.safeText(root.record ? root.record[modelData.field] : "") || "—"
+                        value: root.record && root.record[modelData.field] || "—"
                         mono: modelData.mono === true
                     }
                 }
             }
 
             Heading { text: "Context" }
-            Block { text: root.record ? fmt.safeText(fmt.json(root.record.context)) : "" }
+            Block { text: root.record ? fmt.json(root.record.context) : "" }
             Heading { text: "Extra fields" }
-            Block { text: root.record ? fmt.safeText(fmt.json(root.record.extra)) : "" }
+            Block { text: root.record ? fmt.json(root.record.extra) : "" }
             Heading { text: "Raw record" }
-            Block { text: root.record ? fmt.safeText(root.record.raw) : "" }
+            Block { text: root.record ? root.record.raw || "" : "" }
         }
     }
 }

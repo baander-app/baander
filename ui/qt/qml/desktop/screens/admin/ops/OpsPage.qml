@@ -3,7 +3,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Shared admin page frame. Resolves the API bridge and auth store from injected properties or
+ * Shared admin page frame. Resolves the client core and auth store from injected properties or
  * the desktop shell context, exposes the screen contract and gates the content by role.
  */
 FocusScope {
@@ -17,16 +17,13 @@ FocusScope {
     property string title: ""
     property string subtitle: ""
     property string iconName: "admin"
-    property var api: null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: null
     property bool requiresSuperAdmin: false
     /** With this property the page stays loaded while only the query of its route changes. True while it navigates itself. */
     property bool selfNavigating: false
     default property alias content: contentArea.data
 
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
     readonly property var effectiveAuth: auth !== null && auth !== undefined
         ? auth
         : (typeof desktopAuth !== "undefined" ? desktopAuth : null)

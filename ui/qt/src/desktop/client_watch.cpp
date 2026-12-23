@@ -100,7 +100,8 @@ void ClientWatch::updateShown()
 
 void ClientWatch::tell(client::WatchCommand command)
 {
-    if (commands_) (*std::shared_ptr(commands_))(command);
+    // A watch that is about to begin anew reads everything and is told what is shown and held.
+    if (commands_ && !opening_) (*std::shared_ptr(commands_))(command);
 }
 
 void ClientWatch::reopen()

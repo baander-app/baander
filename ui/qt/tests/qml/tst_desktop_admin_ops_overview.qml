@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -71,6 +72,15 @@ TestCase {
         AdminOverviewPage {}
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** A client of the server `api` that hears of changes, so a page reads its data once. */
+    function clientOf(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
+        return client
+    }
+
     function ok(data) {
         return { ok: true, status: 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false }
     }
@@ -84,7 +94,7 @@ TestCase {
     }
 
     function createPage(api, auth) {
-        return createTemporaryObject(overviewComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
+        return createTemporaryObject(overviewComponent, testCase.Window.window.contentItem, { client: clientOf(api), auth: auth })
     }
 
     function dashboardResponder() {
@@ -195,7 +205,7 @@ TestCase {
         tryVerify(function() { return dashboard.actionMessage.indexOf("Flushed 3") >= 0 })
         const flushCalls = api.calls("POST", "/api/monitor/transport/failed/flush")
         compare(flushCalls.length, 1)
-        compare(flushCalls[0].query.confirm, "true")
+        compare(flushCalls[0].query.confirm, true)
 
         // A server refusal is shown inline.
         api.responder = function(method, path, body, query) {
@@ -452,7 +462,7 @@ TestCase {
         tryVerify(function() { return limits.actionKind === "success" && limits.actionMessage.indexOf("Cleared") >= 0 })
         const clearCall = api.calls("DELETE", "/api/monitor/rate-limiters/clear")
         compare(clearCall.length, 1)
-        compare(clearCall[0].query.confirm, "true")
+        compare(clearCall[0].query.confirm, true)
 
         // An admin who is not a super admin sees the list but no clear action.
         const adminAuth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)

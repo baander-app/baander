@@ -31,6 +31,11 @@ QString ClientRead::moreError() const
     return failureText(shown_["moreFailure"]);
 }
 
+QString ClientRead::refreshError() const
+{
+    return failureText(shown_["refreshFailure"]);
+}
+
 QString ClientRead::errorMessage() const
 {
     return failureText(failure_);

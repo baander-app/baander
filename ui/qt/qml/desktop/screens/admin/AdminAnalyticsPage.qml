@@ -71,7 +71,7 @@ OpsPage {
     Component {
         id: activityComponent
         AdminAnalyticsActivityTab {
-            api: root.effectiveApi
+            client: root.client
             router: root.router
             controller: root.controller
         }
@@ -80,7 +80,7 @@ OpsPage {
     Component {
         id: recommendationsComponent
         AdminAnalyticsRecommendationsTab {
-            api: root.effectiveApi
+            client: root.client
             router: root.router
             controller: root.controller
         }

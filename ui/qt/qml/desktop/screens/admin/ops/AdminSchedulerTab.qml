@@ -8,13 +8,9 @@ FocusScope {
     id: root
     objectName: "adminSchedulerTab"
 
-    property var api: null
+    property var client: null
     property var router: null
     property var controller: null
-
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
     readonly property alias jobs: jobsRead.rows
     readonly property alias jobsLoading: jobsRead.loading
@@ -24,7 +20,8 @@ FocusScope {
     readonly property alias commandsLoading: commandsRead.loading
 
     property string selectedJobId: ""
-    readonly property var selectedJob: detailRead.value !== null ? detailRead.value : root.findJob(root.selectedJobId)
+    readonly property var selectedJob: detailRead.value !== null && detailRead.value.publicId === root.selectedJobId
+        ? detailRead.value : root.findJob(root.selectedJobId)
     readonly property alias detailLoading: detailRead.loading
     readonly property alias detailError: detailRead.errorMessage
 
@@ -43,83 +40,62 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
 
-    OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
 
     // The form keeps what it was opened with, so nothing below it changes until it closes.
-    component JobRead: DesktopLiveRead {
-        api: root.effectiveApi
-        families: ["admin-jobs"]
+    ClientRead { id: jobsRead; client: root.client; name: "adminScheduler.jobs"; held: root.formOpen }
+    ClientRead {
+        id: detailRead
+        client: root.client
+        name: root.selectedJobId.length > 0 ? "adminScheduler.job" : ""
+        parameters: ({ id: root.selectedJobId })
         held: root.formOpen
     }
-
-    JobRead { id: jobsRead; path: "/api/admin/scheduler/jobs" }
-    JobRead {
-        id: detailRead
-        path: root.selectedJobId.length > 0 ? "/api/admin/scheduler/jobs/" + encodeURIComponent(root.selectedJobId) : ""
-    }
-    DesktopLiveRead {
+    ClientRead {
         id: commandsRead
-        api: root.effectiveApi
-        path: "/api/admin/scheduler/jobs/commands"
+        client: root.client
+        name: "adminScheduler.commands"
         onChanged: root.updateParamSchema()
     }
+    ClientActions { id: actions; client: root.client }
 
     DesktopRowModel { id: jobRows; items: root.jobs }
 
-    Component.onCompleted: root.refreshAll()
-
     function refreshAll() {
-        jobsRead.load()
-        commandsRead.load()
+        jobsRead.retry()
+        commandsRead.retry()
     }
 
     function findJob(publicId) {
-        for (let i = 0; i < root.jobs.length; ++i) {
-            if (root.jobs[i] && String(root.jobs[i].publicId) === String(publicId)) return root.jobs[i]
-        }
-        return null
+        return root.jobs.find(job => job.publicId === publicId) || null
     }
 
     function openJob(jobId) {
         root.selectedJobId = String(jobId || "")
-        detailRead.show(null, {})
-        detailRead.load()
+        detailRead.retry()
     }
 
     function closeDetail() { root.openJob("") }
 
     function commandsFor(jobType) {
-        if (!root.commandsData) return ({})
-        const group = jobType === "console" ? root.commandsData.console : root.commandsData.messenger
-        return group && typeof group === "object" ? group : ({})
+        return root.commandsData ? root.commandsData[jobType] || [] : []
     }
 
+    function commandNames(jobType) { return root.commandsFor(jobType).map(command => command.name) }
+
     function commandOptions(jobType) {
-        const group = commandsFor(jobType)
-        const keys = Object.keys(group).sort()
-        const options = [{ label: "Select a command...", value: "" }]
-        for (let i = 0; i < keys.length; ++i) options.push({ label: keys[i], value: keys[i] })
-        return options
+        return [{ label: "Select a command...", value: "" }]
+            .concat(root.commandNames(jobType).map(name => ({ label: name, value: name })))
+    }
+
+    /** What the server says of the command in the form, or null. */
+    function formDefinition() {
+        return root.commandsFor(root.formJobType).find(command => command.name === root.formCommand) || null
     }
 
     function updateParamSchema() {
-        const group = commandsFor(root.formJobType)
-        const definition = group && root.formCommand.length > 0 ? group[root.formCommand] : null
-        const parameters = definition && definition.parameters ? definition.parameters : {}
-        const list = []
-        const keys = Object.keys(parameters)
-        for (let i = 0; i < keys.length; ++i) {
-            const schema = parameters[keys[i]] || ({})
-            list.push({
-                key: keys[i],
-                type: String(schema.type || "string"),
-                description: String(schema.description || ""),
-                default: schema.default,
-                required: schema.required === true
-            })
-        }
-        root.formParamSchema = list
+        const definition = root.formDefinition()
+        root.formParamSchema = definition ? definition.parameters : []
     }
 
     function startCreate() {
@@ -166,70 +142,31 @@ FocusScope {
         return ""
     }
 
-    function collectParameters() {
-        const result = {}
-        for (let i = 0; i < root.formParamSchema.length; ++i) {
-            const schema = root.formParamSchema[i]
-            const delegate = paramRepeater.itemAt(i)
-            if (!delegate) continue
-            const raw = String(delegate.fieldText).trim()
-            if (raw.length === 0) continue
-            if (schema.type === "integer") {
-                const number = Number(raw)
-                if (!Number.isInteger(number)) return null
-                result[schema.key] = number
-            } else if (schema.type === "number") {
-                const number = Number(raw)
-                if (!isFinite(number)) return null
-                result[schema.key] = number
-            } else if (schema.type === "boolean") {
-                result[schema.key] = raw === "true" || raw === "1"
-            } else {
-                result[schema.key] = raw
-            }
-        }
-        return result
-    }
-
     function saveForm() {
         root.formError = ""
-        const name = formName.text.trim()
-        const expression = formExpression.text.trim()
-        const description = formDescription.text.trim()
-        if (name.length === 0) { root.formError = "Name is required."; return }
-        if (expression.length === 0) { root.formError = "Schedule expression is required."; return }
-        if (root.formCommand.length === 0) { root.formError = "Command is required."; return }
-        const params = root.collectParameters()
-        if (params === null) {
-            root.formError = "Parameters must match their declared integer or number types."
-            return
-        }
-        const payload = {
-            name: name,
-            expression: expression,
+        const job = Object.assign(root.formEditing ? { id: root.editingJobId } : {}, {
+            name: formName.text,
+            expression: formExpression.text,
             jobType: root.formJobType,
             command: root.formCommand,
-            description: description.length > 0 ? description : null
-        }
-        if (Object.keys(params).length > 0) payload.parameters = params
-        const path = root.formEditing
-            ? "/api/admin/scheduler/jobs/" + encodeURIComponent(root.editingJobId)
-            : "/api/admin/scheduler/jobs"
-        const method = root.formEditing ? "PUT" : "POST"
-        net.call(method, path, payload, {}, function(response) {
-            if (!response || !response.ok) {
-                root.formError = (root.formEditing ? "Failed to update job: " : "Failed to create job: ") + fmt.apiError(response)
+            description: formDescription.text,
+            parameters: root.formParamSchema.map((parameter, index) => ({
+                key: parameter.key,
+                type: parameter.type,
+                text: paramRepeater.itemAt(index) ? paramRepeater.itemAt(index).fieldText : ""
+            }))
+        })
+        actions.call(root.formEditing ? "adminScheduler.update" : "adminScheduler.create", job, function(answer) {
+            if (!answer.ok) {
+                root.formError = answer.code === "invalid_job" ? answer.error
+                    : (root.formEditing ? "Failed to update job: " : "Failed to create job: ") + answer.error
                 return
             }
-            const job = fmt.payload(response)
             root.actionKind = "success"
             root.actionMessage = root.formEditing ? "Scheduled job updated." : "Scheduled job created."
-            root.formOpen = false
-            root.formEditing = false
-            root.editingJobId = ""
-            root.pendingEditParameters = ({})
+            root.cancelForm()
             jobsRead.refresh()
-            if (job && job.publicId) root.openJob(job.publicId)
+            if (answer.value && answer.value.publicId) root.openJob(answer.value.publicId)
         })
     }
 
@@ -244,18 +181,16 @@ FocusScope {
     function runJobAction(action) {
         if (root.selectedJobId.length === 0) return
         root.actionMessage = ""
-        const path = "/api/admin/scheduler/jobs/" + encodeURIComponent(root.selectedJobId) + "/" + action
-        net.post(path, {}, {}, function(response) {
-            if (!response || !response.ok) {
+        actions.call("adminScheduler." + action, { id: root.selectedJobId }, function(answer) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to " + action + " job: " + fmt.apiError(response)
+                root.actionMessage = "Failed to " + action + " job: " + answer.error
                 return
             }
-            const data = fmt.payload(response)
             root.actionKind = "success"
             if (action === "trigger") {
                 root.actionMessage = "Job triggered."
-                    + (data && data.occurrenceId ? " Occurrence " + String(data.occurrenceId) : "")
+                    + (answer.value && answer.value.occurrenceId ? " Occurrence " + String(answer.value.occurrenceId) : "")
             } else {
                 const labels = { pause: "Job paused.", resume: "Job resumed.", enable: "Job enabled.", disable: "Job disabled." }
                 root.actionMessage = labels[action] || ("Job " + action + " completed.")
@@ -274,10 +209,10 @@ FocusScope {
     function confirmDelete() {
         const id = root.deleteTargetId
         root.actionMessage = ""
-        net.remove("/api/admin/scheduler/jobs/" + encodeURIComponent(id), {}, function(response) {
-            if (!response || !response.ok) {
+        actions.call("adminScheduler.delete", { id: id }, function(answer) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to delete job: " + fmt.apiError(response)
+                root.actionMessage = "Failed to delete job: " + answer.error
                 return
             }
             root.actionKind = "success"
@@ -350,6 +285,7 @@ FocusScope {
 
                     OpsCronField {
                         id: formExpression
+                        client: root.client
                         objectName: "schedulerFormExpression"
                         width: parent.width
                     }
@@ -392,11 +328,7 @@ FocusScope {
                     DesktopText {
                         width: parent.width
                         visible: root.formCommand.length > 0
-                        text: {
-                            const group = root.commandsFor(root.formJobType)
-                            const def = group && root.formCommand.length > 0 ? group[root.formCommand] : null
-                            return def && def.description ? String(def.description) : ""
-                        }
+                        text: root.formDefinition() ? root.formDefinition().description : ""
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
                         wrapMode: Text.WordWrap
@@ -488,8 +420,7 @@ FocusScope {
                                 objectName: "schedulerRow-" + job.publicId
                                 width: parent.width
                                 title: String(job.name || "Job")
-                                subtitle: String(job.expression || "") + " · " + String(job.jobType || "") + " " + String(job.command || "")
-                                    + (job.description ? " · " + String(job.description) : "")
+                                subtitle: job.summary
                                 trailingText: String(job.status || "")
                                 selected: root.selectedJobId === String(job.publicId)
                                 showSeparator: true
@@ -571,7 +502,7 @@ FocusScope {
                             }
                             DesktopButton {
                                 objectName: "schedulerPauseButton"
-                                visible: root.selectedJob !== null && root.selectedJob.status === "active"
+                                visible: root.selectedJob !== null && root.selectedJob.actions.includes("pause")
                                 text: "Pause"
                                 size: "sm"
                                 variant: "secondary"
@@ -579,7 +510,7 @@ FocusScope {
                             }
                             DesktopButton {
                                 objectName: "schedulerResumeButton"
-                                visible: root.selectedJob !== null && root.selectedJob.status === "paused"
+                                visible: root.selectedJob !== null && root.selectedJob.actions.includes("resume")
                                 text: "Resume"
                                 size: "sm"
                                 variant: "secondary"
@@ -587,7 +518,7 @@ FocusScope {
                             }
                             DesktopButton {
                                 objectName: "schedulerDisableButton"
-                                visible: root.selectedJob !== null && (root.selectedJob.status === "active" || root.selectedJob.status === "paused")
+                                visible: root.selectedJob !== null && root.selectedJob.actions.includes("disable")
                                 text: "Disable"
                                 size: "sm"
                                 variant: "secondary"
@@ -595,7 +526,7 @@ FocusScope {
                             }
                             DesktopButton {
                                 objectName: "schedulerEnableButton"
-                                visible: root.selectedJob !== null && root.selectedJob.status === "disabled"
+                                visible: root.selectedJob !== null && root.selectedJob.actions.includes("enable")
                                 text: "Enable"
                                 size: "sm"
                                 variant: "secondary"
@@ -641,26 +572,26 @@ FocusScope {
                         visible: root.commandsData !== null
                         spacing: 4
                         DesktopText {
-                            text: "Messenger: " + Object.keys(root.commandsFor("messenger")).length + " commands"
+                            text: "Messenger: " + root.commandNames("messenger").length + " commands"
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.foreground
                         }
                         DesktopText {
                             width: parent.width
-                            text: Object.keys(root.commandsFor("messenger")).sort().join(", ")
+                            text: root.commandNames("messenger").join(", ")
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                             wrapMode: Text.WordWrap
                             elide: Text.ElideNone
                         }
                         DesktopText {
-                            text: "Console: " + Object.keys(root.commandsFor("console")).length + " commands"
+                            text: "Console: " + root.commandNames("console").length + " commands"
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.foreground
                         }
                         DesktopText {
                             width: parent.width
-                            text: Object.keys(root.commandsFor("console")).sort().join(", ")
+                            text: root.commandNames("console").join(", ")
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                             wrapMode: Text.WordWrap

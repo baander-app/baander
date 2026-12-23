@@ -24,8 +24,8 @@ namespace baander::desktop::test {
  * The client core over a server that a QML test writes in JavaScript, so a page test covers the names, the
  * routes behind them and how their answers are read. `server` has the functions of the `DesktopApi` fakes:
  * `get(path, callback)` or `getWithQuery(path, query, callback)`, and so on, or `request` for all of them. A
- * number in a query arrives as one. The client is signed in, and answers itself what the server says of the
- * account.
+ * number in a query arrives as one, and a name such as `channels[]` holds an array. The client is signed in, and
+ * answers itself what the server says of the account.
  */
 class ScriptedClient : public ClientNames, private client::Http, private client::WebSocket
 {

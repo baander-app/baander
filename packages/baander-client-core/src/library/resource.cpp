@@ -81,6 +81,7 @@ Json toJson(const ResourceState &state)
     return Json::object({
         {"loading", state.loading},
         {"loadingMore", state.loadingMore},
+        {"refreshing", state.refreshing},
         {"value", state.value},
         {"rows", state.rows},
         {"total", state.total},
@@ -90,6 +91,7 @@ Json toJson(const ResourceState &state)
         {"failure", failure(state.failure)},
         {"moreFailure", failure(state.moreFailure)},
         {"outdated", state.outdated},
+        {"refreshFailure", failure(state.refreshFailure)},
         {"newerHeld", state.newerHeld},
     });
 }
@@ -97,12 +99,12 @@ Json toJson(const ResourceState &state)
 Resource::Resource(Loop &loop, ApiClient &api, LiveUpdates &live)
     : loop_(loop)
     , api_(api)
-    , schedule_(loop, live, [this] { refresh(); })
+    , schedule_(loop, live, [this] { readShown(); })
     , expiry_(loop, [this] {
         expiryAhead_ = false;
         // The schedule reads what has expired only with a live session.
         if (schedule_.isHeld()) schedule_.expire();
-        else refresh();
+        else readShown();
     })
 {
     scope_.connect(schedule_.newerHeldChanged, [this] {
@@ -129,6 +131,7 @@ void Resource::retry()
 {
     set(state_.loading, true);
     set(state_.loadingMore, false);
+    set(state_.refreshing, false);
     set(state_.failure, std::optional<Failure>());
     set(state_.moreFailure, std::optional<Failure>());
     if (request_.path.empty()) {
@@ -143,6 +146,14 @@ void Resource::retry()
 void Resource::refresh()
 {
     if (request_.path.empty()) return;
+    set(state_.refreshing, !state_.loading);
+    readShown();
+    tell();
+}
+
+void Resource::readShown()
+{
+    if (request_.path.empty()) return;
     readAgain(state_.loading ? 1 : std::max(1, shownParts_ + (state_.loadingMore ? 1 : 0)));
 }
 
@@ -154,7 +165,7 @@ void Resource::more()
     if (run_) {
         ++run_->wanted;
     } else if (schedule_.isExpired() && !schedule_.isHeld()) {
-        refresh();
+        readShown();
     } else {
         run_ = {.wanted = shownParts_ + 1, .parts = shownParts_, .place = nextPlace_, .value = state_.value, .rows = serverRows()};
         readPart();
@@ -178,7 +189,7 @@ void Resource::setHeld(bool held)
 
 void Resource::playerClosed()
 {
-    if (!schedule_.isLive()) refresh();
+    if (!schedule_.isLive()) readShown();
 }
 
 void Resource::merge(const Json &item)
@@ -199,7 +210,7 @@ void Resource::merge(const Json &item)
     set(state_.value, std::move(value));
     for (Json &row : rows) merged(row, request_.describeRow);
     showRows(std::move(rows));
-    if (run_) refresh();
+    if (run_) readShown();
     tell();
 }
 
@@ -290,8 +301,10 @@ void Resource::show(const Json &meta, Json next)
     set(state_.failure, std::optional<Failure>());
     set(state_.moreFailure, std::optional<Failure>());
     set(state_.outdated, false);
+    set(state_.refreshFailure, std::optional<Failure>());
     set(state_.loading, false);
     set(state_.loadingMore, false);
+    set(state_.refreshing, false);
     run_.reset();
     awaitExpiry();
     schedule_.ended(true);
@@ -309,9 +322,10 @@ void Resource::fail(const ApiAnswer &answer)
         clear();
         set(state_.failure, std::optional(std::move(failure)));
     } else {
-        if (state_.loadingMore) set(state_.moreFailure, std::optional(std::move(failure)));
+        set(state_.loadingMore ? state_.moreFailure : state_.refreshFailure, std::optional(std::move(failure)));
         set(state_.outdated, true);
         set(state_.loadingMore, false);
+        set(state_.refreshing, false);
     }
     run_.reset();
     schedule_.ended(settled, wait);
@@ -328,8 +342,10 @@ void Resource::clear()
     set<std::int64_t>(state_.total, 0);
     set(state_.complete, true);
     set(state_.outdated, false);
+    set(state_.refreshFailure, std::optional<Failure>());
     set(state_.loading, false);
     set(state_.loadingMore, false);
+    set(state_.refreshing, false);
     awaitExpiry();
 }
 
@@ -352,6 +368,7 @@ void Resource::drop()
     api_.cancel(std::exchange(asked_, 0));
     run_.reset();
     set(state_.loadingMore, false);
+    set(state_.refreshing, false);
     schedule_.dropped();
 }
 

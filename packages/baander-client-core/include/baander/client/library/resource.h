@@ -65,6 +65,8 @@ struct ResourceState
     /** The answer to the last request has not come yet; what is here belongs to the one before. */
     bool loading = false;
     bool loadingMore = false;
+    /** The person has asked for what is shown again. */
+    bool refreshing = false;
     /** The data of the answer. For a list it is what the first part says besides its rows. */
     Json value{};
     /** The rows of every part that is shown. */
@@ -81,6 +83,8 @@ struct ResourceState
     std::optional<Failure> moreFailure{};
     /** The last read again failed, so the shown data may be old. */
     bool outdated = false;
+    /** Why it failed. */
+    std::optional<Failure> refreshFailure{};
     /** The server has newer data, which only the hold keeps from being read. */
     bool newerHeld = false;
 };
@@ -107,7 +111,7 @@ public:
     void open(ResourceRequest request, int page = 1);
     /** Reads the same again and says so, as after a failure. */
     void retry();
-    /** Reads what is shown again. */
+    /** Reads what is shown again, as a person asks for it. */
     void refresh();
     /** Reads the next part too. */
     void more();
@@ -139,6 +143,7 @@ private:
         Json::Array rows{};
     };
 
+    void readShown();
     void readAgain(int parts);
     void readPart();
     void answered(const ApiAnswer &answer);

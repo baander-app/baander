@@ -8,14 +8,10 @@ FocusScope {
     id: root
     objectName: "adminDashboardTab"
 
-    property var api: null
+    property var client: null
     property var router: null
     property var controller: null
     property bool superAuthorized: false
-
-    readonly property var effectiveApi: api !== null && api !== undefined
-        ? api
-        : (typeof desktopApi !== "undefined" ? desktopApi : null)
 
     readonly property alias stats: statsRead.value
     readonly property alias status: statusRead.value
@@ -23,7 +19,6 @@ FocusScope {
     readonly property alias freshness: freshnessRead.value
     readonly property alias storageStats: storageRead.value
     readonly property alias alerts: alertsRead.rows
-    property var healthResult: null
     property string healthMessage: ""
     property string healthKind: "info"
     property string actionMessage: ""
@@ -45,92 +40,53 @@ FocusScope {
     readonly property alias storageError: storageRead.errorMessage
     property bool flushConfirmOpen: false
 
-    readonly property var workers: stats && stats.workers ? stats.workers : []
+    readonly property var workers: stats ? stats.workers : []
     readonly property var counts: status && status.counts ? status.counts : ({})
-    readonly property var runningJobs: status && status.running ? status.running : []
-    readonly property int failedTranscodes: {
-        let count = 0
-        const list = root.transcodeSessions || []
-        for (let i = 0; i < list.length; ++i) if (list[i] && list[i].state === "failed") count += 1
-        return count
-    }
-    readonly property bool recsStale: root.freshness && root.freshness.avg_age_seconds != null
-        && Number(root.freshness.avg_age_seconds) > 86400
-    readonly property string uptimeText: workers.length > 0 && workers[0].process
-        ? fmt.uptime(workers[0].process.uptime) : "—"
-    readonly property string memoryText: workers.length > 0 ? sumMegabytes("usage") + " MB" : "—"
-    readonly property string memoryPeakText: workers.length > 0 ? "Peak " + sumMegabytes("peak") + " MB" : "—"
-    readonly property bool redisConnected: !!(stats && stats.redis && stats.redis.connected)
-    readonly property int totalJobs: sumCounts(counts)
-    readonly property int pendingJobs: Number(counts.queued || 0)
+    readonly property var runningJobs: status ? status.running : []
+    readonly property int failedTranscodes: transcodeSessions.filter(session => session.state === "failed").length
+    readonly property bool recsStale: freshness !== null && freshness.stale
+    readonly property bool redisConnected: stats !== null && stats.redisConnected
+    readonly property string uptimeText: stats ? stats.uptimeText : "—"
+    readonly property string memoryText: stats ? stats.memoryText : "—"
+    readonly property int totalJobs: status ? status.total : 0
 
     anchors.fill: parent
     focus: false
     activeFocusOnTab: true
 
-    function sumMegabytes(key) {
-        let total = 0
-        for (let i = 0; i < workers.length; ++i) {
-            const memory = workers[i] && workers[i].memory ? workers[i].memory : null
-            if (memory && memory[key] != null) total += Number(memory[key])
-        }
-        return Math.round(total * 100) / 100
-    }
-
-    function sumCounts(map) {
-        let total = 0
-        if (!map) return 0
-        const keys = Object.keys(map)
-        for (let i = 0; i < keys.length; ++i) total += Number(map[keys[i]] || 0)
-        return total
-    }
-
     function refreshAll() {
-        for (const read of [statsRead, statusRead, transcodeRead, freshnessRead, storageRead, alertsRead]) read.load()
+        for (const read of [statsRead, statusRead, transcodeRead, freshnessRead, storageRead, alertsRead]) read.retry()
     }
 
     function runHealthCheck() {
         root.healthLoading = true
         root.healthMessage = ""
-        net.get("/api/debug/health", {}, function(response) {
+        actions.call("adminDiagnostics.health", {}, function(answer) {
             root.healthLoading = false
-            if (!response || !response.ok) {
+            if (!answer.ok) {
                 root.healthKind = "error"
-                root.healthMessage = "Health check failed: " + fmt.apiError(response)
+                root.healthMessage = "Health check failed: " + answer.error
                 return
             }
-            root.healthResult = fmt.payload(response)
-            const result = root.healthResult
-            const checks = result && Array.isArray(result.checks) ? result.checks : []
-            const failed = []
-            for (let i = 0; i < checks.length; ++i) {
-                if (checks[i] && checks[i].status !== "healthy") failed.push(String(checks[i].component || "check"))
-            }
-            if (result && result.status === "healthy" && failed.length === 0) {
-                root.healthKind = "success"
-                root.healthMessage = "Health check passed: " + checks.length + " checks healthy."
-            } else {
-                root.healthKind = failed.length > 0 ? "error" : "warning"
-                root.healthMessage = "Health status: " + String(result && result.status ? result.status : "unknown")
-                    + (failed.length > 0 ? " · failing: " + failed.join(", ") : "")
-            }
+            const health = answer.value.value
+            root.healthKind = health.passed ? "success" : (health.failing.length > 0 ? "error" : "warning")
+            root.healthMessage = health.message
         })
     }
 
     function flushFailedTransport() {
         root.flushLoading = true
         root.actionMessage = ""
-        net.post("/api/monitor/transport/failed/flush", {}, { confirm: "true" }, function(response) {
+        actions.call("adminQueue.flush", {}, function(answer) {
             root.flushLoading = false
             root.flushConfirmOpen = false
-            if (!response || !response.ok) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Failed to flush failed transport: " + fmt.apiError(response)
+                root.actionMessage = "Failed to flush failed transport: " + answer.error
                 return
             }
-            const data = fmt.payload(response) || ({})
             root.actionKind = "success"
-            root.actionMessage = "Flushed " + String(data.flushed != null ? data.flushed : 0) + " failed message(s)."
+            root.actionMessage = "Flushed " + String(answer.value.flushed || 0) + " failed message(s)."
             statusRead.refresh()
         })
     }
@@ -138,48 +94,31 @@ FocusScope {
     function runBulkLyrics() {
         root.lyricsLoading = true
         root.actionMessage = ""
-        net.post("/api/admin/lyrics/bulk-fetch", {}, {}, function(response) {
+        actions.call("adminMedia.fetchLyrics", {}, function(answer) {
             root.lyricsLoading = false
-            if (!response || !response.ok) {
+            if (!answer.ok) {
                 root.actionKind = "error"
-                root.actionMessage = "Bulk lyrics fetch failed: " + fmt.apiError(response)
+                root.actionMessage = "Bulk lyrics fetch failed: " + answer.error
                 return
             }
-            const data = fmt.payload(response) || ({})
             root.actionKind = "success"
-            root.actionMessage = "Bulk lyrics fetch queued " + String(data.jobsEnqueued != null ? data.jobsEnqueued : 0)
-                + " job(s), skipped " + String(data.skippedNoArtist != null ? data.skippedNoArtist : 0) + " without artist and "
-                + String(data.skippedNoLength != null ? data.skippedNoLength : 0) + " without length."
+            root.actionMessage = "Bulk lyrics fetch queued " + String(answer.value.jobsEnqueued || 0)
+                + " job(s), skipped " + String(answer.value.skippedNoArtist || 0) + " without artist and "
+                + String(answer.value.skippedNoLength || 0) + " without length."
         })
     }
 
-    component OverviewRead: DesktopLiveRead {
-        api: root.effectiveApi
-        sampleInterval: 5000
-    }
+    component OverviewRead: ClientRead { client: root.client }
 
-    OverviewRead { id: statsRead; path: "/api/debug/stats"; families: ["admin-runtime"] }
-    OverviewRead { id: statusRead; path: "/api/monitor/status"; families: ["admin-jobs"] }
-    OverviewRead { id: transcodeRead; path: "/api/transcode/sessions/"; families: ["admin-media"] }
-    OverviewRead { id: storageRead; path: "/api/admin/media/storage-stats"; families: ["admin-media"] }
-    OverviewRead {
-        id: freshnessRead
-        path: "/api/admin/recommendations/freshness"
-        families: ["admin-metadata"]
-        sampleInterval: 30000
-    }
-    OverviewRead {
-        id: alertsRead
-        path: "/api/notifications/"
-        query: ({ category: "admin_operations", limit: 10 })
-        families: ["admin-alerts"]
-        sampleInterval: 0
-    }
+    OverviewRead { id: statsRead; name: "adminDiagnostics.stats" }
+    OverviewRead { id: statusRead; name: "adminJobs.status" }
+    OverviewRead { id: transcodeRead; name: "adminMedia.transcodes" }
+    OverviewRead { id: storageRead; name: "adminMedia.storage" }
+    OverviewRead { id: freshnessRead; name: "adminRecommendations.freshness" }
+    OverviewRead { id: alertsRead; name: "adminDiagnostics.alerts" }
+    ClientActions { id: actions; client: root.client }
 
-    OpsApi { id: net; api: root.effectiveApi }
     OpsFormat { id: fmt }
-
-    Component.onCompleted: root.refreshAll()
 
     DesktopScrollArea {
         id: scroll
@@ -283,7 +222,7 @@ FocusScope {
                     link: root.superAuthorized ? "/admin?tab=diagnostics" : ""
                     onActivated: root.router.navigate(link)
                     value: root.statsLoading ? "…" : root.memoryText
-                    sub: root.statsLoading ? "Loading..." : root.memoryPeakText
+                    sub: root.statsLoading ? "Loading..." : (root.stats ? root.stats.memoryPeakText : "—")
                     accent: "warning"
                 }
 
@@ -307,7 +246,7 @@ FocusScope {
                     link: "/admin?tab=jobs"
                     onActivated: root.router.navigate(link)
                     value: root.statusLoading ? "…" : String(root.totalJobs)
-                    sub: root.statusLoading ? "Loading..." : root.pendingJobs + " pending"
+                    sub: root.statusLoading ? "Loading..." : String(root.counts.queued || 0) + " pending"
                     accent: "info"
                 }
             }
@@ -319,7 +258,7 @@ FocusScope {
                 text: root.statsError.length > 0 ? "Failed to load server stats: " + root.statsError : ""
                 kind: "error"
                 actionText: "Retry"
-                onActionActivated: statsRead.load()
+                onActionActivated: statsRead.retry()
             }
 
             DesktopText {
@@ -345,7 +284,7 @@ FocusScope {
                     outlined: root.failedTranscodes > 0
                     errorText: root.transcodeError
                     onActivated: root.router.navigate(link)
-                    onRetryRequested: transcodeRead.load()
+                    onRetryRequested: transcodeRead.retry()
                 }
 
                 OpsStatCard {
@@ -354,14 +293,13 @@ FocusScope {
                     label: "Recommendations"
                     link: "/admin/analytics?tab=recommendations"
                     value: root.freshnessLoading ? "…" : (root.freshness ? (root.recsStale ? "Stale" : "Fresh") : "—")
-                    sub: root.freshness && root.freshness.avg_age_seconds != null
-                        ? "Avg age: " + Math.round(Number(root.freshness.avg_age_seconds) / 3600) + "h"
-                        : (root.freshnessLoading ? "Loading..." : "No freshness data")
+                    sub: root.freshness && root.freshness.averageText.length > 0
+                        ? root.freshness.averageText : (root.freshnessLoading ? "Loading..." : "No freshness data")
                     accent: root.recsStale ? "warning" : "default"
                     outlined: root.recsStale
                     errorText: root.freshnessError
                     onActivated: root.router.navigate(link)
-                    onRetryRequested: freshnessRead.load()
+                    onRetryRequested: freshnessRead.retry()
                 }
 
                 OpsStatCard {
@@ -370,12 +308,11 @@ FocusScope {
                     label: "Storage"
                     link: "/admin/media"
                     value: root.storageLoading ? "…"
-                        : (root.storageStats && root.storageStats.totalSize != null ? fmt.bytes(root.storageStats.totalSize) : "—")
-                    sub: root.storageStats && root.storageStats.totalImages != null
-                        ? String(root.storageStats.totalImages) + " images" : (root.storageLoading ? "Loading..." : "")
+                        : (root.storageStats ? root.storageStats.sizeText : "—")
+                    sub: root.storageStats ? root.storageStats.countText + " images" : (root.storageLoading ? "Loading..." : "")
                     errorText: root.storageError
                     onActivated: root.router.navigate(link)
-                    onRetryRequested: storageRead.load()
+                    onRetryRequested: storageRead.retry()
                 }
             }
 
@@ -393,7 +330,7 @@ FocusScope {
                         text: alertsRead.errorMessage.length > 0 ? "Failed to load alerts: " + alertsRead.errorMessage : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: alertsRead.load()
+                        onActionActivated: alertsRead.retry()
                     }
 
                     DesktopText {
@@ -463,7 +400,7 @@ FocusScope {
                         text: root.statusError.length > 0 ? "Failed to load monitor status: " + root.statusError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: statusRead.load()
+                        onActionActivated: statusRead.retry()
                     }
 
                     Flow {
@@ -499,8 +436,7 @@ FocusScope {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     Layout.alignment: Qt.AlignVCenter
-                                    text: String(modelData.name || modelData.jobId || "Job") + " · " + String(modelData.queue || "")
-                                        + (modelData.progress != null ? " · " + String(modelData.progress) + "%" : "")
+                                    text: modelData.text
                                     typeRole: DesktopTheme.text.bodySm
                                     color: DesktopTheme.color.foreground
                                     elide: Text.ElideRight
@@ -533,7 +469,7 @@ FocusScope {
                         text: root.transcodeError.length > 0 ? "Failed to load transcode sessions: " + root.transcodeError : ""
                         kind: "error"
                         actionText: "Retry"
-                        onActionActivated: transcodeRead.load()
+                        onActionActivated: transcodeRead.retry()
                     }
 
                     DesktopText {
@@ -559,8 +495,7 @@ FocusScope {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 Layout.alignment: Qt.AlignVCenter
-                                text: String(modelData.priority || "normal") + " · video "
-                                    + fmt.truncate(modelData.videoId, 8)
+                                text: modelData.title
                                     + (modelData.currentSegmentIndex != null ? " · segment " + String(modelData.currentSegmentIndex) : "")
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
