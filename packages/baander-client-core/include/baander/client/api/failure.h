@@ -14,8 +14,8 @@ struct Failure
     std::string message;
     /**
      * The server's code. Without its answer: `server_unreachable`, `server_timeout`,
-     * `connection_lost`, `answer_too_large`, `answer_invalid`, `server_moved`, `no_server`,
-     * `signed_out`, `account_changed` or `key_failed`.
+     * `connection_lost`, `answer_too_large`, `answer_invalid`, `answer_not_stored`, `server_moved`,
+     * `no_server`, `signed_out`, `account_changed` or `key_failed`.
      */
     std::string code;
     std::string reason;

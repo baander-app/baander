@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QFile>
 #include <QHash>
 #include <QHostAddress>
 #include <QList>
@@ -12,6 +13,11 @@
 
 #include <optional>
 #include <utility>
+
+#ifdef Q_OS_LINUX
+#include <linux/sockios.h>
+#include <sys/ioctl.h>
+#endif
 
 /**
  * Serves one file as the download transfer route does: strong ETag, byte ranges and If-Range. A
@@ -54,6 +60,26 @@ public:
             held.socket->disconnectFromHost();
         }
     }
+
+#ifdef Q_OS_LINUX
+    /** The bytes the client has read of the last answer: what was written to it, less what waits in this process and in the kernel. */
+    qint64 readByClient() const
+    {
+        if (!last_) return 0;
+        int unacknowledged = 0;
+        ::ioctl(static_cast<int>(last_->socketDescriptor()), SIOCOUTQ, &unacknowledged);
+        const auto address = [](quint16 port) { return "0100007F:" + QByteArray::number(port, 16).toUpper().rightJustified(4, '0'); };
+        const QByteArray connection = address(last_->peerPort()) + ' ' + address(last_->localPort());
+        QFile sockets(QStringLiteral("/proc/net/tcp"));
+        qint64 unread = 0;
+        if (sockets.open(QIODevice::ReadOnly)) {
+            for (const QByteArray &line : sockets.readAll().split('\n')) {
+                if (line.contains(connection)) unread = line.simplified().split(' ').at(4).split(':').at(1).toLongLong(nullptr, 16);
+            }
+        }
+        return lastSize_ - last_->bytesToWrite() - unacknowledged - unread;
+    }
+#endif
 
     QByteArray content;
     QByteArray etag;
@@ -119,6 +145,8 @@ private:
             + "\r\nAccept-Ranges: bytes\r\nConnection: close\r\n" + extraHeaders + "\r\n";
         socket->write(head);
         const QByteArray body = content.sliced(start);
+        last_ = socket;
+        lastSize_ = head.size() + body.size();
         if (holdAfter) {
             socket->write(body.first(*holdAfter));
             held_.append({socket, body.sliced(*holdAfter)});
@@ -130,4 +158,6 @@ private:
 
     QTcpServer server_;
     QList<Held> held_;
+    QPointer<QTcpSocket> last_;
+    qint64 lastSize_ = 0;
 };

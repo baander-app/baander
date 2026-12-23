@@ -38,6 +38,14 @@ public:
             handler({status, std::move(headers)});
         }
 
+        /** The sink has taken this many bytes of the body. */
+        void stored(std::size_t bytes)
+        {
+            if (cancelled) return;
+            const auto handler = handlers.stored;
+            handler(bytes);
+        }
+
         void done(HttpResult result)
         {
             if (cancelled) return;

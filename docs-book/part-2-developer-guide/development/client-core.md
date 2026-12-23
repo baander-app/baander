@@ -31,6 +31,7 @@ interface for each of these and hands it over:
 | `WebSocket` | one connection for text messages, with an origin and a size limit |
 | `PinHasher` | Argon2id, for a client that several members share |
 | `Http` | one request at a time, with its head before its body; a body can go to a sink of the app, such as a file or a player's buffer, without passing through the core |
+| `Files` | the downloads folder: sizes, free space, writing and hashing off the loop, and two Unicode operations; an app without lasting files has none |
 | `Player` | plays the items that the core names by number, and says which optional abilities it has |
 | `LoudnessMeter` | decodes a track away from the loop's thread and measures it with the core's `measureLoudness()` |
 

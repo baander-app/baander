@@ -41,6 +41,11 @@ add_library(baander-client STATIC
     src/c/interface.cpp
     src/c/platform_player.cpp
     src/c/platform_services.cpp
+    src/downloads/account_downloads.cpp
+    src/downloads/manifest.cpp
+    src/downloads/offline_progress.cpp
+    src/downloads/paths.cpp
+    src/downloads/transfers.cpp
     src/live/account_live.cpp
     src/live/families.cpp
     src/live/live_message.cpp

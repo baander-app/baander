@@ -22,6 +22,11 @@ add_executable(baander_client_tests
     base/qr_code_test.cpp
     base/url_test.cpp
     c/services_test.cpp
+    downloads/account_downloads_test.cpp
+    downloads/manifest_test.cpp
+    downloads/offline_progress_test.cpp
+    downloads/paths_test.cpp
+    downloads/transfers_test.cpp
     live/families_test.cpp
     live/live_message_test.cpp
     live/live_socket_test.cpp

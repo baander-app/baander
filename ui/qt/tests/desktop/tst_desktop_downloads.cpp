@@ -1,5 +1,8 @@
 #include "desktop/desktop_downloads.h"
 
+#include "core/bridge/convert.h"
+#include "core/bridge/qt_loop_host.h"
+
 #include "desktop_test_helpers.h"
 #include "../downloads/transfer_server.h"
 
@@ -12,10 +15,7 @@
 using namespace Qt::StringLiterals;
 using namespace baander::desktop;
 using namespace desktop_test;
-using baander::downloads::DownloadEntry;
-using baander::downloads::DownloadManifest;
-using baander::downloads::DownloadStatus;
-using baander::downloads::OfflineProgressQueue;
+using namespace baander::core;
 
 namespace {
 
@@ -32,12 +32,10 @@ QString checksum()
 /** A Baander server with two members, `alice@…` and `bob@…`, and one prepared download. */
 struct Server {
     LocalHttpServer http;
-    int fetchedStatus = 200;
     /** Answers to progress reports by video; 200 for a video without one. */
     QHash<QString, int> progressStatus;
 
-    explicit Server(quint16 port = 0)
-        : http(port)
+    Server()
     {
         http.setHandler([this](const LocalHttpServer::Request &request) {
             if (request.path == "/api/auth/login") {
@@ -46,7 +44,7 @@ struct Server {
                                                       profileJson(bob ? kBob : kAlice)));
             }
             if (request.path.endsWith("/file")) return LocalHttpServer::Response{200, {{"ETag", "\"one\""}}, kFile};
-            if (request.path.endsWith("/fetched")) return answer(fetchedStatus);
+            if (request.path.endsWith("/fetched")) return answer(200);
             if (request.path.endsWith("/progress")) {
                 return answer(progressStatus.value(QString::fromLatin1(request.path.split('/').at(4)), 200));
             }
@@ -76,15 +74,13 @@ struct Device : Fixture {
     explicit Device(const QUrl &server) { setServerUrl(server.toString()); }
 
     QString folder() const { return directory.filePath(u"Videos/Baander"_s); }
-    QString statePath() const { return QDir(dataDirectory).filePath(u"downloads.json"_s); }
 
-    DesktopDownloadsOptions downloadOptions(int retryMs = 60'000)
+    DesktopDownloadsOptions downloadOptions()
     {
         return {
             .defaultFolder = folder(),
             .freeSpace = [](const QString &) { return std::optional<qint64>(1'000'000); },
             .reveal = [this](const QString &path) { revealed.append(path); },
-            .retryInterval = std::chrono::milliseconds(retryMs),
         };
     }
 };
@@ -202,49 +198,6 @@ private slots:
         QVERIFY(!downloads.deviceName().isEmpty());
     }
 
-    void undeliveredConfirmationIsRepeated()
-    {
-        Server server;
-        server.fetchedStatus = 503;
-        Device device(server.http.baseUrl());
-        auto auth = device.controller();
-        QVERIFY(login(*auth));
-        {
-            DesktopDownloads downloads(auth.get(), device.downloadOptions());
-            QVERIFY(downloads.startTransfer(serverRow(), kTitle));
-            QVERIFY(waitUntil([&] { return server.sent("/fetched").size() == 1; }));
-        }
-        DesktopDownloads downloads(auth.get(), device.downloadOptions(20));
-        QSignalSpy confirmed(&downloads, &DesktopDownloads::fetchConfirmed);
-        // One attempt at the start, then one per retry interval.
-        QVERIFY(waitUntil([&] { return server.sent("/fetched").size() >= 3; }));
-        QVERIFY(confirmed.isEmpty());
-        server.fetchedStatus = 200;
-        QTRY_COMPARE(confirmed.size(), 1);
-        const qsizetype sent = server.sent("/fetched").size();
-        QTest::qWait(100);
-        QCOMPARE(server.sent("/fetched").size(), sent);
-    }
-
-    void refusedConfirmationIsNotRepeated()
-    {
-        Server server;
-        server.fetchedStatus = 410;
-        Device device(server.http.baseUrl());
-        auto auth = device.controller();
-        QVERIFY(login(*auth));
-        DesktopDownloads downloads(auth.get(), device.downloadOptions(20));
-        QSignalSpy confirmed(&downloads, &DesktopDownloads::fetchConfirmed);
-        QVERIFY(downloads.startTransfer(serverRow(), kTitle));
-        QVERIFY(waitUntil([&] { return server.sent("/fetched").size() == 1; }));
-        QTest::qWait(100);
-        downloads.sync();
-        QTest::qWait(50);
-        QCOMPARE(server.sent("/fetched").size(), 1);
-        QVERIFY(confirmed.isEmpty());
-        QCOMPARE(downloads.download(kDownload).value(u"status"_s).toString(), u"ready"_s);
-    }
-
     void offlineProgressWaitsForItsOwnAccount()
     {
         Server server;
@@ -294,101 +247,40 @@ private slots:
         QCOMPARE(server.sent("/progress").size(), 1);
     }
 
-    void refusedProgressIsDroppedAndAFailedDeliveryKept()
+    void aSignedOutDeviceShowsTheAccountThatIsChosen()
     {
         Server server;
+        server.progressStatus.insert(u"video_000000000000001"_s, 404);
         Device device(server.http.baseUrl());
         auto auth = device.controller();
-        {
-            DownloadManifest manifest(device.statePath(), device.folder());
-            OfflineProgressQueue queue(manifest);
-            const auto alice = *baander::downloads::makeAccount(server.http.baseUrl(), kAlice);
-            int minute = 0;
-            for (const QString &video : {u"deleted"_s, u"unavailable"_s, u"kept"_s}) {
-                QVERIFY(queue.enqueue(alice, {video, u"movie"_s, u"movie"_s, 5, u"end"_s,
-                                              QDateTime::currentDateTimeUtc().addSecs(60 * minute++ - 600)}));
-            }
-        }
-        server.progressStatus = {{u"deleted"_s, 404}, {u"unavailable"_s, 503}};
-        DesktopDownloads downloads(auth.get(), device.downloadOptions(50));
+        DesktopDownloads downloads(auth.get(), device.downloadOptions());
+        QSignalSpy failed(&downloads, &DesktopDownloads::actionFailed);
         QSignalSpy dropped(&downloads, &DesktopDownloads::progressDropped);
-        QVERIFY(login(*auth));
-        QVERIFY(waitUntil([&] { return server.sent("/progress").size() >= 3; }));
-        QCOMPARE(dropped.size(), 1);
-        QCOMPARE(dropped.first().first().toString(), u"deleted"_s);
-        // The later report waits behind the one that could not be delivered.
-        for (const auto &request : server.sent("/progress")) QVERIFY(!request.path.contains("kept"));
+        QVERIFY(downloads.account().isEmpty());
+        QVERIFY(!downloads.startTransfer(serverRow()));
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(failed.first().first().toString(), u"Sign in to fetch this download."_s);
 
-        server.progressStatus.clear();
-        QVERIFY(waitUntil([&] { return downloads.accounts().isEmpty(); }));
-        QCOMPARE(server.sent("/progress").last().path, "/api/activity/videos/kept/progress");
-        QCOMPARE(dropped.size(), 1);
-    }
-
-    void aReportThatFoundNoServerIsSentWhenItReturns()
-    {
-        auto server = std::make_unique<Server>();
-        const quint16 port = server->http.port();
-        Device device(server->http.baseUrl());
-        auto auth = device.controller();
         QVERIFY(login(*auth));
-        DesktopDownloads downloads(auth.get(), device.downloadOptions(50));
-        QSignalSpy dropped(&downloads, &DesktopDownloads::progressDropped);
         QVERIFY(downloads.startTransfer(serverRow(), kTitle));
         QVERIFY(waitReady(downloads));
-        QVERIFY(waitUntil([&] { return server->sent("/fetched").size() == 1; }));
+        QVERIFY(logout(*auth));
+        QVERIFY(login(*auth, u"bob@baander.app"_s));
+        QVERIFY(downloads.startTransfer(serverRow(u"download_000000000002"_s), kTitle));
+        QVERIFY(waitReady(downloads, u"download_000000000002"_s));
+        QVERIFY(downloads.reportProgress(u"download_000000000002"_s, 5, u"pause"_s));
+        QTRY_COMPARE(dropped.size(), 1);
+        QCOMPARE(dropped.first().first().toString(), u"video_000000000000001"_s);
 
-        server.reset();
-        QVERIFY(downloads.reportProgress(kDownload, 5400, u"end"_s));
-        const QDateTime after = QDateTime::currentDateTimeUtc();
-        QTest::qWait(150);
-        QVERIFY(dropped.isEmpty());
-
-        server = std::make_unique<Server>(port);
-        QVERIFY(waitUntil([&] { return server->sent("/progress").size() == 1; }));
-        const QJsonObject body = bodyOf(server->sent("/progress").first());
-        QCOMPARE(body.value(u"action"_s).toString(), u"end"_s);
-        QVERIFY(QDateTime::fromString(body.value(u"reportedAt"_s).toString(), Qt::ISODateWithMs) <= after);
-        QTest::qWait(150);
-        QCOMPARE(server->sent("/progress").size(), 1);
-    }
-
-    void signedOutDeviceShowsTheOnlyAccountOrTheChosenOne()
-    {
-        Device device(QUrl(u"https://media.baander.app"_s));
-        auto auth = device.controller();
-        const auto store = [&](const QString &user, const QString &id) {
-            DownloadManifest manifest(device.statePath(), device.folder());
-            DownloadEntry entry;
-            entry.downloadId = id;
-            entry.folder = device.folder();
-            entry.fileName = id + u".mp4"_s;
-            entry.status = DownloadStatus::Paused;
-            return manifest.put(*baander::downloads::makeAccount(QUrl(u"https://media.baander.app"_s), user), entry);
-        };
-        QVERIFY(store(kAlice, u"first"_s));
-        {
-            DesktopDownloads downloads(auth.get(), device.downloadOptions());
-            QCOMPARE(downloads.account().value(u"userId"_s).toString(), kAlice);
-            QVERIFY(!downloads.isOnline());
-            QCOMPARE(downloads.downloads().size(), 1);
-            QSignalSpy failed(&downloads, &DesktopDownloads::actionFailed);
-            QVERIFY(!downloads.startTransfer(serverRow()));
-            QCOMPARE(failed.size(), 1);
-            QVERIFY(downloads.remove(u"first"_s));
-            QTRY_VERIFY(downloads.account().isEmpty());
-        }
-
-        QVERIFY(store(kAlice, u"first"_s));
-        QVERIFY(store(kBob, u"second"_s));
-        DesktopDownloads downloads(auth.get(), device.downloadOptions());
+        QVERIFY(logout(*auth));
         QVERIFY(downloads.account().isEmpty());
         QVERIFY(downloads.downloads().isEmpty());
         QCOMPARE(downloads.accounts().size(), 2);
-        downloads.selectAccount(u"https://media.baander.app"_s, kBob);
+        downloads.selectAccount(server.http.baseUrl().toString(), kAlice);
+        QCOMPARE(downloads.account().value(u"userId"_s).toString(), kAlice);
         QCOMPARE(downloads.downloads().size(), 1);
-        QCOMPARE(downloads.download(u"second"_s).value(u"status"_s).toString(), u"paused"_s);
-        QVERIFY(downloads.download(u"first"_s).isEmpty());
+        QVERIFY(!downloads.download(kDownload).isEmpty());
+        QVERIFY(downloads.download(u"download_000000000002"_s).isEmpty());
     }
 
     void newFolderIsUsedForLaterDownloadsOnly()
@@ -468,17 +360,20 @@ private slots:
         Device device(files.origin());
         auto auth = device.controller();
         {
-            DownloadManifest manifest(device.statePath(), device.folder());
-            DownloadEntry entry;
-            entry.downloadId = kDownload;
-            entry.folder = device.folder();
-            entry.fileName = u"A Film.mp4"_s;
-            entry.url = files.origin().resolved(QUrl(u"/file"_s));
-            entry.sha256 = QString::fromLatin1(QCryptographicHash::hash(files.content, QCryptographicHash::Sha256).toHex());
-            entry.status = DownloadStatus::Paused;
+            QtPrivateStorage storage(device.dataDirectory);
+            QtFiles disk;
+            QtLog log;
+            baander::client::DownloadManifest manifest(appLoop(), storage, disk, log, toCore(device.folder()));
+            baander::client::DownloadEntry entry;
+            entry.downloadId = toCore(kDownload);
+            entry.folder = toCore(device.folder());
+            entry.fileName = "A Film.mp4";
+            entry.url = toCore(files.origin().resolved(QUrl(u"/file"_s)).toString());
+            entry.sha256 = QCryptographicHash::hash(files.content, QCryptographicHash::Sha256).toHex().toStdString();
+            entry.status = baander::client::DownloadStatus::Paused;
             entry.sizeBytes = files.content.size();
-            QVERIFY(QDir().mkpath(entry.folder));
-            QVERIFY(manifest.put(*baander::downloads::makeAccount(files.origin(), kAlice), entry));
+            QVERIFY(QDir().mkpath(device.folder()));
+            QVERIFY(manifest.put(*baander::client::downloadAccount(*urlToCore(files.origin()), toCore(kAlice)), entry));
         }
         DesktopDownloads downloads(auth.get(), device.downloadOptions());
         QVERIFY(downloads.resume(kDownload));

@@ -12,7 +12,7 @@ qt_add_library(desktop STATIC
     desktop_files.cpp desktop_files.h
 )
 target_include_directories(desktop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(desktop PUBLIC core downloads Qt6::Core Qt6::Network Qt6::Qml PRIVATE Qt6::Gui)
+target_link_libraries(desktop PUBLIC core Qt6::Core Qt6::Network Qt6::Qml PRIVATE Qt6::Gui)
 if(UNIX AND NOT APPLE)
     find_package(Qt6 QUIET OPTIONAL_COMPONENTS DBus)
     if(TARGET Qt6::DBus)

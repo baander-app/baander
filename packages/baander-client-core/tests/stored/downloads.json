@@ -1,0 +1,131 @@
+{
+    "accounts": [
+        {
+            "downloads": [
+                {
+                    "confirmationPending": true,
+                    "createdAt": "2026-12-22T23:24:58.049Z",
+                    "downloadId": "download_ready00000001",
+                    "etag": "\"one\"",
+                    "failure": "",
+                    "fileName": "Havets Ø Del 2.mp4",
+                    "folder": "/tmp/anna/Videos/Baander",
+                    "original": false,
+                    "pauseReason": "",
+                    "receivedBytes": 4000,
+                    "sha256": "d98493a9661e3153e4c343ebda9289bcd76ff5a0a22e0dc4a9f3f175c923d294",
+                    "sizeBytes": 4000,
+                    "status": "ready",
+                    "title": "Havets Ø: Del 2",
+                    "titleId": "movie_havetsoe00000001",
+                    "titleKind": "movie",
+                    "updatedAt": "2026-12-22T23:24:58.114Z",
+                    "url": "http://media.baander.app/api/downloads/download_ready00000001/file?chain=chain%2B1&token=invented",
+                    "videoPublicId": "video_havetsoe00000001"
+                },
+                {
+                    "confirmationPending": false,
+                    "createdAt": "2026-12-22T23:24:58.215Z",
+                    "downloadId": "download_running000001",
+                    "etag": "\"one\"",
+                    "failure": "",
+                    "fileName": "Nattog Night Train.mp4",
+                    "folder": "/tmp/anna/Videos/Baander",
+                    "original": false,
+                    "pauseReason": "",
+                    "receivedBytes": 0,
+                    "sha256": "ef33db36ec14e22538df04ee525ef8bb1832f82714dfe1d7cc28ee57d0d91449",
+                    "sizeBytes": 6000,
+                    "status": "transferring",
+                    "title": "Nattog / Night Train?",
+                    "titleId": "movie_nattog0000000001",
+                    "titleKind": "movie",
+                    "updatedAt": "2026-12-22T23:24:58.258Z",
+                    "url": "http://media.baander.app/api/downloads/download_running000001/file?chain=chain%2B1&token=invented",
+                    "videoPublicId": "video_nattog0000000001"
+                }
+            ],
+            "progress": [
+                {
+                    "action": "pause",
+                    "positionSeconds": 1325.5,
+                    "reportedAt": "2026-12-22T23:24:58.213Z",
+                    "titleId": "movie_havetsoe00000001",
+                    "titleKind": "movie",
+                    "videoPublicId": "video_havetsoe00000001"
+                }
+            ],
+            "serverOrigin": "http://media.baander.app",
+            "titles": {
+                "download_queued0000001": {
+                    "title": "Vinterlys S01E03",
+                    "titleId": "episode_vinterlys00003",
+                    "titleKind": "episode"
+                }
+            },
+            "userId": "user_anna0000000000001"
+        },
+        {
+            "downloads": [
+                {
+                    "confirmationPending": false,
+                    "createdAt": "2026-12-22T23:24:58.116Z",
+                    "downloadId": "download_paused0000001",
+                    "etag": "\"one\"",
+                    "failure": "",
+                    "fileName": "Bos Film.mkv",
+                    "folder": "/tmp/anna/Videos/Baander",
+                    "original": true,
+                    "pauseReason": "user",
+                    "receivedBytes": 1200,
+                    "sha256": "c61d07c8c7b334ff646043cbea29ccc15f7a2807af2089202cb5f504931d51f2",
+                    "sizeBytes": 5000,
+                    "status": "paused",
+                    "title": "Bos Film",
+                    "titleId": "movie_bosfilm000000001",
+                    "titleKind": "movie",
+                    "updatedAt": "2026-12-22T23:24:58.169Z",
+                    "url": "http://media.baander.app/api/downloads/download_paused0000001/file?chain=chain%2B1&token=invented",
+                    "videoPublicId": "video_bosfilm000000001"
+                },
+                {
+                    "confirmationPending": false,
+                    "createdAt": "2026-12-22T23:24:58.170Z",
+                    "downloadId": "download_refused000001",
+                    "etag": "",
+                    "failure": "url_refused",
+                    "fileName": "Fyret S02E01.mp4",
+                    "folder": "/tmp/anna/Videos/Baander",
+                    "original": false,
+                    "pauseReason": "",
+                    "receivedBytes": 0,
+                    "sha256": "c61d07c8c7b334ff646043cbea29ccc15f7a2807af2089202cb5f504931d51f2",
+                    "sizeBytes": 5000,
+                    "status": "failed",
+                    "title": "Fyret S02E01",
+                    "titleId": "episode_fyret0000000001",
+                    "titleKind": "episode",
+                    "updatedAt": "2026-12-22T23:24:58.212Z",
+                    "url": "http://media.baander.app/api/downloads/download_refused000001/file?chain=chain%2B1&token=invented",
+                    "videoPublicId": "video_fyret0000000001"
+                }
+            ],
+            "progress": [
+                {
+                    "action": "end",
+                    "positionSeconds": 5400,
+                    "reportedAt": "2026-12-22T23:24:58.213Z",
+                    "titleId": "movie_bosfilm000000001",
+                    "titleKind": "movie",
+                    "videoPublicId": "video_bosfilm000000001"
+                }
+            ],
+            "serverOrigin": "http://media.baander.app",
+            "titles": {
+            },
+            "userId": "user_bo000000000000001"
+        }
+    ],
+    "folder": "",
+    "version": 1
+}

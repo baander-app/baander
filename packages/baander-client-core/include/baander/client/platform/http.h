@@ -27,7 +27,8 @@ inline std::string_view headerValue(const HttpHeaders &headers, std::string_view
 
 /**
  * A place of the app's that takes a body as it arrives, such as a file or a player's buffer. The core
- * only passes it on: the app knows what it is, and its bytes never come through the core.
+ * only passes it on: the app knows what it is, and its bytes never come through the core. A place that
+ * is slower than the server holds the server back: the app reads at most one block ahead of it.
  */
 class HttpSink
 {
@@ -66,6 +67,8 @@ enum class HttpError {
     TooLarge,
     /** The answer breaks its protocol. */
     Invalid,
+    /** The sink did not take the body, as a file on a full disk. */
+    NotStored,
 };
 
 struct HttpResult
@@ -81,6 +84,8 @@ struct HttpHandlers
 {
     /** Once, when the server has answered, before any byte of the body is delivered. */
     std::function<void(const HttpHead &)> head;
+    /** Each time a sink has taken a part of the body, with the bytes of that part. */
+    std::function<void(std::size_t bytes)> stored = nullptr;
     /** The last call, without a call of `head` before it when no answer came. */
     std::function<void(HttpResult)> done;
 };

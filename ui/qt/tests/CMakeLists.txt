@@ -18,6 +18,10 @@ qt_add_executable(tst_key_storage core/tst_key_storage.cpp)
 target_link_libraries(tst_key_storage PRIVATE core Qt6::Test OpenSSL::Crypto)
 add_test(NAME tst_key_storage COMMAND tst_key_storage)
 
+qt_add_executable(tst_qt_files core/tst_qt_files.cpp)
+target_link_libraries(tst_qt_files PRIVATE core Qt6::Test)
+add_test(NAME tst_qt_files COMMAND tst_qt_files)
+
 qt_add_executable(tst_qt_http core/tst_qt_http.cpp)
 target_link_libraries(tst_qt_http PRIVATE core Qt6::Test)
 add_test(NAME tst_qt_http COMMAND tst_qt_http)
@@ -229,17 +233,15 @@ qt_add_executable(tst_desktop_api desktop/tst_desktop_api.cpp desktop/desktop_te
 target_link_libraries(tst_desktop_api PRIVATE desktop core Qt6::Test Qt6::Qml)
 add_test(NAME tst_desktop_api COMMAND tst_desktop_api)
 
-qt_add_executable(tst_download_manifest downloads/tst_download_manifest.cpp)
-target_link_libraries(tst_download_manifest PRIVATE downloads core Qt6::Test)
-add_test(NAME tst_download_manifest COMMAND tst_download_manifest)
-
-qt_add_executable(tst_transfer_engine downloads/tst_transfer_engine.cpp downloads/transfer_server.h)
-target_link_libraries(tst_transfer_engine PRIVATE downloads core Qt6::Test)
-add_test(NAME tst_transfer_engine COMMAND tst_transfer_engine)
+qt_add_executable(tst_download_transfers downloads/tst_download_transfers.cpp downloads/transfer_server.h)
+target_compile_definitions(tst_download_transfers PRIVATE
+    BAANDER_STORED_ENTRIES="${CMAKE_CURRENT_SOURCE_DIR}/../../../packages/baander-client-core/tests/stored")
+target_link_libraries(tst_download_transfers PRIVATE core Qt6::Test)
+add_test(NAME tst_download_transfers COMMAND tst_download_transfers)
 
 qt_add_executable(tst_desktop_downloads desktop/tst_desktop_downloads.cpp desktop/desktop_test_helpers.h
     downloads/transfer_server.h)
-target_link_libraries(tst_desktop_downloads PRIVATE desktop downloads core Qt6::Test Qt6::Qml)
+target_link_libraries(tst_desktop_downloads PRIVATE desktop core Qt6::Test Qt6::Qml)
 add_test(NAME tst_desktop_downloads COMMAND tst_desktop_downloads)
 
 find_program(BAANDER_DBUS_RUN_SESSION NAMES dbus-run-session)
@@ -415,7 +417,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_mpv_music_player tst_music_engine tst_music_local_playback tst_music_mpv tst_party_sync tst_audio_outputs tst_audio_analysis
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration tst_preview_desktop
     tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_pending_logouts tst_desktop_api tst_desktop_live tst_desktop_auth_qml tst_fonts
-    tst_device_identity tst_download_manifest tst_transfer_engine tst_desktop_downloads
+    tst_device_identity tst_qt_files tst_download_transfers tst_desktop_downloads
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 if(TARGET tst_single_instance)
     set_tests_properties(tst_single_instance PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

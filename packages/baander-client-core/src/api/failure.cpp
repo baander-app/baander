@@ -34,6 +34,7 @@ Described describe(HttpError error)
     case HttpError::Interrupted: return {"connection_lost", "The connection to the server was lost."};
     case HttpError::TooLarge: return {"answer_too_large", "The server's answer is too large."};
     case HttpError::Invalid: return {"answer_invalid", "The server's answer cannot be read."};
+    case HttpError::NotStored: return {"answer_not_stored", "The server's answer cannot be stored."};
     case HttpError::None: break;
     }
     return {"", ""};

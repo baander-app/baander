@@ -6,12 +6,15 @@
 #include <QNetworkRequest>
 #include <QObject>
 
+#include <chrono>
 #include <optional>
 #include <utility>
 
 namespace baander::core {
 
 namespace {
+
+using namespace std::chrono_literals;
 
 int statusOf(const QNetworkReply &reply)
 {
@@ -42,6 +45,20 @@ QNetworkRequest networkRequest(const client::HttpRequest &request)
     return network;
 }
 
+/** For a body that a QtHttpBlockSink takes, which can be long and slow. */
+void prepareForBlocks(QNetworkRequest &network)
+{
+    // The limit of the read buffer holds the server back only over HTTP/1.1, where the connection carries one body.
+    network.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    // Without keep-alive probes a peer that vanished, as after a suspend, leaves the transfer waiting forever.
+    network.setTcpKeepAliveIdleTimeBeforeProbes(30s);
+    network.setTcpKeepAliveIntervalBetweenProbes(10s);
+    network.setTcpKeepAliveProbeCount(3);
+    // Cookies are credentials, and the core has named none.
+    network.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+    network.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+}
+
 /** Reports one reply to the core. It lives as long as the reply. */
 class Transfer : public QObject
 {
@@ -51,10 +68,12 @@ public:
         , reply_(reply)
         , handlers_(std::move(handlers))
         , sink_(std::dynamic_pointer_cast<QtHttpSink>(request.sink))
+        , blockSink_(std::dynamic_pointer_cast<QtHttpBlockSink>(request.sink))
         , maximumBody_(static_cast<qint64>(request.maximumBody))
         , followsRedirects_(request.followRedirects)
     {
-        if (!sink_) place_ = client::HttpBody::Memory;
+        if (!sink_ && !blockSink_) place_ = client::HttpBody::Memory;
+        if (blockSink_) reply_->setReadBufferSize(kHttpBlockBytes);
         connect(reply_, &QNetworkReply::metaDataChanged, this, &Transfer::readHead);
         connect(reply_, &QNetworkReply::readyRead, this, &Transfer::readBody);
         connect(reply_, &QNetworkReply::finished, this, &Transfer::finish);
@@ -63,6 +82,7 @@ public:
     void receive(client::HttpBody place)
     {
         place_ = place;
+        if (place == client::HttpBody::Memory) reply_->setReadBufferSize(0);
         if (reply_->isFinished()) finish();
         else readBody();
     }
@@ -93,17 +113,41 @@ private:
         readHead();
         if (ended_ || !headRead_) return;
         if (place_ == client::HttpBody::Sink) {
+            if (blockSink_) return writeBlock();
             const QByteArray bytes = reply_->readAll();
-            if (!bytes.isEmpty()) sink_->write(bytes);
+            if (bytes.isEmpty()) return;
+            sink_->write(bytes);
+            if (handlers_.stored) handlers_.stored(static_cast<std::size_t>(bytes.size()));
         } else if (place_ == client::HttpBody::Memory && maximumBody_ > 0 && reply_->bytesAvailable() > maximumBody_) {
             end({.error = client::HttpError::TooLarge, .detail = {}, .body = {}});
         }
     }
 
+    void writeBlock()
+    {
+        if (writing_) return;
+        const QByteArray block = reply_->read(kHttpBlockBytes);
+        if (block.isEmpty()) return;
+        writing_ = true;
+        blockSink_->write(block, [transfer = QPointer(this), bytes = block.size()](bool stored) {
+            if (transfer && !transfer->ended_) transfer->wrote(bytes, stored);
+        });
+    }
+
+    void wrote(qsizetype bytes, bool stored)
+    {
+        writing_ = false;
+        if (!stored) return end({.error = client::HttpError::NotStored, .detail = {}, .body = {}});
+        if (handlers_.stored) handlers_.stored(static_cast<std::size_t>(bytes));
+        if (ended_) return;
+        if (reply_->isFinished()) finish();
+        else readBody();
+    }
+
     void finish()
     {
         readBody();
-        if (ended_ || (headRead_ && !place_)) return;
+        if (ended_ || writing_ || (headRead_ && !place_)) return;
         const client::HttpError error = errorOf(*reply_);
         client::HttpResult result{.error = error, .detail = {}, .body = {}};
         if (error != client::HttpError::None && error != client::HttpError::TimedOut) result.detail = toCore(reply_->errorString());
@@ -120,6 +164,9 @@ private:
     QNetworkReply *reply_;
     client::HttpHandlers handlers_;
     std::shared_ptr<QtHttpSink> sink_;
+    std::shared_ptr<QtHttpBlockSink> blockSink_;
+    /** Whether the block sink still has a block. */
+    bool writing_ = false;
     /** Unknown until the core has seen the head of a request with a sink. */
     std::optional<client::HttpBody> place_;
     qint64 maximumBody_;
@@ -151,7 +198,14 @@ private:
 std::unique_ptr<client::HttpCall> QtHttp::start(client::HttpRequest request, client::HttpHandlers handlers)
 {
     if (!manager_) return std::make_unique<Call>(nullptr);
-    QNetworkReply *reply = manager_->sendCustomRequest(networkRequest(request), bytesToQt(request.method), bytesToQt(request.body));
+    QNetworkRequest network = networkRequest(request);
+    const QByteArray method = bytesToQt(request.method);
+    const bool blocks = std::dynamic_pointer_cast<QtHttpBlockSink>(request.sink) != nullptr;
+    if (blocks) prepareForBlocks(network);
+    // With a body, even an empty one, Qt sends the request later and misses a limit of the read buffer set before that.
+    QNetworkReply *reply = blocks && request.body.empty()
+        ? manager_->sendCustomRequest(network, method, static_cast<QIODevice *>(nullptr))
+        : manager_->sendCustomRequest(network, method, bytesToQt(request.body));
     return std::make_unique<Call>(new Transfer(reply, request, std::move(handlers)));
 }
 

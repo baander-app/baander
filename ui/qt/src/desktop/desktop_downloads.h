@@ -1,29 +1,29 @@
 #pragma once
 
+#include "core/bridge/qt_files.h"
+#include "core/bridge/qt_http.h"
+#include "core/bridge/qt_storage.h"
 #include "core/device_identity.h"
 #include "desktop/desktop_auth_controller.h"
-#include "downloads/download_manifest.h"
-#include "downloads/offline_progress_queue.h"
-#include "downloads/transfer_engine.h"
 
+#include "baander/client/downloads/account_downloads.h"
+
+#include <QNetworkAccessManager>
 #include <QObject>
-#include <QSet>
 #include <QString>
-#include <QTimer>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 
 #include <chrono>
 #include <functional>
-#include <optional>
 
 namespace baander::desktop {
 
 struct DesktopDownloadsOptions {
     /** Used until the person picks a folder; `Baander` in the videos folder when empty. */
     QString defaultFolder;
-    baander::downloads::TransferEngine::FreeSpace freeSpace = baander::downloads::TransferEngine::availableBytes;
+    baander::core::QtFiles::FreeSpace freeSpace = baander::core::QtFiles::availableBytes;
     /** Shows a finished file in the file manager. */
     std::function<void(const QString &path)> reveal;
     /** What this computer plays, as a download request's `device`. */
@@ -33,14 +33,9 @@ struct DesktopDownloadsOptions {
 };
 
 /**
- * The downloads on this device for QML. The shown account is the signed-in one; signed out it is
- * the only account with downloads here, or the one passed to selectAccount(). Every other member
- * of this object works on the shown account, except startTransfer() and sync(), which belong to
- * the signed-in account, and reportProgress(), which finds the account that owns the file.
- *
- * It confirms verified files to the server and replays offline progress with the signed-in
- * account's ApiClient: at start, after sign-in, after each finished file or new report, and every
- * `retryInterval` while a delivery fails. Nothing of another account is ever sent.
+ * The client core's AccountDownloads for QML, with the files of this computer. Every member works on
+ * the shown account, except startTransfer() and sync(), which belong to the signed-in account, and
+ * reportProgress(), which finds the account that owns the file.
  *
  * An invokable that returns false has emitted actionFailed() with a message for the person.
  */
@@ -57,8 +52,8 @@ class DesktopDownloads : public QObject
      * The shown account's entries, oldest first: `downloadId`, `videoPublicId`, `titleKind`,
      * `titleId`, `title`, `path`, `fileName`, `folder`, `original`, `status` (`transferring`,
      * `paused`, `ready`, `failed`, or `missing` when a finished file is no longer in its folder),
-     * `pauseReason` (`user`, `low_space`, `interrupted`), `failure` (a code of
-     * baander::downloads::failure), `sizeBytes`, `receivedBytes`, `createdAt` and `updatedAt`. An
+     * `pauseReason` (`user`, `low_space`, `interrupted`), `failure` (a code of the core's
+     * `transfer_failure`), `sizeBytes`, `receivedBytes`, `createdAt` and `updatedAt`. An
      * entry that is `transferring` with every byte received is being verified. Bytes that arrive
      * change the values but do not emit downloadsChanged, so a list keeps its delegates; a row
      * follows transferProgress().
@@ -80,16 +75,16 @@ public:
                               QObject *parent = nullptr);
 
     QVariantMap account() const;
-    bool isOnline() const { return online_; }
+    bool isOnline() const { return core_.online(); }
     QVariantList accounts() const;
-    QVariantList downloads() const { return downloads_; }
-    QString folder() const { return manifest_.folder(); }
-    qint64 totalBytes() const { return totalBytes_; }
-    qint64 freeBytes() const { return freeBytes_; }
+    QVariantList downloads() const;
+    QString folder() const;
+    qint64 totalBytes() const { return core_.storedBytes(); }
+    qint64 freeBytes() const { return core_.freeBytes().value_or(-1); }
     QString deviceId() const { return device_.id(); }
     QString deviceName() const;
 
-    /** Shows one of `accounts`, until a sign-in or sign-out shows the default again. */
+    /** Shows one of `accounts` while nobody is signed in, until a sign-in or sign-out shows the default again. */
     Q_INVOKABLE void selectAccount(const QString &serverOrigin, const QString &userId);
 
     /** The shown account's entry, or an empty map. */
@@ -148,39 +143,24 @@ signals:
     void actionFailed(const QString &message);
 
 private:
-    using Account = baander::downloads::Account;
-
-    std::optional<Account> signedInAccount() const;
-    std::optional<Account> accountToShow() const;
-    void resetForSession();
-    void updateStorage();
-    void handleChanged(const Account &account, const QString &downloadId);
-    void handleProgress(const Account &account, const QString &downloadId, qint64 receivedBytes, qint64 sizeBytes);
-    void confirm(const Account &account, const baander::downloads::DownloadEntry &entry);
-    void sendNextReport(const Account &account);
-    void deliverLater();
-    bool fail(const QString &message);
+    void followMember();
+    /** Whether it was done; a refusal is told to the person. */
+    template<class Value>
+    bool done(const std::expected<Value, baander::client::Failure> &result);
 
     DesktopAuthController *auth_ = nullptr;
     DesktopDownloadsOptions options_;
     baander::core::DeviceIdentity device_;
-    baander::downloads::DownloadManifest manifest_;
-    baander::downloads::OfflineProgressQueue progress_;
-    baander::downloads::TransferEngine engine_;
-    QTimer retry_;
-
-    std::optional<Account> selected_;
-    std::optional<Account> shown_;
-    bool online_ = false;
-    QVariantList downloads_;
-    QList<Account> knownAccounts_;
-    qint64 totalBytes_ = 0;
-    qint64 freeBytes_ = -1;
-
-    /** Counts sign-ins and sign-outs, so an answer to an earlier session starts nothing in this one. */
-    quint64 session_ = 0;
-    QSet<QString> confirming_;
-    bool replaying_ = false;
+    baander::core::QtPrivateStorage storage_;
+    baander::core::QtFiles files_;
+    baander::core::QtLog log_;
+    /** Shares no connections, cookies or credentials with the member's requests. */
+    QNetworkAccessManager network_;
+    baander::core::QtHttp http_{&network_};
+    /** The member the core was told about, empty while nobody is signed in. */
+    QString member_;
+    baander::client::AccountDownloads core_;
+    baander::client::Scope scope_;
 };
 
 } // namespace baander::desktop

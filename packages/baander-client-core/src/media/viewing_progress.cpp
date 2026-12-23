@@ -8,6 +8,19 @@
 
 namespace baander::client {
 
+ProgressReport progressReport(const WatchedTitle &title, std::string_view action, double positionSeconds, WallTime at)
+{
+    Json body = Json::object({
+        {"titleKind", title.titleKind},
+        {"titleId", title.titleId},
+        {"positionSeconds", positionSeconds},
+        {"action", action},
+        {"reportedAt", isoTime(at)},
+    });
+    if (!title.sourceGeneration.empty()) body.set("sourceGeneration", title.sourceGeneration);
+    return {.videoId = title.videoId, .body = std::move(body)};
+}
+
 ApiRequest progressRequest(const ProgressReport &report)
 {
     return jsonRequest("POST", "/api/activity/videos/" + percentEncoded(report.videoId) + "/progress", report.body);
@@ -42,15 +55,7 @@ void ViewingProgress::report(std::string_view action, double positionSeconds, Wa
     // The server drops a report that has the same time as the one before it.
     if (lastReport_) now = std::max(now, *lastReport_ + milliseconds(1));
     lastReport_ = now;
-    Json body = Json::object({
-        {"titleKind", title_.titleKind},
-        {"titleId", title_.titleId},
-        {"positionSeconds", positionSeconds},
-        {"action", action},
-        {"reportedAt", isoTime(now)},
-    });
-    if (!title_.sourceGeneration.empty()) body.set("sourceGeneration", title_.sourceGeneration);
-    const ProgressReport report{.videoId = title_.videoId, .body = std::move(body)};
+    const ProgressReport report = progressReport(title_, action, positionSeconds, now);
     pending_.push_back(report);
     // A listener may destroy this.
     auto send = scope_.callback([this] { flush(); });

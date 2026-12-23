@@ -54,6 +54,22 @@ public:
     std::function<void()> onWrite;
 };
 
+/** Keeps each block until the test says that it is stored. */
+class Slow final : public QtHttpBlockSink
+{
+public:
+    void write(const QByteArray &block, std::function<void(bool)> done) override
+    {
+        sizes.append(block.size());
+        bytes += block;
+        stored = std::move(done);
+    }
+
+    QByteArray bytes;
+    QList<qsizetype> sizes;
+    std::function<void(bool)> stored;
+};
+
 /** One request and what its handlers were told. */
 struct Asked
 {
@@ -65,6 +81,7 @@ struct Asked
                 head = answered;
                 if (onHead) onHead();
             },
+            .stored = [this](std::size_t bytes) { stored += bytes; },
             .done = [this](client::HttpResult answered) {
                 ++results;
                 result = std::move(answered);
@@ -78,6 +95,7 @@ struct Asked
     std::function<void()> onDone;
     int heads = 0;
     int results = 0;
+    std::size_t stored = 0;
     client::HttpHead head;
     client::HttpResult result;
 };
@@ -211,6 +229,7 @@ private slots:
         asked.call->receive(client::HttpBody::Sink);
         QTRY_COMPARE(asked.results, 1);
         QCOMPARE(sink->bytes, track);
+        QCOMPARE(asked.stored, std::size_t(300'000));
         QVERIFY(asked.result.body.empty());
 
         client::HttpRequest refused = requestTo(server.baseUrl());
@@ -222,6 +241,82 @@ private slots:
         QTRY_COMPARE(whole.results, 1);
         QCOMPARE(whole.result.body.size(), std::size_t(300'000));
         QCOMPARE(unused->bytes.size(), 0);
+    }
+
+    void aBlockSinkGetsTheNextBlockWhenItHasStoredTheLast()
+    {
+        const QByteArray film(5 * kHttpBlockBytes / 2, 'f');
+        LocalHttpServer server;
+        server.setHandler([&film](const LocalHttpServer::Request &) { return LocalHttpServer::Response{200, {}, film}; });
+        const auto sink = std::make_shared<Slow>();
+        client::HttpRequest request = requestTo(server.baseUrl());
+        request.sink = sink;
+        Asked asked;
+        asked.onHead = [&] { asked.call->receive(client::HttpBody::Sink); };
+        asked.start(http_, std::move(request));
+        for (qsizetype blocks = 1; sink->bytes.size() < film.size(); ++blocks) {
+            if (blocks > 1) std::exchange(sink->stored, nullptr)(true);
+            QTRY_VERIFY(sink->stored);
+            QTest::qWait(20);
+            QCOMPARE(sink->sizes.size(), blocks);
+            QVERIFY(sink->sizes.last() <= kHttpBlockBytes);
+            QCOMPARE(asked.results, 0);
+        }
+        std::exchange(sink->stored, nullptr)(true);
+        QTRY_COMPARE(asked.results, 1);
+        QVERIFY(asked.result.error == client::HttpError::None);
+        QCOMPARE(sink->bytes, film);
+        QCOMPARE(asked.stored, std::size_t(film.size()));
+    }
+
+    void aBlockThatIsNotStoredEndsTheRequest()
+    {
+        RawServer server("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npart");
+        const auto sink = std::make_shared<Slow>();
+        client::HttpRequest request = requestTo(server.url());
+        request.sink = sink;
+        Asked asked;
+        asked.onHead = [&] { asked.call->receive(client::HttpBody::Sink); };
+        asked.start(http_, std::move(request));
+        QTRY_VERIFY(sink->stored);
+        sink->stored(false);
+        QCOMPARE(asked.results, 1);
+        QVERIFY(asked.result.error == client::HttpError::NotStored);
+        QCOMPARE(asked.stored, std::size_t(0));
+        QTRY_VERIFY(server.closed);
+    }
+
+    void aCallThatEndsDuringABlockIsNotAnswered()
+    {
+        RawServer server("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nbody");
+        const auto sink = std::make_shared<Slow>();
+        client::HttpRequest request = requestTo(server.url());
+        request.sink = sink;
+        Asked asked;
+        asked.onHead = [&] { asked.call->receive(client::HttpBody::Sink); };
+        asked.start(http_, std::move(request));
+        QTRY_VERIFY(sink->stored);
+        asked.call.reset();
+        sink->stored(true);
+        QTest::qWait(20);
+        sink->stored(true);
+        QCOMPARE(asked.stored, std::size_t(0));
+        QCOMPARE(asked.results, 0);
+    }
+
+    void aRefusalForABlockSinkArrivesWhole()
+    {
+        LocalHttpServer server;
+        server.setHandler([](const LocalHttpServer::Request &) {
+            return LocalHttpServer::Response{403, {}, QByteArray(3 * kHttpBlockBytes, 'r')};
+        });
+        client::HttpRequest request = requestTo(server.baseUrl());
+        request.sink = std::make_shared<Slow>();
+        Asked asked;
+        asked.onHead = [&] { asked.call->receive(client::HttpBody::Memory); };
+        asked.start(http_, std::move(request));
+        QTRY_COMPARE(asked.results, 1);
+        QCOMPARE(asked.result.body.size(), std::size_t(3 * kHttpBlockBytes));
     }
 
     void aHandlerMayDestroyItsCall()
