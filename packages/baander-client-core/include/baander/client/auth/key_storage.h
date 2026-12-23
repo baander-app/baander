@@ -1,5 +1,6 @@
 #pragma once
 
+#include "baander/client/base/json.h"
 #include "baander/client/platform/keys.h"
 
 #include <expected>
@@ -18,6 +19,9 @@ struct KeyRef
 
     friend bool operator==(const KeyRef &, const KeyRef &) = default;
 };
+
+/** Reads `keyId` and `keyBackend`, as every stored entry names its key. */
+KeyRef keyRefFromJson(const Json &entry);
 
 /** Chooses the store for a new key, and finds a key again in the store it was created in. */
 class KeyStorage

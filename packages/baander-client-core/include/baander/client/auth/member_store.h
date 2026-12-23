@@ -43,8 +43,9 @@ public:
     MemberStore(Storage &storage, Log &log);
 
     /**
-     * Reads the stored members again. After a failure there are none, and none can be stored: that would
-     * replace those that are there and cannot be read now.
+     * Reads the stored members again. After a failure there are none. While storage cannot be read, none
+     * can be stored either, because that would replace those that are there; a damaged entry is replaced
+     * by the next member that is stored.
      */
     std::expected<void, std::string> reload();
 

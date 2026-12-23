@@ -32,6 +32,8 @@ private slots:
         QTemporaryDir root;
         QFile file(root.filePath(u"device-id"_s));
         QVERIFY(file.open(QIODevice::WriteOnly));
+        // Others can read a file with the default permissions, and such a file is refused before its content is read.
+        QVERIFY(file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
         file.write("not an id");
         file.close();
         const QString id = DeviceIdentity(root.path()).id();

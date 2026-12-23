@@ -35,7 +35,7 @@ inline std::string_view textOf(baander_bytes bytes)
     return bytes.size == 0 ? std::string_view() : std::string_view(static_cast<const char *>(bytes.data), bytes.size);
 }
 
-/** The app's tables, which are not called any more once the client has ended. */
+/** The app's tables. Once `ended` is set, only the end of the client itself calls them. */
 struct Platform
 {
     baander_platform table{};
@@ -48,7 +48,7 @@ struct Platform
     void closeKeys();
 };
 
-/** Nothing when a function is missing or the table is of a size the core does not know. */
+/** Nothing when a function is missing or a table is smaller than the core's. */
 std::unique_ptr<Platform> copyOf(const baander_platform *table);
 
 class PlatformHost final : public LoopHost

@@ -38,7 +38,7 @@ std::optional<std::vector<std::string>> parseFamilies(const Json &names)
     std::vector<std::string> families;
     for (const Json &item : names.items()) {
         std::string name = item.string();
-        if (!isLiveFamily(name) || std::ranges::find(families, name) != families.end()) return std::nullopt;
+        if (!isLiveFamily(name) || std::ranges::contains(families, name)) return std::nullopt;
         families.push_back(std::move(name));
     }
     return families;

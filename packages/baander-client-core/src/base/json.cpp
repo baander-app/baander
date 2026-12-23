@@ -122,38 +122,38 @@ void writeDouble(std::string &out, double value)
     out += std::string_view(buffer.data(), end);
 }
 
-void write(std::string &out, const Json &value)
+} // namespace
+
+void Json::write(std::string &out) const
 {
-    if (value.isNull()) {
+    if (isNull()) {
         out += "null";
-    } else if (value.isBool()) {
-        out += value.boolean() ? "true" : "false";
-    } else if (value.isInteger()) {
-        out += std::to_string(value.integer());
-    } else if (value.isNumber()) {
-        writeDouble(out, value.number());
-    } else if (value.isString()) {
-        writeString(out, value.string());
-    } else if (value.isArray()) {
+    } else if (isBool()) {
+        out += boolean() ? "true" : "false";
+    } else if (isInteger()) {
+        out += std::to_string(integer());
+    } else if (isNumber()) {
+        writeDouble(out, number());
+    } else if (const auto *text = std::get_if<std::string>(&value_)) {
+        writeString(out, *text);
+    } else if (isArray()) {
         out += '[';
-        for (bool first = true; const Json &item : value.items()) {
+        for (bool first = true; const Json &item : items()) {
             if (!std::exchange(first, false)) out += ',';
-            write(out, item);
+            item.write(out);
         }
         out += ']';
     } else {
         out += '{';
-        for (bool first = true; const auto &[name, item] : value.members()) {
+        for (bool first = true; const auto &[name, item] : members()) {
             if (!std::exchange(first, false)) out += ',';
             writeString(out, name);
             out += ':';
-            write(out, item);
+            item.write(out);
         }
         out += '}';
     }
 }
-
-} // namespace
 
 Json Json::fromDouble(double value)
 {
@@ -169,7 +169,7 @@ Json Json::fromDouble(double value)
 Json Json::object(std::initializer_list<Member> members)
 {
     Object object;
-    for (const Member &member : members) object.insert_or_assign(member.first, member.second);
+    for (const Member &member : members) object.insert_or_assign(member.name, std::move(member.value));
     return object;
 }
 
@@ -188,7 +188,7 @@ std::optional<Json> Json::parse(std::string_view text)
 std::string Json::dump() const
 {
     std::string out;
-    write(out, *this);
+    write(out);
     return out;
 }
 

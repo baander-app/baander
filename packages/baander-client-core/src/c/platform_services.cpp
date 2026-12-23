@@ -135,8 +135,6 @@ void PlatformLog::warning(std::string_view line)
     if (!platform_.ended && platform_.table.log) platform_.table.log(platform_.table.context, bytesOf(line));
 }
 
-// Http
-
 struct PlatformHttp::Open
 {
     HttpHandlers handlers;
@@ -252,8 +250,6 @@ void PlatformHttp::cancelAll()
     while (!open_.empty()) cancel(open_.begin()->first);
 }
 
-// WebSocket
-
 struct PlatformWebSocket::Open
 {
     WebSocketHandlers handlers;
@@ -358,8 +354,6 @@ void PlatformWebSocket::closeAll()
     while (!open_.empty()) close(open_.begin()->first);
 }
 
-// Storage
-
 std::expected<std::optional<std::string>, std::string> PlatformStorage::read(std::string_view name)
 {
     Answer answer = ask(platform_, platform_.table.storage_read, bytesOf(name));
@@ -392,8 +386,6 @@ std::vector<std::string> PlatformStorage::list(std::string_view folder)
     }
     return names;
 }
-
-// Keys
 
 PlatformKeyStore::PlatformKeyStore(Platform &platform, std::int32_t store)
     : platform_(platform), store_(store), name_(state()["name"].string()) {}

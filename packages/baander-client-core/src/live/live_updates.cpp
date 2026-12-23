@@ -1,5 +1,6 @@
 #include "baander/client/live/live_updates.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/live/families.h"
 
 #include <algorithm>
@@ -138,9 +139,7 @@ void LiveUpdates::recover()
 {
     cancelRecovery();
     session_.ready = false;
-    ApiRequest request;
-    request.path = "/api/live/recovery";
-    recovery_ = api_.send(std::move(request), sessionScope_.callback([this](const ApiAnswer &answer) { recovered(answer); }));
+    recovery_ = api_.send(getRequest("/api/live/recovery"), sessionScope_.callback([this](const ApiAnswer &answer) { recovered(answer); }));
     publish();
 }
 

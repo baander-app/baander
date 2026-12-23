@@ -27,7 +27,7 @@ struct PendingLogout
  * Tells servers of logouts after the sessions are gone from the device. Each one is a private entry
  * `logouts/<key id>.json`, and its key is removed after it. One ends when its server confirms the logout
  * or refuses to refresh the tokens, or when its key cannot sign; any other answer keeps it for a later
- * attempt. The requests carry nothing of the current session and go only to the logout's own server.
+ * attempt. All but the newest 20, and one that could not be stored, get one attempt. The requests carry nothing of the current session and go only to the logout's own server.
  */
 class PendingLogouts
 {

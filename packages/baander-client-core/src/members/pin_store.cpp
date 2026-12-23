@@ -35,6 +35,11 @@ PinResult wrong(std::string message, int left)
     return {.status = Status::Wrong, .attemptsLeft = left, .message = std::move(message)};
 }
 
+PinResult locked(seconds left)
+{
+    return {.status = Status::Locked, .lockedFor = left, .message = "Locked for " + std::to_string(left.count()) + " seconds."};
+}
+
 /** Takes the same time wherever the texts differ. */
 bool sameSecret(std::string_view left, std::string_view right)
 {
@@ -66,6 +71,7 @@ std::string PinStore::entry(std::string_view memberId)
 
 PinStore::Read PinStore::read(std::string_view memberId) const
 {
+    if (memberId.empty()) return std::nullopt;
     auto bytes = storage_.read(entry(memberId));
     if (!bytes) return std::unexpected(std::move(bytes.error()));
     if (!*bytes) return std::nullopt;
@@ -125,7 +131,7 @@ PinResult PinStore::check(std::string_view memberId, Record record, std::string_
 {
     if (record.lockedUntil > loop_.wallNow() + kLock) return lock(memberId, record);
     if (const seconds left = lockLeft(record); left > seconds(0)) {
-        return {.status = Status::Locked, .lockedFor = left, .message = "Locked for " + std::to_string(left.count()) + " seconds."};
+        return locked(left);
     }
     const bool wasLocked = record.lockedUntil != WallTime();
     if (wasLocked) record.failedAttempts = 0;
@@ -148,7 +154,7 @@ PinResult PinStore::lock(std::string_view memberId, Record &record)
 {
     record.lockedUntil = loop_.wallNow() + kLock;
     if (auto saved = save(memberId, record); !saved) return failed(std::move(saved.error()));
-    return {.status = Status::Locked, .lockedFor = kLock, .message = "Locked for " + std::to_string(kLock.count()) + " seconds."};
+    return locked(kLock);
 }
 
 PinResult PinStore::change(std::string_view memberId, std::string_view current, std::string_view next)
@@ -185,13 +191,13 @@ seconds PinStore::lockLeft(const Record &record) const
 
 seconds PinStore::lockedFor(std::string_view memberId) const
 {
-    const Read stored = memberId.empty() ? Read(std::nullopt) : read(memberId);
+    const Read stored = read(memberId);
     return stored && *stored ? lockLeft(**stored) : seconds(0);
 }
 
 int PinStore::attemptsLeft(std::string_view memberId) const
 {
-    const Read stored = memberId.empty() ? Read(std::nullopt) : read(memberId);
+    const Read stored = read(memberId);
     if (!stored || !*stored) return kAttempts;
     if (lockLeft(**stored) > seconds(0)) return 0;
     return (*stored)->lockedUntil == WallTime() ? kAttempts - (*stored)->failedAttempts : kAttempts;

@@ -79,15 +79,6 @@ Account accountOf(const Json &profile)
     };
 }
 
-Failure failed(std::string message, std::string code = {})
-{
-    Failure failure;
-    failure.message = std::move(message);
-    failure.code = std::move(code);
-    failure.explained = true;
-    return failure;
-}
-
 /** Counts characters as the server does, not bytes. */
 bool isPasswordLength(std::string_view password)
 {
@@ -174,11 +165,11 @@ void AccountSession::start(Url server)
 void AccountSession::restore()
 {
     auto stored = store_.load(api_.server());
-    if (!stored) return setFailure(failed(std::move(stored.error())));
+    if (!stored) return setFailure(client::failure({}, std::move(stored.error())));
     if (!*stored || (*stored)->server != api_.server().origin()) return;
     StoredSession &session = **stored;
     auto key = keys_.load(session.key);
-    if (!key) return setFailure(failed(std::move(key.error())));
+    if (!key) return setFailure(client::failure({}, std::move(key.error())));
 
     api_.setKey(std::move(*key));
     api_.setTokens(std::move(session.tokens));
@@ -238,7 +229,7 @@ void AccountSession::signIn(AccountOperation operation, std::string path, const 
     const KeyStorage::Status before = keys_.status();
     auto key = PendingKey::create(keys_, loop_);
     if (keys_.status() != before) keyStorageChanged();
-    if (!key) return fail(operation, failed(std::move(key.error())));
+    if (!key) return fail(operation, client::failure({}, std::move(key.error())));
 
     signIn_ = std::unique_ptr<SignIn>(new SignIn{std::move(*key), ApiClient(loop_, http_)});
     signIn_->api.setServer(api_.server());
@@ -255,7 +246,7 @@ void AccountSession::signIn(AccountOperation operation, std::string path, const 
         auto tokens = tokensFromAnswer(TokenShape::FirstParty, answer.json(), loop_.wallNow());
         if (user.members().empty() || !tokens) {
             signIn.reset();
-            return fail(operation, failed(tokens ? "The sign-in answer did not include the signed-in user." : tokens.error()));
+            return fail(operation, client::failure({}, tokens ? "The sign-in answer did not include the signed-in user." : tokens.error()));
         }
         adopt(*signIn, std::move(*tokens), user);
         change(secondFactorRequired_, false, secondFactorRequiredChanged);
@@ -333,7 +324,7 @@ void AccountSession::expire()
 {
     if (!key_) return;
     endRevokedSession();
-    setFailure(failed("Your session has expired. Sign in again.", "session_expired"));
+    setFailure(client::failure("session_expired", "Your session has expired. Sign in again."));
     clearNotice();
     sessionExpired();
 }
@@ -817,7 +808,7 @@ void AccountSession::report(AccountOperation operation, bool ok, const std::stri
 
 void AccountSession::refuse(AccountOperation operation, const std::string &message, std::string code)
 {
-    setFailure(failed(message, std::move(code)));
+    setFailure(client::failure(std::move(code), message));
     report(operation, false, message);
 }
 

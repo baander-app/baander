@@ -114,6 +114,7 @@ private:
     RequestPtr find(RequestId id) const;
     void dispatch(const RequestPtr &request);
     void start(const RequestPtr &request);
+    void startAfterRefresh(const RequestPtr &request);
     void answered(const RequestPtr &request, HttpResult result);
     void refuse(const RequestPtr &request, NotSent reason, std::string detail);
     void finish(const RequestPtr &request, const ApiAnswer &answer);

@@ -447,7 +447,8 @@ TEST_CASE("an original keeps the extension of its container")
     };
     CHECK(nameFor(R"(attachment; filename="A Film.mkv")") == "A Film.mkv");
     CHECK(nameFor(R"(attachment; filename=film.webm; filename*=utf-8''film.webm)") == "A Film.webm");
-    CHECK(nameFor(R"(attachment; filename="A \"Film\"; part 1.mkv")") == "A Film.mkv");
+    const std::string escaped = nameFor(R"(attachment; filename="A \"Film\"; part 1.mkv")");
+    CHECK(escaped == "A Film.mkv");
     CHECK(nameFor(R"(attachment; filename="Tool.exe")") == "A Film.mp4");
     CHECK(nameFor("attachment") == "A Film.mp4");
 }

@@ -24,7 +24,7 @@ namespace baander::core {
 
 inline std::string toCore(QStringView text) { return text.toUtf8().toStdString(); }
 inline std::string_view bytesToCore(QByteArrayView bytes) { return {bytes.data(), static_cast<std::size_t>(bytes.size())}; }
-/** Nothing when the address has no host or a broken port. */
+/** Nothing for an address that client::Url refuses. */
 inline std::optional<client::Url> urlToCore(const QUrl &url) { return client::Url::parse(toCore(url.toString(QUrl::FullyEncoded))); }
 client::Json jsonToCore(const QJsonValue &value);
 std::vector<std::string> listToCore(const QStringList &texts);

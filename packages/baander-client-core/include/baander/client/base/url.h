@@ -42,7 +42,7 @@ class Url
 {
 public:
     Url() = default;
-    /** Nothing when the text has no address in it: a broken port or an unclosed IPv6 host. */
+    /** Nothing for a broken port, an unclosed IPv6 host or an HTTP address without a host. */
     static std::optional<Url> parse(std::string_view text);
 
     const std::string &scheme() const { return scheme_; }

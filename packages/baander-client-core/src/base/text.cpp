@@ -49,11 +49,18 @@ std::string validUtf8(std::string_view text)
 {
     std::string out;
     out.reserve(text.size());
-    while (!text.empty()) {
-        const std::size_t length = sequenceLength(text);
-        out += length == 0 ? kReplacement : text.substr(0, length);
-        text.remove_prefix(std::max<std::size_t>(length, 1));
+    std::size_t valid = 0;
+    while (valid < text.size()) {
+        if (const std::size_t length = sequenceLength(text.substr(valid)); length > 0) {
+            valid += length;
+            continue;
+        }
+        out += text.substr(0, valid);
+        out += kReplacement;
+        text.remove_prefix(valid + 1);
+        valid = 0;
     }
+    out += text;
     return out;
 }
 

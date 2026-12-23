@@ -134,6 +134,11 @@ void ApiClient::dispatch(const RequestPtr &request)
     if (request->request.credentials != Credentials::Member) return start(request);
     if (tokens_.empty()) return refuse(request, NotSent::SignedOut, {});
     if (!key_ || !tokensNeedRefresh()) return start(request);
+    startAfterRefresh(request);
+}
+
+void ApiClient::startAfterRefresh(const RequestPtr &request)
+{
     refresh([this, request](const ApiAnswer *failure) {
         if (failure != nullptr) finish(request, *failure);
         else if (find(request->id)) start(request);
@@ -210,12 +215,7 @@ void ApiClient::answered(const RequestPtr &request, HttpResult result)
         const bool renewed = !tokens_.accessToken.empty() && tokens_.accessToken != request->usedAccessToken;
         if (renewed || !tokens_.refreshToken.empty()) request->refreshRetried = true;
         if (renewed) return start(request);
-        if (!tokens_.refreshToken.empty() && key_) {
-            return refresh([this, request](const ApiAnswer *failure) {
-                if (failure != nullptr) finish(request, *failure);
-                else if (find(request->id)) start(request);
-            });
-        }
+        if (!tokens_.refreshToken.empty() && key_) return startAfterRefresh(request);
     }
     finish(request, answer);
 }

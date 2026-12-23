@@ -21,7 +21,7 @@ std::expected<std::optional<StoredSession>, std::string> SessionStore::load(cons
     if (!json || !json->isObject()) return std::unexpected("The saved session file is malformed.");
 
     StoredSession session{
-        .key = {.id = (*json)["keyId"].string(), .store = (*json)["keyBackend"].string()},
+        .key = keyRefFromJson(*json),
         .tokens = tokensFromJson((*json)["tokens"]),
         .profile = (*json)["profile"],
         .nonce = (*json)["nonce"].string(),

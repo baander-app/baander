@@ -53,8 +53,8 @@ std::expected<Url, std::string> StoredServerAddress::save(std::string_view text)
     const bool none = trimmed(text).empty();
     auto address = none ? std::expected<Url, std::string>(Url()) : serverAddress(text);
     if (!address) return address;
-    const auto stored = none ? storage_.remove(kEntry)
-                             : storage_.write(kEntry, Json::object({{"version", 1}, {"address", address->text()}}).dump());
+    const Json entry = Json::object({{"version", 1}, {"address", address->text()}});
+    const auto stored = none ? storage_.remove(kEntry) : storage_.write(kEntry, entry.dump());
     if (!stored) return std::unexpected("The server address could not be saved: " + stored.error());
     return address;
 }

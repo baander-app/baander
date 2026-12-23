@@ -1,6 +1,6 @@
 #include "baander/client/auth/device_flow.h"
 
-#include "baander/client/api/failure.h"
+#include "baander/client/api/fetch.h"
 
 #include <algorithm>
 #include <tuple>
@@ -181,9 +181,7 @@ void DeviceFlow::identify()
 {
     change(error_, {}, errorChanged);
     change(state_, State::WaitingForApproval, stateChanged);
-    ApiRequest request;
-    request.path = "/api/auth/me";
-    send(std::move(request), &DeviceFlow::identified);
+    send(getRequest("/api/auth/me"), &DeviceFlow::identified);
 }
 
 void DeviceFlow::identified(const ApiAnswer &answer)

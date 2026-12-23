@@ -217,7 +217,8 @@ GCC with libstdc++, Clang with libc++, Apple Clang and MSVC build the library.
 `scripts/check-includes.mjs` refuses headers and names that reach the operating system or
 that Apple's standard library lacks, such as `std::move_only_function`. Reading a number with
 a fraction goes through `Json`, because `std::from_chars` cannot do it on Apple's older
-systems.
+systems. MSVC cannot compile a raw string with a backslash inside a `CHECK` or another macro
+that prints its argument, so such a text goes into a variable first.
 
 JSON is the core's own `Json`. Reading the wrong type gives the default and a missing member
 gives null, so an answer from the server can be read without a check at each step.

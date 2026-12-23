@@ -5,6 +5,11 @@
 
 namespace baander::client {
 
+KeyRef keyRefFromJson(const Json &entry)
+{
+    return {.id = entry["keyId"].string(), .store = entry["keyBackend"].string()};
+}
+
 KeyStorage::KeyStorage(std::vector<KeyStore *> stores) : stores_(std::move(stores))
 {
     probe();

@@ -292,7 +292,6 @@ private:
     void dropRequests();
     void dropApprovals();
     void abandon(Lane &lane);
-    /** Makes the operation the one that runs in the lane. */
     void take(Lane &lane, AccountOperation operation);
     void readProfile(const Scope &life, bool silent, std::function<void(bool ok)> done);
 

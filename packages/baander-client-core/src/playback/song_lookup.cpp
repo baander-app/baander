@@ -93,8 +93,11 @@ Json::Array SongLookup::tracks(const std::vector<std::string> &ids) const
     Json::Array result;
     result.reserve(ids.size());
     for (const std::string &id : ids) {
-        const auto known = tracks_.find(id);
-        result.push_back(known != tracks_.end() ? known->second : Json::object({
+        if (const auto known = tracks_.find(id); known != tracks_.end()) {
+            result.push_back(known->second);
+            continue;
+        }
+        result.push_back(Json::object({
             {"kind", "song"}, {"publicId", id}, {"title", "Unknown track"}, {"unresolved", true}, {"available", true}}));
     }
     return result;

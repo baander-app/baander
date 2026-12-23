@@ -239,7 +239,8 @@ typedef struct baander_event
 #define BAANDER_NEVER INT64_MAX
 
 /**
- * What the app does for the core. Only `log`, `release` and `player` may be null.
+ * What the app does for the core. Only `log`, `release` and `player` may be null, and `http_receive`
+ * without a player.
  *
  * Requests, connections and open keys have ids that the core chooses and uses once.
  */
@@ -320,12 +321,12 @@ baander_client *baander_client_create(const baander_platform *platform);
 /**
  * Ends the client: cancels its requests, closes its connections and keys, and releases the context. What
  * the player plays and its buffers are the app's to end then.
- * The client must not be used after that. Inside a callback, the release follows when the function of
- * the client that made the callback returns.
+ * The client must not be used after that. Inside a callback, the release follows when the outermost
+ * function of the client that is running returns.
  */
 void baander_client_destroy(baander_client *client);
 
-/** Does what is due. A callback may call it too, as a dialog does that runs its own event loop. */
+/** Does what is due. A callback other than `wake_at` may call it too, as a dialog does that runs its own event loop. */
 void baander_client_run(baander_client *client);
 
 /**
@@ -338,7 +339,7 @@ int64_t baander_client_call_with_body(baander_client *client, baander_bytes name
                                       baander_bytes body, baander_bytes body_type);
 /** Follows the state with this name. An event follows with its value and one with every change of it. */
 int64_t baander_client_watch(baander_client *client, baander_bytes name, baander_bytes parameters);
-/** What a screen tells a state that it watches. One that is no list and does not go out of date ignores it. */
+/** What a screen tells a state that it watches. A state ignores a command that does not apply to it. */
 enum
 {
     /** The screen is shown, as at the beginning. */
@@ -362,8 +363,9 @@ void baander_client_watch_tell(baander_client *client, int64_t id, int32_t comma
 void baander_client_cancel(baander_client *client, int64_t id);
 
 /*
- * What became of a request or a connection. BAANDER_MISSING when the core has cancelled it or it has
- * already ended; then the call did nothing.
+ * What became of a request or a connection. BAANDER_MISSING when it has ended, was cancelled or is not at
+ * that step; then the call did nothing. A body or a message over the core's limit gets it too, and the
+ * core ends that request or connection.
  */
 
 int32_t baander_client_http_head(baander_client *client, int64_t request, int32_t status,

@@ -58,11 +58,11 @@ std::int64_t baander_client::start(std::string name, std::string parameters, Nam
 void baander_client::dispatch(std::int64_t id, const std::string &name, const std::string &parameters, NamedCall call, bool watch)
 {
     try {
-        const auto parsed = parameters.empty() ? std::optional(Json::object()) : Json::parse(parameters);
+        auto parsed = parameters.empty() ? std::optional(Json::object()) : Json::parse(parameters);
         if (!parsed || !parsed->isObject()) {
             return report(id, true, std::unexpected(failure("invalid_parameters", "The parameters of " + name + " are not a JSON object.")));
         }
-        call.parameters = *parsed;
+        call.parameters = *std::move(parsed);
         auto receive = [this, id, watch](const NamedOutcome &outcome) { report(id, !watch || !outcome, outcome); };
         Connection connection = watch ? registry_.watch(name, call, std::move(receive))
                                       : registry_.call(name, call, std::move(receive));

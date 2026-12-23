@@ -50,13 +50,13 @@ std::vector<std::string> liveFamilies()
 
 bool isLiveFamily(std::string_view name)
 {
-    return std::ranges::find(kFamilies, name, &Family::name) != kFamilies.end();
+    return std::ranges::contains(kFamilies, name, &Family::name);
 }
 
 std::vector<std::string> withDependents(const std::vector<std::string> &families)
 {
     std::vector<std::string_view> reached(families.begin(), families.end());
-    const auto isReached = [&reached](std::string_view name) { return std::ranges::find(reached, name) != reached.end(); };
+    const auto isReached = [&reached](std::string_view name) { return std::ranges::contains(reached, name); };
     // The list grows while it is walked, so the dependents of a dependent are reached and a cycle ends.
     for (std::size_t i = 0; i < reached.size(); ++i) {
         const auto family = std::ranges::find(kFamilies, reached[i], &Family::name);

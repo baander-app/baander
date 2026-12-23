@@ -16,20 +16,26 @@ namespace baander::client {
 
 /**
  * A JSON value. Reading the wrong type gives the default and reading a missing member gives null, so
- * an answer can be walked without checks. A number without a fraction is an integer, however it was
- * written; equality ignores the order of an object's members.
+ * an answer can be walked without checks. A number without a fraction, up to 2^53 in size, is an
+ * integer, however it was written; equality ignores the order of an object's members.
  */
 class Json
 {
 public:
     using Array = std::vector<Json>;
     using Object = std::map<std::string, Json, std::less<>>;
-    using Member = std::pair<std::string, Json>;
+    struct Member;
 
     /** Deeper input is refused. */
     static constexpr int kMaxDepth = 512;
 
     Json() = default;
+    Json(const Json &) = default;
+    // MSVC's std::map has a move constructor that may throw, and a vector then copies its values when it grows.
+    Json(Json &&) noexcept = default;
+    Json &operator=(const Json &) = default;
+    Json &operator=(Json &&) noexcept = default;
+    ~Json() = default;
     Json(std::nullptr_t) {}
     Json(std::same_as<bool> auto value) : value_(value) {}
     Json(std::integral auto value) requires(!std::same_as<decltype(value), bool>) : value_(static_cast<std::int64_t>(value)) {}
@@ -95,8 +101,16 @@ public:
 
 private:
     static Json fromDouble(double value);
+    void write(std::string &out) const;
 
     std::variant<std::monostate, bool, std::int64_t, double, std::string, Array, Object> value_;
+};
+
+struct Json::Member
+{
+    std::string name;
+    /** object() moves it out of its list, whose elements are constant. */
+    mutable Json value;
 };
 
 } // namespace baander::client

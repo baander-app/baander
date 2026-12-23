@@ -119,7 +119,6 @@ private:
     void release();
     void clearCode();
     void schedulePoll();
-    /** Starts the timers of the code that is shown. */
     void resume();
     void pause();
     void startTimer(Timer &timer, milliseconds delay);

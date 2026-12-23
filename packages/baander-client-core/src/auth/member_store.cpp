@@ -54,7 +54,7 @@ std::expected<void, std::string> MemberStore::reload()
                 .subject = item["subject"].string(),
                 .displayName = item["displayName"].string(),
                 .avatar = item["avatar"].string(),
-                .key = {.id = item["keyId"].string(), .store = item["keyBackend"].string()},
+                .key = keyRefFromJson(item),
                 .needsApproval = item["needsApproval"].boolean(),
             },
             .server = item["server"].string(),

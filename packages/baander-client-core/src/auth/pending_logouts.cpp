@@ -64,7 +64,7 @@ std::vector<PendingLogouts::Entry> PendingLogouts::load()
         PendingLogout logout{
             .createdAt = parseIsoTime(json["createdAt"].string()).value_or(WallTime()),
             .server = Url::parse(json["server"].string()).value_or(Url()),
-            .key = {.id = json["keyId"].string(), .store = json["keyBackend"].string()},
+            .key = keyRefFromJson(json),
             .tokens = tokensFromJson(json["tokens"]),
         };
         if (entryName(logout) != name || logout.server.host().empty()) {
@@ -149,7 +149,7 @@ void PendingLogouts::answered(const ApiAnswer &answer)
         remove(current_.logout);
     } else {
         kept_ = true;
-        const milliseconds asked = failureOf(answer, loop_.wallNow()).retryAfter;
+        const milliseconds asked = retryAfterOf(answer.headers, loop_.wallNow());
         retryAfter_ = std::max(retryAfter_, std::min(kMaxDelay, asked));
     }
     client_.reset();
