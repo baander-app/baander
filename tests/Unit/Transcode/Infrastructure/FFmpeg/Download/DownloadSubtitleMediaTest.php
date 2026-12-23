@@ -48,13 +48,13 @@ final class DownloadSubtitleMediaTest extends TestCase
             '-map', '0', '-map', '1', '-map', '2', '-map', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-c:s:0', 'srt', '-c:s:1', 'copy', $source,
         ]);
         $sidecar = $this->work . '/source.de.srt';
-        // Players count a file's cues from where the container starts.
-        file_put_contents($sidecar, sprintf("1\n00:00:%1\$02d,000 --> 00:00:%2\$02d,000\nGrüße\n", $audioFirst ? 5 : 1, $audioFirst ? 6 : 2));
+        // Players count a file's cues from where the container starts. The file is in windows-1252.
+        file_put_contents($sidecar, sprintf("1\n00:00:%1\$02d,000 --> 00:00:%2\$02d,000\nGr\xFC\xDFe\n", $audioFirst ? 5 : 1, $audioFirst ? 6 : 2));
         $video = Video::create($source, 'content');
         $inventory = $this->inventory($video, $source, [
             'srt' => ['asset' => ['codec' => 'subrip', 'sourceKind' => 'embedded', 'streamIndex' => 2], 'row' => ['language' => 'en', 'title' => 'en']],
             'ass' => ['asset' => ['codec' => 'ass', 'sourceKind' => 'embedded', 'streamIndex' => 3], 'row' => ['language' => 'dan', 'title' => 'Dansk (for hørehæmmede)', 'isSdh' => true]],
-            'side' => ['asset' => ['codec' => 'subrip', 'sourceKind' => 'sidecar', 'libraryId' => new Uuid(), 'resolvedPath' => $sidecar, 'sidecarContentDigest' => hash_file('xxh3', $sidecar)], 'row' => ['language' => 'de', 'title' => 'Deutsch', 'isForced' => true]],
+            'side' => ['asset' => ['codec' => 'subrip', 'sourceKind' => 'sidecar', 'libraryId' => new Uuid(), 'resolvedPath' => $sidecar, 'sidecarContentDigest' => hash_file('xxh3', $sidecar), 'language' => 'de'], 'row' => ['language' => 'de', 'title' => 'Deutsch', 'isForced' => true]],
         ]);
         $request = $this->encodeRequest($video, $source, ['audioStreams' => [1], 'subtitles' => ['side', 'srt', 'ass']]);
 

@@ -91,23 +91,7 @@ final class SubtitleAssetPreparationTest extends TestCase
         $contents = "WEBVTT\n\n00:01.000 --> 00:03.000\nFirst\n";
         file_put_contents($videoPath, 'video');
         file_put_contents($sidecarPath, $contents);
-        $video = Video::create($videoPath, 'source-hash');
-        $source = new VideoSourceMetadata(
-            $video->getId(), (string) $video->getPublicId(), $videoPath, 'Movie.mkv', 5, 'video/matroska', 'source-hash',
-            'matroska', 'h264', 0, [], 16, 16, 24.0, 10.0, libraryId: new Uuid(), indexedPath: $videoPath,
-        );
-        $videos = $this->createStub(VideoPortInterface::class);
-        $videos->method('getSourceMetadata')->willReturn($source);
-        $videos->method('findByPublicId')->willReturn($video);
-        $sidecars = $this->createStub(VideoSidecarIndexInterface::class);
-        $sidecars->method('subtitlesForVideo')->willReturn([['path' => $sidecarPath, 'relativePath' => 'Movie.en.vtt', 'hash' => 'indexed']]);
-        $resolver = $this->createStub(LibraryMediaFileResolverInterface::class);
-        $resolver->method('resolve')->willReturn($sidecarPath);
-        $inventory = new VideoSubtitleInventory($videos, $sidecars, $resolver, new SidecarName());
-        $scope = LibraryReadScope::unrestricted();
-        $key = $inventory->tracks($video->getPublicId(), $scope)[0]['key'] ?? '';
-        $asset = $inventory->resolve($video->getPublicId(), $scope, $key);
-        self::assertNotNull($asset);
+        $asset = $this->listed($videoPath, $sidecarPath);
         self::assertNotNull($asset->sidecarContentDigest);
         $command = null;
         $bus = $this->createMock(MessageBusInterface::class);
@@ -197,6 +181,40 @@ final class SubtitleAssetPreparationTest extends TestCase
                 self::assertSame(file_get_contents(dirname($source, 2) . '/qualification.ttf'), $contents);
             }
         }
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function filesFromBeforeUnicode(): iterable
+    {
+        yield 'a SubRip file named Russian' => ['Movie.ru.srt', 'windows-1251', "1\n00:00:01,000 --> 00:00:03,000\nГде ты был?\n"];
+        yield 'a SubRip file of no named language' => ['Movie.srt', 'windows-1252', "1\n00:00:01,000 --> 00:00:03,000\nHvor går du hen, Søren?\n"];
+        yield 'a WebVTT file named Polish' => ['Movie.pl.vtt', 'windows-1250', "WEBVTT\n\n00:01.000 --> 00:03.000\nProszę cię, Łukasz\n"];
+        yield 'a script in UTF-16' => ['Movie.ja.ass', 'UTF-16', "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,20\n\n[Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 0,0:00:01.00,0:00:03.00,Default,家に帰ります\n"];
+    }
+
+    #[DataProvider('filesFromBeforeUnicode')]
+    public function testAFileThatIsNotUtf8IsPreparedInTheEncodingOfItsLanguage(string $name, string $encoding, string $contents): void
+    {
+        file_put_contents($this->directory . '/Movie.mkv', 'video');
+        file_put_contents($this->directory . '/' . $name, (string) \UConverter::transcode($contents, $encoding, 'UTF-8'));
+        $asset = $this->listed($this->directory . '/Movie.mkv', $this->directory . '/' . $name);
+        $command = null;
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static function (object $message) use (&$command): Envelope {
+            $command = $message;
+            return new Envelope($message);
+        });
+        $files = $this->createStub(LibraryMediaFilesInterface::class);
+        $files->method('readSidecar')->willReturnCallback(static fn (Uuid $library, string $path): string => (string) file_get_contents($path));
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        self::assertNull($preparation->prepare($asset));
+        self::assertInstanceOf(PrepareSubtitleAsset::class, $command);
+
+        new SubtitleAssetWorker()->handle($command->payload);
+
+        $lines = explode("\n", trim($contents));
+        $spoken = array_last($lines) |> (static fn (string $line): string => array_last(explode(',Default,', $line)));
+        self::assertStringContainsString($spoken, (string) file_get_contents((string) $preparation->prepare($asset)));
     }
 
     public function testNativeFailureReleasesTheLeaseAndRetryPublishesFreshOutput(): void
@@ -582,6 +600,30 @@ final class SubtitleAssetPreparationTest extends TestCase
             new MockClock(),
             new NullLogger(),
         );
+    }
+
+    /** The file beside the video, as the inventory resolves it. */
+    private function listed(string $videoPath, string $sidecarPath): VideoSubtitleAsset
+    {
+        $video = Video::create($videoPath, 'source-hash');
+        $source = new VideoSourceMetadata(
+            $video->getId(), (string) $video->getPublicId(), $videoPath, 'Movie.mkv', 5, 'video/matroska', 'source-hash',
+            'matroska', 'h264', 0, [], 16, 16, 24.0, 10.0, libraryId: new Uuid(), indexedPath: $videoPath,
+        );
+        $videos = $this->createStub(VideoPortInterface::class);
+        $videos->method('getSourceMetadata')->willReturn($source);
+        $videos->method('findByPublicId')->willReturn($video);
+        $sidecars = $this->createStub(VideoSidecarIndexInterface::class);
+        $sidecars->method('subtitlesForVideo')->willReturn([['path' => $sidecarPath, 'relativePath' => basename($sidecarPath), 'hash' => 'indexed']]);
+        $resolver = $this->createStub(LibraryMediaFileResolverInterface::class);
+        $resolver->method('resolve')->willReturn($sidecarPath);
+        $inventory = new VideoSubtitleInventory($videos, $sidecars, $resolver, new SidecarName());
+        $scope = LibraryReadScope::unrestricted();
+        $key = $inventory->tracks($video->getPublicId(), $scope)[0]['key'] ?? '';
+        $asset = $inventory->resolve($video->getPublicId(), $scope, $key);
+        self::assertNotNull($asset);
+
+        return $asset;
     }
 
     private function asset(string $revision = 'revision'): VideoSubtitleAsset

@@ -6,6 +6,7 @@ namespace App\Transcode\Infrastructure\Subtitle;
 
 use App\Catalog\Application\Dto\VideoSubtitleAsset;
 use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Shared\Application\Service\TextFileDecoder;
 use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
@@ -99,6 +100,7 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
                 if ($asset->sidecarContentDigest !== null && !hash_equals($asset->sidecarContentDigest, hash('xxh3', $contents))) {
                     throw new \RuntimeException('The authorized subtitle sidecar changed.');
                 }
+                $contents = TextFileDecoder::utf8($contents, $asset->language);
                 $source = $path . '.input-' . bin2hex(random_bytes(8));
                 $stagedInput = $source;
                 if (file_put_contents($source, $contents) !== strlen($contents)) {

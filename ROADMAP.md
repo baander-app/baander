@@ -600,9 +600,9 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   quizzes and galleries gave 0 to 74 seconds. A download of such a title now fails with
   `encode_failed`, but the choices still offer it. Live playback ends there too, without a
   message: title 21 of the second disc stops after 20.9 of 391 seconds.
-- **Subtitle files beside a video** that are not UTF-8 fail to convert, in playback and in
-  downloads. In playback, the prepared subtitles of one video stop at 64 MiB together and
-  one extraction at 120 s, which a very large file on a slow disk exceeds.
+- **Subtitles of a very large video.** In playback, the prepared subtitles of one video
+  stop at 64 MiB together and one extraction at 120 s, which a very large file on a slow
+  disk exceeds.
 - **Burned-in subtitles in streams**, read from the code and not reproduced: a track whose
   first cue lies before the container's start time is shifted, a PGS canvas of another
   size than the picture is drawn unscaled, and text is drawn at the peak of an HDR picture

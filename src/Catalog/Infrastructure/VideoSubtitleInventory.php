@@ -169,6 +169,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     sidecarContentDigest: $digest,
                     sourceRevision: $sourceRevision,
                     resolvedPath: $path,
+                    language: $parsed->language,
                 ),
             ];
         }

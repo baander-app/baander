@@ -103,6 +103,12 @@ after adding, replacing or removing sidecars. The supported adjacent extensions
 are `.srt`, `.ass` and `.vtt`; embedded SSA is a separate supported format.
 [Matching rules](../../../src/Catalog/Domain/Service/VideoName/SidecarName.php)
 
+A file that is neither UTF-8 nor UTF-16 is read in the encoding its language used
+before Unicode: `The.Example.2026.ru.srt` as windows-1251, for example. Name the
+language of such a file. Without it, Baander judges by the bytes and tells only
+Western European, Cyrillic, Japanese and Chinese text apart.
+[Encoding rules](../../../src/Shared/Application/Service/TextFileDecoder.php)
+
 Set **Subtitle language** and **Forced subtitles only** in member settings.
 A language tag such as `en` or `en-GB` selects matching tracks; `source` follows
 the video's default and `off` disables automatic subtitles. Forced-only mode

@@ -183,6 +183,20 @@ final class ScannedArtistCreditsTest extends TestCase
         ]);
     }
 
+    /** A lyrics file names no encoding, and PostgreSQL stores only UTF-8. */
+    public function testALyricsFileThatIsNotUtf8IsStoredWithItsSong(): void
+    {
+        $this->flac('Trine Dyrholm/01 - Søndag.flac', 1.0, [['TITLE', 'Søndag'], ['ALBUM', 'Søndage'], ['ARTIST', 'Trine Dyrholm']]);
+        file_put_contents($this->libraryDirectory . '/Trine Dyrholm/01 - Søndag.lrc', "[00:00.10]P\xE5 en s\xF8ndag\n[00:00.60]g\xE5r vi hjem\n");
+
+        $this->scan();
+
+        self::assertSame(
+            ["[00:00.10]På en søndag\n[00:00.60]går vi hjem\n"],
+            $this->connection()->fetchFirstColumn('SELECT s.lyrics FROM songs s JOIN albums al ON al.id = s.album_id WHERE al.library_id = ?', [$this->library->getId()->toString()]),
+        );
+    }
+
     /**
      * Files tagged with MusicBrainz artist IDs, as Picard tags them: an alias of an artist already
      * scanned, under the same ID; a combined credit that carries two IDs; and an MP3 whose TXXX

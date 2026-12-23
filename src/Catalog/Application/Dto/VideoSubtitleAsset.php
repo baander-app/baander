@@ -25,5 +25,7 @@ final readonly class VideoSubtitleAsset
         public ?string $sidecarContentDigest = null,
         public ?string $sourceRevision = null,
         public ?string $resolvedPath = null,
+        /** The language a file beside the video names, in SubtitleLanguage's form. */
+        public string $language = 'und',
     ) {}
 }

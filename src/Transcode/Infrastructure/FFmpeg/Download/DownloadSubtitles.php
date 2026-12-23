@@ -7,6 +7,7 @@ namespace App\Transcode\Infrastructure\FFmpeg\Download;
 use App\Catalog\Application\Dto\VideoSubtitleAsset;
 use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Shared\Application\Service\TextFileDecoder;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\DTO\OfflineEncodeError;
@@ -196,6 +197,7 @@ final readonly class DownloadSubtitles
         if ($asset->sidecarContentDigest !== null && !hash_equals($asset->sidecarContentDigest, hash('xxh3', $contents))) {
             throw self::changed($asset->key);
         }
+        $contents = TextFileDecoder::utf8($contents, $asset->language);
         if ($format === 'vtt' && $asset->codec === 'webvtt') {
             $this->filesystem->dumpFile($path, $contents);
 

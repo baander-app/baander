@@ -32,6 +32,7 @@ use App\Library\Application\Port\LibraryMediaFileVerdict;
 use App\Lyrics\Application\Port\LyricsFetchRequestInterface;
 use App\Metadata\Application\Command\ExtractAlbumCoverCommand;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Service\TextFileDecoder;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\MediaContainer;
 use App\Transcode\Application\DTO\AudioProbeResult;
@@ -1389,7 +1390,9 @@ final class FilesDiscoveredHandler
             . pathinfo($audioPath, PATHINFO_FILENAME)
             . '.lrc';
 
-        return $this->mediaFiles->readSidecar($libraryId, $lyricPath, self::LYRICS_SIDECAR_BYTES);
+        $lyrics = $this->mediaFiles->readSidecar($libraryId, $lyricPath, self::LYRICS_SIDECAR_BYTES);
+
+        return $lyrics === null ? null : TextFileDecoder::utf8($lyrics);
     }
 
     /**
