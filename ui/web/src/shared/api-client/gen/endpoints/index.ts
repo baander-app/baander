@@ -8479,6 +8479,8 @@ export type PlaybackDestinationResourceKind = typeof PlaybackDestinationResource
 export const PlaybackDestinationResourceKind = {
   browser: 'browser',
   tv: 'tv',
+  dlna: 'dlna',
+  cast: 'cast',
 } as const;
 
 export type PlaybackDestinationResourceCapabilitiesItem = typeof PlaybackDestinationResourceCapabilitiesItem[keyof typeof PlaybackDestinationResourceCapabilitiesItem];

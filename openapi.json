@@ -52636,7 +52636,9 @@
                         "type": "string",
                         "enum": [
                             "browser",
-                            "tv"
+                            "tv",
+                            "dlna",
+                            "cast"
                         ]
                     },
                     "capabilities": {
