@@ -125,7 +125,6 @@
   "src/core/lyrics_model.cpp": 1,
   "src/core/lyrics_model.h": 1,
   "src/core/member_manager.cpp": 1,
-  "src/core/party_client.cpp": 2,
   "src/core/watch_together_access.cpp": 3,
   "src/core/watch_together_reporter.cpp": 2,
   "src/desktop/desktop_downloads.h": 1,
@@ -133,7 +132,6 @@
   "src/desktop/desktop_image_source.h": 1,
   "src/playback/disc_menu_client.cpp": 7,
   "src/playback/media_preferences.h": 3,
-  "src/playback/party_sync.cpp": 1,
   "src/playback/party_sync.h": 1,
   "src/playback/video_playback_engine.cpp": 3,
   "src/playback/video_player_session.cpp": 3

@@ -80,6 +80,9 @@ add_library(baander-client STATIC
     src/media/viewing_client.cpp
     src/media/viewing_progress.cpp
     src/members/pin_store.cpp
+    src/party/party_client.cpp
+    src/party/party_clock.cpp
+    src/party/party_playback.cpp
     src/playback/endpoint_client.cpp
     src/playback/music_playback.cpp
     src/playback/music_queue_store.cpp

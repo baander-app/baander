@@ -57,6 +57,7 @@ public:
         std::string path;
         Json body;
         std::string capability;
+        std::string method;
     };
 
     struct Reply
@@ -90,6 +91,8 @@ public:
     std::vector<std::string> log;
     /** Answers a request instead of the session. */
     std::function<std::optional<Reply>(const Request &)> intercept;
+    /** Gets each message of a client too, with a function that answers on its socket. */
+    std::function<void(const Json &message, const std::function<void(const Json &)> &reply)> heard;
     /** Holds the answers to controls back, so that the snapshots they cause arrive first. */
     milliseconds controlDelay{0};
 
@@ -242,6 +245,12 @@ public:
     void lapseClients()
     {
         for (Endpoint &endpoint : endpoints) endpoint.available = endpoint.available && endpoint.simulated;
+    }
+
+    /** Says this to every connected client. */
+    void broadcast(const Json &message)
+    {
+        for (const auto &socket : sockets_) sendTo(socket, message);
     }
 
     /** Tells every client what the session is now. */
@@ -491,6 +500,7 @@ private:
     void receive(const SocketPtr &socket, const Json &message)
     {
         messages.push_back(message);
+        if (heard) heard(message, [this, socket](const Json &reply) { sendTo(socket, reply); });
         const std::string type = message["type"].string();
         if (type == "session.endpoint") return registerEndpoint(socket, message);
         Endpoint *endpoint = byIncarnation(message["incarnationId"].string());
@@ -563,7 +573,7 @@ private:
     {
         const std::string path = request.url.path();
         const Json body = Json::parse(request.body).value_or(Json());
-        requests.push_back({path, body, std::string(headerValue(request.headers, "X-Baander-Playback-Endpoint"))});
+        requests.push_back({path, body, std::string(headerValue(request.headers, "X-Baander-Playback-Endpoint")), request.method});
         if (intercept) {
             if (auto reply = intercept(requests.back())) return *std::move(reply);
         }

@@ -784,7 +784,10 @@ void PlaybackSessionClient::checkDestination()
         enqueue({
             .kind = Operation::Kind::Reconcile,
             // The revision is all this request says, and the request gets it when it goes out.
-            .body = [this] { return transferState() == "uncertain" ? Json::object({{"expectedRevision", endpoint_.revision()}}) : Json(); },
+            .body = [this] {
+                if (transferState() != "uncertain") return Json();
+                return Json::object({{"expectedRevision", endpoint_.revision()}});
+            },
         });
     });
 }
@@ -797,7 +800,10 @@ void PlaybackSessionClient::playHereAnyway()
         if (!isConnected()) return fail(kConnectionLost);
         enqueue({
             .kind = Operation::Kind::Override,
-            .body = [this] { return isOverridable() ? Json::object({{"incarnationId", ownIncarnation()}}) : Json(); },
+            .body = [this] {
+                if (!isOverridable()) return Json();
+                return Json::object({{"incarnationId", ownIncarnation()}});
+            },
             .done = [this](bool ok) {
                 const std::optional<PlaybackIntent> wanted = std::exchange(remembered_, std::nullopt);
                 if (!ok || !wanted || !activeIncarnation().empty() || !transfer().empty()

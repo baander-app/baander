@@ -36,6 +36,7 @@ the Swift package and runs its tests.
 | `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
 | `include/baander/client/members` | The PINs of the members of a shared device |
 | `include/baander/client/playback` | The music queue and its stored copy, music playback on the app's player, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |
+| `include/baander/client/party` | The party the account takes part in: its state and requests, the server's clock, and playback that keeps to the party's position |
 | `include/baander/client/downloads` | Downloads: names, the stored list, transfers, progress made offline, and what one account sees |
 | `include/baander/client/app` | The client of one person, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |

@@ -5604,6 +5604,14 @@
     },
     {
       "method": "get",
+      "path": "/api/party/sessions/{publicId}/items/{itemPublicId}/artwork",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
       "path": "/api/party/sessions/{publicId}/preview",
       "request": [],
       "responses": {

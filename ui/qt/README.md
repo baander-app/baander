@@ -1229,15 +1229,18 @@ engines behind it, and `tst_desktop_playback_destinations.qml` the menu and the 
 
 ### Party playback
 
-`PartyPlayback` (`src/playback/party_sync.h`) plays the account's party on this computer and is `appController.party`
-in QML. `PartyClient` (`src/core/party_client.h`) speaks the party protocol on the socket of `DesktopLive`. Every
-connection enters the party's room without a device ID, so a reconnect takes nothing from another device; only
-`playHere()` names this computer, by the endpoint ID that the playback session uses. Reports every 2 seconds keep the
-member present, whose lease on the server lasts 60 seconds.
+The rules of a party are in the client core, below `packages/baander-client-core/src/party`. `PartyPlayback`
+(`src/playback/party_sync.h`) shows the core's class of that name to QML as `appController.party`, and
+`core::PartyClient` (`src/core/party_client.h`) connects the core's to the account and the socket of `DesktopLive`.
 
-The server holds the party's timeline: a position and the server time at which it applied. `PartyClock` measures the
-offset to the server's clock and uses the sample with the shortest round trip. Every 250 ms the position that mpv
-plays is compared with the party's:
+The core's `PartyClient` speaks the party protocol. Every connection enters the party's room without a device ID, so
+a reconnect takes nothing from another device; only `playHere()` names this computer, by the endpoint ID that the
+playback session uses. Reports every 2 seconds keep the member present, whose lease on the server lasts 60 seconds.
+
+The server holds the party's timeline: a position and the server time at which it applied. The core's `PartyClock`
+measures the offset to the server's clock and uses the sample with the shortest round trip. After the computer slept
+it measures again and drops the samples from before. Every 250 ms the position that mpv plays is compared with the
+party's:
 
 | Distance | Song | Video |
 |----------|------|-------|
@@ -1257,8 +1260,9 @@ a message. The start of anything else, a downloaded film included, is held as `p
 `resolvePendingStart()` answers it. A party left without a connection is left here at once, so the film can play, and
 on the server with the next connection.
 
-`tst_party_client` and `tst_party_sync` cover the protocol and the sync loop against `FakeParty`, the client core's
-`music_playback_test` the party's music, and `tst_desktop_party` the engines behind it.
+The client core's `party_client_test`, `party_clock_test` and `party_playback_test` cover the protocol, the clock and
+the sync loop, and its `music_playback_test` the party's music. `tst_party_sync` covers what QML sees of them, and
+`tst_desktop_party` the engines behind them against `FakeParty`.
 
 ### Desktop tests
 

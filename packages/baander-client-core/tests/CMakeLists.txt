@@ -59,6 +59,9 @@ add_executable(baander_client_tests
     media/viewing_progress_test.cpp
     media/viewing_test.cpp
     members/pin_store_test.cpp
+    party/party_client_test.cpp
+    party/party_clock_test.cpp
+    party/party_playback_test.cpp
     platform/player_test.cpp
     playback/endpoint_client_test.cpp
     playback/music_interruption_test.cpp

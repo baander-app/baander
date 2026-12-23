@@ -1,0 +1,331 @@
+#include "baander/client/party/party_client.h"
+
+#include "baander/client/api/fetch.h"
+#include "baander/client/base/url.h"
+
+#include <algorithm>
+#include <array>
+#include <utility>
+
+namespace baander::client {
+
+namespace {
+
+/** The wait before a failed read runs again; it doubles up to the longest. */
+constexpr seconds kFirstRetry{1};
+constexpr seconds kLongestRetry{30};
+
+/** The notices after which the account no longer takes part in the party they name. */
+constexpr auto kDepartures = std::to_array<std::string_view>({
+    "left", "removed", "removed_by_administrator", "access_ended", "party_ended", "party_ended_by_administrator",
+});
+
+/** The codes of the party's own refusals; the socket's `error` messages also carry others. */
+constexpr auto kRefusals = std::to_array<std::string_view>({
+    "party_ended", "party_full", "party_join_declined", "party_removed_by_host", "party_removed_by_administrator",
+    "parties_switched_off", "party_concurrent_limit", "party_no_stream_free", "party_may_not_host", "party_queue_full",
+    "party_in_another_party", "party_not_invited", "party_invitee_removed_by_administrator", "party_room_busy",
+});
+
+bool contains(const auto &names, std::string_view name)
+{
+    return std::ranges::find(names, name) != names.end();
+}
+
+std::string pathOf(const std::string &session, std::string_view rest = {})
+{
+    return ("/api/party/sessions/" + percentEncoded(session)).append(rest);
+}
+
+} // namespace
+
+PartyClient::PartyClient(Loop &loop)
+    : loop_(loop)
+    , clock_(loop, [this](std::int64_t number) {
+        if (socket_ != nullptr) socket_->send(Json::object({{"type", "party.time"}, {"clientTime", number}}));
+    })
+    , retryTimer_(loop, [this] { read(); })
+{
+}
+
+// The account and its connection
+
+void PartyClient::attach(ApiClient &api, const std::string &user, LiveSocket &socket)
+{
+    if (api_ == &api && socket_ == &socket && user_ == user) return;
+    const bool forgot = forget();
+    api_ = &api;
+    socket_ = &socket;
+    user_ = user;
+    attachment_.connect(socket.connected, [this] { opened(); });
+    attachment_.connect(socket.disconnected, [this] { closed(); });
+    attachment_.connect(socket.messageReceived, [this](const Json &message) { receive(message); });
+    if (socket.isConnected()) opened();
+    else if (forgot) changed();
+}
+
+void PartyClient::detach()
+{
+    if (forget()) changed();
+}
+
+bool PartyClient::forget()
+{
+    if (api_ == nullptr) return false;
+    attachment_.restart();
+    stopReading();
+    clock_.stop();
+    api_ = nullptr;
+    socket_ = nullptr;
+    user_.clear();
+    connected_ = false;
+    sessionId_.clear();
+    state_ = {};
+    room_.clear();
+    leaveOnceConnected_.clear();
+    return true;
+}
+
+void PartyClient::handleSessionEnded()
+{
+    closed();
+}
+
+void PartyClient::opened()
+{
+    room_.clear();
+    clock_.stop();
+    connected_ = true;
+    retryDelay_ = kFirstRetry;
+    auto start = attachment_.callback([this] {
+        if (leaveOnceConnected_.empty()) return read();
+        // Read only afterwards: the list still names the party until then.
+        api_->send(jsonRequest("POST", pathOf(std::exchange(leaveOnceConnected_, {}), "/leave"), Json::object()),
+                   attachment_.callback([this](const ApiAnswer &) { read(); }));
+    });
+    changed();
+    start();
+}
+
+void PartyClient::closed()
+{
+    if (!connected_) return;
+    room_.clear();
+    stopReading();
+    clock_.stop();
+    connected_ = false;
+    changed();
+}
+
+// Reading the party
+
+void PartyClient::read()
+{
+    if (!connected_) return;
+    stopReading();
+    api_->send(getRequest("/api/party/sessions/"), reading_.callback([this](const ApiAnswer &answer) { listed(answer); }));
+}
+
+void PartyClient::listed(const ApiAnswer &answer)
+{
+    if (!answer.ok()) return readFailed();
+    // The account takes part in one party at most, so a party that is no longer listed is over for it.
+    const Json &parties = answer.json()["data"];
+    const bool isListed = std::ranges::any_of(parties.items(), [this](const Json &party) {
+        return party["publicId"].string() == sessionId_;
+    });
+    auto next = reading_.callback([this] {
+        if (!sessionId_.empty()) readState();
+    });
+    if (!isListed) setFollowed(parties.at(0)["publicId"].string());
+    next();
+}
+
+void PartyClient::readState()
+{
+    enterRoom();
+    if (!clock_.isRunning()) clock_.start();
+    api_->send(getRequest(pathOf(sessionId_)), reading_.callback([this](const ApiAnswer &answer) {
+        if (!answer.ok()) return readFailed();
+        retryDelay_ = kFirstRetry;
+        applyState(answer.json()["data"]);
+    }));
+}
+
+void PartyClient::readFailed()
+{
+    retryTimer_.start(retryDelay_);
+    retryDelay_ = std::min<milliseconds>(retryDelay_ * 2, kLongestRetry);
+}
+
+void PartyClient::stopReading()
+{
+    reading_.restart();
+    retryTimer_.stop();
+}
+
+void PartyClient::setFollowed(std::string session)
+{
+    if (sessionId_ == session) return;
+    sessionId_ = std::move(session);
+    state_ = {};
+    if (sessionId_.empty()) {
+        stopReading();
+        clock_.stop();
+        room_.clear();
+    }
+    changed();
+}
+
+void PartyClient::applyState(const Json &state)
+{
+    if (sessionId_.empty() || state["publicId"].string() != sessionId_) return;
+    // Revisions only grow, and the server may send one more than once.
+    if (state["revision"].integer() < state_["revision"].integer() || state == state_) return;
+    state_ = state;
+    changed();
+}
+
+const Json &PartyClient::ownMember() const
+{
+    static const Json kNobody;
+    const Json::Array &members = state_["members"].items();
+    const auto own = std::ranges::find_if(members, [this](const Json &member) { return member["userId"].string() == user_; });
+    return own == members.end() ? kNobody : *own;
+}
+
+bool PartyClient::hasControl() const
+{
+    const std::string host = state_["hostUserId"].string();
+    return !host.empty() && (host == user_ || state_["controlShared"].boolean());
+}
+
+// What the account asks
+
+void PartyClient::enterRoom()
+{
+    if (room_ != sessionId_ && send("party.join")) room_ = sessionId_;
+}
+
+void PartyClient::follow(const std::string &session)
+{
+    if (api_ == nullptr || session.empty()) return;
+    // The account has joined again since it left.
+    if (leaveOnceConnected_ == session) leaveOnceConnected_.clear();
+    auto start = attachment_.callback([this] { read(); });
+    setFollowed(session);
+    start();
+}
+
+bool PartyClient::playHere(const std::string &device)
+{
+    if (!send("party.join", Json::object({{"deviceId", device}}))) return false;
+    room_ = sessionId_;
+    return true;
+}
+
+void PartyClient::leave(Done done)
+{
+    if (sessionId_.empty() || send("party.leave")) {
+        attachment_.post(loop_, [done = std::move(done)] { done({}); });
+        return setFollowed({});
+    }
+    api_->send(jsonRequest("POST", pathOf(sessionId_, "/leave"), Json::object()),
+               attachment_.callback([this, done = std::move(done), session = sessionId_](const ApiAnswer &answer) {
+        const bool later = !connected_ && (answer.status == 0 || answer.error != HttpError::None);
+        if (later) leaveOnceConnected_ = session;
+        std::optional<Failure> failure;
+        if (!answer.ok() && !later) failure = failureOf(answer, loop_.wallNow());
+        auto tell = attachment_.callback([done, failure] { done(failure); });
+        if (!failure && sessionId_ == session) setFollowed({});
+        tell();
+    }));
+}
+
+bool PartyClient::command(std::string_view action, std::optional<double> position)
+{
+    return request("party.command", Json::object({{"action", action}}).setPresent("position", position));
+}
+
+bool PartyClient::stepOut()
+{
+    return request("party.step");
+}
+
+bool PartyClient::returnToParty()
+{
+    return request("party.return");
+}
+
+bool PartyClient::report(Json report)
+{
+    return send("party.report", std::move(report));
+}
+
+bool PartyClient::request(std::string_view type, Json message)
+{
+    message.set("requestId", loop_.uuid());
+    return send(type, std::move(message));
+}
+
+bool PartyClient::send(std::string_view type, Json message)
+{
+    if (sessionId_.empty() || !connected_) return false;
+    message.set("type", type);
+    message.set("sessionId", sessionId_);
+    return socket_->send(message);
+}
+
+void PartyClient::addToQueue(const std::string &kind, std::vector<std::string> ids, Done done)
+{
+    if (sessionId_.empty()) {
+        return scope_.post(loop_, [done = std::move(done)] { done(failure("no_party", "You are not in a party.")); });
+    }
+    addNext(kind, std::move(ids), std::move(done));
+}
+
+void PartyClient::addNext(const std::string &kind, std::vector<std::string> ids, Done done)
+{
+    const Json body = Json::object({
+        {"requestId", loop_.uuid()},
+        {"item", Json::object({{"type", kind}, {"id", ids.front()}})},
+    });
+    ids.erase(ids.begin());
+    api_->send(jsonRequest("POST", pathOf(sessionId_, "/queue"), body),
+               attachment_.callback([this, kind, ids = std::move(ids), done = std::move(done), session = sessionId_](const ApiAnswer &answer) {
+        if (!answer.ok()) return done(failureOf(answer, loop_.wallNow()));
+        if (ids.empty()) return done({});
+        if (sessionId_ == session) addNext(kind, ids, done);
+    }));
+}
+
+// What the server says
+
+void PartyClient::receive(const Json &message)
+{
+    const std::string type = message["type"].string();
+    const std::string session = message["sessionId"].string();
+    if (type == "party.state") {
+        applyState(message["party"]);
+    } else if (type == "party.time") {
+        if (const auto time = parseIsoTime(message["serverTime"].string())) clock_.receive(message["clientTime"].integer(), *time);
+    } else if (type == "party.notice") {
+        receiveNotice(session, message["notice"].string());
+    } else if (type == "party.member_event" && session == sessionId_) {
+        memberEvent(message["userId"].string(), message["action"].string(), message["reason"].string());
+    } else if (type == "error" && contains(kRefusals, message["reason"].string())) {
+        refused(message["reason"].string(), message["message"].string());
+    }
+}
+
+void PartyClient::receiveNotice(const std::string &session, const std::string &notice)
+{
+    if (session.empty() || notice.empty()) return;
+    auto tell = scope_.callback([this, session, notice] { noticeReceived(session, notice); });
+    if (session == sessionId_ && contains(kDepartures, notice)) setFollowed({});
+    // The account joined or started a party on another of its devices.
+    else if (session != sessionId_ && notice == "joined") follow(session);
+    tell();
+}
+
+} // namespace baander::client

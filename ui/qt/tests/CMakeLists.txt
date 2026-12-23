@@ -70,10 +70,6 @@ qt_add_executable(tst_song_lookup core/tst_song_lookup.cpp)
 target_link_libraries(tst_song_lookup PRIVATE core Qt6::Test)
 add_test(NAME tst_song_lookup COMMAND tst_song_lookup)
 
-qt_add_executable(tst_party_client core/tst_party_client.cpp)
-target_link_libraries(tst_party_client PRIVATE core Qt6::Test Qt6::WebSockets)
-add_test(NAME tst_party_client COMMAND tst_party_client)
-
 qt_add_executable(tst_send_arbitrator core/tst_send_arbitrator.cpp)
 target_link_libraries(tst_send_arbitrator PRIVATE core Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_send_arbitrator COMMAND tst_send_arbitrator)
@@ -411,7 +407,7 @@ if(BAANDER_NODE_EXECUTABLE)
 endif()
 
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config
-    tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client tst_playback_queue tst_song_lookup tst_party_client
+    tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client tst_playback_queue tst_song_lookup
     tst_watch_together tst_playback_overlay tst_desktop_image_provider tst_input_mapping tst_input_manager
     tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_engine_playback_adapter tst_ui_mode_store tst_desktop_integration tst_catalog_models
     tst_viewing_client tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration
