@@ -213,6 +213,7 @@ qt_add_qml_module(desktop_screens
         admin/library/VideoMatchReviewSection.qml
         admin/library/VideoLibrarySettingsPanel.qml
         admin/library/IntroAnalysisPanel.qml
+        admin/security/DialogActions.qml
         admin/security/UsersTab.qml
         admin/security/LoginBlocksTab.qml
         admin/security/OAuthClientsTab.qml

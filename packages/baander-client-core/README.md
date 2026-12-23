@@ -35,6 +35,7 @@ the Swift package and runs its tests.
 | `include/baander/client/live` | The live connection and what a change on the server makes stale |
 | `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
 | `include/baander/client/members` | The PINs of the members of a shared device |
+| `include/baander/client/admin` | What administrators enter for users and OAuth clients, checked by the server's rules, and what their rows say |
 | `include/baander/client/playback` | The music queue and its stored copy, music playback on the app's player, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |
 | `include/baander/client/party` | The party the account takes part in: its state and requests, the server's clock, and playback that keeps to the party's position |
 | `include/baander/client/downloads` | Downloads: names, the stored list, transfers, progress made offline, and what one account sees |
@@ -79,6 +80,14 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 | `search.music` | `artists`, `albums` and `songs` for the words `q`, at most as many as the parameters of these names say, or 20. It is loading until all three are there; a failure of one leaves the others |
 | `search.movies` | `movies`, `people`, `franchises` and `collections` for the words `q` |
 | `movies.movie` | The movie `movieId` |
+| `library.libraries` | A list without parts: the libraries that the account can see |
+| `admin.users` | A list, with `role`, `disabled`. A row also has `label`, `roleLabels`, `admin`, `superAdmin` |
+| `admin.settings` | A list without parts: the server's settings |
+| `admin.userPermissions` | `createUsers`: whether the server lets administrators who are no super admins create users |
+| `admin.userSettings` | A list without parts, of the user `publicId`. A row also has `choice`: the option that the user has chosen, or null when the server's default applies |
+| `admin.libraryAccess` | A list without parts: each library, and whether the user `userId` may see it |
+| `admin.oauthClients` | A list without parts. A row also has `typeLabel`, `authMethodLabel`, `canRotateSecret`, `canReplaceKeys`, `canRevoke` |
+| `admin.loginBlocks` | A list |
 | `live.changes` | `families` of data to read again. It reports nothing before the first change |
 
 A list or another state read from the server has these members. It reads again when the server
@@ -131,6 +140,23 @@ those of the server's list. A call instead of a watch gives the first answer.
 | `favorites.set` | `kind`, `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
 | `genres.create` | `name`, `slug`, `mbid` | the genre |
 | `genres.slug` | `name` | `slug` to offer |
+| `users.create` | `email`, `name`, `password`, `roles` | the user |
+| `users.createGuest` | `name`, `expiry`, `libraries` (ids) | the setup link, which no state has |
+| `users.update` | `user` (its row), `name`, `email`; `languageSetting` (its row) and `language`, or null for the server's default | the user |
+| `users.setRoles` | `publicId`, `admin`, `superAdmin` | the server's |
+| `users.setLibraries` | `userId`, `libraries`: the changed ones, each with `libraryId`, `name`, `granted` | nothing. A failure names the libraries that were not saved |
+| `users.resetPassword` | `publicId`, `password`, `confirmation` | `message` |
+| `users.extendGuest` | `publicId`, `expiry` | the server's |
+| `users.renewSetupLink` | `publicId` | the setup link, which no state has |
+| `users.toggleHosting` | `publicId` | `mayHost` |
+| `users.setSetting` | the setting's row with the new `value`, and `publicId` | the setting |
+| `users.resetSetting` | `publicId`, `key` | the setting |
+| `users.delete`, `users.resetTotp`, `users.verifyEmail`, `users.enable`, `users.disable` | `publicId` | the server's |
+| `oauthClients.create` | `name`, `type`, `redirectUris` (text, one address per line), `authMethod`; `jwksUri` or `jwks` (text) for signing keys | the client, with a `clientSecret` that no state has |
+| `oauthClients.rotateSecret` | `clientId` | `clientSecret`, which no state has |
+| `oauthClients.replaceKeys` | `clientId`, `jwksUri` or `jwks` (text) | the client |
+| `oauthClients.revoke` | `clientId` | the server's |
+| `loginBlocks.delete`, `loginBlocks.deleteAll` | `publicId`, or nothing | the server's |
 
 `music.tracks` reads the songs of an album or an artist that has none in its `item`, and leaves out the
 ones that cannot be played. It fails with `song_unavailable`, `album_empty` or `nothing_playable`. One

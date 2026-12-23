@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -84,6 +85,28 @@ TestCase {
         AdminSecurityPage {}
     }
 
+    Component {
+        id: textComponent
+        TextEdit {}
+    }
+
+    Component {
+        id: clientComponent
+        ScriptedClient {}
+    }
+
+    function createClient(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        return client;
+    }
+
+    /** Waits for the answer to the operation of a dialog, and for the dialog when it opens again. */
+    function finish(tab, state) {
+        tryCompare(tab, state + "Busy", false);
+        wait(0);
+    }
+
     function ok(data, status) {
         return { ok: true, status: status || 200, data: data, error: "", errorCode: "", errorReason: "",
             retryAfterSeconds: 0, networkError: false };
@@ -102,8 +125,7 @@ TestCase {
     }
 
     function createPage(api, auth, router) {
-        const properties = { api: api, auth: auth };
-        if (router !== undefined) properties.router = router;
+        const properties = Object.assign({ client: createClient(api), auth: auth }, router !== undefined ? { router: router } : {});
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, properties);
         wait(0);
         return page;
@@ -168,12 +190,12 @@ TestCase {
         verify(tab.nextButton.enabled);
         verify(!tab.previousButton.enabled);
         tab.nextPage();
-        wait(0);
-        compare(lastCall(api, "GET", "/api/admin/login-blocks").query.offset, 25);
+        tryVerify(() => lastCall(api, "GET", "/api/admin/login-blocks").query.offset === 25);
+        tryCompare(tab, "loading", false);
         verify(tab.previousButton.enabled);
         tab.previousPage();
-        wait(0);
-        compare(lastCall(api, "GET", "/api/admin/login-blocks").query.offset, 0);
+        tryVerify(() => lastCall(api, "GET", "/api/admin/login-blocks").query.offset === 0);
+        tryCompare(tab, "loading", false);
 
         // Delete one with refusal then confirmation.
         state.deleteFail = true;
@@ -181,12 +203,12 @@ TestCase {
         wait(0);
         verify(tab.deleteDialog.opened);
         tab.deleteDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "delete");
         compare(tab.deleteError, "Delete refused");
         verify(tab.deleteDialog.opened);
         state.deleteFail = false;
         tab.deleteDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "delete");
         verify(lastCall(api, "DELETE", "/api/admin/login-blocks/block-1") !== null);
         compare(tab.noticeText, "Login block deleted.");
         verify(tab.deleteDialog.opened === false);
@@ -198,12 +220,12 @@ TestCase {
         wait(0);
         verify(tab.clearDialog.opened);
         tab.clearDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "clear");
         compare(tab.clearError, "Super admin required");
         verify(tab.clearDialog.opened);
         state.clearFail = false;
         tab.clearDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "clear");
         verify(lastCall(api, "DELETE", "/api/admin/login-blocks") !== null);
         compare(tab.noticeText, "All login blocks deleted.");
         verify(tab.clearDialog.opened === false);
@@ -212,12 +234,10 @@ TestCase {
         state.loadFail = true;
         state.total = 1;
         tab.reload();
-        wait(0);
-        compare(tab.errorText, "Blocks unavailable");
+        tryCompare(tab, "errorText", "Blocks unavailable");
         state.loadFail = false;
         tab.reload();
-        wait(0);
-        compare(tab.errorText, "");
+        tryCompare(tab, "errorText", "");
 
         // Ordinary admins cannot clear all; the server requires a super admin.
         const adminAuth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
@@ -305,32 +325,23 @@ TestCase {
         tryCompare(tab, "loading", false);
         compare(tab.clients.length, 4);
         verify(tab.createClientButton.visible);
-        compare(tab.clientTypeLabel("first_party"), "First party");
-        compare(tab.authMethodLabel("private_key_jwt"), "Signing keys");
-
-        // Client-side redirect validation rejects public HTTP and fragments.
-        verify(tab.redirectUriProblem("http://example.com/cb").indexOf("loopback") >= 0);
-        verify(tab.redirectUriProblem("https://app.baander.app/cb#frag").indexOf("fragment") >= 0);
-        verify(tab.redirectUriProblem("https://user:pass@app.baander.app/cb").indexOf("credentials") >= 0);
-        compare(tab.redirectUriProblem("http://127.0.0.1:8123/cb"), null);
-        compare(tab.redirectUriProblem("app.baander.tv:/callback"), null);
-        verify(tab.redirectUriProblem("baander:/callback").indexOf("reverse domain") >= 0);
-        compare(tab.redirectUrisProblem([]), "Add at least one redirect URI.");
+        compare(tab.clients[0].typeLabel, "First party");
+        compare(tab.clients[2].authMethodLabel, "Signing keys");
 
         // Create public client; invalid redirect is refused before the API call.
         tab.openCreate();
         wait(0);
         tab.createName = "My App";
         tab.createType = "public";
-        tab.createRedirectText = "http://example.com/cb";
+        tab.createRedirectText = "http://player.baander.app/cb";
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         verify(tab.createError.indexOf("loopback") >= 0);
         compare(lastCall(api, "POST", "/api/admin/oauth/clients"), null);
         verify(tab.createDialog.opened);
         tab.createRedirectText = "https://app.baander.app/cb\napp.baander.tv:/callback";
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         const publicCall = lastCall(api, "POST", "/api/admin/oauth/clients");
         verify(publicCall !== null);
         compare(publicCall.body.name, "My App");
@@ -347,15 +358,21 @@ TestCase {
         tab.createRedirectText = "https://app.baander.app/cb";
         tab.createAuthMethod = "client_secret_post";
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         const secretCall = lastCall(api, "POST", "/api/admin/oauth/clients");
         compare(secretCall.body.type, "confidential");
         verify(tab.createResult !== null);
         compare(tab.createResult.clientSecret, "secret-xyz");
         tryVerify(function() { return tab.createDialog.opened; });
+        tab.copyText(tab.createResult.clientSecret);
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         verify(tab.createResult === null);
+        // Only the clipboard has the secret now.
+        compare(findChild(tab, "oauthClipboard").text, "");
+        const target = createTemporaryObject(textComponent, testCase);
+        target.paste();
+        compare(target.text, "secret-xyz");
         verify(tab.createDialog.opened === false);
 
         // Create private_key_jwt client with inline JWKS validation.
@@ -366,18 +383,18 @@ TestCase {
         tab.createRedirectText = "https://app.baander.app/cb";
         tab.createAuthMethod = "private_key_jwt";
         tab.createKeyKind = "jwksUri";
-        tab.createKeyValue = "http://bad.example/jwks";
+        tab.createKeyValue = "http://keys.baander.app/jwks";
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         verify(tab.createError.indexOf("https") >= 0);
         tab.createKeyKind = "jwks";
         tab.createKeyValue = "{\"keys\":[]}";
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         verify(tab.createError.indexOf("keys") >= 0);
         tab.createKeyValue = "{\"keys\":[{\"kty\":\"EC\",\"kid\":\"k1\"}]}";
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         const keyCall = lastCall(api, "POST", "/api/admin/oauth/clients");
         compare(keyCall.body.authMethod, "private_key_jwt");
         compare(keyCall.body.jwks.keys.length, 1);
@@ -390,7 +407,7 @@ TestCase {
         tab.createName = "Taken";
         tab.createRedirectText = "https://app.baander.app/cb";
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         compare(tab.createError, "Name already used");
         tryVerify(function() { return tab.createDialog.opened; });
         state.createFail = false;
@@ -399,39 +416,39 @@ TestCase {
 
         // Rotate secret.
         tryCompare(tab, "loading", false);
-        tab.openRotate(state.clients[1]);
+        tab.openRotate(tab.clients[1]);
         wait(0);
         tab.rotateDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "rotate");
         const rotateCall = lastCall(api, "POST", "/api/admin/oauth/clients/secret-1/rotate-secret");
         verify(rotateCall !== null);
         compare(tab.rotateSecret, "rotated-secret");
         tryVerify(function() { return tab.rotateDialog.opened; });
         tab.rotateDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "rotate");
         compare(tab.rotateSecret, "");
         verify(tab.rotateDialog.opened === false);
 
         // Replace keys with URL, then refusal visible.
         tryCompare(tab, "loading", false);
-        tab.openReplace(state.clients[2]);
+        tab.openReplace(tab.clients[2]);
         wait(0);
         tab.replaceKind = "jwksUri";
         tab.replaceValue = "https://app.baander.app/new-jwks.json";
         tab.replaceKeysDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "replace");
         const replaceCall = lastCall(api, "POST", "/api/admin/oauth/clients/keys-1/keys");
         compare(replaceCall.body.jwksUri, "https://app.baander.app/new-jwks.json");
         compare(tab.noticeText, "Client keys replaced.");
         verify(tab.replaceKeysDialog.opened === false);
 
         state.keysFail = true;
-        tab.openReplace(state.clients[2]);
+        tab.openReplace(tab.clients[2]);
         wait(0);
         tab.replaceKind = "jwks";
         tab.replaceValue = "{\"keys\":[{\"kty\":\"EC\"}]}";
         tab.replaceKeysDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "replace");
         compare(tab.replaceError, "Invalid JWKS");
         tryVerify(function() { return tab.replaceKeysDialog.opened; });
         state.keysFail = false;
@@ -441,15 +458,15 @@ TestCase {
         // Revoke with confirmation and error visibility.
         tryCompare(tab, "loading", false);
         state.revokeFail = true;
-        tab.openRevoke(state.clients[1]);
+        tab.openRevoke(tab.clients[1]);
         wait(0);
         tab.revokeDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "revoke");
         compare(tab.revokeError, "Revoke refused");
         verify(tab.revokeDialog.opened);
         state.revokeFail = false;
         tab.revokeDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "revoke");
         verify(lastCall(api, "POST", "/api/admin/oauth/clients/secret-1/revoke") !== null);
         compare(tab.noticeText, "Client revoked.");
         verify(tab.revokeDialog.opened === false);
@@ -479,12 +496,10 @@ TestCase {
 
         state.loadFail = true;
         tab.reload();
-        wait(0);
-        compare(tab.errorText, "Clients unavailable");
+        tryCompare(tab, "errorText", "Clients unavailable");
         state.loadFail = false;
         tab.reload();
-        wait(0);
-        compare(tab.errorText, "");
+        tryCompare(tab, "errorText", "");
 
         page.selectTab("login-blocks");
         compare(router.lastReplacement, "/admin/security?tab=login-blocks");

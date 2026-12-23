@@ -15,7 +15,7 @@ FocusScope {
     property string route: ""
     property string routeName: "admin.security"
     property string title: "Security"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     /** Empty until the route is read, so that no other tab is loaded first. */
     property string currentTab: ""
@@ -157,7 +157,7 @@ FocusScope {
                     id: unavailableState
                     objectName: "adminSecurityUnavailableState"
                     anchors.fill: parent
-                    visible: root.isAdmin && root.api === null
+                    visible: root.isAdmin && root.client === null
                     title: "Administrator API is not available"
                     message: "The desktop session is not connected to a server."
                     retryText: ""
@@ -171,8 +171,8 @@ FocusScope {
                     anchors.rightMargin: 24
                     anchors.topMargin: 12
                     anchors.bottomMargin: 12
-                    visible: root.isAdmin && root.api !== null
-                    active: root.isAdmin && root.api !== null
+                    visible: root.isAdmin && root.client !== null
+                    active: root.isAdmin && root.client !== null
                     sourceComponent: {
                         if (root.currentTab === "login-blocks") return loginBlocksComponent;
                         if (root.currentTab === "oauth-clients") return oauthClientsComponent;
@@ -186,7 +186,7 @@ FocusScope {
     Component {
         id: usersComponent
         UsersTab {
-            api: root.api
+            client: root.client
             auth: root.auth
         }
     }
@@ -194,7 +194,7 @@ FocusScope {
     Component {
         id: loginBlocksComponent
         LoginBlocksTab {
-            api: root.api
+            client: root.client
             auth: root.auth
         }
     }
@@ -202,7 +202,7 @@ FocusScope {
     Component {
         id: oauthClientsComponent
         OAuthClientsTab {
-            api: root.api
+            client: root.client
             auth: root.auth
         }
     }

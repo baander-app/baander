@@ -802,7 +802,7 @@ stays open for its hardware checks, and the
 features the Electron desktop app has and the Qt client lacks. Open:
 
 - Client core: films, disc menus and the coordination of playback are still written
-  against Qt, and 117 files of the Qt client name 414 server routes
+  against Qt, and 114 files of the Qt client name 383 server routes
   (`node ui/qt/scripts/check-domain-routes.mjs`). The
   [client core plan](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md) moves
   them, area by area (U11 to U14 and U17 to U26).

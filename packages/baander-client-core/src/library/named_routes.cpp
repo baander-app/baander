@@ -92,6 +92,23 @@ void tell(Resource &resource, WatchCommand command)
     }
 }
 
+std::expected<ApiRequest, Failure> filledRequest(std::string method, std::string_view path, Json parameters, const EntryCheck &check)
+{
+    if (!parameters.isObject()) parameters = Json::object();
+    auto filled = filledPath(path, parameters);
+    if (!filled) return std::unexpected(std::move(filled.error()));
+    if (check) {
+        auto body = check(parameters);
+        if (!body) return std::unexpected(std::move(body.error()));
+        parameters = std::move(*body);
+    }
+    if (method != "DELETE" || !parameters.empty()) return jsonRequest(std::move(method), std::move(*filled), parameters);
+    ApiRequest request;
+    request.method = std::move(method);
+    request.path = std::move(*filled);
+    return request;
+}
+
 void NamedRoutes::read(std::string name, ResourceRequest request)
 {
     read(std::move(name), [request = std::move(request)](Json &) { return request; });
@@ -136,23 +153,13 @@ void NamedRoutes::read(std::string name, RequestOf requestOf, Follow follow)
     });
 }
 
-void NamedRoutes::write(std::string name, std::string method, std::string path)
+void NamedRoutes::write(std::string name, std::string method, std::string path, EntryCheck check)
 {
-    names_.addOperation(std::move(name), [this_ = *this, method = std::move(method), path = std::move(path)](const NamedCall &call, const Registry::Report &report) mutable {
-        Json parameters = call.parameters.isObject() ? call.parameters : Json::object();
-        auto filled = filledPath(path, parameters);
-        if (!filled) {
-            report(std::unexpected(std::move(filled.error())));
-            return Connection();
-        }
-        ApiRequest request;
-        if (method == "DELETE" && parameters.empty()) {
-            request.method = method;
-            request.path = std::move(*filled);
-        } else {
-            request = jsonRequest(method, std::move(*filled), parameters);
-        }
-        return this_.send(std::move(request), report);
+    names_.addOperation(std::move(name), [this_ = *this, method = std::move(method), path = std::move(path), check = std::move(check)](const NamedCall &call, const Registry::Report &report) mutable {
+        auto request = filledRequest(method, path, call.parameters, check);
+        if (request) return this_.send(std::move(*request), report);
+        report(std::unexpected(std::move(request.error())));
+        return Connection();
     });
 }
 

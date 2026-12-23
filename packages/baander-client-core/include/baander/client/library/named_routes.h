@@ -23,6 +23,15 @@ std::expected<std::string, Failure> filledPath(std::string_view path, Json &para
 /** Does to the resource what a screen tells the state that it watches. */
 void tell(Resource &resource, WatchCommand command);
 
+/** Makes the body to send of what a person entered, or says what is wrong with it. */
+using EntryCheck = std::function<std::expected<Json, Failure>(const Json &entered)>;
+
+/**
+ * A change that sends the parameters that are not in its path as a JSON body, or what the check makes of
+ * them. A DELETE without any has no body.
+ */
+std::expected<ApiRequest, Failure> filledRequest(std::string method, std::string_view path, Json parameters, const EntryCheck &check = {});
+
 /** Adds a server's data to the names, and the changes a client makes to it. */
 class NamedRoutes
 {
@@ -42,10 +51,8 @@ public:
     /** Connects one watch with what changes it besides the server. The scope ends with the watch. */
     using Follow = std::function<void(const Json &parameters, Resource &resource, Scope &scope)>;
     void read(std::string name, RequestOf requestOf, Follow follow = {});
-    /**
-     * An operation that sends its other parameters as a JSON body. Its value is the data of the answer.
-     */
-    void write(std::string name, std::string method, std::string path);
+    /** An operation that sends a filledRequest(), or nothing when the check refuses. Its value is the data of the answer. */
+    void write(std::string name, std::string method, std::string path, EntryCheck check = {});
     /** An operation that posts the picture it was given under the name of a form's field. */
     void upload(std::string name, std::string path, std::string field);
     /**

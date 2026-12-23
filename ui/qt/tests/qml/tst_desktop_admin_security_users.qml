@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -54,6 +55,23 @@ TestCase {
     Component {
         id: pageComponent
         AdminSecurityPage {}
+    }
+
+    Component {
+        id: clientComponent
+        ScriptedClient {}
+    }
+
+    function createClient(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        return client;
+    }
+
+    /** Waits for the answer to the operation of a dialog, and for the dialog when it opens again. */
+    function finish(tab, state) {
+        tryCompare(tab, state + "Busy", false);
+        wait(0);
     }
 
     function ok(data) {
@@ -244,7 +262,7 @@ TestCase {
     }
 
     function createPage(api, auth) {
-        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, { api: api, auth: auth });
+        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, { client: createClient(api), auth: auth });
         wait(0);
         return page;
     }
@@ -275,31 +293,29 @@ TestCase {
         tryCompare(tab, "loading", false);
         compare(tab.users.length, 3);
         compare(tab.total, 60);
-        compare(tab.roleLabel("ROLE_SUPER_ADMIN"), "SUPER_ADMIN");
+        compare(tab.users[0].roleLabels, ["USER", "ADMIN", "SUPER_ADMIN"]);
         verify(tab.nextButton.enabled);
         verify(!tab.previousButton.enabled);
         tab.setRoleFilter("ROLE_ADMIN");
-        wait(0);
-        compare(lastCall(api, "GET", "/api/admin/users").query.role, "ROLE_ADMIN");
+        tryVerify(() => lastCall(api, "GET", "/api/admin/users").query.role === "ROLE_ADMIN");
+        tryCompare(tab, "loading", false);
         tab.setStatusFilter("disabled");
-        wait(0);
-        compare(lastCall(api, "GET", "/api/admin/users").query.disabled, true);
+        tryVerify(() => lastCall(api, "GET", "/api/admin/users").query.disabled === true);
+        tryCompare(tab, "loading", false);
         tab.nextPage();
-        wait(0);
-        compare(lastCall(api, "GET", "/api/admin/users").query.offset, 50);
+        tryVerify(() => lastCall(api, "GET", "/api/admin/users").query.offset === 50);
+        tryCompare(tab, "loading", false);
         tab.previousPage();
-        wait(0);
-        compare(lastCall(api, "GET", "/api/admin/users").query.offset, 0);
+        tryVerify(() => lastCall(api, "GET", "/api/admin/users").query.offset === 0);
+        tryCompare(tab, "loading", false);
 
         // List error and retry.
         state.failUsers = true;
         tab.reloadUsers();
-        wait(0);
-        compare(tab.errorText, "Users unavailable");
+        tryCompare(tab, "errorText", "Users unavailable");
         state.failUsers = false;
         tab.reloadUsers();
-        wait(0);
-        compare(tab.errorText, "");
+        tryCompare(tab, "errorText", "");
 
         // 403 gives the server's list-denied message.
         const deniedApi = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem);
@@ -330,7 +346,7 @@ TestCase {
         tab.createPassword = "password1";
         tab.createRole = "ROLE_ADMIN";
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         const createCall = lastCall(api, "POST", "/api/admin/users");
         compare(createCall.body.email, "new@baander.app");
         compare(createCall.body.name, "New User");
@@ -345,7 +361,7 @@ TestCase {
         tab.createName = "Bad";
         tab.createPassword = "password1";
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         compare(tab.createError, "Email already taken");
         verify(tab.createDialog.opened);
         state.failCreate = false;
@@ -364,7 +380,7 @@ TestCase {
         tab.editEmail = "new-admin@baander.app";
         tab.editLanguageSelection = "de";
         tab.editDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "edit");
         const languageCall = lastCall(api, "PUT", "/api/admin/users/user-1/settings/language");
         verify(languageCall !== null);
         compare(languageCall.body.value, "de");
@@ -380,7 +396,7 @@ TestCase {
         tab.rolesAdmin = true;
         tab.rolesSuperAdmin = true;
         tab.rolesDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "roles");
         const rolesCall = lastCall(api, "POST", "/api/admin/users/user-1/roles");
         compare(rolesCall.body.roles.length, 3);
         compare(rolesCall.body.roles[2], "ROLE_SUPER_ADMIN");
@@ -394,6 +410,7 @@ TestCase {
         tab.toggleLibraryAccess("lib1", false);
         tab.toggleLibraryAccess("lib2", true);
         tab.librariesDialog.confirmButton.activate();
+        tryCompare(tab, "librariesSaving", false);
         wait(0);
         verify(lastCall(api, "DELETE", "/api/admin/users/user-1/libraries/lib1") !== null);
         const grantCall = lastCall(api, "PUT", "/api/admin/users/user-1/libraries/lib2");
@@ -407,17 +424,17 @@ TestCase {
         tab.resetPasswordValue = "short";
         tab.resetPasswordConfirm = "short";
         tab.resetPasswordDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "resetPassword");
         verify(tab.resetPasswordError.indexOf("at least 8") >= 0);
         verify(tab.resetPasswordDialog.opened);
         tab.resetPasswordValue = "newpass123";
         tab.resetPasswordConfirm = "different";
         tab.resetPasswordDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "resetPassword");
         verify(tab.resetPasswordError.indexOf("do not match") >= 0);
         tab.resetPasswordConfirm = "newpass123";
         tab.resetPasswordDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "resetPassword");
         const passwordCall = lastCall(api, "POST", "/api/admin/users/user-1/reset-password");
         verify(passwordCall !== null);
         compare(passwordCall.body.password, "newpass123");
@@ -429,13 +446,13 @@ TestCase {
         wait(0);
         verify(tab.resetTotpDialog.opened);
         tab.resetTotpDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "resetTotp");
         verify(lastCall(api, "POST", "/api/admin/users/user-1/reset-totp") !== null);
         compare(tab.actionNotice, "TOTP is off.");
 
         // Verify email.
         tab.verifyUserEmail(tab.users[0]);
-        wait(0);
+        tryCompare(tab, "actionNotice", "Email marked verified.");
         verify(lastCall(api, "POST", "/api/admin/users/user-1/verify-email") !== null);
         compare(tab.actionNotice, "Email marked verified.");
 
@@ -448,7 +465,7 @@ TestCase {
         wait(0);
         compare(tab.toggleDialog.title, "Enable User");
         tab.toggleDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "toggle");
         verify(lastCall(api, "POST", "/api/admin/users/user-3/enable") !== null);
         compare(tab.actionNotice, "User enabled.");
 
@@ -457,7 +474,7 @@ TestCase {
         wait(0);
         compare(tab.toggleDialog.title, "Disable User");
         tab.toggleDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "toggle");
         verify(lastCall(api, "POST", "/api/admin/users/user-1/disable") !== null);
 
         // Delete with refusal then confirmation.
@@ -469,12 +486,12 @@ TestCase {
         tab.openDelete(member);
         wait(0);
         tab.deleteDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "delete");
         compare(tab.deleteError, "User is the only enabled super admin");
         verify(tab.deleteDialog.opened);
         state.failDelete = false;
         tab.deleteDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "delete");
         verify(lastCall(api, "DELETE", "/api/admin/users/user-3") !== null);
         compare(tab.actionNotice, "User deleted.");
         verify(tab.deleteDialog.opened === false);
@@ -499,7 +516,7 @@ TestCase {
         tab.toggleGuestLibrary("lib1", true);
         tab.toggleGuestLibrary("lib2", true);
         tab.createGuestDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "guest");
         const guestCall = lastCall(api, "POST", "/api/admin/users/guests");
         compare(guestCall.body.name, "New Friend");
         compare(guestCall.body.expiry, "week");
@@ -508,7 +525,7 @@ TestCase {
         compare(tab.guestSetupLink.setupUrl, "https://baander.app/guest-setup#token=new");
         tryVerify(function() { return tab.createGuestDialog.opened; });
         tab.createGuestDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "guest");
         verify(tab.guestSetupLink === null);
         verify(tab.createGuestDialog.opened === false);
 
@@ -521,7 +538,7 @@ TestCase {
         wait(0);
         tab.extendExpiry = "month";
         tab.extendDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "extend");
         const extendCall = lastCall(api, "POST", "/api/admin/users/" + guest.publicId + "/extend");
         compare(extendCall.body.expiry, "month");
         compare(tab.actionNotice, "Guest account extended.");
@@ -531,13 +548,13 @@ TestCase {
         wait(0);
         verify(tab.setupLinkDialog.opened);
         tab.setupLinkDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "setupLink");
         const linkCall = lastCall(api, "POST", "/api/admin/users/" + guest.publicId + "/setup-link");
         verify(linkCall !== null);
         tryVerify(function() { return tab.setupLinkDialog.opened; });
         compare(tab.setupLinkResult.setupUrl, "https://baander.app/guest-setup#token=fresh");
         tab.setupLinkDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "setupLink");
         verify(tab.setupLinkResult === null);
         verify(tab.setupLinkDialog.opened === false);
 
@@ -549,7 +566,7 @@ TestCase {
         compare(tab.userSettings.length, 4);
         const booleanSetting = tab.userSettings[1];
         tab.setSettingValue(booleanSetting, true);
-        wait(0);
+        tryCompare(tab, "settingsBusyKey", "");
         const booleanCall = lastCall(api, "PUT", "/api/admin/users/user-1/settings/party.may_host");
         compare(booleanCall.body.value, true);
         compare(tab.userSettings[1].value, true);
@@ -561,14 +578,14 @@ TestCase {
         verify(tab.settingsError.indexOf("whole number") >= 0);
         tab.setDraftText("player.max_bitrate", "512");
         tab.submitDraftSetting(integerSetting);
-        wait(0);
+        tryCompare(tab, "settingsBusyKey", "");
         const integerCall = lastCall(api, "PUT", "/api/admin/users/user-1/settings/player.max_bitrate");
         compare(integerCall.body.value, 512);
         compare(tab.userSettings[2].value, 512);
 
         const enumSetting = tab.userSettings[0];
         tab.resetSetting(enumSetting);
-        wait(0);
+        tryCompare(tab, "settingsBusyKey", "");
         verify(lastCall(api, "DELETE", "/api/admin/users/user-1/settings/language") !== null);
         compare(tab.userSettings[0].storedValue, null);
         compare(tab.userSettings[0].value, "en");
@@ -576,7 +593,7 @@ TestCase {
         // Hosting permission quick toggle reads and sets party.may_host.
         const before = Number(countCalls(api, "PUT", "/api/admin/users/user-1/settings/party.may_host"));
         tab.toggleHosting(adminUser);
-        wait(0);
+        tryCompare(tab, "actionNotice", "Admin may no longer host parties.");
         const hostingCall = lastCall(api, "PUT", "/api/admin/users/user-1/settings/party.may_host");
         verify(hostingCall !== null);
         compare(hostingCall.body.value, false);
@@ -613,7 +630,7 @@ TestCase {
         tab.createPassword = "password1";
         tab.createRole = "ROLE_SUPER_ADMIN";
         tab.createDialog.confirmButton.activate();
-        wait(0);
+        finish(tab, "create");
         const createCall = lastCall(api, "POST", "/api/admin/users");
         compare(createCall.body.roles.length, 1);
         compare(createCall.body.roles[0], "ROLE_USER");

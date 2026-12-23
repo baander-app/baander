@@ -20,7 +20,6 @@ TestCase {
     Component { id: library; AdminLibraryPage {} }
     Component { id: radio; AdminRadioPage {} }
     Component { id: parties; AdminPartiesPage {} }
-    Component { id: security; AdminSecurityPage {} }
     Component { id: detail; AdminLibraryDetailPage { params: ({ id: "lib1" }) } }
 
     readonly property var tvLibrary: ({
@@ -99,9 +98,6 @@ TestCase {
         add(detail, "/admin/library/lib1", "/api/admin/metadata/providers", "admin-metadata", 0)
         add(detail, "/admin/library/lib1", "/api/admin/library/lib1/intro-analysis", "catalog", 5000)
         add(detail, "/admin/library/lib1", "/api/admin/library/lib1/season/s1/intro", "catalog", 5000)
-        add(security, "/admin/security", "/api/admin/users", "admin-users", 0)
-        add(security, "/admin/security?tab=login-blocks", "/api/admin/login-blocks", "admin-security", 0)
-        add(security, "/admin/security?tab=oauth-clients", "/api/admin/oauth/clients", "admin-users", 0)
         return rows
     }
 
@@ -122,8 +118,7 @@ TestCase {
             { tag: "media", component: media, route: "/admin/media?tab=storage", other: "/api/transcode/sessions/" },
             { tag: "analytics", component: analytics, route: "/admin/analytics?tab=recommendations", other: "/api/admin/activity" },
             { tag: "settings", component: settings, route: "/admin/settings?tab=config-health", other: "/api/admin/settings" },
-            { tag: "library", component: library, route: "/admin/library?tab=lyrics", other: "/api/libraries" },
-            { tag: "security", component: security, route: "/admin/security?tab=login-blocks", other: "/api/admin/users" }
+            { tag: "library", component: library, route: "/admin/library?tab=lyrics", other: "/api/libraries" }
         ]
     }
 
@@ -219,46 +214,5 @@ TestCase {
         panel.submitCorrection()
         tryVerify(() => panel.correctError.indexOf("no longer linked") > 0)
         verify(!panel.correctionDialog.confirmButton.enabled)
-    }
-
-    function test_an_emptied_last_page_shows_the_one_before_it_data() {
-        return [{ tag: "/admin/security", path: "/api/admin/users", size: 50, name: "users" },
-                { tag: "/admin/security?tab=login-blocks", path: "/api/admin/login-blocks", size: 25, name: "blocks" }]
-    }
-
-    function test_an_emptied_last_page_shows_the_one_before_it(row) {
-        let total = row.size + 1
-        const entry = index => ({ publicId: "id" + index, name: "N" + index, email: null, roles: [], createdAt: "2026-12-22T10:00:00Z" })
-        const { server, page } = open(security, row.tag)
-        const answer = query => server.page(Array.from({ length: Math.max(0, Math.min(row.size, total - query.offset)) },
-            (_, i) => entry(query.offset + i)), { total: total, limit: row.size, offset: query.offset })
-        server.routes = { [row.path]: answer }
-        const tab = page.contentLoader.item
-        server.live.changed(["admin-users", "admin-security"])
-        tryCompare(tab, "total", total)
-        tab.nextPage()
-        tryVerify(() => tab[row.name].length === 1)
-        total = row.size
-        server.live.changed(["admin-users", "admin-security"])
-        tryVerify(() => tab[row.name].length === row.size)
-        compare(tab.offset, 0)
-    }
-
-    function test_an_unsaved_user_setting_holds_the_read() {
-        const path = "/api/admin/users/u1/settings"
-        const setting = value => ({ key: "download.max_active", label: "Active downloads", type: "integer", value: value, source: "user", userEditable: false })
-        const { server, page } = open(security, "/admin/security", { [path]: [setting(3)] })
-        const tab = page.contentLoader.item
-        tab.openSettings({ publicId: "u1", name: "Astrid", email: null })
-        tryVerify(() => tab.userSettings.length === 1)
-        tab.setDraftText("download.max_active", "7")
-        server.live.changed(["admin-users"])
-        wait(250)
-        compare(server.reads(path), 1)
-        server.routes = Object.assign({}, server.routes, { ["PUT " + path + "/download.max_active"]: setting(7), [path]: [setting(9)] })
-        tab.submitDraftSetting(tab.userSettings[0])
-        tryVerify(() => tab.userSettings[0].value === 9)
-        compare(tab.draftOf(tab.userSettings[0]), "9")
-        compare(server.last("PUT", path + "/download.max_active").body.value, 7)
     }
 }

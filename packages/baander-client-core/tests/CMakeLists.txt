@@ -1,8 +1,11 @@
 add_executable(baander_client_tests
+    admin/oauth_clients_test.cpp
+    admin/users_test.cpp
     api/api_client_test.cpp
     api/failure_test.cpp
     api/query_test.cpp
     api/tokens_test.cpp
+    app/admin_people_names_test.cpp
     app/library_names_test.cpp
     app/music_names_test.cpp
     app/personal_client_test.cpp

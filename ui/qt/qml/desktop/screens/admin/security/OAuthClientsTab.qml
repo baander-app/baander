@@ -6,14 +6,13 @@ import Baander.Desktop.Components
 /** OAuth clients tab: list clients; super admins create, rotate secrets, replace keys and revoke. */
 FocusScope {
     id: root
-    property var api: null
+    property var client: null
     property var auth: null
 
     readonly property var clients: clientsRead.rows
     readonly property bool loading: clientsRead.loading
     readonly property string errorText: clientsRead.errorMessage
     property string noticeText: ""
-    property string actionError: ""
 
     property string createName: ""
     property string createType: "public"
@@ -58,156 +57,33 @@ FocusScope {
     property alias replaceKeysDialog: replaceKeysDialog
     property alias revokeDialog: revokeDialog
 
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
-
-    function clientTypeLabel(type) {
-        if (type === "device") return "Device";
-        if (type === "public") return "Public";
-        if (type === "confidential") return "Confidential";
-        if (type === "first_party") return "First party";
-        return String(type || "");
-    }
-
-    function authMethodLabel(method) {
-        if (method === "client_secret_post") return "Client secret";
-        if (method === "private_key_jwt") return "Signing keys";
-        if (method === "none") return "None";
-        return String(method || "");
-    }
-
     function formatDate(iso) {
         return DesktopRelativeTime.date(iso) || "—";
-    }
-
-    function parseRedirectUris(text) {
-        const lines = String(text || "").split("\n");
-        const out = [];
-        for (let i = 0; i < lines.length; ++i) {
-            const line = lines[i].trim();
-            if (line.length > 0) out.push(line);
-        }
-        return out;
-    }
-
-    function authorityOf(uri, schemeLength) {
-        const rest = uri.slice(schemeLength);
-        const start = rest.indexOf("//") === 0 ? schemeLength + 2 : schemeLength;
-        let end = uri.length;
-        const slash = uri.indexOf("/", start);
-        const query = uri.indexOf("?", start);
-        const hash = uri.indexOf("#", start);
-        if (slash >= 0) end = Math.min(end, slash);
-        if (query >= 0) end = Math.min(end, query);
-        if (hash >= 0) end = Math.min(end, hash);
-        return uri.slice(start, end);
-    }
-
-    function redirectUriProblem(uri) {
-        if (uri.length > 2000) return "Use at most 2000 characters: " + uri.slice(0, 40) + "…";
-        if (uri.indexOf("#") >= 0) return "Remove the fragment: " + uri;
-        const colon = uri.indexOf(":");
-        if (colon <= 0) return "Not an absolute URI: " + uri;
-        const scheme = uri.slice(0, colon).toLowerCase();
-        const validScheme = /^[a-z][a-z0-9+.-]*$/.test(scheme);
-        if (!validScheme) return "Not an absolute URI: " + uri;
-        const authority = authorityOf(uri, colon + 1);
-        if (authority.indexOf("@") >= 0) return "Remove the credentials: " + uri;
-        if (scheme === "https") {
-            if (uri.slice(colon + 1, colon + 3) !== "//" || authority.length === 0) return "Not an absolute URI: " + uri;
-            return null;
-        }
-        if (scheme === "http") {
-            if (uri.slice(colon + 1, colon + 3) !== "//" || authority.length === 0) return "Not an absolute URI: " + uri;
-            let host = authority;
-            if (host.charAt(0) === "[") {
-                const close = host.indexOf("]");
-                host = close >= 0 ? host.slice(0, close + 1) : host;
-            } else {
-                const portColon = host.lastIndexOf(":");
-                if (portColon >= 0) host = host.slice(0, portColon);
-            }
-            host = host.toLowerCase();
-            if (host === "localhost" || host === "127.0.0.1" || host === "[::1]") return null;
-            return "Use https, or http only on a loopback host: " + uri;
-        }
-        if (scheme.indexOf(".") >= 0) return null;
-        return "Use https, or a private-use scheme in reverse domain form such as app.baander.tv: " + uri;
-    }
-
-    function redirectUrisProblem(uris) {
-        if (uris.length === 0) return "Add at least one redirect URI.";
-        if (uris.length > 10) return "Use at most 10 redirect URIs.";
-        for (let i = 0; i < uris.length; ++i) {
-            const problem = redirectUriProblem(uris[i]);
-            if (problem !== null) return problem;
-        }
-        return null;
-    }
-
-    function jwksUriProblem(uri) {
-        const trimmed = String(uri || "").trim();
-        if (!/^https:\/\//i.test(trimmed)) return "Use an https URL on the default port: " + trimmed;
-        const authority = authorityOf(trimmed, 6);
-        if (authority.length === 0) return "Not an absolute URL: " + trimmed;
-        if (authority.indexOf("@") >= 0) return "Remove the credentials: " + trimmed;
-        if (authority.indexOf("[") === 0) {
-            if (authority.indexOf("]:") >= 0) return "Use an https URL on the default port: " + trimmed;
-        } else if (authority.indexOf(":") >= 0) {
-            return "Use an https URL on the default port: " + trimmed;
-        }
-        return null;
-    }
-
-    function parseJwks(text) {
-        let parsed = null;
-        try {
-            parsed = JSON.parse(String(text || ""));
-        } catch (error) {
-            return null;
-        }
-        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-        if (!Array.isArray(parsed.keys) || parsed.keys.length === 0) return null;
-        return parsed;
-    }
-
-    function keySourcePayload(kind, value) {
-        const trimmed = String(value || "").trim();
-        if (kind === "jwksUri") {
-            if (trimmed.length === 0) return { payload: null, problem: "Enter the URL where the client publishes its keys." };
-            const problem = jwksUriProblem(trimmed);
-            return problem === null ? { payload: { jwksUri: trimmed }, problem: null } : { payload: null, problem: problem };
-        }
-        const jwks = parseJwks(trimmed);
-        return jwks === null
-            ? { payload: null, problem: "The key set must be a JSON object with a \"keys\" list." }
-            : { payload: { jwks: jwks }, problem: null };
     }
 
     function copyText(value) {
         clipboardHelper.text = String(value || "");
         clipboardHelper.selectAll();
         clipboardHelper.copy();
+        // The field would keep the secret.
+        clipboardHelper.clear();
         root.copyStatus = "Copied to the clipboard.";
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: clientsRead
-        api: root.api
-        path: "/api/admin/oauth/clients"
-        families: ["admin-users"]
+        client: root.client
+        name: "admin.oauthClients"
         held: root.createBusy || root.rotateBusy || root.replaceBusy || root.revokeBusy
-        failure: "Unable to load OAuth clients."
     }
+    DialogActions { id: actions; client: root.client; page: root }
     DesktopRowModel { id: clientRows; items: root.clients; keyField: "clientId" }
 
-    function reload() { clientsRead.load(); }
+    function reload() { clientsRead.retry(); }
 
-    function reopen(dialog) {
-        Qt.callLater(function() { if (!dialog.opened) dialog.open(); });
+    function succeeded(notice) {
+        root.noticeText = notice;
+        clientsRead.refresh();
     }
 
     function openCreate() {
@@ -231,61 +107,18 @@ FocusScope {
     }
 
     function submitCreate() {
-        if (root.createBusy) return;
-        root.createError = "";
-        const name = root.createName.trim();
-        if (name.length === 0) {
-            root.createError = "Enter a client name.";
-            root.reopen(createDialog);
-            return;
-        }
-        const payload = { name: name, type: root.createType };
-        if (root.createType !== "device") {
-            const uris = root.parseRedirectUris(root.createRedirectText);
-            const uriProblem = root.redirectUrisProblem(uris);
-            if (uriProblem !== null) {
-                root.createError = uriProblem;
-                root.reopen(createDialog);
-                return;
-            }
-            payload.redirectUris = uris;
-        }
-        const usesKeys = root.createType === "confidential" && root.createAuthMethod === "private_key_jwt";
-        if (usesKeys) {
-            const source = root.keySourcePayload(root.createKeyKind, root.createKeyValue);
-            if (source.payload === null) {
-                root.createError = source.problem;
-                root.reopen(createDialog);
-                return;
-            }
-            payload.authMethod = "private_key_jwt";
-            if (source.payload.jwksUri !== undefined) payload.jwksUri = source.payload.jwksUri;
-            else payload.jwks = source.payload.jwks;
-        }
-        if (!root.api) {
-            root.createError = "Administrator API is not available.";
-            root.reopen(createDialog);
-            return;
-        }
-        root.createBusy = true;
-        root.api.post("/api/admin/oauth/clients", payload, function(response) {
-            root.createBusy = false;
-            if (!response || !response.ok) {
-                root.createError = root.apiError(response, "Could not create the client.");
-                root.reopen(createDialog);
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : null;
-            root.noticeText = "OAuth client created.";
-            root.actionError = "";
-            clientsRead.refresh();
-            if (data && data.clientSecret !== null && data.clientSecret !== undefined) {
-                root.createResult = data;
-                root.copyStatus = "";
-                root.reopen(createDialog);
-            } else {
-                createDialog.close();
-            }
+        actions.run(createDialog, "create", "oauthClients.create", {
+            name: root.createName,
+            type: root.createType,
+            redirectUris: root.createRedirectText,
+            authMethod: root.createAuthMethod,
+            [root.createKeyKind]: root.createKeyValue
+        }, function(created) {
+            root.succeeded("OAuth client created.");
+            if (!created.clientSecret) return;
+            root.createResult = created;
+            root.copyStatus = "";
+            actions.reopen(createDialog);
         });
     }
 
@@ -300,32 +133,13 @@ FocusScope {
     }
 
     function submitRotate() {
-        if (root.rotateBusy || !root.rotateTarget) return;
-        if (!root.api) {
-            root.rotateError = "Administrator API is not available.";
-            root.reopen(rotateDialog);
-            return;
-        }
-        root.rotateBusy = true;
-        root.rotateError = "";
-        root.api.post("/api/admin/oauth/clients/" + encodeURIComponent(String(root.rotateTarget.clientId)) + "/rotate-secret", {}, function(response) {
-            root.rotateBusy = false;
-            if (!response || !response.ok) {
-                root.rotateError = root.apiError(response, "Could not rotate the secret.");
-                root.reopen(rotateDialog);
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : null;
-            root.noticeText = "Client secret rotated.";
-            root.actionError = "";
-            clientsRead.refresh();
-            if (data && data.clientSecret !== null && data.clientSecret !== undefined) {
-                root.rotateSecret = String(data.clientSecret);
-                root.copyStatus = "";
-                root.reopen(rotateDialog);
-            } else {
-                rotateDialog.close();
-            }
+        if (!root.rotateTarget) return;
+        actions.run(rotateDialog, "rotate", "oauthClients.rotateSecret", { clientId: root.rotateTarget.clientId }, function(rotated) {
+            root.succeeded("Client secret rotated.");
+            if (!rotated.clientSecret) return;
+            root.rotateSecret = rotated.clientSecret;
+            root.copyStatus = "";
+            actions.reopen(rotateDialog);
         });
     }
 
@@ -340,32 +154,11 @@ FocusScope {
     }
 
     function submitReplace() {
-        if (root.replaceBusy || !root.replaceTarget) return;
-        const source = root.keySourcePayload(root.replaceKind, root.replaceValue);
-        if (source.payload === null) {
-            root.replaceError = source.problem;
-            root.reopen(replaceKeysDialog);
-            return;
-        }
-        if (!root.api) {
-            root.replaceError = "Administrator API is not available.";
-            root.reopen(replaceKeysDialog);
-            return;
-        }
-        root.replaceBusy = true;
-        root.replaceError = "";
-        root.api.post("/api/admin/oauth/clients/" + encodeURIComponent(String(root.replaceTarget.clientId)) + "/keys", source.payload, function(response) {
-            root.replaceBusy = false;
-            if (!response || !response.ok) {
-                root.replaceError = root.apiError(response, "Could not replace the keys.");
-                root.reopen(replaceKeysDialog);
-                return;
-            }
-            replaceKeysDialog.close();
-            root.noticeText = "Client keys replaced.";
-            root.actionError = "";
-            clientsRead.refresh();
-        });
+        if (!root.replaceTarget) return;
+        actions.run(replaceKeysDialog, "replace", "oauthClients.replaceKeys", {
+            clientId: root.replaceTarget.clientId,
+            [root.replaceKind]: root.replaceValue
+        }, function() { root.succeeded("Client keys replaced."); });
     }
 
     function openRevoke(client) {
@@ -377,32 +170,15 @@ FocusScope {
     }
 
     function submitRevoke() {
-        if (root.revokeBusy || !root.revokeTarget) return;
-        if (!root.api) {
-            root.revokeError = "Administrator API is not available.";
-            root.reopen(revokeDialog);
-            return;
-        }
-        root.revokeBusy = true;
-        root.revokeError = "";
-        root.api.post("/api/admin/oauth/clients/" + encodeURIComponent(String(root.revokeTarget.clientId)) + "/revoke", {}, function(response) {
-            root.revokeBusy = false;
-            if (!response || !response.ok) {
-                root.revokeError = root.apiError(response, "Could not revoke the client.");
-                root.reopen(revokeDialog);
-                return;
-            }
-            revokeDialog.close();
-            root.noticeText = "Client revoked.";
-            root.actionError = "";
-            clientsRead.refresh();
+        if (!root.revokeTarget) return;
+        actions.run(revokeDialog, "revoke", "oauthClients.revoke", { clientId: root.revokeTarget.clientId }, function() {
+            root.succeeded("Client revoked.");
         });
     }
 
-    Component.onCompleted: reload()
-
     TextEdit {
         id: clipboardHelper
+        objectName: "oauthClipboard"
         visible: false
         width: 1
         height: 1
@@ -454,16 +230,6 @@ FocusScope {
                 text: root.noticeText
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.success
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-            }
-
-            DesktopText {
-                width: parent.width
-                visible: root.actionError.length > 0
-                text: root.actionError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
             }
@@ -562,7 +328,7 @@ FocusScope {
 
                                         DesktopText {
                                             width: parent.width
-                                            text: root.clientTypeLabel(client.type)
+                                            text: client.typeLabel
                                             typeRole: DesktopTheme.text.bodySm
                                             color: DesktopTheme.color.foreground
                                             elide: Text.ElideRight
@@ -571,7 +337,7 @@ FocusScope {
                                         DesktopText {
                                             width: parent.width
                                             visible: client.type === "confidential"
-                                            text: root.authMethodLabel(client.authMethod)
+                                            text: client.authMethodLabel
                                             typeRole: DesktopTheme.text.caption
                                             color: DesktopTheme.color.mutedForeground
                                             elide: Text.ElideRight
@@ -599,7 +365,7 @@ FocusScope {
                                     visible: root.isSuperAdmin
 
                                     DesktopButton {
-                                        visible: root.isSuperAdmin && client.authMethod === "client_secret_post" && client.revoked !== true
+                                        visible: root.isSuperAdmin && client.canRotateSecret
                                         objectName: "oauthRotateButton-" + String(client.clientId)
                                         text: "Rotate secret"
                                         size: "sm"
@@ -608,7 +374,7 @@ FocusScope {
                                     }
 
                                     DesktopButton {
-                                        visible: root.isSuperAdmin && client.authMethod === "private_key_jwt" && client.revoked !== true
+                                        visible: root.isSuperAdmin && client.canReplaceKeys
                                         objectName: "oauthReplaceKeysButton-" + String(client.clientId)
                                         text: "Replace keys"
                                         size: "sm"
@@ -617,7 +383,7 @@ FocusScope {
                                     }
 
                                     DesktopButton {
-                                        visible: root.isSuperAdmin && client.type !== "first_party" && client.revoked !== true
+                                        visible: root.isSuperAdmin && client.canRevoke
                                         objectName: "oauthRevokeButton-" + String(client.clientId)
                                         text: "Revoke"
                                         size: "sm"

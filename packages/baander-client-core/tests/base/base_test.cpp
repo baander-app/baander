@@ -88,6 +88,7 @@ TEST_CASE("text")
     CHECK(validUtf8("\xE2\x82") == "\xEF\xBF\xBD\xEF\xBF\xBD");
     CHECK(validUtf8("\xED\xA0\x80").size() == 9);
     CHECK(validUtf8("€😀") == "€😀");
+    CHECK(characterCount("a€😀") == 3);
 }
 
 TEST_CASE("the date of an HTTP header")

@@ -2,22 +2,20 @@ import QtQuick
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
-import "../ops"
 
 /** Login blocks tab: paginated blocked honeypot attempts, delete one or clear all (super admin). */
 FocusScope {
     id: root
-    property var api: null
+    property var client: null
     property var auth: null
 
     readonly property var blocks: blocksRead.rows
     readonly property bool loading: blocksRead.loading
     readonly property string errorText: blocksRead.errorMessage
     property string noticeText: ""
-    property string actionError: ""
     readonly property int total: blocksRead.total
-    readonly property int limit: blocksRead.size
-    readonly property int offset: blocksRead.offset
+    readonly property int limit: 25
+    readonly property int offset: (blocksRead.page - 1) * root.limit
 
     property var deleteTarget: null
     property bool deleteBusy: false
@@ -42,12 +40,6 @@ FocusScope {
     property alias deleteDialog: deleteDialog
     property alias clearDialog: clearDialog
 
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
-
     function relativeTime(dateStr) {
         const then = new Date(dateStr);
         if (isNaN(then.getTime())) return String(dateStr || "");
@@ -65,28 +57,24 @@ FocusScope {
         return value.length > max ? value.slice(0, max) + "…" : value;
     }
 
-    OpsOffsetRead {
+    ClientRead {
         id: blocksRead
-        api: root.api
-        path: "/api/admin/login-blocks"
-        families: ["admin-security"]
+        client: root.client
+        name: "admin.loginBlocks"
+        parameters: ({ limit: root.limit })
         held: root.deleteBusy || root.clearBusy
-        failure: "Unable to load login blocks."
     }
+    DialogActions { id: actions; client: root.client; page: root }
     DesktopRowModel { id: blockRows; items: root.blocks }
 
-    function reload() { blocksRead.open(root.offset); }
+    function reload() { blocksRead.retry(); }
 
     function nextPage() {
-        if (root.offset + root.limit < root.total) blocksRead.open(root.offset + root.limit);
+        if (blocksRead.page < blocksRead.pages) blocksRead.page += 1;
     }
 
     function previousPage() {
-        if (root.offset > 0) blocksRead.open(root.offset - root.limit);
-    }
-
-    function reopen(dialog) {
-        Qt.callLater(function() { if (!dialog.opened) dialog.open(); });
+        if (blocksRead.page > 1) blocksRead.page -= 1;
     }
 
     function openDelete(block) {
@@ -98,24 +86,9 @@ FocusScope {
     }
 
     function submitDelete() {
-        if (root.deleteBusy || !root.deleteTarget) return;
-        if (!root.api) {
-            root.deleteError = "Administrator API is not available.";
-            root.reopen(deleteDialog);
-            return;
-        }
-        root.deleteBusy = true;
-        root.deleteError = "";
-        root.api.remove("/api/admin/login-blocks/" + encodeURIComponent(String(root.deleteTarget.publicId)), {}, function(response) {
-            root.deleteBusy = false;
-            if (!response || !response.ok) {
-                root.deleteError = root.apiError(response, "Could not delete the login block.");
-                root.reopen(deleteDialog);
-                return;
-            }
-            deleteDialog.close();
+        if (!root.deleteTarget) return;
+        actions.run(deleteDialog, "delete", "loginBlocks.delete", { publicId: root.deleteTarget.publicId }, function() {
             root.noticeText = "Login block deleted.";
-            root.actionError = "";
             blocksRead.refresh();
         });
     }
@@ -127,29 +100,12 @@ FocusScope {
     }
 
     function submitClear() {
-        if (root.clearBusy || !root.isSuperAdmin) return;
-        if (!root.api) {
-            root.clearError = "Administrator API is not available.";
-            root.reopen(clearDialog);
-            return;
-        }
-        root.clearBusy = true;
-        root.clearError = "";
-        root.api.remove("/api/admin/login-blocks", {}, function(response) {
-            root.clearBusy = false;
-            if (!response || !response.ok) {
-                root.clearError = root.apiError(response, "Could not clear login blocks.");
-                root.reopen(clearDialog);
-                return;
-            }
-            clearDialog.close();
+        if (!root.isSuperAdmin) return;
+        actions.run(clearDialog, "clear", "loginBlocks.deleteAll", {}, function() {
             root.noticeText = "All login blocks deleted.";
-            root.actionError = "";
-            blocksRead.open(0);
+            blocksRead.refresh();
         });
     }
-
-    Component.onCompleted: reload()
 
     Item {
         anchors.fill: parent
@@ -198,16 +154,6 @@ FocusScope {
                 text: root.noticeText
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.success
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-            }
-
-            DesktopText {
-                width: parent.width
-                visible: root.actionError.length > 0
-                text: root.actionError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
             }

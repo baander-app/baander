@@ -82,7 +82,7 @@ Account accountOf(const Json &profile)
 /** Counts characters as the server does, not bytes. */
 bool isPasswordLength(std::string_view password)
 {
-    const auto count = std::ranges::count_if(password, [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });
+    const std::size_t count = characterCount(password);
     return count >= 8 && count <= 255;
 }
 
