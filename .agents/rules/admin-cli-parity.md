@@ -102,6 +102,11 @@ admin route, an admin page call, or a console command. Read it with the
   `app.server_control.operation` automatically). It returns arrays and scalars only,
   must not block, and fans out only when each worker holds its own state; data in a
   shared `Swoole\Table` needs no fan-out.
+- A `Swoole\Table` is shared by the processes forked from the server that created it.
+  The media worker runs in containers of its own: a table it boots is another table, and
+  the web server reads no row the worker writes. State passes between the two through the
+  database, the worker's status request or a file in the shared conversions folder:
+  `AlgorithmProfileTable` and `LearningDataPersister` use files.
 - A result names every worker that did not answer. A write that missed a worker is a
   partial failure, never a success.
 - Do not use Redis pub/sub or any channel the worker container can reach to control
