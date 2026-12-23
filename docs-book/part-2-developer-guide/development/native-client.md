@@ -38,10 +38,12 @@ display's refresh rate to the video and restores the previous rate when playback
 in the desktop shell opens inside the app's window, drawn by `MpvVideoSurface` through a
 libmpv OpenGL render context. In full screen and in the TV shell, Linux uses mpv's native
 output window with the controls in a LayerShellQt overlay; macOS, Windows and Linux without
-LayerShellQt keep the render context. `LyricsModel` shows the lyrics that the client core reads and
-parses, and the active line for the current playback position. The Qt music engine exposes no audio samples,
-FFT bins or RMS levels to the visualizer; `DesktopVisualizer` draws the configured
-equalizer response and playback state and labels live analysis modes unavailable.
+LayerShellQt or Vulkan keep the render context. `LyricsModel` shows the lyrics that the
+client core reads and parses, and the active line for the current playback position.
+`MusicEngine::audioAnalysis` measures the played music while `DesktopVisualizer` is on
+screen: the levels of 31 third-octave bands, RMS levels and momentary loudness. Paused and
+bit-perfect playback have no measurement, and the bar modes then show the configured
+equalizer response.
 
 ## Responsive updates
 

@@ -21,6 +21,7 @@ Bounded contexts isolate business logic. The Playlist context knows nothing abou
 | Media processing | FFmpeg, run by the execution unit of the worker deployment pair |
 | Web client | React 19, TypeScript, Vite, styled-components, TanStack Query and Zustand, with an Orval-generated API client |
 | Desktop client | Electron, in `ui/electron` |
+| Native client | Qt 6.12 and C++26, in `ui/qt`, with a desktop and a TV mode; the rules it shares with later native apps are in the C++23 library `packages/baander-client-core` |
 
 ## Bounded Context Map
 
