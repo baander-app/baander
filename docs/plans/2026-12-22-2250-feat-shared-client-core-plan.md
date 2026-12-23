@@ -42,6 +42,7 @@ The two shells of the Qt client already show what happens then. They disagree on
 - **Core before the remaining Qt features** (session-settled: user-directed — chosen over finishing the party dialogs and the windowed film player first: they would be written twice). Governs R3, R9.
 - **Each app supplies networking, secure key storage and the player** (session-settled: user-directed — chosen over a core with its own HTTP and WebSocket library: Apple's own networking, Keychain and player stay usable). Governs R4.
 - **A small C interface for other languages; the Qt app uses the C++ directly** (session-settled: user-directed — chosen over Swift calling the C++ directly: it depends on Swift's evolving C++ support and does not help other languages). Governs R5.
+- **The Apple TV app is for a household** (session-settled: user-approved — chosen over one signed-in account, which would leave everyone at the TV sharing one history, and over the user profiles of the Apple TV itself: the Qt client's TV mode already works this way). The app opens with a member picker, each person pairs by approving a code on their phone, and a PIN is optional. Governs R12.
 - **One answer where the two shells disagree.** Each case is settled in U17 to U19. Governs R8.
 
 ### Requirements
@@ -53,6 +54,8 @@ The two shells of the Qt client already show what happens then. They disagree on
 - R3. The core holds every rule that two clients would share: sessions and tokens, what is asked of the server and how its answers are read, the states of playback, queues, parties, downloads and household members, what a member may do, and the facts and sentences a screen shows. Drawing, navigation, input, windows, decoding and operating system services stay in the apps.
 - R4. The core makes no operating system call for networking, files, keys, time or playback. It asks the app through the platform services of KTD4.
 - R5. Swift, Kotlin and C# clients use the C interface. The Qt client uses the C++ classes.
+
+- R12. A client in another language can be a household's: through the C interface it lists the members, pairs one by code, switches between them, sets and checks PINs, signs a member out, and reads and plays as the active member. It gets this from the same rules as the Qt client's TV mode.
 
 **The Qt client during and after the move**
 
@@ -69,6 +72,7 @@ The two shells of the Qt client already show what happens then. They disagree on
 ### Success Criteria
 
 - The Swift package in `packages/baander-client-core/swift` signs in, lists albums and follows a playback session in its own tests on macOS, and compiles for tvOS, without any rule written in Swift.
+- The same package pairs two members by code, locks one with a PIN, and switches between them in its tests.
 - `ui/qt/src` and `ui/qt/qml` contain no server route.
 
 ### Scope Boundaries
@@ -179,6 +183,7 @@ Phases run in the owner's order: sign-in, API and live updates; playback, queue 
 
 - Phase 1: U1 → U2 → U3, U5 in parallel → U4 → U6.
 - Phase 2: U7, and U8 after U3 and U5 → U9, U10 → U11 → U12 → U13 → U14. Then the windowed film player.
+- U26 follows U14 and U16.
 - Phase 3: U15.
 - Phase 4: U16 → U17 and U25 in parallel → U18, U19, U20, U21 in parallel. The party dialogs follow U25.
 - Phase 5: U22, U23 → U24.
@@ -252,6 +257,7 @@ ui/qt/src/core/bridge/         conversions and the Qt implementations of the pla
 | U23 | Admin: operations | `src/admin` | U16 |
 | U24 | Close-out | `ui/qt`, docs | all |
 | U25 | Party rooms | `src/party` | U9, U16 |
+| U26 | A household's client for other languages | `src/app`, `src/c`, `swift` | U14, U16 |
 
 ### Phase 1: sign-in, API client, live updates
 
@@ -497,6 +503,25 @@ ui/qt/src/core/bridge/         conversions and the Qt implementations of the pla
   - A member removed while a report is under way: the late answer changes nothing.
 - **Verification:** all TV tests of the Qt app pass.
 
+### U26. A household's client for other languages
+
+- **Goal:** the Apple TV app can be the client of a whole household.
+- **Requirements:** R2, R5, R7, R10, R12; KTD4, KTD9, KTD10.
+- **Dependencies:** U14, U16.
+- **Files:** create `include/baander/client/app/household_client.h`, `src/app/household_client.cpp`, `src/app/member_names.*`; extend `include/baander_client.h` and `src/c` with the choice between the two clients and with the platform service for PIN hashing; extend `tests/c/interface_test.c`, `swift/Sources/BaanderClient` and `swift/Tests`; tests in `tests/app`.
+- **Approach:**
+  1. `HouseholdClient` stands beside `PersonalClient` and puts together the member rules of U14. The app says at creation which of the two it wants. Both add the same names for the server's data, which belong to the active member.
+  2. New names: `members`, `members.pair`, `members.choose`, `members.leave`, `members.setPin`, `members.unlock` and `members.signOut`. The state of a pairing has the code, the address and the QR code as rows of modules, so an app draws it itself.
+  3. The names of a signed-in person that make no sense on a shared device, such as a password sign-in, do not exist there and answer `unknown_name`.
+  4. A platform that has no PIN hashing gives none. Members then have no PIN, and the state says so.
+- **Test scenarios:**
+  - Two members pair by code. Switching shows each one their own rows, and an answer for the first that comes after the switch reaches nobody.
+  - A member with a PIN stays locked until the right one is given. Five wrong ones lock for 60 s, also through the C interface and after a restart.
+  - Signing the active member out returns to the picker and leaves the other one signed in.
+  - A code that expires is replaced while the state is watched, and not after the app stops watching.
+  - Swift: pair, choose, read albums, switch.
+- **Verification:** the C program and the Swift tests cover the scenarios on Linux and macOS, and the package compiles for tvOS.
+
 ### Phase 3: downloads
 
 ### U15. Downloads
@@ -636,7 +661,7 @@ ui/qt/src/core/bridge/         conversions and the Qt implementations of the pla
 
 - **Goal:** no domain rule is left in the Qt app, and the documents describe the result.
 - **Requirements:** R3, R8, R9; KTD12.
-- **Dependencies:** all others, U25 included.
+- **Dependencies:** all others, U25 and U26 included.
 - **Files:** `ui/qt/scripts/check-domain-routes.mjs` (the list is gone), unused adapters and QML helpers, `docs-book/part-2-developer-guide/development/client-core.md`, `native-client.md`, `ui/qt/README.md`, `STRATEGY.md`, `ROADMAP.md`, `.agents/rules/client-core.md`, `AGENTS.md`.
 - **Approach:** the rule of R9 and the way to add a named operation are in the developer guide and the agent rules since U1, U6 and U16, and are checked here against the result.
 - **Test expectation:** none, because this unit removes unused code and changes documents. The existing suites cover it.
