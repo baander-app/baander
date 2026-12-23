@@ -163,6 +163,7 @@ add_library(baander-client STATIC
     src/party/reasons.cpp
     src/party/recap.cpp
     src/party/standing.cpp
+    src/playback/disc_menu.cpp
     src/playback/encoded_session.cpp
     src/playback/endpoint_client.cpp
     src/playback/music_playback.cpp

@@ -127,6 +127,7 @@ add_executable(baander_client_tests
     party/reasons_test.cpp
     party/standing_test.cpp
     platform/player_test.cpp
+    playback/disc_menu_test.cpp
     playback/encoded_session_test.cpp
     playback/endpoint_client_test.cpp
     playback/music_interruption_test.cpp

@@ -79,10 +79,6 @@ public:
     QMap<int, QByteArray> overlayBytes;
     QMap<int, QByteArray> actionBytes;
     QMap<int, QByteArray> presentationBytes;
-    bool rejectWatch = false;
-    int createStatus = 201;
-    QJsonObject createError;
-    bool sessionGone = false;
 
     void setSession(const QJsonObject &session) { currentSession = session; }
 
@@ -92,14 +88,6 @@ public:
         const QJsonObject frame{{QStringLiteral("type"), QStringLiteral("disc_menu.state")},
                                 {QStringLiteral("data"), session}};
         for (QWebSocket *socket : watching) sendJson(socket, frame);
-    }
-
-    void sendWatchRefused(const QString &sessionId)
-    {
-        for (QWebSocket *socket : sockets_) {
-            sendJson(socket, QJsonObject{{QStringLiteral("type"), QStringLiteral("disc_menu.watch_refused")},
-                                         {QStringLiteral("sessionId"), sessionId}});
-        }
     }
 
 private:
@@ -152,7 +140,6 @@ private:
 
         if (path == QStringLiteral("/api/disc-menus") && method == QStringLiteral("POST")) {
             creates.append(RequestRecord{request.method, request.path, request.target, body});
-            if (createStatus >= 400) return response(createStatus, createError);
             if (currentSession.isEmpty()) {
                 currentSession = QJsonObject{
                     {QStringLiteral("id"), QStringLiteral("0190a4e2-7c1d-7000-8000-00000000d15c")},
@@ -164,7 +151,7 @@ private:
                     {QStringLiteral("error"), QJsonValue::Null},
                 };
             }
-            return jsonData(createStatus, currentSession);
+            return jsonData(201, currentSession);
         }
 
         const QString menuPrefix = QStringLiteral("/api/disc-menus/");
@@ -181,9 +168,6 @@ private:
             }
             if (method == QStringLiteral("GET") && parts.size() == 1) {
                 shows.append(RequestRecord{request.method, request.path, request.target, body});
-                if (sessionGone) {
-                    return response(404, QJsonObject{{QStringLiteral("error"), QJsonObject{{QStringLiteral("message"), QStringLiteral("Disc menu session not found.")}}}});
-                }
                 return jsonData(200, currentSession);
             }
             if (method == QStringLiteral("POST") && parts.size() == 2 && parts.value(1) == QStringLiteral("input")) {
@@ -247,13 +231,6 @@ private:
         }
         if (type == QStringLiteral("disc_menu.watch")) {
             watchMessages.append(message);
-            if (rejectWatch) {
-                sendJson(socket, QJsonObject{
-                    {QStringLiteral("type"), QStringLiteral("disc_menu.watch_refused")},
-                    {QStringLiteral("sessionId"), message.value(QStringLiteral("sessionId"))},
-                });
-                return;
-            }
             if (!currentSession.isEmpty()
                 && message.value(QStringLiteral("sessionId")).toString()
                        == currentSession.value(QStringLiteral("id")).toString()) {

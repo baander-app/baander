@@ -1,6 +1,5 @@
 {
   "src/app/now_playing.cpp": 1,
   "src/core/api_client.h": 2,
-  "src/core/watch_together_access.cpp": 3,
-  "src/playback/disc_menu_client.cpp": 7
+  "src/core/watch_together_access.cpp": 3
 }

@@ -132,10 +132,8 @@ struct Fixture
         client.setApiClient(&api);
         client.setLiveSocket(socket.get());
         client.setRequestId(kRequestId);
-        client.setPollIntervals(30, 5000, 30, 400);
         server.overlayBytes.insert(1, QByteArrayLiteral("png-one"));
         server.overlayBytes.insert(2, QByteArrayLiteral("png-two"));
-        server.overlayBytes.insert(4, QByteArrayLiteral("png-popup"));
         server.actionBytes.insert(1, QByteArrayLiteral("png-action"));
     }
 
@@ -170,10 +168,8 @@ private slots:
         QCOMPARE(watch.value(u"requestId"_s).toString(), kRequestId);
 
         fixture.server.pushSession(session(u"menu"_s, 2, overlay(1)));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.overlayImageRevision(), 1, 5000);
-        QCOMPARE(fixture.client.overlayRevision(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!fixture.client.overlayImage().isEmpty(), 5000);
         QVERIFY(fixture.client.overlayVisible());
-        QVERIFY(fixture.client.menuShown());
         QVERIFY(fixture.client.accepting());
         QVERIFY(fixture.client.overlayImage().isLocalFile());
         const QUrl firstUrl = fixture.client.overlayImage();
@@ -183,82 +179,10 @@ private slots:
         QCOMPARE(queryValue(fixture.server.overlayRequests.last().target, u"requestId"_s), kRequestId);
 
         fixture.server.pushSession(session(u"menu"_s, 3, overlay(2)));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.overlayImageRevision(), 2, 5000);
-        QCOMPARE(fixture.client.overlayRevision(), 2);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.client.overlayImage() != firstUrl, 5000);
         const QUrl secondUrl = fixture.client.overlayImage();
-        QVERIFY(secondUrl != firstUrl);
         QCOMPARE(readFile(secondUrl), QByteArrayLiteral("png-two"));
         QVERIFY(!QFile::exists(firstUrl.toLocalFile()));
-        QCOMPARE(queryValue(fixture.server.overlayRequests.last().target, u"requestId"_s), kRequestId);
-
-        // An older revision that arrives late changes nothing.
-        fixture.server.pushSession(session(u"menu"_s, 2, overlay(1)));
-        QTest::qWait(80);
-        QCOMPARE(fixture.client.revision(), 3);
-        QCOMPARE(fixture.client.overlayImageRevision(), 2);
-        fixture.client.close();
-    }
-
-    void menuInputRoutesArrowsAndOkOnlyWhileMenuShown()
-    {
-        Fixture fixture;
-        fixture.server.setSession(session(u"menu"_s, 2, overlay(1)));
-        fixture.startSocket();
-        fixture.client.open(u"disc-video"_s);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"menu"_s, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.client.accepting(), 5000);
-        QVERIFY(fixture.client.key(u"right"_s));
-        QVERIFY(fixture.client.key(u"enter"_s));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.server.inputs.size(), 2, 5000);
-        QCOMPARE(fixture.server.inputs.at(0).body.value(u"kind"_s).toString(), u"key"_s);
-        QCOMPARE(fixture.server.inputs.at(0).body.value(u"key"_s).toString(), u"right"_s);
-        QCOMPARE(fixture.server.inputs.at(1).body.value(u"key"_s).toString(), u"enter"_s);
-        for (const FakeDiscMenuServer::RequestRecord &input : fixture.server.inputs) {
-            QCOMPARE(QString::fromUtf8(input.path), u"/api/disc-menus/"_s + kSessionId + u"/input"_s);
-            QCOMPARE(queryValue(input.target, u"requestId"_s), kRequestId);
-        }
-
-        // On the title the overlay is gone and arrows belong to the player; no input is sent.
-        fixture.server.pushSession(session(u"content"_s, 3, QJsonValue::Null, QJsonArray(), title(1, 912.5)));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"content"_s, 5000);
-        QVERIFY(!fixture.client.overlayVisible());
-        QVERIFY(!fixture.client.accepting());
-        QVERIFY(!fixture.client.key(u"left"_s));
-        QTest::qWait(60);
-        QCOMPARE(fixture.server.inputs.size(), 2);
-
-        // A Blu-ray pop-up over the title takes menu input again.
-        fixture.server.pushSession(session(u"content"_s, 4, overlay(4, true), QJsonArray(), title(1, 912.5)));
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.client.accepting(), 5000);
-        QVERIFY(fixture.client.overlayVisible());
-        QVERIFY(fixture.client.key(u"down"_s));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.server.inputs.size(), 3, 5000);
-        QCOMPARE(fixture.server.inputs.last().body.value(u"key"_s).toString(), u"down"_s);
-
-        // The end of the title is reported once, and a root menu call names the title and time.
-        fixture.server.pushSession(session(u"content"_s, 5, QJsonValue::Null, QJsonArray(), title(1, 912.5)));
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.client.titlePlaying(), 5000);
-        fixture.client.titleEnded();
-        fixture.client.titleEnded();
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.server.inputs.size(), 4, 5000);
-        QCOMPARE(fixture.server.inputs.last().body.value(u"kind"_s).toString(), u"ended"_s);
-        QCOMPARE(fixture.server.inputs.last().body.value(u"title"_s).toInt(), 2);
-        QTest::qWait(60);
-        QCOMPARE(fixture.server.inputs.size(), 4);
-
-        QSignalSpy menuSpy(&fixture.client, &DiscMenuClient::menuReappeared);
-        QVERIFY(fixture.client.returnToMenu(120.5));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.server.inputs.size(), 5, 5000);
-        const QJsonObject menuInput = fixture.server.inputs.last().body;
-        QCOMPARE(menuInput.value(u"kind"_s).toString(), u"menu"_s);
-        QCOMPARE(menuInput.value(u"menu"_s).toString(), u"root"_s);
-        QCOMPARE(menuInput.value(u"title"_s).toInt(), 2);
-        QCOMPARE(menuInput.value(u"seconds"_s).toDouble(), 120.5);
-        fixture.server.pushSession(session(u"menu"_s, 6, overlay(1)));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"menu"_s, 5000);
-        QCOMPARE(menuSpy.size(), 1);
-        QVERIFY(fixture.client.accepting());
-        fixture.client.close();
     }
 
     void choosingTitleStartsPresentationThroughEngineSeam()
@@ -295,98 +219,6 @@ private slots:
         QCOMPARE(played.first().discTracks->audioStream.value_or(-1), 1);
         QCOMPARE(played.first().discTracks->audioLanguage, u"en"_s);
         QVERIFY(!played.first().discTracks->subtitleStream.has_value());
-
-        // Another state for the same title start does not start it again.
-        fixture.server.pushSession(session(u"content"_s, 4, QJsonValue::Null, QJsonArray(), title(1, 912.5)));
-        QTest::qWait(80);
-        QCOMPARE(played.size(), 1);
-
-        // Returning to the menu and choosing again starts the title anew where the disc starts it.
-        fixture.server.pushSession(session(u"menu"_s, 5, overlay(1)));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"menu"_s, 5000);
-        fixture.server.pushSession(session(u"content"_s, 6, QJsonValue::Null, QJsonArray(), title(2, 120.0)));
-        QTRY_COMPARE_WITH_TIMEOUT(played.size(), 2, 5000);
-        QCOMPARE(played.last().startPosition, 120.0);
-        fixture.client.close();
-    }
-
-    void losingTheMenuDuringATitleIsKeptApartFromAMenuFailure()
-    {
-        Fixture fixture;
-        fixture.server.setSession(session(u"menu"_s, 2, overlay(1)));
-        fixture.startSocket();
-        fixture.client.open(u"disc-video"_s);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"menu"_s, 5000);
-        fixture.server.pushSession(session(u"content"_s, 3, QJsonValue::Null, QJsonArray(), title(1, 0.0)));
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.client.titlePlaying(), 5000);
-        QVERIFY(!fixture.client.lostDuringTitle());
-        fixture.client.failPlayback();
-        QCOMPARE(fixture.client.state(), u"failed"_s);
-        QVERIFY(fixture.client.lostDuringTitle());
-
-        fixture.server.setSession(session(u"menu"_s, 2, overlay(1)));
-        fixture.client.open(u"disc-video"_s);
-        QVERIFY(!fixture.client.lostDuringTitle());
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"menu"_s, 5000);
-        fixture.client.failPlayback();
-        QCOMPARE(fixture.client.state(), u"failed"_s);
-        QVERIFY(!fixture.client.lostDuringTitle());
-    }
-
-    void followsPresentationListAndAdvancesAfterEnded()
-    {
-        Fixture fixture;
-        fixture.server.presentationBytes.insert(1, QByteArrayLiteral("mp4-one"));
-        fixture.server.presentationBytes.insert(2, QByteArrayLiteral("mp4-two"));
-        fixture.server.setSession(session(u"menu"_s, 2, QJsonValue::Null, QJsonArray{
-            presentation(1, u"once"_s, true),
-            presentation(2, u"loop"_s, false),
-        }));
-        fixture.startSocket();
-        fixture.client.open(u"disc-video"_s);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.currentPresentationSequence(), 1, 5000);
-        QCOMPARE(fixture.client.presentationMode(), u"once"_s);
-        QVERIFY(!fixture.client.presentationLoop());
-        QVERIFY(!fixture.client.canSkip());
-        QVERIFY(fixture.client.presentationSource().isLocalFile());
-        const QUrl firstUrl = fixture.client.presentationSource();
-        QCOMPARE(readFile(firstUrl), QByteArrayLiteral("mp4-one"));
-
-        fixture.client.presentationEnded(1);
-        QTest::qWait(50);
-        QCOMPARE(fixture.client.currentPresentationSequence(), 1);
-
-        fixture.server.pushSession(session(u"menu"_s, 3, QJsonValue::Null, QJsonArray{
-            presentation(1, u"once"_s, true),
-            presentation(2, u"loop"_s, true),
-        }));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.currentPresentationSequence(), 2, 5000);
-        QVERIFY(fixture.client.presentationLoop());
-        QCOMPARE(fixture.client.presentationMode(), u"loop"_s);
-        const QUrl secondUrl = fixture.client.presentationSource();
-        QVERIFY(secondUrl != firstUrl);
-        QCOMPARE(readFile(secondUrl), QByteArrayLiteral("mp4-two"));
-        QVERIFY(!QFile::exists(firstUrl.toLocalFile()));
-        QVERIFY(!fixture.client.canSkip());
-        fixture.client.close();
-    }
-
-    void watchRefusalFallsBackToHttpReads()
-    {
-        Fixture fixture;
-        fixture.server.rejectWatch = true;
-        fixture.server.setSession(session(u"preparing"_s, 1));
-        fixture.startSocket();
-        fixture.client.open(u"disc-video"_s);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"preparing"_s, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.server.watchMessages.size() >= 1, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.server.shows.size() >= 1, 5000);
-        QCOMPARE(queryValue(fixture.server.shows.last().target, u"requestId"_s), kRequestId);
-
-        fixture.server.setSession(session(u"menu"_s, 2, overlay(1)));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.overlayImageRevision(), 1, 5000);
-        QVERIFY(fixture.client.accepting());
-        fixture.client.close();
     }
 
     void closeReleasesSessionStopsWatchingAndRemovesFiles()
@@ -395,7 +227,7 @@ private slots:
         fixture.server.setSession(session(u"menu"_s, 2, overlay(1)));
         fixture.startSocket();
         fixture.client.open(u"disc-video"_s);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.overlayImageRevision(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!fixture.client.overlayImage().isEmpty(), 5000);
         const QString overlayPath = fixture.client.overlayImage().toLocalFile();
         QVERIFY(QFile::exists(overlayPath));
 
@@ -407,54 +239,8 @@ private slots:
         QCOMPARE(queryValue(fixture.server.deletes.first().target, u"requestId"_s), kRequestId);
         QTRY_VERIFY_WITH_TIMEOUT(!fixture.server.unwatchMessages.isEmpty(), 5000);
         QCOMPARE(fixture.server.unwatchMessages.last().value(u"sessionId"_s).toString(), kSessionId);
-        QVERIFY(!fixture.client.overlayVisible());
-        QVERIFY(!fixture.client.accepting());
         QVERIFY(fixture.client.overlayImage().isEmpty());
         QVERIFY(!QFile::exists(overlayPath));
-        const int showsAfterClose = fixture.server.shows.size();
-        QTest::qWait(120);
-        QCOMPARE(fixture.server.shows.size(), showsAfterClose);
-
-        // Closing is idempotent and a new opening creates a new session.
-        fixture.client.close();
-        QTest::qWait(30);
-        QCOMPARE(fixture.server.deletes.size(), 1);
-        fixture.server.setSession(session(u"preparing"_s, 1));
-        fixture.client.open(u"disc-video"_s);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"preparing"_s, 5000);
-        QCOMPARE(fixture.server.creates.size(), 2);
-        fixture.client.close();
-    }
-
-    void failedSessionAndCreateErrorsShowMessages()
-    {
-        Fixture fixture;
-        fixture.server.createStatus = 409;
-        fixture.server.createError = QJsonObject{
-            {u"error"_s, QJsonObject{
-                {u"message"_s, u"This video does not come from a disc backup with a menu."_s},
-                {u"code"_s, 409},
-                {u"details"_s, QJsonObject{{u"reason"_s, u"disc_menu_unavailable"_s}}},
-            }},
-        };
-        fixture.startSocket();
-        fixture.client.open(u"disc-video"_s);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"failed"_s, 5000);
-        QCOMPARE(fixture.client.errorMessage(), u"This video does not come from a disc backup with a menu."_s);
-        QVERIFY(fixture.client.overlayVisible());
-        QVERIFY(!fixture.client.accepting());
-
-        Fixture second;
-        second.server.setSession(session(u"menu"_s, 2, overlay(1)));
-        second.startSocket();
-        second.client.open(u"disc-video"_s);
-        QTRY_COMPARE_WITH_TIMEOUT(second.client.state(), u"menu"_s, 5000);
-        second.server.pushSession(session(u"failed"_s, 3, QJsonValue::Null, QJsonArray(), QJsonValue::Null,
-                                          u"The disc menu stopped working. Close it and open it again."_s));
-        QTRY_COMPARE_WITH_TIMEOUT(second.client.state(), u"failed"_s, 5000);
-        QCOMPARE(second.client.errorMessage(), u"The disc menu stopped working. Close it and open it again."_s);
-        QTRY_COMPARE_WITH_TIMEOUT(second.server.deletes.size(), 1, 5000);
-        QVERIFY(second.client.overlayVisible());
     }
 
     void presentationHandlerReceivesMetadataAndSkipJumpsToLastReady()
@@ -479,34 +265,37 @@ private slots:
         fixture.startSocket();
         fixture.client.open(u"disc-video"_s);
         QTRY_COMPARE_WITH_TIMEOUT(seen.size(), 1, 5000);
-        QCOMPARE(fixture.client.currentPresentationSequence(), 1);
         QCOMPARE(seen.first().presentation.sequence, 1);
         QCOMPARE(seen.first().presentation.mode, u"once"_s);
-        QVERIFY(!fixture.client.presentationLoop());
         QVERIFY(QFile::exists(seen.first().source.toLocalFile()));
         QVERIFY(fixture.client.canSkip());
 
         const QString firstPath = seen.first().source.toLocalFile();
         QVERIFY(fixture.client.skipToMenu());
         QTRY_COMPARE_WITH_TIMEOUT(seen.size(), 2, 5000);
-        QCOMPARE(fixture.client.currentPresentationSequence(), 3);
         QCOMPARE(seen.last().presentation.sequence, 3);
         QCOMPARE(seen.last().presentation.mode, u"still"_s);
-        QCOMPARE(seen.last().presentation.stillSeconds.value_or(0.0), 2.5);
-        QVERIFY(!fixture.client.presentationLoop());
         QVERIFY(seen.last().source != seen.first().source);
         QCOMPARE(readFile(seen.last().source), QByteArrayLiteral("mp4-three"));
         QVERIFY(!QFile::exists(firstPath));
         QVERIFY(!fixture.client.canSkip());
-
-        // The still has no ready successor; reporting its end keeps it on screen.
-        fixture.client.presentationEnded(3);
-        QTest::qWait(50);
-        QCOMPARE(seen.size(), 2);
-        QCOMPARE(fixture.client.currentPresentationSequence(), 3);
         fixture.client.close();
         QVERIFY(fixture.client.presentationSource().isEmpty());
         QVERIFY(!QFile::exists(seen.last().source.toLocalFile()));
+    }
+
+    void aPressedButtonShowsItsActionImage()
+    {
+        Fixture fixture;
+        fixture.server.setSession(session(u"menu"_s, 2, overlay(1, false, u"/api/disc-menus/x/overlays/1/action"_s)));
+        fixture.client.open(u"disc-video"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!fixture.client.overlayActionImage().isEmpty(), 5000);
+        QVERIFY(!fixture.client.actionActive());
+        QVERIFY(fixture.client.key(u"enter"_s));
+        QVERIFY(fixture.client.actionActive());
+        QCOMPARE(readFile(fixture.client.overlayActionImage()), QByteArrayLiteral("png-action"));
+        fixture.client.close();
+        QVERIFY(!fixture.client.actionActive());
     }
 };
 
