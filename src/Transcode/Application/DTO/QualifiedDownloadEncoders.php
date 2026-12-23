@@ -22,6 +22,23 @@ final readonly class QualifiedDownloadEncoders
     ) {
     }
 
+    /**
+     * The encoders that make downloads of the codec at the bit depth in the rate mode, in the order the
+     * worker prefers them: those that were measured, and with a libplacebo device those it feeds.
+     *
+     * @return list<DownloadEncoder>
+     */
+    public function covering(string $codec, int $bitDepth, DownloadRateMode $mode, ?LibplaceboDevice $device = null): array
+    {
+        return array_values(array_filter(
+            $this->encoders,
+            static fn (DownloadEncoder $encoder): bool => $encoder->codec === $codec
+                && $encoder->measured()
+                && $encoder->covers($bitDepth, $mode)
+                && ($device === null || $device->feeds($encoder->encoder, $bitDepth)),
+        ));
+    }
+
     /** The device downloads run libplacebo on: a measured GPU, otherwise lavapipe; null when the worker has neither. */
     public function libplaceboDevice(): ?LibplaceboDevice
     {

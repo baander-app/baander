@@ -22,7 +22,6 @@ use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioStreamInfo;
-use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\AacImplementationProbe;
@@ -141,20 +140,13 @@ final readonly class OfflineDownloadEncode
     }
 
     /**
-     * A software encoder the media worker qualified for the codec at the bit depth in the rate mode,
-     * and fed by the libplacebo device when one filters the picture: the pinned one when it still
-     * qualifies, otherwise the first qualified. Hardware encoders make no downloads until their
-     * family is measured.
+     * An encoder that makes downloads of the codec at the bit depth in the rate mode, fed by the
+     * libplacebo device when one filters the picture: the pinned one when it still qualifies,
+     * otherwise the first the media worker prefers.
      */
     public static function chooseEncoder(?QualifiedDownloadEncoders $qualified, string $codec, int $bitDepth, DownloadRateMode $mode, ?string $pinned = null, ?LibplaceboDevice $device = null): ?DownloadEncoder
     {
-        $candidates = array_values(array_filter(
-            $qualified === null ? [] : $qualified->encoders,
-            static fn (DownloadEncoder $encoder): bool => $encoder->codec === $codec
-                && $encoder->accelerator === HardwareAccelerator::None
-                && $encoder->covers($bitDepth, $mode)
-                && ($device === null || $device->feeds($encoder->encoder, $bitDepth)),
-        ));
+        $candidates = $qualified?->covering($codec, $bitDepth, $mode, $device) ?? [];
 
         return array_find($candidates, static fn (DownloadEncoder $encoder): bool => $encoder->encoder === $pinned) ?? $candidates[0] ?? null;
     }

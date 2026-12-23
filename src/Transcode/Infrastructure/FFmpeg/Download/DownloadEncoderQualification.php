@@ -38,9 +38,9 @@ use Psr\Log\LoggerInterface;
  * encoder's bit depths: BT.2020 PQ at 10 bits, tone-mapped BT.709 at 8. lavapipe feeds the software
  * encoders, a GPU also the VAAPI encoders on its node. A device that feeds none is left out.
  *
- * The result is cached in the qualification directory under a digest of the FFmpeg binary, the
- * clips and every command the checks run, so a worker start with the same build, device and checks
- * reads it instead of encoding again.
+ * The result is cached in the qualification directory under a digest of the FFmpeg binary, the VAAPI
+ * driver, the clips and every command the checks run, so a worker start with the same build, device
+ * and checks reads it instead of encoding again.
  */
 class DownloadEncoderQualification
 {
@@ -116,7 +116,8 @@ class DownloadEncoderQualification
 
             return null;
         }
-        $cache = sprintf('%s/download-%s.json', $directory, $this->cacheKey($build));
+        $driver = $this->vaapiDriver();
+        $cache = sprintf('%s/download-%s.json', $directory, $this->cacheKey($build, $driver));
         $cached = self::readCache($cache);
         if ($cached !== null) {
             $this->logger->info('Read the qualified download encoders from the cache', ['encoders' => self::summary($cached)]);
@@ -124,7 +125,7 @@ class DownloadEncoderQualification
             return $cached;
         }
         $started = hrtime(true);
-        $encoders = $this->qualifyEncoders($directory);
+        $encoders = $this->qualifyEncoders($directory, $driver);
         $result = new QualifiedDownloadEncoders($build, $encoders, $this->qualifyDevices($directory, $encoders));
         $this->writeCache($cache, $result);
         $this->logger->info('Qualified the download encoders', [
@@ -153,14 +154,14 @@ class DownloadEncoderQualification
     }
 
     /** @return list<DownloadEncoder> */
-    private function qualifyEncoders(string $directory): array
+    private function qualifyEncoders(string $directory, string $vaapiDriver): array
     {
         $encoders = [];
         foreach (self::candidates($this->accelerator()) as $encoder) {
             $controls = [];
             foreach (self::bitDepths($encoder) as $bitDepth) {
                 $passes = fn (string $control): bool => $this->passes($encoder, $bitDepth, $control, $directory);
-                $quality = array_find(self::qualityControls($encoder), $passes);
+                $quality = array_find(self::qualityControls($encoder, $vaapiDriver), $passes);
                 $bitrate = $passes('vbr') ? 'vbr' : null;
                 $modes = [
                     DownloadRateMode::Quality->value => $quality,
@@ -174,11 +175,28 @@ class DownloadEncoderQualification
             if ($controls !== []) {
                 $accelerator = HardwareAccelerator::fromEncoderName($encoder);
                 $device = $accelerator->requiresDevicePath() ? $this->device() : '';
-                $encoders[] = new DownloadEncoder($encoder, self::codec($encoder), $accelerator, $device, $controls);
+                $driver = $accelerator === HardwareAccelerator::None ? '' : DownloadEncoder::driverOf($vaapiDriver);
+                $encoders[] = new DownloadEncoder($encoder, self::codec($encoder), $accelerator, $device, $controls, $driver);
             }
         }
 
         return $encoders;
+    }
+
+    /** The VAAPI device's driver and its version, as FFmpeg logs them; empty on a worker without one, or when it does not open. */
+    private function vaapiDriver(): string
+    {
+        if ($this->accelerator() !== HardwareAccelerator::Vaapi) {
+            return '';
+        }
+        $result = $this->exec([
+            $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-v', 'verbose',
+            ...$this->deviceArguments(HardwareAccelerator::Vaapi),
+            ...FFmpegArguments::inputClause('nullsrc=size=64x64:rate=25:duration=0.04', FFmpegInputKind::GeneratedSource),
+            '-f', 'null', '-',
+        ]);
+
+        return preg_match('/VAAPI driver: (.+)$/m', $result['error'], $line) === 1 ? $line[1] : '';
     }
 
     private function passes(string $encoder, int $bitDepth, string $control, string $directory): bool
@@ -460,15 +478,15 @@ class DownloadEncoderQualification
     }
 
     /**
-     * The cache key: a digest of the FFmpeg build and of every command the checks run, with the work
-     * directory left out.
+     * The cache key: a digest of the FFmpeg build, of the VAAPI driver and of every command the checks
+     * run, with the work directory left out.
      */
-    private function cacheKey(string $build): string
+    private function cacheKey(string $build, string $vaapiDriver): string
     {
         $commands = [];
         foreach (self::candidates($this->accelerator()) as $encoder) {
             foreach (self::bitDepths($encoder) as $bitDepth) {
-                foreach ([...self::qualityControls($encoder), 'vbr'] as $control) {
+                foreach ([...self::qualityControls($encoder, $vaapiDriver), 'vbr'] as $control) {
                     $commands[] = $this->commands($encoder, $bitDepth, $control, '');
                     foreach ($this->vulkanDevices() as $vaapiDevice) {
                         $commands[] = $this->libplaceboCommands($encoder, $bitDepth, $control, $vaapiDevice, '');
@@ -481,7 +499,7 @@ class DownloadEncoderQualification
         }
         $clips = array_map(fn (string $name): string|false => @hash_file('xxh128', $this->clip($name)), [self::PROFILE_5_CLIP, self::REFERENCE_CLIP]);
 
-        $json = json_encode([$build, $commands, $clips], JSON_THROW_ON_ERROR);
+        $json = json_encode([$build, $vaapiDriver, $commands, $clips], JSON_THROW_ON_ERROR);
 
         return hash('xxh128', $json);
     }
@@ -537,7 +555,7 @@ class DownloadEncoderQualification
         return ['-init_hw_device', sprintf('%s=%s_0:%s', $method, $method, $this->device())];
     }
 
-    /** @return non-empty-list<string> */
+    /** @return non-empty-list<string> the encoders to check, in the order downloads prefer them: hardware first */
     private static function candidates(HardwareAccelerator $accelerator): array
     {
         $software = ['libx264', 'libx265', 'libsvtav1', 'libvvenc'];
@@ -551,7 +569,7 @@ class DownloadEncoderQualification
 
         return $accelerator === HardwareAccelerator::None
             ? $software
-            : [...$software, $accelerator->h264Encoder(), $accelerator->hevcEncoder(), ...$av1];
+            : [$accelerator->h264Encoder(), $accelerator->hevcEncoder(), ...$av1, ...$software];
     }
 
     private static function codec(string $encoder): string
@@ -575,13 +593,13 @@ class DownloadEncoderQualification
     }
 
     /**
-     * The constant-quality controls the quality mode tries, in order. VAAPI drivers support ICQ or
-     * QVBR, or accept QVBR and ignore its value, as Mesa 25.0.7 does on RDNA4; constant QP follows.
-     * Without a control the encoder has no quality mode.
+     * The constant-quality controls the quality mode tries, in order. radeonsi has no ICQ, and in Mesa
+     * 25.0.7 it accepts QVBR and ignores its value; its quality levels are constant QP, whatever a
+     * later Mesa does with QVBR. Without a control the encoder has no quality mode.
      *
      * @return list<string>
      */
-    private static function qualityControls(string $encoder): array
+    private static function qualityControls(string $encoder, string $vaapiDriver): array
     {
         if (self::codec($encoder) === 'vvc') {
             return ['qp'];
@@ -591,7 +609,7 @@ class DownloadEncoderQualification
             HardwareAccelerator::None => ['crf'],
             HardwareAccelerator::Nvenc => ['cq'],
             HardwareAccelerator::Qsv => ['icq'],
-            HardwareAccelerator::Vaapi => ['icq', 'qvbr', 'cqp'],
+            HardwareAccelerator::Vaapi => DownloadEncoder::driverOf($vaapiDriver) === 'radeonsi' ? ['cqp'] : ['icq', 'qvbr', 'cqp'],
             HardwareAccelerator::Amf => ['qvbr'],
             HardwareAccelerator::VideoToolbox => [],
         };

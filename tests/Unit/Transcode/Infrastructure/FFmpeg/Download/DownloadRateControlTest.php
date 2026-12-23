@@ -179,30 +179,32 @@ final class DownloadRateControlTest extends TestCase
         self::control(DownloadRateMode::Quality, 3);
     }
 
-    public function testEachLevelMapsToTheEncodersConstantQualityValueWithTheDocumentedDefaultInTheMiddle(): void
+    public function testEachMeasuredEncodersValueFallsWithEachLevel(): void
     {
-        $defaults = ['libx264' => 23.0, 'libx265' => 28.0, 'libsvtav1' => 35.0, 'libvvenc' => 32.0, 'h264_vaapi' => 20.0, 'hevc_vaapi' => 25.0, 'av1_vaapi' => 25.0];
+        $scales = ['libx264' => 51.0, 'libx265' => 51.0, 'libsvtav1' => 63.0, 'libvvenc' => 63.0, 'h264_vaapi' => 51.0, 'av1_vaapi' => 255.0];
         $levels = [QualityLevels::LOWEST, QualityLevels::LOW, QualityLevels::STANDARD, QualityLevels::HIGH, QualityLevels::HIGHEST];
-        foreach ($defaults as $name => $default) {
-            $control = str_ends_with($name, '_vaapi') ? 'icq' : ($name === 'libvvenc' ? 'qp' : 'crf');
+        foreach ($scales as $name => $highest) {
+            $control = str_ends_with($name, '_vaapi') ? 'cqp' : ($name === 'libvvenc' ? 'qp' : 'crf');
             $video = self::video(self::encoder($name, [8 => ['quality' => $control]]));
             $values = array_map(static fn (int $level): float => QualityLevels::rate($video, $level)->quality, $levels);
 
-            self::assertSame($default, $values[2], $name . '\'s standard level is its default.');
             $steps = array_map(static fn (float $value, float $next): float => $value - $next, array_slice($values, 0, -1), array_slice($values, 1));
             self::assertGreaterThan(0.0, min($steps), $name . '\'s value falls, and its quality rises, with each level.');
+            self::assertGreaterThan(0.0, $values[4], $name . '\'s highest level is not lossless.');
+            self::assertLessThan($highest, $values[0], $name . '\'s lowest level lies on its scale.');
         }
+        self::assertSame(23.0, QualityLevels::rate(self::video(self::encoder('libx264')), QualityLevels::STANDARD)->quality, 'The standard level is libx264\'s default.');
     }
 
     public function testQvbrCapsAQualityLevelAtThePeakOfTheLevelTheFramePins(): void
     {
-        $video = self::video(self::encoder('hevc_vaapi', [8 => ['quality' => 'qvbr']]));
+        $video = self::video(self::encoder('h264_vaapi', [8 => ['quality' => 'qvbr']]));
 
         $rate = QualityLevels::rate($video, QualityLevels::HIGH);
 
-        self::assertSame(22.0, $rate->quality);
-        self::assertSame(8_000_000, $rate->bitrate, 'HEVC level 4 holds 1080p at 24 fps and allows a 12 Mbit/s peak.');
-        self::assertSame('12000000', $rate->averageOptions()[3]);
+        self::assertSame(19.0, $rate->quality);
+        self::assertSame(16_666_666, $rate->bitrate, 'H.264 level 4.0 holds 1080p at 24 fps and allows High profile a 25 Mbit/s peak.');
+        self::assertSame('24999999', $rate->averageOptions()[3]);
     }
 
     public function testALevelOutsideTheFiveOrAnEncoderWithoutAQualityModeIsRefused(): void

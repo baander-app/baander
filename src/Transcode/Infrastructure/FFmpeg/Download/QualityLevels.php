@@ -8,13 +8,13 @@ use InvalidArgumentException;
 
 /**
  * The quality mode's five levels, from LOWEST to HIGHEST, as each encoder's constant-quality value:
- * the CRF or QP of libx264, libx265, libsvtav1 and libvvenc, and the `-global_quality` a VAAPI encoder passes to
- * its driver's ICQ or QVBR control. A lower value means a higher quality on every scale here.
+ * the CRF of libx264, libx265 and libsvtav1, the QP of libvvenc, and the constant quantizer a VAAPI
+ * encoder takes as `-global_quality`, which counts to 255 for AV1 and to 51 for H.264. A lower value
+ * means a higher quality on every scale here.
  *
- * STANDARD is the encoder's documented default: CRF 23, 28 and 35 and QP 32 for the software encoders, and
- * FFmpeg's default quality for each VAAPI encoder, 20 for H.264 and 25 for HEVC and AV1. The other
- * levels step three values apart, five on SVT-AV1's wider scale. NVENC, QSV and AMF make no
- * downloads until they are measured, so they have no levels.
+ * libx264's steps of three around its default CRF 23 define the levels. Each other encoder has the
+ * values whose mean VMAF over the calibration titles comes closest to libx264's at the same level;
+ * scripts/download-calibration measures them. An encoder without values makes no quality downloads.
  */
 final class QualityLevels
 {
@@ -27,12 +27,11 @@ final class QualityLevels
     /** By encoder, the value of each level from LOWEST to HIGHEST. */
     private const array VALUES = [
         'libx264' => [29, 26, 23, 20, 17],
-        'libx265' => [34, 31, 28, 25, 22],
-        'libsvtav1' => [45, 40, 35, 30, 25],
+        'libx265' => [29, 26, 23, 19, 16],
+        'libsvtav1' => [44, 36, 28, 20, 15],
         'libvvenc' => [38, 35, 32, 29, 26],
-        'h264_vaapi' => [26, 23, 20, 17, 14],
-        'hevc_vaapi' => [31, 28, 25, 22, 19],
-        'av1_vaapi' => [31, 28, 25, 22, 19],
+        'h264_vaapi' => [28, 25, 22, 19, 17],
+        'av1_vaapi' => [123, 99, 71, 47, 30],
     ];
 
     /**

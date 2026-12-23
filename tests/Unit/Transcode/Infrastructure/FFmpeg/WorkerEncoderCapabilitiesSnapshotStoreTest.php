@@ -79,7 +79,7 @@ final class WorkerEncoderCapabilitiesSnapshotStoreTest extends TestCase
     {
         $download = new QualifiedDownloadEncoders(str_repeat('a', 32), [
             new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr']]),
-            new DownloadEncoder('hevc_vaapi', 'hevc', HardwareAccelerator::Vaapi, '/dev/dri/renderD128', [8 => ['bitrate' => 'vbr', 'size' => 'vbr'], 10 => ['quality' => 'qvbr']]),
+            new DownloadEncoder('hevc_vaapi', 'hevc', HardwareAccelerator::Vaapi, '/dev/dri/renderD128', [8 => ['bitrate' => 'vbr', 'size' => 'vbr'], 10 => ['quality' => 'qvbr']], 'radeonsi'),
         ], [
             new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libx264' => [8]]),
             new LibplaceboDevice('radv', 'AMD Radeon Graphics (RADV GFX1201)', '/dev/dri/renderD128', ['libx264' => [8], 'hevc_vaapi' => [8, 10]]),

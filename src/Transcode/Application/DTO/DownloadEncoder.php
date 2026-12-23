@@ -16,12 +16,16 @@ final readonly class DownloadEncoder
 
     public const array BIT_DEPTHS = [8, 10];
 
+    /** By the driver of its device, the hardware encoders measured for downloads: their rate control, their estimates and what they cost live playback. */
+    private const array MEASURED = ['radeonsi' => ['h264_vaapi', 'av1_vaapi']];
+
     /**
      * @param string $encoder the FFmpeg encoder name
      * @param string $codec one of CODECS
      * @param string $device the device node a hardware encoder opens, empty for software and NVENC
      * @param array<int, array<string, string>> $controls by bit depth, the rate control that passed for each rate
      *        mode value: `crf`, `qp`, `cq`, `icq`, `qvbr` or `cqp` for the quality mode, `vbr` for the bitrate and size modes
+     * @param string $driver the driver of the device, as driverOf() names it; empty for software
      */
     public function __construct(
         public string $encoder,
@@ -29,7 +33,20 @@ final readonly class DownloadEncoder
         public HardwareAccelerator $accelerator,
         public string $device,
         public array $controls,
+        public string $driver = '',
     ) {
+    }
+
+    /** The driver that the VAAPI driver line of FFmpeg's log names: `radeonsi`, Mesa's for AMD GPUs, or `other`. */
+    public static function driverOf(string $vaapiDriver): string
+    {
+        return str_starts_with($vaapiDriver, 'Mesa Gallium driver') && str_contains($vaapiDriver, '(radeonsi,') ? 'radeonsi' : 'other';
+    }
+
+    /** Whether downloads may use the encoder: a software encoder, or a hardware encoder measured on its driver. */
+    public function measured(): bool
+    {
+        return $this->accelerator === HardwareAccelerator::None || in_array($this->encoder, self::MEASURED[$this->driver] ?? [], true);
     }
 
     public function covers(int $bitDepth, DownloadRateMode $mode): bool
@@ -43,7 +60,7 @@ final readonly class DownloadEncoder
         return $codec === 'vvc' ? 10 : $requestedBitDepth;
     }
 
-    /** @return array{encoder: string, codec: string, accelerator: string, device: string, controls: array<int, array<string, string>>} */
+    /** @return array{encoder: string, codec: string, accelerator: string, device: string, controls: array<int, array<string, string>>, driver: string} */
     public function jsonSerialize(): array
     {
         return [
@@ -52,6 +69,7 @@ final readonly class DownloadEncoder
             'accelerator' => $this->accelerator->value,
             'device' => $this->device,
             'controls' => $this->controls,
+            'driver' => $this->driver,
         ];
     }
 
@@ -63,6 +81,7 @@ final readonly class DownloadEncoder
             || !in_array($data['codec'] ?? null, self::CODECS, true)
             || !is_string($data['accelerator'] ?? null) || !is_string($data['device'] ?? null)
             || !is_array($data['controls'] ?? null)
+            || !is_string($data['driver'] ?? null) || preg_match('/\A[a-z]*\z/D', $data['driver']) !== 1
         ) {
             return null;
         }
@@ -71,7 +90,7 @@ final readonly class DownloadEncoder
 
         return $accelerator === null || $controls === null
             ? null
-            : new self($data['encoder'], $data['codec'], $accelerator, $data['device'], $controls);
+            : new self($data['encoder'], $data['codec'], $accelerator, $data['device'], $controls, $data['driver']);
     }
 
     /**

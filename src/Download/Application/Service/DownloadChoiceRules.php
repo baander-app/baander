@@ -193,10 +193,8 @@ final readonly class DownloadChoiceRules
         $bitDepth = DownloadEncoder::outputBitDepth($codec, $bitDepth);
 
         return array_any(
-            $facts->encoders->encoders ?? [],
-            static fn (DownloadEncoder $encoder): bool => $encoder->codec === $codec
-                && ($reshaping === null || $reshaping->feeds($encoder->encoder, $bitDepth))
-                && array_any($modes, static fn (DownloadRateMode $candidate): bool => $encoder->covers($bitDepth, $candidate)),
+            $modes,
+            static fn (DownloadRateMode $candidate): bool => ($facts->encoders?->covering($codec, $bitDepth, $candidate, $reshaping) ?? []) !== [],
         );
     }
 

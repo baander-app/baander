@@ -153,16 +153,26 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
         foreach ($gpuChecks as $command) {
             self::assertContains('vaapi=va:/dev/dri/renderD200', $command, 'The Vulkan device is derived from the worker\'s VAAPI device.');
         }
-        $checks = [];
-        foreach ($qualification->commands as $command) {
-            if (in_array('vaapi=vaapi_0:/dev/dri/renderD200', $command, true)) {
-                self::assertContains('vaapi=vaapi_0:/dev/dri/renderD200', $command);
-                $checks[] = $command[(int) array_search('-c:v', $command, true) + 1] . ' ' . $command[(int) array_search('-rc_mode', $command, true) + 1];
-            }
-        }
         $controls = ['ICQ', 'QVBR', 'CQP', 'VBR'];
         $tried = static fn (string $encoder): array => array_map(static fn (string $control): string => $encoder . ' ' . $control, $controls);
-        self::assertSame([...$tried('h264_vaapi'), ...$tried('hevc_vaapi'), ...$tried('hevc_vaapi'), ...$tried('av1_vaapi'), ...$tried('av1_vaapi')], $checks);
+        self::assertSame([...$tried('h264_vaapi'), ...$tried('hevc_vaapi'), ...$tried('hevc_vaapi'), ...$tried('av1_vaapi'), ...$tried('av1_vaapi')], self::vaapiChecks($qualification));
+        $encoders = [];
+        foreach ($qualification->commands as $command) {
+            $encoder = array_search('-c:v', $command, true);
+            if ($encoder !== false && !in_array($command[$encoder + 1], $encoders, true)) {
+                $encoders[] = $command[$encoder + 1];
+            }
+        }
+        self::assertSame(['h264_vaapi', 'hevc_vaapi', 'av1_vaapi', 'libx264', 'libx265', 'libsvtav1', 'libvvenc'], $encoders, 'Hardware encoders come before the software encoders they replace.');
+    }
+
+    public function testOnMesasAmdDriverTheQualityModeIsConstantQp(): void
+    {
+        $qualification = $this->qualification(new HardwareEncoder('vaapi', '/dev/dri/renderD200'), only: ['h264_vaapi'], rewrite: self::driver('Mesa Gallium driver 25.0.7-2 for AMD Radeon Graphics (radeonsi, gfx1201, ACO, DRM 3.64, 7.3.9).'));
+
+        $qualification->qualify();
+
+        self::assertSame(['h264_vaapi CQP', 'h264_vaapi VBR'], self::vaapiChecks($qualification, ['h264_vaapi']));
     }
 
     public function testAStartWithTheSameBuildAndChecksReadsTheCachedResultAndAnotherConfigurationDoesNot(): void
@@ -176,6 +186,50 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
         self::assertSame([], $again->commands);
         $hardware->qualify();
         self::assertNotSame([], $hardware->commands);
+    }
+
+    public function testAnotherVersionOfTheVaapiDriverIsQualifiedAgain(): void
+    {
+        $device = new HardwareEncoder('vaapi', '/dev/dri/renderD200');
+        $checks = [];
+        foreach (['Mesa 25.0.7', 'Mesa 25.0.7', 'Mesa 26.2.8'] as $driver) {
+            $qualification = $this->qualification($device, only: [], rewrite: self::driver($driver));
+            $qualification->qualify();
+            $checks[] = count($qualification->commands);
+        }
+
+        self::assertSame(1, $checks[1], 'The same driver reads the cached result after the driver was asked for.');
+        self::assertSame($checks[0], $checks[2]);
+        self::assertGreaterThan(1, $checks[2]);
+    }
+
+    /**
+     * Answers the question for the VAAPI driver as FFmpeg logs it; the test's device does not exist.
+     *
+     * @return Closure(list<string>): list<string>
+     */
+    private static function driver(string $name): Closure
+    {
+        return static fn (array $command): array => in_array('nullsrc=size=64x64:rate=25:duration=0.04', $command, true)
+            ? ['/bin/sh', '-c', 'printf "[VAAPI @ 0x55cd3abac280] VAAPI driver: %s\n" "$1" >&2', 'sh', $name]
+            : $command;
+    }
+
+    /**
+     * @param list<string>|null $encoders
+     * @return list<string> the encoder and rate control of each chunk encode tried on the VAAPI device
+     */
+    private static function vaapiChecks(RecordingQualification $qualification, ?array $encoders = null): array
+    {
+        $checks = [];
+        foreach ($qualification->commands as $command) {
+            $encoder = array_search('-c:v', $command, true);
+            if ($encoder !== false && in_array('vaapi=vaapi_0:/dev/dri/renderD200', $command, true) && ($encoders === null || in_array($command[$encoder + 1], $encoders, true))) {
+                $checks[] = $command[$encoder + 1] . ' ' . $command[(int) array_search('-rc_mode', $command, true) + 1];
+            }
+        }
+
+        return $checks;
     }
 
     /**
