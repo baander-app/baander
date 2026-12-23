@@ -35,7 +35,7 @@ with `generate.sh --short`, and copy part of its output here.
 ```sh
 repo=$PWD
 dir=/tmp/smoke-fixtures   # a new directory outside the repository
-image=ghcr.io/baander-app/ffmpeg-baander-static@sha256:29a74416bfe059254d04db9be471f9f52c308282ba57d559d204bc8759002da8
+image=$(jq -r .images.ffmpeg.reference packages/baander-configuration/resources/tooling-defaults.json)
 mkdir "$dir" "$dir/bin"
 cmake -S packages/baander-audio-core -B "$dir/build" -DCMAKE_BUILD_TYPE=Release -DBAC_AAC_BUILD_TESTS=OFF
 cmake --build "$dir/build" --target mps-enc
@@ -49,8 +49,9 @@ BAC_BUILD="$dir/build" FFMPEG="$dir/bin/ffmpeg" tests/Fixtures/Audio/DecodingDef
 (cd docker/ffmpeg/smoke-fixtures && sha256sum *.aac *.loas *.wav > SHA256SUMS)
 ```
 
-On 2026-12-17 one run with that image and two with a local build of the same
-Dockerfile wrote every file listed here byte for byte. The layout streams are encoded
+`image` is the FFmpeg image that the repository pins. On 2026-12-17 one run with the image
+pinned then (digest `29a74416bfe0…`) and two with a local build of the same Dockerfile
+wrote every file listed here byte for byte. The layout streams are encoded
 from sources that FFmpeg's `aevalsrc` writes, and the two WAVE files hold FFmpeg output,
 so another FFmpeg release may write other bytes. A change to the core's encoder moves
 the layout and surround streams too. `measure.sh` from the same folder, run on
