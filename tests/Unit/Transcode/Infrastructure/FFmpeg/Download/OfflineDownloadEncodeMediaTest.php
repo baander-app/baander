@@ -131,18 +131,45 @@ final class OfflineDownloadEncodeMediaTest extends TestCase
         $source = $this->source(['-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=8']);
         $video = Video::create($source, 'content');
         $request = $this->encodeRequest($video, $source);
-        $stages = [];
-        $monitor = $this->monitorThat(static function (OfflineEncodeStage $stage) use ($source, &$stages): void {
-            if ($stage === OfflineEncodeStage::Video && $stages === []) {
+        $reports = [];
+        $monitor = $this->monitorThat(static function (OfflineEncodeStage $stage, int $percent) use ($source, &$reports): void {
+            if ($percent === 50) {
                 touch($source, time() + 60);
             }
-            $stages[] = $stage;
+            $reports[] = [$stage, $percent];
         });
 
         self::assertEncodeFails(OfflineEncodeError::SourceChanged, fn () => $this->offlineEncode($video, $source, planner: new ChunkPlanner(chunkSeconds: 4.0, tailChunkSeconds: 4.0))->encode($request, $monitor, self::softwareEncoders()));
 
-        self::assertSame([OfflineEncodeStage::Video, OfflineEncodeStage::Video], $stages, 'Both chunks closed; the join did not start.');
+        self::assertSame([[OfflineEncodeStage::Video, 0], [OfflineEncodeStage::Video, 50], [OfflineEncodeStage::Video, 100]], $reports, 'Both chunks closed; the join did not start.');
         self::assertFileDoesNotExist($request->output);
+    }
+
+    public function testAResumedEncodeReportsTheVideoItHoldsAndNoAudioAgain(): void
+    {
+        $source = $this->source(['-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=8', '-f', 'lavfi', '-i', 'sine=d=8', '-c:a', 'aac']);
+        $video = Video::create($source, 'content');
+        $request = $this->encodeRequest($video, $source, ['audioStreams' => [1]]);
+        $encode = $this->offlineEncode($video, $source, planner: new ChunkPlanner(chunkSeconds: 4.0, tailChunkSeconds: 4.0));
+        /** @var list<array{OfflineEncodeStage, int}> $reports */
+        $reports = [];
+        $monitor = $this->createStub(OfflineEncodeMonitorInterface::class);
+        $monitor->method('proceed')->willReturnCallback(static function () use (&$reports): bool {
+            return array_last($reports) !== [OfflineEncodeStage::Video, 50];
+        });
+        $monitor->method('progress')->willReturnCallback(static function (OfflineEncodeStage $stage, int $percent) use (&$reports): void {
+            $reports[] = [$stage, $percent];
+        });
+
+        self::assertNull($encode->encode($request, $monitor, self::softwareEncoders()));
+        self::assertSame([[OfflineEncodeStage::Audio, 0], [OfflineEncodeStage::Audio, 100], [OfflineEncodeStage::Video, 0], [OfflineEncodeStage::Video, 50]], $reports);
+
+        $reports = [];
+        $resumed = $this->monitorThat(static function (OfflineEncodeStage $stage, int $percent) use (&$reports): void {
+            $reports[] = [$stage, $percent];
+        });
+        self::assertGreaterThan(0, $encode->encode($request, $resumed, self::softwareEncoders()));
+        self::assertSame([[OfflineEncodeStage::Video, 50], [OfflineEncodeStage::Video, 100]], array_slice($reports, 0, 2));
     }
 
     public function testASourceReplacedWhileTheLastChunkIsEncodedAgainFailsAsChanged(): void

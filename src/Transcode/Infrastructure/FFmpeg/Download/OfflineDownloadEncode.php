@@ -148,16 +148,22 @@ final readonly class OfflineDownloadEncode
         $video = $control === null ? $video : $video->withPeakBitrate($control->peakBitrate());
         $hash = $this->commands->parameterHash($video);
         $quality = $control === null ? self::qualityRate($video, $request->rateValue) : null;
+        self::reportVideo($manifest, $hash, $monitor);
         foreach ($manifest->remaining($hash) as $chunk) {
             $rate = $quality ?? $control->chunkRate($chunk, $manifest->remaining($hash), $manifest->closedBytes($hash));
             if (!$this->chunk($video, $manifest, $hash, $chunk, $rate, false, $request->threads, $monitor)) {
                 return null;
             }
-            $closed = $manifest->plan->frames() - array_sum(array_map(static fn (Chunk $open): int => $open->frames, $manifest->remaining($hash)));
-            $monitor->progress(OfflineEncodeStage::Video, intdiv(100 * $closed, $manifest->plan->frames()));
+            self::reportVideo($manifest, $hash, $monitor);
         }
 
         return $this->join($video, $manifest, $hash, $parts, $control, $request, $monitor);
+    }
+
+    private static function reportVideo(ChunkManifest $manifest, string $hash, OfflineEncodeMonitorInterface $monitor): void
+    {
+        $closed = $manifest->plan->frames() - array_sum(array_column($manifest->remaining($hash), 'frames'));
+        $monitor->progress(OfflineEncodeStage::Video, intdiv(100 * $closed, $manifest->plan->frames()));
     }
 
     private function measure(OfflineEstimateRequest $request, OfflineEncodeMonitorInterface $monitor, ?QualifiedDownloadEncoders $qualified): ?OfflineEstimate
@@ -386,10 +392,10 @@ final readonly class OfflineDownloadEncode
                 if (!@rename($partial, $path)) {
                     throw new OfflineEncodeFailedException(OfflineEncodeError::EncodeFailed, sprintf('Audio stream %d could not take its name.', $streamIndex));
                 }
+                $done = intdiv(100 * (count($tracks) + 1), count($request->audioStreams));
+                $monitor->progress(OfflineEncodeStage::Audio, $done);
             }
             $tracks[] = new MuxTrack($path, TrackLanguage::code($track->language), $track->title, $position === 0);
-            $done = intdiv(100 * count($tracks), count($request->audioStreams));
-            $monitor->progress(OfflineEncodeStage::Audio, $done);
         }
 
         return $tracks;
