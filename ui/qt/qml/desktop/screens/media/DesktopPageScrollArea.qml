@@ -18,6 +18,12 @@ DesktopScrollArea {
     property var pending: null
     /** Whether the loaded page is laid out, so that `position()` describes it. */
     property bool settled: false
+    /**
+     * The window whose frames lay out the loaded page, null once it is settled. Counts drawn frames,
+     * because an animation's clock runs on while a frame is late.
+     */
+    readonly property var layoutWindow: root.ready && !root.settled ? root.Window.window : null
+    property int frames: 0
     /** Whether the next focus change comes from Tab. */
     property bool tabbed: false
 
@@ -72,6 +78,11 @@ DesktopScrollArea {
         root.reveal(item);
     }
 
+    onLayoutWindowChanged: {
+        root.frames = 0;
+        if (root.layoutWindow) root.layoutWindow.update();
+    }
+
     onReadyChanged: {
         if (root.ready || !root.settled) return;
         root.pending = root.position();
@@ -105,13 +116,15 @@ DesktopScrollArea {
             target: root.ScrollBar.vertical
             function onPressedChanged() { root.pending = null; }
         },
-        FrameAnimation {
-            running: root.ready && !root.settled
-            onRunningChanged: if (running) reset()
-            onTriggered: {
+        Connections {
+            target: root.layoutWindow
+            function onAfterAnimating() {
                 root.restore();
                 // The first frame lays out the loaded content, so its height is final by the second.
-                if (currentFrame < 2) return;
+                if (++root.frames < 2) {
+                    root.layoutWindow.update();
+                    return;
+                }
                 root.pending = null;
                 root.settled = true;
             }

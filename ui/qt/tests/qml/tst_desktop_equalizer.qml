@@ -1182,8 +1182,9 @@ TestCase {
         model.resetEq();
         const slider = findNamed(page, "equalizerBandSlider-5");
         const flick = findNamed(page, "equalizerScrollArea").contentItem;
+        waitForRendering(page);
         flick.contentY = slider.mapToItem(flick.contentItem, 0, 0).y - 100;
-        wait(0);
+        waitForRendering(page);
         const handle = slider.control.handle;
         fuzzyCompare(handle.y + handle.height / 2, slider.height / 2, 1);
 

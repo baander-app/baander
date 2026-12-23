@@ -340,7 +340,7 @@ TestCase {
         const keep = keys(shell, row.prefix)[5]
         const shown = card(shell, keep)
         verify(shown !== null, "the page shows " + keep)
-        verify(view.contentHeight > view.height, "the page scrolls")
+        tryVerify(() => view.contentHeight > view.height, 5000, "the page scrolls")
         view.contentY = Math.min(40, view.contentHeight - view.height)
         const y = view.contentY
         shown.forceActiveFocus()

@@ -192,6 +192,9 @@ foreach(file IN LISTS qml_test_files)
     add_test(NAME "qml/${name}" COMMAND tst_qml -input "${file}")
     list(APPEND qml_tests "qml/${name}")
 endforeach()
+# A page finds its position again when its first frames are late, too.
+add_test(NAME qml/late_frames COMMAND tst_qml -input "${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_desktop_page_position.qml")
+set_tests_properties(qml/late_frames PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_UPDATE_IDLE_TIME=100")
 
 qt_add_executable(tst_now_playing_integration qml/tst_now_playing_integration.cpp)
 target_link_libraries(tst_now_playing_integration

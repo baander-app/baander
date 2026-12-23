@@ -430,7 +430,7 @@ TestCase {
         verify(host !== null);
         const screen = host.stack.push(musicHomeScreenComponent, { homeModel: fake });
         verify(screen !== null);
-        wait(0);
+        tryVerify(function() { return screen.rowsFlickable.contentHeight > screen.rowsFlickable.height; });
 
         compare(host.stack.depth, 1);
         compare(activeFocusLeaves(host), 1);

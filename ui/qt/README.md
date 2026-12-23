@@ -374,6 +374,9 @@ ctest --test-dir ui/qt/build --output-on-failure
 `ctest` runs every test on Qt's offscreen platform, so the tests open no window. Qt Tests live under `tests/` in a
 directory per layer, such as `tests/core`, and Qt Quick Tests in `tests/qml`.
 
+A Qt Quick Test that reads a layout before the frame that computes it fails now and then on a busy machine. Run the
+tests with `QT_QPA_UPDATE_IDLE_TIME=100`, which holds every frame back by 100 ms, to make it fail each time.
+
 ### Preview-server integration tests
 
 `tst_preview_integration` runs the client's sign-in, DPoP requests, live sockets, catalog
