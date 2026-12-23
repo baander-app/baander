@@ -8,6 +8,7 @@ qt_add_library(playback STATIC
     window_modes.h
     media_backend.cpp media_backend.h
     mpv_player.cpp mpv_player.h
+    trusted_roots.cpp trusted_roots.h
     mpv_video_player.cpp mpv_video_player.h
     video_playback_engine.cpp video_playback_engine.h
     video_player_session.cpp video_player_session.h

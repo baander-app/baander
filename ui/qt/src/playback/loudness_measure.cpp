@@ -1,6 +1,7 @@
 #include "playback/loudness_measure.h"
 
 #include "core/bridge/convert.h"
+#include "playback/trusted_roots.h"
 
 #include <vector>
 
@@ -122,9 +123,13 @@ LoudnessMeasurement FfmpegLoudnessMeasurer::measure(const QString &url)
 
     AVFormatContext *format = nullptr;
     const QByteArray encoded = url.toUtf8();
-    if (avformat_open_input(&format, encoded.constData(), nullptr, nullptr) < 0 || format == nullptr) {
-        return result;
-    }
+    refreshTrustedRoots(url);
+    AVDictionary *options = nullptr;
+    av_dict_set(&options, "tls_verify", "1", 0);
+    av_dict_set(&options, "ca_file", trustedRootsFile().toUtf8().constData(), 0);
+    const int opened = avformat_open_input(&format, encoded.constData(), nullptr, &options);
+    av_dict_free(&options);
+    if (opened < 0 || format == nullptr) return result;
     AVCodecContext *codec = nullptr;
     AVPacket *packet = nullptr;
     AVFrame *frame = nullptr;

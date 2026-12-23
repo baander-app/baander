@@ -3,6 +3,7 @@
 #include "core/bridge/convert.h"
 #include "playback/equalizer_chain.h"
 #include "playback/mpv_player.h"
+#include "playback/trusted_roots.h"
 
 #include <QScopedValueRollback>
 #include <QVariantMap>
@@ -171,6 +172,7 @@ std::expected<void, std::string> MpvMusicPlayer::open(const client::PlayerItem &
 bool MpvMusicPlayer::append(const client::PlayerItem &item)
 {
     const Command command(commanded_, true);
+    refreshTrustedRoots(urlOf(item));
     if (main_.current == 0
         || !main_.backend->command({QStringLiteral("loadfile"), urlOf(item), QStringLiteral("append-play"), QStringLiteral("-1"),
                                     MpvPlayer::loadOptions(item.start)})) {

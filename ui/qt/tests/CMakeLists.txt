@@ -308,6 +308,10 @@ qt_add_executable(tst_mpv_resilience playback/tst_mpv_resilience.cpp)
 target_link_libraries(tst_mpv_resilience PRIVATE playback core Qt6::Test)
 add_test(NAME tst_mpv_resilience COMMAND tst_mpv_resilience)
 
+qt_add_executable(tst_media_certificates playback/tst_media_certificates.cpp)
+target_link_libraries(tst_media_certificates PRIVATE playback core Qt6::Test OpenSSL::Crypto)
+add_test(NAME tst_media_certificates COMMAND tst_media_certificates)
+
 qt_add_executable(tst_mpv_video_player playback/tst_mpv_video_player.cpp)
 target_link_libraries(tst_mpv_video_player PRIVATE playback core Qt6::Test)
 add_test(NAME tst_mpv_video_player COMMAND tst_mpv_video_player)
@@ -409,7 +413,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_watch_together tst_playback_overlay tst_mpv_video_surface tst_desktop_image_provider tst_input_mapping tst_input_manager
     tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_ui_mode_store tst_desktop_integration tst_catalog_models
     tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration
-    tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
+    tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience tst_media_certificates
     tst_mpv_video_player tst_player_session tst_equalizer_chain tst_loudness tst_mpv_music_player tst_music_engine tst_music_local_playback tst_music_mpv tst_party_sync tst_audio_outputs tst_audio_analysis
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration tst_preview_desktop tst_preview_names
     tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_pending_logouts tst_desktop_live tst_desktop_auth_qml tst_fonts

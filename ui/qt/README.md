@@ -269,6 +269,13 @@ one; that sign-in ends it at its own server. While the server setup screen shows
 address field. The Bånder server has no responder yet. Qt's normal TLS verification and `SSL_CERT_FILE` trust, which the preview
 setup uses, apply to the API client.
 
+libmpv opens media addresses itself and checks no certificates by default, so `MpvPlayer` sets `tls-verify=yes`, and
+`FfmpegLoudnessMeasurer` passes FFmpeg the same. FFmpeg brings an OpenSSL of its own, which looks for the trusted roots
+in a folder of the computer that built it. `trusted_roots.cpp` therefore writes the system's roots, and those in
+`SSL_CERT_FILE`, to `trusted-roots.pem` in the data directory before the first address is opened, and mpv reads them
+through `tls-ca-file`. `tst_media_certificates` plays from local servers with a trusted certificate, an unknown one and
+one for another host.
+
 Signing in creates a fresh DPoP key (TPM when the startup probe finds a usable TPM, otherwise an OpenSSL Ed25519
 file) and posts `/api/auth/login`; `totpCode` is sent when provided and the hidden honeypot field as `username`. A
 `400 use_dpop_nonce` challenge is retried once with the challenge's `DPoP-Nonce`, and `AUTH_TOTP_REQUIRED` sets

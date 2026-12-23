@@ -809,7 +809,8 @@ features the Electron desktop app has and the Qt client lacks. Open:
   describes. HDR output, hardware decoding, passthrough, bit-perfect audio, CEC,
   gamepad, TPM and kiosk boot have not run on real hardware.
 - The macOS and Windows packages have not been built, signed, notarized or run on those
-  systems.
+  systems. There the player's check of certificates depends on a file with the system's
+  roots that the client writes.
 
 ## Development environment and tooling
 

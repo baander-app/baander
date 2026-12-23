@@ -55,6 +55,10 @@ Media that needs the member's credentials for each request, such as a track the 
 encodes, has no address for the player. The item names a buffer instead. The player asks for
 the buffer's bytes when it opens the item, and the core sends the request and fills it.
 
+The player opens every other address itself, outside the app's network. It must check the
+server's certificate and name as the app's network does, against the same roots. libmpv checks
+nothing unless the app turns the check on.
+
 A video uses the same interface. The player reports the tracks and chapters it found in the
 file, whether it waits for data, and whether the picture is HDR. The core chooses the tracks by
 their stream index and hands over a subtitle file as bytes with a name and its fonts. A player
