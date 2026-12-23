@@ -144,7 +144,7 @@ def parse_sources() -> dict[str, dict[str, str]]:
         if len(parts) < 3:
             continue
         entry = {"pin": parts[1], "source": parts[2]}
-        if len(parts) > 3:
+        if len(parts) > 3 and parts[1].startswith("git:"):
             entry["layout"] = parts[3]
         entries[parts[0]] = entry
     return entries
@@ -202,48 +202,30 @@ def fetch_git_archive(entry: dict[str, str], destination: Path) -> Path:
     return destination
 
 
-def safe_extract(archive: Path, destination: Path) -> None:
-    destination.mkdir(parents=True, exist_ok=True)
-    root = destination.resolve()
-    with tarfile.open(archive, "r:*") as tar:
-        members = []
-        for member in tar.getmembers():
-            target = (destination / member.name).resolve()
-            if not target.is_relative_to(root):
-                raise BuildError(f"archive {archive} contains an unsafe path {member.name}")
-            members.append(member)
-        tar.extractall(destination, members=members, filter="data")
-
-
-def extract_fresh(archive: Path, destination: Path) -> None:
-    if destination.exists():
-        shutil.rmtree(destination)
+def safe_extract(archive: Path, destination: Path) -> str:
+    """Unpack the archive and return the top name of its first member."""
     destination.mkdir(parents=True, exist_ok=True)
     root = destination.resolve()
     with tarfile.open(archive, "r:*") as tar:
         members = tar.getmembers()
-        top = members[0].name.split("/", 1)[0] if members else ""
         for member in members:
-            target = (destination / member.name).resolve()
-            if not target.is_relative_to(root):
+            if not (destination / member.name).resolve().is_relative_to(root):
                 raise BuildError(f"archive {archive} contains an unsafe path {member.name}")
-            tar.extract(member, destination, filter="data")
-    if top:
-        extracted = destination / top
-        if extracted.is_dir():
-            stage = destination / ".extracted"
-            if stage.exists():
-                shutil.rmtree(stage)
-            extracted.rename(stage)
-            for child in list(destination.iterdir()):
-                if child != stage:
-                    if child.is_dir():
-                        shutil.rmtree(child)
-                    else:
-                        child.unlink()
-            for child in list(stage.iterdir()):
-                child.rename(destination / child.name)
-            shutil.rmtree(stage, ignore_errors=True)
+        tar.extractall(destination, members=members, filter="data")
+    return members[0].name.split("/", 1)[0] if members else ""
+
+
+def extract_fresh(archive: Path, destination: Path) -> None:
+    """Make the archive's top folder the destination, without the names beside that folder."""
+    stage = destination.with_name(destination.name + ".extract")
+    for stale in (stage, destination):
+        if stale.exists():
+            shutil.rmtree(stale)
+    top = stage / safe_extract(archive, stage)
+    if top == stage or not top.is_dir():
+        raise BuildError(f"archive {archive} has no top folder")
+    top.rename(destination)
+    shutil.rmtree(stage)
 
 
 def ensure_sources(build_dir: Path, platform: str, env: dict[str, str]) -> dict[str, Path]:
@@ -293,6 +275,8 @@ def ensure_sources(build_dir: Path, platform: str, env: dict[str, str]) -> dict[
         shutil.copy2(source, ffmpeg_src_lib / source.name)
     apply_patch(ffmpeg_src, REPO_ROOT / "docker" / "ffmpeg" / "bac" / "ffmpeg-8.1-libbac.patch")
     apply_patch(ffmpeg_src, REPO_ROOT / "docker" / "ffmpeg" / "disc" / "ffmpeg-8.1-explicit-bluray-playlist.patch")
+    # Homebrew and MSYS2 ship current Vulkan headers; the image build pins older ones.
+    apply_patch(ffmpeg_src, REPO_ROOT / "docker" / "ffmpeg" / "vulkan" / "ffmpeg-8.1-vulkan-headers-1.4.370.patch")
     return {
         "ffmpeg": ffmpeg_src,
         "libplacebo": placeb_src,
@@ -731,7 +715,7 @@ def write_provenance(prefix: Path, platform: str, arch: str, env: dict[str, str]
         f"Toolchain: {toolchain_text(platform, env)}",
         f"Repository commit: {commit}",
         f"Source hashes: packages/baander-audio-core tree sha256:{bac_hash}; docker/ffmpeg tree sha256:{docker_hash}; build-qt-media-native.py sha256:{script_hash}",
-        f"FFmpeg: 8.1 from docker/ffmpeg ({FFMPEG_ARCHIVE} sha256:{sources['ffmpeg_archive_sha']}; libbac and disc playlist patches)",
+        f"FFmpeg: 8.1 from docker/ffmpeg ({FFMPEG_ARCHIVE} sha256:{sources['ffmpeg_archive_sha']}; libbac, disc playlist and Vulkan header patches)",
         f"FFmpeg configuration: --enable-shared --disable-static --enable-libbac --enable-libplacebo --enable-openssl --enable-vulkan --enable-version3 {platform_flags} (H.264/HEVC/VVC/AV1 decoders)",
         f"libplacebo: 7.387.0 commit {LIBPLACEBO_COMMIT} (Vulkan loader, vkGetInstanceProcAddr and Shaderc)",
         f"libmpv: {MPV_VERSION} ({MPV_URL}, sha256:{MPV_SHA256}) built with -Dgpl=false -Dlibmpv=true -Dlibplacebo=enabled -Dvulkan=enabled",

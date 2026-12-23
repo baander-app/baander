@@ -158,22 +158,12 @@ make install
 # Consumers link the shared libraries, whose dependencies are recorded in
 # their DT_NEEDED entries, so keep only the library name in Libs while
 # preserving Requires and Cflags.
-python3 - "$PREFIX/lib/pkgconfig" <<'PY'
-import pathlib
-import re
-import sys
-
-directory = pathlib.Path(sys.argv[1])
-for name in ("libavcodec", "libavdevice", "libavfilter", "libavformat", "libavutil",
-             "libswresample", "libswscale"):
-    path = directory / (name + ".pc")
-    if not path.exists():
-        continue
-    text = path.read_text()
-    text = re.sub(r"^Libs:.*$", f"Libs: -L${{libdir}} -l{name}", text, flags=re.MULTILINE)
-    text = re.sub(r"^Libs\.private:.*$", "Libs.private:", text, flags=re.MULTILINE)
-    path.write_text(text)
-PY
+for name in avcodec avdevice avfilter avformat avutil swresample swscale; do
+    sed -i -E \
+        -e "s|^Libs:.*|Libs: -L\${libdir} -l$name|" \
+        -e 's|^Libs\.private:.*|Libs.private:|' \
+        "$PREFIX/lib/pkgconfig/lib$name.pc"
+done
 
 # libmpv 0.42.0, pinned by the archive's SHA-256, links the exported shared
 # FFmpeg libraries and the workspace's static libplacebo (which pulls its

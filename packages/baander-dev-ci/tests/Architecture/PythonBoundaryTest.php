@@ -74,6 +74,21 @@ final class PythonBoundaryTest extends TestCase
         'docker/runner/tooling-test.Dockerfile',
     ];
 
+    /**
+     * The native build of the Qt client's media prefix (FFmpeg, libplacebo and libmpv) and its check.
+     * They run in macOS and Windows jobs, which set up Python, as Meson needs it, but no PHP tooling.
+     */
+    private const array MEDIA_PREFIX = [
+        'docker/ffmpeg/build-qt-media-native.py',
+        'docker/ffmpeg/qt-media-check.py',
+    ];
+
+    private const array MEDIA_PREFIX_CALLERS = [
+        'docker/ffmpeg/qt-media-check.sh',
+        '.github/workflows/qt-media-cross.yaml',
+        '.github/workflows/qt-release.yaml',
+    ];
+
     private const array UPSTREAM_PYTHON = [
         'Dockerfile' => 'Distribution Supervisor and upstream TSDuck build tools',
         'docker/runner/Dockerfile' => 'Upstream Emscripten SDK',
@@ -134,6 +149,9 @@ final class PythonBoundaryTest extends TestCase
         yield 'Python elsewhere in audio-core' => ['packages/baander-audio-core/src/encode.py', 'print("ready")'];
         yield 'Other Python in audio-core tools' => ['packages/baander-audio-core/tools/fuzz/run.py', 'print("ready")'];
         yield 'Audio-core FLAC test script' => ['packages/baander-audio-core/tests/flac-reference.sh', 'python3 -c "print(1)"'];
+        yield 'Other Python in the FFmpeg image sources' => ['docker/ffmpeg/tools/probe.py', 'print("ready")'];
+        yield 'Python in the image media prefix build' => ['docker/ffmpeg/qt-media-build.sh', "python3 - \"\$PREFIX\" <<'PY'\nimport re\nPY\n"];
+        yield 'Inline Python in the native build workflow' => ['.github/workflows/qt-media-cross.yaml', 'run: python3 -c "print(1)"'];
         yield 'Inline Python in an upstream reference' => ['packages/tsduck-php-ffi/src/FFI/Symbols.php', '<?php $argv = ["python3", "-c", "import tsduck"];'];
     }
 
@@ -158,6 +176,21 @@ final class PythonBoundaryTest extends TestCase
 
     #[DataProvider('handRunExceptions')]
     public function testOnlyHandRunToolsAreExempt(string $path, string $source): void
+    {
+        self::assertNull(self::check($path, $source));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function mediaPrefixExceptions(): iterable
+    {
+        yield 'Native media build' => ['docker/ffmpeg/build-qt-media-native.py', 'print("ready")'];
+        yield 'Media prefix check' => ['docker/ffmpeg/qt-media-check.py', 'print("ready")'];
+        yield 'Check wrapper' => ['docker/ffmpeg/qt-media-check.sh', 'exec "$python" "$script_dir/qt-media-check.py" "$@"'];
+        yield 'Native build workflow' => ['.github/workflows/qt-media-cross.yaml', 'run: python3 docker/ffmpeg/build-qt-media-native.py --prefix out'];
+    }
+
+    #[DataProvider('mediaPrefixExceptions')]
+    public function testTheNativeMediaPrefixBuildIsExempt(string $path, string $source): void
     {
         self::assertNull(self::check($path, $source));
     }
@@ -219,6 +252,7 @@ final class PythonBoundaryTest extends TestCase
     {
         return $path === self::SELF
             || in_array($path, self::SUBJECTS, true)
+            || in_array($path, self::MEDIA_PREFIX, true)
             || array_any(
                 array_keys(self::HAND_RUN),
                 static fn(string $exempt): bool => $path === $exempt
@@ -230,6 +264,7 @@ final class PythonBoundaryTest extends TestCase
     {
         return in_array($path, self::SUBJECT_CALLERS, true)
             || in_array($path, self::HAND_RUN_CALLERS, true)
+            || in_array($path, self::MEDIA_PREFIX_CALLERS, true)
             || in_array($path, self::RUNTIME_ASSERTIONS, true)
             || isset(self::UPSTREAM_PYTHON[$path]);
     }

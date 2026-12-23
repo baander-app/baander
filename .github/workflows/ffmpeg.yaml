@@ -71,15 +71,27 @@ jobs:
                     REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || github.token }}
                 run: printf '%s\n' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
 
-            -   name: Build and push FFmpeg image
+            -   name: Build FFmpeg image
                 run: |
                     docker buildx build \
                       --progress=plain \
                       --platform linux/amd64 \
                       --file docker/ffmpeg/Dockerfile \
                       --tag ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}-amd64 \
-                      --push \
+                      --load \
                       .
+
+            -   name: Push FFmpeg image
+                # The Docker driver keeps the built image under its tag, so a push that the
+                # registry refuses is repeated without building again.
+                run: |
+                    image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}-amd64
+                    for pause in 15 60 0; do
+                        docker push "$image" && exit 0
+                        sleep "$pause"
+                    done
+                    echo "::error::The registry refused $image three times."
+                    exit 1
 
             -   name: Prepare standalone PHP tooling on Forgejo
                 if: github.server_url != 'https://github.com'
@@ -152,7 +164,7 @@ jobs:
                     REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || github.token }}
                 run: printf '%s\n' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
 
-            -   name: Build and push arm64 FFmpeg image
+            -   name: Build arm64 FFmpeg image
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker buildx build \
@@ -160,8 +172,21 @@ jobs:
                       --platform linux/arm64 \
                       --file docker/ffmpeg/Dockerfile \
                       --tag ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}-arm64 \
-                      --push \
+                      --load \
                       .
+
+            -   name: Push arm64 FFmpeg image
+                # The Docker driver keeps the built image under its tag, so a push that the
+                # registry refuses is repeated without building again.
+                if: github.server_url == 'https://github.com'
+                run: |
+                    image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}-arm64
+                    for pause in 15 60 0; do
+                        docker push "$image" && exit 0
+                        sleep "$pause"
+                    done
+                    echo "::error::The registry refused $image three times."
+                    exit 1
 
     publish:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}

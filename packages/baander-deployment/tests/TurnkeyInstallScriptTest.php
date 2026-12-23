@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Baander\Deployment\Tests;
 
+use Baander\Process\Execution\CompletionPolicy;
+use Baander\Process\Execution\EngineExecutor;
+use Baander\Process\Execution\ExecutionContext;
+use Baander\Process\Execution\ProcessSpec;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -88,7 +92,7 @@ SH);
     }
 
     /**
-     * @param list<string>         $command
+     * @param non-empty-list<string> $command
      * @param array<string,string> $environment
      * @return array{status:int, stdout:string, stderr:string}
      */
@@ -104,29 +108,17 @@ SH);
                 unset($environment[$key]);
             }
         }
-        $process = proc_open(
-            $command,
-            [
-                0 => ['pipe', 'r'],
-                1 => ['pipe', 'w'],
-                2 => ['pipe', 'w'],
-            ],
-            $pipes,
-            $this->directory,
-            $environment,
-        );
-        self::assertIsResource($process);
-        if ($stdin !== null) {
-            fwrite($pipes[0], $stdin);
+        $executor = new EngineExecutor(ExecutionContext::bounded(60, []));
+        try {
+            $result = $executor->run(
+                new ProcessSpec($command, $this->directory, $environment, stdin: $stdin ?? '', replaceEnvironment: true),
+                new CompletionPolicy(null),
+            );
+        } finally {
+            $executor->close();
         }
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $status = proc_close($process);
 
-        return ['status' => $status, 'stdout' => (string) $stdout, 'stderr' => (string) $stderr];
+        return ['status' => $result->exitCode, 'stdout' => $result->stdout, 'stderr' => $result->stderr];
     }
 
     public function testCreatesTheDeploymentAdminAndMediaLibraryFromOneCommand(): void
