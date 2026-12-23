@@ -28,7 +28,7 @@ return [
             'heading' => 'Playback stays native.',
             'text' => [
                 'Music and video play through libmpv in the client process. The custom DSP chain reads the same saved equalizer, dynamics, stereo width, crossfeed and loudness settings as the web player, and the video engine negotiates delivery, sidecar subtitles and refresh-rate matching on its own.',
-                'A video opens as a full-screen player with its controls over the frames. On the Linux TV box the controls sit above mpv&rsquo;s native output; on macOS, Windows and Linux without a layer-shell compositor a Qt surface draws the libmpv frames.',
+                'In the desktop shell a film opens inside the window, and the player can go full screen. In full screen and in the TV shell, Linux puts the controls above mpv&rsquo;s native output; macOS, Windows and Linux without a layer-shell compositor or Vulkan draw the libmpv frames on a Qt surface.',
             ],
         ],
         [
@@ -41,7 +41,7 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'A checkout of the repository with Qt 6.12 development packages, CMake, Ninja and a C++20 compiler. The Linux TV box also uses a media prefix; the <a href="/docs/developer-guide/development/native-client/#build-and-start">native client page</a> has the commands and the <a href="/docs/operator-guide/tv-box/">TV box guide</a> covers the kiosk package. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'A checkout of the repository with Qt 6.12 development packages, CMake, Ninja and a C++26 compiler. The Linux TV box also uses a media prefix; the <a href="/docs/developer-guide/development/native-client/#build-and-start">native client page</a> has the commands and the <a href="/docs/operator-guide/tv-box/">TV box guide</a> covers the kiosk package. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => 'Build the client', 'text' => 'Configure <code>ui/qt</code> with CMake and Ninja, then build the <code>baander</code> target.'],
             ['title' => 'Choose a shell', 'text' => 'Run the client with <code>--mode desktop</code> for a resizable window, or <code>--mode tv</code> for the full-screen TV shell.'],
@@ -52,8 +52,8 @@ return [
     'limits' => [
         'The native client is pre-release and installs by building from source. Its Linux TV box package is the RPM built by <code>ui/qt/packaging/build-rpm.sh</code>; macOS DMG and Windows ZIP builds are produced from the native build and media prefix.',
         'Video and music playback through libmpv need a native media prefix. The client still builds and runs its interface tests without one, but has no mpv playback.',
-        'The visualizer does not receive live audio FFT or RMS data from the Qt music engine. It shows the configured equalizer response, playback state and explicit unavailable notices for live analysis modes.',
-        'The native client has no live FFT spectrum, and its macOS and Windows packages remain unqualified until signed and tested on those systems.',
+        'The visualizer has no live measurement of paused or bit-perfect playback. Its bar modes then show the configured equalizer response.',
+        'The macOS and Windows packages remain unqualified until signed and tested on those systems.',
     ],
     'manual' => [
         ['label' => 'Developer guide: native client', 'href' => '/docs/developer-guide/development/native-client/'],
