@@ -13,6 +13,8 @@
 :is(.feature-page, .features-page) .section-intro h2:first-child { margin-top: 0; }
 .features-page .hero { padding-bottom: 64px; border-bottom: 1px solid var(--color-border); }
 .features-page .home-section:last-child { border-bottom: 0; }
+/* A path or an address in the text breaks at the column's edge rather than widening the page. */
+.feature-page code { overflow-wrap: anywhere; }
 
 /* A picture is shown at half its pixel size at most. The figure carries that width and the picture
    fills the figure, so it scales down with a narrow column and is never enlarged. */

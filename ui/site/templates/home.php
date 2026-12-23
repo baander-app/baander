@@ -179,10 +179,10 @@ include __DIR__ . '/header.php';
     <div class="section-intro">
       <p class="eyebrow">Why Bånder</p>
       <h2 id="differentiators-title">Built to be yours.</h2>
-      <p>A player that takes sound seriously, playback that follows you, films that keep their discs' menus, and a server with nothing to sell you.</p>
+      <p>A player serious about sound, playback that follows you, films that keep their discs' menus and a server with nothing to sell you.</p>
     </div>
     <div class="differentiators">
-      <a href="/features/equalizer/"><h3>Sound you can shape</h3><p>Ten graphic or parametric bands, a compressor, stereo width, crossfeed, loudness contour and named profiles for each device.</p><span class="arrow" aria-hidden="true">→</span></a>
+      <a href="/features/equalizer/"><h3>Sound you can shape</h3><p>Ten graphic or parametric bands, stereo width, crossfeed, a compressor, loudness contour and named profiles for each device.</p><span class="arrow" aria-hidden="true">→</span></a>
       <a href="/features/destinations/"><h3>Playback that moves with you</h3><p>Send the song, queue and position to another signed-in Bånder browser and keep control from the first. Use Safari AirPlay through the system picker, the local playback companion for DLNA receivers, or a Subsonic-compatible client for Chromecast and DLNA receivers.</p><span class="arrow" aria-hidden="true">→</span></a>
       <a href="/features/disc-menus/"><h3>Discs played as discs</h3><p>DVD warnings, introductions, menus, scene selection and extras run in the browser, with the disc's own buttons driven by keyboard or mouse.</p><span class="arrow" aria-hidden="true">→</span></a>
       <a href="/docs/operator-guide/getting-started/installation/"><h3>Nothing to sell you</h3><p>No vendor account, no ads, no subscription and no first-party telemetry. Run it on your host and connect only the services you choose.</p><span class="arrow" aria-hidden="true">→</span></a>
