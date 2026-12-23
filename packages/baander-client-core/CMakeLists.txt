@@ -9,10 +9,15 @@ add_library(baander-client STATIC
     src/admin/analytics.cpp
     src/admin/diagnostics.cpp
     src/admin/figures.cpp
+    src/admin/genres.cpp
+    src/admin/intros.cpp
     src/admin/jobs.cpp
+    src/admin/libraries.cpp
     src/admin/log_sources.cpp
     src/admin/logs.cpp
+    src/admin/lyrics_jobs.cpp
     src/admin/media.cpp
+    src/admin/metadata_sync.cpp
     src/admin/oauth_clients.cpp
     src/admin/scheduler.cpp
     src/admin/server_settings.cpp
@@ -23,6 +28,7 @@ add_library(baander-client STATIC
     src/api/failure.cpp
     src/api/query.cpp
     src/api/tokens.cpp
+    src/app/admin_library_names.cpp
     src/app/admin_operations_names.cpp
     src/app/admin_people_names.cpp
     src/app/download_names.cpp

@@ -1002,8 +1002,9 @@ the selected span beside it.
 
 `tst_desktop_admin_dashboard.qml`, `tst_desktop_admin_jobs_schedule.qml`, `tst_desktop_admin_logs.qml`,
 `tst_desktop_admin_spans.qml`, `tst_desktop_admin_library_live.qml`, `tst_desktop_musicbrainz_match.qml` and the
-`tst_desktop_admin_ops_*.qml` files cover these screens. `tst_desktop_admin_live.qml` holds one row per server read, with
-its data family and its interval; a new read gets a row there.
+`tst_desktop_admin_ops_*.qml` files cover these screens. `tst_desktop_admin_live.qml` holds one row per server read of
+`DesktopLiveRead`, with its data family and its interval; a new read gets a row there. The reads behind `ClientRead` are
+tested in the client core.
 
 ### Settings, account and notifications
 
@@ -1186,9 +1187,8 @@ such a list takes a `DesktopRowModel`, which keeps the delegate of every item th
 open menu and artwork. A delegate takes its item from `JSON.parse(model.json)`. `denied` tells a refusal (403) from
 other errors.
 
-In the administration, `OpsOffsetRead` adds the paging by `limit` and `offset`: `open(offset)`
-shows a page and `filter` holds the other parameters. `OpsCursorRead` reads cursor pages: `loadMore()` appends one, and
-a live change reads as many pages again as are shown.
+The administration pages that do not read through `ClientRead` yet use the same reads. `OpsCursorRead` reads cursor
+pages: `loadMore()` appends one, and a live change reads as many pages again as are shown.
 
 `DesktopLiveOutage` in the shell counts the time the session stays degraded while the window is on screen. After
 15 seconds the shell shows a notice, and after two minutes the notifications panel lists the outage; both go away

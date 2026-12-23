@@ -194,7 +194,7 @@ TestCase {
         compare(api.calls("GET", "/api/debug/health").length, 1)
 
         findChild(dashboard, "quickBulkLyrics").activate()
-        tryVerify(function() { return !dashboard.lyricsLoading && dashboard.actionMessage.indexOf("queued 2 job(s)") >= 0 })
+        tryVerify(function() { return !dashboard.lyricsLoading && dashboard.actionMessage.indexOf("Enqueued 2 fetch jobs") >= 0 })
         compare(dashboard.actionKind, "success")
         compare(api.calls("POST", "/api/admin/lyrics/bulk-fetch").length, 1)
 

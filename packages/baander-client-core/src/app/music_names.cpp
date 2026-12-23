@@ -1,6 +1,5 @@
 #include "baander/client/app/music_names.h"
 
-#include "baander/client/base/text.h"
 #include "baander/client/library/music.h"
 #include "baander/client/library/music_tracks.h"
 #include "baander/client/library/named_routes.h"
@@ -129,31 +128,10 @@ void addTracks(Registry &names, Loop &loop, ApiClient &api)
     });
 }
 
-void addGenres(Registry &names, Loop &loop, ApiClient &api)
+void addGenres(Registry &names)
 {
     names.addAction("genres.slug", [](const NamedCall &call) -> NamedOutcome {
         return NamedReply{.value = Json::object({{"slug", slugFromName(call.parameters["name"].string())}})};
-    });
-    names.addOperation("genres.create", [&loop, &api](const NamedCall &call, const Registry::Report &report) {
-        const auto given = [&call](const char *name) {
-            const std::string text = call.parameters[name].string();
-            return Json(std::string(trimmed(text))).maybeString();
-        };
-        const auto name = given("name");
-        const auto slug = given("slug");
-        if (!name || !slug) {
-            report(std::unexpected(failure("missing_parameter", "Name and slug are required.")));
-            return Connection();
-        }
-        Json genre = Json::object({{"name", *name}, {"slug", *slug}});
-        genre.setPresent("mbid", given("mbid"));
-        const auto asked = api.send(jsonRequest("POST", "/api/genres/", genre), [&loop, report](const ApiAnswer &answer) {
-            if (answer.ok()) return report(NamedReply{.value = answer.json()["data"]});
-            Failure refused = failureOf(answer, loop.wallNow());
-            if (!refused.explained) refused.message = "Failed to create genre.";
-            report(std::unexpected(std::move(refused)));
-        });
-        return api.cancelAtEnd(asked);
     });
 }
 
@@ -164,7 +142,7 @@ void addMusicNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &liv
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, loop);
     addTracks(names, loop, api);
-    addGenres(names, loop, api);
+    addGenres(names);
 }
 
 } // namespace baander::client

@@ -53,7 +53,7 @@ std::expected<Json, Failure> activityRange(const Json &entered)
 
 void describeCoverage(Json &coverage)
 {
-    coverage.set("text", fixedText(coverage["coverage_percentage"].number(), 1) + '%');
+    coverage.set("text", percentageText(coverage["coverage_percentage"].number()));
     coverage.set("share", shareOf(coverage["coverage_percentage"]));
     coverage.set("coveredText", figureText(coverage["tracks_with_recommendations"]) + " covered");
     coverage.set("uncoveredText", figureText(coverage["tracks_without_recommendations"]) + " uncovered");
@@ -65,7 +65,7 @@ void describeSourceQuality(Json &quality)
     Json sources = Json::array();
     for (const auto &[type, count] : quality["by_source_type"].members()) sources.append(Json::object({{"type", type}, {"count", count}}));
     quality.set("sources", std::move(sources));
-    quality.set("confidenceText", fixedText(quality["avg_confidence_score"].number() * 100, 1) + '%');
+    quality.set("confidenceText", percentageText(quality["avg_confidence_score"].number() * 100));
 }
 
 void describeFreshness(Json &freshness)
@@ -81,7 +81,7 @@ void describeRecommendationJob(Json &job)
     const std::string status = job["status"].string();
     job.set("modeText", job["is_full"].boolean() ? "Full" : "Incremental");
     job.set("songsText", std::to_string(job["completed_songs"].integer()) + " / " + std::to_string(job["total_songs"].integer()) + " songs");
-    job.set("percentText", fixedText(job["progress_percentage"].number(), 1) + '%');
+    job.set("percentText", percentageText(job["progress_percentage"].number()));
     job.set("share", shareOf(job["progress_percentage"]));
     job.set("canCancel", status == "pending" || status == "in_progress");
     job.set("canRequeue", status == "failed" || status == "cancelled");

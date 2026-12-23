@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import "library"
+import "security"
 
 /** Single library detail: statistics, metadata, scan/delete actions, video matching and intro analysis. */
 FocusScope {
@@ -13,7 +14,7 @@ FocusScope {
     property string route: ""
     property string routeName: "admin.libraryDetail"
     property string title: "Library Detail"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
 
     readonly property var library: libraryRead.value
@@ -59,12 +60,6 @@ FocusScope {
     property alias videoSettingsPanel: videoSettingsPanel
     property alias introAnalysisPanel: introAnalysisPanel
 
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
-
     function formatRelativeTime(iso) {
         return iso ? DesktopRelativeTime.format(iso) : "Never";
     }
@@ -73,57 +68,28 @@ FocusScope {
         return DesktopRelativeTime.date(iso) || "—";
     }
 
-    function formatNumber(value) {
-        const number = Number(value || 0);
-        if (!isFinite(number)) return String(value);
-        return String(Math.trunc(number)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-    }
-
-    function formatFileSize(bytes) {
-        const value = Number(bytes || 0);
-        if (value === 0) return "0 B";
-        const units = ["B", "KB", "MB", "GB", "TB"];
-        const index = Math.min(units.length - 1, Math.floor(Math.log(value) / Math.log(1024)));
-        const size = value / Math.pow(1024, index);
-        return size.toFixed(index === 0 ? 0 : 1) + " " + units[index];
-    }
-
-    function formatDuration(seconds) {
-        const value = Number(seconds || 0);
-        if (value === 0) return "0s";
-        const days = Math.floor(value / 86400);
-        const hours = Math.floor((value % 86400) / 3600);
-        const mins = Math.floor((value % 3600) / 60);
-        if (days > 0) return days + "d " + hours + "h";
-        if (hours > 0) return hours + "h " + mins + "m";
-        return mins + "m";
-    }
-
-    function typeLabel(type) {
-        return String(type || "").replace("_", " ");
-    }
-
-    DesktopLiveRead {
+    ClientRead {
         id: libraryRead
-        api: root.api
-        path: "/api/libraries/" + encodeURIComponent(root.libraryId)
-        families: ["libraries"]
+        client: root.client
+        active: root.isAdmin && root.libraryId.length > 0
+        name: "admin.library"
+        parameters: ({ id: root.libraryId })
         // The deletion of this library would answer as "not found" before the page leaves.
         held: root.deleteBusy
-        failure: "Could not load this library."
     }
-    DesktopLiveRead {
+    ClientRead {
         id: statsRead
-        api: root.api
-        path: libraryRead.path + "/stats"
-        families: ["libraries"]
+        client: root.client
+        active: libraryRead.active
+        name: "admin.libraryStats"
+        parameters: libraryRead.parameters
         held: root.deleteBusy
-        failure: "No stats available yet."
     }
+    DialogActions { id: actions; client: root.client; page: root }
 
     function load() {
-        libraryRead.load();
-        statsRead.load();
+        libraryRead.retry();
+        statsRead.retry();
     }
 
     function backToLibraries() {
@@ -144,31 +110,11 @@ FocusScope {
         scanDialog.open();
     }
 
-    function reopenScan() {
-        Qt.callLater(function() { if (!scanDialog.opened) scanDialog.open(); });
-    }
-
     function submitScan() {
-        if (root.scanBusy || !root.library) return;
-        if (!root.api) {
-            root.scanError = "Administrator API is not available.";
-            root.reopenScan();
-            return;
-        }
-        root.scanBusy = true;
-        root.scanError = "";
-        const rescan = root.scanRescan === true;
-        root.api.post("/api/libraries/" + encodeURIComponent(String(root.library.publicId)) + "/scan", {
-            rescan: rescan
-        }, function(response) {
-            root.scanBusy = false;
-            if (!response || !response.ok) {
-                root.scanError = root.apiError(response, "Failed to start scan.");
-                root.reopenScan();
-                return;
-            }
-            scanDialog.close();
-            root.noticeText = "Scan started" + (rescan ? " (rescan)" : "");
+        if (!root.library) return;
+        const notice = "Scan started" + (root.scanRescan ? " (rescan)" : "");
+        actions.run(scanDialog, "scan", "libraries.scan", { id: root.library.publicId, rescan: root.scanRescan }, function() {
+            root.noticeText = notice;
             root.actionError = "";
             libraryRead.refresh();
         });
@@ -181,32 +127,10 @@ FocusScope {
         deleteDialog.open();
     }
 
-    function reopenDelete() {
-        Qt.callLater(function() { if (!deleteDialog.opened) deleteDialog.open(); });
-    }
-
     function submitDelete() {
-        if (root.deleteBusy || !root.library) return;
-        if (!root.api) {
-            root.deleteError = "Administrator API is not available.";
-            root.reopenDelete();
-            return;
-        }
-        root.deleteBusy = true;
-        root.deleteError = "";
-        root.api.remove("/api/libraries/" + encodeURIComponent(String(root.library.publicId)), {}, function(response) {
-            root.deleteBusy = false;
-            if (!response || !response.ok) {
-                root.deleteError = root.apiError(response, "Failed to delete library.");
-                root.reopenDelete();
-                return;
-            }
-            deleteDialog.close();
-            root.backToLibraries();
-        });
+        if (!root.library) return;
+        actions.run(deleteDialog, "delete", "libraries.delete", { id: root.library.publicId }, () => root.backToLibraries());
     }
-
-    Component.onCompleted: if (root.isAdmin && root.api !== null && root.libraryId.length > 0) load()
 
     anchors.fill: parent
     focus: true
@@ -225,7 +149,7 @@ FocusScope {
 
         DesktopErrorState {
             anchors.fill: parent
-            visible: root.isAdmin && root.api === null
+            visible: root.isAdmin && root.client === null
             title: "Administrator API is not available"
             message: "The desktop session is not connected to a server."
             retryText: ""
@@ -233,7 +157,7 @@ FocusScope {
 
         Column {
             anchors.fill: parent
-            visible: root.isAdmin && root.api !== null
+            visible: root.isAdmin && root.client !== null
 
             Item {
                 width: parent.width
@@ -299,10 +223,10 @@ FocusScope {
                         DesktopButton {
                             id: scanButton
                             objectName: "libraryDetailScanButton"
-                            text: root.library && root.library.scanStatus === "scanning" ? "Scanning..." : "Scan Now"
+                            text: root.library && root.library.scanning ? "Scanning..." : "Scan Now"
                             size: "sm"
                             variant: "primary"
-                            enabled: root.library !== null && root.library.scanStatus !== "scanning"
+                            enabled: root.library !== null && !root.library.scanning
                             onClicked: root.openScan()
                         }
 
@@ -412,7 +336,7 @@ FocusScope {
                                 text: "Retry stats"
                                 size: "sm"
                                 variant: "ghost"
-                                onClicked: statsRead.load()
+                                onClicked: statsRead.retry()
                             }
                         }
 
@@ -431,14 +355,7 @@ FocusScope {
                             visible: !root.statsLoading && root.stats !== null
 
                             Repeater {
-                                model: root.stats === null ? [] : [
-                                    { label: "Songs", value: root.stats.songs },
-                                    { label: "Albums", value: root.stats.albums },
-                                    { label: "Artists", value: root.stats.artists },
-                                    { label: "Genres", value: root.stats.genres },
-                                    { label: "Total Size", value: root.formatFileSize(root.stats.totalSize) },
-                                    { label: "Duration", value: root.formatDuration(root.stats.totalDuration) }
-                                ]
+                                model: root.stats === null ? [] : root.stats.facts
                                 delegate: Rectangle {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 90
@@ -463,8 +380,7 @@ FocusScope {
                                         }
                                         DesktopText {
                                             width: parent.width
-                                            text: typeof modelData.value === "number"
-                                                ? root.formatNumber(modelData.value) : String(modelData.value)
+                                            text: String(modelData.value)
                                             typeRole: DesktopTheme.text.body
                                             color: DesktopTheme.color.foreground
                                             elide: Text.ElideRight
@@ -493,7 +409,7 @@ FocusScope {
                             Repeater {
                                 model: [
                                     { label: "Slug", value: root.library ? "/" + String(root.library.slug || "") : "" },
-                                    { label: "Type", value: root.typeLabel(root.library ? root.library.type : "") },
+                                    { label: "Type", value: root.library ? root.library.typeLabel : "" },
                                     { label: "Sort Order", value: root.library ? String(root.library.sortOrder) : "" }
                                 ]
                                 delegate: Rectangle {
@@ -568,10 +484,9 @@ FocusScope {
                         objectName: "videoLibrarySettingsPanel"
                         x: 24
                         width: parent.width - 48
-                        api: root.api
+                        client: root.client
                         auth: root.auth
-                        libraryId: root.library ? String(root.library.publicId || "") : ""
-                        libraryType: root.library ? String(root.library.type || "") : ""
+                        libraryId: root.library && root.library.matched ? root.library.publicId : ""
                     }
 
                     IntroAnalysisPanel {
@@ -579,10 +494,9 @@ FocusScope {
                         objectName: "introAnalysisPanel"
                         x: 24
                         width: parent.width - 48
-                        api: root.api
+                        client: root.client
                         auth: root.auth
-                        libraryId: root.library ? String(root.library.publicId || "") : ""
-                        libraryType: root.library ? String(root.library.type || "") : ""
+                        libraryId: root.library && root.library.hasIntros ? root.library.publicId : ""
                     }
                 }
             }

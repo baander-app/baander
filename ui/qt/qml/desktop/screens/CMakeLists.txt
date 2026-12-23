@@ -177,7 +177,6 @@ qt_add_qml_module(desktop_screens
         admin/ops/OpsBar.qml
         admin/ops/OpsCronField.qml
         admin/ops/OpsCursorRead.qml
-        admin/ops/OpsOffsetRead.qml
         admin/ops/OpsCheckMenu.qml
         admin/ops/PartyMemberList.qml
         admin/ops/AdminDashboardTab.qml

@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -82,6 +83,8 @@ TestCase {
         AdminLibraryPage {}
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
     function ok(data) {
         return { ok: true, status: 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false };
     }
@@ -99,7 +102,9 @@ TestCase {
     }
 
     function createPage(api, auth, router) {
-        const properties = { api: api, auth: auth };
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        const properties = { api: api, client: client, auth: auth };
         if (router !== undefined) properties.router = router;
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, properties);
         verify(page !== null);
@@ -191,18 +196,17 @@ TestCase {
 
         // Validation failure keeps the create dialog open with an error.
         tab.openCreate();
-        wait(0);
         tab.createName = "New Movies";
         tab.createPath = "/srv/media/movies";
         tab.createType = "movie";
         validateResponse = { valid: false, error: "Path does not exist", resolvedPath: null, exists: false, readable: false };
         tab.validatePath();
-        wait(0);
+        tryVerify(() => tab.pathResult !== null);
         compare(tab.pathResult.valid, false);
+        compare(tab.pathResult.error, "Path does not exist");
         const validateCall = findCall(api, "POST", "/api/libraries/validate-path");
         compare(validateCall.body.path, "/srv/media/movies");
         tab.submitCreate();
-        wait(0);
         verify(tab.createError.indexOf("valid library path") >= 0);
         compare(countCalls(api, "POST", "/api/libraries"), 0);
         verify(tab.createDialog.opened);
@@ -210,11 +214,11 @@ TestCase {
         // Successful create.
         validateResponse = { valid: true, error: null, resolvedPath: "/srv/media/movies", exists: true, readable: true };
         tab.validatePath();
-        wait(0);
-        compare(tab.pathResult.valid, true);
+        tryVerify(() => tab.pathResult.valid);
+        compare(tab.pathResult.resolvedPath, "/srv/media/movies");
         tab.createSlug = "movies";
-        tab.submitCreate();
-        wait(0);
+        tab.createDialog.confirmButton.activate();
+        tryCompare(tab, "noticeText", "Library created.");
         const createCall = findCall(api, "POST", "/api/libraries");
         verify(createCall !== null);
         compare(createCall.body.name, "New Movies");
@@ -222,39 +226,34 @@ TestCase {
         compare(createCall.body.type, "movie");
         compare(createCall.body.slug, "movies");
         compare(tab.createDialog.opened, false);
-        compare(tab.noticeText, "Library created.");
-        tryCompare(tab, "loading", false);
-        compare(tab.libraries.length, 2);
+        tryVerify(() => tab.libraries.length === 2);
 
         // Edit.
         tab.openEdit(tab.libraries[0]);
-        wait(0);
-        tryCompare(tab, "editName", "Music");
+        compare(tab.editName, "Music");
         tab.editName = "Music Library";
         tab.editSortOrder = "7";
         tab.editDialog.confirmButton.activate();
-        wait(0);
+        tryCompare(tab, "noticeText", "Library updated.");
         const editCall = findCall(api, "PATCH", "/api/libraries/lib1");
         verify(editCall !== null);
         compare(editCall.body.name, "Music Library");
         compare(editCall.body.sortOrder, 7);
-        compare(tab.noticeText, "Library updated.");
+        tryVerify(() => tab.libraries[0].name === "Music Library");
 
         // Scan with rescan option.
         tab.openScan(tab.libraries[0]);
-        wait(0);
         tab.scanRescan = true;
         tab.scanDialog.confirmButton.activate();
-        wait(0);
+        tryCompare(tab, "noticeText", "Scan started for Music Library (rescan)");
         const scanCall = findCall(api, "POST", "/api/libraries/lib1/scan");
         verify(scanCall !== null);
         compare(scanCall.body.rescan, true);
 
         // Scan all.
         tab.scanAll();
-        wait(0);
-        verify(findCall(api, "POST", "/api/libraries/scan-all") !== null);
-        verify(tab.noticeText.indexOf("dispatched for 2 libraries") >= 0);
+        tryVerify(() => findCall(api, "POST", "/api/libraries/scan-all") !== null);
+        tryVerify(() => tab.noticeText.indexOf("dispatched for 2 libraries") >= 0);
         verify(tab.noticeText.indexOf("1 skipped") >= 0);
 
         // Open detail navigates through the router.
@@ -266,16 +265,13 @@ TestCase {
         // Delete with confirmation and error reopen visibility.
         deleteStatus = 500;
         tab.openDelete(tab.libraries[0]);
-        wait(0);
         tab.deleteDialog.confirmButton.activate();
-        wait(0);
-        verify(tab.deleteError.length > 0);
-        verify(tab.deleteDialog.opened);
+        tryCompare(tab, "deleteError", "Cannot delete");
+        tryVerify(() => tab.deleteDialog.opened);
         deleteStatus = 200;
         tab.deleteDialog.confirmButton.activate();
-        wait(0);
+        tryCompare(tab, "noticeText", "Library deleted.");
         verify(findCall(api, "DELETE", "/api/libraries/lib1") !== null);
-        compare(tab.noticeText, "Library deleted.");
     }
 
     function test_libraries_load_error_and_retry() {
@@ -295,7 +291,7 @@ TestCase {
         compare(tab.errorText, "Server is down");
         failing = false;
         tab.reload();
-        wait(0);
+        tryCompare(tab, "loading", false);
         compare(tab.errorText, "");
         compare(tab.libraries.length, 0);
     }
@@ -326,7 +322,6 @@ TestCase {
         };
         const page = createPage(api, auth);
         page.selectTab("genres");
-        wait(0);
         const tab = page.contentLoader.item;
         verify(tab !== null);
         tryCompare(tab, "loading", false);
@@ -336,18 +331,16 @@ TestCase {
         compare(listCall.query.flat, true);
 
         tab.openCreate();
-        wait(0);
         tab.editName = "Jazz";
         tab.editSlug = "jazz";
         compare(tab.editSlug, "jazz");
         createFail = true;
         tab.genreDialog.confirmButton.activate();
-        wait(0);
-        compare(tab.dialogError, "Slug already exists");
-        verify(tab.genreDialog.opened);
+        tryCompare(tab, "dialogError", "Slug already exists");
+        tryVerify(() => tab.genreDialog.opened);
         createFail = false;
         tab.genreDialog.confirmButton.activate();
-        wait(0);
+        tryCompare(tab, "noticeText", "Genre created.");
         const createCall = findCall(api, "POST", "/api/genres/");
         verify(createCall !== null);
         compare(createCall.body.name, "Jazz");
@@ -356,38 +349,38 @@ TestCase {
         compare(createCall.body.mbid, null);
         verify(tab.genreDialog.opened === false);
 
-        tryCompare(tab, "loading", false);
+        tryVerify(() => tab.genres.length === 2);
         const rock = tab.genres[0];
         tab.openEdit(rock);
-        wait(0);
         tab.editName = "Rock Music";
         tab.editSlug = "rock-music";
         tab.genreDialog.confirmButton.activate();
-        wait(0);
+        tryCompare(tab, "noticeText", "Genre updated.");
         const editCall = findCall(api, "PATCH", "/api/genres/rock");
         verify(editCall !== null);
         compare(editCall.body.name, "Rock Music");
         compare(editCall.body.slug, "rock-music");
 
         tab.openManage(rock);
-        wait(0);
         tab.manageSongId = "song-1";
         tab.addSong();
+        tryCompare(tab, "noticeText", "Genre membership updated.");
         compare(findCall(api, "POST", "/api/genres/rock/songs").body.songId, "song-1");
         tab.removeSong();
+        tryCompare(tab, "noticeText", "Genre membership removed.");
         verify(findCall(api, "DELETE", "/api/genres/rock/songs/song-1") !== null);
         tab.manageAlbumId = "album-1";
         tab.addAlbum();
+        tryCompare(tab, "noticeText", "Genre membership updated.");
         compare(findCall(api, "POST", "/api/genres/rock/albums").body.albumId, "album-1");
         tab.removeAlbum();
+        tryCompare(tab, "noticeText", "Genre membership removed.");
         verify(findCall(api, "DELETE", "/api/genres/rock/albums/album-1") !== null);
         tab.manageDialog.confirmButton.activate();
-        wait(0);
 
         tab.openDelete(rock);
-        wait(0);
         tab.deleteDialog.confirmButton.activate();
-        wait(0);
+        tryCompare(tab, "noticeText", "Genre deleted.");
         verify(findCall(api, "DELETE", "/api/genres/rock") !== null);
     }
 
@@ -481,17 +474,16 @@ TestCase {
         };
         const page = createPage(api, superAuth);
         page.selectTab("lyrics");
-        wait(0);
         const tab = page.contentLoader.item;
         verify(tab !== null);
         tryCompare(tab, "coverageLoading", false);
         tryCompare(tab, "syncLoading", false);
         compare(tab.coverage.coveragePercentage, 80);
         compare(tab.syncStatus.recentJobs, 4);
-        compare(tab.sourceEntries().length, 1);
+        compare(tab.coverage.sources.length, 1);
         verify(tab.fetchButton.visible);
         tab.triggerBulkFetch();
-        wait(0);
+        tryVerify(() => tab.bulkNotice.length > 0);
         compare(bulkCalls, 1);
         const bulkCall = findCall(api, "POST", "/api/admin/lyrics/bulk-fetch");
         verify(bulkCall !== null);
@@ -502,12 +494,11 @@ TestCase {
         const adminAuth = createFakeAuth(false);
         const adminPage = createPage(api, adminAuth);
         adminPage.selectTab("lyrics");
-        wait(0);
         const adminTab = adminPage.contentLoader.item;
         tryCompare(adminTab, "coverageLoading", false);
         compare(adminTab.fetchButton.visible, false);
         adminTab.triggerBulkFetch();
-        wait(0);
+        compare(adminTab.bulkBusy, false);
         compare(bulkCalls, 1);
     }
 
@@ -529,7 +520,6 @@ TestCase {
         };
         const page = createPage(api, auth);
         page.selectTab("lyrics");
-        wait(0);
         const tab = page.contentLoader.item;
         tryCompare(tab, "coverageLoading", false);
         tryCompare(tab, "syncLoading", false);
@@ -540,7 +530,8 @@ TestCase {
         failCalls = false;
         tab.loadCoverage();
         tab.loadSyncStatus();
-        wait(0);
+        tryCompare(tab, "coverageLoading", false);
+        tryCompare(tab, "syncLoading", false);
         compare(tab.coverageError, "");
         compare(tab.syncError, "");
         compare(tab.coverage.coveragePercentage, 100);

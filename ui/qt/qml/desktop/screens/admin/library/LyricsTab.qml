@@ -6,13 +6,14 @@ import Baander.Desktop.Components
 /** Lyrics tab: coverage, sync status and the super-admin bulk fetch action. */
 FocusScope {
     id: root
-    property var api: null
+    property var client: null
     property var auth: null
 
     readonly property var coverage: coverageRead.value
     readonly property bool coverageLoading: coverageRead.loading
     readonly property string coverageError: coverageRead.errorMessage
     readonly property var syncStatus: syncRead.value
+    readonly property var latestRun: root.syncStatus ? root.syncStatus.latestRun || null : null
     readonly property bool syncLoading: syncRead.loading
     readonly property string syncError: syncRead.errorMessage
     property bool bulkBusy: false
@@ -35,58 +36,6 @@ FocusScope {
         return false;
     }
 
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
-
-    function formatPercentage(value) {
-        const number = Number(value || 0);
-        return isFinite(number) ? number.toFixed(1) + "%" : "0.0%";
-    }
-
-    function formatCount(value) {
-        const number = Number(value || 0);
-        if (!isFinite(number)) return String(value);
-        const text = String(Math.trunc(number));
-        return text.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-    }
-
-    function coverageValue(key) {
-        if (!root.coverage || root.coverage[key] === undefined || root.coverage[key] === null) return 0;
-        return root.coverage[key];
-    }
-
-    function syncValue(key) {
-        if (!root.syncStatus || root.syncStatus[key] === undefined || root.syncStatus[key] === null) return 0;
-        return root.syncStatus[key];
-    }
-
-    function hasLatestRun() {
-        return root.syncStatus !== null && root.syncStatus !== undefined
-            && root.syncStatus.latestRun !== null && root.syncStatus.latestRun !== undefined;
-    }
-
-    function latestRunValue(key) {
-        if (!root.hasLatestRun()) return 0;
-        const value = root.syncStatus.latestRun[key];
-        return value === undefined || value === null ? 0 : value;
-    }
-
-    function sourceEntries() {
-        if (!root.coverage || !root.coverage.bySource) return [];
-        const source = root.coverage.bySource;
-        const entries = [];
-        if (Array.isArray(source)) return entries;
-        const keys = Object.keys(source);
-        for (let i = 0; i < keys.length; ++i) {
-            const count = Number(source[keys[i]]);
-            entries.push({ source: keys[i], count: isFinite(count) ? count : 0 });
-        }
-        return entries;
-    }
-
     function formatTimestamp(iso) {
         if (!iso) return "Never";
         const date = new Date(iso);
@@ -94,55 +43,69 @@ FocusScope {
         return date.toLocaleString();
     }
 
-    DesktopLiveRead {
+    /** The colour of an amount, by the code of its fact or of its level. */
+    function toneOf(code) {
+        if (code === "tracksWithLyrics" || code === "completedJobs" || code === "good") return DesktopTheme.color.success;
+        if (code === "tracksWithoutLyrics" || code === "failedJobs" || code === "poor") return DesktopTheme.color.destructive;
+        return code === "fair" ? DesktopTheme.color.warning : DesktopTheme.color.foreground;
+    }
+
+    ClientRead {
         id: coverageRead
-        api: root.api
-        path: "/api/admin/lyrics/coverage"
-        families: ["admin-metadata"]
-        sampleInterval: 30000
-        failure: "Failed to load lyrics coverage."
+        client: root.client
+        name: "admin.lyricsCoverage"
     }
-    DesktopLiveRead {
+    ClientRead {
         id: syncRead
-        api: root.api
-        path: "/api/admin/lyrics/sync-status"
-        families: ["admin-metadata"]
-        sampleInterval: 30000
-        failure: "Failed to load lyrics sync status."
+        client: root.client
+        name: "admin.lyricsSync"
     }
+    ClientActions { id: actions; client: root.client }
 
-    function loadCoverage() { coverageRead.load(); }
-    function loadSyncStatus() { syncRead.load(); }
-
-    function reload() {
-        root.loadCoverage();
-        root.loadSyncStatus();
-    }
+    function loadCoverage() { coverageRead.retry(); }
+    function loadSyncStatus() { syncRead.retry(); }
 
     function triggerBulkFetch() {
         if (root.bulkBusy || !root.isSuperAdmin) return;
-        if (!root.api) {
-            root.bulkError = "Administrator API is not available.";
-            return;
-        }
         root.bulkBusy = true;
         root.bulkNotice = "";
         root.bulkError = "";
-        root.api.post("/api/admin/lyrics/bulk-fetch", {}, function(response) {
+        actions.call("lyrics.fetchMissing", {}, function(answer) {
             root.bulkBusy = false;
-            if (!response || !response.ok) {
-                root.bulkError = root.apiError(response, "Failed to enqueue jobs.");
+            if (!answer.ok) {
+                root.bulkError = answer.error;
                 return;
             }
-            const result = response.data && response.data.data ? response.data.data : {};
-            root.bulkNotice = "Enqueued " + Number(result.jobsEnqueued || 0) + " fetch jobs. Skipped "
-                + Number(result.skippedNoArtist || 0) + " without an artist and "
-                + Number(result.skippedNoLength || 0) + " without a length.";
+            root.bulkNotice = answer.value.message;
             syncRead.refresh();
         });
     }
 
-    Component.onCompleted: reload()
+    component FactRow: RowLayout {
+        id: factRow
+        property string label: ""
+        property string value: ""
+        property color tone: DesktopTheme.color.foreground
+        width: parent ? parent.width : 0
+        spacing: 8
+
+        DesktopText {
+            Layout.fillWidth: true
+            text: factRow.label
+            typeRole: DesktopTheme.text.bodySm
+            color: DesktopTheme.color.mutedForeground
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+        }
+        DesktopText {
+            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+            Layout.maximumWidth: factRow.width * 0.55
+            text: factRow.value
+            typeRole: DesktopTheme.text.bodySm
+            color: factRow.tone
+            elide: Text.ElideRight
+        }
+    }
 
     DesktopScrollArea {
         anchors.fill: parent
@@ -237,7 +200,7 @@ FocusScope {
                             visible: !root.coverageLoading && root.coverageError.length === 0 && root.coverage !== null
 
                             DesktopText {
-                                text: root.formatPercentage(root.coverageValue("coveragePercentage"))
+                                text: root.coverage ? root.coverage.percentageText : ""
                                 typeRole: DesktopTheme.text.title
                                 color: DesktopTheme.color.foreground
                             }
@@ -249,104 +212,28 @@ FocusScope {
                                 color: DesktopTheme.color.muted
 
                                 Rectangle {
-                                    width: parent.width * Math.max(0, Math.min(100, Number(root.coverageValue("coveragePercentage") || 0))) / 100
+                                    width: parent.width * Math.max(0, Math.min(100, root.coverage ? root.coverage.coveragePercentage : 0)) / 100
                                     height: parent.height
                                     radius: 4
-                                    color: Number(root.coverageValue("coveragePercentage") || 0) >= 80 ? DesktopTheme.color.success
-                                        : (Number(root.coverageValue("coveragePercentage") || 0) >= 50 ? DesktopTheme.color.warning : DesktopTheme.color.destructive)
+                                    color: root.toneOf(root.coverage ? root.coverage.level : "")
                                 }
                             }
 
-                            RowLayout {
-                                width: parent.width
-                                spacing: 8
-                                DesktopText {
-                                    Layout.fillWidth: true
-                                    text: "Total tracks"
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.mutedForeground
-                                    wrapMode: Text.WordWrap
-                                    elide: Text.ElideNone
-                                }
-                                DesktopText {
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                    Layout.maximumWidth: parent.width * 0.55
-                                    text: root.formatCount(root.coverageValue("totalTracks"))
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
-                                }
-                            }
-                            RowLayout {
-                                width: parent.width
-                                spacing: 8
-                                DesktopText {
-                                    Layout.fillWidth: true
-                                    text: "With lyrics"
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.mutedForeground
-                                    wrapMode: Text.WordWrap
-                                    elide: Text.ElideNone
-                                }
-                                DesktopText {
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                    Layout.maximumWidth: parent.width * 0.55
-                                    text: root.formatCount(root.coverageValue("tracksWithLyrics"))
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.success
-                                    elide: Text.ElideRight
-                                }
-                            }
-                            RowLayout {
-                                width: parent.width
-                                spacing: 8
-                                DesktopText {
-                                    Layout.fillWidth: true
-                                    text: "Without lyrics"
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.mutedForeground
-                                    wrapMode: Text.WordWrap
-                                    elide: Text.ElideNone
-                                }
-                                DesktopText {
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                    Layout.maximumWidth: parent.width * 0.55
-                                    text: root.formatCount(root.coverageValue("tracksWithoutLyrics"))
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.destructive
-                                    elide: Text.ElideRight
-                                }
+                            Repeater {
+                                model: root.coverage ? root.coverage.facts : []
+                                delegate: FactRow { label: modelData.label; value: modelData.value; tone: root.toneOf(modelData.code) }
                             }
 
                             DesktopText {
-                                visible: root.sourceEntries().length > 0
+                                visible: root.coverage !== null && root.coverage.sources.length > 0
                                 text: "By source"
                                 typeRole: DesktopTheme.text.label
                                 color: DesktopTheme.color.mutedForeground
                             }
 
                             Repeater {
-                                model: root.sourceEntries()
-                                delegate: RowLayout {
-                                    width: coverageColumn.width
-                                    spacing: 8
-                                    DesktopText {
-                                        Layout.fillWidth: true
-                                        text: String(modelData.source)
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                        Layout.maximumWidth: coverageColumn.width * 0.45
-                                        text: root.formatCount(modelData.count)
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-                                }
+                                model: root.coverage ? root.coverage.sources : []
+                                delegate: FactRow { label: modelData.source; value: modelData.countText }
                             }
                         }
                     }
@@ -406,85 +293,10 @@ FocusScope {
                             spacing: 8
                             visible: !root.syncLoading && root.syncError.length === 0 && root.syncStatus !== null
 
-                            RowLayout {
-                                width: parent.width
-                                spacing: 8
-                                DesktopText {
-                                    Layout.fillWidth: true
-                                    text: "Last sync"
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.mutedForeground
-                                    wrapMode: Text.WordWrap
-                                    elide: Text.ElideNone
-                                }
-                                DesktopText {
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                    Layout.maximumWidth: parent.width * 0.55
-                                    text: root.formatTimestamp((root.syncStatus ? root.syncStatus.lastSyncAt : null))
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
-                                }
-                            }
-                            RowLayout {
-                                width: parent.width
-                                spacing: 8
-                                DesktopText {
-                                    Layout.fillWidth: true
-                                    text: "Jobs in the past 7 days"
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.mutedForeground
-                                    wrapMode: Text.WordWrap
-                                    elide: Text.ElideNone
-                                }
-                                DesktopText {
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                    Layout.maximumWidth: parent.width * 0.55
-                                    text: String(root.syncValue("recentJobs") || 0)
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
-                                }
-                            }
-                            RowLayout {
-                                width: parent.width
-                                spacing: 8
-                                DesktopText {
-                                    Layout.fillWidth: true
-                                    text: "Completed jobs"
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.mutedForeground
-                                    wrapMode: Text.WordWrap
-                                    elide: Text.ElideNone
-                                }
-                                DesktopText {
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                    Layout.maximumWidth: parent.width * 0.55
-                                    text: String(root.syncValue("completedJobs") || 0)
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.success
-                                    elide: Text.ElideRight
-                                }
-                            }
-                            RowLayout {
-                                width: parent.width
-                                spacing: 8
-                                DesktopText {
-                                    Layout.fillWidth: true
-                                    text: "Failed jobs"
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.mutedForeground
-                                    wrapMode: Text.WordWrap
-                                    elide: Text.ElideNone
-                                }
-                                DesktopText {
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                    Layout.maximumWidth: parent.width * 0.55
-                                    text: String(root.syncValue("failedJobs") || 0)
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.destructive
-                                    elide: Text.ElideRight
-                                }
+                            FactRow { label: "Last sync"; value: root.formatTimestamp(root.syncStatus ? root.syncStatus.lastSyncAt : null) }
+                            Repeater {
+                                model: root.syncStatus ? root.syncStatus.facts : []
+                                delegate: FactRow { label: modelData.label; value: modelData.value; tone: root.toneOf(modelData.code) }
                             }
 
                             DesktopText {
@@ -494,7 +306,7 @@ FocusScope {
                             }
 
                             DesktopText {
-                                visible: !root.hasLatestRun()
+                                visible: root.latestRun === null
                                 text: "No recent run"
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.mutedForeground
@@ -503,147 +315,11 @@ FocusScope {
                             Column {
                                 width: parent.width
                                 spacing: 6
-                                visible: root.hasLatestRun()
+                                visible: root.latestRun !== null
 
-                                RowLayout {
-                                    width: parent.width
-                                    spacing: 8
-                                    DesktopText {
-                                        Layout.fillWidth: true
-                                        text: "Queued"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                        Layout.maximumWidth: parent.width * 0.55
-                                        text: String(root.latestRunValue("queued") || 0)
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                                RowLayout {
-                                    width: parent.width
-                                    spacing: 8
-                                    DesktopText {
-                                        Layout.fillWidth: true
-                                        text: "Found"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                        Layout.maximumWidth: parent.width * 0.55
-                                        text: String(root.latestRunValue("found") || 0)
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                                RowLayout {
-                                    width: parent.width
-                                    spacing: 8
-                                    DesktopText {
-                                        Layout.fillWidth: true
-                                        text: "No match"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                        Layout.maximumWidth: parent.width * 0.55
-                                        text: String(root.latestRunValue("noMatch") || 0)
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                                RowLayout {
-                                    width: parent.width
-                                    spacing: 8
-                                    DesktopText {
-                                        Layout.fillWidth: true
-                                        text: "Skipped for a missing artist"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                        Layout.maximumWidth: parent.width * 0.55
-                                        text: String(root.latestRunValue("skippedNoArtist") || 0)
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                                RowLayout {
-                                    width: parent.width
-                                    spacing: 8
-                                    DesktopText {
-                                        Layout.fillWidth: true
-                                        text: "Skipped for a missing length"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                        Layout.maximumWidth: parent.width * 0.55
-                                        text: String(root.latestRunValue("skippedNoLength") || 0)
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                                RowLayout {
-                                    width: parent.width
-                                    spacing: 8
-                                    DesktopText {
-                                        Layout.fillWidth: true
-                                        text: "Rejected"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                        Layout.maximumWidth: parent.width * 0.55
-                                        text: String(root.latestRunValue("rejected") || 0)
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                                RowLayout {
-                                    width: parent.width
-                                    spacing: 8
-                                    DesktopText {
-                                        Layout.fillWidth: true
-                                        text: "Unavailable"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                    DesktopText {
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                        Layout.maximumWidth: parent.width * 0.55
-                                        text: String(root.latestRunValue("unavailable") || 0)
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
+                                Repeater {
+                                    model: root.latestRun ? root.latestRun.facts : []
+                                    delegate: FactRow { label: modelData.label; value: modelData.value }
                                 }
                             }
 
@@ -661,7 +337,7 @@ FocusScope {
                                 iconName: "refresh"
                                 size: "sm"
                                 variant: "outline"
-                                enabled: !root.bulkBusy && root.api !== null
+                                enabled: !root.bulkBusy
                                 onClicked: root.triggerBulkFetch()
                             }
                         }

@@ -16,6 +16,7 @@ FocusScope {
     property string routeName: "admin.library"
     property string title: "Library"
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     /** Empty until the route is read, so that no other tab is loaded first. */
     property string currentTab: ""
@@ -196,7 +197,7 @@ FocusScope {
     Component {
         id: librariesComponent
         LibraryListTab {
-            api: root.api
+            client: root.client
             auth: root.auth
             router: root.router
         }
@@ -206,6 +207,7 @@ FocusScope {
         id: metadataComponent
         MetadataTab {
             api: root.api
+            client: root.client
             auth: root.auth
         }
     }
@@ -213,7 +215,7 @@ FocusScope {
     Component {
         id: genresComponent
         GenresTab {
-            api: root.api
+            client: root.client
             auth: root.auth
         }
     }
@@ -231,7 +233,7 @@ FocusScope {
     Component {
         id: lyricsComponent
         LyricsTab {
-            api: root.api
+            client: root.client
             auth: root.auth
         }
     }

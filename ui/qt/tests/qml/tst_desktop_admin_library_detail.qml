@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -66,6 +67,8 @@ TestCase {
         id: pageComponent
         AdminLibraryDetailPage {}
     }
+
+    Component { id: clientComponent; ScriptedClient {} }
 
     function ok(data) {
         return { ok: true, status: 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false };
@@ -166,11 +169,11 @@ TestCase {
     }
 
     function createDetailPage(api, auth, router) {
-        const properties = { api: api, auth: auth, params: { id: "lib-tv" } };
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        const properties = { client: client, auth: auth, params: { id: "lib-tv" } };
         if (router !== undefined) properties.router = router;
-        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, properties);
-        wait(0);
-        return page;
+        return createTemporaryObject(pageComponent, testCase.Window.window.contentItem, properties);
     }
 
     function test_detail_stats_panels_video_order_and_rematch() {
@@ -185,15 +188,13 @@ TestCase {
         tryCompare(page, "statsLoading", false);
         verify(page.stats !== null);
         compare(page.stats.songs, 10);
-        compare(page.formatFileSize(1073741824), "1.0 GB");
-        compare(page.formatDuration(5400), "1h 30m");
-        compare(page.typeLabel("tv_show"), "tv show");
+        compare(page.stats.facts.map(fact => fact.value), ["10", "2", "1", "1", "1.0 GB", "1h 30m"]);
+        compare(page.library.typeLabel, "tv show");
 
         const video = page.videoSettingsPanel;
         verify(video.visible);
-        tryCompare(video, "loading", false);
-        tryCompare(video, "providersLoading", false);
-        compare(video.order.length, 3);
+        tryVerify(() => video.order.length === 3);
+        tryVerify(() => video.providers.length === 2);
         compare(video.providerStatus("tvdb"), "Available");
         compare(video.providerStatus("tmdb"), "Disabled on this server");
         compare(video.providerStatus("local"), "Available");
@@ -207,40 +208,37 @@ TestCase {
         verify(video.changed);
         verify(video.saveOrderButton.enabled);
         video.saveOrder();
-        wait(0);
+        tryCompare(video, "notice", "Provider order saved.");
         const orderCall = lastCall(api, "PUT", "/api/admin/video-matches/libraries/lib-tv/provider-order");
         compare(orderCall.body.providers.length, 3);
         compare(orderCall.body.providers[0], "tmdb");
         verify(!video.changed);
-        compare(video.notice, "Provider order saved.");
+        compare(video.order, ["tmdb", "tvdb", "local"]);
         verify(video.reviewRematchButton.enabled);
 
         video.openPreview();
-        wait(0);
         verify(video.rematchDialog.opened);
-        tryCompare(video, "previewLoading", false);
-        verify(video.previewData !== null);
+        verify(!video.rematchDialog.confirmButton.enabled);
+        tryVerify(() => video.previewData !== null);
+        tryCompare(video.rematchDialog.confirmButton, "enabled", true);
         compare(video.previewData.totalTitles, 12);
         compare(video.previewData.handMatchedTitles, 2);
         video.force = true;
         video.rematchDialog.confirmButton.activate();
-        wait(0);
+        tryVerify(() => video.notice.indexOf("Re-match queued for 9 titles") >= 0);
         const rematchCall = lastCall(api, "POST", "/api/admin/video-matches/libraries/lib-tv/rematch");
         compare(rematchCall.body.confirmed, true);
         compare(rematchCall.body.force, true);
         verify(video.rematchDialog.opened === false);
-        verify(video.notice.indexOf("Re-match queued for 9 titles") >= 0);
         verify(video.notice.indexOf("3 titles kept") >= 0);
 
         // Rematch refusal stays visible in the reopened dialog.
         state.rematchFail = true;
         video.openPreview();
-        wait(0);
-        tryCompare(video, "previewLoading", false);
+        tryCompare(video.rematchDialog.confirmButton, "enabled", true);
         video.rematchDialog.confirmButton.activate();
-        wait(0);
-        compare(video.rematchError, "Rematch refused");
-        verify(video.rematchDialog.opened);
+        tryCompare(video, "rematchError", "Rematch refused");
+        tryVerify(() => video.rematchDialog.opened);
     }
 
     function test_intro_analysis_enable_analyze_and_correction() {
@@ -252,54 +250,49 @@ TestCase {
         tryCompare(page, "loading", false);
         const intro = page.introAnalysisPanel;
         verify(intro.visible);
-        tryCompare(intro, "loading", false);
+        tryCompare(intro, "selectedSeasonId", "season-1");
         verify(intro.settings.enabled);
-        compare(intro.selectedSeasonId, "season-1");
-        tryCompare(intro, "seasonLoading", false);
-        compare(intro.episodes.length, 1);
-        compare(intro.statusText(intro.episodes[0]), "10–40 seconds · Chapter");
-        compare(intro.statusText(placement(true, null, null, null)), "No intro — manual decision");
-        compare(intro.statusText(placement(false, null, null, null)), "No verified intro yet");
-        compare(intro.statusText(placement(false, 1, 5, "fingerprint")), "1–5 seconds · Audio match");
-        compare(intro.seasonOptions().length, 1);
+        tryVerify(() => intro.episodes.length === 1);
+        compare(intro.episodes[0].statusText, "10–40 seconds · Chapter");
+        compare(intro.seasonOptions(), [{ label: "The Show · Season 1", value: "season-1" }]);
 
         verify(intro.analyzeButton.enabled);
         intro.analyzeSeason();
-        wait(0);
+        tryCompare(intro, "analyzeNotice", "Season analysis queued.");
         verify(lastCall(api, "POST", "/api/admin/library/lib-tv/season/season-1/intro/analyze") !== null);
-        compare(intro.analyzeNotice, "Season analysis queued.");
 
         // Mark this edition as having no intro.
         intro.openCorrection(intro.episodes[0]);
-        wait(0);
         verify(intro.correctionDialog.opened);
         intro.editNoIntro = true;
         intro.correctionDialog.confirmButton.activate();
-        wait(0);
+        tryCompare(intro, "noticeText", "Intro updated.");
         const noIntroCall = lastCall(api, "PUT",
             "/api/admin/library/lib-tv/season/season-1/intro/episode-1/placements/placement-1");
         compare(noIntroCall.body.noIntro, true);
-        compare(intro.noticeText, "Intro updated.");
         verify(intro.correctionDialog.opened === false);
-        tryCompare(intro, "seasonLoading", false);
+        tryVerify(() => intro.episodes.length === 1 && intro.episodes[0].statusText === "No intro — manual decision");
 
         // Invalid start/end is refused before the API call.
-        intro.openCorrection(placement(false, 10, 20, "manual"));
-        wait(0);
+        const puts = api.calls.filter(call => call.method === "PUT").length;
+        intro.openCorrection(intro.episodes[0]);
         intro.editNoIntro = false;
         intro.editStart = "15";
         intro.editEnd = "";
         verify(!intro.correctionValid());
         verify(!intro.correctionDialog.confirmButton.enabled);
         intro.submitCorrection();
-        wait(0);
-        verify(intro.correctError.indexOf("Enter an end after the start") >= 0);
+        tryVerify(() => intro.correctError.indexOf("Enter an end after the start") >= 0);
         verify(intro.correctionDialog.opened);
+        compare(api.calls.filter(call => call.method === "PUT").length, puts);
+        // The refused dialog opens again a turn later.
+        wait(0);
 
         intro.editEnd = "50";
         verify(intro.correctionValid());
-        intro.submitCorrection();
-        wait(0);
+        intro.noticeText = "";
+        intro.correctionDialog.confirmButton.activate();
+        tryCompare(intro, "noticeText", "Intro updated.");
         const correctionCall = lastCall(api, "PUT",
             "/api/admin/library/lib-tv/season/season-1/intro/episode-1/placements/placement-1");
         compare(correctionCall.body.noIntro, false);
@@ -309,18 +302,19 @@ TestCase {
 
         // Server refusal reloads saved intros and stays visible.
         state.correctionFail = true;
-        intro.openCorrection(placement(false, 10, 20, "manual"));
-        wait(0);
+        tryVerify(() => intro.episodes[0].startSeconds === 15);
+        intro.openCorrection(intro.episodes[0]);
         intro.editStart = "2";
         intro.editEnd = "8";
-        intro.submitCorrection();
-        wait(0);
-        compare(intro.correctError, "Edition changed");
-        verify(intro.correctionDialog.opened);
+        intro.correctionDialog.confirmButton.activate();
+        tryCompare(intro, "correctError", "Edition changed");
+        tryVerify(() => intro.correctionDialog.opened);
+        compare(intro.editStart, "15");
+        compare(intro.editEnd, "50");
 
         // Disable analysis.
         intro.setEnabled(false);
-        wait(0);
+        tryCompare(intro, "saving", false);
         const disableCall = lastCall(api, "PUT", "/api/admin/library/lib-tv/intro-analysis");
         compare(disableCall.body.enabled, false);
         verify(!intro.settings.enabled);
@@ -328,8 +322,7 @@ TestCase {
 
         state.introSaveFail = true;
         intro.setEnabled(true);
-        wait(0);
-        compare(intro.saveError, "Could not save");
+        tryCompare(intro, "saveError", "Could not save");
         verify(!intro.settings.enabled);
     }
 
@@ -344,23 +337,19 @@ TestCase {
         verify(page.library !== null);
 
         page.openScan();
-        wait(0);
         verify(page.scanDialog.opened);
         page.scanRescan = true;
         page.scanDialog.confirmButton.activate();
-        wait(0);
+        tryCompare(page, "noticeText", "Scan started (rescan)");
         const scanCall = lastCall(api, "POST", "/api/libraries/lib-tv/scan");
         verify(scanCall !== null);
         compare(scanCall.body.rescan, true);
-        verify(page.noticeText.indexOf("Scan started") >= 0);
 
         page.openDelete();
-        wait(0);
         verify(page.deleteDialog.opened);
         page.deleteDialog.confirmButton.activate();
-        wait(0);
+        tryCompare(router, "lastPath", "/admin/library");
         verify(lastCall(api, "DELETE", "/api/libraries/lib-tv") !== null);
-        compare(router.lastPath, "/admin/library");
 
         // Not found state offers a way back to libraries.
         const missingApi = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem);
@@ -372,7 +361,7 @@ TestCase {
         const missingPage = createDetailPage(missingApi, auth, router);
         tryCompare(missingPage, "loading", false);
         compare(missingPage.library, null);
-        verify(missingPage.errorText.length > 0);
+        compare(missingPage.errorText, "Library not found");
         missingPage.backToLibraries();
         compare(router.lastPath, "/admin/library");
 
@@ -384,7 +373,8 @@ TestCase {
         const deniedApi = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem);
         const deniedPage = createDetailPage(deniedApi, nonAdmin);
         compare(deniedPage.routeName, "admin.libraryDetail");
-        compare(deniedApi.calls.length, 0);
+        wait(100);
+        compare(deniedApi.calls.filter(call => call.path.indexOf("/api/libraries") === 0).length, 0);
 
         // Video and intro panels hide for music libraries.
         const musicState = baseState();

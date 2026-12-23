@@ -103,6 +103,8 @@ private slots:
         first(u"person"_s, "people.list", Json::object());
         first(u"franchise"_s, "movies.franchises", Json::object(), "collectionId");
         first(u"series"_s, "series.list", Json::object());
+        first(u"library"_s, "library.libraries", Json::object());
+        first(u"tvLibrary"_s, "series.libraries", Json::object());
         if (ids_.contains(u"series"_s)) {
             const auto series = member_->call("series.series", json(with(text(R"({"seriesId": "<series>"})"))));
             VERIFY_CALL(series);
@@ -208,6 +210,19 @@ private slots:
         adminOne("admin.userPermissions", u"createUsers"_s);
         adminRow("admin.oauthClients", u"typeLabel authMethodLabel"_s);
         adminRow("admin.loginBlocks");
+        adminRow("admin.libraries", u"publicId name typeLabel scanLabel scanning matched hasIntros"_s);
+        adminOne("admin.library", u"name typeLabel"_s, text(R"({"id": "<library>"})"));
+        adminOne("admin.libraryStats", u"facts"_s, text(R"({"id": "<library>"})"));
+        adminRow("admin.genres", u"name detailText"_s);
+        adminOne("admin.lyricsCoverage", u"percentageText level facts sources"_s);
+        adminOne("admin.lyricsSync", u"facts"_s);
+        adminOne("admin.metadataSync", u"coverageText"_s);
+        adminRow("admin.metadataProviders", u"id name statusText waitText"_s);
+        adminRow("admin.albumReviews", u"detailText"_s);
+        adminOne("videoMatches.providerOrder", u"providers details"_s, text(R"({"library": "<tvLibrary>"})"));
+        adminOne("videoMatches.rematchPreview", u"titlesText filesText"_s, text(R"({"library": "<tvLibrary>"})"));
+        adminOne("intros.settings", u"enabled seasons"_s, text(R"({"libraryId": "<tvLibrary>"})"));
+        adminRow("intros.season", u"key title statusText"_s, text(R"({"libraryId": "<tvLibrary>", "seasonId": "<season>"})"));
 
         const QString week = text(R"({"from": "2026-12-16", "to": "2026-12-23"})");
         const QString weekOfJobs = text(R"({"from": "2026-12-16T00:00:00Z", "to": "2026-12-23T00:00:00Z"})");

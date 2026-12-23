@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import "../security"
 
 /**
  * Libraries tab: lists configured libraries, validates new paths and edits, scans one or all
@@ -9,7 +10,7 @@ import Baander.Desktop.Components
  */
 FocusScope {
     id: root
-    property var api: null
+    property var client: null
     property var auth: null
     property var router: null
 
@@ -44,7 +45,7 @@ FocusScope {
     property bool deleteBusy: false
     property string deleteError: ""
 
-    readonly property bool anyScanning: root.libraries.some(library => library.scanStatus === "scanning")
+    readonly property bool anyScanning: root.libraries.some(library => library.scanning)
 
     property alias createDialog: createDialog
     property alias editDialog: editDialog
@@ -56,25 +57,8 @@ FocusScope {
 
     signal openLibraryRequested(string publicId)
 
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
-
     function formatRelativeTime(iso) {
         return iso ? DesktopRelativeTime.format(iso) : "Never";
-    }
-
-    function typeLabel(type) {
-        return String(type || "").replace("_", " ");
-    }
-
-    function scanLabel(status) {
-        if (status === "scanning") return "Scanning";
-        if (status === "completed") return "Completed";
-        if (status === "failed") return "Failed";
-        return "";
     }
 
     function scanVariant(status) {
@@ -84,19 +68,22 @@ FocusScope {
         return "default";
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: librariesRead
-        api: root.api
-        path: "/api/libraries"
-        families: ["libraries"]
-        // A scan writes its progress without announcing it.
-        sampleInterval: root.anyScanning ? 3000 : 0
+        client: root.client
+        name: "admin.libraries"
         held: root.createBusy || root.editBusy || root.scanBusy || root.deleteBusy
-        failure: "Failed to load libraries."
     }
+    DialogActions { id: actions; client: root.client; page: root }
     DesktopRowModel { id: libraryRows; items: root.libraries }
 
-    function reload() { librariesRead.load(); }
+    function reload() { librariesRead.retry(); }
+
+    function succeeded(notice) {
+        root.noticeText = notice;
+        root.actionError = "";
+        librariesRead.refresh();
+    }
 
     function openDetail(publicId) {
         if (root.router && typeof root.router.navigate === "function") {
@@ -119,141 +106,63 @@ FocusScope {
     }
 
     function validatePath() {
-        if (!root.api) return;
-        const path = root.createPath.trim();
-        if (path.length === 0) {
+        const path = root.createPath;
+        if (path.trim().length === 0) {
             root.pathResult = null;
             return;
         }
         root.validatingPath = true;
         root.createError = "";
-        root.api.post("/api/libraries/validate-path", { path: path }, function(response) {
+        actions.call("libraries.checkPath", { path: path }, function(answer) {
             root.validatingPath = false;
-            if (!response || !response.ok) {
-                root.pathResult = { valid: false, error: root.apiError(response, "Validation request failed"), resolvedPath: null };
-                return;
-            }
-            const result = response.data && response.data.data ? response.data.data : {};
-            root.pathResult = {
-                valid: result.valid === true,
-                error: result.error !== undefined ? result.error : null,
-                resolvedPath: result.resolvedPath !== undefined ? result.resolvedPath : null,
-                exists: result.exists === true,
-                readable: result.readable === true
-            };
+            root.pathResult = { valid: answer.ok, error: answer.error, resolvedPath: answer.ok ? answer.value.resolvedPath : null };
         });
     }
 
     function submitCreate() {
-        if (root.createBusy) return;
-        const name = root.createName.trim();
-        const path = root.createPath.trim();
-        if (name.length === 0 || path.length === 0) {
-            root.createError = "Name and path are required.";
-            root.createDialogReopen();
-            return;
-        }
-        if (root.pathResult !== null && root.pathResult.valid !== true) {
+        if (root.pathResult !== null && !root.pathResult.valid) {
             root.createError = "Choose a valid library path before creating the library.";
-            root.createDialogReopen();
+            actions.reopen(createDialog);
             return;
         }
-        if (!root.api) {
-            root.createError = "Administrator API is not available.";
-            root.createDialogReopen();
-            return;
-        }
-        const body = { name: name, path: path, type: root.createType };
-        if (root.createSlug.trim().length > 0) body.slug = root.createSlug.trim();
-        root.createBusy = true;
-        root.createError = "";
-        root.api.post("/api/libraries", body, function(response) {
-            root.createBusy = false;
-            if (!response || !response.ok) {
-                root.createError = root.apiError(response, "Failed to create library.");
-                root.createDialogReopen();
-                return;
-            }
-            createDialog.close();
-            root.noticeText = "Library created.";
-            root.actionError = "";
-            librariesRead.refresh();
-        });
-    }
-
-    function createDialogReopen() {
-        Qt.callLater(function() { if (!createDialog.opened) createDialog.open(); });
+        actions.run(createDialog, "create", "libraries.create", {
+            name: root.createName, path: root.createPath, type: root.createType, slug: root.createSlug
+        }, () => root.succeeded("Library created."));
     }
 
     function openEdit(library) {
         if (!library) return;
         root.editTarget = library;
-        root.editName = String(library.name || "");
-        root.editSortOrder = String(library.sortOrder !== undefined && library.sortOrder !== null ? library.sortOrder : 0);
+        root.takeDraft({ library: library });
         root.editBusy = false;
         root.editError = "";
         root.editUnavailable = false;
         editDialog.open();
-        if (root.api && library.publicId) {
-            root.api.get("/api/libraries/" + encodeURIComponent(String(library.publicId)), function(response) {
-                if (!response || !response.ok) {
-                    if (response && (response.status === 403 || response.status === 404)) {
-                        root.editUnavailable = true;
-                        root.editError = "This library is unavailable. Your edits are retained.";
-                        root.editDialogReopen();
-                    }
-                    return;
-                }
-                const fresh = response.data && response.data.data ? response.data.data : null;
-                if (fresh) {
-                    root.editTarget = fresh;
-                    root.editName = String(fresh.name || "");
-                    root.editSortOrder = String(fresh.sortOrder !== undefined && fresh.sortOrder !== null ? fresh.sortOrder : 0);
-                }
-            });
-        }
+        actions.call("admin.library", { id: library.publicId }, function(answer) {
+            if (!root.editTarget || root.editTarget.publicId !== library.publicId) return;
+            if (answer.ok) {
+                root.takeDraft({ library: root.editTarget, fresh: answer.value.value, name: root.editName, sortOrder: root.editSortOrder });
+                root.editTarget = answer.value.value;
+            } else if (answer.status === 403 || answer.status === 404) {
+                root.editUnavailable = true;
+                root.editError = "This library is unavailable. Your edits are retained.";
+            }
+        });
     }
 
-    function editDialogReopen() {
-        Qt.callLater(function() { if (!editDialog.opened) editDialog.open(); });
+    function takeDraft(draft) {
+        actions.call("libraries.draft", draft, function(answer) {
+            if (!answer.ok) return;
+            root.editName = answer.value.name;
+            root.editSortOrder = answer.value.sortOrder;
+        });
     }
 
     function submitEdit() {
-        if (root.editBusy || !root.editTarget) return;
-        const name = root.editName.trim();
-        const orderNumber = Number(root.editSortOrder);
-        if (name.length === 0) {
-            root.editError = "Name is required.";
-            root.editDialogReopen();
-            return;
-        }
-        if (!isFinite(orderNumber) || Math.floor(orderNumber) !== orderNumber) {
-            root.editError = "Sort order must be a whole number.";
-            root.editDialogReopen();
-            return;
-        }
-        if (!root.api) {
-            root.editError = "Administrator API is not available.";
-            root.editDialogReopen();
-            return;
-        }
-        root.editBusy = true;
-        root.editError = "";
-        root.api.patch("/api/libraries/" + encodeURIComponent(String(root.editTarget.publicId)), {
-            name: name,
-            sortOrder: orderNumber
-        }, function(response) {
-            root.editBusy = false;
-            if (!response || !response.ok) {
-                root.editError = root.apiError(response, "Failed to update library.");
-                root.editDialogReopen();
-                return;
-            }
-            editDialog.close();
-            root.noticeText = "Library updated.";
-            root.actionError = "";
-            librariesRead.refresh();
-        });
+        if (!root.editTarget) return;
+        actions.run(editDialog, "edit", "libraries.update", {
+            id: root.editTarget.publicId, name: root.editName, sortOrder: root.editSortOrder
+        }, () => root.succeeded("Library updated."));
     }
 
     function openScan(library) {
@@ -265,50 +174,18 @@ FocusScope {
         scanDialog.open();
     }
 
-    function scanDialogReopen() {
-        Qt.callLater(function() { if (!scanDialog.opened) scanDialog.open(); });
-    }
-
     function submitScan() {
-        if (root.scanBusy || !root.scanTarget) return;
-        if (!root.api) {
-            root.scanError = "Administrator API is not available.";
-            root.scanDialogReopen();
-            return;
-        }
-        const target = root.scanTarget;
-        root.scanBusy = true;
-        root.scanError = "";
-        root.api.post("/api/libraries/" + encodeURIComponent(String(target.publicId)) + "/scan", {
-            rescan: root.scanRescan === true
-        }, function(response) {
-            root.scanBusy = false;
-            if (!response || !response.ok) {
-                root.scanError = root.apiError(response, "Failed to scan library.");
-                root.scanDialogReopen();
-                return;
-            }
-            scanDialog.close();
-            root.noticeText = "Scan started for " + String(target.name || "") + (root.scanRescan ? " (rescan)" : "");
-            root.actionError = "";
-            librariesRead.refresh();
-        });
+        if (!root.scanTarget) return;
+        const notice = "Scan started for " + root.scanTarget.name + (root.scanRescan ? " (rescan)" : "");
+        actions.run(scanDialog, "scan", "libraries.scan", { id: root.scanTarget.publicId, rescan: root.scanRescan },
+                    () => root.succeeded(notice));
     }
 
     function scanAll() {
-        if (!root.api) return;
         root.actionError = "";
-        root.api.post("/api/libraries/scan-all", {}, function(response) {
-            if (!response || !response.ok) {
-                root.actionError = root.apiError(response, "Failed to start scan.");
-                return;
-            }
-            const result = response.data && response.data.data ? response.data.data : {};
-            const dispatched = result.dispatched !== undefined ? result.dispatched : 0;
-            const skipped = result.skipped !== undefined ? result.skipped : 0;
-            root.noticeText = "Scan dispatched for " + dispatched + " libraries" +
-                (skipped > 0 ? ", " + skipped + " skipped (already scanning)" : "");
-            librariesRead.refresh();
+        actions.call("libraries.scanAll", {}, function(answer) {
+            if (answer.ok) root.succeeded(answer.value.message);
+            else root.actionError = answer.error;
         });
     }
 
@@ -320,34 +197,10 @@ FocusScope {
         deleteDialog.open();
     }
 
-    function deleteDialogReopen() {
-        Qt.callLater(function() { if (!deleteDialog.opened) deleteDialog.open(); });
-    }
-
     function submitDelete() {
-        if (root.deleteBusy || !root.deleteTarget) return;
-        if (!root.api) {
-            root.deleteError = "Administrator API is not available.";
-            root.deleteDialogReopen();
-            return;
-        }
-        root.deleteBusy = true;
-        root.deleteError = "";
-        root.api.remove("/api/libraries/" + encodeURIComponent(String(root.deleteTarget.publicId)), {}, function(response) {
-            root.deleteBusy = false;
-            if (!response || !response.ok) {
-                root.deleteError = root.apiError(response, "Failed to delete library.");
-                root.deleteDialogReopen();
-                return;
-            }
-            deleteDialog.close();
-            root.noticeText = "Library deleted.";
-            root.actionError = "";
-            librariesRead.refresh();
-        });
+        if (!root.deleteTarget) return;
+        actions.run(deleteDialog, "delete", "libraries.delete", { id: root.deleteTarget.publicId }, () => root.succeeded("Library deleted."));
     }
-
-    Component.onCompleted: reload()
 
     Item {
         anchors.fill: parent
@@ -370,7 +223,7 @@ FocusScope {
                     size: "sm"
                     variant: "outline"
                     visible: root.libraries.length > 0
-                    enabled: !root.anyScanning && root.api !== null
+                    enabled: !root.anyScanning
                     onClicked: root.scanAll()
                 }
 
@@ -497,7 +350,7 @@ FocusScope {
                                             DesktopBadge {
                                                 Layout.alignment: Qt.AlignVCenter
                                                 visible: library.scanStatus !== null && library.scanStatus !== undefined
-                                                text: root.scanLabel(library.scanStatus)
+                                                text: library.scanLabel
                                                 variant: root.scanVariant(library.scanStatus)
                                             }
                                         }
@@ -514,7 +367,7 @@ FocusScope {
                                     DesktopBadge {
                                         id: typeBadge
                                         Layout.alignment: Qt.AlignTop
-                                        text: root.typeLabel(library.type)
+                                        text: library.typeLabel
                                         variant: "outline"
                                     }
                                 }
@@ -548,10 +401,10 @@ FocusScope {
 
                                     DesktopButton {
                                         objectName: "libraryScanButton-" + String(library.publicId)
-                                        text: library.scanStatus === "scanning" ? "Scanning..." : "Scan"
+                                        text: library.scanning ? "Scanning..." : "Scan"
                                         size: "sm"
                                         variant: "secondary"
-                                        enabled: library.scanStatus !== "scanning"
+                                        enabled: !library.scanning
                                         onClicked: root.openScan(library)
                                     }
 
@@ -662,7 +515,7 @@ FocusScope {
                             if (root.validatingPath) return "Checking...";
                             if (root.pathResult === null) return "";
                             if (root.pathResult.valid) return "Resolved: " + String(root.pathResult.resolvedPath || "");
-                            return String(root.pathResult.error || "Invalid path");
+                            return root.pathResult.error;
                         }
                         typeRole: DesktopTheme.text.caption
                         color: root.pathResult !== null && root.pathResult.valid === true
@@ -769,7 +622,7 @@ FocusScope {
                     }
                     DesktopText {
                         width: parent.width
-                        text: "Type: " + root.typeLabel(root.editTarget ? root.editTarget.type : "")
+                        text: "Type: " + (root.editTarget ? root.editTarget.typeLabel : "")
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
                     }

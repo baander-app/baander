@@ -199,7 +199,6 @@ void addMedia(NamedRoutes &routes, Loop &loop)
     routes.read("adminMedia.downloads", {.path = "/api/admin/downloads", .families = {"admin-media"}, .describeRow = describeDownload,
                                          .describeValue = describeDownloadStorage, .sampleEvery = kRunning});
     routes.write("adminMedia.discardDownload", "DELETE", "/api/admin/downloads/{download}");
-    routes.write("adminMedia.fetchLyrics", "POST", "/api/admin/lyrics/bulk-fetch");
 }
 
 void addAnalytics(Registry &names, NamedRoutes &routes)

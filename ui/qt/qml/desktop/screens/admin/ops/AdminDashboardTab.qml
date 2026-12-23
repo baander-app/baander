@@ -94,7 +94,7 @@ FocusScope {
     function runBulkLyrics() {
         root.lyricsLoading = true
         root.actionMessage = ""
-        actions.call("adminMedia.fetchLyrics", {}, function(answer) {
+        actions.call("lyrics.fetchMissing", {}, function(answer) {
             root.lyricsLoading = false
             if (!answer.ok) {
                 root.actionKind = "error"
@@ -102,9 +102,7 @@ FocusScope {
                 return
             }
             root.actionKind = "success"
-            root.actionMessage = "Bulk lyrics fetch queued " + String(answer.value.jobsEnqueued || 0)
-                + " job(s), skipped " + String(answer.value.skippedNoArtist || 0) + " without artist and "
-                + String(answer.value.skippedNoLength || 0) + " without length."
+            root.actionMessage = answer.value.message
         })
     }
 

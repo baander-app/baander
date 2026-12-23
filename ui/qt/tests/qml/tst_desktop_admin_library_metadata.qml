@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -56,6 +57,8 @@ TestCase {
         AdminLibraryPage {}
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
     function ok(data) {
         return { ok: true, status: 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false };
     }
@@ -73,14 +76,13 @@ TestCase {
     }
 
     function createPage(api, auth) {
-        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, { api: api, auth: auth });
-        wait(0);
-        return page;
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        return createTemporaryObject(pageComponent, testCase.Window.window.contentItem, { api: api, client: client, auth: auth });
     }
 
     function openMetadata(page) {
         page.selectTab("metadata");
-        wait(0);
         const tab = page.contentLoader.item;
         verify(tab !== null);
         return tab;
@@ -169,27 +171,24 @@ TestCase {
         tryCompare(tab, "reviewsLoading", false);
         compare(tab.syncStatus.totalTracks, 100);
         compare(tab.providers.length, 2);
-        compare(tab.genresCount, 2);
+        tryCompare(tab, "genresCount", 2);
         verify(tab.triggerSyncButton.visible);
         verify(tab.triggerGenreSyncButton.visible);
-        compare(tab.coverageText(), "80.0% coverage");
+        compare(tab.syncStatus.coverageText, "80.0% coverage");
 
         tab.triggerSync();
-        wait(0);
+        tryVerify(() => tab.actionNotice.indexOf("2 metadata sync jobs") >= 0);
         const syncCall = lastCall(api, "POST", "/api/admin/metadata/trigger-sync");
         compare(Object.keys(syncCall.body).length, 0);
-        verify(tab.actionNotice.indexOf("2 metadata sync jobs") >= 0);
         tab.triggerGenreSync();
-        wait(0);
+        tryVerify(() => tab.actionNotice.indexOf("5 genre sync jobs") >= 0);
         const genreCall = lastCall(api, "POST", "/api/admin/metadata/trigger-sync");
         compare(genreCall.body.source, "genres");
-        verify(tab.actionNotice.indexOf("5 genre sync jobs") >= 0);
 
         tab.toggleProvider("musicbrainz", false);
-        wait(0);
+        tryVerify(() => tab.providers[0].enabled === false);
         const patchCall = lastCall(api, "PATCH", "/api/admin/metadata/providers/musicbrainz");
         compare(patchCall.body.enabled, false);
-        compare(tab.providers[0].enabled, false);
 
         const adminPage = createPage(api, createAuth(false));
         const adminTab = openMetadata(adminPage);
@@ -234,7 +233,9 @@ TestCase {
         tab.loadSyncStatus();
         tab.loadProviders();
         tab.reloadReviews();
-        wait(0);
+        tryCompare(tab, "syncLoading", false);
+        tryCompare(tab, "providersLoading", false);
+        tryCompare(tab, "reviewsLoading", false);
         compare(tab.syncError, "");
         compare(tab.providersError, "");
         compare(tab.reviewsError, "");
@@ -282,8 +283,9 @@ TestCase {
         tryCompare(tab, "reviewsLoading", false);
         compare(tab.reviews.length, 1);
         compare(tab.reviewsHasNext, true);
-        compare(tab.reviewsCursor, "cursor-2");
-        compare(tab.reasonLabel("low_score"), "Best score too low");
+        compare(tab.reviews[0].detailText, "Best score too low · Score 72");
+        tab.loadMoreReviewsButton.activate();
+        tryVerify(() => (lastCall(api, "GET", "/api/admin/metadata/match/reviews").query.cursor || "") === "cursor-2");
 
         tab.openAlbumMatch(tab.reviews[0]);
         wait(0);

@@ -35,7 +35,7 @@ the Swift package and runs its tests.
 | `include/baander/client/live` | The live connection and what a change on the server makes stale |
 | `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
 | `include/baander/client/members` | The PINs of the members of a shared device |
-| `include/baander/client/admin` | What administrators enter for users and OAuth clients, checked by the server's rules, and what their rows say |
+| `include/baander/client/admin` | What administrators enter for users, OAuth clients, libraries, genres and intros, checked by the server's rules, and what their rows and reports say |
 | `include/baander/client/playback` | The music queue and its stored copy, music playback on the app's player, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |
 | `include/baander/client/party` | The party the account takes part in: its state and requests, the server's clock, and playback that keeps to the party's position |
 | `include/baander/client/downloads` | Downloads: names, the stored list, transfers, progress made offline, and what one account sees; what the server prepares, joined with the files of this computer, the choices and presets for it, and the estimate of its size |
@@ -112,6 +112,19 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 | `downloads.storage` | `folder`, `storedText`, `freeText` |
 | `downloads.presets` | The presets of the device `deviceId`, or of this computer without one. `value` has `devices` and the `defaultPreset`, or null |
 | `downloads.estimate` | For `video` and `selection`: `text`, `estimatedBytes`, `qualityText`, and `spaceText`, a sentence when the folder has no room for it. While it is `loading`, `text` says how far the server is |
+| `admin.libraries` | A list without parts. A row also has `typeLabel`, `scanLabel`, `scanning`, `matched` (its titles are matched with video providers) and `hasIntros`. It is read every three seconds while a library is scanned |
+| `admin.library` | The library `id`, with the members of a row of `admin.libraries` |
+| `admin.libraryStats` | What the library `id` holds, also as `facts` with `code`, `label` and `value` |
+| `admin.genres` | A list without parts, in the server's order. A row also has `detailText`, and for a tree its `depth` and its `treePlace` among all rows |
+| `admin.lyricsCoverage` | The server's counts, and `percentageText`, `level` (`good`, `fair` or `poor`), `facts`, and `sources` with `source` and `countText` |
+| `admin.lyricsSync` | The server's counts, and `facts` about them and in `latestRun` |
+| `admin.metadataSync` | The server's counts, and `coverageText` |
+| `admin.metadataProviders` | A list without parts. A row also has `statusText` and `waitText`: what waits while it is off |
+| `admin.albumReviews` | A list of the albums that were not matched. A row also has `detailText` |
+| `videoMatches.providerOrder` | `providers` (ids) of the library `library`, and `details` by id with `label` and `statusText`, which is empty when `admin.metadataProviders` says it |
+| `videoMatches.rematchPreview` | The server's counts for the library `library`, and `titlesText` and `filesText` |
+| `intros.settings` | `enabled` and `seasons` of the library `libraryId`. A season also has a `label` |
+| `intros.season` | A list without parts: the files of the episodes in `seasonId` of `libraryId`, each also with `key`, `title` and `statusText` |
 | `live.changes` | `families` of data to read again. It reports nothing before the first change |
 | `settings.list` | The keyed settings with their definitions, values and choices |
 | `settings.themeMood`, `settings.accentColor` | `mood` or `color` |
@@ -213,7 +226,11 @@ another account signs in.
 | `library.image` | `address` from a row of the server | bytes with their media type |
 | `music.tracks` | What to play: `kind` (`song`, `album` or `artist`) with the `item` as a state has it, or `songs` with the list, its `name`, its `sourceId` and `from`, the names its songs lack. `index` or `songId` is the song to begin with, `shuffle` mixes them, and `queue` says that they join the queue | `sourceId`, `name`, `tracks`, `index` of the first one to play, and `notice`, a sentence to show or an empty one |
 | `favorites.set` | `kind`, `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
-| `genres.create` | `name`, `slug`, `mbid` | the genre |
+| `genres.create` | `name`, `slug`, `parentId`, `mbid` | the genre |
+| `genres.update` | `genre` (its present slug), and what `genres.create` takes | the genre |
+| `genres.delete` | `slug` | the server's |
+| `genres.addSong`, `genres.removeSong` | `slug`, `songId` | the server's |
+| `genres.addAlbum`, `genres.removeAlbum` | `slug`, `albumId` | the server's |
 | `genres.slug` | `name` | `slug` to offer |
 | `users.create` | `email`, `name`, `password`, `roles` | the user |
 | `users.createGuest` | `name`, `expiry`, `libraries` (ids) | the setup link, which no state has |
@@ -277,6 +294,22 @@ another account signs in.
 | `movies.orderCollection` | `collectionId`, `revision`, `movieIds` | the collection. It fails with the status 409 when the collection has changed since that revision |
 | `movies.deleteCollection` | `collectionId` | |
 | `movies.addToCollection`, `movies.removeFromCollection` | `collectionId`, `movieId` | what the server answers |
+| `libraries.checkPath` | `path` | `resolvedPath`. A path that cannot hold a library fails with `path_invalid` |
+| `libraries.create` | `name`, `path`, `type`, `slug` | the library |
+| `libraries.draft` | `library`, the row that the form began with; `fresh`, the same library as the server has it now; `name` and `sortOrder` as entered | `name` and `sortOrder` for the form: `fresh` where nothing was entered |
+| `libraries.update` | `id`, `name`, `sortOrder` (a number or text) | the library |
+| `libraries.scan` | `id`, `rescan` | the library |
+| `libraries.scanAll` | | `message` |
+| `libraries.delete` | `id` | the server's |
+| `lyrics.fetchMissing` | | `message` |
+| `metadata.sync` | `source`: `genres`, or none for all metadata | `message` |
+| `metadata.setProvider` | `provider`, `name`, `enabled` | the provider |
+| `videoMatches.setProviderOrder` | `library`, `providers` (ids) | what `videoMatches.providerOrder` has |
+| `videoMatches.rematch` | `library`, `force` | `message` |
+| `intros.setEnabled` | `libraryId`, `enabled` | what `intros.settings` has |
+| `intros.analyze` | `libraryId`, `seasonId` | the server's |
+| `intros.checkCorrection` | `noIntro`, or `startSeconds` and `endSeconds` (numbers or text) | the correction to send |
+| `intros.correct` | `libraryId`, `seasonId`, `episodeId`, `placementId`, and what `intros.checkCorrection` takes | `saved`, `message`, `intro`. After a refusal by the server `intro` is what it has now, or null, and `gone` says that the file is no longer one of the episode |
 
 `downloads.form` answers with everything that a dialog shows:
 
@@ -346,7 +379,7 @@ with the `reasons` why messages may be missing, `count`, and `limited` once the 
 | `adminScheduler.create`, `adminScheduler.update` | `name`, `command`, `expression`, `parameters` and more; `id` to update | the job |
 | `adminScheduler.explain` | `expression` | `text`, the schedule in a sentence |
 | `adminScheduler.pause`, `.resume`, `.enable`, `.disable`, `.trigger`, `.delete` | `id` | nothing |
-| `adminMedia.pruneMissing`, `adminMedia.fetchLyrics` | | nothing: a job of the server does it |
+| `adminMedia.pruneMissing` | | nothing: a job of the server does it |
 | `adminMedia.discardDownload` | `download` | the download |
 | `adminActivity.range` | `from`, `to` | the same, once both are there |
 | `adminRecommendations.generate` | `mode` | the run |

@@ -28,6 +28,11 @@ std::int64_t whole(double value)
     return std::isfinite(value) && value > 0 ? static_cast<std::int64_t>(value) : 0;
 }
 
+bool isDigit(char c)
+{
+    return c >= '0' && c <= '9';
+}
+
 /** The length of the terminal sequence at the start of a text that begins with an escape; 0 when it is none. */
 std::size_t sequenceLength(std::string_view text)
 {
@@ -64,6 +69,19 @@ std::string fixedText(double value, int decimals)
     return text + '.' + std::string(static_cast<std::size_t>(decimals) - fraction.size(), '0') + fraction;
 }
 
+std::string groupedText(std::int64_t count)
+{
+    std::string text = std::to_string(count);
+    const std::size_t first = count < 0 ? 1 : 0;
+    for (std::size_t place = text.size(); place > first + 3;) text.insert(place -= 3, 1, ',');
+    return text;
+}
+
+std::string percentageText(double percentage)
+{
+    return fixedText(percentage, 1) + '%';
+}
+
 std::string bytesText(double bytes)
 {
     constexpr std::array kUnits{" KB", " MB", " GB", " TB"};
@@ -85,6 +103,14 @@ std::string secondsText(double seconds)
 std::string uptimeText(double seconds)
 {
     return daysHoursMinutes(whole(seconds));
+}
+
+std::string playingTimeText(double seconds)
+{
+    const std::int64_t total = whole(seconds);
+    if (total == 0) return "0s";
+    if (total < 86400) return daysHoursMinutes(total);
+    return std::to_string(total / 86400) + "d " + std::to_string(total % 86400 / 3600) + "h";
 }
 
 std::string millisecondsText(double milliseconds)
@@ -112,10 +138,11 @@ std::optional<Json> enteredNumber(std::string_view text)
     text = trimmed(text);
     const bool negative = text.starts_with('-');
     if (negative || text.starts_with('+')) text.remove_prefix(1);
-    // JSON has no leading zeros, which a person may well enter.
-    while (text.size() > 1 && text[0] == '0' && text[1] >= '0' && text[1] <= '9') text.remove_prefix(1);
-    if (text.empty() || text[0] < '0' || text[0] > '9') return std::nullopt;
-    auto number = Json::parse((negative ? "-" : "") + std::string(text));
+    // JSON has no number that begins with a needless zero or with its point, which a person may well enter.
+    while (text.size() > 1 && text[0] == '0' && isDigit(text[1])) text.remove_prefix(1);
+    const std::string digits = (text.starts_with('.') ? "0" : "") + std::string(text);
+    if (digits.empty() || !isDigit(digits[0])) return std::nullopt;
+    auto number = Json::parse((negative ? "-" : "") + digits);
     if (!number || !number->isNumber()) return std::nullopt;
     return number;
 }

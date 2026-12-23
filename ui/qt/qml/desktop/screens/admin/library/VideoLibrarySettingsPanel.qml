@@ -2,19 +2,23 @@ import QtQuick
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import "../security"
 
 /** Video library matching settings: provider order and library re-match preview/confirmation. */
 FocusScope {
     id: root
-    property var api: null
+    property var client: null
     property var auth: null
+    /** The movie or TV library to match, or empty. */
     property string libraryId: ""
-    property string libraryType: ""
 
     /** The library whose matching is shown, empty while the panel is hidden. */
-    readonly property string shownLibrary: root.isAdmin && (root.libraryType === "movie" || root.libraryType === "tv_show") ? root.libraryId : ""
-    readonly property var savedOrder: orderRead.value ? orderRead.value.providers || [] : []
+    readonly property string shownLibrary: root.isAdmin ? root.libraryId : ""
+    /** The server's answer to the last save here, until the order is read again. */
+    property var savedHere: null
+    readonly property var savedOrder: root.savedHere !== null ? root.savedHere.providers : (orderRead.value ? orderRead.value.providers : [])
     property var order: []
+    readonly property var providerDetails: orderRead.value ? orderRead.value.details : ({})
     readonly property bool loading: orderRead.loading
     readonly property string orderError: orderRead.errorMessage
     property bool saving: false
@@ -55,66 +59,48 @@ FocusScope {
     property alias retryOrderButton: retryOrderButton
     property alias rematchDialog: rematchDialog
 
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
-
     function providerLabel(id) {
-        if (id === "tmdb") return "TMDB";
-        if (id === "tvdb") return "TheTVDB";
-        if (id === "local") return "Local files";
-        return String(id);
+        return root.providerDetails[id] ? root.providerDetails[id].label : id;
     }
 
     function providerStatus(id) {
-        if (id === "local") return "Available";
-        for (let i = 0; i < root.providers.length; ++i) {
-            if (root.providers[i].id === id) {
-                const provider = root.providers[i];
-                if (provider.enabled !== true) return "Disabled on this server";
-                if (provider.configured !== true) return "Key not configured";
-                return "Available";
-            }
-        }
-        if (root.providersLoading) return "Loading status…";
-        return "Status unavailable";
+        if (root.providerDetails[id] && root.providerDetails[id].statusText.length > 0) return root.providerDetails[id].statusText;
+        const provider = root.providers.find(entry => entry.id === id);
+        if (provider) return provider.statusText;
+        return root.providersLoading ? "Loading status…" : "Status unavailable";
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: orderRead
-        api: root.api
-        families: ["admin-metadata"]
+        client: root.client
+        active: root.shownLibrary.length > 0
+        name: "videoMatches.providerOrder"
+        parameters: ({ library: root.shownLibrary })
         held: root.changed || root.busy
-        failure: "Could not load the provider order."
-        onChanged: root.order = root.savedOrder.slice()
+        onChanged: root.showSaved(null)
     }
-    DesktopLiveRead {
+    ClientRead {
         id: providersRead
-        api: root.api
-        families: ["admin-metadata"]
-        failure: "Provider status is unavailable."
+        client: root.client
+        active: root.shownLibrary.length > 0
+        name: "admin.metadataProviders"
     }
-    DesktopLiveRead {
+    ClientRead {
         id: previewRead
-        api: root.api
-        families: root.previewOpen ? ["admin-metadata"] : []
+        client: root.client
+        active: root.previewOpen
+        name: "videoMatches.rematchPreview"
+        parameters: ({ library: root.shownLibrary })
         held: root.rematchBusy
-        failure: "Could not load the re-match preview."
+    }
+    DialogActions { id: actions; client: root.client; page: root }
+
+    function showSaved(answer) {
+        root.savedHere = answer;
+        root.order = root.savedOrder.slice();
     }
 
-    function matchPath(name) {
-        return "/api/admin/video-matches/libraries/" + encodeURIComponent(root.shownLibrary) + "/" + name;
-    }
-
-    function reload() {
-        const shown = root.shownLibrary.length > 0;
-        orderRead.path = shown ? root.matchPath("provider-order") : "";
-        providersRead.path = shown ? "/api/admin/metadata/providers" : "";
-        orderRead.load();
-        providersRead.load();
-    }
+    onShownLibraryChanged: root.showSaved(null)
 
     function move(index, direction) {
         if (root.busy) return;
@@ -130,22 +116,17 @@ FocusScope {
     }
 
     function saveOrder() {
-        if (root.saving || root.rematchBusy || !root.api) return;
-        if (!root.changed) return;
+        if (root.busy || !root.changed) return;
         root.saving = true;
         root.saveError = "";
         root.notice = "";
-        root.api.put(root.matchPath("provider-order"), {
-            providers: root.order.slice()
-        }, function(response) {
+        actions.call("videoMatches.setProviderOrder", { library: root.shownLibrary, providers: root.order }, function(answer) {
             root.saving = false;
-            if (!response || !response.ok) {
-                root.saveError = root.apiError(response, "Could not save the provider order.");
+            if (!answer.ok) {
+                root.saveError = answer.error;
                 return;
             }
-            const data = response.data && response.data.data ? response.data.data : null;
-            orderRead.show(data && Array.isArray(data.providers) ? data : { providers: root.order }, orderRead.meta);
-            root.order = root.savedOrder.slice();
+            root.showSaved(answer.value);
             root.notice = "Provider order saved.";
         });
     }
@@ -162,47 +143,20 @@ FocusScope {
         root.rematchError = "";
         root.force = false;
         rematchDialog.open();
-        root.loadPreview();
     }
 
     function loadPreview() {
         root.rematchError = "";
-        previewRead.path = root.matchPath("rematch-preview");
-        previewRead.load();
-    }
-
-    function reopenPreview() {
-        Qt.callLater(function() { if (!rematchDialog.opened) rematchDialog.open(); });
+        previewRead.retry();
     }
 
     function confirmRematch() {
-        if (root.rematchBusy || !root.previewData) return;
-        if (!root.api) {
-            root.rematchError = "Could not request the library re-match.";
-            root.reopenPreview();
-            return;
-        }
-        root.rematchBusy = true;
-        root.rematchError = "";
-        root.api.post(root.matchPath("rematch"), {
-            confirmed: true,
-            force: root.force === true
-        }, function(response) {
-            root.rematchBusy = false;
-            if (!response || !response.ok) {
-                root.rematchError = root.apiError(response, "Could not request the library re-match.");
-                root.reopenPreview();
-                return;
-            }
-            const result = response.data && response.data.data ? response.data.data : {};
-            rematchDialog.close();
+        if (!root.previewData) return;
+        actions.run(rematchDialog, "rematch", "videoMatches.rematch", { library: root.shownLibrary, force: root.force }, function(rematch) {
             root.previewOpen = false;
-            root.notice = "Re-match queued for " + Number(result.queued || 0) + " titles; "
-                + Number(result.skipped || 0) + " titles kept.";
+            root.notice = rematch.message;
         });
     }
-
-    onShownLibraryChanged: root.reload()
 
     Rectangle {
         anchors.fill: parent
@@ -260,7 +214,7 @@ FocusScope {
                     text: "Retry provider order"
                     size: "sm"
                     variant: "outline"
-                    onClicked: orderRead.load()
+                    onClicked: orderRead.retry()
                 }
             }
 
@@ -466,8 +420,7 @@ FocusScope {
 
                     DesktopText {
                         width: parent.width
-                        text: String(root.previewData ? root.previewData.totalTitles : 0) + " titles, including "
-                            + String(root.previewData ? root.previewData.handMatchedTitles : 0) + " manually matched titles."
+                        text: root.previewData ? root.previewData.titlesText : ""
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.foreground
                         wrapMode: Text.WordWrap
@@ -476,8 +429,7 @@ FocusScope {
 
                     DesktopText {
                         width: parent.width
-                        text: String(root.previewData ? root.previewData.handAssignedFiles : 0)
-                            + " files have manual assignments. Re-matched titles return their file assignments to review."
+                        text: root.previewData ? root.previewData.filesText : ""
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.foreground
                         wrapMode: Text.WordWrap

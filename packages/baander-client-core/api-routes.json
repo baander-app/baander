@@ -2886,6 +2886,9 @@
           "data.latestRun.queued",
           "data.latestRun.found",
           "data.latestRun.noMatch",
+          "data.latestRun.skippedNoArtist",
+          "data.latestRun.skippedNoLength",
+          "data.latestRun.rejected",
           "data.latestRun.unavailable"
         ]
       }

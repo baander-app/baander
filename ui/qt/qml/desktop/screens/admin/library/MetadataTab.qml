@@ -7,14 +7,18 @@ import "../ops"
 /** Metadata tab: sync status, provider switches, album match reviews and video match reviews. */
 FocusScope {
     id: root
+    /** For the dialogs and the section that match albums and videos. */
     property var api: null
+    property var client: null
     property var auth: null
 
     readonly property var syncStatus: syncRead.value
     readonly property bool syncLoading: syncRead.loading
     readonly property string syncError: syncRead.errorMessage
     readonly property int genresCount: genresRead.rows.length
-    readonly property var providers: providersRead.rows
+    /** The provider that was switched here, as the server answered, until the providers are read again. */
+    property var savedProvider: null
+    readonly property var providers: providersRead.rows.map(provider => root.savedProvider !== null && provider.id === root.savedProvider.id ? root.savedProvider : provider)
     readonly property bool providersLoading: providersRead.loading
     readonly property string providersError: providersRead.errorMessage
     property string providerError: ""
@@ -25,8 +29,7 @@ FocusScope {
     property string actionError: ""
 
     readonly property var reviews: reviewsRead.rows
-    readonly property string reviewsCursor: reviewsRead.cursor
-    readonly property bool reviewsHasNext: reviewsRead.hasMore
+    readonly property bool reviewsHasNext: !reviewsRead.complete
     readonly property bool reviewsLoading: reviewsRead.loading
     readonly property string reviewsError: reviewsRead.errorMessage
 
@@ -58,29 +61,6 @@ FocusScope {
         return false;
     }
 
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
-
-    function reasonLabel(reason) {
-        switch (String(reason)) {
-        case "no_candidates": return "No candidates found";
-        case "low_score": return "Best score too low";
-        case "close_runner_up": return "Runner-up scores too close";
-        case "track_count_differs": return "Track count differs";
-        case "track_lengths_differ": return "Track lengths differ";
-        default: return String(reason || "");
-        }
-    }
-
-    function providerWaitDescription(id) {
-        if (id === "musicbrainz") return "Automatic album matching waits while MusicBrainz is off.";
-        if (id === "tvdb" || id === "tmdb" || id === "local") return "Refreshes for titles matched with this provider wait while it is off.";
-        return "Metadata updates from this provider wait while it is off.";
-    }
-
     function formatRelativeTime(iso) {
         return iso ? DesktopRelativeTime.format(iso) : "Never";
     }
@@ -91,114 +71,65 @@ FocusScope {
         return isNaN(date.getTime()) ? String(iso) : date.toLocaleString();
     }
 
-    function coverageText() {
-        if (!root.syncStatus) return "0.0% coverage";
-        const total = Number(root.syncStatus.totalTracks || 0);
-        const synced = Number(root.syncStatus.syncedTracks || 0);
-        if (total <= 0) return "0.0% coverage";
-        return ((synced / total) * 100).toFixed(1) + "% coverage";
-    }
-
-    DesktopLiveRead {
+    ClientRead {
         id: syncRead
-        api: root.api
-        path: "/api/admin/metadata/sync-status"
-        families: ["admin-metadata"]
-        sampleInterval: 30000
-        failure: "Failed to load metadata status."
+        client: root.client
+        name: "admin.metadataSync"
     }
-    DesktopLiveRead {
+    ClientRead {
         id: providersRead
-        api: root.api
-        path: "/api/admin/metadata/providers"
-        families: ["admin-metadata"]
+        client: root.client
+        name: "admin.metadataProviders"
         held: root.providerBusy
-        failure: "Unable to load metadata providers."
+        onChanged: root.savedProvider = null
     }
-    DesktopLiveRead {
+    ClientRead {
         id: genresRead
-        api: root.api
-        path: "/api/genres/"
-        query: ({ flat: true })
-        families: ["admin-metadata"]
+        client: root.client
+        name: "admin.genres"
     }
-    OpsCursorRead {
+    ClientRead {
         id: reviewsRead
-        api: root.api
-        path: "/api/admin/metadata/match/reviews"
-        families: ["admin-metadata"]
+        client: root.client
+        name: "admin.albumReviews"
         held: musicBrainzMatchDialog.applying
-        failure: "Unable to load the albums that need review."
     }
+    ClientActions { id: actions; client: root.client }
     DesktopRowModel { id: providerRows; items: root.providers; keyField: "id" }
     DesktopRowModel { id: reviewRows; items: root.reviews; keyField: "albumPublicId" }
 
-    function loadSyncStatus() { syncRead.load(); }
-    function loadProviders() { providersRead.load(); }
-    function reloadReviews() { reviewsRead.load(); }
+    function loadSyncStatus() { syncRead.retry(); }
+    function loadProviders() { providersRead.retry(); }
+    function reloadReviews() { reviewsRead.retry(); }
 
-    function triggerSync() {
-        if (root.syncBusy || !root.isSuperAdmin) return;
-        if (!root.api) {
-            root.actionError = "Administrator API is not available.";
-            return;
-        }
-        root.syncBusy = true;
+    function startSync(parameters, busy) {
+        if (root[busy] || !root.isSuperAdmin) return;
+        root[busy] = true;
         root.actionNotice = "";
         root.actionError = "";
-        root.api.post("/api/admin/metadata/trigger-sync", {}, function(response) {
-            root.syncBusy = false;
-            if (!response || !response.ok) {
-                root.actionError = root.apiError(response, "Failed to trigger metadata sync.");
+        actions.call("metadata.sync", parameters, function(answer) {
+            root[busy] = false;
+            if (!answer.ok) {
+                root.actionError = answer.error;
                 return;
             }
-            const result = response.data && response.data.data ? response.data.data : {};
-            root.actionNotice = "Dispatched " + Number(result.jobsDispatched || 0) + " metadata sync jobs.";
+            root.actionNotice = answer.value.message;
             syncRead.refresh();
         });
     }
 
-    function triggerGenreSync() {
-        if (root.genreSyncBusy || !root.isSuperAdmin) return;
-        if (!root.api) {
-            root.actionError = "Administrator API is not available.";
-            return;
-        }
-        root.genreSyncBusy = true;
-        root.actionNotice = "";
-        root.actionError = "";
-        root.api.post("/api/admin/metadata/trigger-sync", { source: "genres" }, function(response) {
-            root.genreSyncBusy = false;
-            if (!response || !response.ok) {
-                root.actionError = root.apiError(response, "Failed to trigger genre sync.");
-                return;
-            }
-            const result = response.data && response.data.data ? response.data.data : {};
-            root.actionNotice = "Dispatched " + Number(result.jobsDispatched || 0) + " genre sync jobs.";
-            syncRead.refresh();
-        });
-    }
+    function triggerSync() { root.startSync({}, "syncBusy"); }
+    function triggerGenreSync() { root.startSync({ source: "genres" }, "genreSyncBusy"); }
 
     function toggleProvider(providerId, enabled) {
-        if (!root.canManageProviders || !root.providers) return;
-        if (!root.api) {
-            root.providerError = "Administrator API is not available.";
-            return;
-        }
+        if (!root.canManageProviders) return;
+        const provider = root.providers.find(entry => entry.id === providerId);
         root.providerError = "";
         root.providerBusy = true;
-        root.api.patch("/api/admin/metadata/providers/" + encodeURIComponent(String(providerId)), {
-            enabled: enabled === true
-        }, function(response) {
+        actions.call("metadata.setProvider", { provider: providerId, name: provider ? provider.name : null, enabled: enabled }, function(answer) {
             root.providerBusy = false;
-            const name = (root.providers.find(provider => provider.id === providerId) || { name: "the provider" }).name;
-            if (!response || !response.ok) {
-                root.providerError = "Could not change " + name + ". " + root.apiError(response, "Request failed.");
-                return;
-            }
-            const updated = response.data && response.data.data ? response.data.data : null;
-            if (updated === null) providersRead.refresh();
-            else providersRead.show(root.providers.map(provider => provider.id === updated.id ? updated : provider), providersRead.meta);
+            if (answer.ok) root.savedProvider = answer.value;
+            else root.providerError = answer.error;
         });
     }
 
@@ -207,15 +138,6 @@ FocusScope {
         root.musicBrainzMatchDialog.api = root.api;
         root.musicBrainzMatchDialog.openWith("album", review.albumPublicId, review.title, null);
     }
-
-    function reload() {
-        loadSyncStatus();
-        loadProviders();
-        genresRead.load();
-        reloadReviews();
-    }
-
-    Component.onCompleted: reload()
 
     DesktopScrollArea {
         anchors.fill: parent
@@ -350,7 +272,7 @@ FocusScope {
                             label: "Synced"
                             value: String(root.syncStatus ? root.syncStatus.syncedTracks || 0 : 0)
                             accent: "success"
-                            sub: root.coverageText()
+                            sub: root.syncStatus ? root.syncStatus.coverageText : "0.0% coverage"
                         }
                         OpsStatCard {
                             Layout.fillWidth: true
@@ -541,7 +463,7 @@ FocusScope {
 
                                     DesktopText {
                                         width: parent.width
-                                        text: root.providerWaitDescription(provider.id)
+                                        text: provider.waitText
                                         typeRole: DesktopTheme.text.caption
                                         color: DesktopTheme.color.mutedForeground
                                         wrapMode: Text.WordWrap
@@ -690,9 +612,7 @@ FocusScope {
 
                                         DesktopText {
                                             width: parent.width
-                                            text: root.reasonLabel(review.reason) + " · Score "
-                                                + (review.bestScore !== null && review.bestScore !== undefined ? String(review.bestScore) : "—")
-                                                + " · " + root.formatTimestamp(review.checkedAt)
+                                            text: review.detailText + " · " + root.formatTimestamp(review.checkedAt)
                                             typeRole: DesktopTheme.text.caption
                                             color: DesktopTheme.color.mutedForeground
                                             wrapMode: Text.WordWrap
@@ -727,7 +647,7 @@ FocusScope {
                             size: "sm"
                             variant: "outline"
                             enabled: !reviewsRead.loadingMore
-                            onClicked: reviewsRead.loadMore()
+                            onClicked: reviewsRead.more()
                         }
                     }
                 }

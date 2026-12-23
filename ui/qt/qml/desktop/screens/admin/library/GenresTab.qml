@@ -3,11 +3,12 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import "../security"
 
 /** Genres tab: list/tree view, create/edit/delete genres and attach or remove songs and albums. */
 FocusScope {
     id: root
-    property var api: null
+    property var client: null
     property var auth: null
 
     readonly property var genres: genresRead.rows
@@ -44,56 +45,31 @@ FocusScope {
     property alias listToggle: listToggle
     property alias treeToggle: treeToggle
 
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
+    readonly property var entries: root.viewMode === "tree" ? root.genres.slice().sort((a, b) => a.treePlace - b.treePlace) : root.genres
 
-    function slugify(text) {
-        return String(text || "").toLowerCase().trim()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-+|-+$/g, "");
-    }
-
-    readonly property var names: new Map(root.genres.map(genre => [genre.publicId, genre.name]))
-    readonly property var entries: root.viewMode === "tree" ? root.treeOf(root.genres)
-        : root.genres.map(genre => ({ publicId: genre.publicId, genre: genre, depth: 0 }))
-
-    DesktopLiveRead {
+    ClientRead {
         id: genresRead
-        api: root.api
-        path: "/api/genres/"
-        query: ({ flat: true })
-        families: ["admin-metadata"]
+        client: root.client
+        name: "admin.genres"
         held: genreDialog.opened || deleteDialog.opened || root.dialogBusy || root.deleteBusy
-        failure: "Failed to load genres."
     }
+    DialogActions { id: actions; client: root.client; page: root }
     DesktopRowModel { id: genreRows; items: root.entries }
 
-    /** Every genre directly before its children. Genres that only name each other as parents come last. */
-    function treeOf(genres) {
-        const children = new Map();
-        const roots = [];
-        for (const genre of genres) {
-            if (!genre.parentId || !root.names.has(genre.parentId)) roots.push(genre);
-            else children.set(genre.parentId, (children.get(genre.parentId) || []).concat([genre]));
-        }
-        const placed = new Set();
-        const out = [];
-        const visit = (genre, depth) => {
-            if (placed.has(genre.publicId)) return;
-            placed.add(genre.publicId);
-            out.push({ publicId: genre.publicId, genre: genre, depth: depth });
-            for (const child of children.get(genre.publicId) || []) visit(child, depth + 1);
-        };
-        for (const genre of roots) visit(genre, 0);
-        for (const genre of genres) visit(genre, 0);
-        return out;
+    function reload() { genresRead.retry(); }
+    function setView(mode) { root.viewMode = mode; }
+
+    function succeeded(notice) {
+        root.noticeText = notice;
+        root.actionError = "";
+        genresRead.refresh();
     }
 
-    function reload() { genresRead.load(); }
-    function setView(mode) { root.viewMode = mode; }
+    function offerSlug(name) {
+        actions.call("genres.slug", { name: name }, function(answer) {
+            if (answer.ok) root.editSlug = answer.value.slug;
+        });
+    }
 
     function openCreate() {
         root.editing = false;
@@ -126,66 +102,13 @@ FocusScope {
         root.genreDialog.open();
     }
 
-    function reopenGenreDialog() {
-        Qt.callLater(function() { if (!root.genreDialog.opened) root.genreDialog.open(); });
-    }
-
-    function submissionPayload() {
-        return {
-            name: root.editName.trim(),
-            slug: root.editSlug.trim(),
-            parentId: root.editParentId.length > 0 ? root.editParentId : null,
-            mbid: root.editMbid.trim().length > 0 ? root.editMbid.trim() : null
-        };
-    }
-
     function submitGenre() {
-        if (root.dialogBusy) return;
-        const payload = root.submissionPayload();
-        if (payload.name.length === 0 || payload.slug.length === 0) {
-            root.dialogError = "Name and slug are required.";
-            root.reopenGenreDialog();
-            return;
-        }
-        if (!root.api) {
-            root.dialogError = "Administrator API is not available.";
-            root.reopenGenreDialog();
-            return;
-        }
-        root.dialogBusy = true;
-        root.dialogError = "";
+        const genre = { name: root.editName, slug: root.editSlug, parentId: root.editParentId, mbid: root.editMbid };
         if (root.editing && root.editTarget) {
-            const originalSlug = String(root.editTarget.slug || "");
-            root.api.patch("/api/genres/" + encodeURIComponent(originalSlug), {
-                name: payload.name,
-                slug: payload.slug,
-                parentId: payload.parentId,
-                mbid: payload.mbid
-            }, function(response) {
-                root.dialogBusy = false;
-                if (!response || !response.ok) {
-                    root.dialogError = root.apiError(response, "Failed to update genre.");
-                    root.reopenGenreDialog();
-                    return;
-                }
-                root.genreDialog.close();
-                root.noticeText = "Genre updated.";
-                root.actionError = "";
-                genresRead.refresh();
-            });
+            actions.run(root.genreDialog, "dialog", "genres.update", Object.assign({ genre: root.editTarget.slug }, genre),
+                        () => root.succeeded("Genre updated."));
         } else {
-            root.api.post("/api/genres/", payload, function(response) {
-                root.dialogBusy = false;
-                if (!response || !response.ok) {
-                    root.dialogError = root.apiError(response, "Failed to create genre.");
-                    root.reopenGenreDialog();
-                    return;
-                }
-                root.genreDialog.close();
-                root.noticeText = "Genre created.";
-                root.actionError = "";
-                genresRead.refresh();
-            });
+            actions.run(root.genreDialog, "dialog", "genres.create", genre, () => root.succeeded("Genre created."));
         }
     }
 
@@ -199,31 +122,9 @@ FocusScope {
         root.deleteDialog.open();
     }
 
-    function reopenDeleteDialog() {
-        Qt.callLater(function() { if (!root.deleteDialog.opened) root.deleteDialog.open(); });
-    }
-
     function submitDelete() {
-        if (root.deleteBusy || !root.deleteTarget) return;
-        if (!root.api) {
-            root.deleteError = "Administrator API is not available.";
-            root.reopenDeleteDialog();
-            return;
-        }
-        root.deleteBusy = true;
-        root.deleteError = "";
-        root.api.remove("/api/genres/" + encodeURIComponent(String(root.deleteTarget.slug)), {}, function(response) {
-            root.deleteBusy = false;
-            if (!response || !response.ok) {
-                root.deleteError = root.apiError(response, "Failed to delete genre.");
-                root.reopenDeleteDialog();
-                return;
-            }
-            root.deleteDialog.close();
-            root.noticeText = "Genre deleted.";
-            root.actionError = "";
-            genresRead.refresh();
-        });
+        if (!root.deleteTarget) return;
+        actions.run(root.deleteDialog, "delete", "genres.delete", { slug: root.deleteTarget.slug }, () => root.succeeded("Genre deleted."));
     }
 
     function openManage(genre) {
@@ -236,54 +137,19 @@ FocusScope {
         root.manageDialog.open();
     }
 
-    function manageRequest(method, suffix, body, failure) {
-        if (!root.api || !root.manageTarget) return;
+    function changeMembers(name, member, notice) {
+        if (!root.manageTarget) return;
         root.manageError = "";
-        const path = "/api/genres/" + encodeURIComponent(String(root.manageTarget.slug)) + suffix;
-        if (method === "post") {
-            root.api.post(path, body, function(response) {
-                if (!response || !response.ok) {
-                    root.manageError = root.apiError(response, failure);
-                    return;
-                }
-                root.noticeText = "Genre membership updated.";
-            });
-        } else {
-            root.api.remove(path, {}, function(response) {
-                if (!response || !response.ok) {
-                    root.manageError = root.apiError(response, failure);
-                    return;
-                }
-                root.noticeText = "Genre membership removed.";
-            });
-        }
+        actions.call(name, Object.assign({ slug: root.manageTarget.slug }, member), function(answer) {
+            if (answer.ok) root.noticeText = notice;
+            else root.manageError = answer.error;
+        });
     }
 
-    function addSong() {
-        const id = root.manageSongId.trim();
-        if (id.length === 0) { root.manageError = "Enter a song public ID."; return; }
-        root.manageRequest("post", "/songs", { songId: id }, "Failed to add song to genre.");
-    }
-
-    function removeSong() {
-        const id = root.manageSongId.trim();
-        if (id.length === 0) { root.manageError = "Enter a song public ID."; return; }
-        root.manageRequest("remove", "/songs/" + encodeURIComponent(id), {}, "Failed to remove song from genre.");
-    }
-
-    function addAlbum() {
-        const id = root.manageAlbumId.trim();
-        if (id.length === 0) { root.manageError = "Enter an album public ID."; return; }
-        root.manageRequest("post", "/albums", { albumId: id }, "Failed to add album to genre.");
-    }
-
-    function removeAlbum() {
-        const id = root.manageAlbumId.trim();
-        if (id.length === 0) { root.manageError = "Enter an album public ID."; return; }
-        root.manageRequest("remove", "/albums/" + encodeURIComponent(id), {}, "Failed to remove album from genre.");
-    }
-
-    Component.onCompleted: reload()
+    function addSong() { root.changeMembers("genres.addSong", { songId: root.manageSongId }, "Genre membership updated."); }
+    function removeSong() { root.changeMembers("genres.removeSong", { songId: root.manageSongId }, "Genre membership removed."); }
+    function addAlbum() { root.changeMembers("genres.addAlbum", { albumId: root.manageAlbumId }, "Genre membership updated."); }
+    function removeAlbum() { root.changeMembers("genres.removeAlbum", { albumId: root.manageAlbumId }, "Genre membership removed."); }
 
     Item {
         anchors.fill: parent
@@ -404,9 +270,7 @@ FocusScope {
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                 delegate: Rectangle {
-                    readonly property var row: JSON.parse(model.json)
-                    readonly property var entry: row.genre
-                    readonly property int entryDepth: row.depth
+                    readonly property var entry: JSON.parse(model.json)
                     width: genreList.width
                     height: Math.max(48, rowContent.implicitHeight + 16)
                     radius: DesktopTheme.radius.md
@@ -418,7 +282,7 @@ FocusScope {
                     id: rowContent
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.leftMargin: 12 + entryDepth * 18
+                    anchors.leftMargin: 12 + (root.viewMode === "tree" ? entry.depth : 0) * 18
                     anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
@@ -438,13 +302,7 @@ FocusScope {
 
                         DesktopText {
                             width: parent.width
-                            text: {
-                                const parts = [];
-                                if (String(entry.slug || "").length > 0) parts.push(String(entry.slug));
-                                parts.push(entry.mbid ? String(entry.mbid).slice(0, 8) + "..." : "-");
-                                parts.push(root.names.get(entry.parentId) || "-");
-                                return parts.join(" · ");
-                            }
+                            text: entry.detailText
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                             elide: Text.ElideRight
@@ -516,7 +374,7 @@ FocusScope {
                     onTextChanged: {
                         if (text !== root.editName) {
                             root.editName = text;
-                            if (!root.editing && !root.editSlugEdited) root.editSlug = root.slugify(text);
+                            if (!root.editing && !root.editSlugEdited) root.offerSlug(text);
                         }
                     }
                 }

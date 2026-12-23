@@ -2,10 +2,14 @@ add_executable(baander_client_tests
     admin/analytics_test.cpp
     admin/diagnostics_test.cpp
     admin/figures_test.cpp
+    admin/genres_test.cpp
+    admin/intros_test.cpp
     admin/jobs_test.cpp
+    admin/libraries_test.cpp
     admin/log_sources_test.cpp
     admin/logs_test.cpp
     admin/media_test.cpp
+    admin/metadata_sync_test.cpp
     admin/oauth_clients_test.cpp
     admin/scheduler_test.cpp
     admin/server_settings_test.cpp
@@ -15,6 +19,7 @@ add_executable(baander_client_tests
     api/failure_test.cpp
     api/query_test.cpp
     api/tokens_test.cpp
+    app/admin_library_names_test.cpp
     app/admin_operations_names_test.cpp
     app/admin_people_names_test.cpp
     app/download_names_test.cpp

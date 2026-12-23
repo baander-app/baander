@@ -120,22 +120,8 @@ TEST_CASE_FIXTURE(Fixture, "what to play is told by name")
     CHECK(outcomes[0].error().code == "missing_parameter");
 }
 
-TEST_CASE_FIXTURE(Fixture, "a genre needs a name and a slug")
+TEST_CASE_FIXTURE(Fixture, "a slug is made of the name of a genre")
 {
-    const auto count = http.count();
     call("genres.slug", R"({"name": "Dansk Pop!"})");
     CHECK(value()["slug"] == Json("dansk-pop"));
-    call("genres.create", R"({"name": " ", "slug": "pop"})");
-    CHECK(outcomes[0].error().message == "Name and slug are required.");
-    CHECK(http.count() == count);
-
-    call("genres.create", R"({"name": " Pop ", "slug": "pop", "mbid": ""})");
-    CHECK(asked() == "POST /api/genres/");
-    CHECK(http.last().json() == json(R"({"name": "Pop", "slug": "pop"})"));
-    answer("{}", 500);
-    CHECK(outcomes[0].error().message == "Failed to create genre.");
-    call("genres.create", R"({"name": "Pop", "slug": "pop", "mbid": "m"})");
-    CHECK(http.last().json()["mbid"] == Json("m"));
-    answer(R"({"data": {"publicId": "g"}})", 201);
-    CHECK(value()["publicId"] == Json("g"));
 }
