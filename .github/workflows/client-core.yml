@@ -81,6 +81,10 @@ jobs:
                 include:
                     -   os: macos-latest
                     -   os: windows-2022
+        env:
+            CMAKE_BUILD_PARALLEL_LEVEL: 4
+            # Visual Studio's generator builds the files of one target one after another without it.
+            CL: /MP
         steps:
             -   name: Checkout
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
