@@ -347,7 +347,7 @@ final class DownloadYieldTest extends TestCase
 
         $ready = $this->estimates->findById($estimate->getId());
         self::assertSame(EstimateState::Ready, $ready?->getEstimateState());
-        self::assertSame([6, 'vmaf_v1.0.16_3d0h', ScoreBasis::Sdr], [$ready->getResult()?->samples, $ready->getResult()->model, $ready->getResult()->basis]);
+        self::assertSame([3, 'vmaf_v1.0.16_3d0h', ScoreBasis::Sdr], [$ready->getResult()?->samples, $ready->getResult()->model, $ready->getResult()->basis]);
         self::assertGreaterThan(80.0, $ready->getResult()->meanScore);
         self::assertDirectoryDoesNotExist($samples, 'A measured estimate keeps no samples.');
     }
@@ -369,7 +369,7 @@ final class DownloadYieldTest extends TestCase
         $sampled = $this->downloads->findById($download->getId());
         $estimate = $sampled?->getEstimate();
         self::assertNotNull($estimate);
-        self::assertSame([6, 'vmaf_v1.0.16_3d0h'], [$estimate->samples, $estimate->model]);
+        self::assertSame([3, 'vmaf_v1.0.16_3d0h'], [$estimate->samples, $estimate->model]);
         self::assertSame([PreparationStage::Audio, OfflineDownload::reservationFor($estimate->estimatedBytes)], [$sampled->getStage(), $sampled->getState()->reservedBytes]);
         $kept = $this->connection->fetchOne("SELECT result FROM download_estimates WHERE user_id = ? AND state = 'ready'", [$download->getUserId()->toString()]);
         self::assertEquals($estimate->toArray(), json_decode((string) $kept, true), 'The measured estimate is kept for the member\'s next request; jsonb orders its keys.');

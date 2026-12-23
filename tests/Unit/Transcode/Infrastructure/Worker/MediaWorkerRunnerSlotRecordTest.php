@@ -94,20 +94,32 @@ final class MediaWorkerRunnerSlotRecordTest extends TestCase
         self::assertSame([], $this->record->write(count($this->record->writes) - 1), 'The drained worker holds no slot.');
     }
 
-    public function testAWriteTheDatabaseDidNotTakeIsRetriedOnceTheRetryIntervalPassed(): void
+    public function testAWriteTheDatabaseDidNotTakeIsNotRetriedWithinTheRetryInterval(): void
     {
-        $job = self::videoJob();
-        $runner = $this->runner(new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0), [$job], retrySeconds: 0.3);
+        $runner = $this->runner(new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0), [self::videoJob()], retrySeconds: 3600.0);
         $this->record->answers = [false];
 
         try {
             $runner->prepare();
             $this->stepUntil($runner, fn (): bool => $this->launches() !== []);
-            $runner->step(static fn (): bool => false);
-            $runner->step(static fn (): bool => false);
-            self::assertCount(1, $this->record->writes, 'No retry within the interval.');
-            usleep(350_000);
-            $runner->step(static fn (): bool => false);
+            for ($pass = 0; $pass < 5; ++$pass) {
+                $runner->step(static fn (): bool => false);
+            }
+            self::assertCount(1, $this->record->writes);
+        } finally {
+            $runner->drain();
+        }
+    }
+
+    public function testAWriteTheDatabaseDidNotTakeIsRetriedOnceTheRetryIntervalPassed(): void
+    {
+        $runner = $this->runner(new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0), [self::videoJob()], retrySeconds: 0.05);
+        $this->record->answers = [false];
+
+        try {
+            $runner->prepare();
+            $this->stepUntil($runner, fn (): bool => count($this->record->writes) === 2);
+            usleep(100_000);
             $runner->step(static fn (): bool => false);
         } finally {
             $runner->drain();
