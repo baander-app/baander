@@ -12,7 +12,6 @@
 #include "core/tpm_key_store.h"
 #include "core/watch_together.h"
 #include "core/watch_together_access.h"
-#include "core/watch_together_reporter.h"
 
 #include "fake_session_server.h"
 #include "local_http_server.h"
@@ -175,58 +174,43 @@ class WatchTogetherTest : public QObject
     Q_OBJECT
 
 private slots:
-    void groupStartStarterCreditsMusicOnlyStarterAndStarterCannotLeaveWhilePlaying()
+    void theGroupTellsWhatChangedAndWhyAMemberCannotLeave()
     {
         Fixture fixture;
         QVERIFY(fixture.directory.isValid());
-        fixture.addMember(u"member-a"_s, u"Alice"_s);
-        fixture.addMember(u"member-b"_s, u"Ben"_s);
-        fixture.addMember(u"member-c"_s, u"Cara"_s);
+        for (const QString &id : {u"member-a"_s, u"member-b"_s, u"member-c"_s}) fixture.addMember(id);
         WatchTogether group(fixture.store);
+        QSignalSpy watching(&group, &WatchTogether::watchingTogetherChanged);
+        QSignalSpy members(&group, &WatchTogether::membersChanged);
+        QSignalSpy starter(&group, &WatchTogether::starterChanged);
+        QSignalSpy rejected(&group, &WatchTogether::leaveRejected);
 
         QVERIFY(!group.start({u"member-a"_s}));
-        QVERIFY(!group.isWatchingTogether());
-
+        QVERIFY(!group.lastError().isEmpty());
+        QCOMPARE(watching.size(), 0);
         QVERIFY(group.start({u"member-b"_s, u"member-a"_s, u"member-c"_s}));
-        QVERIFY(group.isWatchingTogether());
+        QVERIFY(group.lastError().isEmpty());
         QCOMPARE(group.memberIds(), QStringList({u"member-b"_s, u"member-a"_s, u"member-c"_s}));
         QCOMPARE(group.starterId(), u"member-b"_s);
-        QCOMPARE(group.creditedMemberIds(u"movie"_s),
-                 QStringList({u"member-b"_s, u"member-a"_s, u"member-c"_s}));
-        QCOMPARE(group.creditedMemberIds(u"episode"_s),
-                 QStringList({u"member-b"_s, u"member-a"_s, u"member-c"_s}));
-        QCOMPARE(group.creditedMemberIds(u"song"_s), QStringList({u"member-b"_s}));
-
-        group.setStarter(u"member-c"_s);
-        QCOMPARE(group.starterId(), u"member-c"_s);
-        QCOMPARE(group.creditedMemberIds(u"song"_s), QStringList({u"member-c"_s}));
+        QCOMPARE(group.creditedMemberIds(u"song"_s), QStringList{u"member-b"_s});
+        QCOMPARE(watching.size(), 1);
+        QCOMPARE(starter.size(), 1);
 
         group.setPlaybackActive(true);
-        QVERIFY(!group.memberCanLeave(u"member-c"_s));
-        QSignalSpy rejectedSpy(&group, &WatchTogether::leaveRejected);
-        QVERIFY(!group.leaveMember(u"member-c"_s));
-        QCOMPARE(rejectedSpy.count(), 1);
-        QVERIFY(group.lastError().contains(u"cannot leave"_s, Qt::CaseInsensitive));
-        QVERIFY(group.isWatchingTogether());
-        QCOMPARE(group.starterId(), u"member-c"_s);
-        QVERIFY(group.leaveMember(u"member-a"_s));
-        QCOMPARE(group.memberIds(), QStringList({u"member-b"_s, u"member-c"_s}));
-        QVERIFY(group.isWatchingTogether());
+        QVERIFY(!group.memberCanLeave(u"member-b"_s));
+        QVERIFY(!group.leaveMember(u"member-b"_s));
+        QCOMPARE(rejected, (QList<QVariantList>{{u"member-b"_s}}));
+        QVERIFY(group.lastError().contains(u"cannot leave"_s));
+        QVERIFY(!group.leaveMember(u"stranger"_s));
+        QCOMPARE(rejected.size(), 1);
+        group.setPlaybackActive(false);
+        QVERIFY(group.lastError().isEmpty());
 
-        group.setPlaying(false);
-        QVERIFY(group.start({u"member-a"_s, u"member-b"_s, u"member-c"_s}));
-        QCOMPARE(group.starterId(), u"member-a"_s);
         QVERIFY(group.leaveMember(u"member-a"_s));
-        QCOMPARE(group.starterId(), u"member-b"_s);
-        QCOMPARE(group.memberIds(), QStringList({u"member-b"_s, u"member-c"_s}));
-        QVERIFY(group.isWatchingTogether());
-
-        group.setPlaybackActive(true);
-        group.endWatchingTogether();
+        QCOMPARE(members.size(), 2);
+        QVERIFY(group.leaveMember(u"member-b"_s));
         QVERIFY(!group.isWatchingTogether());
-        QVERIFY(group.memberIds().isEmpty());
-        QVERIFY(group.starterId().isEmpty());
-        QVERIFY(!group.playbackActive());
+        QCOMPARE(watching.size(), 2);
     }
 
     void groupSendReleasesPreviousStarterKeepsMemberAndAcceptedOutsideSendEndsGroup()
@@ -361,106 +345,6 @@ private slots:
         QCOMPARE(episodeResult.allowedIds, QStringList({u"member-b"_s}));
         QCOMPARE(episodeResult.deniedIds, QStringList({u"member-a"_s}));
         QVERIFY(episodeResult.warningText().contains(u"Alice"_s));
-    }
-
-    void reporterMirrorsProgressAndCreditsOnlyToCreditedMembersWithAccess()
-    {
-        Fixture fixture;
-        QVERIFY(fixture.directory.isValid());
-        fixture.addMember(u"member-a"_s, u"Alice"_s);
-        fixture.addMember(u"member-b"_s, u"Ben"_s);
-        fixture.addMember(u"member-c"_s, u"Cara"_s);
-        LocalHttpServer server;
-        server.setHandler([](const LocalHttpServer::Request &request) {
-            if (request.path == "/api/movies/movie-arrival-00001") {
-                const QString authorization = headerText(request, QByteArrayLiteral("authorization"));
-                return authorization.contains(u"access-member-c"_s)
-                    ? jsonResponse(404, QJsonObject{})
-                    : jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{}}});
-            }
-            if (request.path.endsWith(QByteArrayLiteral("/credits"))) {
-                return LocalHttpServer::Response{204, {}, QByteArray()};
-            }
-            if (request.path.endsWith(QByteArrayLiteral("/progress"))) {
-                return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{{u"recorded"_s, true}}}});
-            }
-            return jsonResponse(404, QJsonObject{});
-        });
-        ApiClient apiA;
-        ApiClient apiB;
-        ApiClient apiC;
-        fixture.configureApi(apiA, server.baseUrl(), u"member-a"_s);
-        fixture.configureApi(apiB, server.baseUrl(), u"member-b"_s);
-        fixture.configureApi(apiC, server.baseUrl(), u"member-c"_s);
-        auto apiFor = [&](const QString &memberId) -> ApiClient * {
-            if (memberId == u"member-a"_s) return &apiA;
-            if (memberId == u"member-b"_s) return &apiB;
-            if (memberId == u"member-c"_s) return &apiC;
-            return nullptr;
-        };
-        WatchTogether group(fixture.store);
-        QVERIFY(group.start({u"member-a"_s, u"member-b"_s, u"member-c"_s}));
-        WatchTogetherAccess access(fixture.store, apiFor);
-        QStringList excluded;
-        bool accessDone = false;
-        access.checkAccess(u"movie"_s, u"movie-arrival-00001"_s,
-                           {u"member-a"_s, u"member-b"_s, u"member-c"_s},
-                           [&](const WatchTogetherAccess::Result &result) {
-            excluded = result.deniedIds;
-            accessDone = true;
-        });
-        QTRY_VERIFY_WITH_TIMEOUT(accessDone, 5000);
-        QCOMPARE(excluded, QStringList({u"member-c"_s}));
-        const int requestsBeforeReports = server.requests().size();
-
-        WatchTogetherReporter reporter(&group);
-        reporter.setApiResolver(apiFor);
-        reporter.setExcludedMemberIds(excluded);
-        reporter.beginTitle(u"video-arrival"_s, u"episode"_s, u"episode-arrival01"_s,
-                            u"episode-arrival01"_s);
-        QCOMPARE(reporter.progressRecipients(), QStringList({u"member-b"_s}));
-        QCOMPARE(reporter.creditsRecipients(), QStringList({u"member-b"_s}));
-
-        const QJsonObject starterProgress{
-            {u"titleKind"_s, u"episode"_s},
-            {u"titleId"_s, u"episode-arrival01"_s},
-            {u"positionSeconds"_s, 30.0},
-            {u"action"_s, u"progress"_s},
-            {u"sourceGeneration"_s, u"generation-1"_s},
-            {u"reportedAt"_s, u"2026-12-18T12:00:30.000Z"_s},
-        };
-        reporter.mirrorProgress(starterProgress);
-        reporter.mirrorProgress(starterProgress, u"song"_s);
-        reporter.setClock([] { return QDateTime::fromString(u"2026-12-18T12:05:00.000Z"_s, Qt::ISODateWithMs); });
-        reporter.reportCredits(110.0);
-        reporter.reportCredits(110.0);
-
-        QTRY_VERIFY_WITH_TIMEOUT(server.requests().size() >= requestsBeforeReports + 2, 5000);
-        QTest::qWait(100);
-        QList<LocalHttpServer::Request> reportRequests;
-        for (int i = requestsBeforeReports; i < server.requests().size(); ++i) {
-            reportRequests.append(server.requests().at(i));
-        }
-        QCOMPARE(reportRequests.size(), 2);
-        const LocalHttpServer::Request progressRequest = reportRequests.at(0);
-        QCOMPARE(progressRequest.path, QByteArrayLiteral("/api/activity/videos/video-arrival/progress"));
-        QVERIFY(headerText(progressRequest, QByteArrayLiteral("authorization")).contains(u"access-member-b"_s));
-        const QJsonObject progressBody = QJsonDocument::fromJson(progressRequest.body).object();
-        QCOMPARE(progressBody.value(u"action"_s).toString(), u"progress"_s);
-        QCOMPARE(progressBody.value(u"positionSeconds"_s).toDouble(), 30.0);
-        QVERIFY(!progressBody.contains(u"sourceGeneration"_s));
-
-        const LocalHttpServer::Request creditsRequest = reportRequests.at(1);
-        QCOMPARE(creditsRequest.path, QByteArrayLiteral("/api/activity/videos/video-arrival/credits"));
-        QVERIFY(headerText(creditsRequest, QByteArrayLiteral("authorization")).contains(u"access-member-b"_s));
-        const QJsonObject creditsBody = QJsonDocument::fromJson(creditsRequest.body).object();
-        QCOMPARE(creditsBody.value(u"episodeId"_s).toString(), u"episode-arrival01"_s);
-        QCOMPARE(creditsBody.value(u"positionSeconds"_s).toDouble(), 110.0);
-        QVERIFY(creditsBody.value(u"reportedAt"_s).toString().startsWith(u"2026-12-18T12:05:00"_s));
-        for (const auto &request : reportRequests) {
-            QVERIFY(!headerText(request, QByteArrayLiteral("authorization")).contains(u"access-member-c"_s));
-            QVERIFY(!headerText(request, QByteArrayLiteral("authorization")).contains(u"access-member-a"_s));
-        }
     }
 };
 

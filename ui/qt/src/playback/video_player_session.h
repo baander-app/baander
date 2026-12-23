@@ -1,20 +1,16 @@
 #pragma once
 
 #include "core/api_client.h"
-#include "playback/media_preferences.h"
-#include "playback/series_track_preferences.h"
+#include "core/bridge/convert.h"
 #include "playback/video_playback_engine.h"
 
-#include <QList>
+#include "baander/client/base/scope.h"
+#include "baander/client/playback/video_session.h"
+
 #include <QObject>
 #include <QString>
-#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
-
-#include <functional>
-#include <memory>
-#include <optional>
 
 namespace baander::core {
 class WatchTogetherReporter;
@@ -22,13 +18,7 @@ class WatchTogetherReporter;
 
 namespace baander::playback {
 
-/**
- * One video player session: reads the episode's playback information, the member's series audio
- * and subtitle choices, intro segments and credit/up-next data, then starts the playback engine
- * with the resolved tracks. It offers Skip Intro (auto-skipping when the member setting is on),
- * runs the Up Next countdown only from known credits, and saves track changes as the series
- * choice of the member who started playback.
- */
+/** The client core's VideoSession on the playback engine, for QML and the app. */
 class VideoPlayerSession : public QObject
 {
     Q_OBJECT
@@ -37,10 +27,12 @@ class VideoPlayerSession : public QObject
     Q_PROPERTY(QString titleKind READ titleKind NOTIFY stateChanged)
     Q_PROPERTY(QString titleId READ titleId NOTIFY stateChanged)
     Q_PROPERTY(QString episodeId READ episodeId NOTIFY stateChanged)
+    /** idle, loading, ready or error. */
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(QVariantList audioTracks READ audioTracks NOTIFY tracksChanged)
     Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
     Q_PROPERTY(QString selectedAudioKey READ selectedAudioKey NOTIFY tracksChanged)
+    /** `off` for no subtitles. */
     Q_PROPERTY(QString selectedSubtitleKey READ selectedSubtitleKey NOTIFY tracksChanged)
     Q_PROPERTY(QVariantList qualityChoices READ qualityChoices NOTIFY qualityChanged)
     Q_PROPERTY(QString selectedQualityKey READ selectedQualityKey NOTIFY qualityChanged)
@@ -69,34 +61,19 @@ class VideoPlayerSession : public QObject
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 
 public:
-    explicit VideoPlayerSession(QObject *parent = nullptr);
-    ~VideoPlayerSession() override;
+    /** The engine outlives the session. */
+    explicit VideoPlayerSession(VideoPlaybackEngine *engine, QObject *parent = nullptr);
 
     void setApiClient(core::ApiClient *api);
     core::ApiClient *apiClient() const { return api_; }
-    void setEngine(VideoPlaybackEngine *engine);
-    VideoPlaybackEngine *engine() const { return engine_; }
-    SeriesTrackPreferences *preferences() const { return preferences_.get(); }
     void setWatchTogetherReporter(core::WatchTogetherReporter *reporter);
-    core::WatchTogetherReporter *watchTogetherReporter() const { return watchTogetherReporter_; }
-
-    void setCountdownDurationMs(int milliseconds);
-    int countdownDurationMs() const { return countdownDurationMs_; }
+    void setCountdownDurationMs(int milliseconds) { session_.setCountdownDuration(client::milliseconds(milliseconds)); }
 
     void open(const VideoPlaybackRequest &request);
     Q_INVOKABLE void openRequest(const QVariantMap &request) { open(VideoPlaybackRequest::fromVariantMap(request)); }
-
-    /**
-     * Opens the current title again, which autoplay may have changed since open(), at the last
-     * position it played and with the tracks and quality chosen since. False when nothing was opened.
-     */
+    /** False when nothing was opened. */
     bool retry();
-
-    /**
-     * Follows a disc that jumped within the title already playing, such as from its pop-up menu:
-     * seeks and applies the disc's track choice without a new delivery. False when the request
-     * names another title or no title plays.
-     */
+    /** False when the request names another title or no title plays. */
     bool jumpWithinDiscTitle(const VideoPlaybackRequest &request);
 
     Q_INVOKABLE bool selectAudioTrack(const QString &key);
@@ -104,54 +81,47 @@ public:
     Q_INVOKABLE bool selectSubtitleTrack(const QString &key, bool remember = true);
     Q_INVOKABLE bool selectQuality(const QString &key);
     Q_INVOKABLE void skipIntro();
-    Q_INVOKABLE void cancelCountdown();
-    Q_INVOKABLE void seekRelative(double deltaSeconds);
-    Q_INVOKABLE void dismissNotice() { setNotice({}); }
+    Q_INVOKABLE void cancelCountdown() { session_.cancelCountdown(); }
+    Q_INVOKABLE void seekRelative(double deltaSeconds) { engine_->seekRelative(deltaSeconds); }
+    Q_INVOKABLE void dismissNotice() { session_.dismissNotice(); }
     /** Asks again for playback information that failed to load. */
-    Q_INVOKABLE void reloadInformation();
-    Q_INVOKABLE void dismissResumeNotice() { setResumedAt(0); }
+    Q_INVOKABLE void reloadInformation() { session_.reloadInformation(); }
+    Q_INVOKABLE void dismissResumeNotice() { session_.dismissResume(); }
     Q_INVOKABLE void startOver();
     /** Moves the subtitles or the sound for this title, also when it is retried; positive is later. */
-    Q_INVOKABLE void setSubtitleOffset(int milliseconds);
-    Q_INVOKABLE void setAudioOffset(int milliseconds);
+    Q_INVOKABLE void setSubtitleOffset(int milliseconds) { session_.setSubtitleOffset(milliseconds); }
+    Q_INVOKABLE void setAudioOffset(int milliseconds) { session_.setAudioOffset(milliseconds); }
 
-    QString title() const { return title_; }
-    QString videoId() const { return videoId_; }
-    QString titleKind() const { return titleKind_; }
-    QString titleId() const { return titleId_; }
-    QString episodeId() const { return episodeId_; }
-    QString state() const { return state_; }
-    QVariantList audioTracks() const { return audioTracks_; }
-    QVariantList subtitleTracks() const { return subtitleTracks_; }
-    QString selectedAudioKey() const { return selectedAudioKey_; }
-    QString selectedSubtitleKey() const { return selectedSubtitleKey_; }
-    QVariantList qualityChoices() const { return qualityChoices_; }
-    QString selectedQualityKey() const { return selectedQualityKey_; }
-    QString qualityMessage() const { return qualityMessage_; }
-    bool sourceQualityAvailable() const;
-    QString deliveryKind() const;
-    bool skipIntroVisible() const { return skipIntroVisible_; }
-    bool countdownVisible() const { return countdownActive_; }
+    QString title() const { return core::toQt(session_.request().title); }
+    QString videoId() const { return core::toQt(session_.request().videoId); }
+    QString titleKind() const { return core::toQt(session_.request().titleKind); }
+    QString titleId() const { return core::toQt(session_.request().titleId); }
+    QString episodeId() const { return core::toQt(session_.episodeId()); }
+    QString state() const;
+    QVariantList audioTracks() const;
+    QVariantList subtitleTracks() const;
+    QString selectedAudioKey() const { return core::toQt(session_.audioKey()); }
+    QString selectedSubtitleKey() const;
+    QVariantList qualityChoices() const;
+    QString selectedQualityKey() const { return core::toQt(session_.quality()); }
+    QString qualityMessage() const { return core::toQt(session_.qualityMessage()); }
+    bool sourceQualityAvailable() const { return engine_->sourceQualityAvailable(); }
+    QString deliveryKind() const { return engine_->deliveryKind(); }
+    bool skipIntroVisible() const { return session_.canSkipIntro(); }
+    bool countdownVisible() const { return session_.nextEpisode().has_value(); }
     int countdownSeconds() const;
-    QString nextEpisodeTitle() const { return countdownTitle_; }
-    bool autoSkipIntro() const { return autoSkipIntro_; }
-    void setAutoSkipIntro(bool enabled);
-    bool autoplayNextEpisode() const { return autoplayNextEpisode_; }
-    void setAutoplayNextEpisode(bool enabled);
-    QString errorMessage() const { return errorMessage_; }
-    QString notice() const { return notice_; }
-    QString informationState() const { return informationState_; }
-    QVariantList chapters() const { return chapters_; }
-    QVariantMap timelinePreview() const { return timelinePreview_; }
-    double resumedAt() const { return resumedAt_; }
-    bool playsLocalFile() const { return !baseRequest_.localFile.isEmpty(); }
-
-    // Read-only diagnostics for callers and tests.
-    const AudioSelection &audioSelection() const { return audioSelection_; }
-    const SubtitleSelection &subtitleSelection() const { return subtitleSelection_; }
-    const QList<IntroSegment> &introSegments() const { return introSegments_; }
-    std::optional<double> creditsStartSeconds() const { return creditsStart_; }
-    std::optional<EpisodeSuccessor> successor() const { return successor_; }
+    QString nextEpisodeTitle() const;
+    bool autoSkipIntro() const { return session_.skipsIntros(); }
+    void setAutoSkipIntro(bool enabled) { session_.setSkipsIntros(enabled); }
+    bool autoplayNextEpisode() const { return session_.playsNextEpisode(); }
+    void setAutoplayNextEpisode(bool enabled) { session_.setPlaysNextEpisode(enabled); }
+    QString errorMessage() const { return core::toQt(session_.errorMessage()); }
+    QString notice() const { return core::toQt(session_.notice()); }
+    QString informationState() const;
+    QVariantList chapters() const;
+    QVariantMap timelinePreview() const;
+    double resumedAt() const { return session_.resumedAt(); }
+    bool playsLocalFile() const { return !session_.request().localFile.empty(); }
 
 signals:
     void stateChanged();
@@ -167,103 +137,13 @@ signals:
     void nextEpisodeStarted(const QString &episodeId, const QString &videoId, const QString &title);
 
 private:
-    void connectEngine();
-    void openWith(const VideoPlaybackRequest &request, const std::optional<QString> &audioKey,
-                  const std::optional<QString> &subtitleKey);
-    void launchLoads(int generation);
-    void openFile();
-    /** Follows what the engine finds in a local file, which takes the place of the server's information. */
-    void readFile();
-    void loadInformation(std::function<void()> done);
-    void setInformation(const VideoPlaybackInformation &information, const QString &state);
-    void applyOpeningTracks();
-    void setResumedAt(double position);
-    void completeLoad(int generation);
-    void finalizeOpen();
-    void fail(const QString &message);
-    void onEnginePosition();
-    void onEngineState();
-    void updatePlaybackUi();
-    void updateIntro(double position, double duration, bool playing);
-    void updateCountdown(double position, double duration, bool running);
-    void stopCountdown();
-    void advanceToNextEpisode();
-    void setSkipIntroVisible(bool visible);
-    void setNotice(const QString &message);
-    void onSubtitleFailed(const QString &message);
-    std::optional<AudioTrackOption> openingAudioTrack() const;
-    std::optional<SubtitleTrackOption> openingSubtitleTrack() const;
-    bool applyAudioTrack(const QString &key);
-    bool applySubtitleTrack(const QString &key);
-    void rebuildTrackLists();
-    void rebuildQualityChoices();
-    void syncQualityFromEngine();
-    void savePreferenceError(bool ok, const QString &error);
-    static QString segmentKey(const IntroSegment &segment);
+    void sessionChanged(const client::VideoSessionChange &change);
 
+    VideoPlaybackEngine *engine_;
     core::ApiClient *api_ = nullptr;
-    VideoPlaybackEngine *engine_ = nullptr;
-    core::WatchTogetherReporter *watchTogetherReporter_ = nullptr;
-    std::unique_ptr<SeriesTrackPreferences> preferences_;
-
-    VideoPlaybackRequest baseRequest_;
-    QString title_;
-    QString videoId_;
-    QString titleKind_;
-    QString titleId_;
-    QString episodeId_;
-    QString state_ = QStringLiteral("idle");
-    QString errorMessage_;
-    QString notice_;
-    double playedPosition_ = 0;
-    double resumedAt_ = 0;
-    // The tracks picked in the player, which outlive a retry; "off" for no subtitle.
-    std::optional<QString> chosenAudioKey_;
-    std::optional<QString> chosenSubtitleKey_;
-
-    VideoPlaybackInformation information_;
-    QString informationState_;
-    QVariantList chapters_;
-    QVariantMap timelinePreview_;
-    AudioSelection audioSelection_;
-    SubtitleSelection subtitleSelection_;
-    QList<AudioTrackOption> audioTracksData_;
-    QList<SubtitleTrackOption> subtitleTracksData_;
-    QList<QualityChoiceOption> qualityChoicesData_;
-    QVariantList audioTracks_;
-    QVariantList subtitleTracks_;
-    QVariantList qualityChoices_;
-    QString selectedAudioKey_;
-    QString selectedSubtitleKey_ = QStringLiteral("off");
-    QString selectedQualityKey_ = QStringLiteral("auto");
-    QString qualityMessage_;
-    std::optional<int> subtitleStreamIndex_;
-
-    QList<IntroSegment> introSegments_;
-    std::optional<EpisodeSuccessor> successor_;
-    std::optional<double> creditsStart_;
-    std::optional<int> activeIntroIndex_;
-    QString skippedIntroKey_;
-    bool skipIntroVisible_ = false;
-
-    bool autoSkipIntro_ = false;
-    bool autoSkipIntroExplicit_ = false;
-    bool autoplayNextEpisode_ = true;
-    bool autoplayNextEpisodeExplicit_ = false;
-
-    bool countdownActive_ = false;
-    bool countdownCancelled_ = false;
-    int countdownRemainingMs_ = 0;
-    int countdownDurationMs_ = 10'000;
-    QString countdownTitle_;
-    QString nextEpisodeId_;
-    QString nextVideoId_;
-    double nextStartPosition_ = 0;
-    bool advancing_ = false;
-    QTimer countdownTimer_;
-
-    int generation_ = 0;
-    int pendingLoads_ = 0;
+    QMetaObject::Connection apiDestroyed_;
+    client::VideoSession session_;
+    client::Scope scope_;
 };
 
 } // namespace baander::playback

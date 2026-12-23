@@ -34,9 +34,9 @@ the Swift package and runs its tests.
 | `include/baander/client/api` | Requests to the server, tokens and failures |
 | `include/baander/client/live` | The live connection and what a change on the server makes stale |
 | `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
-| `include/baander/client/members` | The PINs of the members of a shared device |
+| `include/baander/client/members` | The members of a shared device: their PINs, who watches together, and the progress reported for them |
 | `include/baander/client/admin` | What administrators enter for users, OAuth clients, libraries, genres and intros, checked by the server's rules, and what their rows and reports say |
-| `include/baander/client/playback` | The music queue and its stored copy, music playback on the app's player, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |
+| `include/baander/client/playback` | The music queue and its stored copy, music and video playback on the app's player, encoded streams, what a video player shows, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |
 | `include/baander/client/party` | The party the account takes part in: its state and requests, the server's clock, and playback that keeps to the party's position; what a party, a room and a recap show an account and let it do, and the sentence for each refusal |
 | `include/baander/client/downloads` | Downloads: names, the stored list, transfers, progress made offline, and what one account sees; what the server prepares, joined with the files of this computer, the choices and presets for it, and the estimate of its size |
 | `include/baander/client/settings` | What the settings pages and the equalizer's editor may change and send: checks, defaults, sidebars, profile files |

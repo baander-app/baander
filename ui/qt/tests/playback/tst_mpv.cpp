@@ -111,6 +111,20 @@ private slots:
         QCOMPARE(player.propertyString(u"input-conf"_s), u"/tmp/baander-input.conf"_s);
     }
 
+    void tellsTheSoundServerTheNameOfTheClient()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        QMap<QString, QString> options = mpvTestOptions();
+        MpvPlayer player;
+        QVERIFY(player.initialize(options));
+        QCOMPARE(player.propertyString(u"audio-client-name"_s), u"Bånder"_s);
+
+        options.insert(u"audio-client-name"_s, u"Preview"_s);
+        MpvPlayer named;
+        QVERIFY(named.initialize(options));
+        QCOMPARE(named.propertyString(u"audio-client-name"_s), u"Preview"_s);
+    }
+
     void listsTheCodecsOfItsDecoders()
     {
         if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
@@ -442,8 +456,7 @@ private slots:
         engine.setBackend(std::move(backend));
         engine.setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s},
                                       {u"config"_s, u"no"_s}, {u"fullscreen"_s, u"no"_s}});
-        VideoPlayerSession session;
-        session.setEngine(&engine);
+        VideoPlayerSession session(&engine);
         QSignalSpy progressed(&engine, &VideoPlaybackEngine::fileProgressed);
         const auto playing = [player](const QString &type) {
             for (const QVariant &entry : player->tracks()) {

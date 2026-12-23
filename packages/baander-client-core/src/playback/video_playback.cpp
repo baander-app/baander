@@ -1,0 +1,920 @@
+#include "baander/client/playback/video_playback.h"
+
+#include "baander/client/media/playback_information.h"
+#include "baander/client/media/signed_url.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace baander::client {
+
+namespace {
+
+constexpr int kMaxOffsetMs = 10'000;
+/** The length a source names covers its longest track, so the picture can stop some seconds before it. */
+constexpr double kEndToleranceSeconds = 10;
+/** A stream that failed so close to its end has played through. */
+constexpr double kFailedEndToleranceSeconds = 0.5;
+/** A stream that ended this close to its start has brought nothing. */
+constexpr double kProgressSeconds = 1;
+/** The server refuses an address from its expiry on, and a timer may fire a moment early. */
+constexpr milliseconds kExpiryMargin{25};
+constexpr milliseconds kLongestExpiryWait = std::chrono::hours(24);
+
+constexpr const char *kCannotPlay = "This device cannot play the video.";
+constexpr const char *kFileCannotPlay = "The offline file could not be played.";
+constexpr const char *kBrokeOff = "The server stopped sending this video before its end.";
+constexpr const char *kSubtitleCannotLoad = "The selected subtitle could not be loaded.";
+
+constexpr const char *kDrawnIn = "burn-in";
+constexpr const char *kNoSubtitle = "off";
+
+double secondsOf(int offsetMs)
+{
+    return offsetMs / 1000.0;
+}
+
+} // namespace
+
+std::string_view videoStateName(VideoState state)
+{
+    switch (state) {
+    case VideoState::Idle: return "idle";
+    case VideoState::Negotiating: return "negotiating";
+    case VideoState::Loading: return "loading";
+    case VideoState::Playing: return "playing";
+    case VideoState::Paused: return "paused";
+    case VideoState::Ended: return "ended";
+    case VideoState::Error: return "error";
+    }
+    return "";
+}
+
+std::string_view waitCauseName(VideoWait::Cause cause)
+{
+    switch (cause) {
+    case VideoWait::Cause::Start: return "start";
+    case VideoWait::Cause::Skip: return "skip";
+    case VideoWait::Cause::Change: return "change";
+    case VideoWait::Cause::Stall: return "stall";
+    }
+    return "";
+}
+
+std::string_view waitChangeName(VideoWait::Changed changed)
+{
+    switch (changed) {
+    case VideoWait::Changed::Nothing: return "";
+    case VideoWait::Changed::Quality: return "quality";
+    case VideoWait::Changed::Audio: return "audio";
+    case VideoWait::Changed::Subtitles: return "subtitles";
+    }
+    return "";
+}
+
+VideoPlayback::VideoPlayback(Loop &loop, Player &player, ViewingProgress &progress, DestinationCapabilities capabilities)
+    : loop_(loop)
+    , player_(player)
+    , abilities_(player.abilities())
+    , progress_(progress)
+    , capabilities_(std::move(capabilities))
+    , expiry_(loop, [this] { checkExpiry(); })
+    , fileProgress_(loop, [this](const ProgressReport &report, const std::function<void(bool)> &done) {
+        const std::string action = report.body["action"].string();
+        // Nothing was observed before the file is open. A skip in a film that plays on needs no report
+        // of its own, because the newest report replaces those before it.
+        if (loaded_ && (action != "seek" || paused_)) {
+            change_.fileProgress = FileProgress{
+                .downloadId = report.videoId, .position = report.body["positionSeconds"].number(), .ended = action == "end"};
+        }
+        done(true);
+    })
+    , encoded_(loop, sessionEvents())
+{
+    capabilities_.selectsTracksInFile = abilities_.trackSelection;
+    player_.setHandlers(handlers());
+}
+
+VideoPlayback::~VideoPlayback()
+{
+    player_.setHandlers({});
+}
+
+void VideoPlayback::endUpdate()
+{
+    if (--updates_ > 0 || change_ == VideoChange()) return;
+    const VideoChange change = std::exchange(change_, {});
+    changed(change);
+}
+
+PlayerHandlers VideoPlayback::handlers()
+{
+    const auto during = [this](auto handler) {
+        return scope_.callback([this, handler](const auto &...arguments) {
+            const Update update(*this);
+            (this->*handler)(arguments...);
+        });
+    };
+    const auto keep = [this](auto field) {
+        return scope_.callback([this, field](ItemId id, auto value) {
+            const Update update(*this);
+            if (!isCurrent(id) || this->*field == value) return;
+            this->*field = value;
+            change_.output = true;
+        });
+    };
+    PlayerHandlers handlers;
+    handlers.started = during(&VideoPlayback::started);
+    handlers.settled = during(&VideoPlayback::settled);
+    handlers.ended = during(&VideoPlayback::ended);
+    handlers.position = during(&VideoPlayback::moved);
+    handlers.duration = during(&VideoPlayback::durationFound);
+    handlers.pauseChanged = during(&VideoPlayback::pausedByPlayer);
+    handlers.waitingChanged = during(&VideoPlayback::waitingChanged);
+    handlers.buffered = during(&VideoPlayback::bufferedTo);
+    handlers.contentsChanged = during(&VideoPlayback::contentsFound);
+    handlers.frameRate = keep(&VideoPlayback::frameRate_);
+    handlers.hdrChanged = keep(&VideoPlayback::hdr_);
+    handlers.passthroughChanged = keep(&VideoPlayback::passthrough_);
+    return handlers;
+}
+
+EncodedSession::Events VideoPlayback::sessionEvents()
+{
+    return {
+        .ready = [this](const SignedStream &stream) { const Update update(*this); streamReady(stream); },
+        .preparing = [this](const std::string &stage) {
+            // The delivery that is asked for replaces this session.
+            if (asking_) return;
+            const Update update(*this);
+            if (!stage.empty()) setStage(stage);
+            if (encoded_.isRunning() && state_ == VideoState::Negotiating) setState(VideoState::Loading);
+        },
+        .expired = [this](const Failure &failure, bool proven) { const Update update(*this); sessionExpired(failure, proven); },
+        .failed = [this](const Failure &failure) { const Update update(*this); fail(failure.message, failure.reason); },
+    };
+}
+
+void VideoPlayback::setApiClient(ApiClient *api)
+{
+    if (api_ == api) return;
+    api_ = api;
+    delivering_.restart();
+    encoded_.setApiClient(api);
+    subtitles_.reset();
+    if (api != nullptr) subtitles_.emplace(loop_, *api);
+}
+
+void VideoPlayback::setAuthority(PlaybackAuthority *authority)
+{
+    authority_ = authority == nullptr ? &nobody_ : authority;
+}
+
+// What the viewer asks for.
+
+void VideoPlayback::play(VideoRequest request)
+{
+    const Update update(*this);
+    begin();
+    request_ = std::move(request);
+    request_.startPosition = std::max(0.0, request_.startPosition);
+    if (request_.requestId.empty()) request_.requestId = loop_.uuid();
+    next_ = {request_.startPosition, request_.startPaused};
+    streamStart_ = next_.position;
+    setPosition(next_.position);
+    waitFor(VideoWait::Cause::Start, next_.position);
+    change_.quality = change_.timing = change_.delivery = change_.duration = change_.contents = change_.output = true;
+
+    // What a member watches with a party is no part of their own history.
+    const bool isOwn = !playsLocalFile() && request_.party.empty();
+    progress_.watch({.videoId = isOwn ? request_.videoId : std::string(), .titleKind = request_.titleKind,
+                     .titleId = request_.titleId, .sourceGeneration = request_.sourceGeneration});
+    fileProgress_.watch({.videoId = playsLocalFile() ? request_.downloadId : std::string(), .titleKind = request_.titleKind,
+                         .titleId = request_.titleId, .sourceGeneration = {}});
+
+    if (const auto ready = player_.prepare(); !ready) return fail(ready.error().empty() ? kCannotPlay : ready.error());
+    setState(VideoState::Negotiating);
+    if (playsLocalFile()) load(request_.localFile, {}, 0);
+    else askDelivery();
+}
+
+void VideoPlayback::awaitStart(double position)
+{
+    const Update update(*this);
+    waitFor(VideoWait::Cause::Start, std::max(0.0, position));
+}
+
+void VideoPlayback::playPresentation(const std::string &source, bool loops, int number)
+{
+    const Update update(*this);
+    if (source.empty()) {
+        change_.failedPresentation = number;
+        return;
+    }
+    begin();
+    endWait();
+    setPosition(0);
+    setPaused(false);
+    change_.delivery = change_.duration = change_.contents = change_.output = true;
+    presentation_ = {number, loops};
+    if (!player_.prepare()) return presentationOver(true);
+    setState(VideoState::Loading);
+    item_ = ++lastItem_;
+    if (!player_.open({.id = item_, .url = source, .loops = loops, .staysAtEnd = true}, false)) presentationOver(true);
+}
+
+void VideoPlayback::pause()
+{
+    if (offered(PlaybackIntent::Action::Pause)) return;
+    const Update update(*this);
+    pauseHere();
+}
+
+void VideoPlayback::resume()
+{
+    if (offered(PlaybackIntent::Action::Play)) return;
+    const Update update(*this);
+    goOn();
+}
+
+void VideoPlayback::togglePause()
+{
+    if (offered(PlaybackIntent::Action::TogglePause)) return;
+    const Update update(*this);
+    if (paused_) goOn();
+    else pauseHere();
+}
+
+void VideoPlayback::seek(double seconds)
+{
+    if (!std::isfinite(seconds) || offered(PlaybackIntent::Action::Seek, seconds)) return;
+    const Update update(*this);
+    moveTo(seconds);
+}
+
+void VideoPlayback::seekRelative(double seconds)
+{
+    seek(position_ + seconds);
+}
+
+void VideoPlayback::stop()
+{
+    const Update update(*this);
+    // Quitting and signing out stop a file without a pause, which is what reports its position.
+    if (playsLocalFile()) pauseHere();
+    close();
+    setSpeed(1);
+    endWait();
+    presentation_.reset();
+    setPaused(false);
+    setState(VideoState::Idle);
+}
+
+void VideoPlayback::retry()
+{
+    if (!request_.videoId.empty()) play(request_);
+}
+
+bool VideoPlayback::offered(PlaybackIntent::Action action, double value) const
+{
+    if (presentation_ || request_.discTitle || playsLocalFile() || request_.videoId.empty()) return false;
+    return authority_->offer({
+        .action = action,
+        .media = Json::object({{"kind", "video"}, {"publicId", request_.videoId}}),
+        .tracks = {},
+        .value = value,
+        .title = request_.title,
+        .start = {},
+    });
+}
+
+void VideoPlayback::pauseHere()
+{
+    if (paused_ || !isActive()) return;
+    if (isShown()) setPosition(shownPosition());
+    setPaused(true);
+    if (isBuffering()) endWait();
+    if (state_ != VideoState::Negotiating) setState(VideoState::Paused);
+    player_.setPaused(item_, true);
+    if (seen_) report("pause", position_);
+    if (!asking_) encoded_.setPaused(true, renewing_ ? next_.position : position_);
+}
+
+void VideoPlayback::goOn()
+{
+    if (!paused_ || state_ == VideoState::Idle || state_ == VideoState::Error) return;
+    setPaused(false);
+    if (state_ == VideoState::Ended) moveTo(0);
+    else if (hasExpired()) renew();
+    if (!isPreparing()) player_.setPaused(item_, false);
+    if (state_ == VideoState::Paused) setState(isPreparing() || renewing_ ? VideoState::Loading : VideoState::Playing);
+    if (!asking_) encoded_.setPaused(false, renewing_ ? next_.position : position_);
+}
+
+void VideoPlayback::moveTo(double seconds)
+{
+    double target = std::max(0.0, seconds);
+    if (duration_ > 0) target = std::min(target, duration_);
+    if (presentation_) {
+        setPosition(target);
+        return player_.seek(item_, target);
+    }
+    const bool isOver = state_ == VideoState::Ended;
+    if (isOver) setState(VideoState::Paused);
+    if (!isActive()) return;
+    setPosition(target);
+    next_.position = target;
+    waitFor(VideoWait::Cause::Skip, target);
+    report("seek", target);
+    if (asking_) return hold();
+    // Nothing kept the stream up to date after the end.
+    if (isOver && (hasExpired() || outdated() != VideoWait::Changed::Nothing || (isEncoded() && !encoded_.isOpen()))) {
+        hold();
+        return renew();
+    }
+    if (isEncoded()) {
+        encoded_.moveTo(target, paused_);
+        hold();
+        if (encoded_.isRunning()) setState(VideoState::Loading);
+        return;
+    }
+    if (isOver) scheduleExpiryCheck();
+    player_.seek(item_, target);
+}
+
+// The stream.
+
+void VideoPlayback::begin()
+{
+    close();
+    setSpeed(1);
+    presentation_.reset();
+    delivery_.reset();
+    errorMessage_.clear();
+    errorReason_.clear();
+    contents_.reset();
+    frameRate_ = 0;
+    hdr_ = passthrough_ = false;
+    duration_ = 0;
+    durationKnown_ = false;
+    mediaStart_ = 0;
+    paused_ = false;
+    seen_ = false;
+    barrenStreams_ = 0;
+}
+
+void VideoPlayback::close()
+{
+    delivering_.restart();
+    encoded_.release();
+    expiry_.stop();
+    expires_.reset();
+    clearSubtitle();
+    if (item_ != 0) player_.close(std::exchange(item_, 0));
+    asking_ = renewing_ = held_ = loaded_ = tracksPending_ = false;
+    setBuffered(0);
+}
+
+void VideoPlayback::askDelivery()
+{
+    if (api_ == nullptr) return fail(kNoClient);
+    asking_ = true;
+    asked_ = {request_.audioStreamIndex, request_.audioOffsetMs, request_.subtitle.key, request_.subtitleOffsetMs};
+    const DeliveryRequest request{
+        .id = request_.videoId,
+        .requestId = request_.requestId,
+        .discTitle = request_.discTitle,
+        .audioStreamIndex = request_.audioStreamIndex,
+        // Delaying the sound in the player keeps the source stream, which the server would have to encode.
+        .audioOffsetMs = abilities_.audioDelay ? 0 : request_.audioOffsetMs,
+        .qualityTier = request_.qualityTier,
+        .selectedSubtitleKey = request_.subtitle.key,
+        .selectedSubtitleRevision = request_.subtitle.revision,
+        .subtitleOffsetMs = request_.subtitleOffsetMs,
+        .subtitleRendererSupported = request_.subtitleRendererSupported && abilities_.subtitles,
+        .party = request_.party,
+    };
+    delivering_.restart();
+    negotiateDelivery(loop_, *api_, request, capabilities_, delivering_.callback([this](const std::expected<Delivery, Failure> &answer) {
+        const Update update(*this);
+        asking_ = false;
+        if (answer) deliver(*answer);
+        else fail(answer.error().message, answer.error().reason);
+    }));
+}
+
+void VideoPlayback::deliver(const Delivery &delivery)
+{
+    if (delivery.kind == DeliveryKind::Incompatible) {
+        if (request_.discTitle || !request_.qualityTier || delivery.reason != "requested_quality_unavailable") {
+            return fail(incompatibilityText(delivery.reason), delivery.reason);
+        }
+        change_.refusedQuality = *std::exchange(request_.qualityTier, {});
+        change_.quality = true;
+        return askDelivery();
+    }
+    // The answer names tracks that the viewer has left meanwhile.
+    if (asked_.audio != request_.audioStreamIndex || asked_.subtitleKey != request_.subtitle.key) return askDelivery();
+    delivery_ = delivery;
+    change_.delivery = true;
+    if (isShown()) next_.position = shownPosition();
+    if (isEncoded()) return openSession();
+    encoded_.release();
+    durationKnown_ = false;
+    load(delivery.url, signedUrlExpiry(delivery.url), 0);
+}
+
+void VideoPlayback::openSession()
+{
+    encoded_.open({
+        .videoId = request_.videoId,
+        .requestId = request_.requestId,
+        .transport = delivery_->selection ? delivery_->selection->transport : "hls",
+        .audioStreamIndex = asked_.audio,
+        .audioOffsetMs = abilities_.audioDelay ? 0 : asked_.audioOffsetMs,
+        .selectedSubtitleKey = request_.subtitle.key,
+        .selectedSubtitleRevision = request_.subtitle.revision,
+        .subtitleOffsetMs = asked_.subtitleOffsetMs,
+        .qualityTier = request_.discTitle ? "source" : request_.qualityTier,
+        .party = request_.party,
+        .position = next_.position,
+        .paused = next_.paused,
+        .jobIds = {},
+        .attachedSet = {},
+    });
+}
+
+void VideoPlayback::streamReady(const SignedStream &stream)
+{
+    if (asking_) return;
+    setStage(stream.preparationStage);
+    if (stream.duration > 0) {
+        durationKnown_ = true;
+        duration_ = stream.duration;
+        change_.duration = true;
+    }
+    load(stream.url, stream.expiresAt, std::max(0.0, stream.startTime.value_or(0)));
+}
+
+void VideoPlayback::sessionExpired(const Failure &failure, bool proven)
+{
+    // After the end the stream is renewed when the viewer goes back, and a renewal has its own session.
+    if (!isActive() || isRenewing()) return;
+    const double position = isShown() ? shownPosition() : next_.position;
+    if (proven) barrenStreams_ = 0;
+    else if (gainedNothing(position)) return fail(failure.message, failure.reason);
+    next_.position = position;
+    renew();
+}
+
+void VideoPlayback::load(const std::string &url, std::optional<WallTime> expires, double mediaStart)
+{
+    expires_ = expires;
+    scheduleExpiryCheck();
+    clearSubtitle();
+    held_ = loaded_ = renewing_ = false;
+    mediaStart_ = mediaStart;
+    streamStart_ = next_.position;
+    tracksPending_ = true;
+    setPosition(next_.position);
+    setPaused(next_.paused);
+    setBuffered(0);
+    setState(paused_ ? VideoState::Paused : VideoState::Loading);
+    item_ = ++lastItem_;
+    const PlayerItem item{.id = item_, .url = url, .start = std::max(0.0, position_ - mediaStart_),
+                          .frameRate = request_.frameRate, .staysAtEnd = true};
+    if (const auto opened = player_.open(item, paused_); !opened) {
+        return fail(playsLocalFile() ? kFileCannotPlay : opened.error().empty() ? kCannotPlay : opened.error());
+    }
+    applyTiming();
+    if (!delivery_ || !abilities_.subtitles || delivery_->subtitleDelivery == kDrawnIn || delivery_->subtitleDelivery == kNoSubtitle) return;
+    const std::string &key = delivery_->selectedSubtitleKey.empty() ? request_.subtitle.key : delivery_->selectedSubtitleKey;
+    if (isSidecarSubtitleKey(key)) loadSubtitle(key, !request_.subtitle.revision.empty());
+}
+
+void VideoPlayback::renew()
+{
+    if (isRenewing() || !isActive()) return;
+    renewing_ = true;
+    if (!wait_) waitFor(VideoWait::Cause::Stall);
+    setState(VideoState::Negotiating);
+    askDelivery();
+}
+
+bool VideoPlayback::drawsSubtitle() const
+{
+    return !abilities_.subtitles || (delivery_ && delivery_->subtitleDelivery == kDrawnIn);
+}
+
+VideoWait::Changed VideoPlayback::outdated() const
+{
+    using enum VideoWait::Changed;
+    if (!delivery_) return Nothing;
+    if (!abilities_.trackSelection && asked_.audio != request_.audioStreamIndex) return Audio;
+    if (!abilities_.audioDelay && asked_.audioOffsetMs != request_.audioOffsetMs) return Audio;
+    if (!drawsSubtitle()) return Nothing;
+    const std::string &key = request_.subtitle.key;
+    if (asked_.subtitleKey != key) return Subtitles;
+    return !key.empty() && asked_.subtitleOffsetMs != request_.subtitleOffsetMs ? Subtitles : Nothing;
+}
+
+void VideoPlayback::renewOutdated()
+{
+    const VideoWait::Changed what = outdated();
+    if (what == VideoWait::Changed::Nothing || !isShown() || isRenewing() || !isActive()) return;
+    waitFor(VideoWait::Cause::Change, {}, what);
+    renew();
+}
+
+bool VideoPlayback::gainedNothing(double position)
+{
+    barrenStreams_ = std::abs(position - streamStart_) < kProgressSeconds ? barrenStreams_ + 1 : 0;
+    streamStart_ = position;
+    return barrenStreams_ > 1;
+}
+
+void VideoPlayback::hold()
+{
+    held_ = true;
+    loaded_ = false;
+    expires_.reset();
+    expiry_.stop();
+    setBuffered(0);
+    player_.setPaused(item_, true);
+}
+
+void VideoPlayback::finish(double position)
+{
+    setPosition(duration_ > 0 ? duration_ : position);
+    report("end", position_);
+    endWait();
+    setPaused(true);
+    setState(VideoState::Ended);
+    player_.setPaused(item_, true);
+    change_.finished = true;
+}
+
+void VideoPlayback::fail(const std::string &message, const std::string &reason)
+{
+    errorMessage_ = message;
+    errorReason_ = reason;
+    close();
+    endWait();
+    setState(VideoState::Error);
+    change_.failed = true;
+}
+
+void VideoPlayback::presentationOver(bool failed)
+{
+    if (failed) {
+        change_.failedPresentation = presentation_->number;
+        presentation_.reset();
+        close();
+        return setState(VideoState::Idle);
+    }
+    change_.endedPresentation = presentation_->number;
+    if (duration_ > 0) setPosition(duration_);
+    setPaused(false);
+    setState(VideoState::Ended);
+}
+
+void VideoPlayback::scheduleExpiryCheck()
+{
+    expiry_.stop();
+    if (expires_) expiry_.start(std::clamp(*expires_ - now() + kExpiryMargin, kExpiryMargin, kLongestExpiryWait));
+}
+
+void VideoPlayback::checkExpiry()
+{
+    if (!isActive() || !expires_) return;
+    const Update update(*this);
+    if (hasExpired()) renew();
+    else scheduleExpiryCheck();
+}
+
+// What the player reports.
+
+void VideoPlayback::started(ItemId id)
+{
+    if (!isCurrent(id)) return;
+    loaded_ = true;
+    if (state_ == VideoState::Loading) setState(paused_ ? VideoState::Paused : VideoState::Playing);
+    setPosition(shownPosition());
+    if (presentation_) return;
+    seen_ = true;
+    selectTracks();
+    showSubtitle();
+    renewOutdated();
+}
+
+void VideoPlayback::settled(ItemId id)
+{
+    // A stream that is being replaced can still settle, and its picture is not the awaited one.
+    if (isCurrent(id) && loaded_ && !isRenewing()) endWait();
+}
+
+void VideoPlayback::ended(ItemId id, PlayerEnd end)
+{
+    if (!isCurrent(id) || !isActive()) return;
+    const bool failed = end != PlayerEnd::Finished;
+    if (presentation_) return presentationOver(failed);
+    if (playsLocalFile()) return failed ? fail(kFileCannotPlay) : finish(position_);
+    // A player has no position for an item that failed.
+    const double position = failed || !loaded_ ? position_ : shownPosition();
+    if (failed) loaded_ = false;
+    if (isRenewing()) {
+        next_.position = position;
+        return;
+    }
+    // A connection that breaks ends the stream as well, often without an error.
+    const bool early = duration_ > 0 ? position < duration_ - (failed ? kFailedEndToleranceSeconds : kEndToleranceSeconds) : failed;
+    if (!early) return finish(position);
+    if (gainedNothing(position)) return fail(kBrokeOff);
+    next_.position = position;
+    renew();
+}
+
+void VideoPlayback::moved(ItemId id, double position)
+{
+    if (!isCurrent(id) || !loaded_) return;
+    setPosition(mediaStart_ + position);
+    if (presentation_) return;
+    (playsLocalFile() ? fileProgress_ : progress_).tick(position_, state_ == VideoState::Playing, now());
+}
+
+void VideoPlayback::durationFound(ItemId id, double duration)
+{
+    if (!isCurrent(id) || durationKnown_) return;
+    duration_ = mediaStart_ + duration;
+    change_.duration = true;
+}
+
+void VideoPlayback::pausedByPlayer(ItemId id, bool paused)
+{
+    if (!isCurrent(id) || paused_ == paused) return;
+    setPaused(paused);
+    if (state_ == VideoState::Playing || state_ == VideoState::Paused) setState(paused ? VideoState::Paused : VideoState::Playing);
+}
+
+void VideoPlayback::waitingChanged(ItemId id, bool waiting)
+{
+    if (!isCurrent(id) || presentation_) return;
+    if (!waiting && isBuffering() && loaded_ && !isRenewing()) endWait();
+    if (waiting && !wait_ && state_ == VideoState::Playing) waitFor(VideoWait::Cause::Stall);
+}
+
+void VideoPlayback::bufferedTo(ItemId id, double position)
+{
+    if (isCurrent(id) && !presentation_) setBuffered(position > 0 ? mediaStart_ + position : 0);
+}
+
+void VideoPlayback::contentsFound(ItemId id, const ItemContents &contents)
+{
+    if (!isCurrent(id)) return;
+    contents_ = contents;
+    change_.contents = true;
+    selectTracks();
+}
+
+// Quality, tracks and their timing.
+
+bool VideoPlayback::selectQuality(const std::string &tier)
+{
+    if (request_.discTitle || playsLocalFile() || presentation_ || isRenewing() || !isActive()) return false;
+    const auto next = tier.empty() || tier == "auto" ? std::nullopt : std::optional(tier);
+    if (next == request_.qualityTier) return true;
+    const Update update(*this);
+    request_.qualityTier = next;
+    change_.quality = true;
+    waitFor(VideoWait::Cause::Change, {}, VideoWait::Changed::Quality);
+    renew();
+    return true;
+}
+
+bool VideoPlayback::selectAudio(int stream)
+{
+    if (stream < 0) return false;
+    const Update update(*this);
+    if (abilities_.trackSelection) {
+        if (!player_.selectTrack(item_, TrackKind::Audio, stream)) return false;
+        if (delivery_ && delivery_->selection) delivery_->selection->audioStreamIndex.reset();
+    }
+    request_.audioStreamIndex = stream;
+    renewOutdated();
+    return true;
+}
+
+bool VideoPlayback::selectSubtitle(VideoSubtitle subtitle)
+{
+    if (presentation_ || (!abilities_.subtitles && playsLocalFile())) return false;
+    const Update update(*this);
+    const bool isFile = isSidecarSubtitleKey(subtitle.key);
+    const bool drawn = drawsSubtitle();
+    request_.subtitle = std::move(subtitle);
+    request_.subtitle.revision.clear();
+    if (request_.subtitle.key.empty() || isFile) request_.subtitle.stream = -1;
+    if (drawn) {
+        renewOutdated();
+        return true;
+    }
+    if (delivery_) {
+        delivery_->selectedSubtitleKey = request_.subtitle.key;
+        if (request_.subtitle.key.empty()) delivery_->subtitleDelivery = kNoSubtitle;
+        else if (!isFile) delivery_->subtitleDelivery = "independent";
+    }
+    change_.delivery = true;
+    clearSubtitle();
+    const int stream = request_.subtitle.stream.value_or(-1);
+    if (stream >= 0) return player_.selectTrack(item_, TrackKind::Subtitle, stream);
+    player_.selectTrack(item_, TrackKind::Subtitle, {});
+    if (isFile) loadSubtitle(request_.subtitle.key, false);
+    return true;
+}
+
+void VideoPlayback::setSubtitleOffset(int milliseconds)
+{
+    const int offset = std::clamp(milliseconds, -kMaxOffsetMs, kMaxOffsetMs);
+    if (offset == request_.subtitleOffsetMs) return;
+    const Update update(*this);
+    request_.subtitleOffsetMs = offset;
+    change_.timing = true;
+    applyTiming();
+    renewOutdated();
+}
+
+void VideoPlayback::setAudioOffset(int milliseconds)
+{
+    const int offset = std::clamp(milliseconds, -kMaxOffsetMs, kMaxOffsetMs);
+    if (offset == request_.audioOffsetMs) return;
+    const Update update(*this);
+    request_.audioOffsetMs = offset;
+    change_.timing = true;
+    applyTiming();
+    renewOutdated();
+}
+
+void VideoPlayback::applyTiming()
+{
+    if (abilities_.subtitles) player_.setSubtitleDelay(item_, secondsOf(request_.subtitleOffsetMs));
+    if (abilities_.audioDelay) player_.setAudioDelay(item_, secondsOf(request_.audioOffsetMs));
+}
+
+void VideoPlayback::setVolume(double volume)
+{
+    if (!std::isfinite(volume)) return;
+    const double clamped = std::clamp(volume, 0.0, 1.0);
+    if (volume_ == clamped) return;
+    const Update update(*this);
+    volume_ = clamped;
+    change_.volume = true;
+    player_.setVolume(volume_);
+}
+
+void VideoPlayback::setSpeed(double speed)
+{
+    if (speed_ == speed) return;
+    speed_ = speed;
+    player_.setSpeed(speed);
+}
+
+void VideoPlayback::selectTracks()
+{
+    if (!tracksPending_) return;
+    bool found = true;
+    const auto select = [this, &found](TrackKind kind, std::optional<int> stream) {
+        if (!player_.selectTrack(item_, kind, stream)) found = false;
+    };
+    const std::optional<StreamSelection> selection = delivery_ ? delivery_->selection : std::nullopt;
+    if (abilities_.trackSelection) {
+        if (selection && selection->videoStreamIndex) select(TrackKind::Video, selection->videoStreamIndex);
+        const auto audio = selection && selection->audioStreamIndex ? selection->audioStreamIndex : request_.audioStreamIndex;
+        if (audio) select(TrackKind::Audio, audio);
+    }
+    if (abilities_.subtitles) {
+        const std::string how = delivery_ ? delivery_->subtitleDelivery : std::string();
+        const std::string &key = delivery_ && !delivery_->selectedSubtitleKey.empty() ? delivery_->selectedSubtitleKey : request_.subtitle.key;
+        const std::optional<int> stream = request_.subtitle.stream;
+        // A subtitle file selects itself once it is there. Until then the file's own subtitles stay off.
+        if (how == kDrawnIn || how == kNoSubtitle || isSidecarSubtitleKey(key)) player_.selectTrack(item_, TrackKind::Subtitle, {});
+        else if (stream && *stream < 0) player_.selectTrack(item_, TrackKind::Subtitle, {});
+        else if (stream) select(TrackKind::Subtitle, stream);
+    }
+    tracksPending_ = !found;
+}
+
+void VideoPlayback::loadSubtitle(const std::string &key, bool bound)
+{
+    clearSubtitle();
+    if (!subtitles_) return failSubtitle(kNoClient);
+    subtitles_->load(
+        {.videoId = request_.videoId, .key = key, .party = request_.party,
+         .revision = bound ? request_.subtitle.revision : std::string(), .fontKeys = request_.subtitle.fontKeys},
+        [this, key, bound](const std::expected<SubtitleAssets, Failure> &assets) {
+            const Update update(*this);
+            if (assets) {
+                subtitleFile_ = {.bytes = assets->bytes, .format = assets->format, .title = request_.subtitle.title,
+                                 .language = request_.subtitle.language, .fonts = assets->fonts};
+                showSubtitle();
+            } else if (bound && assets.error().code == kSubtitleChanged) {
+                // The listing can name another revision than the file has now.
+                loadSubtitle(key, false);
+            } else {
+                failSubtitle(assets.error().message);
+            }
+        });
+}
+
+void VideoPlayback::showSubtitle()
+{
+    if (!subtitleFile_ || !loaded_) return;
+    const SubtitleFile file = *std::exchange(subtitleFile_, {});
+    if (!player_.showSubtitleFile(item_, file)) failSubtitle(kSubtitleCannotLoad);
+}
+
+void VideoPlayback::clearSubtitle()
+{
+    if (subtitles_) subtitles_->cancel();
+    subtitleFile_.reset();
+    if (abilities_.subtitles) player_.hideSubtitleFile(item_);
+}
+
+void VideoPlayback::failSubtitle(const std::string &message)
+{
+    clearSubtitle();
+    request_.subtitle = {.key = {}, .revision = {}, .stream = -1, .title = {}, .language = {}, .fontKeys = {}};
+    if (delivery_) {
+        delivery_->selectedSubtitleKey.clear();
+        delivery_->subtitleDelivery = kNoSubtitle;
+    }
+    change_.delivery = true;
+    change_.subtitleFailure = message;
+}
+
+// What the listeners see.
+
+double VideoPlayback::playhead() const
+{
+    if (wait_ && wait_->target) return *wait_->target;
+    return isShown() && !isSettling() ? shownPosition() : position_;
+}
+
+void VideoPlayback::setState(VideoState state)
+{
+    state_ = state;
+    change_.state = true;
+}
+
+void VideoPlayback::setPosition(double position)
+{
+    position_ = position;
+    change_.position = true;
+}
+
+void VideoPlayback::setPaused(bool paused)
+{
+    paused_ = paused;
+    next_.paused = paused;
+    change_.paused = true;
+}
+
+void VideoPlayback::setBuffered(double position)
+{
+    if (bufferedUntil_ == position) return;
+    bufferedUntil_ = position;
+    change_.buffered = true;
+}
+
+void VideoPlayback::waitFor(VideoWait::Cause cause, std::optional<double> target, VideoWait::Changed what)
+{
+    VideoWait next{.cause = cause, .changed = what, .stage = {}, .target = target, .since = now()};
+    // The viewer has seen nothing yet, so a skip or a new request continues the same start.
+    if (wait_ && wait_->cause == VideoWait::Cause::Start && (cause == VideoWait::Cause::Start || cause == VideoWait::Cause::Skip)) {
+        next.cause = VideoWait::Cause::Start;
+        next.stage = wait_->stage;
+        next.since = wait_->since;
+    }
+    wait_ = std::move(next);
+    change_.waiting = true;
+}
+
+void VideoPlayback::setStage(const std::string &stage)
+{
+    if (!wait_ || wait_->stage == stage) return;
+    wait_->stage = stage;
+    change_.waiting = true;
+}
+
+void VideoPlayback::endWait()
+{
+    if (!wait_) return;
+    wait_.reset();
+    change_.waiting = true;
+}
+
+void VideoPlayback::report(std::string_view action, double position)
+{
+    (playsLocalFile() ? fileProgress_ : progress_).report(action, position, now());
+}
+
+} // namespace baander::client

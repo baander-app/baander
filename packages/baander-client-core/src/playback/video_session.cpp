@@ -1,0 +1,590 @@
+#include "baander/client/playback/video_session.h"
+
+#include "baander/client/api/fetch.h"
+#include "baander/client/base/url.h"
+
+#include <algorithm>
+#include <tuple>
+#include <utility>
+
+namespace baander::client {
+
+namespace {
+
+constexpr milliseconds kSecond{1000};
+
+/** Off, where no stream at all would show the one that the file marks as default. */
+VideoSubtitle noSubtitle()
+{
+    VideoSubtitle none;
+    none.stream = -1;
+    return none;
+}
+
+VideoSubtitle subtitleOf(const SubtitleTrack &track)
+{
+    return {
+        .key = track.key,
+        // The listing can name an older revision of a subtitle file than the server has.
+        .revision = isSidecarSubtitleKey(track.key) ? std::string() : track.listingRevision,
+        .stream = track.index,
+        .title = track.title.empty() ? subtitleTrackLabel(track) : track.title,
+        .language = track.language,
+        .fontKeys = track.fontKeys,
+    };
+}
+
+template<class Track>
+const Track *trackWith(const std::vector<Track> &tracks, const std::string &key)
+{
+    const auto found = std::ranges::find(tracks, key, &Track::key);
+    return found == tracks.end() ? nullptr : &*found;
+}
+
+} // namespace
+
+VideoSession::VideoSession(Loop &loop, VideoPlayback &video, ViewingProgress &progress)
+    : loop_(loop)
+    , video_(video)
+    , countdownStep_(loop, [this] { countDown(); })
+{
+    scope_.connect(video_.changed, [this](const VideoChange &change) { videoChanged(change); });
+    scope_.connect(progress.reported, [this](const ProgressReport &report) {
+        if (together_ != nullptr) together_->mirror(report);
+    });
+}
+
+void VideoSession::endUpdate()
+{
+    if (--updates_ > 0 || change_ == VideoSessionChange()) return;
+    const VideoSessionChange change = std::exchange(change_, {});
+    changed(change);
+}
+
+void VideoSession::setApiClient(ApiClient *api)
+{
+    if (api_ == api) return;
+    api_ = api;
+    title_.restart();
+    preferences_.reset();
+    if (api != nullptr) preferences_.emplace(loop_, *api);
+}
+
+// Opening a title.
+
+void VideoSession::open(VideoRequest request)
+{
+    const Update update(*this);
+    begin(std::move(request), {});
+    // A party decides where its video is, so there is nothing for the viewer to start over from.
+    setResumedAt(request_.party.empty() ? played_ : 0);
+}
+
+bool VideoSession::retry()
+{
+    if (request_.videoId.empty()) return false;
+    VideoRequest request = request_;
+    request.startPosition = played_;
+    request.startPaused = false;
+    request.qualityTier.reset();
+    if (quality_ != kAutomaticQuality) request.qualityTier = quality_;
+    begin(std::move(request), chosen_);
+    return true;
+}
+
+void VideoSession::begin(VideoRequest request, Chosen chosen)
+{
+    const Update update(*this);
+    title_.restart();
+    unanswered_ = 0;
+    request_ = std::move(request);
+    request_.startPosition = std::max(0.0, request_.startPosition);
+    if (request_.titleKind.empty()) request_.titleKind = "movie";
+    if (request_.title.empty()) request_.title = request_.titleId;
+    chosen_ = std::move(chosen);
+    played_ = request_.startPosition;
+
+    state_ = State::Loading;
+    errorMessage_.clear();
+    setNotice({});
+    setInformation({}, Information::Loading);
+    audioKey_.clear();
+    subtitleKey_.clear();
+    quality_ = request_.qualityTier.value_or(std::string());
+    if (quality_.empty()) quality_ = kAutomaticQuality;
+    qualityMessage_.clear();
+    episode_ = {};
+    setNext({});
+    change_.state = change_.tracks = change_.quality = change_.intro = true;
+
+    video_.stop();
+    video_.setSubtitleOffset(request_.subtitleOffsetMs);
+    video_.setAudioOffset(request_.audioOffsetMs);
+    if (together_ != nullptr) {
+        together_->watch({.videoId = request_.videoId, .titleKind = request_.titleKind, .titleId = request_.titleId,
+                          .sourceGeneration = request_.sourceGeneration});
+    }
+    if (!request_.localFile.empty()) return startFile();
+    if (api_ == nullptr) return fail(kNoClient);
+    if (request_.videoId.empty()) return fail("No video was requested.");
+    preferences_->watch(request_.videoId, episodeId());
+    video_.awaitStart(played_);
+    askServer();
+}
+
+void VideoSession::fail(const char *message)
+{
+    state_ = State::Failed;
+    errorMessage_ = message;
+    change_.state = true;
+}
+
+void VideoSession::askServer()
+{
+    const std::string episode = episodeId();
+    unanswered_ = episode.empty() ? 3 : 5;
+    askInformation([this] { answered(); });
+    preferences_->load(title_.callback([this](const std::expected<void, Failure> &) { answered(); }));
+    ask("/api/user/settings", [this](const Json &answer) {
+        const bool skips = readUserSwitch(answer, "video.auto_skip_intro").value_or(skipsIntros_);
+        const bool plays = readUserSwitch(answer, "video.autoplay_next_episode").value_or(playsNextEpisode_);
+        if (!ownSkipsIntros_ && std::exchange(skipsIntros_, skips) != skips) change_.settings = true;
+        if (!ownPlaysNextEpisode_ && std::exchange(playsNextEpisode_, plays) != plays) change_.settings = true;
+    });
+    if (episode.empty()) return;
+    const std::string path = "/api/tv/episodes/" + percentEncoded(episode) + "/videos/" + percentEncoded(request_.videoId);
+    ask(path + "/intro-segments", [this](const Json &answer) { episode_.intros = readIntroSegments(answer); });
+    ask(path + "/up-next", [this](const Json &answer) { episode_.successor = readEpisodeSuccessor(answer); });
+}
+
+void VideoSession::ask(std::string path, std::function<void(const Json &)> take)
+{
+    api_->send(getRequest(std::move(path)), title_.callback([this, take = std::move(take)](const ApiAnswer &answer) {
+        const Update update(*this);
+        if (answer.ok()) take(answer.json());
+        answered();
+    }));
+}
+
+void VideoSession::askInformation(std::function<void()> done)
+{
+    fetch(loop_, *api_, getRequest(videoPath("/playback-information")), readPlaybackInformation,
+          title_.callback([this, done = std::move(done)](const std::expected<PlaybackInformation, Failure> &found) {
+              const Update update(*this);
+              if (found) setInformation(*found, Information::Ready);
+              else setInformation({}, Information::Failed);
+              done();
+          }));
+}
+
+void VideoSession::answered()
+{
+    if (--unanswered_ > 0) return;
+    const Update update(*this);
+    const AudioTrack *audio = openingAudio();
+    const SubtitleTrack *subtitle = openingSubtitle();
+    VideoRequest request = request_;
+    if (audio != nullptr) {
+        audioKey_ = audio->key;
+        if (audio->index) request.audioStreamIndex = audio->index;
+    }
+    if (subtitle != nullptr) subtitleKey_ = subtitle->key;
+    request.subtitle = subtitle != nullptr ? subtitleOf(*subtitle) : noSubtitle();
+    state_ = State::Ready;
+    change_.state = change_.tracks = true;
+    video_.play(std::move(request));
+}
+
+void VideoSession::startFile()
+{
+    audioKey_ = chosen_.audio.value_or(std::string());
+    subtitleKey_ = chosen_.subtitle.value_or(std::string());
+    VideoRequest request = request_;
+    if (!chosen_.subtitle) request.subtitle = noSubtitle();
+    state_ = State::Ready;
+    video_.play(std::move(request));
+}
+
+bool VideoSession::jumpWithinDiscTitle(const VideoRequest &request)
+{
+    if (state_ != State::Ready || !isOpen() || !request.discTitle || !request_.discTitle || request.videoId != request_.videoId) return false;
+    const Update update(*this);
+    request_.discTracks = request.discTracks;
+    chosen_ = {};
+    applyOpeningTracks();
+    video_.seek(request.startPosition);
+    return true;
+}
+
+void VideoSession::startOver()
+{
+    const Update update(*this);
+    video_.seek(0);
+    setResumedAt(0);
+}
+
+// What there is to choose from.
+
+std::string VideoSession::episodeId() const
+{
+    // The saved tracks, the intro and the successor of an episode are the server's to tell.
+    return request_.titleKind == "episode" && request_.localFile.empty() ? request_.titleId : std::string();
+}
+
+std::string VideoSession::videoPath(std::string_view route) const
+{
+    return Query().addPresent("party", request_.party).appendedTo("/api/videos/" + percentEncoded(request_.videoId) + std::string(route));
+}
+
+std::string VideoSession::previewPath() const
+{
+    return information_.preview ? videoPath("/timeline-preview") : std::string();
+}
+
+void VideoSession::setInformation(PlaybackInformation information, Information state)
+{
+    information_ = std::move(information);
+    // The source first, then from the highest quality to the lowest.
+    std::ranges::sort(information_.qualityChoices, {}, [](const QualityChoice &choice) {
+        return std::tuple(choice.id != kSourceQuality, -choice.height, choice.id);
+    });
+    informationState_ = state;
+    change_.information = change_.tracks = change_.quality = true;
+}
+
+void VideoSession::reloadInformation()
+{
+    if (informationState_ != Information::Failed || api_ == nullptr) return;
+    const Update update(*this);
+    setInformation({}, Information::Loading);
+    askInformation([this] {
+        // A title that has not started yet picks its tracks when it does.
+        if (state_ == State::Ready && informationState_ == Information::Ready) applyOpeningTracks();
+    });
+}
+
+void VideoSession::readFile()
+{
+    if (!video_.playsLocalFile() || !video_.contents()) return;
+    const ItemContents &contents = *video_.contents();
+    if (!chosen_.audio) {
+        const auto playing = std::ranges::find(contents.audioTracks, contents.playingAudio, &AudioTrack::index);
+        if (playing != contents.audioTracks.end()) audioKey_ = playing->key;
+    }
+    setInformation({.qualityChoices = {}, .audioTracks = contents.audioTracks, .subtitleTracks = contents.subtitleTracks,
+                    .chapters = contents.chapters, .preview = {}}, Information::Ready);
+}
+
+const AudioTrack *VideoSession::openingAudio() const
+{
+    const std::vector<AudioTrack> &tracks = information_.audioTracks;
+    if (chosen_.audio) {
+        if (const AudioTrack *track = trackWith(tracks, *chosen_.audio)) return track;
+    }
+    if (request_.discTracks && request_.discTracks->audioStream) {
+        if (const AudioTrack *track = discTrack(tracks, *request_.discTracks->audioStream, request_.discTracks->audioLanguage)) return track;
+    }
+    return chosenTrack(tracks, preferences_ ? preferences_->audio() : AudioSelection());
+}
+
+const SubtitleTrack *VideoSession::openingSubtitle() const
+{
+    const std::vector<SubtitleTrack> &tracks = information_.subtitleTracks;
+    if (chosen_.subtitle) {
+        if (chosen_.subtitle->empty()) return nullptr;
+        if (const SubtitleTrack *track = trackWith(tracks, *chosen_.subtitle)) return track;
+    }
+    if (request_.discTracks) {
+        const DiscTracks &disc = *request_.discTracks;
+        if (!disc.subtitleStream) return nullptr;
+        if (const SubtitleTrack *track = discTrack(tracks, *disc.subtitleStream, disc.subtitleLanguage)) return track;
+    }
+    return chosenTrack(tracks, preferences_ ? preferences_->subtitle() : SubtitleSelection());
+}
+
+// What the viewer chooses.
+
+void VideoSession::applyOpeningTracks()
+{
+    if (const AudioTrack *audio = openingAudio(); audio != nullptr && audio->key != audioKey_) applyAudio(audio->key);
+    const SubtitleTrack *subtitle = openingSubtitle();
+    const std::string key = subtitle != nullptr ? subtitle->key : std::string();
+    if (key != subtitleKey_) applySubtitle(key);
+}
+
+bool VideoSession::applyAudio(const std::string &key)
+{
+    const AudioTrack *track = trackWith(information_.audioTracks, key);
+    if (track == nullptr) return false;
+    audioKey_ = key;
+    change_.tracks = true;
+    if (track->index) {
+        request_.audioStreamIndex = track->index;
+        video_.selectAudio(*track->index);
+    }
+    return true;
+}
+
+bool VideoSession::applySubtitle(const std::string &key)
+{
+    const SubtitleTrack *track = trackWith(information_.subtitleTracks, key);
+    if (track == nullptr && !key.empty()) return false;
+    subtitleKey_ = key;
+    change_.tracks = true;
+    request_.subtitle = track != nullptr ? subtitleOf(*track) : noSubtitle();
+    video_.selectSubtitle(request_.subtitle);
+    return true;
+}
+
+bool VideoSession::selectAudio(const std::string &key)
+{
+    const Update update(*this);
+    if (!applyAudio(key)) return false;
+    chosen_.audio = key;
+    if (preferences_ && !episodeId().empty()) preferences_->saveAudio(key, saved());
+    return true;
+}
+
+bool VideoSession::selectSubtitle(const std::string &key, bool remember)
+{
+    const Update update(*this);
+    // A subtitle that cannot be shown can fail at once, so its choice is noted before.
+    const std::optional<std::string> before = std::exchange(chosen_.subtitle, key);
+    setNotice({});
+    if (!applySubtitle(key)) {
+        chosen_.subtitle = before;
+        return false;
+    }
+    if (remember && preferences_ && !episodeId().empty()) preferences_->saveSubtitle(key, saved());
+    return true;
+}
+
+SeriesTrackPreferences::Done VideoSession::saved()
+{
+    return scope_.callback([this](const std::expected<void, Failure> &result) {
+        const Update update(*this);
+        if (!result) setNotice(result.error().message);
+    });
+}
+
+bool VideoSession::selectQuality(const std::string &quality)
+{
+    if (request_.discTitle) return false;
+    if (quality != kAutomaticQuality && !std::ranges::contains(information_.qualityChoices, quality, &QualityChoice::id)) return false;
+    if (quality == kSourceQuality && !(video_.delivery() && video_.delivery()->sourceQualityAvailable)) return false;
+    const Update update(*this);
+    if (!video_.selectQuality(quality)) return false;
+    quality_ = quality;
+    qualityMessage_.clear();
+    change_.quality = true;
+    return true;
+}
+
+void VideoSession::setSubtitleOffset(int milliseconds)
+{
+    video_.setSubtitleOffset(milliseconds);
+    request_.subtitleOffsetMs = video_.request().subtitleOffsetMs;
+}
+
+void VideoSession::setAudioOffset(int milliseconds)
+{
+    video_.setAudioOffset(milliseconds);
+    request_.audioOffsetMs = video_.request().audioOffsetMs;
+}
+
+void VideoSession::setSkipsIntros(bool skips)
+{
+    const Update update(*this);
+    ownSkipsIntros_ = true;
+    if (std::exchange(skipsIntros_, skips) != skips) change_.settings = true;
+    follow();
+}
+
+void VideoSession::setPlaysNextEpisode(bool plays)
+{
+    const Update update(*this);
+    ownPlaysNextEpisode_ = true;
+    if (std::exchange(playsNextEpisode_, plays) != plays) change_.settings = true;
+    follow();
+}
+
+void VideoSession::setNotice(const std::string &notice)
+{
+    if (std::exchange(notice_, notice) != notice) change_.notice = true;
+}
+
+void VideoSession::dismissNotice()
+{
+    const Update update(*this);
+    setNotice({});
+}
+
+void VideoSession::setResumedAt(double position)
+{
+    if (std::exchange(resumedAt_, position) != position) change_.resumed = true;
+}
+
+void VideoSession::dismissResume()
+{
+    const Update update(*this);
+    setResumedAt(0);
+}
+
+// What the video does.
+
+bool VideoSession::isOpen() const
+{
+    const VideoState state = video_.state();
+    return !video_.isPresentation() && (state == VideoState::Playing || state == VideoState::Paused || state == VideoState::Loading);
+}
+
+void VideoSession::videoChanged(const VideoChange &change)
+{
+    const Update update(*this);
+    if (change.position && isOpen() && video_.request().videoId == request_.videoId) played_ = video_.position();
+    if (change.delivery) change_.quality = true;
+    if (change.quality) {
+        const std::string quality = video_.request().qualityTier.value_or(kAutomaticQuality);
+        if (std::exchange(quality_, quality) != quality) change_.quality = true;
+    }
+    if (!change.refusedQuality.empty()) {
+        qualityMessage_ = "The chosen quality is not available for this video, so it plays in Auto quality.";
+        change_.quality = true;
+    }
+    if (!change.subtitleFailure.empty()) {
+        chosen_.subtitle.reset();
+        request_.subtitle = noSubtitle();
+        subtitleKey_.clear();
+        change_.tracks = true;
+        setNotice(change.subtitleFailure);
+    }
+    if (change.contents) readFile();
+    follow();
+}
+
+void VideoSession::follow()
+{
+    if (state_ != State::Ready) return;
+    followIntro();
+    followCredits();
+}
+
+void VideoSession::followIntro()
+{
+    const double position = video_.position();
+    const auto inside = std::ranges::find_if(episode_.intros, [&](const IntroSegment &intro) {
+        return intro.end <= video_.duration() && position >= intro.start && position < intro.end;
+    });
+    const std::optional<IntroSegment> intro = inside == episode_.intros.end() ? std::nullopt : std::optional(*inside);
+    const bool could = canSkipIntro();
+    if (std::exchange(episode_.intro, intro) != intro) episode_.introSkipped = false;
+    const bool skips = canSkipIntro() && skipsIntros_ && isPlaying();
+    if (skips) episode_.introSkipped = true;
+    if (canSkipIntro() != could) change_.intro = true;
+    if (skips) video_.seek(intro->end);
+}
+
+void VideoSession::skipIntro()
+{
+    if (!canSkipIntro()) return;
+    const Update update(*this);
+    episode_.introSkipped = true;
+    change_.intro = true;
+    video_.seek(episode_.intro->end);
+}
+
+std::optional<NextEpisode> VideoSession::upcoming() const
+{
+    const std::optional<EpisodeSuccessor> &follows = episode_.successor;
+    if (!playsNextEpisode_ || episode_.isDecided || !follows || !follows->creditsStartSeconds) return {};
+    if (follows->sourceEpisodeId != episodeId() || follows->sourceVideoId != request_.videoId) return {};
+    const double credits = *follows->creditsStartSeconds;
+    const bool isOver = video_.state() == VideoState::Ended;
+    if (credits < 0 || (!isOver && (credits >= video_.duration() || video_.position() < credits))) return {};
+    const std::optional<ViewingItem> &item = isOver ? follows->fileEndSuccessor : follows->successor;
+    if (!item) return {};
+    double start = item->positionSeconds;
+    if (item->videoId == request_.videoId) {
+        if (!isOver && !follows->successorStartSeconds) return {};
+        start = follows->successorStartSeconds.value_or(start);
+    }
+    return NextEpisode{.episodeId = item->titleId, .videoId = item->videoId, .title = item->title, .start = std::max(0.0, start)};
+}
+
+void VideoSession::followCredits()
+{
+    const std::optional<NextEpisode> next = upcoming();
+    const bool runs = isPlaying() || video_.state() == VideoState::Ended;
+    if (next != next_ && (!next || next_ || runs)) setNext(next);
+    if (!next_) return;
+    if (!runs) {
+        countdownLeft_ = countdown();
+        countdownStep_.stop();
+    } else if (!countdownStep_.isActive()) {
+        runCountdown();
+    }
+}
+
+void VideoSession::setNext(std::optional<NextEpisode> next)
+{
+    if (next && !next_ && together_ != nullptr) together_->reportCredits(video_.position(), loop_.wallNow());
+    countdownStep_.stop();
+    countdownLeft_ = next ? countdownDuration_ : milliseconds(0);
+    next_ = std::move(next);
+    change_.countdown = true;
+}
+
+void VideoSession::runCountdown()
+{
+    // The viewer sees whole seconds, so a step goes to the next one.
+    const milliseconds part = countdownLeft_ % kSecond;
+    const milliseconds step = std::min(countdownLeft_, part > milliseconds(0) ? part : kSecond);
+    countdownLeft_ -= step;
+    countdownStep_.start(step);
+}
+
+void VideoSession::countDown()
+{
+    const Update update(*this);
+    change_.countdown = true;
+    if (countdownLeft_ > milliseconds(0)) runCountdown();
+    else playNext();
+}
+
+void VideoSession::cancelCountdown()
+{
+    const Update update(*this);
+    episode_.isDecided = true;
+    setNext({});
+}
+
+void VideoSession::playNext()
+{
+    const NextEpisode next = *next_;
+    episode_.isDecided = true;
+    setNext({});
+    auto open = title_.callback([this, next] {
+        const Update update(*this);
+        change_.nextEpisode = next;
+        setResumedAt(0);
+        VideoRequest request = request_;
+        request.videoId = next.videoId;
+        request.title = next.title;
+        request.titleKind = "episode";
+        request.titleId = next.episodeId;
+        request.requestId.clear();
+        request.startPosition = next.start;
+        request.startPaused = false;
+        request.audioStreamIndex.reset();
+        request.subtitle = {};
+        request.audioOffsetMs = request.subtitleOffsetMs = 0;
+        request.discTitle = false;
+        request.discTracks.reset();
+        begin(std::move(request), {});
+    });
+    // The server chooses the next episode's tracks by the choices that are being saved.
+    if (preferences_) preferences_->whenIdle(open);
+    else open();
+}
+
+} // namespace baander::client

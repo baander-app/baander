@@ -143,6 +143,8 @@ add_library(baander-client STATIC
     src/media/viewing_client.cpp
     src/media/viewing_progress.cpp
     src/members/pin_store.cpp
+    src/members/watch_together.cpp
+    src/members/watch_together_reporter.cpp
     src/party/parties.cpp
     src/party/party_client.cpp
     src/party/party_clock.cpp
@@ -152,6 +154,7 @@ add_library(baander-client STATIC
     src/party/reasons.cpp
     src/party/recap.cpp
     src/party/standing.cpp
+    src/playback/encoded_session.cpp
     src/playback/endpoint_client.cpp
     src/playback/music_playback.cpp
     src/playback/music_queue_store.cpp
@@ -163,6 +166,8 @@ add_library(baander-client STATIC
     src/playback/session_client.cpp
     src/playback/song_lookup.cpp
     src/playback/track_sources.cpp
+    src/playback/video_playback.cpp
+    src/playback/video_session.cpp
     src/playback/video_title.cpp
     src/settings/account.cpp
     src/settings/equalizer.cpp

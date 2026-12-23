@@ -61,7 +61,20 @@ baander_player_item describe(const PlayerItem &item, const std::vector<baander_s
         .level = item.level,
         .sound = sound.data(),
         .sound_count = sound.size(),
+        .frame_rate = item.frameRate,
+        .loops = item.loops ? 1 : 0,
+        .stays_at_end = item.staysAtEnd ? 1 : 0,
     };
+}
+
+std::int32_t numberOf(TrackKind kind)
+{
+    switch (kind) {
+    case TrackKind::Video: return BAANDER_TRACK_VIDEO;
+    case TrackKind::Audio: return BAANDER_TRACK_AUDIO;
+    case TrackKind::Subtitle: return BAANDER_TRACK_SUBTITLE;
+    }
+    return BAANDER_TRACK_VIDEO;
 }
 
 PlayerEnd endOf(double value)
@@ -104,7 +117,17 @@ PlayerAbilities PlatformPlayer::abilities() const
         .audioDelay = has(BAANDER_PLAYER_AUDIO_DELAY),
         .outputs = has(BAANDER_PLAYER_OUTPUTS),
         .analysis = has(BAANDER_PLAYER_ANALYSIS),
+        .trackSelection = has(BAANDER_PLAYER_TRACK_SELECTION),
+        .subtitles = has(BAANDER_PLAYER_SUBTITLES),
     };
+}
+
+std::expected<void, std::string> PlatformPlayer::prepare()
+{
+    if (platform_.player->prepare == nullptr) return {};
+    baander_output reason;
+    if (!platform_.ended && tell(&baander_player::prepare, &reason) == BAANDER_DONE) return {};
+    return std::unexpected(std::move(reason.text));
 }
 
 std::expected<void, std::string> PlatformPlayer::open(const PlayerItem &item, bool paused)
@@ -172,6 +195,39 @@ void PlatformPlayer::setAudioDelay(ItemId id, double seconds)
     tell(&baander_player::set_audio_delay, numberOf(id), seconds);
 }
 
+bool PlatformPlayer::selectTrack(ItemId id, TrackKind kind, std::optional<int> stream)
+{
+    return tell(&baander_player::select_track, numberOf(id), numberOf(kind), stream.value_or(-1)) != 0;
+}
+
+bool PlatformPlayer::showSubtitleFile(ItemId id, const SubtitleFile &file)
+{
+    std::vector<baander_subtitle_font> fonts;
+    for (const SubtitleFont &font : file.fonts) {
+        fonts.push_back({.key = bytesOf(font.key), .bytes = bytesOf(font.bytes), .mime_type = bytesOf(font.mimeType)});
+    }
+    const baander_subtitle_file described{
+        .size = sizeof(baander_subtitle_file),
+        .bytes = bytesOf(file.bytes),
+        .format = bytesOf(file.format),
+        .title = bytesOf(file.title),
+        .language = bytesOf(file.language),
+        .fonts = fonts.data(),
+        .font_count = fonts.size(),
+    };
+    return tell(&baander_player::show_subtitle_file, numberOf(id), &described) != 0;
+}
+
+void PlatformPlayer::hideSubtitleFile(ItemId id)
+{
+    tell(&baander_player::hide_subtitle_file, numberOf(id));
+}
+
+void PlatformPlayer::setSubtitleDelay(ItemId id, double seconds)
+{
+    tell(&baander_player::set_subtitle_delay, numberOf(id), seconds);
+}
+
 bool PlatformPlayer::isExact(ItemId id) const
 {
     return platform_.player->is_exact != nullptr && tell(&baander_player::is_exact, numberOf(id)) != 0;
@@ -233,6 +289,10 @@ bool PlatformPlayer::report(std::int32_t event, std::int64_t id, double value)
     case BAANDER_BUFFER_WANTED: return later(&PlayerHandlers::bufferWanted, of), true;
     case BAANDER_BUFFER_GREW: return later(&PlayerHandlers::bufferGrew, of), true;
     case BAANDER_BUFFER_FAILED: return later(&PlayerHandlers::bufferFailed, of), true;
+    case BAANDER_ITEM_BUFFERED: return later(&PlayerHandlers::buffered, of, value), true;
+    case BAANDER_ITEM_FRAME_RATE: return later(&PlayerHandlers::frameRate, of, value), true;
+    case BAANDER_ITEM_HDR: return later(&PlayerHandlers::hdrChanged, of, value != 0), true;
+    case BAANDER_ITEM_PASSTHROUGH: return later(&PlayerHandlers::passthroughChanged, of, value != 0), true;
     default: return false;
     }
 }
@@ -240,6 +300,11 @@ bool PlatformPlayer::report(std::int32_t event, std::int64_t id, double value)
 void PlatformPlayer::reportOutputs(std::vector<AudioOutput> outputs)
 {
     later(&PlayerHandlers::outputsChanged, std::move(outputs));
+}
+
+void PlatformPlayer::reportContents(std::int64_t id, ItemContents contents)
+{
+    later(&PlayerHandlers::contentsChanged, static_cast<std::uint64_t>(id), std::move(contents));
 }
 
 } // namespace baander::client::c

@@ -31,6 +31,10 @@ public:
         std::vector<SoundStage> sound;
         double audioDelay = 0;
         bool started = false;
+        /** The streams that were chosen; no value for no subtitles. */
+        std::map<TrackKind, std::optional<int>> tracks;
+        std::optional<SubtitleFile> subtitleFile;
+        double subtitleDelay = 0;
     };
 
     enum class Opening { Works, Fails, NeverAnswers };
@@ -46,6 +50,12 @@ public:
 
     void setHandlers(PlayerHandlers handlers) override { handlers_ = std::move(handlers); }
     PlayerAbilities abilities() const override { return has; }
+
+    std::expected<void, std::string> prepare() override
+    {
+        if (broken) return std::unexpected(*broken);
+        return {};
+    }
 
     std::expected<void, std::string> open(const PlayerItem &item, bool paused) override
     {
@@ -125,6 +135,36 @@ public:
         if (Item *item = find(id)) item->audioDelay = seconds;
     }
 
+    bool selectTrack(ItemId id, TrackKind kind, std::optional<int> stream) override
+    {
+        require(kind == TrackKind::Subtitle ? has.subtitles : has.trackSelection);
+        Item *item = find(id);
+        if (item == nullptr || !knowsTracks) return false;
+        item->tracks[kind] = stream;
+        return true;
+    }
+
+    bool showSubtitleFile(ItemId id, const SubtitleFile &file) override
+    {
+        require(has.subtitles);
+        Item *item = find(id);
+        if (item == nullptr || !readsSubtitles) return false;
+        item->subtitleFile = file;
+        return true;
+    }
+
+    void hideSubtitleFile(ItemId id) override
+    {
+        require(has.subtitles);
+        if (Item *item = find(id)) item->subtitleFile.reset();
+    }
+
+    void setSubtitleDelay(ItemId id, double seconds) override
+    {
+        require(has.subtitles);
+        if (Item *item = find(id)) item->subtitleDelay = seconds;
+    }
+
     bool isExact(ItemId id) const override { return exact && exclusive && id == currentId() && volume == 1 && !muted; }
 
     void setVolume(double to) override { volume = to; }
@@ -175,6 +215,7 @@ public:
     void end(PlayerEnd reason = PlayerEnd::Finished)
     {
         const ItemId ended = currentId();
+        if (reason == PlayerEnd::Finished && current().staysAtEnd) return handlers_.ended(ended, reason);
         items.pop_front();
         handlers_.ended(ended, reason);
         if (!items.empty() && !items.front().started) start(currentId());
@@ -186,7 +227,7 @@ public:
     static PlayerAbilities allAbilities()
     {
         return {.followingItems = true, .gapless = true, .secondItem = true, .processing = true,
-                .exclusiveOutput = true, .audioDelay = true, .outputs = true, .analysis = true};
+                .exclusiveOutput = true, .audioDelay = true, .outputs = true, .analysis = true, .trackSelection = true, .subtitles = true};
     }
 
     PlayerAbilities has = allAbilities();
@@ -194,6 +235,9 @@ public:
     std::optional<std::string> broken;
     Opening opening = Opening::Works;
     bool exact = true;
+    /** selectTrack() and showSubtitleFile() work. */
+    bool knowsTracks = true;
+    bool readsSubtitles = true;
 
     /** The current item and those that follow it. */
     std::deque<Item> items;
@@ -213,7 +257,12 @@ public:
 private:
     static Item newItem(const PlayerItem &item)
     {
-        return {.opened = item, .paused = false, .position = item.start, .level = item.level, .sound = item.sound};
+        Item made;
+        made.opened = item;
+        made.position = item.start;
+        made.level = item.level;
+        made.sound = item.sound;
+        return made;
     }
 
     static void require(bool ability)

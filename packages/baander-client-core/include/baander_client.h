@@ -113,7 +113,14 @@ enum
     /** `follow_outputs` and `set_output` */
     BAANDER_PLAYER_OUTPUTS = 64,
     /** The app can measure the sound while the player processes it, for a screen that draws it. */
-    BAANDER_PLAYER_ANALYSIS = 128
+    BAANDER_PLAYER_ANALYSIS = 128,
+    /** `select_track` for picture and sound. Without it the server makes a stream with the chosen ones. */
+    BAANDER_PLAYER_TRACK_SELECTION = 256,
+    /**
+     * `select_track` for subtitles, `show_subtitle_file`, `hide_subtitle_file` and `set_subtitle_delay`.
+     * Without them the server draws the subtitle into the picture.
+     */
+    BAANDER_PLAYER_SUBTITLES = 512
 };
 
 /** One step of the processing between a decoder and the output, and what its `values` are in order. */
@@ -153,7 +160,42 @@ typedef struct baander_player_item
     /** The processing of its sound, in order. A player that can do none ignores it. */
     const baander_sound_stage *sound;
     size_t sound_count;
+    /** The pictures of a video in a second, for a screen that can show each one equally long; 0 when unknown. */
+    double frame_rate;
+    /** 1 for an item that starts again at its end, so that only a failure ends it. */
+    int32_t loops;
+    /** 1 for an item that shows its last picture after its end, where `seek` and `set_paused` go on with it. */
+    int32_t stays_at_end;
 } baander_player_item;
+
+/** A stream in the file of an item. */
+enum
+{
+    BAANDER_TRACK_VIDEO = 0,
+    BAANDER_TRACK_AUDIO = 1,
+    BAANDER_TRACK_SUBTITLE = 2
+};
+
+typedef struct baander_subtitle_font
+{
+    /** The server's name for it, which may be used as a file name. */
+    baander_bytes key;
+    baander_bytes bytes;
+    baander_bytes mime_type;
+} baander_subtitle_font;
+
+/** A subtitle that is no part of the video's file, with the name and the fonts to show it with. */
+typedef struct baander_subtitle_file
+{
+    size_t size;
+    baander_bytes bytes;
+    /** `vtt` or `ass` */
+    baander_bytes format;
+    baander_bytes title;
+    baander_bytes language;
+    const baander_subtitle_font *fonts;
+    size_t font_count;
+} baander_subtitle_file;
 
 /**
  * The app's player. It plays the items the core names; which item, when and how loud is the core's
@@ -169,6 +211,11 @@ typedef struct baander_player
     /** The sum of its BAANDER_PLAYER_*, which stay the same for the life of the client. */
     int32_t abilities;
 
+    /**
+     * Gets ready for a video whose media is not known yet. BAANDER_FAILED when this player cannot play at
+     * all, so that the server is not asked for anything. Null when there is nothing to do.
+     */
+    int32_t (*prepare)(void *context, baander_output *output);
     /**
      * Makes this the current item, in place of every other one. BAANDER_FAILED when this player cannot
      * play at all.
@@ -197,6 +244,17 @@ typedef struct baander_player
     void (*set_sound)(void *context, int64_t item, const baander_sound_stage *sound, size_t count);
     /** Plays the sound this much later than the picture; negative for earlier. */
     void (*set_audio_delay)(void *context, int64_t item, double seconds);
+    /**
+     * Plays the stream with this FFmpeg index in the file, or shows no subtitles for a negative one. 0 when
+     * the file has no such stream, or the player has not read its streams yet.
+     */
+    int32_t (*select_track)(void *context, int64_t item, int32_t kind, int32_t stream);
+    /** Shows this subtitle in place of any other; 0 when that failed. */
+    int32_t (*show_subtitle_file)(void *context, int64_t item, const baander_subtitle_file *file);
+    /** Takes the file of `show_subtitle_file` away, if there is one. */
+    void (*hide_subtitle_file)(void *context, int64_t item);
+    /** Shows every subtitle of the item this much later; negative for earlier. */
+    void (*set_subtitle_delay)(void *context, int64_t item, double seconds);
     /** 1 when the samples of the item reach the output as they were decoded, 0 while that is unknown. */
     int32_t (*is_exact)(void *context, int64_t item);
 
@@ -389,8 +447,8 @@ enum
     /** The item goes on, or stands at its new position when paused, after it was opened or moved. */
     BAANDER_ITEM_SETTLED = 2,
     /**
-     * Nothing more comes of the item, for the reason in `value`, one of BAANDER_END_*. Neither `close` nor
-     * an item in its place makes this event.
+     * Nothing more comes of the item, unless it stays at its end and is moved. The reason in `value` is one
+     * of BAANDER_END_*. Neither `close` nor an item in its place makes this event.
      */
     BAANDER_ITEM_ENDED = 3,
     /** Seconds, some times a second while the item plays. */
@@ -409,7 +467,15 @@ enum
     BAANDER_BUFFER_WANTED = 10,
     BAANDER_BUFFER_GREW = 11,
     /** The buffer cannot keep its bytes, for example on a full disk. */
-    BAANDER_BUFFER_FAILED = 12
+    BAANDER_BUFFER_FAILED = 12,
+    /** The item is in memory up to here; seconds, 0 when that is unknown. */
+    BAANDER_ITEM_BUFFERED = 13,
+    /** The pictures in a second, as they were found in the file. */
+    BAANDER_ITEM_FRAME_RATE = 14,
+    /** 1 when the screen shows the picture in high dynamic range, 0 when it does not. */
+    BAANDER_ITEM_HDR = 15,
+    /** 1 when the sound output decodes the sound itself, 0 when the player does. */
+    BAANDER_ITEM_PASSTHROUGH = 16
 };
 
 /** Why an item ended. */
@@ -435,6 +501,47 @@ typedef struct baander_audio_output
 
 /** All outputs there are now, after `follow_outputs`. */
 int32_t baander_client_player_outputs(baander_client *client, const baander_audio_output *outputs, size_t count);
+
+/** What a track is besides its kind. */
+enum
+{
+    BAANDER_TRACK_DEFAULT = 1,
+    BAANDER_TRACK_COMMENTARY = 2,
+    BAANDER_TRACK_FORCED = 4,
+    /** For people who do not hear the sound. */
+    BAANDER_TRACK_SDH = 8,
+    /** A subtitle that is a series of pictures. */
+    BAANDER_TRACK_PICTURES = 16,
+    /** The audio track that plays. */
+    BAANDER_TRACK_PLAYING = 32
+};
+
+typedef struct baander_track
+{
+    /** BAANDER_TRACK_AUDIO or BAANDER_TRACK_SUBTITLE */
+    int32_t kind;
+    /** Its FFmpeg index in the file. */
+    int32_t stream;
+    baander_bytes language;
+    baander_bytes title;
+    baander_bytes codec;
+    /** 0 when unknown. */
+    int32_t channels;
+    /** The sum of its BAANDER_TRACK_DEFAULT to BAANDER_TRACK_PLAYING. */
+    int32_t flags;
+} baander_track;
+
+typedef struct baander_chapter
+{
+    /** Seconds */
+    double start;
+    double end;
+    baander_bytes title;
+} baander_chapter;
+
+/** All tracks and chapters of the item's file, again whenever they change. */
+int32_t baander_client_player_contents(baander_client *client, int64_t item, const baander_track *tracks, size_t track_count,
+                                       const baander_chapter *chapters, size_t chapter_count);
 
 #ifdef __cplusplus
 }

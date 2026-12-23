@@ -33,8 +33,8 @@ when `BAANDER_TV_KIOSK=1` or the `baander-tv` session is set. `--help` and
 builds the member's custom DSP chain from the saved audio preferences so the
 desktop, TV shell and web player choose the same equalizer bands, parametric
 filters, dynamics, stereo width, crossfeed, loudness contour and normalisation.
-`VideoPlaybackEngine` negotiates delivery, signs media URLs, retries a stale sidecar
-subtitle and restores the previous refresh rate when playback ends. On macOS,
+`VideoPlaybackEngine` plays video through the client core's `VideoPlayback`, matches the
+display's refresh rate to the video and restores the previous rate when playback ends. On macOS,
 Windows and Linux without LayerShellQt it renders through `MpvVideoSurface` using a
 libmpv OpenGL render context; on the Linux TV box the overlay uses LayerShellQt and
 mpv's native output window. `LyricsModel` shows the lyrics that the client core reads and

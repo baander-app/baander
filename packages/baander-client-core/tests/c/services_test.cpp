@@ -89,6 +89,8 @@ TEST_CASE("a client needs the whole table")
     SUBCASE("with a player of this size") { app.player.size -= sizeof(void *); }
     SUBCASE("with a player that can open") { app.player.open = nullptr; }
     SUBCASE("with a player that has the functions of its abilities") { app.player.open_beside = nullptr; }
+    SUBCASE("with a player that can select what it says it can") { app.player.select_track = nullptr; }
+    SUBCASE("with a player that can show the subtitles it says it can") { app.player.show_subtitle_file = nullptr; }
     SUBCASE("with a place for the bytes of a player's buffer") { app.platform.http_receive = nullptr; }
     CHECK(app.create() == nullptr);
     CHECK(app.releases == 0);
@@ -357,6 +359,7 @@ TEST_CASE("an app may play nothing")
     CHECK(app.client->player() == nullptr);
     CHECK(baander_client_player_event(app.client, BAANDER_ITEM_STARTED, 1, 0) == BAANDER_MISSING);
     CHECK(baander_client_player_outputs(app.client, nullptr, 0) == BAANDER_MISSING);
+    CHECK(baander_client_player_contents(app.client, 1, nullptr, 0, nullptr, 0) == BAANDER_MISSING);
     baander_client_destroy(app.client);
 }
 
@@ -373,8 +376,14 @@ TEST_CASE("a player leaves out the functions of abilities it lacks")
     app.player.set_exclusive = nullptr;
     app.player.set_output = nullptr;
     app.player.follow_outputs = nullptr;
+    app.player.prepare = nullptr;
+    app.player.select_track = nullptr;
+    app.player.show_subtitle_file = nullptr;
+    app.player.hide_subtitle_file = nullptr;
+    app.player.set_subtitle_delay = nullptr;
     REQUIRE(app.create() != nullptr);
     CHECK_FALSE(app.client->player()->isExact(1));
+    CHECK(app.client->player()->prepare().has_value());
     const PlayerAbilities abilities = app.client->player()->abilities();
     CHECK(abilities.gapless);
     CHECK_FALSE(abilities.followingItems);
@@ -384,6 +393,8 @@ TEST_CASE("a player leaves out the functions of abilities it lacks")
     CHECK_FALSE(abilities.audioDelay);
     CHECK_FALSE(abilities.outputs);
     CHECK_FALSE(abilities.analysis);
+    CHECK_FALSE(abilities.trackSelection);
+    CHECK_FALSE(abilities.subtitles);
     baander_client_destroy(app.client);
 }
 
@@ -399,6 +410,8 @@ TEST_CASE_FIXTURE(Fixture, "the player is the app's")
     CHECK(abilities.audioDelay);
     CHECK(abilities.outputs);
     CHECK(abilities.analysis);
+    CHECK(abilities.trackSelection);
+    CHECK(abilities.subtitles);
 
     SUBCASE("and gets whole items")
     {
@@ -428,7 +441,16 @@ TEST_CASE_FIXTURE(Fixture, "the player is the app's")
         CHECK(app.items.at(8).buffer == 3);
         CHECK(app.items.at(8).sound.empty());
         CHECK_FALSE(player.openBeside({.id = 9, .url = {}, .sound = {}}));
+        CHECK(player.open({.id = 11, .url = {}, .frameRate = 24, .staysAtEnd = true}, false).has_value());
+        CHECK(app.items.at(11).frameRate == 24);
+        CHECK(app.items.at(11).staysAtEnd);
+        CHECK_FALSE(app.items.at(11).loops);
+        CHECK(player.open({.id = 12, .url = {}, .loops = true}, false).has_value());
+        CHECK(app.items.at(12).loops);
+        CHECK_FALSE(app.items.at(12).staysAtEnd);
+        CHECK(player.prepare().has_value());
         app.playerFailure = "There is no sound card.";
+        CHECK(player.prepare().error() == "There is no sound card.");
         CHECK(player.open({.id = 10, .url = {}, .sound = {}}, false).error() == "There is no sound card.");
     }
     SUBCASE("and is told each command")
@@ -458,11 +480,27 @@ TEST_CASE_FIXTURE(Fixture, "the player is the app's")
             {"set_speed", 0, 1.02}, {"set_exclusive", 0, 1}, {"set_output hdmi"}, {"follow_outputs"}, {"end_buffer", 4, 1},
             {"end_buffer", 5, 0}, {"drop_buffer", 5}});
     }
+    SUBCASE("and chooses streams and subtitles")
+    {
+        CHECK(player.selectTrack(7, TrackKind::Video, 0));
+        CHECK(player.selectTrack(7, TrackKind::Audio, 2));
+        CHECK_FALSE(player.selectTrack(7, TrackKind::Subtitle, 9));
+        CHECK(player.selectTrack(7, TrackKind::Subtitle, {}));
+        CHECK(player.showSubtitleFile(7, {.bytes = "WEBVTT", .format = "vtt", .title = "Dansk", .language = "da",
+                                          .fonts = {{.key = "f5", .bytes = "FONT", .mimeType = "font/ttf"}}}));
+        player.setSubtitleDelay(7, 0.5);
+        player.hideSubtitleFile(7);
+        CHECK(app.items.at(7).subtitle == std::vector<std::string>{"Dansk", "da", "vtt", "WEBVTT", "f5 font/ttf FONT"});
+        CHECK(app.commands == std::vector<Command>{
+            {"select_track 0", 7, 0}, {"select_track 1", 7, 2}, {"select_track 2", 7, 9}, {"select_track 2", 7, -1},
+            {"show_subtitle_file", 7, 1}, {"set_subtitle_delay", 7, 0.5}, {"hide_subtitle_file", 7}});
+    }
     SUBCASE("and is not called after the end")
     {
         baander_client::Use use(*app.client);
         baander_client_destroy(app.client);
         const int calls = app.calls;
+        CHECK_FALSE(player.prepare().has_value());
         CHECK_FALSE(player.open({.id = 7, .url = {}, .sound = {}}, false).has_value());
         CHECK_FALSE(player.append({.id = 8, .url = {}, .sound = {}}));
         CHECK(player.position(7) == 0);
@@ -474,6 +512,7 @@ TEST_CASE_FIXTURE(Fixture, "the player is the app's")
 TEST_CASE_FIXTURE(Fixture, "what the player reports arrives in the next run")
 {
     std::vector<std::string> said;
+    ItemContents contents;
     const auto word = [&said](std::string name) {
         return [&said, name](auto... values) { said.push_back(name + (std::string() + ... + (' ' + std::to_string(static_cast<int>(values))))); };
     };
@@ -484,6 +523,14 @@ TEST_CASE_FIXTURE(Fixture, "what the player reports arrives in the next run")
         .position = word("position"),
         .duration = word("duration"),
         .sampleRate = word("sampleRate"),
+        .buffered = word("buffered"),
+        .contentsChanged = [&](ItemId id, const ItemContents &found) {
+            said.push_back("contents " + std::to_string(id));
+            contents = found;
+        },
+        .frameRate = word("frameRate"),
+        .hdrChanged = word("hdrChanged"),
+        .passthroughChanged = word("passthroughChanged"),
         .pauseChanged = word("pauseChanged"),
         .waitingChanged = word("waitingChanged"),
         .exactnessChanged = word("exactnessChanged"),
@@ -512,20 +559,39 @@ TEST_CASE_FIXTURE(Fixture, "what the player reports arrives in the next run")
     report(BAANDER_ITEM_ENDED, BAANDER_END_FINISHED);
     report(BAANDER_ITEM_ENDED, BAANDER_END_FAILED);
     report(BAANDER_ITEM_ENDED, BAANDER_END_NO_OUTPUT);
+    report(BAANDER_ITEM_BUFFERED, 90);
+    report(BAANDER_ITEM_FRAME_RATE, 24);
+    report(BAANDER_ITEM_HDR, 1);
+    report(BAANDER_ITEM_PASSTHROUGH, 1);
     CHECK(report(0) == BAANDER_MISSING);
     CHECK(report(99) == BAANDER_MISSING);
     const std::array outputs{baander_audio_output{bytes("hdmi"), bytes("Television")}, baander_audio_output{bytes("usb"), bytes("Headphones")}};
     CHECK(baander_client_player_outputs(app.client, outputs.data(), outputs.size()) == BAANDER_DONE);
+    const std::array tracks{
+        baander_track{.kind = BAANDER_TRACK_VIDEO, .stream = 0, .language = {}, .title = {}, .codec = bytes("hevc"), .channels = 0, .flags = 0},
+        baander_track{.kind = BAANDER_TRACK_AUDIO, .stream = 1, .language = bytes("en"), .title = bytes("Director"), .codec = bytes("aac"),
+                      .channels = 6, .flags = BAANDER_TRACK_DEFAULT | BAANDER_TRACK_COMMENTARY | BAANDER_TRACK_PLAYING},
+        baander_track{.kind = BAANDER_TRACK_SUBTITLE, .stream = 3, .language = bytes("da"), .title = {}, .codec = bytes("dvd_subtitle"),
+                      .channels = 0, .flags = BAANDER_TRACK_FORCED | BAANDER_TRACK_SDH | BAANDER_TRACK_PICTURES}};
+    const baander_chapter chapter{.start = 0, .end = 90, .title = bytes("Opening")};
+    CHECK(baander_client_player_contents(app.client, 7, tracks.data(), tracks.size(), &chapter, 1) == BAANDER_DONE);
     app.run();
     CHECK(said == std::vector<std::string>{
         "started 7", "settled 7", "position 7 61", "duration 7 200", "sampleRate 7 44100", "pauseChanged 7 1", "waitingChanged 7 1",
         "exactnessChanged", "bufferWanted 7", "bufferGrew 7", "bufferFailed 7", "ended 7 0", "ended 7 1", "ended 7 2",
-        "hdmi=Television", "usb=Headphones"});
+        "buffered 7 90", "frameRate 7 24", "hdrChanged 7 1", "passthroughChanged 7 1", "hdmi=Television", "usb=Headphones", "contents 7"});
+    CHECK(contents == ItemContents{
+        .audioTracks = {{.key = "1", .index = 1, .language = "en", .title = "Director", .codec = "aac", .channels = 6,
+                         .isDefault = true, .isCommentary = true}},
+        .subtitleTracks = {{.key = "3", .sourceKind = "embedded", .listingRevision = {}, .fontKeys = {}, .index = 3, .language = "da",
+                            .title = {}, .codec = "dvd_subtitle", .isDefault = false, .isForced = true, .isSdh = true, .isText = false}},
+        .chapters = {{.start = 0, .end = 90, .title = "Opening"}},
+        .playingAudio = 1});
 
     app.client->player()->setHandlers({});
     report(BAANDER_ITEM_STARTED);
     app.run();
-    CHECK(said.size() == 16);
+    CHECK(said.size() == 21);
 }
 
 TEST_CASE_FIXTURE(Fixture, "a request fills a buffer of the player")

@@ -112,12 +112,14 @@ add_executable(baander_client_tests
     media/viewing_progress_test.cpp
     media/viewing_test.cpp
     members/pin_store_test.cpp
+    members/watch_together_test.cpp
     party/party_client_test.cpp
     party/party_clock_test.cpp
     party/party_playback_test.cpp
     party/reasons_test.cpp
     party/standing_test.cpp
     platform/player_test.cpp
+    playback/encoded_session_test.cpp
     playback/endpoint_client_test.cpp
     playback/music_interruption_test.cpp
     playback/music_playback_test.cpp
@@ -130,6 +132,8 @@ add_executable(baander_client_tests
     playback/session_client_test.cpp
     playback/song_lookup_test.cpp
     playback/track_sources_test.cpp
+    playback/video_playback_test.cpp
+    playback/video_session_test.cpp
     playback/video_title_test.cpp
     settings/account_test.cpp
     settings/equalizer_files_test.cpp

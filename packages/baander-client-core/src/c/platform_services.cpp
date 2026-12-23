@@ -74,7 +74,10 @@ bool isComplete(const baander_player &player)
         && has(BAANDER_PLAYER_PROCESSING, player.set_sound)
         && has(BAANDER_PLAYER_EXCLUSIVE_OUTPUT, player.set_exclusive, player.is_exact)
         && has(BAANDER_PLAYER_AUDIO_DELAY, player.set_audio_delay)
-        && has(BAANDER_PLAYER_OUTPUTS, player.follow_outputs, player.set_output);
+        && has(BAANDER_PLAYER_OUTPUTS, player.follow_outputs, player.set_output)
+        && has(BAANDER_PLAYER_TRACK_SELECTION, player.select_track)
+        && has(BAANDER_PLAYER_SUBTITLES, player.select_track, player.show_subtitle_file, player.hide_subtitle_file,
+               player.set_subtitle_delay);
 }
 
 std::unique_ptr<Platform> copyOf(const baander_platform *table)

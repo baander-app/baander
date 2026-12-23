@@ -4,6 +4,7 @@
 #include "baander/client/api/failure.h"
 #include "baander/client/base/scope.h"
 #include "baander/client/base/timer.h"
+#include "baander/client/media/subtitle_file.h"
 
 #include <expected>
 #include <functional>
@@ -13,15 +14,6 @@
 #include <vector>
 
 namespace baander::client {
-
-struct SubtitleFont
-{
-    std::string key;
-    std::string bytes;
-    std::string mimeType;
-
-    friend bool operator==(const SubtitleFont &, const SubtitleFont &) = default;
-};
 
 /** A subtitle file and the fonts it is drawn with. */
 struct SubtitleAssets

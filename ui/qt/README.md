@@ -37,26 +37,21 @@ another member's playback transfer prepare with the TV prompt, member switch or 
 `Baander.Screens` module holds the picker, PIN entry, member settings, TV prompt and send failure
 screens beside the catalog, sign-in and playback screens.
 
-`playback` negotiates delivery for a video, loads the resulting signed URL in an in-process libmpv handle with
-`start=` for resume, places the native fullscreen video window on the display that holds the app window,
-waits for an encoded stream to finish preparing, keeps the source's full runtime on the
-progress bar while an encoded EVENT playlist grows, seeks an encoded stream through its transcode session and
-waits for the worker's new generation, heartbeats and pauses its transcode session while loaded, and cancels it
-on stop or failure, selects embedded tracks by FFmpeg stream index, reports viewing progress at the web player's cadence
-(offline reports stay queued with their original `reportedAt`), matches the output refresh rate through a
-`DisplayModeController` backend, and renegotiates when a signature expires or a stream breaks off. A title ends within
-the last ten seconds of its length; it stays loaded, so Play starts it again. A stream that stops earlier is fetched
-again from that position, and playback fails when the new stream brings nothing further. An independent sidecar subtitle
-is fetched through the signed subtitle-asset route instead of the delivery URL: the engine signs
-`/api/videos/{videoPublicId}/subtitle-assets/{key}/sign`, retries `503` preparation answers, stores the VTT or ASS
-script and any attached ASS fonts in a temporary directory for the playback lifetime, and loads it into mpv with
-`sub-add`; switching tracks or stopping removes the old external track with `sub-remove` and deletes its files. The
-subtitle offset is applied with `sub-delay` and authored ASS styles are kept with `sub-ass-override=no`. Sidecar
-revision checks use the signed asset grant's revision; a stale listing revision is retried once without the stale
-expected value. Embedded stream selection stays available alongside sidecar tracks, and a missing or failed sidecar
-transitions the engine to its error state. The box capability profile
-declares Matroska, MP4, WebM, H.264, HEVC, AV1, VVC, ten-bit HDR and passthrough codecs (`ac3`, `eac3`, `dts`, `truehd`);
-disc titles request the `source` quality tier. On Linux, mpv runs in `NativeWindow` mode with `demuxer-max-bytes`
+`playback` puts the client core's `VideoPlayback` and `VideoSession` behind `VideoPlaybackEngine` and
+`VideoPlayerSession`. The core chooses the delivery, keeps an encoded stream's transcode session alive, resumes,
+reports viewing progress and asks for a new stream when a signature or a session expires or a stream breaks off. A
+title ends within the last ten seconds of its length; it stays loaded, so Play starts it again. `MpvVideoPlayer`
+plays what the core names in an in-process libmpv handle: it opens the address with `start=` for resume, selects
+embedded tracks by FFmpeg stream index and reports mpv's tracks, chapters and buffer. The engine places the native
+fullscreen video window on the display that holds the app window and matches the output refresh rate through a
+`DisplayModeController` backend. The core reads a sidecar subtitle, the VTT or ASS script and any attached ASS fonts,
+and hands it over as bytes. `MpvVideoPlayer` writes it to a temporary directory and loads it with `sub-add`; another
+subtitle or a stop removes the old external track with `sub-remove` and deletes its files. The subtitle offset is
+applied with `sub-delay` and authored ASS styles are kept with `sub-ass-override=no`. A sidecar that cannot be shown
+leaves the video playing with a notice.
+
+The box capability profile declares Matroska, MP4, WebM, H.264, HEVC, AV1, VVC, ten-bit HDR and passthrough codecs
+(`ac3`, `eac3`, `dts`, `truehd`); disc titles request the `source` quality tier. On Linux, mpv runs in `NativeWindow` mode with `demuxer-max-bytes`
 set to 64 MiB, `cache-secs` set to 60 s so low-bitrate streams cache only one minute instead of the full byte cap,
 and `demuxer-max-back-bytes` at 8 MiB, `gpu-next` over Vulkan with `target-colorspace-hint`, and the Bånder app id
 and title. Without KWin colour management and Vulkan it plays SDR and says why in the information line. The app
@@ -1323,12 +1318,12 @@ Its result names the excluded members and produces the warning text (`excludedMe
 `warningText()`) that the movie and series detail screens and the player show through
 `creditExcludedMembers`/`creditWarning`.
 
-`WatchTogetherReporter` owns the reports the starter's player reporter does not send. It mirrors
+`WatchTogether` and `WatchTogetherReporter` hold the client core's classes of the same names. The
+core's reporter owns the reports the starter's player reporter does not send. It mirrors
 each starter progress report to every other credited member whose access passed, dropping
 `sourceGeneration`, and sends the credits report to each non-starter once when the credits
-countdown starts. `VideoPlayerSession::setWatchTogetherReporter()` wires `beginTitle()` on each
-open, `mirrorProgress()` from the engine's progress reporter, and `reportCredits()` when the
-countdown starts; an autoplayed next episode keeps the group's starter. Set `setExcludedMemberIds()`
+countdown starts. `VideoPlayerSession::setWatchTogetherReporter()` hands it to the core's
+`VideoSession`; an autoplayed next episode keeps the group's starter. Set `setExcludedMemberIds()`
 from the access result before play, and optionally `setQueue()` to each member's
 `MemberLiveSession::queueReport()` so reports keep the offline queue's original `reportedAt`.
 

@@ -3,9 +3,5 @@
   "src/core/api_client.h": 2,
   "src/core/member_manager.cpp": 1,
   "src/core/watch_together_access.cpp": 3,
-  "src/core/watch_together_reporter.cpp": 2,
-  "src/playback/disc_menu_client.cpp": 7,
-  "src/playback/media_preferences.h": 3,
-  "src/playback/video_playback_engine.cpp": 3,
-  "src/playback/video_player_session.cpp": 3
+  "src/playback/disc_menu_client.cpp": 7
 }

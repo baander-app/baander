@@ -10,6 +10,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@ public:
     void setHandlers(PlayerHandlers handlers) override { handlers_ = std::move(handlers); }
     PlayerAbilities abilities() const override;
 
+    std::expected<void, std::string> prepare() override;
     std::expected<void, std::string> open(const PlayerItem &item, bool paused) override;
     bool append(const PlayerItem &item) override;
     void dropFollowing() override;
@@ -45,6 +47,10 @@ public:
     void setLevel(ItemId id, double level) override;
     void setSound(ItemId id, const std::vector<SoundStage> &sound) override;
     void setAudioDelay(ItemId id, double seconds) override;
+    bool selectTrack(ItemId id, TrackKind kind, std::optional<int> stream) override;
+    bool showSubtitleFile(ItemId id, const SubtitleFile &file) override;
+    void hideSubtitleFile(ItemId id) override;
+    void setSubtitleDelay(ItemId id, double seconds) override;
     bool isExact(ItemId id) const override;
 
     void setVolume(double volume) override;
@@ -61,6 +67,7 @@ public:
     /** False for an event this interface does not have. */
     bool report(std::int32_t event, std::int64_t id, double value);
     void reportOutputs(std::vector<AudioOutput> outputs);
+    void reportContents(std::int64_t id, ItemContents contents);
 
 private:
     /** Calls a function of the app's table with its context. After the end of the client it gives a zero. */

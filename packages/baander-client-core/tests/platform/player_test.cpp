@@ -134,4 +134,23 @@ TEST_CASE("the player in memory refuses an ability it does not have")
     CHECK_THROWS(f.player.setAudioDelay(1, 0.1));
     CHECK_THROWS(f.player.setOutput(""));
     CHECK_THROWS(f.player.followOutputs());
+    CHECK_THROWS(f.player.selectTrack(1, TrackKind::Audio, 2));
+    CHECK_THROWS(f.player.selectTrack(1, TrackKind::Subtitle, {}));
+    CHECK_THROWS(f.player.showSubtitleFile(1, {}));
+    CHECK_THROWS(f.player.hideSubtitleFile(1));
+    CHECK_THROWS(f.player.setSubtitleDelay(1, 0.1));
+}
+
+TEST_CASE("a video in the player in memory stays at its end")
+{
+    Fixture f;
+    CHECK(f.player.open({.id = 1, .url = "https://media.baander.app/video", .staysAtEnd = true}, false));
+    f.reported();
+    f.player.end();
+    CHECK(f.reported() == Events{"finished 1"});
+    f.player.seek(1, 0);
+    CHECK(f.reported() == Events{"settled 1"});
+    f.player.end(PlayerEnd::Failed);
+    CHECK(f.reported() == Events{"failed 1"});
+    CHECK(f.player.currentId() == 0);
 }

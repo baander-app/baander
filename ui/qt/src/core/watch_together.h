@@ -3,21 +3,15 @@
 #include "core/member_store.h"
 #include "core/send_arbitrator.h"
 
+#include "baander/client/members/watch_together.h"
+
 #include <QObject>
 #include <QString>
 #include <QStringList>
 
 namespace baander::core {
 
-/**
- * The household's watching-together group. It implements the SendArbitrator seam so group
- * members' sends play at once, a group sender becomes the starter, and an accepted send from
- * outside ends the group. It also owns the credited-member rule: movies and episodes credit
- * every member, while music credits only the member whose item started playing.
- *
- * The starter cannot leave the group while playback is active; ending the whole group stays
- * possible so an accepted send from another member can stop the starter's item and switch.
- */
+/** The client core's WatchTogether in Qt's types, and the SendArbitrator's view of it. */
 class WatchTogether : public QObject, public WatchTogetherState
 {
     Q_OBJECT
@@ -30,26 +24,22 @@ class WatchTogether : public QObject, public WatchTogetherState
 public:
     explicit WatchTogether(MemberStore &store, QObject *parent = nullptr);
 
-    bool isWatchingTogether() const override { return watchingTogether_; }
-    QStringList memberIds() const override { return memberIds_; }
-    QString starterId() const override { return starterId_; }
-    void setStarter(const QString &memberId) override;
-    void endWatchingTogether() override;
+    client::WatchTogether &coreGroup() { return group_; }
 
-    /**
-     * Starts a group with the members in toggle order. The first toggled member is the starter
-     * unless starterId names another selected member.
-     */
+    bool isWatchingTogether() const override { return group_.isActive(); }
+    QStringList memberIds() const override;
+    QString starterId() const override;
+    void setStarter(const QString &memberId) override;
+    void endWatchingTogether() override { group_.end(); }
+
+    /** The first member is the starter unless starterId names another selected one. */
     Q_INVOKABLE bool start(const QStringList &memberIds, const QString &starterId = {});
-    /** Removes one member; refuses to remove the starter while playback is active. */
+    /** Refuses to remove the starter while something plays. */
     Q_INVOKABLE bool leaveMember(const QString &memberId);
     Q_INVOKABLE bool memberCanLeave(const QString &memberId) const;
-
-    /** Members credited for a media kind: all for movies and episodes, only the starter for music. */
     Q_INVOKABLE QStringList creditedMemberIds(const QString &mediaKind) const;
-    static bool isGroupMediaKind(const QString &mediaKind);
 
-    bool playbackActive() const { return playbackActive_; }
+    bool playbackActive() const { return group_.isPlaying(); }
     void setPlaybackActive(bool active);
     Q_INVOKABLE void setPlaying(bool playing) { setPlaybackActive(playing); }
 
@@ -64,15 +54,15 @@ signals:
     void leaveRejected(const QString &memberId);
 
 private:
-    void pruneMembers();
+    /** False, with the reason in lastError(), when the group refused. */
+    bool accept(const std::expected<void, std::string> &result);
     void setLastError(const QString &error);
 
-    MemberStore &store_;
-    bool watchingTogether_ = false;
-    QStringList memberIds_;
-    QString starterId_;
-    bool playbackActive_ = false;
+    client::WatchTogether group_;
+    /** What watchingTogetherChanged() was last emitted for. */
+    bool watching_ = false;
     QString lastError_;
+    client::Scope scope_;
 };
 
 } // namespace baander::core

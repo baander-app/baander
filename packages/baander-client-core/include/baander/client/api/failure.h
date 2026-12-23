@@ -27,6 +27,9 @@ struct Failure
     friend bool operator==(const Failure &, const Failure &) = default;
 };
 
+/** What a viewer or a listener reads where nobody is signed in to ask the server for. */
+inline constexpr const char *kNoClient = "No authenticated API client is available.";
+
 /** A failure of the client's own. */
 Failure failure(std::string code, std::string message);
 

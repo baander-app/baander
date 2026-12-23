@@ -34,6 +34,8 @@ struct ProgressReport
 /** The place a member was at in a title, observed at this time. The action is `progress`, `pause`, `seek` or `end`. */
 ProgressReport progressReport(const WatchedTitle &title, std::string_view action, double positionSeconds, WallTime at);
 
+/** Where the reports about a video go. */
+std::string progressPath(std::string_view videoId);
 /** The request that sends a report for its member. */
 ApiRequest progressRequest(const ProgressReport &report);
 

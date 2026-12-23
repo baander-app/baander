@@ -361,7 +361,7 @@ private slots:
         controller.playDownload(download);
         QVERIFY(controller.playerOpen());
         QCOMPARE(controller.videoError(), QString());
-        QCOMPARE(controller.videoEngine().state(), u"playing"_s);
+        QTRY_COMPARE(controller.videoEngine().state(), u"playing"_s);
         QCOMPARE(controller.videoEngine().title(), u"Arrival"_s);
         QVERIFY(controller.videoSession().playsLocalFile());
         controller.videoEngine().seek(60);
@@ -371,6 +371,7 @@ private slots:
         QCOMPARE(QVariantList(progressed.last()), (QVariantList{u"dl_arrival"_s, 60.0, u"pause"_s}));
 
         controller.playDownload(download);
+        QTRY_COMPARE(controller.videoEngine().state(), u"playing"_s);
         controller.videoEngine().seek(90);
         FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
         ApiClient api;

@@ -78,7 +78,7 @@ void TrackSources::resolve(const std::string &track, Callback done)
 {
     if (track.empty()) return done(std::unexpected(Refusal{.message = "The track has no public id.", .reason = {}}));
     if (isKnown(track)) return done(*answers_[track].address);
-    if (api_ == nullptr) return done(std::unexpected(Refusal{.message = "No authenticated API client is available.", .reason = {}}));
+    if (api_ == nullptr) return done(std::unexpected(Refusal{.message = kNoClient, .reason = {}}));
     Answer &answer = answers_[track];
     answer.waiting.push_back(std::move(done));
     if (answer.request != 0) return;
@@ -195,7 +195,7 @@ void TrackSources::request(BufferId id)
 {
     const auto encode = find(id);
     if (encode == encodes_.end()) return;
-    if (api_ == nullptr) return fail(*encode, {.message = "No authenticated API client is available.", .code = {}, .reason = {}});
+    if (api_ == nullptr) return fail(*encode, {.message = kNoClient, .code = {}, .reason = {}});
     ApiRequest request;
     request.path = withQuery("/api/stream/track", Json::object({
         {"id", encode->track}, {"format", "opus"}, {"party", party_.empty() ? Json() : Json(party_)}}));

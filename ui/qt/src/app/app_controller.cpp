@@ -92,7 +92,7 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     , lyricsModel_()
     , musicEngine_()
     , videoEngine_()
-    , playerSession_()
+    , playerSession_(&videoEngine_)
     , discMenu_()
 {
     const QString dataDirectory = resolveDataDirectory(options_.dataDirectory);
@@ -146,7 +146,6 @@ AppController::AppController(const AppOptions &options, QObject *parent)
         }
     }
     videoEngine_.setRefreshRateMatchingEnabled(boxRefreshRateMatching_);
-    playerSession_.setEngine(&videoEngine_);
     playerSession_.setWatchTogetherReporter(&togetherReporter_);
     discMenu_.setTitlePlaybackHandler([this](const playback::VideoPlaybackRequest &request) {
         onDiscMenuTitle(request);

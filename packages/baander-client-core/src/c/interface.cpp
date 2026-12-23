@@ -49,6 +49,43 @@ std::string copied(baander_bytes bytes)
     return std::string(textOf(bytes));
 }
 
+bool isMarked(const baander_track &track, std::int32_t flag)
+{
+    return (track.flags & flag) != 0;
+}
+
+AudioTrack audioTrackOf(const baander_track &track)
+{
+    return {
+        .key = std::to_string(track.stream),
+        .index = track.stream,
+        .language = copied(track.language),
+        .title = copied(track.title),
+        .codec = copied(track.codec),
+        .channels = track.channels,
+        .isDefault = isMarked(track, BAANDER_TRACK_DEFAULT),
+        .isCommentary = isMarked(track, BAANDER_TRACK_COMMENTARY),
+    };
+}
+
+SubtitleTrack subtitleTrackOf(const baander_track &track)
+{
+    return {
+        .key = std::to_string(track.stream),
+        .sourceKind = "embedded",
+        .listingRevision = {},
+        .fontKeys = {},
+        .index = track.stream,
+        .language = copied(track.language),
+        .title = copied(track.title),
+        .codec = copied(track.codec),
+        .isDefault = isMarked(track, BAANDER_TRACK_DEFAULT),
+        .isForced = isMarked(track, BAANDER_TRACK_FORCED),
+        .isSdh = isMarked(track, BAANDER_TRACK_SDH),
+        .isText = !isMarked(track, BAANDER_TRACK_PICTURES),
+    };
+}
+
 } // namespace
 
 extern "C" {
@@ -165,6 +202,27 @@ int32_t baander_client_player_outputs(baander_client *client, const baander_audi
         std::vector<AudioOutput> all;
         for (size_t i = 0; i < count; ++i) all.push_back({.name = copied(outputs[i].name), .label = copied(outputs[i].label)});
         client->player()->reportOutputs(std::move(all));
+        return taken(true);
+    });
+}
+
+int32_t baander_client_player_contents(baander_client *client, int64_t item, const baander_track *tracks, size_t track_count,
+                                       const baander_chapter *chapters, size_t chapter_count)
+{
+    return entered(client, int32_t(BAANDER_MISSING), [&] {
+        if (client->player() == nullptr) return taken(false);
+        ItemContents contents;
+        for (size_t i = 0; i < track_count; ++i) {
+            const baander_track &track = tracks[i];
+            if (track.kind == BAANDER_TRACK_AUDIO) {
+                contents.audioTracks.push_back(audioTrackOf(track));
+                if (isMarked(track, BAANDER_TRACK_PLAYING)) contents.playingAudio = track.stream;
+            } else if (track.kind == BAANDER_TRACK_SUBTITLE) contents.subtitleTracks.push_back(subtitleTrackOf(track));
+        }
+        for (size_t i = 0; i < chapter_count; ++i) {
+            contents.chapters.push_back({.start = chapters[i].start, .end = chapters[i].end, .title = copied(chapters[i].title)});
+        }
+        client->player()->reportContents(item, std::move(contents));
         return taken(true);
     });
 }

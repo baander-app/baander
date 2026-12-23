@@ -1,5 +1,7 @@
 #include "playback/mpv_player.h"
 
+#include "core/identity.h"
+
 #include <QElapsedTimer>
 #include <QMetaObject>
 #include <QTimer>
@@ -213,6 +215,8 @@ bool MpvPlayer::initialize(const QMap<QString, QString> &options, QString *error
         if (error != nullptr) *error = impl_->lastError;
         return false;
     }
+    // The sound server lists its streams under this name. An option of the caller takes its place.
+    mpv_set_option_string(handle, "audio-client-name", core::identity::displayName.toUtf8().constData());
     for (auto it = options.cbegin(); it != options.cend(); ++it) {
         if (it.value().isEmpty()) continue;
         const QByteArray name = it.key().toUtf8();

@@ -9,7 +9,6 @@
 #include "../core/local_http_server.h"
 
 #include <QDateTime>
-#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -67,23 +66,6 @@ QJsonObject subtitleTrack(const QString &key, int index, const QString &language
         {u"codec"_s, u"subrip"_s}, {u"isDefault"_s, false}, {u"isForced"_s, false},
         {u"isSdh"_s, sdh}, {u"isText"_s, true},
     };
-}
-
-QJsonObject sidecarTrack(const QString &key, const QString &language, const QString &title,
-                         const QJsonArray &fontKeys = QJsonArray())
-{
-    return QJsonObject{
-        {u"key"_s, key}, {u"sourceKind"_s, u"sidecar"_s}, {u"listingRevision"_s, u"rev-listing"_s},
-        {u"fontKeys"_s, fontKeys},
-        {u"index"_s, QJsonValue::Null}, {u"language"_s, language}, {u"title"_s, title},
-        {u"codec"_s, u"webvtt"_s}, {u"isDefault"_s, false}, {u"isForced"_s, false},
-        {u"isSdh"_s, false}, {u"isText"_s, true},
-    };
-}
-
-QString testSidecarKey(QChar digit)
-{
-    return QStringLiteral("x") + QString(32, digit);
 }
 
 QJsonObject information(const QJsonArray &audio, const QJsonArray &subtitles,
@@ -297,7 +279,7 @@ struct Fixture {
     ApiClient api;
     ApiClient apiB;
     VideoPlaybackEngine engine;
-    VideoPlayerSession session;
+    VideoPlayerSession session{&engine};
     FakeMediaBackend *backend = nullptr;
     QList<ActivityRecord> activity;
     QMap<QString, QString> upNextByMember;
@@ -368,7 +350,6 @@ struct Fixture {
         capabilities.vulkan = true;
         engine.setOutputCapabilities(capabilities);
         session.setApiClient(&api);
-        session.setEngine(&engine);
 
         server.setHandler([this](const LocalHttpServer::Request &request) {
             return handle(request);
@@ -573,43 +554,6 @@ class PlayerSessionTest : public QObject
     Q_OBJECT
 
 private slots:
-    void savedEnglishSdhChoicePlaysSubstituteWithoutRewritingTheChoice()
-    {
-        Fixture fixture;
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{subtitleTrack(u"s1-en"_s, 4, u"eng"_s), subtitleTrack(u"s1-da"_s, 5, u"dan"_s)}));
-        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
-        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(
-            4, u"s1-en"_s, u"series_substitute"_s, subtitleChoice(u"eng"_s, true, u"English SDH"_s)));
-
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-
-        QCOMPARE(fixture.session.selectedSubtitleKey(), u"s1-en"_s);
-        QCOMPARE(fixture.session.selectedAudioKey(), u"a1-en"_s);
-        QVERIFY(fixture.session.subtitleSelection().choice.has_value());
-        QCOMPARE(fixture.session.subtitleSelection().choice->language, u"eng"_s);
-        QVERIFY(fixture.session.subtitleSelection().choice->sdh.value());
-        QCOMPARE(fixture.session.subtitleSelection().source, u"series_substitute"_s);
-        QVERIFY(fixture.audioPutBodies.isEmpty());
-        QVERIFY(fixture.subtitlePutBodies.isEmpty());
-
-        QVERIFY(!fixture.deliveryRequests.isEmpty());
-        const QJsonObject delivery = fixture.deliveryRequests.last();
-        QCOMPARE(delivery.value(u"selectedSubtitleKey"_s).toString(), u"s1-en"_s);
-        QCOMPARE(delivery.value(u"audioStreamIndex"_s).toInt(), 1);
-        QVERIFY(fixture.backend->selections.contains(qMakePair(u"audio"_s, 1)));
-        QVERIFY(fixture.backend->selections.contains(qMakePair(u"sub"_s, 4)));
-
-        // The remembered choice is still English SDH; only the substitute track was played.
-        const QJsonObject remembered = fixture.subtitlePrefs.value(u"video-1|ep-1"_s);
-        const QJsonObject choice = remembered.value(u"choice"_s).toObject();
-        QCOMPARE(choice.value(u"language"_s).toString(), u"eng"_s);
-        QVERIFY(choice.value(u"sdh"_s).toBool());
-    }
-
     void pickingDanishDuringEpisodeStartsNextEpisodeWithDanishTracks()
     {
         Fixture fixture;
@@ -653,7 +597,6 @@ private slots:
         QCOMPARE(fixture.audioPutBodies.first().value(u"trackKey"_s).toString(), u"a1-da"_s);
         QCOMPARE(fixture.subtitlePutBodies.first().value(u"expectedVersion"_s).toInt(), 1);
         QCOMPARE(fixture.subtitlePutBodies.first().value(u"trackKey"_s).toString(), u"s1-da"_s);
-        QTRY_VERIFY(!fixture.session.preferences()->hasPendingSaves());
 
         fixture.backend->emitPosition(30);
         QTRY_VERIFY(fixture.session.countdownVisible());
@@ -685,119 +628,6 @@ private slots:
             }
         }
         QVERIFY(sawNextPreferences);
-    }
-
-    void countdownNeverStartsWithoutKnownCredits()
-    {
-        Fixture fixture;
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
-        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
-        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
-        fixture.upNext.insert(u"ep-1|video-1"_s, successorData(
-            u"ep-1"_s, u"video-1"_s, QJsonValue(QJsonValue::Null),
-            viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s)));
-
-        fixture.session.setCountdownDurationMs(100);
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-
-        fixture.backend->emitPosition(110);
-        QTest::qWait(150);
-        QVERIFY(!fixture.session.countdownVisible());
-        fixture.backend->emitEndAt(120, 120);
-        QTRY_COMPARE(fixture.engine.state(), u"ended"_s);
-        QTest::qWait(250);
-        QVERIFY(!fixture.session.countdownVisible());
-        QCOMPARE(fixture.session.videoId(), u"video-1"_s);
-        QCOMPARE(fixture.deliveryRequests.size(), 1);
-    }
-
-    void leavingTheEndAgainStopsTheCountdown()
-    {
-        Fixture fixture;
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
-        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
-        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
-        const QJsonObject next = viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s);
-        QJsonObject successor = successorData(u"ep-1"_s, u"video-1"_s, 110.0, next);
-        successor.insert(u"fileEndSuccessor"_s, next);
-        fixture.upNext.insert(u"ep-1|video-1"_s, successor);
-
-        fixture.session.setCountdownDurationMs(60'000);
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        fixture.backend->emitEndAt(120, 120);
-        QTRY_COMPARE(fixture.engine.state(), u"ended"_s);
-        QTRY_VERIFY(fixture.session.countdownVisible());
-
-        fixture.engine.seek(20);
-        QTRY_VERIFY(!fixture.session.countdownVisible());
-        fixture.engine.resume();
-        fixture.backend->emitPosition(25);
-        QTest::qWait(50);
-        QVERIFY(!fixture.session.countdownVisible());
-        QCOMPARE(fixture.session.videoId(), u"video-1"_s);
-    }
-
-    void skipIntroAppearsAndSkipsToItsEnd()
-    {
-        Fixture fixture;
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
-        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
-        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
-        fixture.intros.insert(u"ep-1|video-1"_s, QJsonObject{{u"segments"_s, QJsonArray{
-            QJsonObject{{u"episodePublicId"_s, u"ep-1"_s}, {u"type"_s, u"intro"_s},
-                        {u"start"_s, 10.0}, {u"end"_s, 40.0}},
-        }}});
-
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-
-        fixture.backend->emitPosition(5);
-        QTest::qWait(50);
-        QVERIFY(!fixture.session.skipIntroVisible());
-        fixture.backend->emitPosition(12);
-        QTRY_VERIFY(fixture.session.skipIntroVisible());
-        QVERIFY(fixture.backend->seeks.isEmpty());
-
-        fixture.session.skipIntro();
-        QTRY_COMPARE(fixture.engine.position(), 40.0);
-        QVERIFY(!fixture.session.skipIntroVisible());
-        QCOMPARE(fixture.backend->seeks, QList<double>({40.0}));
-    }
-
-    void autoSkipIntroHonoursMemberSetting()
-    {
-        Fixture fixture;
-        fixture.autoSkipIntroSetting = true;
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
-        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
-        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
-        fixture.intros.insert(u"ep-1|video-1"_s, QJsonObject{{u"segments"_s, QJsonArray{
-            QJsonObject{{u"episodePublicId"_s, u"ep-1"_s}, {u"type"_s, u"intro"_s},
-                        {u"start"_s, 10.0}, {u"end"_s, 40.0}},
-        }}});
-
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QTRY_VERIFY(fixture.session.autoSkipIntro());
-
-        fixture.backend->emitPosition(12);
-        QTRY_COMPARE(fixture.engine.position(), 40.0);
-        QVERIFY(!fixture.session.skipIntroVisible());
-        QCOMPARE(fixture.backend->seeks, QList<double>({40.0}));
     }
 
     void informationLineShowsDynamicRangeDecoderRefreshRateAndDroppedFrames()
@@ -929,282 +759,6 @@ private slots:
         QCOMPARE(creditsCount, 1);
     }
 
-    void sidecarChoiceUsesAssetDeliveryAndCarriesToNextEpisode()
-    {
-        Fixture fixture;
-        const QString key1 = testSidecarKey(QChar('1'));
-        const QString key2 = testSidecarKey(QChar('2'));
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{sidecarTrack(key1, u"en"_s, u"English"_s), subtitleTrack(u"s3"_s, 3, u"eng"_s)}));
-        fixture.info.insert(u"video-2"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{sidecarTrack(key2, u"da"_s, u"Dansk"_s)}));
-        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
-        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, key1, u"series"_s));
-        fixture.audioPrefs.insert(u"video-2|ep-2"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
-        fixture.subtitlePrefs.insert(u"video-2|ep-2"_s, subtitleSelection(2, key2, u"series"_s));
-        fixture.intros.insert(u"ep-1|video-1"_s, QJsonObject{{u"segments"_s, QJsonArray{}}});
-        fixture.upNext.insert(u"ep-1|video-1"_s, successorData(
-            u"ep-1"_s, u"video-1"_s, 25.0, viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s)));
-
-        fixture.session.setCountdownDurationMs(100);
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.session.selectedSubtitleKey(), key1);
-        QTRY_COMPARE(fixture.backend->addedSubtitlePaths.size(), 1);
-        QVERIFY(fixture.backend->addedSubtitleBytes.first().contains((u"video-1|"_s + key1).toUtf8()));
-        QCOMPARE(fixture.backend->addedSubtitleTitles.first(), u"English"_s);
-        QCOMPARE(fixture.backend->addedSubtitleLanguages.first(), u"en"_s);
-        const QString firstPath = fixture.backend->addedSubtitlePaths.first();
-        QVERIFY(QFile::exists(firstPath));
-        QVERIFY(fixture.subSignRequests.contains(u"video-1|"_s + key1));
-        QVERIFY(fixture.subAssetReads.contains(u"video-1|"_s + key1));
-
-        QJsonObject firstDelivery;
-        for (const QJsonObject &body : fixture.deliveryRequests) {
-            if (body.value(u"id"_s).toString() == u"video-1"_s) firstDelivery = body;
-        }
-        QCOMPARE(firstDelivery.value(u"selectedSubtitleKey"_s).toString(), key1);
-        QVERIFY(!firstDelivery.contains(u"selectedSubtitleRevision"_s));
-
-        fixture.backend->emitPosition(30);
-        QTRY_VERIFY(fixture.session.countdownVisible());
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.session.videoId(), u"video-2"_s, 4000);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.session.state(), u"ready"_s, 4000);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.engine.state(), u"playing"_s, 4000);
-        QCOMPARE(fixture.session.selectedSubtitleKey(), key2);
-        QTRY_COMPARE(fixture.backend->addedSubtitlePaths.size(), 2);
-        QVERIFY(fixture.backend->addedSubtitleBytes.at(1).contains((u"video-2|"_s + key2).toUtf8()));
-        QVERIFY(!QFile::exists(firstPath));
-        QVERIFY(fixture.subSignRequests.contains(u"video-2|"_s + key2));
-
-        QJsonObject nextDelivery;
-        for (const QJsonObject &body : fixture.deliveryRequests) {
-            if (body.value(u"id"_s).toString() == u"video-2"_s) nextDelivery = body;
-        }
-        QCOMPARE(nextDelivery.value(u"selectedSubtitleKey"_s).toString(), key2);
-        QVERIFY(!nextDelivery.contains(u"selectedSubtitleRevision"_s));
-    }
-
-    void choosingQualityRenegotiatesAndFallsBackToAutoWhenUnavailable()
-    {
-        Fixture fixture;
-        fixture.sourceQualityAvailable = true;
-        const QJsonArray qualities{
-            QJsonObject{{u"id"_s, u"source"_s}, {u"label"_s, u"Source (1080p)"_s}, {u"width"_s, 1920}, {u"height"_s, 1080}},
-            QJsonObject{{u"id"_s, u"720p"_s}, {u"label"_s, u"720p"_s}, {u"width"_s, 1280}, {u"height"_s, 720}},
-            QJsonObject{{u"id"_s, u"1080p"_s}, {u"label"_s, u"1080p"_s}, {u"width"_s, 1920}, {u"height"_s, 1080}},
-        };
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{subtitleTrack(u"s1-en"_s, 4, u"eng"_s)}, qualities));
-        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
-        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, QString(), u"source"_s));
-
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.session.qualityChoices().size(), 3);
-        QCOMPARE(fixture.session.qualityChoices().at(0).toMap().value(u"id"_s).toString(), u"source"_s);
-        QCOMPARE(fixture.session.qualityChoices().at(1).toMap().value(u"id"_s).toString(), u"1080p"_s);
-        QCOMPARE(fixture.session.qualityChoices().at(2).toMap().value(u"id"_s).toString(), u"720p"_s);
-        QCOMPARE(fixture.session.selectedQualityKey(), u"auto"_s);
-        QCOMPARE(fixture.session.deliveryKind(), u"original"_s);
-        QVERIFY(fixture.session.sourceQualityAvailable());
-
-        QVERIFY(!fixture.session.selectQuality(u"480p"_s));
-        QVERIFY(!fixture.session.selectQuality(u"bogus"_s));
-        QVERIFY(fixture.session.selectQuality(u"720p"_s));
-        QTRY_COMPARE(fixture.session.selectedQualityKey(), u"720p"_s);
-        QTRY_COMPARE(fixture.deliveryRequests.last().value(u"qualityTier"_s).toString(), u"720p"_s);
-        QTRY_COMPARE(fixture.backend->loads.size(), 2);
-        QCOMPARE(fixture.engine.qualityTier(), u"720p"_s);
-
-        fixture.backend->emitPosition(18.0);
-        fixture.unavailableQuality = u"1080p"_s;
-        QVERIFY(fixture.session.selectQuality(u"1080p"_s));
-        QTRY_COMPARE(fixture.session.selectedQualityKey(), u"auto"_s);
-        QVERIFY(fixture.session.qualityMessage().contains(u"Auto"_s));
-        QTRY_VERIFY(!fixture.deliveryRequests.last().contains(u"qualityTier"_s));
-        QTRY_COMPARE(fixture.backend->loads.size(), 3);
-        QCOMPARE(fixture.backend->loads.last().start, 18.0);
-        QVERIFY(fixture.engine.state() != u"error"_s);
-
-        QVERIFY(fixture.session.selectQuality(u"source"_s));
-        QTRY_COMPARE(fixture.session.selectedQualityKey(), u"source"_s);
-        QTRY_COMPARE(fixture.deliveryRequests.last().value(u"qualityTier"_s).toString(), u"source"_s);
-        QTRY_COMPARE(fixture.backend->loads.size(), 4);
-        QVERIFY(fixture.session.selectQuality(u"auto"_s));
-        QTRY_COMPARE(fixture.session.selectedQualityKey(), u"auto"_s);
-        QTRY_VERIFY(!fixture.deliveryRequests.last().contains(u"qualityTier"_s));
-        QTRY_COMPARE(fixture.backend->loads.size(), 5);
-    }
-
-    void retryResumesWhereTheTitleFailedWithTheChosenTracks()
-    {
-        Fixture fixture;
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true), audioTrack(u"a1-da"_s, 2, u"dan"_s, 2)},
-            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
-        VideoPlaybackRequest request;
-        request.videoId = u"video-1"_s;
-        request.titleId = u"movie-1"_s;
-        request.startPosition = 40;
-        fixture.backend->setDuration(7200);
-        fixture.session.open(request);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QVERIFY(fixture.session.selectAudioTrack(u"a1-da"_s));
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        fixture.backend->emitPosition(900);
-        fixture.deliveryFails = true;
-        emit fixture.backend->endFile(u"error"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"error"_s);
-
-        fixture.deliveryFails = false;
-        QVERIFY(fixture.session.retry());
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.backend->loads.last().start, 900.0);
-        QCOMPARE(fixture.session.selectedAudioKey(), u"a1-da"_s);
-        QCOMPARE(fixture.deliveryRequests.last().value(u"audioStreamIndex"_s).toInt(), 2);
-    }
-
-    void retryAfterAutoplayOpensTheEpisodeOnScreen()
-    {
-        Fixture fixture;
-        for (const QString &video : {u"video-1"_s, u"video-2"_s}) {
-            fixture.info.insert(video, information(
-                QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)}, QJsonArray{}));
-        }
-        fixture.upNext.insert(u"ep-1|video-1"_s, successorData(
-            u"ep-1"_s, u"video-1"_s, 25.0, viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s)));
-        fixture.session.setCountdownDurationMs(100);
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        fixture.backend->emitPosition(30);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.session.videoId(), u"video-2"_s, 4000);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.engine.state(), u"playing"_s, 4000);
-        fixture.backend->emitPosition(12);
-        fixture.deliveryFails = true;
-        emit fixture.backend->endFile(u"error"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"error"_s);
-
-        fixture.deliveryFails = false;
-        QVERIFY(fixture.session.retry());
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.session.videoId(), u"video-2"_s);
-        QCOMPARE(fixture.deliveryRequests.last().value(u"id"_s).toString(), u"video-2"_s);
-        QCOMPARE(fixture.backend->loads.last().start, 12.0);
-    }
-
-    void aTitleWithoutItsSubtitleOrASavedChoicePlaysOnWithANotice()
-    {
-        Fixture fixture;
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
-        fixture.onPutSubtitle = [](const LocalHttpServer::Request &, const QJsonObject &) {
-            return jsonResponse(500, QJsonObject{{u"error"_s, QJsonObject{{u"message"_s, u"Not saved."_s}}}});
-        };
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QVERIFY(fixture.session.notice().isEmpty());
-
-        QVERIFY(fixture.session.selectSubtitleTrack(u"s1-en"_s));
-        QTRY_VERIFY(!fixture.session.notice().isEmpty());
-        QCOMPARE(fixture.session.state(), u"ready"_s);
-        QVERIFY(fixture.session.errorMessage().isEmpty());
-        QCOMPARE(fixture.session.selectedSubtitleKey(), u"s1-en"_s);
-        fixture.session.dismissNotice();
-        QVERIFY(fixture.session.notice().isEmpty());
-
-        emit fixture.engine.subtitleFailed(u"The selected subtitle could not be loaded."_s);
-        QCOMPARE(fixture.session.notice(), u"The selected subtitle could not be loaded."_s);
-        QCOMPARE(fixture.session.selectedSubtitleKey(), u"off"_s);
-        QCOMPARE(fixture.engine.state(), u"playing"_s);
-    }
-
-    void aDiscTitlePlaysTheTracksItsMenuChoseAndFollowsAJump()
-    {
-        Fixture fixture;
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a-en"_s, 4, u"eng"_s, 6, true), audioTrack(u"a-da"_s, 7, u"dan"_s, 2)},
-            QJsonArray{subtitleTrack(u"s-en"_s, 9, u"eng"_s), subtitleTrack(u"s-da"_s, 11, u"dan"_s)}));
-        VideoPlaybackRequest request;
-        request.videoId = u"video-1"_s;
-        request.titleId = u"movie-1"_s;
-        request.discTitle = true;
-        request.discTracks = DiscTrackSelection{1, u"da"_s, 1, u"da"_s};
-        fixture.session.open(request);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.session.selectedAudioKey(), u"a-da"_s);
-        QCOMPARE(fixture.session.selectedSubtitleKey(), u"s-da"_s);
-        QCOMPARE(fixture.deliveryRequests.last().value(u"audioStreamIndex"_s).toInt(), 7);
-
-        VideoPlaybackRequest other = request;
-        other.videoId = u"video-other"_s;
-        QVERIFY(!fixture.session.jumpWithinDiscTitle(other));
-
-        VideoPlaybackRequest jump = request;
-        jump.startPosition = 61.5;
-        jump.discTracks = DiscTrackSelection{1, u"da"_s, std::nullopt, {}};
-        const qsizetype deliveries = fixture.deliveryRequests.size();
-        QVERIFY(fixture.session.jumpWithinDiscTitle(jump));
-        QCOMPARE(fixture.backend->seeks.last(), 61.5);
-        QCOMPARE(fixture.session.selectedAudioKey(), u"a-da"_s);
-        QCOMPARE(fixture.session.selectedSubtitleKey(), u"off"_s);
-        QCOMPARE(fixture.deliveryRequests.size(), deliveries);
-    }
-
-    void aDiscStreamMatchesByPlaceThenByLanguage()
-    {
-        VideoPlaybackInformation info;
-        const auto track = [](const QString &key, const QString &language) {
-            AudioTrackOption option;
-            option.key = key;
-            option.language = language;
-            return option;
-        };
-        info.audioTracks = {track(u"en"_s, u"eng"_s), track(u"fr"_s, u"fre"_s), track(u"fr-2"_s, u"fra"_s)};
-        QCOMPARE(discAudioTrack(info, 1, u"fr"_s)->key, u"fr"_s);
-        QCOMPARE(discAudioTrack(info, 2, QString())->key, u"fr-2"_s);
-        // The list skips the disc's undeclared second stream, so its third is the second track.
-        QCOMPARE(discAudioTrack(info, 3, u"fr"_s)->key, u"fr-2"_s);
-        QCOMPARE(discAudioTrack(info, 0, u"fr"_s)->key, u"fr"_s);
-        QVERIFY(!discAudioTrack(info, 5, QString()).has_value());
-    }
-
-    void selectingSidecarTrackSavesSeriesChoiceAndReplacesAsset()
-    {
-        Fixture fixture;
-        const QString key1 = testSidecarKey(QChar('3'));
-        const QString key2 = testSidecarKey(QChar('4'));
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{sidecarTrack(key1, u"en"_s, u"English"_s), sidecarTrack(key2, u"da"_s, u"Dansk"_s)}));
-        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
-        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, key1, u"series"_s));
-
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QTRY_COMPARE(fixture.backend->addedSubtitlePaths.size(), 1);
-        const QString firstPath = fixture.backend->addedSubtitlePaths.first();
-
-        QVERIFY(fixture.session.selectSubtitleTrack(key2));
-        QTRY_COMPARE(fixture.subtitlePutBodies.size(), 1);
-        QCOMPARE(fixture.subtitlePutBodies.first().value(u"trackKey"_s).toString(), key2);
-        QCOMPARE(fixture.subtitlePutBodies.first().value(u"expectedVersion"_s).toInt(), 1);
-        QTRY_COMPARE(fixture.backend->addedSubtitlePaths.size(), 2);
-        QVERIFY(!QFile::exists(firstPath));
-        QVERIFY(fixture.backend->addedSubtitleBytes.last().contains((u"video-1|"_s + key2).toUtf8()));
-        QCOMPARE(fixture.backend->addedSubtitleTitles.last(), u"Dansk"_s);
-        QCOMPARE(fixture.backend->addedSubtitleLanguages.last(), u"da"_s);
-        QCOMPARE(fixture.engine.delivery().selectedSubtitleKey, key2);
-        QCOMPARE(fixture.session.selectedSubtitleKey(), key2);
-    }
-
     void chaptersAndTheTimelinePreviewFollowThePlaybackInformation()
     {
         Fixture fixture;
@@ -1241,58 +795,6 @@ private slots:
         QVERIFY(fixture.session.timelinePreview().isEmpty());
     }
 
-    void informationThatFailedToLoadCanBeAskedForAgain()
-    {
-        Fixture fixture;
-        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"series"_s));
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.session.informationState(), u"failed"_s);
-        QVERIFY(fixture.session.audioTracks().isEmpty());
-
-        fixture.info.insert(u"video-1"_s, information(
-            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
-            QJsonArray{subtitleTrack(u"s1-en"_s, 4, u"eng"_s)}));
-        fixture.session.reloadInformation();
-        QCOMPARE(fixture.session.informationState(), u"loading"_s);
-        QTRY_COMPARE(fixture.session.informationState(), u"ready"_s);
-        QCOMPARE(fixture.session.audioTracks().size(), 1);
-        // The tracks the title would have opened with now play.
-        QCOMPARE(fixture.session.selectedAudioKey(), u"a1-en"_s);
-        QCOMPARE(fixture.session.selectedSubtitleKey(), u"s1-en"_s);
-        QCOMPARE(fixture.backend->selections.last(), qMakePair(u"sub"_s, 4));
-        QCOMPARE(fixture.backend->loads.size(), 1);
-        QVERIFY(fixture.subtitlePutBodies.isEmpty());
-    }
-
-    void aResumedTitleSaysWhereAndCanStartOver()
-    {
-        Fixture fixture;
-        fixture.info.insert(u"video-1"_s, information(QJsonArray{}, QJsonArray{}));
-        VideoPlaybackRequest request = episodeRequest();
-        fixture.session.open(request);
-        QCOMPARE(fixture.session.resumedAt(), 0.0);
-        request.startPosition = 42;
-        fixture.session.open(request);
-        QCOMPARE(fixture.session.resumedAt(), 42.0);
-        QCOMPARE(fixture.engine.waiting().value(u"cause"_s).toString(), u"start"_s);
-        QCOMPARE(fixture.engine.waiting().value(u"target"_s).toDouble(), 42.0);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-
-        fixture.session.dismissResumeNotice();
-        QCOMPARE(fixture.session.resumedAt(), 0.0);
-        QVERIFY(fixture.session.retry());
-        QCOMPARE(fixture.session.resumedAt(), 0.0);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.backend->loads.last().start, 42.0);
-
-        fixture.session.open(request);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        fixture.session.startOver();
-        QCOMPARE(fixture.backend->seeks.last(), 0.0);
-        QCOMPARE(fixture.session.resumedAt(), 0.0);
-    }
-
     void aDownloadedFileListsItsOwnTracksAndAsksTheServerNothing()
     {
         Fixture fixture;
@@ -1309,7 +811,7 @@ private slots:
         QCOMPARE(fixture.session.state(), u"ready"_s);
         QCOMPARE(fixture.session.errorMessage(), QString());
         QVERIFY(fixture.session.playsLocalFile());
-        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         QCOMPARE(fixture.backend->loads.last().url, request.localFile);
         QCOMPARE(fixture.session.informationState(), u"loading"_s);
         QVERIFY(fixture.session.qualityChoices().isEmpty());
@@ -1355,7 +857,7 @@ private slots:
         QCOMPARE(fixture.engine.state(), u"error"_s);
         fixture.backend->selections.clear();
         QVERIFY(fixture.session.retry());
-        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         QCOMPARE(fixture.backend->loads.last().start, 40.0);
         QCOMPARE(fixture.session.selectedAudioKey(), u"1"_s);
         QCOMPARE(fixture.session.selectedSubtitleKey(), u"3"_s);
@@ -1375,37 +877,6 @@ private slots:
         QCOMPARE(fixture.session.selectedAudioKey(), u"a1-en"_s);
         emit fixture.backend->tracksChanged({});
         QCOMPARE(fixture.session.audioTracks().size(), 1);
-    }
-
-    void trackTimingLastsForTheTitleOnly()
-    {
-        Fixture fixture;
-        fixture.info.insert(u"video-1"_s, information(QJsonArray{}, QJsonArray{}));
-        fixture.info.insert(u"video-2"_s, information(QJsonArray{}, QJsonArray{}));
-        QJsonObject next = viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s);
-        next.insert(u"positionSeconds"_s, 15);
-        fixture.upNext.insert(u"ep-1|video-1"_s, successorData(u"ep-1"_s, u"video-1"_s, 100.0, next));
-        fixture.session.setCountdownDurationMs(0);
-        fixture.session.open(episodeRequest());
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        fixture.session.setSubtitleOffset(300);
-        fixture.session.setAudioOffset(-200);
-        QCOMPARE(fixture.engine.subtitleOffsetMs(), 300);
-        QCOMPARE(fixture.engine.audioOffsetMs(), -200);
-
-        QVERIFY(fixture.session.retry());
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.engine.subtitleOffsetMs(), 300);
-        QCOMPARE(fixture.backend->properties.value(u"audio-delay"_s), u"-0.200"_s);
-
-        fixture.backend->emitPosition(105);
-        QTRY_COMPARE(fixture.session.videoId(), u"video-2"_s);
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.engine.subtitleOffsetMs(), 0);
-        QCOMPARE(fixture.engine.audioOffsetMs(), 0);
-        QCOMPARE(fixture.backend->loads.last().start, 15.0);
-        // The viewer watched straight on, so there is nothing to announce or start over.
-        QCOMPARE(fixture.session.resumedAt(), 0.0);
     }
 };
 

@@ -59,6 +59,11 @@ struct FakeApp
         double level = 1;
         std::vector<baander_sound_stage> sound;
         bool paused = false;
+        double frameRate = 0;
+        bool loops = false;
+        bool staysAtEnd = false;
+        /** The last subtitle file: its name, its bytes and those of its fonts. */
+        std::vector<std::string> subtitle{};
     };
 
     FakeApp()
@@ -178,7 +183,14 @@ struct FakeApp
 
         player.size = sizeof(player);
         player.abilities = BAANDER_PLAYER_FOLLOWING_ITEMS | BAANDER_PLAYER_GAPLESS | BAANDER_PLAYER_SECOND_ITEM | BAANDER_PLAYER_PROCESSING
-            | BAANDER_PLAYER_EXCLUSIVE_OUTPUT | BAANDER_PLAYER_AUDIO_DELAY | BAANDER_PLAYER_OUTPUTS | BAANDER_PLAYER_ANALYSIS;
+            | BAANDER_PLAYER_EXCLUSIVE_OUTPUT | BAANDER_PLAYER_AUDIO_DELAY | BAANDER_PLAYER_OUTPUTS | BAANDER_PLAYER_ANALYSIS
+            | BAANDER_PLAYER_TRACK_SELECTION | BAANDER_PLAYER_SUBTITLES;
+        player.prepare = [](void *context, baander_output *output) {
+            FakeApp &app = self(context);
+            app.did("prepare");
+            baander_output_write(output, bytes(app.playerFailure));
+            return std::int32_t(app.playerFailure.empty() ? BAANDER_DONE : BAANDER_FAILED);
+        };
         player.open = [](void *context, const baander_player_item *item, std::int32_t paused, baander_output *output) {
             FakeApp &app = self(context);
             app.did("open", item->id);
@@ -211,6 +223,20 @@ struct FakeApp
             self(context).items[item].sound.assign(sound, sound + count);
         };
         player.set_audio_delay = [](void *context, std::int64_t item, double seconds) { self(context).did("set_audio_delay", item, seconds); };
+        player.select_track = [](void *context, std::int64_t item, std::int32_t kind, std::int32_t stream) {
+            return self(context).did("select_track " + std::to_string(kind), item, stream), std::int32_t(stream < 9);
+        };
+        player.show_subtitle_file = [](void *context, std::int64_t item, const baander_subtitle_file *file) {
+            self(context).did("show_subtitle_file", item, static_cast<double>(file->font_count));
+            std::vector<std::string> &subtitle = self(context).items[item].subtitle;
+            subtitle = {text(file->title), text(file->language), text(file->format), text(file->bytes)};
+            for (std::size_t i = 0; i < file->font_count; ++i) {
+                subtitle.push_back(text(file->fonts[i].key) + ' ' + text(file->fonts[i].mime_type) + ' ' + text(file->fonts[i].bytes));
+            }
+            return std::int32_t(1);
+        };
+        player.hide_subtitle_file = [](void *context, std::int64_t item) { self(context).did("hide_subtitle_file", item); };
+        player.set_subtitle_delay = [](void *context, std::int64_t item, double seconds) { self(context).did("set_subtitle_delay", item, seconds); };
         player.is_exact = [](void *context, std::int64_t item) { return self(context).did("is_exact", item), std::int32_t(1); };
         player.set_volume = [](void *context, double volume) { self(context).did("set_volume", 0, volume); };
         player.set_muted = [](void *context, std::int32_t muted) { self(context).did("set_muted", 0, muted); };
@@ -320,7 +346,8 @@ private:
     Item &take(const baander_player_item *item)
     {
         return items[item->id] = {.url = text(item->url), .buffer = item->buffer, .start = item->start, .level = item->level,
-                                  .sound = {item->sound, item->sound + item->sound_count}, .paused = false};
+                                  .sound = {item->sound, item->sound + item->sound_count}, .paused = false,
+                                  .frameRate = item->frame_rate, .loops = item->loops != 0, .staysAtEnd = item->stays_at_end != 0};
     }
     std::int32_t failed(baander_output *output)
     {

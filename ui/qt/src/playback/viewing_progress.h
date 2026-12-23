@@ -27,6 +27,7 @@ public:
 
     void configure(const QString &videoId, const QString &titleKind, const QString &titleId,
                    const QString &sourceGeneration, core::ApiClient *api = nullptr);
+    void setApiClient(core::ApiClient *api) { api_ = api; }
     /** Takes the place of the client. */
     void setSender(Sender sender) { sender_ = std::move(sender); }
     void setClock(Clock clock) { clock_ = std::move(clock); }
@@ -38,6 +39,7 @@ public:
 
     /** Forgets the queued reports and the answer still on its way; the next ones go to another account. */
     void discardPending() { progress_.discardPending(); }
+    client::ViewingProgress &coreProgress() { return progress_; }
     int pendingCount() const { return static_cast<int>(progress_.pending().size()); }
 
     static QString progressPath(const QString &videoId);

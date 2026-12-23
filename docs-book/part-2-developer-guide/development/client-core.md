@@ -36,7 +36,7 @@ interface for each of these and hands it over:
 | `LoudnessMeter` | decodes a track away from the loop's thread and measures it with the core's `measureLoudness()` |
 
 `ui/qt/src/core/bridge` has the Qt client's side, and the conversions between Qt's types and
-the core's. The player is `MpvMusicPlayer` in `ui/qt/src/playback`.
+the core's. Its players are `MpvMusicPlayer` and `MpvVideoPlayer` in `ui/qt/src/playback`.
 
 ## The player
 
@@ -55,9 +55,32 @@ Media that needs the member's credentials for each request, such as a track the 
 encodes, has no address for the player. The item names a buffer instead. The player asks for
 the buffer's bytes when it opens the item, and the core sends the request and fills it.
 
+A video uses the same interface. The player reports the tracks and chapters it found in the
+file, whether it waits for data, and whether the picture is HDR. The core chooses the tracks by
+their stream index and hands over a subtitle file as bytes with a name and its fonts. A player
+that shows no subtitles gets a stream with the subtitle in its picture. The core asks for that
+stream again at the same position when the subtitle or its timing changes.
+
+The core does not know where the picture goes. The screen, its refresh rate and the window or
+render context are the app's.
+
 In C the player is the table `baander_player`. The app leaves out the functions of abilities that
 its player lacks, and reports with `baander_client_player_event()`. An HTTP request that fills a
 buffer names it: after the head, `http_receive` says whether the body goes into the buffer.
+
+## Video playback
+
+Three classes in `src/playback` build on each other, and an app uses the last two:
+
+- `EncodedSession` is a stream that the server encodes: it signs, waits until the stream is
+  ready, keeps the session alive, moves it and releases it.
+- `VideoPlayback` plays one title. It asks for the delivery, asks again when the address or the
+  session expires, reports the position and says what holds the picture.
+- `VideoSession` is what a player's screen shows: the tracks, qualities and chapters of the title,
+  the choices saved for the series, the intro, and the countdown to the next episode.
+
+`WatchTogether` in `src/members` is the group of members who watch on a shared device.
+`WatchTogetherReporter` sends the progress of the member who started to the others.
 
 ## Requests
 

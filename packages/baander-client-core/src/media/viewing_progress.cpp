@@ -21,9 +21,14 @@ ProgressReport progressReport(const WatchedTitle &title, std::string_view action
     return {.videoId = title.videoId, .body = std::move(body)};
 }
 
+std::string progressPath(std::string_view videoId)
+{
+    return "/api/activity/videos/" + percentEncoded(videoId) + "/progress";
+}
+
 ApiRequest progressRequest(const ProgressReport &report)
 {
-    return jsonRequest("POST", "/api/activity/videos/" + percentEncoded(report.videoId) + "/progress", report.body);
+    return jsonRequest("POST", progressPath(report.videoId), report.body);
 }
 
 void ViewingProgress::watch(WatchedTitle title)

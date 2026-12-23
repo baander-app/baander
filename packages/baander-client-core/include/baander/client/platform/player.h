@@ -1,12 +1,15 @@
 #pragma once
 
+#include "baander/client/media/playback_information.h"
 #include "baander/client/media/sound_stage.h"
+#include "baander/client/media/subtitle_file.h"
 #include "baander/client/platform/http.h"
 
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,7 +31,28 @@ struct PlayerItem
     /** Its loudness from 0 to 1 below the player's volume. */
     double level = 1;
     /** The processing of its sound, in order. Empty for none, also in a player that can do none. */
-    std::vector<SoundStage> sound;
+    std::vector<SoundStage> sound{};
+    /** The pictures of a video in a second, for a screen that can show each one equally long; 0 when unknown. */
+    double frameRate = 0;
+    /** It starts again at its end, and only a failure ends it. */
+    bool loops = false;
+    /** It shows its last picture after its end, and seek() and setPaused() go on with it. */
+    bool staysAtEnd = false;
+};
+
+enum class TrackKind { Video, Audio, Subtitle };
+
+/** What a player found in the file of an item. */
+struct ItemContents
+{
+    /** Their keys are their stream indexes, since no server has named them. */
+    std::vector<AudioTrack> audioTracks;
+    std::vector<SubtitleTrack> subtitleTracks;
+    std::vector<Chapter> chapters;
+    /** The stream index of the audio track that plays. */
+    std::optional<int> playingAudio;
+
+    friend bool operator==(const ItemContents &, const ItemContents &) = default;
 };
 
 enum class PlayerEnd {
@@ -67,6 +91,13 @@ struct PlayerAbilities
     bool outputs = false;
     /** The app can measure the sound while the player processes it, for a screen that draws it. */
     bool analysis = false;
+    /** selectTrack() for picture and sound. Without it the server makes a stream with the chosen ones. */
+    bool trackSelection = false;
+    /**
+     * selectTrack() for subtitles, showSubtitleFile(), hideSubtitleFile() and setSubtitleDelay(). Without
+     * them the server draws the subtitle into the picture.
+     */
+    bool subtitles = false;
 };
 
 /** What a player reports. An event names its item, because it can arrive when another one plays. */
@@ -76,13 +107,26 @@ struct PlayerHandlers
     std::function<void(ItemId)> started;
     /** The item goes on, or stands at its new position when paused, after it was opened or moved. */
     std::function<void(ItemId)> settled;
-    /** Nothing more comes of the item. Neither close() nor an item in its place makes this event. */
+    /**
+     * Nothing more comes of the item, unless it stays at its end and is moved. Neither close() nor an
+     * item in its place makes this event.
+     */
     std::function<void(ItemId, PlayerEnd)> ended;
     /** Some times a second while it plays; seconds. */
     std::function<void(ItemId, double)> position;
     /** The media's own duration in seconds. It can change while the media arrives. */
     std::function<void(ItemId, double)> duration;
     std::function<void(ItemId, int)> sampleRate;
+    /** The item is in memory up to here; seconds, 0 when that is unknown. */
+    std::function<void(ItemId, double)> buffered{};
+    /** The tracks and chapters of the file, again whenever they change. */
+    std::function<void(ItemId, const ItemContents &)> contentsChanged{};
+    /** The pictures in a second, as they were found in the file. */
+    std::function<void(ItemId, double)> frameRate{};
+    /** Whether the screen shows the picture in high dynamic range. */
+    std::function<void(ItemId, bool)> hdrChanged{};
+    /** Whether the sound output decodes the sound itself. */
+    std::function<void(ItemId, bool)> passthroughChanged{};
     /** The system or a key of the device paused the item or let it go on. The core's own command makes no event. */
     std::function<void(ItemId, bool paused)> pauseChanged;
     /** The item waits for data, or no longer does. */
@@ -103,7 +147,10 @@ struct PlayerHandlers
  * decision. One item is the current one, the others follow it or play beside it.
  *
  * Handlers run on the loop's thread and never inside a command. A command for an item that is neither
- * open nor waiting does nothing. The core calls what belongs to an ability only where the player has it.
+ * open nor waiting does nothing. The core calls what belongs to an ability only where the player has it,
+ * so a player leaves out the functions of the others.
+ *
+ * The core knows nothing of where a picture is shown.
  */
 class Player
 {
@@ -115,6 +162,11 @@ public:
     virtual PlayerAbilities abilities() const = 0;
 
     /**
+     * Gets ready for a video whose media is not known yet. The failure is why this player cannot play
+     * at all, so that the server is not asked for anything.
+     */
+    virtual std::expected<void, std::string> prepare() { return {}; }
+    /**
      * Makes this the current item, in place of every other one. The failure is why this player cannot
      * play at all, for a person to read; empty when it has no words for it.
      */
@@ -123,11 +175,11 @@ public:
      * Puts the item behind all others. Until setSound() the player may give it the processing of the
      * item before it.
      */
-    virtual bool append(const PlayerItem &item) = 0;
+    virtual bool append(const PlayerItem &) { return false; }
     /** Removes the items that have not become the current one. An event of one that just did is on its way. */
-    virtual void dropFollowing() = 0;
+    virtual void dropFollowing() {}
     /** Plays the item at once while the current one goes on. It becomes the current one when that is closed. */
-    virtual bool openBeside(const PlayerItem &item) = 0;
+    virtual bool openBeside(const PlayerItem &) { return false; }
     /** Ends the current item with those that follow it, or the one beside it. */
     virtual void close(ItemId id) = 0;
 
@@ -136,11 +188,23 @@ public:
     /** The position now, more recent than the last event; seconds. */
     virtual double position(ItemId id) const = 0;
     virtual void setLevel(ItemId id, double level) = 0;
-    virtual void setSound(ItemId id, const std::vector<SoundStage> &sound) = 0;
+    virtual void setSound(ItemId, const std::vector<SoundStage> &) {}
     /** Plays the sound this much later than the picture; negative for earlier. */
-    virtual void setAudioDelay(ItemId id, double seconds) = 0;
+    virtual void setAudioDelay(ItemId, double /*seconds*/) {}
     /** The samples of the item reach the output as they were decoded. False while that is unknown. */
-    virtual bool isExact(ItemId id) const = 0;
+    virtual bool isExact(ItemId) const { return false; }
+
+    /**
+     * Plays the stream with this FFmpeg index in the file, or none for no subtitles. False when the file
+     * has no such stream, or the player has not read its streams yet.
+     */
+    virtual bool selectTrack(ItemId, TrackKind, std::optional<int> /*stream*/) { return false; }
+    /** Shows this subtitle in place of any other. */
+    virtual bool showSubtitleFile(ItemId, const SubtitleFile &) { return false; }
+    /** Takes the file of showSubtitleFile() away, if there is one. */
+    virtual void hideSubtitleFile(ItemId) {}
+    /** Shows every subtitle of the item this much later; negative for earlier. */
+    virtual void setSubtitleDelay(ItemId, double /*seconds*/) {}
 
     /** These hold for every item, also for later ones. They start at 1, false and 1. */
     virtual void setVolume(double volume) = 0;
@@ -148,11 +212,11 @@ public:
     /** The pitch stays. */
     virtual void setSpeed(double speed) = 0;
     /** Takes the output for this app alone, so that the system changes no sample. It is shared at first. */
-    virtual void setExclusive(bool exclusive) = 0;
+    virtual void setExclusive(bool) {}
     /** An empty name is the system's own choice, as at first. */
-    virtual void setOutput(const std::string &name) = 0;
+    virtual void setOutput(const std::string &) {}
     /** Reports the outputs soon, and again whenever they change. */
-    virtual void followOutputs() = 0;
+    virtual void followOutputs() {}
 
     /** Takes the bytes of a buffer from now on, in place of what it has. */
     virtual std::shared_ptr<HttpSink> fillBuffer(BufferId id) = 0;

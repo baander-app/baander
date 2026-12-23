@@ -40,7 +40,7 @@ public:
     PlaybackQueue queue;
     MusicEngine music;
     VideoPlaybackEngine video;
-    VideoPlayerSession session;
+    VideoPlayerSession session{&video};
     FakeMusicBackend *musicBackend = nullptr;
     FakeVideoBackend *videoBackend = nullptr;
     std::unique_ptr<EnginePlaybackAdapter> adapter;
@@ -78,7 +78,6 @@ public:
         video.setOutputCapabilities(capabilities);
         video.setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s}});
         session.setApiClient(&api);
-        session.setEngine(&video);
 
         server.setHandler([](const LocalHttpServer::Request &request) {
             return mediaFixtureHandler(request);
