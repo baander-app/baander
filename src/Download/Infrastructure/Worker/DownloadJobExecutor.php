@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Download\Infrastructure\Worker;
 
+use App\Download\Application\Port\DownloadFilesInterface;
 use App\Download\Application\Port\DownloadSlotInterface;
 use App\Download\Application\Service\DownloadEligibility;
+use App\Download\Application\Service\DownloadFileMetadata;
 use App\Download\Application\Service\StorageAdmission;
+use App\Download\Domain\Model\DownloadLease;
 use App\Download\Domain\Model\FailureReason;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\PreparationStage;
+use App\Download\Domain\Model\QueueReason;
 use App\Download\Domain\Model\RateMode;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Swoole\Async;
+use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Transcode\Application\DTO\DownloadRateMode;
 use App\Transcode\Application\DTO\OfflineEncodeError;
 use App\Transcode\Application\DTO\OfflineEncodeRequest;
@@ -24,6 +29,7 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Filesystem;
+use Throwable;
 
 /**
  * Prepares one download in a media child: it claims the row under a new lease generation, checks the
@@ -33,13 +39,15 @@ use Symfony\Component\Filesystem\Filesystem;
  * chunks and audio tracks, and leaves the row paused or queued under its lease. A run that ends the
  * download or makes it ready admits the downloads waiting for the storage it freed. Its work and its
  * file live under the download's directory in the convert storage.
+ *
+ * Whatever goes wrong after the claim ends the download, not the child: a child that exits with an
+ * error costs its worker the slot, and the row it left behind would be claimed again without end.
  */
 final readonly class DownloadJobExecutor
 {
     /** The file's name in the download's directory. */
     public const string FILE = 'file.mp4';
 
-    private const int CHECKSUM_PIECE_BYTES = 8 << 20;
     private const float HOLD_POLL_SECONDS = 0.05;
 
     public function __construct(
@@ -49,45 +57,69 @@ final readonly class DownloadJobExecutor
         private DownloadEncodeThreads $threads,
         private DownloadSampling $sampling,
         private StorageAdmission $admission,
+        private DownloadFilesInterface $files,
+        private DownloadFileMetadata $metadata,
         private LoggerInterface $logger,
         #[Autowire(env: 'CONVERT_STORAGE_PATH')]
         private string $storagePath,
     ) {
     }
 
-    /** @param Closure(): bool $stopRequested */
+    /**
+     * @param Closure(): bool $stopRequested
+     *
+     * @throws NativeExecutionException when a command of the ended download may still run on the slot
+     */
     public function run(Uuid $downloadId, string $holder, DownloadSlotInterface $slot, Closure $stopRequested): void
     {
+        if ($this->downloads->failAbandoned($downloadId, DownloadRun::LAPSED_LEASES)) {
+            $this->logger->error('A download failed because its media child died in several runs in a row.', ['download' => $this->downloads->findById($downloadId)?->getPublicId()->toString()]);
+            $this->releaseStorage(true);
+
+            return;
+        }
         $lease = $this->downloads->claim($downloadId, $holder, DownloadRun::LEASE_SECONDS);
         $download = $lease === null ? null : $this->downloads->findById($downloadId);
         if ($lease === null || $download === null) {
             return;
         }
+        try {
+            $this->prepare($download, $lease, $slot, $stopRequested);
+        } catch (OfflineEncodeFailedException $failure) {
+            $this->logger->warning('A download failed to encode.', ['download' => $download->getPublicId()->toString(), 'reason' => $failure->error->value, 'exception' => $failure]);
+            if ($failure->error === OfflineEncodeError::ServerStorageFull) {
+                // Admitting the waiting downloads here would claim this one again while the disk is
+                // still full.
+                $this->downloads->release($lease, QueueReason::Storage);
+
+                return;
+            }
+            $this->releaseStorage($this->downloads->release($lease, FailureReason::from($failure->error->value)));
+        } catch (Throwable $failure) {
+            $this->logger->error('A download ended on an unexpected error.', ['download' => $download->getPublicId()->toString(), 'exception' => $failure]);
+            $this->releaseStorage($this->downloads->release($lease, FailureReason::EncodeFailed));
+            if ($failure instanceof NativeExecutionException && $failure->uncertain) {
+                throw $failure;
+            }
+        }
+    }
+
+    /** @param Closure(): bool $stopRequested */
+    private function prepare(OfflineDownload $download, DownloadLease $lease, DownloadSlotInterface $slot, Closure $stopRequested): void
+    {
         $video = $download->getVideoId();
         $refusal = $video === null ? null : $this->eligibility->refusalForVideoId($download->getUserId(), $video);
-        $ending = match (true) {
-            $video === null => FailureReason::SourceUnavailable,
-            $refusal !== null => $refusal->cancellation(),
-            default => null,
-        };
-        if ($ending !== null) {
-            $this->releaseStorage($this->downloads->release($lease, $ending));
+        if ($video === null || $refusal !== null) {
+            $this->releaseStorage($this->downloads->release($lease, $refusal?->cancellation() ?? FailureReason::SourceUnavailable));
 
             return;
         }
         $directory = $this->directory($download);
-        $run = new DownloadRun($this->downloads, $lease, $download->getState()->encoderPin, $directory . '/work', $slot, $stopRequested);
-        try {
-            $bytes = $this->estimated($download, $video, $directory, $run)
-                ? $this->encode->encode($this->request($download, $video, $directory), $run)
-                : null;
-            $sha256 = $bytes === null ? null : $this->checksum($directory . '/' . self::FILE, $run);
-        } catch (OfflineEncodeFailedException $failure) {
-            $this->logger->warning('A download failed to encode.', ['download' => $download->getPublicId()->toString(), 'reason' => $failure->error->value, 'exception' => $failure]);
-            $this->releaseStorage($this->downloads->release($lease, FailureReason::from($failure->error->value)));
-
-            return;
-        }
+        $run = new DownloadRun($this->downloads, $lease, $download->getStage(), $download->getState()->encoderPin, $directory . '/work', $slot, $stopRequested);
+        $bytes = $this->estimated($download, $video, $directory, $run)
+            ? $this->encode->encode($this->request($download, $video, $directory), $run)
+            : null;
+        $sha256 = $bytes === null ? null : $this->checksum($directory . '/' . self::FILE, $run);
         if ($bytes === null || $sha256 === null) {
             $deferral = $run->deferral();
             if ($deferral !== null) {
@@ -114,7 +146,7 @@ final readonly class DownloadJobExecutor
         }
         try {
             $this->admission->readmit();
-        } catch (\Throwable $failure) {
+        } catch (Throwable $failure) {
             $this->logger->error('The downloads waiting for storage could not be admitted again.', ['exception' => $failure]);
         }
     }
@@ -159,13 +191,15 @@ final readonly class DownloadJobExecutor
             DownloadRateMode::from($selection->rateMode->value),
             (int) $selection->rateValue,
             $selection->audioStreams,
-            $selection->subtitleStreams,
-            $selection->burnInSubtitleStream,
+            $selection->copiedAudioStreams,
+            $selection->subtitles,
+            $selection->burnInSubtitle,
             $selection->keepHdr,
             $download->getState()->encoderPin?->encoder,
             $directory . '/work',
             $directory . '/' . self::FILE,
             $this->threads->perCommand(),
+            $this->metadata->of($download->getUserId(), $video),
         );
     }
 
@@ -175,30 +209,16 @@ final readonly class DownloadJobExecutor
      */
     private function checksum(string $path, DownloadRun $run): ?string
     {
-        $run->record(PreparationStage::Checksum, 0);
-        $size = (int) filesize($path);
-        $file = fopen($path, 'rb') ?: throw new OfflineEncodeFailedException(OfflineEncodeError::EncodeFailed, 'The joined file could not be read.');
-        try {
-            $hash = hash_init('sha256');
-            $read = 0;
-            while (!feof($file)) {
-                if (!$run->proceed()) {
-                    return null;
+        return $this->files->checksum($path, static function (int $read, int $size) use ($run): bool {
+            $run->record(PreparationStage::Checksum, $size === 0 ? 100 : intdiv(100 * $read, $size));
+            while ($run->proceed()) {
+                if (!$run->held()) {
+                    return true;
                 }
-                if ($run->held()) {
-                    Async::sleep(self::HOLD_POLL_SECONDS);
-
-                    continue;
-                }
-                $piece = (string) fread($file, self::CHECKSUM_PIECE_BYTES);
-                hash_update($hash, $piece);
-                $read += strlen($piece);
-                $run->record(PreparationStage::Checksum, $size === 0 ? 100 : intdiv(100 * $read, $size));
+                Async::sleep(self::HOLD_POLL_SECONDS);
             }
 
-            return hash_final($hash);
-        } finally {
-            fclose($file);
-        }
+            return false;
+        });
     }
 }

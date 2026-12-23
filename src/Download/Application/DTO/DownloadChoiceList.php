@@ -37,11 +37,11 @@ final readonly class DownloadChoiceList
     }
 
     /**
-     * Why the list does not offer the selection's video and audio, or null when it does. The
-     * resolution's reason comes first, then the codec's, then its rate mode's, each with the HDR
-     * kept when the selection keeps it.
+     * Why the list does not offer the selection, or null when it does. The resolution's reason comes
+     * first, then the codec's, then its rate mode's, each with the HDR kept when the selection keeps
+     * it.
      *
-     * @throws InvalidArgumentException when the selection names a resolution, codec or audio track the list does not hold
+     * @throws InvalidArgumentException when the selection names a resolution, codec or track the list does not hold, carries an image subtitle as a track, or leaves out the audio of a video that has some
      */
     public function refusalFor(DownloadSelection $selection): ?DownloadChoiceReason
     {
@@ -50,12 +50,32 @@ final readonly class DownloadChoiceList
         }
         $resolution = array_find($this->resolutions, static fn (array $choice): bool => $choice['id'] === $selection->resolution);
         $codec = array_find($this->codecs, static fn (array $choice): bool => $choice['codec'] === $selection->videoCodec);
-        $tracks = array_column($this->audioTracks, 'streamIndex');
-        if ($resolution === null || $codec === null || array_diff($selection->audioStreams, $tracks) !== []) {
-            throw new InvalidArgumentException('The selection names a resolution, codec or audio track the video does not offer.');
+        $audio = array_column($this->audioTracks, 'streamIndex');
+        $subtitles = array_column($this->subtitleTracks, 'delivery', 'key');
+        if (
+            $resolution === null
+            || $codec === null
+            || array_diff($selection->audioStreams, $audio) !== []
+            || array_diff($selection->subtitles, array_keys($subtitles)) !== []
+            || ($selection->burnInSubtitle !== null && !isset($subtitles[$selection->burnInSubtitle]))
+        ) {
+            throw new InvalidArgumentException('The selection names a resolution, codec, audio track or subtitle track the video does not offer.');
+        }
+        if (array_any($selection->subtitles, static fn (string $key): bool => $subtitles[$key] !== 'soft')) {
+            throw new InvalidArgumentException('An image subtitle is only burned in.');
+        }
+        if ($selection->audioStreams === [] && $audio !== []) {
+            throw new InvalidArgumentException('A converted download of a video with audio carries at least one audio track.');
         }
         $video = $selection->keepHdr ? $codec['hdr'] : $codec;
 
         return $resolution['reason'] ?? $video['reason'] ?? $video['rateModes'][$selection->rateMode?->value] ?? null;
+    }
+
+    /** @return list<int> the streams of the audio tracks a converted download copies */
+    public function copiedAudio(): array
+    {
+        return array_filter($this->audioTracks, static fn (array $track): bool => $track['action'] === 'copy')
+            |> (static fn (array $copied): array => array_column($copied, 'streamIndex'));
     }
 }

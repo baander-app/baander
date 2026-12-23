@@ -7,18 +7,11 @@ namespace App\Tests\Functional\Download;
 use App\Auth\Domain\Model\GuestAccountExpiry;
 use App\Auth\Domain\Model\User;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
+use App\Tests\Fixtures\Download\StubOfflineEncode;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\TestCase;
-use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Application\DTO\LibplaceboDevice;
-use App\Transcode\Application\DTO\OfflineEncodeRequest;
-use App\Transcode\Application\DTO\OfflineEstimate;
-use App\Transcode\Application\DTO\OfflineEstimateRequest;
-use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Application\Port\OfflineEncodeInterface;
-use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
-use App\Transcode\Domain\ValueObject\HardwareAccelerator;
-use Closure;
 
 final class DownloadChoicesTest extends TestCase
 {
@@ -27,44 +20,13 @@ final class DownloadChoicesTest extends TestCase
 
     private const string URI = '/api/downloads/choices';
 
-    /** @var list<LibplaceboDevice> the libplacebo devices the workers' download encoders record */
-    private array $libplacebo = [];
+    private StubOfflineEncode $encode;
 
     protected function setUp(): void
     {
         parent::setUp();
-        self::getContainer()->set(OfflineEncodeInterface::class, new class(fn (): array => $this->libplacebo) implements OfflineEncodeInterface {
-            /** @param Closure(): list<LibplaceboDevice> $libplacebo */
-            public function __construct(private readonly Closure $libplacebo)
-            {
-            }
-
-            public function qualifiedDownloadEncoders(): QualifiedDownloadEncoders
-            {
-                $everyMode = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
-
-                return new QualifiedDownloadEncoders(str_repeat('a', 32), [
-                    new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => $everyMode]),
-                    new DownloadEncoder('libx265', 'hevc', HardwareAccelerator::None, '', [8 => $everyMode, 10 => $everyMode]),
-                    new DownloadEncoder('libsvtav1', 'av1', HardwareAccelerator::None, '', [8 => $everyMode, 10 => $everyMode]),
-                ], ($this->libplacebo)());
-            }
-
-            public function sampleIdentity(string $videoCodec, bool $keepHdr): ?string
-            {
-                throw new \LogicException('The choices measure nothing.');
-            }
-
-            public function encode(OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor): ?int
-            {
-                throw new \LogicException('The choices encode nothing.');
-            }
-
-            public function estimate(OfflineEstimateRequest $request, OfflineEncodeMonitorInterface $monitor): ?OfflineEstimate
-            {
-                throw new \LogicException('The choices measure nothing.');
-            }
-        });
+        $this->encode = new StubOfflineEncode(['h264', 'hevc', 'av1']);
+        self::getContainer()->set(OfflineEncodeInterface::class, $this->encode);
     }
 
     public function testADeviceWithoutAv1IsToldItCannotPlayAv1AndSeesEveryOtherChoice(): void
@@ -131,7 +93,7 @@ final class DownloadChoicesTest extends TestCase
         $library = $this->library();
         $member = $this->viewer($library);
         $video = $this->video($library, width: 3840, height: 2160, videoCodec: 'hevc', pixFmt: 'yuv420p10le', dolbyVisionProfile: 5);
-        $this->libplacebo = [new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libx264' => [8], 'libx265' => [8, 10], 'libsvtav1' => [8, 10]])];
+        $this->encode->libplacebo = [new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libx264' => [8], 'libx265' => [8, 10], 'libsvtav1' => [8, 10]])];
         $hdrDevice = ['tenBitVideoCodecs' => ['hevc', 'av1'], 'pqVideoCodecs' => ['hevc', 'av1'], 'hdrDisplay' => true];
 
         $choices = $this->choices($member, $video, $hdrDevice);
@@ -327,13 +289,5 @@ final class DownloadChoicesTest extends TestCase
     private function option(array $choice): array
     {
         return ['available' => $choice['available'], 'reason' => $choice['reason']];
-    }
-
-    private function setUserSetting(User $member, string $key, mixed $value): void
-    {
-        $uri = '/api/admin/users/' . $member->getPublicId()->toString() . '/settings/' . $key;
-        $response = $this->authenticatedRequest('PUT', $uri, $this->createSuperAdminUser(), ['value' => $value]);
-
-        $this->assertJsonResponse($response, 200);
     }
 }

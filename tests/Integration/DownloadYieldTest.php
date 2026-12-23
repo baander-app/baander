@@ -6,14 +6,17 @@ namespace App\Tests\Integration;
 
 use App\Auth\Domain\Model\User;
 use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Catalog\Domain\Model\VideoPlacement;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieVideoEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEntity;
+use App\Download\Application\Port\DownloadFilesInterface;
 use App\Download\Application\Port\DownloadSlotInterface;
 use App\Download\Application\Port\DownloadYieldReason;
 use App\Download\Application\Service\DownloadEligibility;
+use App\Download\Application\Service\DownloadFileMetadata;
 use App\Download\Application\Service\EstimateKeys;
 use App\Download\Application\Service\StorageAdmission;
 use App\Download\Domain\Model\DownloadEstimate;
@@ -33,6 +36,7 @@ use App\Download\Infrastructure\Worker\DownloadEstimateExecutor;
 use App\Download\Infrastructure\Worker\DownloadJobExecutor;
 use App\Download\Infrastructure\Worker\DownloadSampling;
 use App\Library\Application\Port\LibraryAccessPortInterface;
+use App\Library\Application\Port\LibraryMediaFilesInterface;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
 use App\Shared\Application\DTO\DeploymentProfile;
@@ -50,7 +54,9 @@ use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Infrastructure\FFmpeg\AacImplementationProbe;
 use App\Transcode\Infrastructure\FFmpeg\Download\ChunkPlanner;
+use App\Transcode\Infrastructure\FFmpeg\Download\CopiedAudioRate;
 use App\Transcode\Infrastructure\FFmpeg\Download\DownloadCommandBuilder;
+use App\Transcode\Infrastructure\FFmpeg\Download\DownloadSubtitles;
 use App\Transcode\Infrastructure\FFmpeg\Download\HdrSideDataProbe;
 use App\Transcode\Infrastructure\FFmpeg\Download\OfflineDownloadEncode;
 use App\Transcode\Infrastructure\FFmpeg\Download\OfflineEncodeAdapter;
@@ -117,11 +123,13 @@ final class DownloadYieldTest extends TestCase
             new OfflineMuxer(),
             new HdrSideDataProbe(),
             new SampleEncoder(new SourceVideoBytes(cacheDirectory: $this->directory . '/storage/downloads/sources'), new DownloadCommandBuilder(), new OfflineMuxer(), new VmafScorer()),
+            new DownloadSubtitles($container->get(VideoSubtitleInventoryPort::class), $container->get(LibraryMediaFilesInterface::class)),
+            new CopiedAudioRate(),
         ));
         $sampling = new DownloadSampling($encode, $this->estimates, new EstimateKeys($encode));
         $eligibility = $container->get(DownloadEligibility::class);
         $threads = new DownloadEncodeThreads($container->get(SystemSettingsPortInterface::class), new DeploymentProfile(videoEncoderSlots: 8), cpus: 6);
-        $this->executor = new DownloadJobExecutor($this->downloads, $eligibility, $encode, $threads, $sampling, $container->get(StorageAdmission::class), new NullLogger(), $this->directory . '/storage');
+        $this->executor = new DownloadJobExecutor($this->downloads, $eligibility, $encode, $threads, $sampling, $container->get(StorageAdmission::class), $container->get(DownloadFilesInterface::class), $container->get(DownloadFileMetadata::class), new NullLogger(), $this->directory . '/storage');
         $this->estimator = new DownloadEstimateExecutor($this->estimates, $eligibility, $sampling, $threads, new NullLogger(), $this->directory . '/storage');
     }
 

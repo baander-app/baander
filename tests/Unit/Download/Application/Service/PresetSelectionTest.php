@@ -144,14 +144,43 @@ final class PresetSelectionTest extends TestCase
         self::assertSame($expected, $selection->audioStreams);
     }
 
-    public function testAStartCarriesNoSubtitlesYet(): void
+    public function testAnItemWithoutAudioStartsWithoutAnAudioTrack(): void
     {
-        $choices = $this->choices(subtitleTracks: [['key' => 's2', 'codec' => 'subrip', 'language' => 'eng', 'title' => '', 'default' => false, 'forced' => false, 'sdh' => false, 'text' => true]]);
-
-        $selection = $this->resolve($this->preset(subtitleLanguage: 'eng'), $choices);
+        $selection = $this->resolve($this->preset(), $this->choices(audioStreams: []));
 
         self::assertInstanceOf(DownloadSelection::class, $selection);
-        self::assertSame([[], null], [$selection->subtitleStreams, $selection->burnInSubtitleStream]);
+        self::assertSame([], $selection->audioStreams);
+    }
+
+    /** @return iterable<string, array{?string, bool, list<array{key: string, codec: string, language: string, title: string, default: bool, forced: bool, sdh: bool, text: bool}>, list<string>, ?string}> the preset's language and burn-in, the item's tracks, and the soft tracks and the burned-in one of a start */
+    public static function subtitleLanguages(): iterable
+    {
+        $track = static fn (string $key, string $language = 'eng', bool $default = false, bool $forced = false, bool $sdh = false, bool $text = true): array => [
+            'key' => $key, 'codec' => $text ? 'subrip' : 'hdmv_pgs_subtitle', 'language' => $language, 'title' => '', 'default' => $default, 'forced' => $forced, 'sdh' => $sdh, 'text' => $text,
+        ];
+
+        yield 'no language: no subtitles' => [null, false, [$track('s2', default: true)], [], null];
+        yield 'no track in the language: no subtitles' => ['dan', true, [$track('s2')], [], null];
+        yield 'the default track before its equals' => ['eng', false, [$track('s2'), $track('x3f', default: true)], ['x3f'], null];
+        yield 'a plain track before a forced default one and one for the hard of hearing' => ['en', false, [$track('s2', default: true, forced: true), $track('s3', sdh: true), $track('s4')], ['s4'], null];
+        yield 'a forced track when there is no other' => ['eng', false, [$track('s2', forced: true)], ['s2'], null];
+        yield 'an image track is passed over for a text one' => ['eng', false, [$track('s2', default: true, text: false), $track('s3')], ['s3'], null];
+        yield 'an image track alone gives no soft track' => ['eng', false, [$track('s2', text: false)], [], null];
+        yield 'burned in, an image track is one like any other' => ['eng', true, [$track('s2', default: true, text: false), $track('s3')], [], 's2'];
+        yield 'burned in, a text track is one too' => ['eng', true, [$track('s2', 'ger', text: false), $track('s3')], [], 's3'];
+    }
+
+    /**
+     * @param list<array{key: string, codec: string, language: string, title: string, default: bool, forced: bool, sdh: bool, text: bool}> $tracks
+     * @param list<string> $soft
+     */
+    #[DataProvider('subtitleLanguages')]
+    public function testTheSubtitleLanguageResolvesToOneOfTheItemsTracks(?string $language, bool $burnIn, array $tracks, array $soft, ?string $burnedIn): void
+    {
+        $selection = $this->resolve($this->preset(subtitleLanguage: $language, burnInSubtitles: $burnIn), $this->choices(subtitleTracks: $tracks));
+
+        self::assertInstanceOf(DownloadSelection::class, $selection);
+        self::assertSame([$soft, $burnedIn], [$selection->subtitles, $selection->burnInSubtitle]);
     }
 
     private function resolve(PresetChoices $preset, DownloadChoiceList $choices): DownloadSelection|DownloadChoiceReason
@@ -167,9 +196,10 @@ final class PresetSelectionTest extends TestCase
         int $rateValue = 4_000_000,
         array $audioLanguages = ['eng'],
         ?string $subtitleLanguage = null,
+        bool $burnInSubtitles = false,
         bool $keepHdr = false,
     ): PresetChoices {
-        return new PresetChoices($resolution, $videoCodec, $rateMode, $rateValue, $audioLanguages, $subtitleLanguage, false, $keepHdr);
+        return new PresetChoices($resolution, $videoCodec, $rateMode, $rateValue, $audioLanguages, $subtitleLanguage, $burnInSubtitles, $keepHdr);
     }
 
     /**
@@ -194,6 +224,7 @@ final class PresetSelectionTest extends TestCase
             video: new PublicId(),
             width: $width,
             height: $height,
+            duration: 1500.0,
             videoCodec: $hdr === null ? 'h264' : 'hevc',
             hdr: $hdr,
             dolbyVisionProfile: null,

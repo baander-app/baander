@@ -18,11 +18,15 @@ enum DownloadChoiceReason: string
     case UserCap = 'user_cap';
     /** A disc title is never downloaded as its disc image, only converted. */
     case DiscTitle = 'disc_title';
-    /** A Dolby Vision profile 5 source has no base layer that another codec or player can show. */
+    /** A Dolby Vision profile 5 source has no base layer: the device does not play the profile, or no media worker reshapes it. */
     case DolbyVisionProfile = 'dolby_vision_profile';
     case DownloadsDisabled = 'downloads_disabled';
     /** The server prepares no downloads: the download slot limit is 0. */
     case NoDownloadSlots = 'no_download_slots';
     /** An image subtitle cannot travel as a track the app's player shows, so it is only burned in. */
     case ImageSubtitle = 'image_subtitle';
+    /** An average bitrate says nothing about the size of a source whose duration is unknown. */
+    case DurationUnknown = 'duration_unknown';
+    /** The audio tracks alone take the average bitrate or the target size. */
+    case RateTooLow = 'rate_too_low';
 }

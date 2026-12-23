@@ -54,20 +54,23 @@ final readonly class DownloadRateControl
 
     /**
      * @param int $target the average rate in bits per second in the bitrate mode, the file size in bytes in the size mode
-     * @param float $frameRate the video's frames per second, which time the chunks
+     * @param float $frameRate the video's frames per second over its whole length
      * @param list<array{bytes: int, frames: int}> $audio each audio track's file size and packet count
      * @param int $otherBytes the subtitle tracks, the chapters, the tags and the cover art
      * @param array<int, float> $complexity by chunk index, the bits a second of the chunk needs relative to the
      *                                      others, from a sample estimate; a chunk not listed takes 1
+     * @param ?int $highestBitrate the highest average rate the encoder and the codec's levels allow a chunk, in bits
+     *                             per second; a target above it gives a file smaller than the target
      */
     public function __construct(
         private DownloadRateMode $mode,
         int $target,
         ChunkPlan $plan,
-        private float $frameRate,
+        float $frameRate,
         array $audio,
         int $otherBytes = 0,
         private array $complexity = [],
+        ?int $highestBitrate = null,
     ) {
         if ($mode === DownloadRateMode::Quality || $target < 1 || !is_finite($frameRate) || $frameRate <= 0.0) {
             throw new InvalidArgumentException('A video budget needs a positive rate or size and the frame rate.');
@@ -81,7 +84,8 @@ final readonly class DownloadRateControl
             throw new InvalidArgumentException(sprintf('The target of %d bytes leaves no room for video beside %d bytes of other tracks.', $this->targetBytes, $audioBytes + $otherBytes));
         }
         $this->floor = (int) round(self::FLOOR * $this->videoBudget * 8 * $frameRate / $frames);
-        $this->ceiling = (int) round(self::CEILING * $this->targetBytes * 8 * $frameRate / $frames);
+        $ceiling = (int) round(self::CEILING * $this->targetBytes * 8 * $frameRate / $frames);
+        $this->ceiling = min($ceiling, $highestBitrate ?? $ceiling);
     }
 
     /**
@@ -123,7 +127,7 @@ final readonly class DownloadRateControl
         }
         $weights = array_sum(array_map($this->weight(...), $remaining));
         $bytes = ($this->videoBudget - $spentBytes) * $this->weight($chunk) / $weights;
-        $rate = (int) round($bytes * 8 * $this->frameRate / $chunk->frames);
+        $rate = (int) round($bytes * 8 / $chunk->seconds());
         $rate = max($rate, $this->floor);
 
         return ChunkRate::average($this->mode, min($rate, $this->ceiling));
@@ -169,6 +173,6 @@ final readonly class DownloadRateControl
 
     private function weight(Chunk $chunk): float
     {
-        return $chunk->frames * ($this->complexity[$chunk->index] ?? 1.0);
+        return $chunk->seconds() * ($this->complexity[$chunk->index] ?? 1.0);
     }
 }

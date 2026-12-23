@@ -9,6 +9,7 @@ use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
+use App\Transcode\Infrastructure\FFmpeg\SourceInputClauses;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use InvalidArgumentException;
 
@@ -25,6 +26,9 @@ use InvalidArgumentException;
  */
 final readonly class DownloadVideo
 {
+    /** SVT-AV1 refuses a target rate above it. */
+    private const int SVT_AV1_HIGHEST_BITRATE = 100_000_000;
+
     /**
      * @param ?QualityTier $tier the ladder tier whose frame bounds the picture, or null to keep the source's frame
      * @param ?int $peakBitrate the highest peak rate any chunk takes, in bits per second, which the pinned level
@@ -33,6 +37,8 @@ final readonly class DownloadVideo
      *                                title with entry points is entered on that clock
      * @param ?LibplaceboDevice $libplacebo the Vulkan device libplacebo filters the picture on; null for
      *                                      the software tone map or a picture that needs none
+     * @param bool $variableRate whether frames present off the beat of the source's stated frame rate
+     * @param ?DownloadBurnIn $burnIn the subtitle drawn into the picture
      */
     public function __construct(
         public VideoSourceInput $source,
@@ -45,6 +51,8 @@ final readonly class DownloadVideo
         public ?int $peakBitrate = null,
         public ?float $sourceStartTime = null,
         public ?LibplaceboDevice $libplacebo = null,
+        public bool $variableRate = false,
+        public ?DownloadBurnIn $burnIn = null,
     ) {
         if (!isset($encoder->controls[$bitDepth])) {
             throw new InvalidArgumentException(sprintf('%s is not qualified for %d-bit downloads.', $encoder->encoder, $bitDepth));
@@ -67,6 +75,25 @@ final readonly class DownloadVideo
         return $this->picture->profile5() || $this->probe->isHdr();
     }
 
+    /** Whether the picture that keeps its HDR is HLG; otherwise it is PQ, as libplacebo reshapes a profile 5 picture to. */
+    public function hlg(): bool
+    {
+        return !$this->picture->profile5() && in_array($this->probe->colorSpace?->transfer, ['arib-std-b67', 'hlg'], true);
+    }
+
+    /** The options that open the source at a position, in seconds, for its video alone. */
+    public function openAt(float $position): SourceInputClauses
+    {
+        return SourceInputClauses::open(
+            $this->source,
+            $position,
+            hasAudio: false,
+            sourceTimestampOrigin: $this->probe->sourceTimestampOrigin,
+            sourceStartTime: $this->sourceStartTime,
+            trimsLead: true,
+        );
+    }
+
     /**
      * The encoded frame: the source's display shape fitted inside the tier's frame, with square pixels
      * and even sides, never larger than the source shows; or the source's own frame, its sides
@@ -86,8 +113,7 @@ final readonly class DownloadVideo
      */
     public static function frameOf(VideoProbeResult $probe, SourcePicture $picture, ?QualityTier $tier): array
     {
-        $width = $probe->width;
-        $height = $probe->height;
+        [$width, $height] = $picture->turned($probe->width, $probe->height);
         if ($tier === null) {
             return [$width - $width % 2, $height - $height % 2];
         }
@@ -103,12 +129,31 @@ final readonly class DownloadVideo
         return clone($this, ['peakBitrate' => $peakBitrate]);
     }
 
+    public function withVariableRate(): self
+    {
+        return clone($this, ['variableRate' => true]);
+    }
+
+    public function withBurnIn(?DownloadBurnIn $burnIn): self
+    {
+        return clone($this, ['burnIn' => $burnIn]);
+    }
+
     /** The codec level every chunk's encoder pins: the lowest that holds the frame, the frame rate and the peak rate. */
     public function level(): int
     {
         [$width, $height] = $this->frame();
 
         return CodecLevel::of($this->encoder->codec, $width, $height, $this->probe->framerate, $this->peakBitrate);
+    }
+
+    /** The highest average rate a chunk may take, in bits per second: its peak stays within the highest level that holds the picture. */
+    public function highestBitrate(): int
+    {
+        [$width, $height] = $this->frame();
+        $bitrate = ChunkRate::averageWithin(CodecLevel::highestPeakBitrate($this->encoder->codec, $width, $height, $this->probe->framerate));
+
+        return $this->encoder->encoder === 'libsvtav1' ? min($bitrate, self::SVT_AV1_HIGHEST_BITRATE) : $bitrate;
     }
 
     /**
@@ -140,7 +185,7 @@ final readonly class DownloadVideo
 
     public function scales(): bool
     {
-        return [$this->probe->width, $this->probe->height] !== $this->frame()
+        return $this->picture->turned($this->probe->width, $this->probe->height) !== $this->frame()
             || ($this->tier !== null && !$this->picture->squarePixels());
     }
 }

@@ -22,7 +22,7 @@ use OpenApi\Spec as OA;
         'device' => new OA\Schema(description: 'The public ID of the member\'s device the download is for', type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
         'state' => new OA\Schema(type: 'string', enum: DownloadResource::STATES),
         'reason' => new OA\Schema(description: 'What a queued download waits for, what took a paused one\'s slot, why one failed, or who cancelled it', type: 'string', enum: DownloadResource::REASONS, nullable: true),
-        'sizeBytes' => new OA\Schema(description: 'The prepared file\'s bytes, the reservation while a conversion is in work, or the source file\'s bytes for an Original', type: 'integer', format: 'int64', minimum: 0),
+        'sizeBytes' => new OA\Schema(description: 'The file\'s bytes while the download is `ready` or `fetched`, the storage a conversion reserves while it is queued, preparing or paused, and 0 once the download ended', type: 'integer', format: 'int64', minimum: 0),
         'ageSeconds' => new OA\Schema(description: 'Whole seconds since the download was created', type: 'integer', minimum: 0),
         'createdAt' => new OA\Schema(type: 'string', format: 'date-time'),
     ],

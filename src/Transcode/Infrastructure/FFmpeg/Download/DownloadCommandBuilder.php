@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg\Download;
 
+use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Domain\Service\VideoProcessingRules;
 use App\Transcode\Domain\ValueObject\ColorSpace;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
@@ -15,19 +16,31 @@ use InvalidArgumentException;
 
 /**
  * Builds the FFmpeg command of one download chunk: a zero-based MP4 of the chunk's frames, sought to
- * the chunk's start before the input opens and bounded by its frame count.
+ * the chunk's start before the input opens and bounded by the chunk's length, so that frames the
+ * source lost are not made up from the next chunk, and by its packet count.
  *
  * Every chunk of a download shares one global header, so the concat demuxer can join them by
  * stream copy: the encoder pins its profile, level and tier, libx265 writes no option SEI and
  * closes its GOPs, VAAPI encoders open every GOP with an IDR frame, and no encoder writes Dolby
  * Vision metadata. Interlaced video is deinterlaced frame for frame with bwdif, the frame rate is
  * kept, and the picture is scaled with lanczos in software, then uploaded for a VAAPI encoder.
+ * The frames of a variable-rate source keep their own times: FFmpeg would otherwise round them to the
+ * frame rate it guesses, and drop those that fall together.
  * An HDR source whose HDR is not kept is tone-mapped to BT.709 after scaling and loses its HDR
  * metadata. When libplacebo filters the picture, one libplacebo pass scales it with lanczos,
- * reshapes a profile 5 picture and tone-maps it.
+ * reshapes a profile 5 picture and tone-maps it. A burned-in subtitle is drawn last, in software.
  */
 final readonly class DownloadCommandBuilder
 {
+    /** Keeps one frame per interlaced frame. */
+    public const string DEINTERLACE = 'bwdif=mode=send_frame';
+
+    /** Every chunk opens with an IDR frame and closes its GOPs, and carries no HRD, so that chunks join. */
+    public const string VVENC_PARAMETERS = 'POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0';
+
+    /** How long before the chunk's end its bound lies, in seconds: more than a time in Matroska's milliseconds is rounded by. */
+    private const float BOUND_MARGIN = 0.002;
+
     public function __construct(private string $ffmpegPath = '/usr/bin/ffmpeg')
     {
     }
@@ -39,23 +52,15 @@ final readonly class DownloadCommandBuilder
      */
     public function chunk(DownloadVideo $video, Chunk $chunk, ChunkRate $rate, string $output, int $threads): array
     {
-        $inputs = SourceInputClauses::open(
-            $video->source,
-            $chunk->startSeconds(),
-            hasAudio: false,
-            sourceTimestampOrigin: $video->probe->sourceTimestampOrigin,
-            sourceStartTime: $video->sourceStartTime,
-        );
-        $filters = [$inputs->videoFilters, ...$this->pictureFilters($video), 'setpts=PTS-STARTPTS'];
+        $inputs = $video->openAt($chunk->startSeconds());
         $command = [
             $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y',
             '-filter_threads', (string) $threads,
             ...self::device($video),
             '-threads', (string) $threads,
             ...$inputs->videoInput,
-            '-map', '0:V:0',
-            '-vf', SourceInputClauses::chain($filters),
-            '-frames:v', (string) $chunk->frames,
+            ...$this->picture($video, $chunk, $inputs->videoFilters, $threads),
+            '-frames:v', (string) $chunk->packets(),
             ...$this->encoderOptions($video, $threads),
             ...self::rateOptions($video, $rate),
             '-map_metadata', '-1', '-map_chapters', '-1',
@@ -73,13 +78,7 @@ final readonly class DownloadCommandBuilder
      */
     public function dolbyVisionFrames(DownloadVideo $video, Chunk $chunk, int $threads): array
     {
-        $inputs = SourceInputClauses::open(
-            $video->source,
-            $chunk->startSeconds(),
-            hasAudio: false,
-            sourceTimestampOrigin: $video->probe->sourceTimestampOrigin,
-            sourceStartTime: $video->sourceStartTime,
-        );
+        $inputs = $video->openAt($chunk->startSeconds());
         $filters = [$inputs->videoFilters, sprintf('trim=end_frame=%d', $chunk->frames), 'sidedata=mode=select:type=DOVI_METADATA'];
         $command = [
             $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error',
@@ -102,18 +101,68 @@ final readonly class DownloadCommandBuilder
         $parameters = [
             $video->encoder->encoder, $video->encoder->device, $this->encoderOptions($video), $this->pictureFilters($video),
             ...($video->libplacebo === null ? [] : [$video->libplacebo->path()]),
+            ...($video->burnIn === null ? [] : [$video->burnIn->identity]),
         ];
 
         return hash('xxh128', json_encode($parameters, JSON_THROW_ON_ERROR));
     }
 
-    /** @return list<string> */
-    private function pictureFilters(DownloadVideo $video): array
+    /**
+     * The filters that end the chunk where the next one starts and start it at zero. When the source
+     * lost the chunk's first frames, the next one shows from zero and the others keep their time. A
+     * DVD title is entered on a clock of its own, which only its first frame ties to the plan's.
+     *
+     * @return list<string>
+     */
+    private static function timing(DownloadVideo $video, Chunk $chunk): array
+    {
+        $bound = sprintf('trim=end=%.6f', $chunk->seconds() - self::BOUND_MARGIN);
+
+        return $video->source->isDvdTitle() ? ['setpts=PTS-STARTPTS', $bound] : [$bound, 'setpts=if(N\\,PTS\\,0)'];
+    }
+
+    /**
+     * The options that map the chunk's picture through its filters: a subtitle is drawn once the
+     * picture is on the chunk's own timeline, an image stream from an input of its own.
+     *
+     * @return list<string>
+     */
+    private function picture(DownloadVideo $video, Chunk $chunk, string $lead, int $threads): array
+    {
+        $burnIn = $video->burnIn;
+        $picture = [$lead, ...$this->pictureFilters($video, $burnIn === null), ...self::timing($video, $chunk)];
+        if ($burnIn === null) {
+            return ['-map', '0:V:0', '-vf', SourceInputClauses::chain($picture)];
+        }
+        $upload = $video->encoder->accelerator !== HardwareAccelerator::Vaapi ? [] : [
+            $video->bitDepth === 10 ? 'format=p010le' : 'format=nv12',
+            $video->libplacebo === null ? 'hwupload' : LibplaceboChain::VAAPI_UPLOAD,
+        ];
+        $start = $chunk->startSeconds();
+        if ($burnIn->canvas === null) {
+            return ['-map', '0:V:0', '-vf', SourceInputClauses::chain([...$picture, BurnInFilters::script($burnIn, $video, $start), ...$upload])];
+        }
+
+        return [
+            ...BurnInFilters::imageInput($burnIn, $burnIn->canvas, $start),
+            '-filter_complex_threads', (string) $threads,
+            '-filter_complex', BurnInFilters::imageGraph($burnIn, $burnIn->canvas, $video, $picture, $upload),
+            '-map', '[burned]',
+        ];
+    }
+
+    /**
+     * @param bool $uploads whether a VAAPI encoder's picture leaves the filters uploaded; otherwise it
+     *                      leaves them in the planar format of its depth, which subtitles are drawn on
+     * @return list<string>
+     */
+    private function pictureFilters(DownloadVideo $video, bool $uploads = true): array
     {
         $probe = $video->probe;
-        $filters = $probe->isInterlaced ? ['bwdif=mode=send_frame'] : [];
+        $vaapi = $uploads && $video->encoder->accelerator === HardwareAccelerator::Vaapi;
+        $filters = $probe->isInterlaced ? [self::DEINTERLACE] : [];
         if ($video->libplacebo !== null) {
-            return [...$filters, ...self::libplaceboFilters($video)];
+            return [...$filters, ...self::libplaceboFilters($video, $vaapi)];
         }
         if ($video->scales()) {
             [$width, $height] = $video->frame();
@@ -127,7 +176,7 @@ final readonly class DownloadCommandBuilder
             $filters[] = $toneMap;
         }
         $tenBit = $video->bitDepth === 10;
-        $filters[] = $video->encoder->accelerator === HardwareAccelerator::Vaapi
+        $filters[] = $vaapi
             ? ($tenBit ? 'format=p010le,hwupload' : 'format=nv12,hwupload')
             : ($tenBit ? 'format=yuv420p10le' : 'format=yuv420p');
 
@@ -140,9 +189,8 @@ final readonly class DownloadCommandBuilder
      *
      * @return list<string>
      */
-    private static function libplaceboFilters(DownloadVideo $video): array
+    private static function libplaceboFilters(DownloadVideo $video, bool $vaapi): array
     {
-        $vaapi = $video->encoder->accelerator === HardwareAccelerator::Vaapi;
         $tenBit = $video->bitDepth === 10;
         $format = $vaapi ? ($tenBit ? 'p010' : 'nv12') : ($tenBit ? 'yuv420p10le' : 'yuv420p');
         $scales = $video->scales();
@@ -194,13 +242,13 @@ final readonly class DownloadCommandBuilder
         $encoder = $video->encoder;
         $level = $video->level();
         $hevcProfile = $video->bitDepth === 10 ? 'main10' : 'main';
-        $tag = match ($encoder->codec) {
-            'hevc' => ['-tag:v', 'hvc1'],
-            'vvc' => ['-tag:v', 'vvc1'],
-            default => [],
-        };
+        $entry = DownloadEncoder::sampleEntryTag($encoder->codec);
+        $tag = $entry === null ? [] : ['-tag:v', $entry];
 
-        return match ($encoder->encoder) {
+        // libvvenc numbers its frames in ticks of the encoder's time base and takes no finer one.
+        $timeBase = $video->variableRate && $encoder->encoder !== 'libvvenc' ? ['-enc_time_base', '1:90000'] : [];
+
+        return [...$timeBase, ...match ($encoder->encoder) {
             'libx264' => ['-c:v', 'libx264', '-profile:v', 'high', '-level:v', sprintf('%.1f', $level / 10), ...($threads === null ? [] : ['-threads', (string) $threads])],
             'libx265' => [
                 '-c:v', 'libx265', '-profile:v', $hevcProfile, ...$tag,
@@ -210,7 +258,7 @@ final readonly class DownloadCommandBuilder
             'libsvtav1' => ['-c:v', 'libsvtav1', '-svtav1-params', sprintf('level=%d', self::av1LevelNumber($level)) . ($threads === null ? '' : ':lp=' . $threads), '-dolbyvision', '0'],
             'libvvenc' => [
                 '-c:v', 'libvvenc', '-pix_fmt', 'yuv420p10le', '-preset', 'faster',
-                '-vvenc-params', 'POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0',
+                '-vvenc-params', self::VVENC_PARAMETERS,
                 ...($threads === null ? [] : ['-threads', (string) $threads]),
                 ...$tag,
             ],
@@ -218,7 +266,7 @@ final readonly class DownloadCommandBuilder
             'hevc_vaapi' => ['-c:v', 'hevc_vaapi', '-profile:v', $hevcProfile, '-tier', 'main', '-level', (string) $level, '-idr_interval', '0', ...$tag],
             'av1_vaapi' => ['-c:v', 'av1_vaapi', '-tier', 'main', '-level', (string) $level],
             default => throw new InvalidArgumentException($encoder->encoder . ' makes no downloads.'),
-        };
+        }];
     }
 
     /** @return list<string> */

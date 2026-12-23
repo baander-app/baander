@@ -122,16 +122,10 @@ final class CodecLevel
                 && $samples * $frameRate <= $limits[3] && $kbps <= self::peakKbps('av1', $limits),
             'vvc' => static fn (array $limits): bool => $samples <= $limits[0] && max($width, $height) ** 2 <= $limits[0] * 8
                 && $samples * $frameRate <= $limits[1] && $kbps <= self::peakKbps('vvc', $limits),
-            default => throw new InvalidArgumentException('No level table for ' . $codec),
-        };
-        $table = match ($codec) {
-            'h264' => self::H264,
-            'hevc' => self::HEVC,
-            'av1' => self::AV1,
-            default => self::VVC,
+            default => throw self::unknown($codec),
         };
 
-        return array_find_key($table, $holds) ?? throw new InvalidArgumentException(sprintf(
+        return array_find_key(self::table($codec), $holds) ?? throw new InvalidArgumentException(sprintf(
             'No %s level holds %dx%d at %.3f fps and %d kbit/s.',
             $codec,
             $width,
@@ -141,18 +135,38 @@ final class CodecLevel
         ));
     }
 
+    /** The highest peak rate any level that holds the frame at the frame rate allows, in bits per second. */
+    public static function highestPeakBitrate(string $codec, int $width, int $height, float $frameRate): int
+    {
+        self::of($codec, $width, $height, $frameRate, null);
+
+        // Every limit grows with the level, so the last level holds whatever a lower one holds.
+        return self::peakBitrate($codec, array_key_last(self::table($codec)));
+    }
+
     /** The highest peak rate a level allows, in bits per second: H.264's in the High profile, HEVC's, AV1's and VVC's in the Main tier. */
     public static function peakBitrate(string $codec, int $level): int
     {
-        $limits = match ($codec) {
-            'h264' => self::H264[$level] ?? null,
-            'hevc' => self::HEVC[$level] ?? null,
-            'av1' => self::AV1[$level] ?? null,
-            'vvc' => self::VVC[$level] ?? null,
-            default => null,
-        } ?? throw new InvalidArgumentException(sprintf('%s has no level %d.', $codec, $level));
+        $limits = self::table($codec)[$level] ?? throw new InvalidArgumentException(sprintf('%s has no level %d.', $codec, $level));
 
         return (int) (self::peakKbps($codec, $limits) * 1000);
+    }
+
+    /** @return non-empty-array<int, list<int>> */
+    private static function table(string $codec): array
+    {
+        return match ($codec) {
+            'h264' => self::H264,
+            'hevc' => self::HEVC,
+            'av1' => self::AV1,
+            'vvc' => self::VVC,
+            default => throw self::unknown($codec),
+        };
+    }
+
+    private static function unknown(string $codec): InvalidArgumentException
+    {
+        return new InvalidArgumentException('No level table for ' . $codec);
     }
 
     /** @param list<int> $limits a row of the codec's level table */

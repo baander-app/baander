@@ -34,6 +34,7 @@ final class SampleEncoderMediaTest extends TestCase
         self::assertInstanceOf(SampleMeasurement::class, $measured);
         self::assertSame(6, $measured->samples);
         self::assertSame(60 * 24, $measured->frames);
+        self::assertEqualsWithDelta(60.0, $measured->seconds, 0.01);
         self::assertCount(6 * 48, $measured->scores, 'Every fifth frame of each 10-second sample is scored.');
         self::assertGreaterThan(80.0, $measured->meanScore());
         self::assertLessThanOrEqual($measured->meanScore(), $measured->lowScore());

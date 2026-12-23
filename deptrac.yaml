@@ -411,7 +411,7 @@ deptrac:
     - name: 'Catalog Video Title Contract'
       collectors:
         - type: classLike
-          value: '^App\\Catalog\\Application\\(Port\\VideoTitleReadInterface|Dto\\VideoTitle)$'
+          value: '^App\\Catalog\\Application\\(Port\\VideoTitleReadInterface|Dto\\VideoTitle(Kind)?)$'
 
     # A video's audio tracks, for the series audio preference that chooses among them.
     - name: 'Catalog Audio Track Contract'
@@ -445,7 +445,7 @@ deptrac:
             - type: classLike
               value: '^App\\Catalog\\Application\\(Port\\PlayableMediaReadInterface|Dto\\PlayableMedia)$'
             - type: classLike
-              value: '^App\\Catalog\\Application\\(Port\\VideoTitleReadInterface|Dto\\VideoTitle)$'
+              value: '^App\\Catalog\\Application\\(Port\\VideoTitleReadInterface|Dto\\VideoTitle(Kind)?)$'
             - type: classLike
               value: '^App\\Catalog\\Application\\(Port\\WatchableTitlePortInterface|Dto\\Watchable(Targets?|Video))$'
             - type: classLike
@@ -1112,7 +1112,7 @@ deptrac:
     - name: 'Transcode Offline Encode Contract'
       collectors:
         - type: classLike
-          value: '^App\\Transcode\\Application\\(Port\\OfflineEncode(Monitor)?Interface|DTO\\(DownloadEncoder|DownloadRateMode|LibplaceboDevice|QualifiedDownloadEncoders|OfflineEncode(Request|Stage|Error)|OfflineEstimate(Request)?|ScoreBasis|VmafModel)|Exception\\OfflineEncodeFailedException)$'
+          value: '^App\\Transcode\\Application\\(Port\\OfflineEncode(Monitor)?Interface|DTO\\(DownloadEncoder|DownloadRateMode|LibplaceboDevice|QualifiedDownloadEncoders|OfflineEncode(Request|Stage|Error)|OfflineEstimate(Request)?|OfflineFileMetadata|DownloadAudio|ScoreBasis|VmafModel)|Exception\\OfflineEncodeFailedException)$'
 
     - name: 'Transcode Application'
       collectors:
@@ -1144,7 +1144,7 @@ deptrac:
             - type: classLike
               value: '^App\\Transcode\\Application\\Port\\DiscProbePortInterface$'
             - type: classLike
-              value: '^App\\Transcode\\Application\\(Port\\OfflineEncode(Monitor)?Interface|DTO\\(DownloadEncoder|DownloadRateMode|LibplaceboDevice|QualifiedDownloadEncoders|OfflineEncode(Request|Stage|Error)|OfflineEstimate(Request)?|ScoreBasis|VmafModel)|Exception\\OfflineEncodeFailedException)$'
+              value: '^App\\Transcode\\Application\\(Port\\OfflineEncode(Monitor)?Interface|DTO\\(DownloadEncoder|DownloadRateMode|LibplaceboDevice|QualifiedDownloadEncoders|OfflineEncode(Request|Stage|Error)|OfflineEstimate(Request)?|OfflineFileMetadata|DownloadAudio|ScoreBasis|VmafModel)|Exception\\OfflineEncodeFailedException)$'
 
     - name: 'Transcode Infrastructure'
       collectors:
@@ -2608,6 +2608,7 @@ deptrac:
       - 'Catalog Video Title Contract'
       - 'Scheduler Schedulable Contract'
       - 'Catalog Video Contract'
+      - 'Media Image Contract'
       - 'Media Original Playability Contract'
       - 'Media Playback Access Contract'
       - 'QoL Allowed Tiers Contract'

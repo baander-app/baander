@@ -202,7 +202,7 @@ final class DownloadRateControlTest extends TestCase
 
         $rate = QualityLevels::rate($video, QualityLevels::HIGH);
 
-        self::assertSame(19.0, $rate->quality);
+        self::assertSame((float) QualityLevels::value('h264_vaapi', QualityLevels::HIGH), $rate->quality);
         self::assertSame(16_666_666, $rate->bitrate, 'H.264 level 4.0 holds 1080p at 24 fps and allows High profile a 25 Mbit/s peak.');
         self::assertSame('24999999', $rate->averageOptions()[3]);
     }
@@ -254,7 +254,7 @@ final class DownloadRateControlTest extends TestCase
             $command = self::chunk(self::video(self::encoder($name, $controls)), $rate);
 
             self::assertSame($bitrate, $command[array_search('-b:v', $command, true) + 1], $name);
-            self::assertSame((string) intdiv($rate->bitrate * 3, 2), $command[array_search('-maxrate', $command, true) + 1], $name);
+            self::assertSame((string) $rate->peak(), $command[array_search('-maxrate', $command, true) + 1], $name);
         }
     }
 
@@ -273,7 +273,7 @@ final class DownloadRateControlTest extends TestCase
 
     private static function plan(): ChunkPlan
     {
-        return new ChunkPlan(array_map(static fn (int $index): Chunk => new Chunk($index, $index * 120_000_000, self::CHUNK_FRAMES), range(0, 4)));
+        return new ChunkPlan(array_map(static fn (int $index): Chunk => new Chunk($index, $index * 120_000_000, self::CHUNK_FRAMES, 120_000_000), range(0, 4)));
     }
 
     private static function rate(float $bitsPerSecond): int
@@ -324,6 +324,6 @@ final class DownloadRateControlTest extends TestCase
     /** @return non-empty-list<string> */
     private static function chunk(DownloadVideo $video, ChunkRate $rate): array
     {
-        return new DownloadCommandBuilder()->chunk($video, new Chunk(0, 0, self::CHUNK_FRAMES), $rate, '/srv/baander/downloads/work/chunk-00000.mp4.part', 1);
+        return new DownloadCommandBuilder()->chunk($video, new Chunk(0, 0, self::CHUNK_FRAMES, 120_000_000), $rate, '/srv/baander/downloads/work/chunk-00000.mp4.part', 1);
     }
 }

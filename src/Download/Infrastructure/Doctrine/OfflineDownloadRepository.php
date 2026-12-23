@@ -47,8 +47,14 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
     /** Seeds the one storage admission lock apart from the other advisory locks. */
     private const int ADMISSION_LOCK_SEED = 20261217200001;
 
+    /** Seeds the one checksum claim lock apart from the other advisory locks. */
+    private const int CHECKSUM_LOCK_SEED = 20261223170000;
+
     /** The conversions admitted to work: queued for a slot, preparing or paused. */
     private const string ADMITTED = "(state IN ('preparing', 'paused') OR (state = 'queued' AND reason = 'slot'))";
+
+    /** The Originals prepared by their checksum; the state predicate is the preparing lease index's. */
+    private const string HASHED = "state = 'preparing' AND stage = 'checksum' AND selection->>'original' = 'true'";
 
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -159,6 +165,14 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
             "SELECT COALESCE(SUM(CASE WHEN state IN ('ready', 'fetched') THEN COALESCE(file_bytes, 0) ELSE reserved_bytes END), 0)"
             . ' FROM offline_downloads'
             . " WHERE selection->>'original' = 'false' AND (state IN ('ready', 'fetched') OR " . self::ADMITTED . ')',
+        );
+    }
+
+    public function storageReserved(): int
+    {
+        // SQL: DQL reads no JSON field.
+        return (int) $this->entityManager->getConnection()->fetchOne(
+            "SELECT COALESCE(SUM(reserved_bytes), 0) FROM offline_downloads WHERE selection->>'original' = 'false' AND " . self::ADMITTED
         );
     }
 
@@ -279,37 +293,50 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
 
     public function claimChecksum(OfflineDownload $download, string $holder, int $leaseSeconds): ?DownloadLease
     {
+        $connection = $this->entityManager->getConnection();
         $state = $download->getState();
-        $claimed = $this->change(
-            'UPDATE ' . self::ENTITY . ' d SET d.generation = d.generation + 1, d.leaseHolder = :holder,'
-            . ' d.leaseExpiresAt = ' . self::expiresAfter($leaseSeconds) . ', d.updatedAt = CURRENT_TIMESTAMP()'
-            . ' WHERE d.id = :id AND d.generation = :generation AND d.state = :preparing AND d.stage = :checksum'
-            . ' AND (d.leaseExpiresAt IS NULL OR d.leaseExpiresAt <= CURRENT_TIMESTAMP())',
-            [
-                'holder' => $holder,
-                'id' => $state->id->toString(),
-                'generation' => $state->generation,
-                'preparing' => DownloadState::Preparing->value,
-                'checksum' => PreparationStage::Checksum->value,
-            ],
-        );
 
-        return $claimed ? new DownloadLease($state->id, $state->generation + 1, $holder) : null;
+        return $connection->transactional(function () use ($connection, $state, $holder, $leaseSeconds): ?DownloadLease {
+            // SQL because DQL has no advisory lock. No row stands for "no checksum runs", so the
+            // read and the claim are serialized by a lock of their own.
+            $connection->executeQuery("SELECT pg_advisory_xact_lock(hashtextextended('offline_downloads.checksum', " . self::CHECKSUM_LOCK_SEED . '))');
+            if ($this->checksumRuns()) {
+                return null;
+            }
+            $claimed = $this->change(
+                'UPDATE ' . self::ENTITY . ' d SET d.generation = d.generation + 1, d.leaseHolder = :holder,'
+                . ' d.leaseExpiresAt = ' . self::expiresAfter($leaseSeconds) . ', d.updatedAt = CURRENT_TIMESTAMP()'
+                . ' WHERE d.id = :id AND d.generation = :generation AND d.state = :preparing AND d.stage = :checksum',
+                [
+                    'holder' => $holder,
+                    'id' => $state->id->toString(),
+                    'generation' => $state->generation,
+                    'preparing' => DownloadState::Preparing->value,
+                    'checksum' => PreparationStage::Checksum->value,
+                ],
+            );
+
+            return $claimed ? new DownloadLease($state->id, $state->generation + 1, $holder) : null;
+        });
     }
 
-    public function awaitingChecksum(int $quietSeconds, int $limit): array
+    public function nextChecksum(): ?Uuid
     {
-        // SQL: DQL reads no JSON field. The state predicate is the preparing lease index's.
-        $ids = $this->entityManager->getConnection()->fetchFirstColumn(
-            "SELECT id FROM offline_downloads WHERE state = 'preparing' AND stage = 'checksum' AND selection->>'original' = 'true'"
-            . ' AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp())'
-            . ' AND updated_at <= clock_timestamp() - make_interval(secs => :quiet)'
-            . ' ORDER BY updated_at, id LIMIT :limit',
-            ['quiet' => max(0, $quietSeconds), 'limit' => max(1, $limit)],
-            ['quiet' => ParameterType::INTEGER, 'limit' => ParameterType::INTEGER],
-        );
+        if ($this->checksumRuns()) {
+            return null;
+        }
+        // SQL: DQL reads no JSON field.
+        $id = $this->entityManager->getConnection()->fetchOne('SELECT id FROM offline_downloads WHERE ' . self::HASHED . ' ORDER BY updated_at, id LIMIT 1');
 
-        return array_map(Uuid::fromString(...), $ids);
+        return $id === false ? null : Uuid::fromString((string) $id);
+    }
+
+    private function checksumRuns(): bool
+    {
+        // SQL: DQL reads no JSON field.
+        return $this->entityManager->getConnection()->fetchOne(
+            'SELECT EXISTS (SELECT 1 FROM offline_downloads WHERE ' . self::HASHED . ' AND lease_expires_at > clock_timestamp())',
+        ) === true;
     }
 
     public function expireFetched(int $limit): int
@@ -418,7 +445,8 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         return $this->entityManager->getConnection()->transactional(function () use ($downloadId, $holder, $leaseSeconds): ?DownloadLease {
             $claimed = $this->change(
                 'UPDATE ' . self::ENTITY . ' d SET d.generation = d.generation + 1, d.leaseHolder = :holder,'
-                . ' d.leaseExpiresAt = ' . self::expiresAfter($leaseSeconds) . ', d.state = :preparing, d.reason = NULL, d.updatedAt = CURRENT_TIMESTAMP()'
+                . ' d.leaseExpiresAt = ' . self::expiresAfter($leaseSeconds) . ', d.lapsedLeases = CASE WHEN d.state = :preparing THEN d.lapsedLeases + 1 ELSE 0 END,'
+                . ' d.state = :preparing, d.reason = NULL, d.updatedAt = CURRENT_TIMESTAMP()'
                 . ' WHERE d.id = :id AND (d.state IN (:claimable) OR (d.state = :preparing AND d.leaseExpiresAt <= CURRENT_TIMESTAMP()))',
                 [
                     'holder' => $holder,
@@ -438,6 +466,21 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         });
     }
 
+    public function failAbandoned(Uuid $downloadId, int $lapsedLeases): bool
+    {
+        return $this->change(
+            'UPDATE ' . self::ENTITY . ' d SET d.state = :failed, d.reason = :reason, d.leaseHolder = NULL, d.leaseExpiresAt = NULL, d.updatedAt = CURRENT_TIMESTAMP()'
+            . ' WHERE d.id = :id AND d.state = :preparing AND d.leaseExpiresAt <= CURRENT_TIMESTAMP() AND d.lapsedLeases >= :counted',
+            [
+                'failed' => DownloadState::Failed->value,
+                'reason' => FailureReason::EncodeFailed->value,
+                'id' => $downloadId->toString(),
+                'preparing' => DownloadState::Preparing->value,
+                'counted' => $lapsedLeases - 1,
+            ],
+        );
+    }
+
     public function renew(DownloadLease $lease, int $leaseSeconds): bool
     {
         return $this->change(
@@ -446,14 +489,15 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         );
     }
 
-    public function recordProgress(DownloadLease $lease, PreparationStage $stage, int $percent): bool
+    public function recordProgress(DownloadLease $lease, PreparationStage $stage, int $percent, bool $advanced = false): bool
     {
         if ($percent < 0 || $percent > 100) {
             throw new \InvalidArgumentException('Progress is a whole percentage from 0 to 100.');
         }
 
         return $this->change(
-            'UPDATE ' . self::ENTITY . ' d SET d.stage = :stage, d.progressPercent = :percent, d.updatedAt = CURRENT_TIMESTAMP() WHERE ' . self::HELD_UNDER_LEASE,
+            'UPDATE ' . self::ENTITY . ' d SET d.stage = :stage, d.progressPercent = :percent,' . ($advanced ? ' d.lapsedLeases = 0,' : '')
+            . ' d.updatedAt = CURRENT_TIMESTAMP() WHERE ' . self::HELD_UNDER_LEASE,
             ['stage' => $stage->value, 'percent' => $percent, ...self::leaseParameters($lease)],
         );
     }
@@ -568,6 +612,7 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
             reason: $row['reason'] === null ? null : self::reason($state, $row['reason']),
             progressPercent: $row['progressPercent'],
             selection: DownloadSelection::fromArray($row['selection']),
+            deviceCapabilities: $row['deviceCapabilities'],
             encoderPin: $row['encoderPin'] === null ? null : EncoderPin::fromArray($row['encoderPin']),
             sourcePin: SourcePin::fromArray($row['sourcePin']),
             requestId: $row['requestId'],

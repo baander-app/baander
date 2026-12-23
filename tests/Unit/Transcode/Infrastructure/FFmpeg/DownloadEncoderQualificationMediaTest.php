@@ -10,6 +10,7 @@ use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Infrastructure\FFmpeg\Download\DownloadEncoderQualification;
 use Closure;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
@@ -188,6 +189,40 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
         self::assertNotSame([], $hardware->commands);
     }
 
+    #[DataProvider('endsWithoutAVerdict')]
+    public function testACheckThatEndedWithoutAVerdictIsMadeAgainAtTheNextStart(string $script): void
+    {
+        $interrupted = $this->qualification(only: ['libx264'], rewrite: self::encoderRuns($script))->qualify();
+
+        self::assertNotNull($interrupted);
+        self::assertSame([], $interrupted->encoders);
+        self::assertContains([], $this->log->warnings, 'The log says that the next start checks again.');
+        $next = $this->qualification(only: ['libx264']);
+        self::assertSame(['libx264' => [8 => self::EVERY_MODE]], self::controls($next->qualify() ?? self::fail('No result.')));
+        self::assertNotSame([], $next->commands);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function endsWithoutAVerdict(): iterable
+    {
+        yield 'killed by a signal' => ['kill -9 $$'];
+        yield 'past the execution worker\'s deadline' => ['echo "Native execution deadline exceeded." >&2; exit 137'];
+        yield 'stopped, which FFmpeg answers with its own exit code' => ['exit 255'];
+        yield 'on a full disk' => ['echo "Error writing trailer: No space left on device" >&2; exit 228'];
+    }
+
+    public function testAnEncodersOwnErrorIsItsCachedVerdict(): void
+    {
+        $broken = self::encoderRuns('echo "Error while opening encoder" >&2; exit 234');
+        $first = $this->qualification(only: ['libx264'], rewrite: $broken)->qualify();
+        $again = $this->qualification(only: ['libx264'], rewrite: $broken);
+
+        self::assertNotNull($first);
+        self::assertSame([], $first->encoders);
+        self::assertEquals($first, $again->qualify());
+        self::assertSame([], $again->commands);
+    }
+
     public function testAnotherVersionOfTheVaapiDriverIsQualifiedAgain(): void
     {
         $device = new HardwareEncoder('vaapi', '/dev/dri/renderD200');
@@ -201,6 +236,16 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
         self::assertSame(1, $checks[1], 'The same driver reads the cached result after the driver was asked for.');
         self::assertSame($checks[0], $checks[2]);
         self::assertGreaterThan(1, $checks[2]);
+    }
+
+    /**
+     * Runs the shell script in place of each command that encodes with libx264.
+     *
+     * @return Closure(list<string>): list<string>
+     */
+    private static function encoderRuns(string $script): Closure
+    {
+        return static fn (array $command): array => in_array('libx264', $command, true) ? ['/bin/sh', '-c', $script] : $command;
     }
 
     /**

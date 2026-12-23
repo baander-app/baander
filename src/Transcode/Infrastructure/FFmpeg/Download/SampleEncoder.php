@@ -11,6 +11,7 @@ use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use JsonException;
 use RuntimeException;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Measures a download's size and picture quality from sample encodes spread across the title.
@@ -82,7 +83,9 @@ final readonly class SampleEncoder
                 $bytes += $groups[$group]['bytes'];
                 $group++;
             } while (isset($groups[$group]) && $groups[$group]['start'] - $start[1] < $length);
-            $samples[] = ['chunk' => new Chunk(count($samples), $start[0], $frames), 'sourceBytes' => $bytes];
+            // Past the last frame, a sample needs no end.
+            $end = $groups[$group]['start'] ?? $index->end + 1_000_000;
+            $samples[] = ['chunk' => new Chunk(count($samples), $start[0], $frames, $end - $start[1]), 'sourceBytes' => $bytes];
             $free = $groups[$group]['start'] ?? PHP_INT_MAX;
         }
 
@@ -99,14 +102,14 @@ final readonly class SampleEncoder
      */
     public function measure(DownloadVideo $video, string $contentHash, ChunkRate $rate, VmafModel $model, string $directory, OfflineEncodeMonitorInterface $monitor, int $threads, ?LibplaceboDevice $scoring = null): ?SampleMeasurement
     {
-        if (!is_dir($directory) && !@mkdir($directory, 0750, true) && !is_dir($directory)) {
-            throw new RuntimeException('The samples\' directory could not be created.');
-        }
+        new Filesystem()->mkdir($directory, 0750);
         $index = $this->sourceBytes->index($video->source, $video->probe->sourceTimestampOrigin, $contentHash, $directory, $monitor->proceed(...));
         if ($index === null) {
             return null;
         }
         $samples = self::samples($index, $contentHash, ChunkPlanner::entries($video->source));
+        // The index does not tell whether the frames keep to the stated rate. Timed for a variable one, a sample loses none.
+        $video = $video->withVariableRate();
         $scoring = $video->hdr ? $scoring : null;
         $settings = hash('xxh128', json_encode([
             $this->commands->parameterHash($video), $rate->quality, $rate->bitrate, $model->value, VmafScorer::frame($video, $model),
@@ -135,6 +138,7 @@ final readonly class SampleEncoder
             max(1, (int) round($index->bytes * $encoded / max(1, $source))),
             count($records),
             array_sum(array_column($index->groups, 'frames')),
+            $index->length() / 1_000_000 + 1 / $video->probe->framerate,
             array_merge(...array_column($records, 'scores')),
         );
     }
@@ -159,7 +163,8 @@ final readonly class SampleEncoder
                 return $monitor->proceed() ? throw new RuntimeException(sprintf('Sample %d failed: %s', $chunk->index, trim($result['error']))) : null;
             }
             $header = $this->muxer->chunkHeader($path, $monitor->proceed(...));
-            if ($header['frames'] !== $chunk->frames) {
+            // The packet index counts both fields of an H.264 frame coded in two packets.
+            if (!$chunk->completes(min($chunk->frames, 2 * $header['frames']))) {
                 throw DownloadJoinFailure::chunkFrames($chunk, $header['frames']);
             }
             $scores = $this->scorer->score($video, $chunk, $path, $model, $scoring, $monitor->proceed(...));
@@ -171,7 +176,7 @@ final readonly class SampleEncoder
         }
     }
 
-    /** @return array<int, array{chunk: array{index: int, start: int, frames: int}, sourceBytes: int, bytes: int, scores: list<float>}> */
+    /** @return array<int, array{chunk: array{index: int, start: int, frames: int, length: int, secondFields: int}, sourceBytes: int, bytes: int, scores: list<float>}> */
     private static function records(string $directory, string $settings): array
     {
         $json = @file_get_contents($directory . '/' . self::RECORDS);
@@ -181,18 +186,14 @@ final readonly class SampleEncoder
             return [];
         }
 
-        /** @var array<int, array{chunk: array{index: int, start: int, frames: int}, sourceBytes: int, bytes: int, scores: list<float>}> */
+        /** @var array<int, array{chunk: array{index: int, start: int, frames: int, length: int, secondFields: int}, sourceBytes: int, bytes: int, scores: list<float>}> */
         return is_array($data) && ($data['settings'] ?? null) === $settings && is_array($data['samples'] ?? null) ? $data['samples'] : [];
     }
 
-    /** @param array<int, array{chunk: array{index: int, start: int, frames: int}, sourceBytes: int, bytes: int, scores: list<float>}> $records */
+    /** @param array<int, array{chunk: array{index: int, start: int, frames: int, length: int, secondFields: int}, sourceBytes: int, bytes: int, scores: list<float>}> $records */
     private static function save(string $directory, string $settings, array $records): void
     {
-        $path = $directory . '/' . self::RECORDS;
-        $temporary = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
-        if (@file_put_contents($temporary, json_encode(['settings' => $settings, 'samples' => $records], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)) === false || !@rename($temporary, $path)) {
-            @unlink($temporary);
-            throw new RuntimeException('The sample records could not be written in ' . $directory);
-        }
+        $json = json_encode(['settings' => $settings, 'samples' => $records], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+        new Filesystem()->dumpFile($directory . '/' . self::RECORDS, $json);
     }
 }

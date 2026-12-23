@@ -23,28 +23,32 @@ use InvalidArgumentException;
  * codec, its rate mode or its HDR.
  *
  * Each preferred audio language takes the item's track in it, its default track first, in the
- * preset's order; an item with none of them takes its default track, or its first. A preset that
- * keeps HDR makes an SDR download of an SDR source. A start carries no subtitles: the download
- * encode carries none.
+ * preset's order; an item with none of them takes its default track, or its first, and an item
+ * without audio none. The preferred subtitle language takes one track, burned in or as a soft track,
+ * which an image track cannot be; an item with none in it gets no subtitles. A preset that keeps HDR
+ * makes an SDR download of an SDR source.
  */
 final readonly class PresetSelection
 {
     private const array CLAMPED = [DownloadChoiceReason::AboveSource, DownloadChoiceReason::UserCap];
 
-    /** @throws InvalidArgumentException when the video has no audio track, or the choices do not list the preset's codec */
+    /** @throws InvalidArgumentException when the choices do not list the preset's codec */
     public function resolve(PresetChoices $preset, DownloadChoiceList $choices): DownloadSelection|DownloadChoiceReason
     {
         $resolution = $this->resolution($preset->resolution, $choices->resolutions);
         if ($resolution instanceof DownloadChoiceReason) {
             return $resolution;
         }
+        $subtitle = $this->subtitle($preset, $choices->subtitleTracks);
         $selection = DownloadSelection::converted(
             $resolution,
             $preset->videoCodec,
             $preset->rateMode,
             $preset->rateValue,
             $this->audioStreams($preset->audioLanguages, $choices->audioTracks),
-            keepHdr: $preset->keepHdr && $this->sourceHasHdr($preset->videoCodec, $choices),
+            $subtitle === null || $preset->burnInSubtitles ? [] : [$subtitle],
+            $preset->burnInSubtitles ? $subtitle : null,
+            $preset->keepHdr && $this->sourceHasHdr($preset->videoCodec, $choices),
         );
 
         return $choices->refusalFor($selection) ?? $selection;
@@ -119,6 +123,29 @@ final readonly class PresetSelection
         $fallback = array_find($tracks, static fn (array $track): bool => $track['default']) ?? $tracks[0] ?? null;
 
         return $fallback === null ? [] : [$fallback['streamIndex']];
+    }
+
+    /**
+     * The key of the track in the preset's subtitle language. A forced track or one for the hard of
+     * hearing is taken only when there is no plain one, and the default track goes before its equals.
+     *
+     * @param list<array{key: string, language: string, default: bool, forced: bool, sdh: bool, delivery: 'soft'|'burn_in', ...}> $tracks
+     */
+    private function subtitle(PresetChoices $preset, array $tracks): ?string
+    {
+        if ($preset->subtitleLanguage === null) {
+            return null;
+        }
+        $wanted = SubtitleLanguage::normalize($preset->subtitleLanguage);
+        $matching = array_filter(
+            $tracks,
+            static fn (array $track): bool => SubtitleLanguage::normalize($track['language']) === $wanted
+                && ($preset->burnInSubtitles || $track['delivery'] === 'soft'),
+        );
+        $rank = static fn (array $track): array => [$track['forced'] || $track['sdh'], !$track['default']];
+        usort($matching, static fn (array $one, array $other): int => $rank($one) <=> $rank($other));
+
+        return $matching[0]['key'] ?? null;
     }
 
     private function sourceHasHdr(string $codec, DownloadChoiceList $choices): bool

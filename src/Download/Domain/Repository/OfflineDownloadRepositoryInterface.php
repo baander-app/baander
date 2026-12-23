@@ -80,6 +80,9 @@ interface OfflineDownloadRepositoryInterface
      */
     public function storageInUse(): int;
 
+    /** The reservations of the conversions admitted to work, a part of storageInUse(): the bytes their files and chunks may still grow to. */
+    public function storageReserved(): int;
+
     /** Whether a download that waits for storage was queued before this one. */
     public function waitsForStorageAhead(OfflineDownload $download): bool;
 
@@ -135,18 +138,15 @@ interface OfflineDownloadRepositoryInterface
     /**
      * Claims an Original's checksum for the holder under the next generation and a lease of the
      * given length, fenced by the generation the download was read at: an Original being prepared
-     * whose lease, if it has one, lapsed.
+     * whose lease, if it has one, lapsed. One checksum runs at a time, so a live lease on any
+     * Original's checksum refuses the claim.
      *
-     * @return ?DownloadLease null when another holder's lease is live or the download moved on
+     * @return ?DownloadLease null when a checksum's lease is live or the download moved on
      */
     public function claimChecksum(OfflineDownload $download, string $holder, int $leaseSeconds): ?DownloadLease;
 
-    /**
-     * The Originals whose checksum no holder works on, unchanged for the given seconds, oldest first.
-     *
-     * @return list<Uuid>
-     */
-    public function awaitingChecksum(int $quietSeconds, int $limit): array;
+    /** The Original whose checksum waited longest; null while a checksum's lease is live or none waits. */
+    public function nextChecksum(): ?Uuid;
 
     /**
      * Expires up to the limit of the fetched downloads whose grace period ended, skipping the ones
@@ -196,11 +196,20 @@ interface OfflineDownloadRepositoryInterface
     /**
      * Claims a queued or paused download, or a preparing one whose lease lapsed, for the holder
      * under the next generation and a lease of the given length on the database clock. The download
-     * becomes preparing and keeps the stage and progress it had.
+     * becomes preparing and keeps the stage and progress it had. Taking over a lapsed lease counts
+     * it; any other claim ends the count.
      *
      * @return ?DownloadLease null when the download is not claimable: another lease is live, it ended, or it is gone
      */
     public function claim(Uuid $downloadId, string $holder, int $leaseSeconds): ?DownloadLease;
+
+    /**
+     * Fails a preparing download whose lease lapsed as the given one in a row with `encode_failed`:
+     * its work ended the child each time, and another claim would end the next one.
+     *
+     * @return bool false when the download may still be claimed or is not in work
+     */
+    public function failAbandoned(Uuid $downloadId, int $lapsedLeases): bool;
 
     /**
      * Extends the lease from now on the database clock. A renewal changes no column a member sees.
@@ -210,8 +219,12 @@ interface OfflineDownloadRepositoryInterface
      */
     public function renew(DownloadLease $lease, int $leaseSeconds): bool;
 
-    /** @return bool false as for renew(), and the holder stops */
-    public function recordProgress(DownloadLease $lease, PreparationStage $stage, int $percent): bool;
+    /**
+     * @param bool $advanced whether the stage comes after the one the claim found, which ends the count of lapsed leases
+     *
+     * @return bool false as for renew(), and the holder stops
+     */
+    public function recordProgress(DownloadLease $lease, PreparationStage $stage, int $percent, bool $advanced = false): bool;
 
     /** @return bool false as for renew(), and the holder stops */
     public function pinEncoder(DownloadLease $lease, EncoderPin $pin): bool;

@@ -13,7 +13,6 @@ use App\Download\Application\DTO\DownloadEstimateAnswer;
 use App\Download\Application\DTO\DownloadRefusal;
 use App\Download\Application\DTO\DownloadView;
 use App\Download\Application\DTO\RequestedDownload;
-use App\Download\Application\DTO\RequestedDownloadSelection;
 use App\Download\Application\Service\DownloadChoices;
 use App\Download\Application\Service\DownloadEstimator;
 use App\Download\Application\Service\DownloadListing;
@@ -23,10 +22,8 @@ use App\Download\Interface\Request\DownloadEstimateRequest;
 use App\Download\Interface\Resource\DownloadChoicesResource;
 use App\Download\Interface\Resource\DownloadEstimateResource;
 use App\Download\Interface\Resource\DownloadResource;
-use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
 use InvalidArgumentException;
 use LogicException;
@@ -35,9 +32,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -46,7 +41,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_USER')]
 final readonly class DownloadController
 {
-    use ApiResponsesTrait;
+    use DownloadResponsesTrait;
 
     public function __construct(
         private DownloadChoices $choices,
@@ -72,7 +67,7 @@ final readonly class DownloadController
                 content: new OA\MediaType\Json(schema: new OA\Schema(type: 'object', properties: ['data' => new OA\Schema(ref: DownloadResource::class)], required: ['data'])),
             ),
             new OA\Response(response: '200', description: 'The download an earlier request with the `requestId` created', content: new OA\MediaType\Json(schema: new OA\Schema(type: 'object', properties: ['data' => new OA\Schema(ref: DownloadResource::class)], required: ['data']))),
-            new OA\Response(response: '400', description: 'A capability name is not canonical, a conversion misses a field or names a quality level outside 1 to ' . RequestedDownloadSelection::QUALITY_LEVELS . ', or the selection names a resolution, codec or audio track the video does not have', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
+            new OA\Response(response: '400', description: 'A capability name is not canonical, a conversion misses a field, names a rate outside its mode\'s range or a track twice, or the selection names a resolution, codec or track the video does not have, an image subtitle as a soft track, or no audio track of a video with audio', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '401', description: 'Not authenticated', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(
                 response: '403',
@@ -82,12 +77,12 @@ final readonly class DownloadController
             new OA\Response(response: '404', description: 'The caller\'s own libraries do not hold the video, or its file cannot be read', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(
                 response: '409',
-                description: 'The caller has as many downloads queued, preparing or paused as their limit allows (`error.details.reason` `active_limit`), or the choices do not offer what the preset resolves to: `error.details.reason` is the choice\'s reason',
+                description: 'The caller has as many downloads queued, preparing or paused as their limit allows (`error.details.reason` `active_limit`), or the choices do not offer what the preset resolves to: `error.details.reason` is the choice\'s reason, or `rate_too_low` when its audio tracks alone take the bitrate or the size',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
             new OA\Response(
                 response: '422',
-                description: 'The request is invalid or names both or neither of `selection` and `presetId`, `deviceId` is not one of the caller\'s devices (`error.details.reason` `unknown_device`), `presetId` is not one of the device\'s presets (`unknown_preset`), or the choices do not offer the selection: `error.details.reason` is the choice\'s reason',
+                description: 'The request is invalid or names both or neither of `selection` and `presetId`, `deviceId` is not one of the caller\'s devices (`error.details.reason` `unknown_device`), `presetId` is not one of the device\'s presets (`unknown_preset`), or the choices do not offer the selection: `error.details.reason` is the choice\'s reason, or `rate_too_low` when its audio tracks alone take the bitrate or the size',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
         ],
@@ -111,8 +106,7 @@ final readonly class DownloadController
         return match (true) {
             $answer === DownloadRefusal::MediaUnavailable => $this->notFound(),
             $answer instanceof DownloadRefusal => $this->refused($answer),
-            $answer instanceof DownloadChoiceReason && $request->presetId !== null => $this->errorResponse($this->trans('errors.client_error.default'), Response::HTTP_CONFLICT, ['reason' => $answer->value]),
-            $answer instanceof DownloadChoiceReason => $this->errorResponse($this->trans('errors.validation.failed'), Response::HTTP_UNPROCESSABLE_ENTITY, ['reason' => $answer->value]),
+            $answer instanceof DownloadChoiceReason => $this->notOffered($answer, $request->presetId === null ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_CONFLICT),
             $answer instanceof RequestedDownload => $this->requested($answer),
             default => throw new LogicException('A download request answers a download or a refusal.'),
         };
@@ -150,7 +144,7 @@ final readonly class DownloadController
         }
         $downloads = $this->listing->list(Uuid::fromString($user->getId()), $device === null ? null : PublicId::fromString($device));
 
-        return $this->json(['data' => DownloadResource::collection($downloads)], headers: ['Cache-Control' => 'private, no-store']);
+        return $this->own(DownloadResource::collection($downloads));
     }
 
     #[OA\Operation\Get(
@@ -173,7 +167,7 @@ final readonly class DownloadController
     {
         $view = $this->listing->show(Uuid::fromString($user->getId()), PublicId::fromString($download));
 
-        return $view === null ? $this->notFound() : $this->json(['data' => DownloadResource::from($view)], headers: ['Cache-Control' => 'private, no-store']);
+        return $view === null ? $this->notFound() : $this->own(DownloadResource::from($view));
     }
 
     #[OA\Operation\Delete(
@@ -198,14 +192,14 @@ final readonly class DownloadController
         $cancelled = $this->dispatch(new CancelDownloadCommand(Uuid::fromString($user->getId()), PublicId::fromString($download)));
 
         return $cancelled instanceof DownloadView
-            ? $this->json(['data' => DownloadResource::from($cancelled)], headers: ['Cache-Control' => 'private, no-store'])
+            ? $this->own(DownloadResource::from($cancelled))
             : $this->notFound();
     }
 
     #[OA\Operation\Post(
         path: '/api/downloads/{download}/retry',
         summary: 'Retry one of the caller\'s failed downloads',
-        description: 'Queues a failed download again at the back of the queue, within the caller\'s limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201); a repeated retry answers that download (200). The new download is not checked against the device\'s choices again.',
+        description: 'Queues a failed download again at the back of the queue, within the caller\'s limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201), when the choices still offer it to the device as the failed download\'s request described it; a repeated retry answers that download (200).',
         parameters: [new OA\Parameter(
             name: 'download',
             in: 'path',
@@ -229,7 +223,7 @@ final readonly class DownloadController
             new OA\Response(response: '404', description: 'The caller has no download with that ID', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(
                 response: '409',
-                description: 'The download did not fail (`error.details.reason` `not_retryable`), its video or file is gone (`source_unavailable`), or the caller has as many downloads queued, preparing or paused as their limit allows (`active_limit`)',
+                description: 'The download did not fail (`error.details.reason` `not_retryable`), its video or file is gone (`source_unavailable`), its changed source lacks a track it chose (`source_changed`) or the choices no longer offer the selection (the choice\'s reason, or `rate_too_low`), or the caller has as many downloads queued, preparing or paused as their limit allows (`active_limit`)',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
         ],
@@ -242,6 +236,7 @@ final readonly class DownloadController
         return match (true) {
             $answer === null => $this->notFound(),
             $answer instanceof DownloadRefusal => $this->refused($answer),
+            $answer instanceof DownloadChoiceReason => $this->notOffered($answer, Response::HTTP_CONFLICT),
             $answer instanceof RequestedDownload => $this->requested($answer),
             default => throw new LogicException('A retry answers a download or a refusal.'),
         };
@@ -292,10 +287,10 @@ final readonly class DownloadController
             return $this->notFound();
         }
         if ($choices instanceof DownloadRefusal) {
-            return $this->errorResponse($this->trans('errors.forbidden.default'), Response::HTTP_FORBIDDEN, ['reason' => $choices->value]);
+            return $this->refused($choices);
         }
 
-        return $this->json(['data' => DownloadChoicesResource::from($choices)], headers: ['Cache-Control' => 'private, no-store']);
+        return $this->own(DownloadChoicesResource::from($choices));
     }
 
     #[OA\Operation\Post(
@@ -314,7 +309,7 @@ final readonly class DownloadController
                 headers: [new OA\Header(header: 'Location', schema: new OA\Schema(type: 'string'))],
                 content: new OA\MediaType\Json(schema: new OA\Schema(type: 'object', properties: ['data' => new OA\Schema(ref: DownloadEstimateResource::class)], required: ['data'])),
             ),
-            new OA\Response(response: '400', description: 'A capability name is not canonical, a conversion misses a field or names a quality level outside 1 to ' . RequestedDownloadSelection::QUALITY_LEVELS . ', or the selection names a resolution, codec or audio track the video does not have', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
+            new OA\Response(response: '400', description: 'A capability name is not canonical, a conversion misses a field, names a rate outside its mode\'s range or a track twice, or the selection names a resolution, codec or track the video does not have, an image subtitle as a soft track, or no audio track of a video with audio', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '401', description: 'Not authenticated', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(
                 response: '403',
@@ -324,7 +319,7 @@ final readonly class DownloadController
             new OA\Response(response: '404', description: 'The caller\'s own libraries do not hold the video, or its file cannot be read', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(
                 response: '422',
-                description: 'The request is invalid, or the choices do not offer the selection: `error.details.reason` is the choice\'s reason',
+                description: 'The request is invalid, or the choices do not offer the selection: `error.details.reason` is the choice\'s reason, or `rate_too_low` when its audio tracks alone take the bitrate or the size',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
         ],
@@ -346,8 +341,8 @@ final readonly class DownloadController
 
         return match (true) {
             $answer === DownloadRefusal::MediaUnavailable => $this->notFound(),
-            $answer instanceof DownloadRefusal => $this->errorResponse($this->trans('errors.forbidden.default'), Response::HTTP_FORBIDDEN, ['reason' => $answer->value]),
-            $answer instanceof DownloadChoiceReason => $this->errorResponse($this->trans('errors.validation.failed'), Response::HTTP_UNPROCESSABLE_ENTITY, ['reason' => $answer->value]),
+            $answer instanceof DownloadRefusal => $this->refused($answer),
+            $answer instanceof DownloadChoiceReason => $this->notOffered($answer, Response::HTTP_UNPROCESSABLE_ENTITY),
             default => $this->estimateResponse($answer),
         };
     }
@@ -370,22 +365,7 @@ final readonly class DownloadController
     {
         $answer = $this->estimator->show(Uuid::fromString($user->getId()), PublicId::fromString($estimate));
 
-        return $answer === null ? $this->notFound() : $this->json(['data' => DownloadEstimateResource::from($answer)], headers: ['Cache-Control' => 'private, no-store']);
-    }
-
-    /**
-     * Dispatches a command and answers its handler's result. An invalid argument the handler threw
-     * reaches the caller unwrapped; the shared outcome exceptions reach the exception subscriber.
-     */
-    private function dispatch(object $command): mixed
-    {
-        try {
-            return $this->commandBus->dispatch($command)->last(HandledStamp::class)?->getResult();
-        } catch (HandlerFailedException $failed) {
-            $cause = HandlerFailure::cause($failed);
-
-            throw $cause instanceof InvalidArgumentException ? $cause : $failed;
-        }
+        return $answer === null ? $this->notFound() : $this->own(DownloadEstimateResource::from($answer));
     }
 
     private function refused(DownloadRefusal $refusal): JsonResponse
@@ -393,23 +373,28 @@ final readonly class DownloadController
         return $this->errorResponse($this->trans('errors.forbidden.default'), Response::HTTP_FORBIDDEN, ['reason' => $refusal->value]);
     }
 
+    private function notOffered(DownloadChoiceReason $reason, int $status): JsonResponse
+    {
+        $message = $status === Response::HTTP_CONFLICT ? 'errors.client_error.default' : 'errors.validation.failed';
+
+        return $this->errorResponse($this->trans($message), $status, ['reason' => $reason->value]);
+    }
+
     private function requested(RequestedDownload $requested): JsonResponse
     {
-        $headers = ['Cache-Control' => 'private, no-store'];
-        if ($requested->created) {
-            $headers['Location'] = '/api/downloads/' . $requested->download->getPublicId()->toString();
-        }
+        $resource = DownloadResource::from($this->listing->view($requested->download));
 
-        return $this->json(['data' => DownloadResource::from($this->listing->view($requested->download))], $requested->created ? Response::HTTP_CREATED : Response::HTTP_OK, $headers);
+        return $requested->created
+            ? $this->own($resource, Response::HTTP_CREATED, '/api/downloads/' . $requested->download->getPublicId()->toString())
+            : $this->own($resource);
     }
 
     private function estimateResponse(DownloadEstimateAnswer $answer): JsonResponse
     {
-        $headers = ['Cache-Control' => 'private, no-store'];
-        if ($answer->pending() && $answer->estimate !== null) {
-            $headers['Location'] = '/api/downloads/estimates/' . $answer->estimate->toString();
-        }
+        $resource = DownloadEstimateResource::from($answer);
 
-        return $this->json(['data' => DownloadEstimateResource::from($answer)], $answer->pending() ? Response::HTTP_ACCEPTED : Response::HTTP_OK, $headers);
+        return $answer->pending()
+            ? $this->own($resource, Response::HTTP_ACCEPTED, $answer->estimate === null ? null : '/api/downloads/estimates/' . $answer->estimate->toString())
+            : $this->own($resource);
     }
 }

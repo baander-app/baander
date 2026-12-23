@@ -65,6 +65,16 @@ final class VmafScorerMediaTest extends TestCase
         self::assertSame([640, 360], VmafScorer::frame($video, VmafModel::Desktop));
     }
 
+    public function testAPictureTurnedOnItsSideIsScoredAtTheShapeItShows(): void
+    {
+        $turned = $this->work . '/turned.mkv';
+        self::ffmpeg(['-display_rotation', '90', '-i', $this->sdrSource(640, 360), '-c', 'copy', $turned]);
+        $video = $this->video($turned, 'libx264');
+
+        self::assertSame([360, 640], VmafScorer::frame($video, VmafModel::Desktop));
+        self::assertGreaterThan(85.0, self::mean($this->score($video, 18.0, VmafModel::Desktop)));
+    }
+
     public function testAnHdrSourceOfAnSdrSampleIsScoredAgainstTheSourceToneMappedAsTheEncodeToneMapsIt(): void
     {
         $video = $this->video($this->hdrSource(), 'libx265', 8, false);
@@ -90,7 +100,7 @@ final class VmafScorerMediaTest extends TestCase
         self::assertNotContains('HDR Dynamic Metadata SMPTE2094-40 (HDR10+)', self::frameSideData($copy));
         $video = $this->video($source, 'libx265', 10, true);
 
-        $scores = new VmafScorer()->score($video, new Chunk(0, 0, self::FRAMES), $copy, VmafModel::Desktop, self::lavapipe()) ?? self::fail('The scorer stopped.');
+        $scores = new VmafScorer()->score($video, new Chunk(0, 0, self::FRAMES, 2_000_000), $copy, VmafModel::Desktop, self::lavapipe()) ?? self::fail('The scorer stopped.');
 
         self::assertGreaterThanOrEqual(99.0, self::mean($scores), 'Both copies take the same tone curve.');
         self::assertSame(ScoreBasis::SdrApproximation, VmafScorer::basis($video));
@@ -106,7 +116,7 @@ final class VmafScorerMediaTest extends TestCase
         $conversion = $this->work . '/profile5-hdr10.mp4';
         self::ffmpeg([...LibplaceboChain::device(''), '-i', $source, '-vf', LibplaceboChain::filter(true, 'yuv420p10le'), ...self::LOSSLESS, $conversion]);
         $score = fn (string $path): float => self::mean(
-            new VmafScorer()->score(self::keptHdr($path), new Chunk(0, 0, 8), $conversion, VmafModel::Desktop, self::lavapipe()) ?? self::fail('The scorer stopped.'),
+            new VmafScorer()->score(self::keptHdr($path), new Chunk(0, 0, 8, 333_333), $conversion, VmafModel::Desktop, self::lavapipe()) ?? self::fail('The scorer stopped.'),
         );
 
         self::assertGreaterThanOrEqual($score($conversion) - 1.0, $score($source));
@@ -115,7 +125,7 @@ final class VmafScorerMediaTest extends TestCase
     /** @return list<float> */
     private function score(DownloadVideo $video, float $quality, VmafModel $model): array
     {
-        $sample = new Chunk(0, 0, self::FRAMES);
+        $sample = new Chunk(0, 0, self::FRAMES, 2_000_000);
         $encoded = sprintf('%s/sample-%s-%d.mp4', $this->work, $model->value, (int) $quality);
         $result = ProcessExecutor::exec(new DownloadCommandBuilder()->chunk($video, $sample, ChunkRate::quality($quality), $encoded, 2), 300);
         self::assertSame(0, $result['code'], $result['error']);

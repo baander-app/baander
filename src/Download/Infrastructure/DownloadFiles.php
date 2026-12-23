@@ -14,6 +14,7 @@ use SplFileInfo;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Finder\Finder;
 
 /** The layout DownloadJobExecutor, DownloadEstimateExecutor and SourceVideoBytes write. */
 #[AsAlias(DownloadFilesInterface::class)]
@@ -51,6 +52,21 @@ final readonly class DownloadFiles implements DownloadFilesInterface
     public function estimateDirectories(): array
     {
         return array_map(static fn (SplFileInfo $directory): int => $directory->getMTime(), $this->directories($this->root . '/' . self::ESTIMATES));
+    }
+
+    public function downloadBytes(PublicId $download): int
+    {
+        $directory = $this->root . '/' . $download->toString();
+        if (!is_dir($directory)) {
+            return 0;
+        }
+        $bytes = 0;
+        // A run of the download may remove a file between its listing and its stat.
+        foreach (new Finder()->files()->ignoreDotFiles(false)->ignoreUnreadableDirs()->in($directory) as $file) {
+            $bytes += (int) @filesize($file->getPathname());
+        }
+
+        return $bytes;
     }
 
     public function removeDownload(PublicId $download): void

@@ -20,7 +20,12 @@ use SplFileObject;
  * in finer steps near the end. A boundary leaves at least half a tail chunk after it. A DVD title's
  * chunks start only at its chapter starts and the starts of its entry points, where the title is
  * entered exactly. A chunk holds the frames whose presentation time lies before the next chunk's
- * start, counted from the packets, so a chunk encode bounded to that many frames ends there.
+ * start, counted from the packets, and lasts until that start.
+ *
+ * H.264 coded in fields takes a packet for each of a frame's two fields where the transport stream
+ * was read or its packets were copied from one. FFmpeg gives such a packet half a frame's duration,
+ * so the second of two in a row belongs to the frame of the first. In a variable-rate source two
+ * short frames look the same, and the plan keeps the second fields' count so that no frame is cut.
  */
 final readonly class ChunkPlanner
 {
@@ -28,6 +33,15 @@ final readonly class ChunkPlanner
 
     /** How far a DVD entry may lie from the keyframe it is entered at, in microseconds. */
     private const int ENTRY_TOLERANCE = 500_000;
+
+    /** How far, in frames, a frame may present from the beat of a constant frame rate; Matroska rounds times to the millisecond. */
+    private const float BEAT_TOLERANCE = 0.25;
+
+    /** The longest a packet that holds one field lasts, in frames. */
+    private const float LONGEST_FIELD = 0.6;
+
+    /** How far two times rounded to Matroska's millisecond can lie from their distance, in microseconds. */
+    private const int ROUNDING = 1_000;
 
     private const int TIMEOUT_SECONDS = 3600;
 
@@ -50,51 +64,72 @@ final readonly class ChunkPlanner
      *                                      times count from the container's start, as FFmpeg's seek does
      * @param string $workDirectory where the packet index is written; ffprobe's standard output is bounded
      * @param null|callable(): bool $continue asked while ffprobe runs; false stops it, and the plan fails
+     * @param float $frameRate the frame rate the source states, zero when unknown
      */
-    public function plan(VideoSourceInput $source, ?float $sourceTimestampOrigin, string $workDirectory, ?callable $continue = null): ChunkPlan
+    public function plan(VideoSourceInput $source, ?float $sourceTimestampOrigin, string $workDirectory, ?callable $continue = null, float $frameRate = 0.0): ChunkPlan
     {
         $index = $workDirectory . '/packets.txt';
         $command = [
             $this->ffprobePath, '-v', 'error', '-select_streams', 'V:0',
-            '-show_entries', 'stream=time_base:format=start_time:packet=pts,dts,flags',
+            '-show_entries', 'stream=time_base:format=start_time:packet=pts,dts,duration_time,flags',
             '-of', 'compact', '-o', $index,
             ...FFmpegArguments::videoSourceClause($source),
         ];
         $result = ProcessExecutor::exec(DiscInputConfinement::command($command, $source, [$workDirectory]), self::TIMEOUT_SECONDS, $continue);
-        if ($result['code'] !== 0) {
+        if (!self::listed($result)) {
             throw new RuntimeException('The source\'s packets could not be read: ' . trim($result['error']));
         }
         try {
             $entries = self::entries($source);
 
-            return $this->fromPacketIndex(new SplFileObject($index), $sourceTimestampOrigin, $entries);
+            return $this->fromPacketIndex(new SplFileObject($index), $sourceTimestampOrigin, $entries, $frameRate);
         } finally {
             @unlink($index);
         }
     }
 
     /**
-     * @param iterable<string> $index the lines of ffprobe's compact listing of the stream's time base, the
-     *                                container's start time and each packet's pts, dts and flags; a packet
-     *                                without a pts is placed at its dts
-     * @param ?list<int> $entries the positions a chunk may start at, in microseconds, or null for any keyframe
+     * Whether ffprobe wrote its whole listing: on a full disk it reports a cut one only as an error.
+     *
+     * @param array{code: int, output: string, error: string} $result
      */
-    public function fromPacketIndex(iterable $index, ?float $sourceTimestampOrigin = null, ?array $entries = null): ChunkPlan
+    public static function listed(array $result): bool
+    {
+        return $result['code'] === 0 && !str_contains($result['error'], 'Writing output failed');
+    }
+
+    /**
+     * @param iterable<string> $index the lines of ffprobe's compact listing of the stream's time base, the
+     *                                container's start time and each packet's pts, dts, duration and flags; a
+     *                                packet without a pts is placed at its dts
+     * @param ?list<int> $entries the positions a chunk may start at, in microseconds, or null for any keyframe
+     * @param float $frameRate the frame rate the source states, zero when unknown
+     */
+    public function fromPacketIndex(iterable $index, ?float $sourceTimestampOrigin = null, ?array $entries = null, float $frameRate = 0.0): ChunkPlan
     {
         $timeBase = null;
         $startTime = 0.0;
         $timestamps = [];
         $keyframeTimestamps = [];
+        $secondFieldTimestamps = [];
+        $firstField = false;
         // Read line by line into integer lists: a feature's index holds hundreds of thousands of packets.
         // A section may end in a separator or list side data after the requested fields.
         foreach ($index as $line) {
-            if (preg_match('/^packet\|pts=(-?\d+|N\/A)\|dts=(-?\d+|N\/A)\|flags=([A-Z_]+)(?:\||$)/', $line, $packet) === 1) {
+            if (preg_match('/^packet\|pts=(-?\d+|N\/A)\|dts=(-?\d+|N\/A)(?:\|duration_time=([\d.]+|N\/A))?\|flags=([A-Z_]+)(?:\||$)/', $line, $packet) === 1) {
                 $timestamp = $packet[1] === 'N/A' ? $packet[2] : $packet[1];
-                if ($timestamp === 'N/A' || str_contains($packet[3], 'D')) {
+                $field = $frameRate > 0.0 && (float) $packet[3] > 0.0 && (float) $packet[3] * $frameRate <= self::LONGEST_FIELD;
+                $secondField = $field && $firstField;
+                $firstField = $field && !$firstField;
+                if ($timestamp === 'N/A' || str_contains($packet[4], 'D')) {
+                    continue;
+                }
+                if ($secondField) {
+                    $secondFieldTimestamps[] = (int) $timestamp;
                     continue;
                 }
                 $timestamps[] = (int) $timestamp;
-                if (str_contains($packet[3], 'K')) {
+                if (str_contains($packet[4], 'K')) {
                     $keyframeTimestamps[] = (int) $timestamp;
                 }
             } elseif (preg_match('/^stream\|time_base=(\d+)\/(\d+)(?:\||$)/', $line, $match) === 1) {
@@ -112,6 +147,8 @@ final readonly class ChunkPlanner
             self::microseconds($timestamps, $timeBase, $origin),
             self::microseconds($keyframeTimestamps, $timeBase, $origin),
             $entries,
+            $frameRate,
+            self::microseconds($secondFieldTimestamps, $timeBase, $origin),
         );
     }
 
@@ -119,11 +156,14 @@ final readonly class ChunkPlanner
      * @param list<int> $times every frame's presentation time in microseconds
      * @param list<int> $keyframes the keyframes' presentation times
      * @param ?list<int> $entries the positions a chunk may start at, or null for any keyframe
+     * @param float $frameRate the frame rate the source states, zero when unknown
+     * @param list<int> $secondFields the presentation times of the packets that hold a frame's second field
      */
-    public function fromTimes(array $times, array $keyframes, ?array $entries = null): ChunkPlan
+    public function fromTimes(array $times, array $keyframes, ?array $entries = null, float $frameRate = 0.0, array $secondFields = []): ChunkPlan
     {
         sort($times);
         sort($keyframes);
+        sort($secondFields);
         if ($keyframes === []) {
             throw new InvalidArgumentException('The source has no keyframe to start a chunk at.');
         }
@@ -143,23 +183,85 @@ final readonly class ChunkPlanner
                 $previous = $start[1];
             }
         }
-        $frames = array_fill(0, count($boundaries), 0);
+        $starts = array_column($boundaries, 1);
+        $frames = self::countBetween($times, $starts);
+        $fields = self::countBetween($secondFields, $starts);
+        $constantRate = $secondFields === [] && self::keepsBeat($times, $starts, $frameRate);
+        $frameLength = $frameRate > 0.0 ? 1_000_000 / $frameRate : max(1.0, ($end - $first) / count($times));
+        // A constant rate's times go back on its beat, so that their rounding leaves no uneven step where two chunks join.
+        $onBeat = static function (float $time) use ($constantRate, $frameLength): int {
+            $beat = round($time / $frameLength) * $frameLength;
+
+            return (int) round($constantRate && abs($time - $beat) <= self::ROUNDING ? $beat : $time);
+        };
+        $positions = array_map(static fn (int|float $start): int => $onBeat($start - $first), [...$starts, $end + $frameLength]);
+
+        return new ChunkPlan(array_map(static fn (int $index, array $start): Chunk => new Chunk(
+            $index,
+            $start[0],
+            $frames[$index],
+            $positions[$index + 1] - $positions[$index],
+            $fields[$index],
+        ), array_keys($boundaries), $boundaries), $constantRate);
+    }
+
+    /**
+     * How many of the times lie between each start and the next.
+     *
+     * @param list<int> $times in ascending order
+     * @param non-empty-list<int> $starts in ascending order
+     * @return non-empty-list<int>
+     */
+    private static function countBetween(array $times, array $starts): array
+    {
+        $counts = array_fill(0, count($starts), 0);
         $chunk = 0;
         foreach ($times as $time) {
-            if ($time < $first) {
+            if ($time < $starts[0]) {
                 continue;
             }
-            while (isset($boundaries[$chunk + 1]) && $time >= $boundaries[$chunk + 1][1]) {
+            while (isset($starts[$chunk + 1]) && $time >= $starts[$chunk + 1]) {
                 $chunk++;
             }
-            $frames[$chunk]++;
+            $counts[$chunk]++;
         }
 
-        return new ChunkPlan(array_map(
-            static fn (int $index, array $start): Chunk => new Chunk($index, $start[0], $frames[$index]),
-            array_keys($boundaries),
-            $boundaries,
-        ));
+        return $counts;
+    }
+
+    /**
+     * Whether each frame presents near a beat of its own of the frame rate, counted from the first
+     * frame of its chunk, as the chunk's encode counts.
+     *
+     * @param list<int> $times in ascending order
+     * @param non-empty-list<int> $starts in ascending order
+     */
+    private static function keepsBeat(array $times, array $starts, float $frameRate): bool
+    {
+        if ($frameRate <= 0.0) {
+            return false;
+        }
+        $chunk = -1;
+        $anchor = 0;
+        $previous = -1.0;
+        foreach ($times as $time) {
+            if (isset($starts[$chunk + 1]) && $time >= $starts[$chunk + 1]) {
+                $chunk++;
+                $anchor = $time;
+                $previous = -1.0;
+            }
+            if ($chunk < 0) {
+                continue;
+            }
+            $position = ($time - $anchor) * $frameRate / 1_000_000;
+            $beat = round($position);
+            if ($beat <= $previous || abs($position - $beat) > self::BEAT_TOLERANCE) {
+                return false;
+            }
+            $previous = $beat;
+        }
+
+        return true;
     }
 
     /**

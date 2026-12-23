@@ -23,6 +23,9 @@ final class DownloadCommandBuilderTest extends TestCase
 {
     private const string OUTPUT = '/srv/baander/downloads/work/chunk-00001.mp4.part';
 
+    /** The chunk ends just before the next one starts, and its first frame shows at zero. */
+    private const string TIMING = 'trim=end=120.118000,setpts=if(N\\,PTS\\,0)';
+
     private const array SOURCE = [
         '-threads', '1', '-ss', '120.120000', '-format_whitelist', 'mov,matroska,avi,asf', '-protocol_whitelist', 'file',
         '-i', '/media/movies/Heat.mkv', '-map', '0:V:0',
@@ -38,13 +41,22 @@ final class DownloadCommandBuilderTest extends TestCase
 
         self::assertSame([
             ...self::OPENING, ...self::SOURCE,
-            '-vf', 'scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p10le,setpts=PTS-STARTPTS',
+            '-vf', 'scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p10le,' . self::TIMING,
             '-frames:v', '2880',
             '-c:v', 'libx265', '-profile:v', 'main10', '-tag:v', 'hvc1',
             '-x265-params', 'log-level=error:info=0:open-gop=0:level-idc=4.0:high-tier=0:pools=1', '-dolbyvision', '0',
             '-crf', '24',
             ...self::CLOSING,
         ], self::chunk($video, ChunkRate::quality(24.0)));
+    }
+
+    public function testATurnedAnamorphicPictureFitsTheTierAsItShows(): void
+    {
+        $probe = self::probe(1440, 1080, ColorSpace::bt709());
+
+        self::assertSame([1080, 1440], DownloadVideo::frameOf($probe, new SourcePicture(3, 4, quarterTurn: true), null));
+        self::assertSame([406, 720], DownloadVideo::frameOf($probe, new SourcePicture(3, 4, quarterTurn: true), QualityTier::p720()));
+        self::assertSame([1280, 720], DownloadVideo::frameOf($probe, new SourcePicture(4, 3), QualityTier::p720()));
     }
 
     public function testAnHdrSourceWithHdrOffIsToneMappedAfterScalingAndLosesItsHdrMetadata(): void
@@ -56,7 +68,7 @@ final class DownloadCommandBuilderTest extends TestCase
             '-vf', 'scale=1920:1080:flags=lanczos,setsar=1,'
                 . 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
                 . 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL,'
-                . 'format=yuv420p,setpts=PTS-STARTPTS',
+                . 'format=yuv420p,' . self::TIMING,
             '-frames:v', '2880',
             '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.1', '-threads', '1',
             '-b:v', '20000000', '-maxrate', '30000000', '-bufsize', '40000000',
@@ -73,7 +85,7 @@ final class DownloadCommandBuilderTest extends TestCase
             ...self::OPENING,
             '-init_hw_device', 'vaapi=va:/dev/dri/renderD128', '-filter_hw_device', 'va',
             ...self::SOURCE,
-            '-vf', 'bwdif=mode=send_frame,scale=768:576:flags=lanczos,setsar=1,format=nv12,hwupload,setpts=PTS-STARTPTS',
+            '-vf', 'bwdif=mode=send_frame,scale=768:576:flags=lanczos,setsar=1,format=nv12,hwupload,' . self::TIMING,
             '-frames:v', '2880',
             '-c:v', 'av1_vaapi', '-tier', 'main', '-level', '4',
             '-rc_mode', 'QVBR', '-global_quality', '30', '-b:v', '4000000', '-maxrate', '6000000', '-bufsize', '8000000',
@@ -120,7 +132,7 @@ final class DownloadCommandBuilderTest extends TestCase
         self::assertSame([
             '/usr/local/bin/ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y', '-filter_threads', '3',
             '-threads', '3', ...array_slice(self::SOURCE, 2),
-            '-vf', 'format=yuv420p,setpts=PTS-STARTPTS',
+            '-vf', 'format=yuv420p,' . self::TIMING,
             '-frames:v', '2880',
             '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.0', '-threads', '3',
             '-crf', '30',
@@ -170,7 +182,7 @@ final class DownloadCommandBuilderTest extends TestCase
     /** @return non-empty-list<string> */
     private static function chunk(DownloadVideo $video, ChunkRate $rate, int $threads = 1): array
     {
-        return new DownloadCommandBuilder('/usr/local/bin/ffmpeg')->chunk($video, new Chunk(1, 120_120_000, 2880), $rate, self::OUTPUT, $threads);
+        return new DownloadCommandBuilder('/usr/local/bin/ffmpeg')->chunk($video, new Chunk(1, 120_120_000, 2880, 120_120_000), $rate, self::OUTPUT, $threads);
     }
 
     private static function video(

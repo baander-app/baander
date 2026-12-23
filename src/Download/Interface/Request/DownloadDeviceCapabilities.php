@@ -10,8 +10,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * What the device that will play a download decodes and shows. Download requests carry it each
- * time; the server stores nothing per device, and live playback negotiation does not read it.
+ * What the device that will play a download decodes and shows. Every request carries it: a download
+ * keeps its request's declaration for a later retry, the server keeps none for the device, and live
+ * playback negotiation does not read it.
  */
 #[Exclude]
 #[OA\Schema(

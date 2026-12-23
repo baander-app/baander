@@ -37,6 +37,7 @@ final class OfflineDownload
      *
      * @param string $requestId the client's key for the request, unique per member, so a repeated request finds this download
      * @param ?EstimateResult $estimate a quality level's measured estimate, when one was fresh for its samples
+     * @param array<string, mixed> $deviceCapabilities what the device declared, kept so a retry of a changed source is offered against the same device
      *
      * @throws InvalidArgumentException when the request ID is blank
      */
@@ -48,6 +49,7 @@ final class OfflineDownload
         SourcePin $sourcePin,
         string $requestId,
         ?EstimateResult $estimate = null,
+        array $deviceCapabilities = [],
     ): self {
         if (trim($requestId) === '') {
             throw new InvalidArgumentException('A download request carries the client\'s request ID.');
@@ -65,6 +67,7 @@ final class OfflineDownload
             reason: $selection->original ? null : QueueReason::Slot,
             progressPercent: 0,
             selection: $selection,
+            deviceCapabilities: $deviceCapabilities,
             encoderPin: null,
             sourcePin: $sourcePin,
             requestId: $requestId,
@@ -91,7 +94,7 @@ final class OfflineDownload
      */
     public static function reservationFor(int $estimatedBytes): int
     {
-        return (int) ceil(self::RESERVATION_FACTOR * $estimatedBytes);
+        return ceil(self::RESERVATION_FACTOR * $estimatedBytes) |> ByteCount::saturated(...);
     }
 
     /**

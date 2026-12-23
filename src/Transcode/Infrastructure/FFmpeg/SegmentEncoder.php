@@ -404,7 +404,8 @@ final class SegmentEncoder
         );
     }
 
-    private static function filterPath(string $path): string
+    /** A path as the value of a filter option inside a filter graph. */
+    public static function filterPath(string $path): string
     {
         // One escape layer belongs to the option parser, another to the filtergraph parser.
         $option = str_replace(['\\', "'", ':'], ['\\\\', "\\'", '\\:'], $path);

@@ -28,8 +28,9 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * reads their downloads, since a download's row exists before its directory: a directory goes when
  * its download ended and no work child holds a lease on it, under the row's lock so a retry cannot
  * queue the download again in between, or when it has no download and nothing changed it for an
- * hour. Estimate directories go the same way once their estimates ended. The storage the run freed
- * admits the downloads waiting for it, after the run's transactions committed.
+ * hour. Estimate directories go the same way once their estimates ended, and the estimates
+ * themselves once their results no longer answer a request. The storage the run freed admits the
+ * downloads waiting for it, after the run's transactions committed.
  */
 final readonly class PurgeDownloadsHandler
 {
@@ -40,9 +41,6 @@ final readonly class PurgeDownloadsHandler
 
     /** How long an ended estimate stays unchanged before its samples go: a result that replaced a running estimate ends it without its holder. */
     public const int SETTLED_ESTIMATE_SECONDS = 60;
-
-    /** How long an Original's checksum waits unclaimed before the purge queues it again. */
-    public const int CHECKSUM_RETRY_SECONDS = 900;
 
     public function __construct(
         private OfflineDownloadRepositoryInterface $downloads,
@@ -72,24 +70,19 @@ final readonly class PurgeDownloadsHandler
         $removed = $this->removeDownloadDirectories();
         $estimates = $this->removeEstimateDirectories();
         $indexes = $this->files->removeSourceIndexesOlderThan(DownloadEstimate::FRESH_DAYS * 86_400);
-        $restarted = 0;
-        foreach ($this->downloads->awaitingChecksum(self::CHECKSUM_RETRY_SECONDS, self::BATCH) as $original) {
-            $found = $this->downloads->findById($original);
-            if ($found !== null) {
-                $this->checksums->start($found);
-                ++$restarted;
-            }
-        }
+        $forgotten = $this->batched(fn (): int => $this->estimates->deleteEnded(DownloadEstimate::FRESH_DAYS, self::BATCH));
+        $restarted = $this->checksums->startNext();
         $this->admission->readmit();
 
         return sprintf(
-            'Expired %d and released %d unfetched, video-less or no-longer-eligible downloads; removed %d download and %d estimate directories and %d source indexes; queued %d Original checksums again.',
+            'Expired %d and released %d unfetched, video-less or no-longer-eligible downloads; removed %d download and %d estimate directories and %d source indexes; deleted %d outdated estimates; queued %d waiting Original checksums.',
             $expired,
             $released,
             $removed,
             $estimates,
             $indexes,
-            $restarted,
+            $forgotten,
+            (int) $restarted,
         );
     }
 

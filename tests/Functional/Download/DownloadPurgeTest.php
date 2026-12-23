@@ -106,14 +106,22 @@ final class DownloadPurgeTest extends TestCase
         $settled = $this->estimate($member, "state = 'ready', updated_at = clock_timestamp() - interval '2 minutes'");
         $justEnded = $this->estimate($member, "state = 'failed', reason = 'encode_failed', updated_at = clock_timestamp()");
         $pending = $this->estimate($member, "updated_at = clock_timestamp() - interval '2 hours'");
+        $outdated = $this->estimate($member, "state = 'cancelled', reason = 'member', updated_at = clock_timestamp() - interval '" . (DownloadEstimate::FRESH_DAYS + 1) . " days'");
+        $recent = $this->estimate($member, "state = 'ready', updated_at = clock_timestamp() - interval '" . (DownloadEstimate::FRESH_DAYS - 1) . " days'");
         $orphan = $this->directory($this->root . '/estimates/' . new PublicId()->toString(), time() - 7200);
         $sources = $this->root . '/sources';
         $stale = $this->file($sources . '/' . bin2hex(random_bytes(16)) . '.json', time() - (DownloadEstimate::FRESH_DAYS + 1) * 86_400);
         $fresh = $this->file($sources . '/' . bin2hex(random_bytes(16)) . '.json', time() - 86_400);
         $temporary = $this->file($sources . '/' . bin2hex(random_bytes(16)) . '.json.tmp', time() - (DownloadEstimate::FRESH_DAYS + 1) * 86_400);
 
-        $this->purge();
+        $outcome = $this->purge();
 
+        self::assertSame(
+            [$settled, $justEnded, $pending, $recent],
+            array_filter([$settled, $justEnded, $pending, $outdated, $recent], fn (PublicId $estimate): bool => $this->connection->fetchOne('SELECT 1 FROM download_estimates WHERE public_id = ?', [$estimate->toString()]) !== false) |> array_values(...),
+            'An ended estimate whose result answers no request anymore is deleted.',
+        );
+        self::assertStringContainsString('deleted 1 outdated estimates', $outcome);
         self::assertSame(
             [false, true, true, false],
             array_map(is_dir(...), [$this->root . '/estimates/' . $settled, $this->root . '/estimates/' . $justEnded, $this->root . '/estimates/' . $pending, $orphan]),
@@ -135,18 +143,27 @@ final class DownloadPurgeTest extends TestCase
         self::assertSame('slot', $this->reason($waiting));
     }
 
-    public function testAnOriginalWhoseChecksumWaitedUnclaimedIsQueuedAgain(): void
+    public function testTheOriginalWaitingLongestIsQueuedForItsChecksumAgainOnceTheConsumerThatRanOneDied(): void
     {
         $member = $this->member();
-        $stuck = $this->original($member, "updated_at = clock_timestamp() - interval '20 minutes'");
-        $this->original($member, 'updated_at = clock_timestamp()');
-        $this->original($member, "updated_at = clock_timestamp() - interval '20 minutes', lease_holder = 'checksum:worker-baander:1', lease_expires_at = clock_timestamp() + interval '30 seconds'");
+        $running = $this->original($member, "lease_holder = 'checksum:worker-baander:1', lease_expires_at = clock_timestamp() + interval '30 seconds'");
+        $this->original($member, "updated_at = clock_timestamp() - interval '1 hour'");
+        $first = $this->original($member, "updated_at = clock_timestamp() - interval '2 hours'");
         $transport = self::getContainer()->get('messenger.transport.async');
         self::assertInstanceOf(InMemoryTransport::class, $transport);
         $transport->reset();
 
         $this->purge();
+        self::assertSame([], self::queuedChecksums($transport), 'The running checksum queues the next one when it ends.');
 
+        $this->connection->executeStatement("UPDATE offline_downloads SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE public_id = ?", [$running->toString()]);
+        $this->purge();
+        self::assertSame([$this->rowId($first)], self::queuedChecksums($transport));
+    }
+
+    /** @return list<string> */
+    private static function queuedChecksums(InMemoryTransport $transport): array
+    {
         $queued = [];
         foreach ($transport->getSent() as $envelope) {
             $message = $envelope->getMessage();
@@ -154,7 +171,8 @@ final class DownloadPurgeTest extends TestCase
                 $queued[] = $message->download->toString();
             }
         }
-        self::assertSame([$this->rowId($stuck)], $queued, 'An Original changed within the quarter hour, or whose checksum holds its lease, is not queued again.');
+
+        return $queued;
     }
 
     private function purge(): string
@@ -202,15 +220,7 @@ final class DownloadPurgeTest extends TestCase
         $library = $this->library();
         self::getContainer()->get(LibraryAccessPortInterface::class)->grant($member->getId(), $library->getId());
         $video = $this->video($library);
-        $device = new PublicId();
-        $this->connection->insert('devices', [
-            'id' => Uuid::v7()->toString(),
-            'public_id' => $device->toString(),
-            'user_id' => $member->getId()->toString(),
-            'device_id' => Uuid::v4()->toString(),
-            'created_at' => '2026-12-17 12:00:00+00',
-        ]);
-        $download = OfflineDownload::request($member->getId(), $device, $video->getId(), $selection, new SourcePin($video->getHash(), 4096, 1_765_000_000), Uuid::v4()->toString());
+        $download = OfflineDownload::request($member->getId(), $this->device($member), $video->getId(), $selection, new SourcePin($video->getHash(), 4096, 1_765_000_000), Uuid::v4()->toString());
         $this->downloads->add($download);
 
         return $download->getPublicId();

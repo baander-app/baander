@@ -12,6 +12,7 @@ use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegInputKind;
+use App\Transcode\Infrastructure\FFmpeg\FFmpegLog;
 use App\Transcode\Infrastructure\FFmpeg\LocalProcessTimeoutException;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use JsonException;
@@ -40,7 +41,8 @@ use Psr\Log\LoggerInterface;
  *
  * The result is cached in the qualification directory under a digest of the FFmpeg binary, the VAAPI
  * driver, the clips and every command the checks run, so a worker start with the same build, device
- * and checks reads it instead of encoding again.
+ * and checks reads it instead of encoding again. A result is not cached when a check ended without a
+ * verdict: past its deadline, by a signal, or without room to write its files.
  */
 class DownloadEncoderQualification
 {
@@ -59,8 +61,7 @@ class DownloadEncoderQualification
      */
     private const array CHUNK_BITRATES = [500_000, 1_000_000];
 
-    /** The quality modes that also take a peak rate, QVBR, take the second chunk's. */
-    private const int QUALITY_PEAK_BITRATE = 1_000_000;
+    private const int QUALITY_PEAK_BITRATE = self::CHUNK_BITRATES[1];
 
     /** The quality mode's constant quality value for each software encoder: each encoder's documented default. */
     private const array CRF = ['libx264' => 23, 'libx265' => 28, 'libsvtav1' => 35, 'libvvenc' => 32];
@@ -88,6 +89,9 @@ class DownloadEncoderQualification
 
     private const string REFERENCE_CLIP = 'reference.mkv';
 
+    /** Whether a check of this run ended without a verdict on its encoder or device. */
+    private bool $interrupted = false;
+
     /**
      * @param string $qualificationDirectory where the checks write their files and the result is cached, on storage
      *        the execution worker shares; empty for the system temporary directory
@@ -106,6 +110,7 @@ class DownloadEncoderQualification
     /** The qualified encoders, or null when the FFmpeg binary cannot be read or the qualification directory cannot be created. */
     public function qualify(): ?QualifiedDownloadEncoders
     {
+        $this->interrupted = false;
         $build = @hash_file('xxh128', $this->ffmpegPath);
         $directory = $this->directory();
         if ($build === false || (!@mkdir($directory, 0755, true) && !is_dir($directory))) {
@@ -127,7 +132,11 @@ class DownloadEncoderQualification
         $started = hrtime(true);
         $encoders = $this->qualifyEncoders($directory, $driver);
         $result = new QualifiedDownloadEncoders($build, $encoders, $this->qualifyDevices($directory, $encoders));
-        $this->writeCache($cache, $result);
+        if ($this->interrupted) {
+            $this->logger->warning('Download encoder checks ended without a verdict: the result is not cached, and the next start checks again');
+        } else {
+            $this->writeCache($cache, $result);
+        }
         $this->logger->info('Qualified the download encoders', [
             'encoders' => self::summary($result),
             'seconds' => round((hrtime(true) - $started) / 1e9, 2),
@@ -151,6 +160,29 @@ class DownloadEncoderQualification
         } catch (LocalProcessTimeoutException $timeout) {
             return ['code' => -1, 'output' => '', 'error' => $timeout->getMessage()];
         }
+    }
+
+    /**
+     * Runs a check's command and notes an end that says nothing about the encoder: the deadline's, a
+     * signal's or a full disk's.
+     *
+     * @param list<string> $command
+     * @return array{code: int, output: string, error: string}
+     * @phpstan-impure
+     */
+    private function run(array $command): array
+    {
+        $result = $this->exec($command);
+        ['code' => $code, 'error' => $error] = $result;
+        // A command killed by a signal ends at 128 and the signal's number, or at -1 when it ran locally. FFmpeg
+        // catches a stop signal and exits with 255; its own errors end at 1, at 8 or above 159.
+        $signalled = $code === 255 || $code < 0 || ($code > 128 && $code < 160);
+        $this->interrupted = $this->interrupted
+            || $signalled
+            || ProcessExecutor::reachedDeadline($error)
+            || ($code !== 0 && str_contains($error, 'No space left on device'));
+
+        return $result;
     }
 
     /** @return list<DownloadEncoder> */
@@ -189,7 +221,7 @@ class DownloadEncoderQualification
         if ($this->accelerator() !== HardwareAccelerator::Vaapi) {
             return '';
         }
-        $result = $this->exec([
+        $result = $this->run([
             $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-v', 'verbose',
             ...$this->deviceArguments(HardwareAccelerator::Vaapi),
             ...FFmpegArguments::inputClause('nullsrc=size=64x64:rate=25:duration=0.04', FFmpegInputKind::GeneratedSource),
@@ -203,14 +235,16 @@ class DownloadEncoderQualification
     {
         $work = $directory . '/' . bin2hex(random_bytes(8));
         if (!@mkdir($work, 0755) || file_put_contents($work . '/chunks.ffconcat', self::CHUNK_LIST) === false) {
+            $this->interrupted = true;
+
             return $this->rejects($encoder, $bitDepth, $control, 'The check directory could not be written.');
         }
         try {
             $commands = $this->commands($encoder, $bitDepth, $control, $work);
             foreach ([...$commands['encodes'], ...$commands['coarser'], $commands['join']] as $command) {
-                $result = $this->exec($command);
+                $result = $this->run($command);
                 if ($result['code'] !== 0) {
-                    return $this->rejects($encoder, $bitDepth, $control, self::failureReason($result['error']));
+                    return $this->rejects($encoder, $bitDepth, $control, FFmpegLog::failureReason($result['error']));
                 }
             }
             if ($commands['coarser'] !== []) {
@@ -219,26 +253,23 @@ class DownloadEncoderQualification
                     return $this->rejects($encoder, $bitDepth, $control, sprintf('The control does not follow its quality value: %d bytes, and %d at a value %d coarser.', $size, $coarser, self::COARSER_QUALITY));
                 }
             }
-            $headers = array_map(fn (array $probe): string => trim($this->exec($probe)['output']), $commands['probes']);
+            $headers = array_map(fn (array $probe): string => trim($this->run($probe)['output']), $commands['probes']);
             if (in_array('', $headers, true) || count(array_unique($headers)) !== 1) {
                 $listed = implode(', ', $headers);
 
                 return $this->rejects($encoder, $bitDepth, $control, sprintf('The chunks and their join carry different global headers: %s.', $listed));
             }
-            $decode = $this->exec($commands['decode']);
+            $decode = $this->run($commands['decode']);
             $mismatch = $decode['code'] === 0
                 ? self::decodeMismatch($decode['output'] . $decode['error'])
-                : 'The joined file did not decode: ' . self::failureReason($decode['error']);
+                : 'The joined file did not decode: ' . FFmpegLog::failureReason($decode['error']);
             if ($mismatch !== null) {
                 return $this->rejects($encoder, $bitDepth, $control, $mismatch);
             }
 
             return true;
         } finally {
-            foreach (glob($work . '/*') ?: [] as $file) {
-                @unlink($file);
-            }
-            @rmdir($work);
+            self::remove($work);
         }
     }
 
@@ -283,12 +314,12 @@ class DownloadEncoderQualification
      */
     private function knownAnswer(string $vaapiDevice): ?string
     {
-        $result = $this->exec($this->knownAnswerCommand($vaapiDevice));
+        $result = $this->run($this->knownAnswerCommand($vaapiDevice));
         $output = $result['output'] . $result['error'];
-        $psnr = self::psnrFrames($output);
+        $psnr = FFmpegLog::psnrFrames($output);
         $name = preg_match('/Device \d+ selected: (.+) \([a-z ]+\) \(0x[0-9a-f]+\)$/m', $output, $selected) === 1 ? $selected[1] : null;
         $failure = match (true) {
-            $result['code'] !== 0 => 'libplacebo failed: ' . self::failureReason($result['error']),
+            $result['code'] !== 0 => 'libplacebo failed: ' . FFmpegLog::failureReason($result['error']),
             $name === null => 'FFmpeg named no Vulkan device.',
             count($psnr) !== self::CLIP_FRAMES => sprintf('%d of %d frames were reshaped.', count($psnr), self::CLIP_FRAMES),
             min($psnr) < self::KNOWN_ANSWER_PSNR => sprintf('The reshaped clip misses its known answer: %.1f dB, below %.0f dB.', min($psnr), self::KNOWN_ANSWER_PSNR),
@@ -311,30 +342,29 @@ class DownloadEncoderQualification
     {
         $work = $directory . '/' . bin2hex(random_bytes(8));
         if (!@mkdir($work, 0755)) {
+            $this->interrupted = true;
+
             return $this->rejects($encoder->encoder, $bitDepth, 'libplacebo', 'The check directory could not be written.');
         }
         try {
             $commands = $this->libplaceboCommands($encoder->encoder, $bitDepth, (string) array_first($encoder->controls[$bitDepth]), $vaapiDevice, $work);
-            $encode = $this->exec($commands['encode']);
+            $encode = $this->run($commands['encode']);
             if ($encode['code'] !== 0) {
-                return $this->rejects($encoder->encoder, $bitDepth, 'libplacebo', 'libplacebo\'s output did not encode: ' . self::failureReason($encode['error']));
+                return $this->rejects($encoder->encoder, $bitDepth, 'libplacebo', 'libplacebo\'s output did not encode: ' . FFmpegLog::failureReason($encode['error']));
             }
-            $tags = trim($this->exec($commands['probe'])['output']);
+            $tags = trim($this->run($commands['probe'])['output']);
             $expected = $bitDepth === 10 ? 'smpte2084,bt2020' : 'bt709,bt709';
             if ($tags !== $expected) {
                 return $this->rejects($encoder->encoder, $bitDepth, 'libplacebo', sprintf('libplacebo\'s output was encoded with the colours %s, not %s.', $tags, $expected));
             }
-            $decode = $this->exec($commands['decode']);
+            $decode = $this->run($commands['decode']);
             $mismatch = $decode['code'] === 0
                 ? self::decodeMismatch($decode['output'] . $decode['error'], self::CLIP_FRAMES)
-                : 'The encoded file did not decode: ' . self::failureReason($decode['error']);
+                : 'The encoded file did not decode: ' . FFmpegLog::failureReason($decode['error']);
 
             return $mismatch === null || $this->rejects($encoder->encoder, $bitDepth, 'libplacebo', 'libplacebo\'s output, encoded: ' . $mismatch);
         } finally {
-            foreach (glob($work . '/*') ?: [] as $file) {
-                @unlink($file);
-            }
-            @rmdir($work);
+            self::remove($work);
         }
     }
 
@@ -657,7 +687,7 @@ class DownloadEncoderQualification
         return [
             ...self::tag($encoder),
             ...($encoder === 'libx265' ? ['-x265-params', 'log-level=error:info=0'] : []),
-            ...($encoder === 'libvvenc' ? ['-preset', 'faster', '-vvenc-params', 'POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0'] : []),
+            ...($encoder === 'libvvenc' ? ['-preset', 'faster', '-vvenc-params', DownloadCommandBuilder::VVENC_PARAMETERS] : []),
         ];
     }
 
@@ -669,11 +699,9 @@ class DownloadEncoderQualification
      */
     private static function tag(string $encoder): array
     {
-        return match (self::codec($encoder)) {
-            'vvc' => ['-tag:v', 'vvc1'],
-            'hevc' => ['-tag:v', 'hvc1'],
-            default => [],
-        };
+        $tag = DownloadEncoder::sampleEntryTag(self::codec($encoder));
+
+        return $tag === null ? [] : ['-tag:v', $tag];
     }
 
     /**
@@ -717,8 +745,8 @@ class DownloadEncoderQualification
      */
     private static function decodeMismatch(string $output, int $frames = 2 * self::CHUNK_FRAMES): ?string
     {
-        $errors = self::errorLines($output);
-        $psnr = self::psnrFrames($output);
+        $errors = FFmpegLog::errorLines($output);
+        $psnr = FFmpegLog::psnrFrames($output);
         $findings = [];
         if ($errors !== []) {
             $findings[] = sprintf('the decoder reported %d errors, first: %s', count($errors), trim((string) reset($errors)));
@@ -733,36 +761,13 @@ class DownloadEncoderQualification
         return $findings === [] ? null : 'The joined file does not match its source: ' . implode('; ', $findings) . '.';
     }
 
-    /**
-     * The lines FFmpeg logs at `level+error`, and libraries that print their own log, such as SVT-AV1
-     * with `Svt[error]:`, mark as errors.
-     *
-     * @return array<int, string>
-     */
-    private static function errorLines(string $output): array
+    /** Removes a check's directory with the files it wrote. */
+    private static function remove(string $work): void
     {
-        return preg_grep('/\[(?:error|fatal|panic)\]/', explode("\n", $output)) ?: [];
-    }
-
-    /** @return list<float> each frame's average PSNR in the psnr filter's stats, a lossless frame's as INF */
-    private static function psnrFrames(string $output): array
-    {
-        preg_match_all('/^n:\d+ .*?\bpsnr_avg:(inf|[0-9.]+)/m', $output, $matches);
-
-        return array_map(static fn (string $value): float => $value === 'inf' ? INF : (float) $value, $matches[1]);
-    }
-
-    private static function failureReason(string $output): string
-    {
-        $errors = self::errorLines($output);
-        if ($errors !== []) {
-            return substr(trim((string) reset($errors)), 0, 512);
+        foreach (glob($work . '/*') ?: [] as $file) {
+            @unlink($file);
         }
-        $trimmed = array_map(trim(...), explode("\n", $output));
-        $lines = array_filter($trimmed, static fn (string $line): bool => $line !== '');
-        $tail = array_slice($lines, -3);
-
-        return substr(implode(' | ', $tail), 0, 512);
+        @rmdir($work);
     }
 
     /** @return array<string, string> each encoder's bit depths and their rate modes, and each Vulkan device's encoders, for the log */

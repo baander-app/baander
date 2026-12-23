@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Download\Interface\Request;
 
-use App\Download\Application\DTO\RequestedDownloadSelection;
 use App\Download\Application\DTO\RequestedPresetChoices;
+use App\Download\Application\DTO\RequestedRate;
 use OpenApi\Spec as OA;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -16,28 +16,28 @@ use Symfony\Component\Validator\Constraints as Assert;
     type: 'object',
     properties: [
         'resolution' => new OA\Schema(description: '`source` for the source\'s own size, or a ladder tier name such as `1080p` or `4K`', type: 'string', maxLength: DownloadSelectionRequest::NAME_LENGTH),
-        'videoCodec' => new OA\Schema(description: '`h264`, `hevc` or `av1`', type: 'string', maxLength: DownloadSelectionRequest::NAME_LENGTH),
-        'rateMode' => new OA\Schema(type: 'string', enum: DownloadSelectionRequest::RATE_MODES),
+        'videoCodec' => new OA\Schema(description: '`h264`, `hevc`, `av1` or `vvc`', type: 'string', maxLength: DownloadSelectionRequest::NAME_LENGTH),
+        'rateMode' => new OA\Schema(type: 'string', enum: RequestedRate::MODES),
         'rateValue' => new OA\Schema(
-            description: 'The quality level from 1 (lowest) to ' . RequestedDownloadSelection::QUALITY_LEVELS . ' (highest), the average bitrate in bits per second, or the file size in bytes',
+            description: DownloadSelectionRequest::RATE_VALUE,
             type: 'integer',
             format: 'int64',
             minimum: 1,
         ),
         'audioLanguages' => new OA\Schema(
-            description: 'The languages a start takes an audio track in, in order, the first one the default. A title with none of them gets its default track.',
+            description: 'The languages a start takes an audio track in, in order, the first one the default. A title with none of them gets its default track, and one without audio none.',
             type: 'array',
             items: new OA\Schema(type: 'string', maxLength: DownloadPresetChoicesRequest::LANGUAGE_LENGTH, pattern: DownloadPresetChoicesRequest::LANGUAGE_SCHEMA_PATTERN),
             maxItems: DownloadSelectionRequest::STREAMS,
         ),
         'subtitleLanguage' => new OA\Schema(
-            description: 'The language of the subtitle track a download carries; null for none. A download carries no subtitles yet.',
+            description: 'The language a start takes one subtitle track in; null for none. A plain track goes before a forced one or one for the hard of hearing, and the default track before its equals. An image track is taken only to be burned in, and a title with no track in the language gets no subtitles.',
             type: 'string',
             maxLength: DownloadPresetChoicesRequest::LANGUAGE_LENGTH,
             pattern: DownloadPresetChoicesRequest::LANGUAGE_SCHEMA_PATTERN,
             nullable: true,
         ),
-        'burnInSubtitles' => new OA\Schema(description: 'Whether the subtitle track is burned into the picture', type: 'boolean', default: false),
+        'burnInSubtitles' => new OA\Schema(description: 'Whether the subtitle track is drawn into the picture instead of carried as a soft track', type: 'boolean', default: false),
         'keepHdr' => new OA\Schema(description: 'Whether a download keeps the source\'s HDR at 10 bits; an SDR source makes an SDR download', type: 'boolean', default: false),
     ],
     required: ['resolution', 'videoCodec', 'rateMode', 'rateValue'],
@@ -57,7 +57,7 @@ final readonly class DownloadPresetChoicesRequest
         #[Assert\NotBlank]
         #[Assert\Length(max: DownloadSelectionRequest::NAME_LENGTH)]
         public string $videoCodec = '',
-        #[Assert\Choice(choices: DownloadSelectionRequest::RATE_MODES)]
+        #[Assert\Choice(choices: RequestedRate::MODES)]
         public string $rateMode = '',
         #[Assert\Positive]
         public int $rateValue = 0,

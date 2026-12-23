@@ -8,7 +8,6 @@ use App\Download\Domain\Model\PresetChoices;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 
-/** A member saves download choices as a named preset for one of their devices. */
 final readonly class SaveDownloadPresetCommand
 {
     public function __construct(

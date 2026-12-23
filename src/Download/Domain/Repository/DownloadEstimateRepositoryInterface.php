@@ -25,7 +25,7 @@ interface DownloadEstimateRepositoryInterface
     /**
      * Keeps a result measured by a download's samples as the member's estimate under its cache key:
      * a new ready estimate, or the member's estimate under that key made ready, whose holder, if
-     * any, stops.
+     * any, stops. Keeps nothing once the member or the video is gone.
      */
     public function record(DownloadEstimate $measured): void;
 
@@ -56,6 +56,14 @@ interface DownloadEstimateRepositoryInterface
      * @return list<PublicId>
      */
     public function existing(array $publicIds): array;
+
+    /**
+     * Deletes up to the limit of the estimates that ended, ready, failed or cancelled, the given
+     * number of days ago or earlier, skipping the ones another transaction holds.
+     *
+     * @return int how many it deleted
+     */
+    public function deleteEnded(int $days, int $limit): int;
 
     /**
      * The estimates a media worker may claim now, oldest first: running ones whose lease lapsed and
@@ -92,11 +100,20 @@ interface DownloadEstimateRepositoryInterface
 
     /**
      * Claims a queued estimate, or a running one whose lease lapsed, for the holder under the next
-     * generation and a lease of the given length on the database clock.
+     * generation and a lease of the given length on the database clock. Taking over a lapsed lease
+     * counts it; a claim from the queue ends the count.
      *
      * @return ?EstimateLease null when the estimate is not claimable
      */
     public function claim(Uuid $estimateId, string $holder, int $leaseSeconds): ?EstimateLease;
+
+    /**
+     * Fails a running estimate whose lease lapsed as the given one in a row with `encode_failed`:
+     * its work ended the child each time, and another claim would end the next one.
+     *
+     * @return bool false when the estimate may still be claimed or is not running
+     */
+    public function failAbandoned(Uuid $estimateId, int $lapsedLeases): bool;
 
     /** @return bool false when the lease is no longer the estimate's; the holder stops */
     public function renew(EstimateLease $lease, int $leaseSeconds): bool;

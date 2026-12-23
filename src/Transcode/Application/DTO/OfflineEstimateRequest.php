@@ -17,6 +17,7 @@ final readonly class OfflineEstimateRequest
      * @param string $videoCodec `h264`, `hevc`, `av1` or `vvc`
      * @param int $level the quality level's number
      * @param list<int> $audioStreams the source's audio stream indexes the file carries
+     * @param list<int> $copiedAudioStreams those of the audio streams the device plays as they are, which are copied
      * @param ?string $pinnedEncoder the encoder the download pinned, if any
      * @param string $workDirectory where the samples and their records stay between runs
      * @param int $threads the threads each encode command takes
@@ -30,6 +31,7 @@ final readonly class OfflineEstimateRequest
         public string $videoCodec,
         public int $level,
         public array $audioStreams,
+        public array $copiedAudioStreams,
         public bool $keepHdr,
         public ?string $pinnedEncoder,
         public VmafModel $model,

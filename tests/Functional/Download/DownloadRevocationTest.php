@@ -4,35 +4,22 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Download;
 
-use App\Auth\Domain\Model\User;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Download\Application\Command\PurgeDownloadsCommand;
 use App\Download\Application\CommandHandler\PurgeDownloadsHandler;
 use App\Download\Application\Port\DownloadStorageSpaceInterface;
-use App\Download\Domain\Model\DownloadSelection;
-use App\Download\Domain\Model\OfflineDownload;
-use App\Download\Domain\Model\RateMode;
-use App\Download\Domain\Model\SourcePin;
-use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Download\StubDownloadStorageSpace;
+use App\Tests\Fixtures\Download\StubOfflineEncode;
 use App\Tests\Functional\TestCase;
-use App\Transcode\Application\DTO\DownloadEncoder;
-use App\Transcode\Application\DTO\OfflineEncodeRequest;
-use App\Transcode\Application\DTO\OfflineEstimate;
-use App\Transcode\Application\DTO\OfflineEstimateRequest;
-use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
-use App\Transcode\Application\DTO\ScoreBasis;
 use App\Transcode\Application\Port\OfflineEncodeInterface;
-use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
-use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
-use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Revoking a member's download permission or a library access cancels their downloads in work and
@@ -46,59 +33,16 @@ final class DownloadRevocationTest extends TestCase
     private const string DOWNLOADS = '/api/downloads';
 
     private Connection $connection;
-    private OfflineDownloadRepositoryInterface $downloads;
     private string $storageRoot;
-
-    /** @var list<string> */
-    private array $directories = [];
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->connection = $this->entityManager->getConnection();
-        $this->downloads = self::getContainer()->get(OfflineDownloadRepositoryInterface::class);
         $this->storageRoot = (string) $_SERVER['CONVERT_STORAGE_PATH'];
         $container = self::getContainer();
-        $container->set(OfflineEncodeInterface::class, new class implements OfflineEncodeInterface {
-            public function qualifiedDownloadEncoders(): QualifiedDownloadEncoders
-            {
-                $everyMode = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
-
-                return new QualifiedDownloadEncoders(str_repeat('a', 32), [
-                    new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => $everyMode]),
-                ]);
-            }
-
-            public function sampleIdentity(string $videoCodec, bool $keepHdr): string
-            {
-                return $videoCodec . ' ' . str_repeat('a', 32) . ' software';
-            }
-
-            public function encode(OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor): int
-            {
-                $monitor->encoderChosen('libx264', str_repeat('a', 32));
-                new Filesystem()->dumpFile($request->output, 'prepared download');
-
-                return strlen('prepared download');
-            }
-
-            public function estimate(OfflineEstimateRequest $request, OfflineEncodeMonitorInterface $monitor): OfflineEstimate
-            {
-                return new OfflineEstimate(612_345_678, 10, $request->model, 94.25, 88.5, ScoreBasis::Sdr);
-            }
-        });
-        $container->set(DownloadStorageSpaceInterface::class, new class implements DownloadStorageSpaceInterface {
-            public function freeBytes(): int
-            {
-                return PHP_INT_MAX;
-            }
-        });
-    }
-
-    protected function tearDown(): void
-    {
-        new Filesystem()->remove($this->directories);
-        parent::tearDown();
+        $container->set(OfflineEncodeInterface::class, new StubOfflineEncode());
+        $container->set(DownloadStorageSpaceInterface::class, new StubDownloadStorageSpace());
     }
 
     public function testRevokingTheDownloadPermissionCancelsWorkReleasesPreparedFilesAndRefusesNewRequests(): void
@@ -129,12 +73,12 @@ final class DownloadRevocationTest extends TestCase
         foreach ($fetched as $id) {
             self::assertSame(['released', null], $this->stateAndReason($id), 'A prepared server copy is released, not cancelled.');
         }
-        $refused = $this->authenticatedRequest('POST', self::DOWNLOADS, $member, $this->body($video, $device));
+        $refused = $this->authenticatedRequest('POST', self::DOWNLOADS, $member, $this->requestBody($video, $device));
         self::assertSame('downloads_disabled', $this->assertJsonResponse($refused, 403, 'error')['error']['details']['reason']);
         self::assertSame(7, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM offline_downloads WHERE user_id = ?', [$member->getId()->toString()]));
 
         $this->assertJsonResponse($this->authenticatedRequest('DELETE', $endpoint, $superAdmin), 200);
-        $created = $this->authenticatedRequest('POST', self::DOWNLOADS, $member, $this->body($video, $device));
+        $created = $this->authenticatedRequest('POST', self::DOWNLOADS, $member, $this->requestBody($video, $device));
         $download = $this->assertJsonResponse($created, 201, 'data')['data'];
         self::assertSame(['queued', 'slot'], [$download['state'], $download['reason']]);
         foreach ([...$queued, $paused, $preparing] as $id) {
@@ -166,7 +110,7 @@ final class DownloadRevocationTest extends TestCase
         self::assertSame(Command::SUCCESS, $exitCode, $command->getDisplay());
         self::assertSame(['cancelled', 'permission_revoked'], $this->stateAndReason($queued));
         self::assertSame(['released', null], $this->stateAndReason($fetched));
-        $refused = $this->authenticatedRequest('POST', self::DOWNLOADS, $member, $this->body($video, $device));
+        $refused = $this->authenticatedRequest('POST', self::DOWNLOADS, $member, $this->requestBody($video, $device));
         self::assertSame('downloads_disabled', $this->assertJsonResponse($refused, 403, 'error')['error']['details']['reason']);
     }
 
@@ -235,29 +179,6 @@ final class DownloadRevocationTest extends TestCase
         );
     }
 
-    private function download(User $member, VideoEntity $video, PublicId $device): PublicId
-    {
-        $download = OfflineDownload::request(
-            $member->getId(),
-            $device,
-            $video->getId(),
-            DownloadSelection::converted('source', 'h264', RateMode::Bitrate, 4_000_000, [1]),
-            new SourcePin($video->getHash(), 4096, 1_765_000_000),
-            Uuid::v4()->toString(),
-        );
-        $this->downloads->add($download);
-
-        return $download->getPublicId();
-    }
-
-    private function assign(PublicId $download, string $assignments): void
-    {
-        $this->connection->executeStatement(
-            'UPDATE offline_downloads SET ' . $assignments . ' WHERE public_id = ?',
-            [$download->toString()],
-        );
-    }
-
     /** @return array{string, ?string} */
     private function stateAndReason(PublicId $download): array
     {
@@ -268,38 +189,6 @@ final class DownloadRevocationTest extends TestCase
         self::assertIsArray($row);
 
         return [(string) $row['state'], $row['reason'] === null ? null : (string) $row['reason']];
-    }
-
-    private function device(User $member): PublicId
-    {
-        $device = new PublicId();
-        $this->connection->insert('devices', [
-            'id' => Uuid::v7()->toString(),
-            'public_id' => $device->toString(),
-            'user_id' => $member->getId()->toString(),
-            'device_id' => Uuid::v4()->toString(),
-            'created_at' => '2026-12-17 12:00:00+00',
-        ]);
-
-        return $device;
-    }
-
-    /** @return array<string, mixed> */
-    private function body(VideoEntity $video, PublicId $device): array
-    {
-        return [
-            'requestId' => Uuid::v4()->toString(),
-            'video' => $video->getPublicId()->toString(),
-            'deviceId' => $device->toString(),
-            'device' => ['containers' => ['mp4'], 'videoCodecs' => ['h264'], 'audioCodecs' => ['aac'], 'screenClass' => 'desktop'],
-            'selection' => [
-                'resolution' => 'source',
-                'videoCodec' => 'h264',
-                'audioStreams' => [1],
-                'rateMode' => 'bitrate',
-                'rateValue' => 4_000_000,
-            ],
-        ];
     }
 
     private function directory(PublicId $download): string

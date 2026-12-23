@@ -36,6 +36,9 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
     /** Seeds the advisory lock key apart from the other member-keyed advisory locks. */
     private const int REQUEST_LOCK_SEED = 20261217190000;
 
+    /** What a media worker may claim now; the state predicate is the partial queue index's. */
+    private const string CLAIMABLE = "state IN ('queued', 'running') AND (state = 'queued' OR lease_expires_at <= clock_timestamp())";
+
     private const string HELD_UNDER_LEASE = 'e.id = :id AND e.generation = :generation AND e.leaseHolder = :holder AND e.state = :running';
 
     public function __construct(
@@ -55,10 +58,12 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
     {
         $state = $measured->getState();
         // SQL: DQL has no upsert. The conflict arm raises the generation, which fences a holder of
-        // the member's estimate under the key.
+        // the member's estimate under the key. The row is selected from its parents, because a
+        // member or video deleted during the measurement would violate a foreign key otherwise.
         $this->entityManager->getConnection()->executeStatement(
             'INSERT INTO download_estimates (id, public_id, user_id, video_id, sample_key, cache_key, request, state, reason, result, progress_percent, generation, lease_holder, lease_expires_at, created_at, updated_at)'
-            . ' VALUES (:id, :publicId, :user, :video, :sampleKey, :cacheKey, :request, :ready, NULL, :result, 100, 0, NULL, NULL, clock_timestamp(), clock_timestamp())'
+            . ' SELECT CAST(:id AS uuid), :publicId, member.id, video.id, :sampleKey, :cacheKey, CAST(:request AS jsonb), :ready, NULL, CAST(:result AS jsonb), 100, 0, NULL, NULL, clock_timestamp(), clock_timestamp()'
+            . ' FROM users member CROSS JOIN videos video WHERE member.id = :user AND video.id = :video FOR KEY SHARE'
             . ' ON CONFLICT ON CONSTRAINT uniq_download_estimates_user_id_cache_key DO UPDATE SET state = EXCLUDED.state, reason = NULL, result = EXCLUDED.result,'
             . ' progress_percent = 100, generation = download_estimates.generation + 1, lease_holder = NULL, lease_expires_at = NULL, updated_at = EXCLUDED.updated_at',
             [
@@ -132,7 +137,7 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
             ])
             ->getSingleColumnResult();
 
-        return array_map(static fn (mixed $id): PublicId => PublicId::fromString((string) $id), $found);
+        return self::publicIds($found);
     }
 
     public function existing(array $publicIds): array
@@ -144,7 +149,33 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
             ->setParameter('ids', self::values($publicIds))
             ->getSingleColumnResult();
 
-        return array_map(static fn (mixed $id): PublicId => PublicId::fromString((string) $id), $found);
+        return self::publicIds($found);
+    }
+
+    public function deleteEnded(int $days, int $limit): int
+    {
+        if ($days < 1) {
+            throw new \InvalidArgumentException('An ended estimate is kept for at least a day.');
+        }
+
+        // SQL because DQL has no SKIP LOCKED. A request holds the estimates it reads, and the next
+        // run deletes what this one skipped.
+        return (int) $this->entityManager->getConnection()->executeStatement(
+            'DELETE FROM download_estimates WHERE id IN ('
+            . " SELECT id FROM download_estimates WHERE state IN ('ready', 'failed', 'cancelled') AND updated_at <= clock_timestamp() - make_interval(days => :days)"
+            . ' ORDER BY updated_at LIMIT :limit FOR UPDATE SKIP LOCKED)',
+            ['days' => $days, 'limit' => max(1, $limit)],
+            ['days' => ParameterType::INTEGER, 'limit' => ParameterType::INTEGER],
+        );
+    }
+
+    /**
+     * @param list<mixed> $values
+     * @return list<PublicId>
+     */
+    private static function publicIds(array $values): array
+    {
+        return array_map(static fn (mixed $value): PublicId => PublicId::fromString((string) $value), $values);
     }
 
     /**
@@ -158,11 +189,10 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
 
     public function claimable(int $limit): array
     {
-        // SQL: the predicate is the partial queue index's. No row lock: the media worker reads
-        // outside a transaction, and claim()'s fenced update decides between two claimants.
+        // SQL so the predicate is the partial index's. No row lock: the media worker reads outside
+        // a transaction, and claim()'s fenced update decides between two claimants.
         $ids = $this->entityManager->getConnection()->fetchFirstColumn(
-            "SELECT id FROM download_estimates WHERE state IN ('queued', 'running')"
-            . " AND (state = 'queued' OR lease_expires_at <= clock_timestamp())"
+            'SELECT id FROM download_estimates WHERE ' . self::CLAIMABLE
             . ' ORDER BY created_at, id LIMIT :limit',
             ['limit' => max(1, $limit)],
             ['limit' => ParameterType::INTEGER],
@@ -178,8 +208,7 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
             return null;
         }
         $ahead = $this->entityManager->getConnection()->fetchOne(
-            "SELECT count(*) FROM download_estimates WHERE state IN ('queued', 'running')"
-            . " AND (state = 'queued' OR lease_expires_at <= clock_timestamp())"
+            'SELECT count(*) FROM download_estimates WHERE ' . self::CLAIMABLE
             . ' AND (created_at, id) < (:createdAt, :id)',
             ['createdAt' => $state->createdAt, 'id' => $state->id->toString()],
             ['createdAt' => Types::DATETIME_IMMUTABLE],
@@ -228,7 +257,8 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
         return $this->entityManager->getConnection()->transactional(function () use ($estimateId, $holder, $leaseSeconds): ?EstimateLease {
             $claimed = $this->change(
                 'UPDATE ' . self::ENTITY . ' e SET e.generation = e.generation + 1, e.leaseHolder = :holder,'
-                . ' e.leaseExpiresAt = ' . self::expiresAfter($leaseSeconds) . ', e.state = :running, e.reason = NULL, e.updatedAt = CURRENT_TIMESTAMP()'
+                . ' e.leaseExpiresAt = ' . self::expiresAfter($leaseSeconds) . ', e.lapsedLeases = CASE WHEN e.state = :running THEN e.lapsedLeases + 1 ELSE 0 END,'
+                . ' e.state = :running, e.reason = NULL, e.updatedAt = CURRENT_TIMESTAMP()'
                 . ' WHERE e.id = :id AND (e.state = :queued OR (e.state = :running AND e.leaseExpiresAt <= CURRENT_TIMESTAMP()))',
                 ['holder' => $holder, 'id' => $estimateId->toString(), 'running' => EstimateState::Running->value, 'queued' => EstimateState::Queued->value],
             );
@@ -241,6 +271,21 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
 
             return new EstimateLease($estimateId, (int) $generation, $holder);
         });
+    }
+
+    public function failAbandoned(Uuid $estimateId, int $lapsedLeases): bool
+    {
+        return $this->change(
+            'UPDATE ' . self::ENTITY . ' e SET e.state = :failed, e.reason = :reason, e.leaseHolder = NULL, e.leaseExpiresAt = NULL, e.updatedAt = CURRENT_TIMESTAMP()'
+            . ' WHERE e.id = :id AND e.state = :running AND e.leaseExpiresAt <= CURRENT_TIMESTAMP() AND e.lapsedLeases >= :counted',
+            [
+                'failed' => EstimateState::Failed->value,
+                'reason' => FailureReason::EncodeFailed->value,
+                'id' => $estimateId->toString(),
+                'running' => EstimateState::Running->value,
+                'counted' => $lapsedLeases - 1,
+            ],
+        );
     }
 
     public function renew(EstimateLease $lease, int $leaseSeconds): bool

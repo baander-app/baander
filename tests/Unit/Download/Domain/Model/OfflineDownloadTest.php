@@ -292,6 +292,7 @@ final class OfflineDownloadTest extends TestCase
     {
         self::assertSame(2_200_000_000, OfflineDownload::reservationFor(1_000_000_000));
         self::assertSame(3, OfflineDownload::reservationFor(1));
+        self::assertSame(PHP_INT_MAX, OfflineDownload::reservationFor(PHP_INT_MAX), 'A size beyond an integer stays a size.');
     }
 
     public function testAnEstimateResultScoresWithinTheModelsRange(): void

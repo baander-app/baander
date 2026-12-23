@@ -17,7 +17,10 @@ final readonly class OfflineEncodeRequest
      * @param string $videoCodec `h264`, `hevc`, `av1` or `vvc`
      * @param int $rateValue the quality level's number, the average rate in bits per second or the file's size cap in bytes
      * @param list<int> $audioStreams the source's audio stream indexes, the primary track first
-     * @param list<int> $subtitleStreams the source's text subtitle stream indexes the file carries as tracks
+     * @param list<int> $copiedAudioStreams those of the audio streams the device plays as they are, which are copied
+     * @param list<string> $subtitles the inventory keys of the text subtitles the file carries as tracks, the default first
+     * @param ?string $burnInSubtitle the inventory key of the subtitle drawn into the picture
+     * @param OfflineFileMetadata $metadata the title's tags and cover
      * @param ?string $pinnedEncoder the encoder an earlier run of the download chose, if any
      * @param string $workDirectory where the chunks, audio tracks and their records stay between runs
      * @param string $output the file the encode writes last, by rename
@@ -33,13 +36,15 @@ final readonly class OfflineEncodeRequest
         public DownloadRateMode $rateMode,
         public int $rateValue,
         public array $audioStreams,
-        public array $subtitleStreams,
-        public ?int $burnInSubtitleStream,
+        public array $copiedAudioStreams,
+        public array $subtitles,
+        public ?string $burnInSubtitle,
         public bool $keepHdr,
         public ?string $pinnedEncoder,
         public string $workDirectory,
         public string $output,
         public int $threads,
+        public OfflineFileMetadata $metadata = new OfflineFileMetadata(),
     ) {
     }
 }

@@ -54,7 +54,7 @@ final class DownloadChunkJoinMediaTest extends TestCase
         $video = $this->video($source, 'libx265');
         $builder = new DownloadCommandBuilder();
         $hash = $builder->parameterHash($video);
-        $manifest = ChunkManifest::create($this->work, self::planner()->plan($video->source, null, $this->work));
+        $manifest = ChunkManifest::create($this->work, self::planner()->plan($video->source, null, $this->work, frameRate: $video->probe->framerate));
         [$first, $second] = $manifest->plan->chunks;
         $encode = static fn (Chunk $chunk): array => $builder->chunk($video, $chunk, ChunkRate::quality(28.0), $manifest->temporaryPath($chunk->index), 2);
         self::assertSame(0, ProcessExecutor::exec($encode($first), 300)['code']);
@@ -127,7 +127,7 @@ final class DownloadChunkJoinMediaTest extends TestCase
         $audio = $this->work . '/audio-0.mp4';
         $track = self::libraryProbe($source)->audioStreams[0];
         self::assertInstanceOf(AudioStreamInfo::class, $track);
-        $command = new DownloadAudioCommand(aacImplementation: AacImplementation::Ffmpeg)->build(VideoSourceInput::file($source), $track, 0, [], $manifest->plan->start(), self::FRAMES * 1001 / 24000, $audio);
+        $command = new DownloadAudioCommand(aacImplementation: AacImplementation::Ffmpeg)->build(VideoSourceInput::file($source), $track, 0, false, $manifest->plan->start(), self::FRAMES * 1001 / 24000, $audio);
         self::assertSame(0, ProcessExecutor::exec($command, 300)['code']);
         $output = $this->work . '/download.mp4';
 

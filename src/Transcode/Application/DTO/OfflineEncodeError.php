@@ -16,4 +16,6 @@ enum OfflineEncodeError: string
     case RunTimeExceeded = 'run_time_exceeded';
     /** A size-mode file stays over its target after its last chunk was encoded again, or the target leaves no room for video. */
     case TargetExceeded = 'target_exceeded';
+    /** The disk that holds the work directory or the file is full. The work directory keeps what closed, so the encode can go on once there is room. */
+    case ServerStorageFull = 'server_storage_full';
 }

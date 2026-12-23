@@ -12,12 +12,14 @@ final readonly class SampleMeasurement
     /**
      * @param int $videoBytes the source's video bytes times the encoded samples' bytes over the source samples'
      * @param int $frames the frames of the video from its first keyframe
+     * @param float $seconds the video's length from its first keyframe
      * @param list<float> $scores the scored frames of every sample; at least one
      */
     public function __construct(
         public int $videoBytes,
         public int $samples,
         public int $frames,
+        public float $seconds,
         public array $scores,
     ) {
         if ($videoBytes < 1 || $samples < 1 || $frames < 1 || $scores === []) {

@@ -15,6 +15,7 @@ use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Application\DTO\RequestedQuality;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class DownloadChoiceRulesTest extends TestCase
@@ -170,6 +171,15 @@ final class DownloadChoiceRulesTest extends TestCase
             ['quality' => null, 'bitrate' => null, 'size' => DownloadChoiceReason::ServerCannotEncode],
             $this->codec($choices, 'h264')['rateModes'],
         );
+    }
+
+    #[TestWith([null])]
+    #[TestWith([0.0])]
+    public function testABitrateIsNotOfferedForASourceOfUnknownLengthWhileASizeAndAQualityAre(?float $duration): void
+    {
+        $modes = $this->codec($this->choices(duration: $duration), 'h264')['rateModes'];
+
+        self::assertEquals(['quality' => null, 'bitrate' => DownloadChoiceReason::DurationUnknown, 'size' => null], $modes);
     }
 
     public function testAServerWhoseWorkerPublishedNoDownloadEncodersEncodesNoCodec(): void
@@ -358,11 +368,13 @@ final class DownloadChoiceRulesTest extends TestCase
         bool $downloadsAllowed = true,
         int $downloadSlots = 1,
         bool $originalPlays = true,
+        ?float $duration = 1500.0,
     ): DownloadChoiceList {
         return new DownloadChoiceRules()->choices(new DownloadChoiceFacts(
             video: new PublicId(),
             width: $width,
             height: $height,
+            duration: $duration,
             videoCodec: $videoCodec,
             hdr: $hdr,
             dolbyVisionProfile: $dolbyVisionProfile,

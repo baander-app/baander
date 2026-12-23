@@ -47,15 +47,6 @@ final readonly class DownloadPresetRepository implements DownloadPresetRepositor
         $this->entityManager->detach($row);
     }
 
-    public function findByPublicId(PublicId $publicId): ?DownloadPreset
-    {
-        $row = $this->entityManager->createQuery('SELECT p FROM ' . self::ENTITY . ' p WHERE p.publicId = :publicId')
-            ->setParameter('publicId', $publicId->toString())
-            ->getArrayResult()[0] ?? null;
-
-        return $row === null ? null : self::hydrate($row);
-    }
-
     public function findOnDevice(Uuid $userId, PublicId $devicePublicId): array
     {
         $rows = $this->entityManager->createQuery(

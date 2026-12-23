@@ -16061,7 +16061,7 @@
                         }
                     },
                     "400": {
-                        "description": "A capability name is not canonical, a conversion misses a field or names a quality level outside 1 to 5, or the selection names a resolution, codec or audio track the video does not have",
+                        "description": "A capability name is not canonical, a conversion misses a field, names a rate outside its mode's range or a track twice, or the selection names a resolution, codec or track the video does not have, an image subtitle as a soft track, or no audio track of a video with audio",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16101,7 +16101,7 @@
                         }
                     },
                     "409": {
-                        "description": "The caller has as many downloads queued, preparing or paused as their limit allows (`error.details.reason` `active_limit`), or the choices do not offer what the preset resolves to: `error.details.reason` is the choice's reason",
+                        "description": "The caller has as many downloads queued, preparing or paused as their limit allows (`error.details.reason` `active_limit`), or the choices do not offer what the preset resolves to: `error.details.reason` is the choice's reason, or `rate_too_low` when its audio tracks alone take the bitrate or the size",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16111,7 +16111,7 @@
                         }
                     },
                     "422": {
-                        "description": "The request is invalid or names both or neither of `selection` and `presetId`, `deviceId` is not one of the caller's devices (`error.details.reason` `unknown_device`), `presetId` is not one of the device's presets (`unknown_preset`), or the choices do not offer the selection: `error.details.reason` is the choice's reason",
+                        "description": "The request is invalid or names both or neither of `selection` and `presetId`, `deviceId` is not one of the caller's devices (`error.details.reason` `unknown_device`), `presetId` is not one of the device's presets (`unknown_preset`), or the choices do not offer the selection: `error.details.reason` is the choice's reason, or `rate_too_low` when its audio tracks alone take the bitrate or the size",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16317,7 +16317,7 @@
                     "Downloads"
                 ],
                 "summary": "Retry one of the caller's failed downloads",
-                "description": "Queues a failed download again at the back of the queue, within the caller's limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201); a repeated retry answers that download (200). The new download is not checked against the device's choices again.",
+                "description": "Queues a failed download again at the back of the queue, within the caller's limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201), when the choices still offer it to the device as the failed download's request described it; a repeated retry answers that download (200).",
                 "operationId": "post_download_retry",
                 "parameters": [
                     {
@@ -16407,7 +16407,7 @@
                         }
                     },
                     "409": {
-                        "description": "The download did not fail (`error.details.reason` `not_retryable`), its video or file is gone (`source_unavailable`), or the caller has as many downloads queued, preparing or paused as their limit allows (`active_limit`)",
+                        "description": "The download did not fail (`error.details.reason` `not_retryable`), its video or file is gone (`source_unavailable`), its changed source lacks a track it chose (`source_changed`) or the choices no longer offer the selection (the choice's reason, or `rate_too_low`), or the caller has as many downloads queued, preparing or paused as their limit allows (`active_limit`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16572,7 +16572,7 @@
                         }
                     },
                     "400": {
-                        "description": "A capability name is not canonical, a conversion misses a field or names a quality level outside 1 to 5, or the selection names a resolution, codec or audio track the video does not have",
+                        "description": "A capability name is not canonical, a conversion misses a field, names a rate outside its mode's range or a track twice, or the selection names a resolution, codec or track the video does not have, an image subtitle as a soft track, or no audio track of a video with audio",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16612,7 +16612,7 @@
                         }
                     },
                     "422": {
-                        "description": "The request is invalid, or the choices do not offer the selection: `error.details.reason` is the choice's reason",
+                        "description": "The request is invalid, or the choices do not offer the selection: `error.details.reason` is the choice's reason, or `rate_too_low` when its audio tracks alone take the bitrate or the size",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16809,7 +16809,7 @@
                         }
                     },
                     "400": {
-                        "description": "The choices name a resolution, codec or rate mode no download has, or a quality level outside its range",
+                        "description": "The choices name a resolution, codec or rate mode no download has, or a rate outside its mode's range",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16918,6 +16918,16 @@
                                     "required": [
                                         "data"
                                     ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not JSON, or the name is not one a preset can have",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
                                 }
                             }
                         }
@@ -17103,7 +17113,7 @@
                         }
                     },
                     "403": {
-                        "description": "The token is wrong or of an earlier transfer generation, the session that read the download ended, or the member may no longer download the video; reading the download again gives a working URL while the member may",
+                        "description": "The token is not the one of this download and session, the session that read the download ended, or the member may no longer download the video; reading the download again gives a working URL while the member may",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -39415,7 +39425,7 @@
                     },
                     "presetId": {
                         "type": "string",
-                        "description": "Public ID of one of the device's presets to start the download from, in place of a `selection`; a request names one of the two. The preset is checked against the choices the video offers the device now: its resolution is a ceiling, its audio languages take the video's tracks in them, and a choice it cannot have answers 409 with the choice's reason.",
+                        "description": "Public ID of one of the device's presets to start the download from, in place of a `selection`; a request names one of the two. The preset is checked against the choices the video offers the device now: its resolution is a ceiling, its audio and subtitle languages take the video's tracks in them, and a choice it cannot have answers 409 with the choice's reason.",
                         "minLength": 21,
                         "maxLength": 21,
                         "pattern": "^[0-9a-zA-Z_-]{21}$"
@@ -46315,7 +46325,7 @@
                     "sizeBytes": {
                         "type": "integer",
                         "format": "int64",
-                        "description": "The prepared file's bytes, the reservation while a conversion is in work, or the source file's bytes for an Original",
+                        "description": "The file's bytes while the download is `ready` or `fetched`, the storage a conversion reserves while it is queued, preparing or paused, and 0 once the download ended",
                         "minimum": 0
                     },
                     "ageSeconds": {
@@ -46359,6 +46369,64 @@
                         "minLength": 21,
                         "maxLength": 21,
                         "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "title": {
+                        "type": "object",
+                        "description": "What the video plays as in the libraries the member may read now; null when nothing there does",
+                        "nullable": true,
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "description": "The movie's title, the episode's name, or an extra's kind or disc title number, after its movie's title if it has one"
+                            },
+                            "kind": {
+                                "type": "string",
+                                "enum": [
+                                    "movie",
+                                    "episode",
+                                    "extra"
+                                ]
+                            },
+                            "id": {
+                                "type": "string",
+                                "description": "The public ID of the movie, the episode or the extra's video placement, which the progress route takes as `titleId`",
+                                "minLength": 21,
+                                "maxLength": 21,
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "year": {
+                                "type": "integer",
+                                "description": "The movie's year or the year the episode aired",
+                                "nullable": true
+                            },
+                            "series": {
+                                "type": "string",
+                                "description": "The series an episode or an extra belongs to",
+                                "nullable": true
+                            },
+                            "seasonNumber": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "episodeNumber": {
+                                "type": "integer",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "kind",
+                            "id",
+                            "year",
+                            "series",
+                            "seasonNumber",
+                            "episodeNumber"
+                        ]
+                    },
+                    "fileName": {
+                        "type": "string",
+                        "description": "The name the transfer gives the file, with its extension; null when `title` is",
+                        "nullable": true
                     },
                     "device": {
                         "type": "string",
@@ -46463,6 +46531,18 @@
                                     "type": "integer"
                                 }
                             },
+                            "subtitles": {
+                                "type": "array",
+                                "description": "The keys of the subtitle tracks the file carries as soft tracks",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "burnInSubtitle": {
+                                "type": "string",
+                                "description": "The key of the subtitle track drawn into the picture",
+                                "nullable": true
+                            },
                             "keepHdr": {
                                 "type": "boolean"
                             }
@@ -46474,6 +46554,8 @@
                             "rateMode",
                             "rateValue",
                             "audioStreams",
+                            "subtitles",
+                            "burnInSubtitle",
                             "keepHdr"
                         ]
                     },
@@ -46568,6 +46650,8 @@
                 "required": [
                     "id",
                     "video",
+                    "title",
+                    "fileName",
                     "device",
                     "state",
                     "stage",
@@ -46588,7 +46672,7 @@
             },
             "DownloadChoicesResource": {
                 "type": "object",
-                "description": "Every choice a download of the video to the device offers. An option with `available` false names why in `reason`: `above_source` (larger than the source, or HDR from an SDR source), `server_cannot_encode` (no download encoder the media workers qualified covers it; H.264 is never HDR), `device_cannot_decode`, `quality_policy`, `user_cap`, `disc_title` (a disc title is only converted), `dolby_vision_profile` (a Dolby Vision profile 5 source, which only a device that decodes profile 5 takes, as its Original), `downloads_disabled` (the member may not download) or `no_download_slots` (the server prepares no downloads, so only the Original is offered).",
+                "description": "Every choice a download of the video to the device offers. An option with `available` false names why in `reason`: `above_source` (larger than the source, or HDR from an SDR source), `server_cannot_encode` (no download encoder the media workers qualified covers it; H.264 is never HDR), `device_cannot_decode`, `quality_policy`, `user_cap`, `disc_title` (a disc title is only converted), `dolby_vision_profile` (a Dolby Vision profile 5 source: as its Original only for a device that decodes profile 5, and converted only where a media worker has a libplacebo device), `duration_unknown` (the average bitrate mode of a source whose length is unknown), `downloads_disabled` (the member may not download) or `no_download_slots` (the server prepares no downloads, so only the Original is offered). A selection of available options is still refused as `rate_too_low` when its audio tracks alone take its bitrate or its size.",
                 "properties": {
                     "video": {
                         "type": "string",
@@ -46614,6 +46698,7 @@
                                     "user_cap",
                                     "disc_title",
                                     "dolby_vision_profile",
+                                    "duration_unknown",
                                     "downloads_disabled",
                                     "no_download_slots"
                                 ]
@@ -46666,6 +46751,7 @@
                                         "user_cap",
                                         "disc_title",
                                         "dolby_vision_profile",
+                                        "duration_unknown",
                                         "downloads_disabled",
                                         "no_download_slots"
                                     ]
@@ -46709,6 +46795,7 @@
                                         "user_cap",
                                         "disc_title",
                                         "dolby_vision_profile",
+                                        "duration_unknown",
                                         "downloads_disabled",
                                         "no_download_slots"
                                     ]
@@ -46740,6 +46827,7 @@
                                                     "user_cap",
                                                     "disc_title",
                                                     "dolby_vision_profile",
+                                                    "duration_unknown",
                                                     "downloads_disabled",
                                                     "no_download_slots"
                                                 ]
@@ -46769,6 +46857,7 @@
                                                 "user_cap",
                                                 "disc_title",
                                                 "dolby_vision_profile",
+                                                "duration_unknown",
                                                 "downloads_disabled",
                                                 "no_download_slots"
                                             ]
@@ -46800,6 +46889,7 @@
                                                             "user_cap",
                                                             "disc_title",
                                                             "dolby_vision_profile",
+                                                            "duration_unknown",
                                                             "downloads_disabled",
                                                             "no_download_slots"
                                                         ]
@@ -46878,7 +46968,7 @@
                     },
                     "subtitleTracks": {
                         "type": "array",
-                        "description": "How a converted download carries each subtitle track: a text track as a soft track, an image track only burned in (`reason` `image_subtitle`)",
+                        "description": "How a converted download can carry each subtitle track: a text track as a soft track or burned in, an image track only burned in (`reason` `image_subtitle`)",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -51218,7 +51308,7 @@
             },
             "DownloadSelectionRequest": {
                 "type": "object",
-                "description": "A download's video and audio: the source file untouched (`original`), or a conversion to a resolution and codec at one rate. The resolution, the codec and the tracks are those the choices list for the video, the tracks by stream index.",
+                "description": "A download's video and tracks: the source file untouched (`original`), or a conversion to a resolution and codec at one rate. The resolution, the codec and the tracks are those the choices list for the video.",
                 "properties": {
                     "original": {
                         "type": "boolean",
@@ -51249,18 +51339,35 @@
                     "rateValue": {
                         "type": "integer",
                         "format": "int64",
-                        "description": "The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, or the file size in bytes",
+                        "description": "The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, at most 1000000000, or the file size in bytes, at most 1099511627776. A bitrate or a size covers the whole file, so its audio tracks have to fit too.",
                         "nullable": true,
                         "minimum": 1
                     },
                     "audioStreams": {
                         "type": "array",
-                        "description": "The audio tracks a conversion carries, the first one the default",
+                        "description": "The `streamIndex` of each audio track a conversion carries, the first one the default. A video with audio needs at least one; a video without any takes an empty list.",
                         "items": {
                             "type": "integer",
                             "minimum": 0
                         },
                         "maxItems": 32
+                    },
+                    "subtitles": {
+                        "type": "array",
+                        "description": "The `key` of each subtitle track a conversion carries as a soft track, the first one the default. Only a track with `delivery` `soft` can be one.",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 64
+                        },
+                        "maxItems": 128,
+                        "default": []
+                    },
+                    "burnInSubtitle": {
+                        "type": "string",
+                        "description": "The `key` of one subtitle track of either `delivery` to draw into the picture, which `subtitles` then does not name. An estimate's samples are measured without it.",
+                        "nullable": true,
+                        "maxLength": 64,
+                        "default": null
                     },
                     "keepHdr": {
                         "type": "boolean",
@@ -51280,7 +51387,7 @@
                     },
                     "videoCodec": {
                         "type": "string",
-                        "description": "`h264`, `hevc` or `av1`",
+                        "description": "`h264`, `hevc`, `av1` or `vvc`",
                         "maxLength": 16
                     },
                     "rateMode": {
@@ -51294,12 +51401,12 @@
                     "rateValue": {
                         "type": "integer",
                         "format": "int64",
-                        "description": "The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, or the file size in bytes",
+                        "description": "The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, at most 1000000000, or the file size in bytes, at most 1099511627776. A bitrate or a size covers the whole file, so its audio tracks have to fit too.",
                         "minimum": 1
                     },
                     "audioLanguages": {
                         "type": "array",
-                        "description": "The languages a start takes an audio track in, in order, the first one the default. A title with none of them gets its default track.",
+                        "description": "The languages a start takes an audio track in, in order, the first one the default. A title with none of them gets its default track, and one without audio none.",
                         "items": {
                             "type": "string",
                             "maxLength": 35,
@@ -51309,14 +51416,14 @@
                     },
                     "subtitleLanguage": {
                         "type": "string",
-                        "description": "The language of the subtitle track a download carries; null for none. A download carries no subtitles yet.",
+                        "description": "The language a start takes one subtitle track in; null for none. A plain track goes before a forced one or one for the hard of hearing, and the default track before its equals. An image track is taken only to be burned in, and a title with no track in the language gets no subtitles.",
                         "nullable": true,
                         "maxLength": 35,
                         "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$"
                     },
                     "burnInSubtitles": {
                         "type": "boolean",
-                        "description": "Whether the subtitle track is burned into the picture",
+                        "description": "Whether the subtitle track is drawn into the picture instead of carried as a soft track",
                         "default": false
                     },
                     "keepHdr": {

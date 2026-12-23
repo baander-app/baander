@@ -8,12 +8,16 @@ use InvalidArgumentException;
 
 /**
  * What a download reads from its source's video stream and first frame beside the library probe:
- * the sample aspect ratio, the Dolby Vision profile and whether HDR mastering metadata is present.
+ * the sample aspect ratio, the Dolby Vision profile, whether HDR mastering metadata is present and
+ * whether the picture shows turned on its side.
  */
 final readonly class SourcePicture
 {
     /**
+     * @param int $sarNumerator the sample aspect ratio's horizontal part, of the picture as it shows
      * @param ?int $doviProfile the Dolby Vision profile the stream's configuration record names, or null without one
+     * @param bool $quarterTurn whether the display matrix turns the picture by 90 or 270 degrees, as FFmpeg turns
+     *                          each frame it decodes
      */
     public function __construct(
         public int $sarNumerator = 1,
@@ -21,10 +25,21 @@ final readonly class SourcePicture
         public ?int $doviProfile = null,
         public bool $masteringDisplay = false,
         public bool $contentLight = false,
+        public bool $quarterTurn = false,
     ) {
         if ($sarNumerator < 1 || $sarDenominator < 1) {
             throw new InvalidArgumentException('A sample aspect ratio is positive.');
         }
+    }
+
+    /**
+     * The sides of the decoded picture, from those the stream is coded at.
+     *
+     * @return array{int, int}
+     */
+    public function turned(int $width, int $height): array
+    {
+        return $this->quarterTurn ? [$height, $width] : [$width, $height];
     }
 
     /** The width the frame shows at with square pixels, its height kept. */

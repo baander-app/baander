@@ -9,8 +9,10 @@ use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
- * What the device that will play a download decodes and shows, as its request declares it. Nothing
- * is stored per device.
+ * What the device that will play a download decodes and shows, as its request declares it. A
+ * download keeps what its own request declared; nothing is stored for the device.
+ *
+ * @phpstan-type StoredDevice array{containers: list<string>, videoCodecs: list<string>, audioCodecs: list<string>, maxWidth: ?int, maxHeight: ?int, maxAudioChannels: ?int, maxBitDepth: int, pixelFormats: list<string>, tenBitVideoCodecs: list<string>, pqVideoCodecs: list<string>, hlgVideoCodecs: list<string>, dolbyVisionProfiles: list<int>, hdrDisplay: bool}
  */
 #[Exclude]
 final readonly class DownloadDevice
@@ -62,6 +64,40 @@ final readonly class DownloadDevice
                 throw new InvalidArgumentException('Media capabilities must use canonical lowercase codec and container names.');
             }
         }
+    }
+
+    /**
+     * @param array<string, mixed> $stored a toArray() answer
+     *
+     * @throws InvalidArgumentException when a download from before downloads kept their device's declaration stored none
+     */
+    public static function fromArray(array $stored): self
+    {
+        if ($stored === []) {
+            throw new InvalidArgumentException('The download does not know what its device plays.');
+        }
+        /** @var StoredDevice $stored */
+        return new self(...$stored);
+    }
+
+    /** @return StoredDevice */
+    public function toArray(): array
+    {
+        return [
+            'containers' => $this->destination->containers,
+            'videoCodecs' => $this->destination->videoCodecs,
+            'audioCodecs' => $this->destination->audioCodecs,
+            'maxWidth' => $this->destination->maxWidth,
+            'maxHeight' => $this->destination->maxHeight,
+            'maxAudioChannels' => $this->destination->maxAudioChannels,
+            'maxBitDepth' => $this->destination->maxBitDepth,
+            'pixelFormats' => $this->destination->pixelFormats,
+            'tenBitVideoCodecs' => $this->tenBitVideoCodecs,
+            'pqVideoCodecs' => $this->pqVideoCodecs,
+            'hlgVideoCodecs' => $this->hlgVideoCodecs,
+            'dolbyVisionProfiles' => $this->dolbyVisionProfiles,
+            'hdrDisplay' => $this->hdrDisplay,
+        ];
     }
 
     /** Whether the device decodes the codec at the bit depth: videoCodecs always, and tenBitVideoCodecs for 10-bit output. */

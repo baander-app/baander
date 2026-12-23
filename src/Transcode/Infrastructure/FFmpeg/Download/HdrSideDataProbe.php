@@ -14,8 +14,8 @@ use RuntimeException;
 /**
  * Reads the side data of a source's video stream and of its first frame with one ffprobe: the Dolby
  * Vision configuration record, mastering display and content light metadata, which a container
- * states for the stream or an HEVC stream carries in its frames' SEI messages, and the sample aspect
- * ratio. The library probe reads none of these.
+ * states for the stream or an HEVC stream carries in its frames' SEI messages, the display matrix and
+ * the sample aspect ratio. The library probe reads none of these.
  */
 final readonly class HdrSideDataProbe
 {
@@ -29,7 +29,7 @@ final readonly class HdrSideDataProbe
     {
         $command = [
             $this->ffprobePath, '-v', 'error', '-select_streams', 'V:0', '-read_intervals', '%+#1',
-            '-show_entries', 'stream=sample_aspect_ratio:stream_side_data:frame_side_data=side_data_type',
+            '-show_entries', 'stream=sample_aspect_ratio:stream_side_data:frame_side_data=side_data_type,rotation',
             '-of', 'json',
             ...FFmpegArguments::videoSourceClause($source),
         ];
@@ -56,13 +56,17 @@ final readonly class HdrSideDataProbe
         $sar = preg_match('/\A(\d+):(\d+)\z/', (string) ($stream['sample_aspect_ratio'] ?? ''), $ratio) === 1 && (int) $ratio[1] > 0 && (int) $ratio[2] > 0
             ? [(int) $ratio[1], (int) $ratio[2]]
             : [1, 1];
+        // FFmpeg turns a frame by its own display matrix, which a frame without one takes from the stream.
+        $rotation = (int) (array_column($sideData, 'rotation') |> array_last(...));
+        $quarterTurn = abs($rotation) % 180 === 90;
 
         return new SourcePicture(
-            $sar[0],
-            $sar[1],
+            $sar[$quarterTurn ? 1 : 0],
+            $sar[$quarterTurn ? 0 : 1],
             is_array($dovi) && is_numeric($dovi['dv_profile'] ?? null) ? (int) $dovi['dv_profile'] : null,
             in_array('Mastering display metadata', $types, true),
             in_array('Content light level metadata', $types, true),
+            $quarterTurn,
         );
     }
 }

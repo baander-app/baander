@@ -26,7 +26,6 @@ use App\Shared\Domain\Model\Uuid;
 final readonly class DownloadTransfer
 {
     private const string CONVERTED_TYPE = 'video/mp4';
-    private const string CONVERTED_EXTENSION = 'mp4';
 
     public function __construct(
         private OfflineDownloadRepositoryInterface $downloads,
@@ -59,7 +58,7 @@ final readonly class DownloadTransfer
         }
         $title = $this->titles->titleOf($video[0], $this->scopes->forUser($member)->getLibraries());
         if (!$found->getSelection()->original) {
-            [$name, $ascii] = DownloadFileName::of($title, self::CONVERTED_EXTENSION, $download);
+            [$name, $ascii] = DownloadFileName::of($title, DownloadFileName::CONVERTED_EXTENSION, $download);
 
             return new TransferFile($this->files->preparedFile($download), self::CONVERTED_TYPE, $sha256, $readyAt, $name, $ascii);
         }
@@ -70,7 +69,7 @@ final readonly class DownloadTransfer
         if (!$source->pin->matches($found->getState()->sourcePin)) {
             return TransferRefusal::SourceChanged;
         }
-        [$name, $ascii] = DownloadFileName::of($title, pathinfo($source->metadata->filename, PATHINFO_EXTENSION), $download);
+        [$name, $ascii] = DownloadFileName::of($title, pathinfo($title->filename ?? $source->metadata->filename, PATHINFO_EXTENSION), $download);
 
         return new TransferFile($source->metadata->filePath, $source->metadata->mimeType, $sha256, $readyAt, $name, $ascii);
     }

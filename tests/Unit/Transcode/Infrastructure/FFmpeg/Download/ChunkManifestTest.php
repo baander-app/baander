@@ -9,6 +9,7 @@ use App\Transcode\Infrastructure\FFmpeg\Download\ChunkManifest;
 use App\Transcode\Infrastructure\FFmpeg\Download\ChunkPlan;
 use App\Transcode\Infrastructure\FFmpeg\Download\DownloadJoinError;
 use App\Transcode\Infrastructure\FFmpeg\Download\DownloadJoinFailure;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -54,14 +55,33 @@ final class ChunkManifestTest extends TestCase
         self::assertSame([0, 1, 2], self::indexes(ChunkManifest::load($this->work)?->remaining('abc') ?? []));
     }
 
-    public function testAChunkHoldingOtherFramesThanItsPlanDoesNotClose(): void
+    public function testAChunkShortOfAFewFramesClosesWithTheCountItHoldsAndAResumeReadsIt(): void
     {
         $manifest = ChunkManifest::create($this->work, self::plan());
+        $this->closeChunk($manifest, 0, 'abc', 'first');
         file_put_contents($manifest->temporaryPath(1), 'short');
+        $manifest->close($manifest->plan->chunks[1], 'abc', ['frames' => 2875, 'extradata' => 'SHA256:00']);
+        $this->closeChunk($manifest, 2, 'abc', 'third chunk');
+
+        $resumed = ChunkManifest::load($this->work);
+
+        self::assertNotNull($resumed);
+        self::assertSame([], $resumed->remaining('abc'));
+        self::assertSame([2880, 2875, 720], array_map($resumed->chunkFrames(...), [0, 1, 2]));
+        self::assertSame(2880 + 2875 + 720, $resumed->closedFrames());
+        self::assertSame(270.27, $resumed->plan->duration(), 'The chunk keeps its place on the timeline.');
+    }
+
+    #[TestWith([2591])]
+    #[TestWith([2881])]
+    public function testAChunkWithoutATenthOfItsFramesOrWithMoreThanItsPlanDoesNotClose(int $frames): void
+    {
+        $manifest = ChunkManifest::create($this->work, self::plan());
+        file_put_contents($manifest->temporaryPath(1), 'another count');
 
         try {
-            $manifest->close($manifest->plan->chunks[1], 'abc', ['frames' => 2879, 'extradata' => 'SHA256:00']);
-            self::fail('A chunk short of its frames closed.');
+            $manifest->close($manifest->plan->chunks[1], 'abc', ['frames' => $frames, 'extradata' => 'SHA256:00']);
+            self::fail('The chunk closed.');
         } catch (DownloadJoinFailure $failure) {
             self::assertSame(DownloadJoinError::ChunkFrames, $failure->error);
         }
@@ -93,6 +113,8 @@ final class ChunkManifestTest extends TestCase
         self::assertNull(ChunkManifest::load($this->work));
         file_put_contents($this->work . '/chunks.json', '{"plan": [');
         self::assertNull(ChunkManifest::load($this->work));
+        file_put_contents($this->work . '/chunks.json', '{"plan": [{"index": 0, "start": 0, "frames": 2880}], "chunks": []}');
+        self::assertNull(ChunkManifest::load($this->work), 'A plan that does not state its chunks\' lengths is made again.');
     }
 
     private function closeChunk(ChunkManifest $manifest, int $index, string $encoderHash, string $bytes): void
@@ -104,7 +126,7 @@ final class ChunkManifestTest extends TestCase
 
     private static function plan(): ChunkPlan
     {
-        return new ChunkPlan([new Chunk(0, 0, 2880), new Chunk(1, 120_120_000, 2880), new Chunk(2, 240_240_000, 720)]);
+        return new ChunkPlan([new Chunk(0, 0, 2880, 120_120_000), new Chunk(1, 120_120_000, 2880, 120_120_000), new Chunk(2, 240_240_000, 720, 30_030_000)]);
     }
 
     /**

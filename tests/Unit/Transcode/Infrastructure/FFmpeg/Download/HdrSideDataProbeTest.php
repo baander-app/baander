@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg\Download;
 
 use App\Transcode\Infrastructure\FFmpeg\Download\HdrSideDataProbe;
 use App\Transcode\Infrastructure\FFmpeg\Download\SourcePicture;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class HdrSideDataProbeTest extends TestCase
@@ -34,6 +35,28 @@ final class HdrSideDataProbeTest extends TestCase
     public function testAnAnamorphicSdrStreamHasItsSampleAspectRatioAndNoHdrMetadata(): void
     {
         self::assertEquals(new SourcePicture(32, 27), HdrSideDataProbe::picture(['streams' => [['sample_aspect_ratio' => '32:27']]]));
+    }
+
+    /** @param list<int> $rotations the stream's display matrix, then the first frame's */
+    #[DataProvider('rotations')]
+    public function testAQuarterTurnInvertsTheSampleAspectRatio(array $rotations, SourcePicture $picture): void
+    {
+        $matrices = array_map(static fn (int $rotation): array => ['side_data_type' => 'Display Matrix', 'rotation' => $rotation], $rotations);
+
+        self::assertEquals($picture, HdrSideDataProbe::picture([
+            'streams' => [['sample_aspect_ratio' => '16:15', 'side_data_list' => array_slice($matrices, 0, 1)]],
+            'frames' => [['side_data_list' => array_slice($matrices, 1)]],
+        ]));
+    }
+
+    /** @return iterable<string, array{list<int>, SourcePicture}> */
+    public static function rotations(): iterable
+    {
+        yield 'a quarter turn' => [[90], new SourcePicture(15, 16, quarterTurn: true)];
+        yield 'a quarter turn the other way' => [[-90, -90], new SourcePicture(15, 16, quarterTurn: true)];
+        yield 'upside down' => [[-180, -180], new SourcePicture(16, 15)];
+        yield 'upright' => [[0, 0], new SourcePicture(16, 15)];
+        yield 'a frame that states its own' => [[-90, 0], new SourcePicture(16, 15)];
     }
 
     public function testAnUnknownSampleAspectRatioIsSquare(): void

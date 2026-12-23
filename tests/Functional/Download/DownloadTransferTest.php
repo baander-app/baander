@@ -248,6 +248,36 @@ final class DownloadTransferTest extends TestCase
         self::assertSame(['failed', 'source_unavailable'], $this->stateAndReason($gone->toString()));
     }
 
+    public function testOneOriginalIsReadAtATimeAndItsEndQueuesTheNext(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $originals = array_map(
+            fn (): PublicId => $this->add($member, $this->video($library, filename: 'film.mp4', containerFormat: 'mov,mp4,m4a,3gp,3g2,mj2'), DownloadSelection::original()),
+            range(0, 2),
+        );
+        foreach ($originals as $age => $original) {
+            $this->assign($original, sprintf("updated_at = clock_timestamp() - interval '%d minutes'", 30 - $age));
+        }
+        [$running, $next, $last] = $originals;
+        $this->assign($running, "lease_holder = 'checksum:worker-baander:1', lease_expires_at = clock_timestamp() + interval '30 seconds'");
+        $this->asyncTransport()->reset();
+
+        $this->checksum($next);
+        self::assertSame('preparing', $this->state($next->toString()), 'A second message returns while a checksum runs.');
+        self::assertSame([], $this->queuedChecksums());
+
+        $this->assign($running, 'lease_holder = NULL, lease_expires_at = NULL');
+        $this->checksum($running);
+        self::assertSame(['ready', 'preparing', 'preparing'], array_map(fn (PublicId $original): string => $this->state($original->toString()), $originals));
+        self::assertSame([$this->rowId($next)], $this->queuedChecksums());
+
+        $this->checksum($next);
+        self::assertSame([$this->rowId($next), $this->rowId($last)], $this->queuedChecksums());
+        $this->checksum($last);
+        self::assertSame([$this->rowId($next), $this->rowId($last)], $this->queuedChecksums(), 'Nothing waits any longer.');
+    }
+
     public function testRetryingAFailedOriginalQueuesItsChecksumOnceTheRetryCommitted(): void
     {
         $library = $this->library();
@@ -339,20 +369,6 @@ final class DownloadTransferTest extends TestCase
         $this->downloads->add($download);
 
         return $download->getPublicId();
-    }
-
-    private function device(User $member): PublicId
-    {
-        $device = new PublicId();
-        $this->connection->insert('devices', [
-            'id' => Uuid::v7()->toString(),
-            'public_id' => $device->toString(),
-            'user_id' => $member->getId()->toString(),
-            'device_id' => Uuid::v4()->toString(),
-            'created_at' => '2026-12-17 12:00:00+00',
-        ]);
-
-        return $device;
     }
 
     /** Names the movie the video plays as. */

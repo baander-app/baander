@@ -60,6 +60,16 @@ final readonly class DownloadEncoder
         return $codec === 'vvc' ? 10 : $requestedBitDepth;
     }
 
+    /** The MP4 sample entry a codec takes beside FFmpeg's default: `hvc1` and `vvc1` keep the parameter sets out of the samples. */
+    public static function sampleEntryTag(string $codec): ?string
+    {
+        return match ($codec) {
+            'hevc' => 'hvc1',
+            'vvc' => 'vvc1',
+            default => null,
+        };
+    }
+
     /** @return array{encoder: string, codec: string, accelerator: string, device: string, controls: array<int, array<string, string>>, driver: string} */
     public function jsonSerialize(): array
     {

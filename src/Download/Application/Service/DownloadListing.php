@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Download\Application\Service;
 
-use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Application\Dto\VideoTitle;
+use App\Catalog\Application\Port\VideoTitleReadInterface;
 use App\Download\Application\DTO\DownloadView;
 use App\Download\Domain\Model\DownloadState;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
+use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 
@@ -21,7 +23,8 @@ final readonly class DownloadListing
 {
     public function __construct(
         private OfflineDownloadRepositoryInterface $downloads,
-        private VideoPortInterface $videos,
+        private VideoTitleReadInterface $titles,
+        private MediaReadScopeProviderInterface $scopes,
         private TransferUrls $transferUrls,
     ) {
     }
@@ -56,24 +59,42 @@ final readonly class DownloadListing
     private function views(Uuid $member, array $downloads): array
     {
         $positions = array_any($downloads, self::waits(...)) ? $this->downloads->queuePositions($member) : [];
-        $videos = [];
-        $views = [];
+        $videoIds = self::videoIds($downloads);
+        $videos = $this->titles->publicIdsOf($videoIds);
+        $titles = $this->titles->titlesOf($videoIds, $this->scopes->forUser($member)->getLibraries());
         $transferUrl = $this->transferUrls->forRequest();
-        foreach ($downloads as $download) {
-            $video = $download->getVideoId();
-            $key = $video?->toString();
-            if ($key !== null && !array_key_exists($key, $videos)) {
-                $videos[$key] = $this->videos->findByUuid($video)?->getPublicId();
-            }
-            $views[] = new DownloadView(
+
+        return array_map(static function (OfflineDownload $download) use ($positions, $videos, $titles, $transferUrl): DownloadView {
+            $video = (string) $download->getVideoId()?->toString();
+            $title = $titles[$video] ?? null;
+
+            return new DownloadView(
                 $download,
-                $key === null ? null : $videos[$key],
+                $videos[$video] ?? null,
+                $title,
+                $title === null ? null : self::fileName($download, $title),
                 $positions[$download->getId()->toString()] ?? null,
                 $transferUrl($download),
             );
-        }
+        }, $downloads);
+    }
 
-        return $views;
+    /**
+     * @param list<OfflineDownload> $downloads
+     * @return list<Uuid>
+     */
+    public static function videoIds(array $downloads): array
+    {
+        return array_map(static fn (OfflineDownload $download): ?Uuid => $download->getVideoId(), $downloads)
+            |> array_filter(...)
+            |> array_values(...);
+    }
+
+    private static function fileName(OfflineDownload $download, VideoTitle $title): string
+    {
+        $extension = $download->getSelection()->original ? pathinfo($title->filename, PATHINFO_EXTENSION) : DownloadFileName::CONVERTED_EXTENSION;
+
+        return DownloadFileName::of($title, $extension, $download->getPublicId())[0];
     }
 
     /** Only a waiting conversion has a place in the queue. */

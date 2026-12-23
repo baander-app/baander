@@ -6,6 +6,7 @@ namespace App\Download\Interface\Resource;
 
 use App\Download\Application\DTO\DownloadChoiceList;
 use App\Download\Application\DTO\DownloadChoiceReason;
+use App\Download\Application\DTO\RequestedRate;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Resource\AbstractResource;
 use App\Transcode\Application\DTO\DownloadEncoder;
@@ -13,7 +14,7 @@ use App\Transcode\Application\DTO\RequestedQuality;
 use OpenApi\Spec as OA;
 
 #[OA\Schema(
-    description: 'Every choice a download of the video to the device offers. An option with `available` false names why in `reason`: `above_source` (larger than the source, or HDR from an SDR source), `server_cannot_encode` (no download encoder the media workers qualified covers it; H.264 is never HDR), `device_cannot_decode`, `quality_policy`, `user_cap`, `disc_title` (a disc title is only converted), `dolby_vision_profile` (a Dolby Vision profile 5 source, which only a device that decodes profile 5 takes, as its Original), `downloads_disabled` (the member may not download) or `no_download_slots` (the server prepares no downloads, so only the Original is offered).',
+    description: 'Every choice a download of the video to the device offers. An option with `available` false names why in `reason`: `above_source` (larger than the source, or HDR from an SDR source), `server_cannot_encode` (no download encoder the media workers qualified covers it; H.264 is never HDR), `device_cannot_decode`, `quality_policy`, `user_cap`, `disc_title` (a disc title is only converted), `dolby_vision_profile` (a Dolby Vision profile 5 source: as its Original only for a device that decodes profile 5, and converted only where a media worker has a libplacebo device), `duration_unknown` (the average bitrate mode of a source whose length is unknown), `downloads_disabled` (the member may not download) or `no_download_slots` (the server prepares no downloads, so only the Original is offered). A selection of available options is still refused as `rate_too_low` when its audio tracks alone take its bitrate or its size.',
     type: 'object',
     properties: [
         'video' => new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
@@ -55,7 +56,7 @@ use OpenApi\Spec as OA;
                         items: new OA\Schema(
                             type: 'object',
                             properties: [
-                                'mode' => new OA\Schema(type: 'string', enum: ['quality', 'bitrate', 'size']),
+                                'mode' => new OA\Schema(type: 'string', enum: RequestedRate::MODES),
                                 'available' => new OA\Schema(type: 'boolean'),
                                 'reason' => new OA\Schema(type: 'string', enum: DownloadChoicesResource::REASONS, nullable: true),
                             ],
@@ -72,7 +73,7 @@ use OpenApi\Spec as OA;
                                 items: new OA\Schema(
                                     type: 'object',
                                     properties: [
-                                        'mode' => new OA\Schema(type: 'string', enum: ['quality', 'bitrate', 'size']),
+                                        'mode' => new OA\Schema(type: 'string', enum: RequestedRate::MODES),
                                         'available' => new OA\Schema(type: 'boolean'),
                                         'reason' => new OA\Schema(type: 'string', enum: DownloadChoicesResource::REASONS, nullable: true),
                                     ],
@@ -104,7 +105,7 @@ use OpenApi\Spec as OA;
             ),
         ),
         'subtitleTracks' => new OA\Schema(
-            description: 'How a converted download carries each subtitle track: a text track as a soft track, an image track only burned in (`reason` `image_subtitle`)',
+            description: 'How a converted download can carry each subtitle track: a text track as a soft track or burned in, an image track only burned in (`reason` `image_subtitle`)',
             type: 'array',
             items: new OA\Schema(
                 type: 'object',
@@ -137,6 +138,7 @@ final class DownloadChoicesResource extends AbstractResource
         'user_cap',
         'disc_title',
         'dolby_vision_profile',
+        'duration_unknown',
         'downloads_disabled',
         'no_download_slots',
     ];

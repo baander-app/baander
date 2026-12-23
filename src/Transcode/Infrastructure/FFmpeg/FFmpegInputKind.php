@@ -30,6 +30,8 @@ enum FFmpegInputKind
     case DownloadChunkList;
     /** A text subtitle track a download carries, extracted to WebVTT. */
     case DownloadSubtitle;
+    /** The image subtitle stream a download draws into its picture, copied from its source. */
+    case DownloadSubtitleImages;
     /** The chapters a download carries, as an FFmpeg metadata file. */
     case DownloadMetadata;
     /** The poster a download carries as its cover art, one JPEG, PNG or WebP file. */
@@ -50,6 +52,7 @@ enum FFmpegInputKind
             self::DownloadChunk => 'mov',
             self::DownloadChunkList => 'concat,mov',
             self::DownloadSubtitle => 'webvtt',
+            self::DownloadSubtitleImages => 'matroska',
             self::DownloadMetadata => 'ffmetadata',
             self::DownloadCover => 'image2',
         };

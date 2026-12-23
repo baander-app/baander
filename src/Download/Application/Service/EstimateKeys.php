@@ -9,8 +9,8 @@ use App\Transcode\Application\Port\OfflineEncodeInterface;
 
 /**
  * The keys an estimate is cached under. The sample key names what the samples measure: the source's
- * content, the selection's video and audio, the encoder with its FFmpeg build and the tone-mapping
- * path; the cache key adds the VMAF model that scores them.
+ * content, the selection's video and audio, the encoder with its FFmpeg build, its quality control and
+ * the tone-mapping path; the cache key adds the VMAF model that scores them.
  */
 final readonly class EstimateKeys
 {
@@ -23,7 +23,7 @@ final readonly class EstimateKeys
     public function keys(EstimateRequest $request): ?array
     {
         $selection = $request->selection;
-        $identity = $this->encode->sampleIdentity((string) $selection->videoCodec, $selection->keepHdr);
+        $identity = $this->encode->sampleIdentity((string) $selection->videoCodec, $selection->keepHdr, (int) $selection->rateValue);
         if ($identity === null) {
             return null;
         }
@@ -34,6 +34,7 @@ final readonly class EstimateKeys
             $selection->rateValue,
             $selection->keepHdr,
             $selection->audioStreams,
+            $selection->copiedAudioStreams,
             $identity,
         ], JSON_THROW_ON_ERROR));
 

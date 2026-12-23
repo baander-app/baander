@@ -11,6 +11,19 @@ use PHPUnit\Framework\TestCase;
 
 final class CodecLevelTest extends TestCase
 {
+    public function testTheHighestPeakIsTheOneTheHighestLevelAllows(): void
+    {
+        $highest = static fn (string $codec): int => CodecLevel::highestPeakBitrate($codec, 1920, 1080, 23.976);
+
+        self::assertSame([1_000_000_000, 240_000_000, 160_000_000, 320_000_000], array_map($highest, ['h264', 'hevc', 'av1', 'vvc']));
+        foreach (['h264' => 62, 'hevc' => 186, 'av1' => 18, 'vvc' => 105] as $codec => $level) {
+            $peak = $highest($codec);
+            self::assertSame($level, CodecLevel::of($codec, 1920, 1080, 23.976, $peak));
+        }
+        $this->expectException(InvalidArgumentException::class);
+        CodecLevel::highestPeakBitrate('hevc', 16_384, 8_640, 23.976);
+    }
+
     #[DataProvider('levels')]
     public function testTheLowestLevelHoldsTheFrameTheRateAndThePeak(string $codec, int $width, int $height, float $frameRate, ?int $peak, int $level): void
     {

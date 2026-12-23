@@ -26,6 +26,9 @@ final class LibplaceboChainTest extends TestCase
 {
     private const string OUTPUT = '/srv/baander/downloads/work/chunk-00001.mp4.part';
 
+    /** The chunk ends just before the next one starts, and its first frame shows at zero. */
+    private const string TIMING = 'trim=end=120.118000,setpts=if(N\\,PTS\\,0)';
+
     private const string SDR = 'colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv';
 
     private const string PQ = 'colorspace=bt2020nc:color_primaries=bt2020:color_trc=smpte2084:range=tv';
@@ -38,7 +41,7 @@ final class LibplaceboChainTest extends TestCase
 
         self::assertSame(['-init_hw_device', 'vulkan=pl:llvmpipe', '-filter_hw_device', 'pl'], self::deviceOptions($command));
         self::assertSame(
-            'libplacebo=' . self::PQ . ':format=yuv420p10le:apply_dolbyvision=1:peak_detect=0,setpts=PTS-STARTPTS',
+            'libplacebo=' . self::PQ . ':format=yuv420p10le:apply_dolbyvision=1:peak_detect=0,' . self::TIMING,
             self::filters($command),
         );
     }
@@ -49,7 +52,7 @@ final class LibplaceboChainTest extends TestCase
 
         self::assertSame(
             'libplacebo=w=1920:h=1080:downscaler=lanczos:upscaler=lanczos:' . self::SDR . ':format=yuv420p:apply_dolbyvision=1:peak_detect=0,'
-                . 'setsar=1,' . self::HDR_METADATA_DELETION . ',setpts=PTS-STARTPTS',
+                . 'setsar=1,' . self::HDR_METADATA_DELETION . ',' . self::TIMING,
             self::filters($command),
         );
         self::assertStringNotContainsString('zscale', self::filters($command), 'The software tone map does not run as well.');
@@ -66,7 +69,7 @@ final class LibplaceboChainTest extends TestCase
         );
         self::assertCount(1, array_keys($command, '-filter_hw_device', true), 'Each command names one filter device.');
         self::assertSame(
-            'libplacebo=' . self::SDR . ':format=nv12:apply_dolbyvision=1:peak_detect=0,' . self::HDR_METADATA_DELETION . ',hwupload=derive_device=vaapi,setpts=PTS-STARTPTS',
+            'libplacebo=' . self::SDR . ':format=nv12:apply_dolbyvision=1:peak_detect=0,' . self::HDR_METADATA_DELETION . ',hwupload=derive_device=vaapi,' . self::TIMING,
             self::filters($command),
         );
     }
@@ -155,7 +158,7 @@ final class LibplaceboChainTest extends TestCase
     /** @return non-empty-list<string> */
     private static function scoring(DownloadVideo $video, ?LibplaceboDevice $scoring): array
     {
-        return new VmafScorer('/usr/local/bin/ffmpeg')->command($video, new Chunk(0, 0, 480), '/var/lib/baander/downloads/sample-00.mp4', VmafModel::Desktop, $scoring);
+        return new VmafScorer('/usr/local/bin/ffmpeg')->command($video, new Chunk(0, 0, 480, 20_000_000), '/var/lib/baander/downloads/sample-00.mp4', VmafModel::Desktop, $scoring);
     }
 
     /** @param list<string> $command */
@@ -167,7 +170,7 @@ final class LibplaceboChainTest extends TestCase
     /** @return non-empty-list<string> */
     private static function chunk(DownloadVideo $video): array
     {
-        return new DownloadCommandBuilder('/usr/local/bin/ffmpeg')->chunk($video, new Chunk(1, 120_120_000, 2880), ChunkRate::quality(24.0), self::OUTPUT, 1);
+        return new DownloadCommandBuilder('/usr/local/bin/ffmpeg')->chunk($video, new Chunk(1, 120_120_000, 2880, 120_120_000), ChunkRate::quality(24.0), self::OUTPUT, 1);
     }
 
     /**

@@ -9,15 +9,15 @@ enum DownloadJoinError: string
 {
     /** A chunk's file is missing or unreadable. */
     case ChunkMissing = 'chunk_missing';
-    /** A chunk holds another number of frames than its plan. */
+    /** A chunk lacks more of its planned frames than a damaged source explains, or changed after it closed. */
     case ChunkFrames = 'chunk_frames';
     /** A chunk's global header differs from the first chunk's, so its frames would decode with the wrong parameters. */
     case ChunkHeader = 'chunk_header';
     /** FFmpeg failed to join the chunks and tracks. */
     case JoinFailed = 'join_failed';
-    /** The joined file's video holds another number of frames than the plan. */
+    /** The joined file's video holds another number of frames than its chunks. */
     case OutputFrames = 'output_frames';
-    /** An audio track of the joined file ends more than the allowed gap away from its video. */
+    /** An audio track of the joined file ends before its own file does, or later than the allowed gap after the video. */
     case OutputDurations = 'output_durations';
     /** Reading the joined file's packets reported errors. */
     case OutputUnreadable = 'output_unreadable';

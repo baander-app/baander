@@ -15,10 +15,10 @@ use App\Download\Interface\Request\DownloadFetchedRequest;
 use App\Download\Interface\Resource\DownloadResource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
 use LogicException;
 use OpenApi\Spec as OA;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\SwooleBinaryFileResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,16 +26,14 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
-use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\SwooleBinaryFileResponse;
 
 #[OA\Tag(name: 'Downloads', description: 'Offline downloads of movies, episodes and disc titles')]
 final readonly class DownloadTransferController
 {
-    use ApiResponsesTrait;
+    use DownloadResponsesTrait;
 
     public function __construct(
         private DownloadTransfer $transfer,
@@ -58,7 +56,7 @@ final readonly class DownloadTransferController
         responses: [
             new OA\Response(response: '200', description: 'The whole file', content: new OA\MediaType(mediaType: 'application/octet-stream', schema: new OA\Schema(type: 'string', format: 'binary'))),
             new OA\Response(response: '206', description: 'The requested range of the file', content: new OA\MediaType(mediaType: 'application/octet-stream', schema: new OA\Schema(type: 'string', format: 'binary'))),
-            new OA\Response(response: '403', description: 'The token is wrong or of an earlier transfer generation, the session that read the download ended, or the member may no longer download the video; reading the download again gives a working URL while the member may', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
+            new OA\Response(response: '403', description: 'The token is not the one of this download and session, the session that read the download ended, or the member may no longer download the video; reading the download again gives a working URL while the member may', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '409', description: 'An Original\'s library file changed since its checksum was taken (`error.details.reason` `source_changed`)', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '410', description: 'The server no longer keeps the file: the download expired, was released or cancelled', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '416', description: 'The range lies outside the file'),
@@ -102,12 +100,11 @@ final readonly class DownloadTransferController
     #[IsGranted('ROLE_USER')]
     public function fetched(string $download, #[MapRequestPayload] DownloadFetchedRequest $request, #[CurrentUser] AuthenticatedUserIdentityInterface $user): JsonResponse
     {
-        $answer = $this->commandBus->dispatch(new ConfirmDownloadFetchCommand(Uuid::fromString($user->getId()), PublicId::fromString($download), $request->sha256))
-            ->last(HandledStamp::class)?->getResult();
+        $answer = $this->dispatch(new ConfirmDownloadFetchCommand(Uuid::fromString($user->getId()), PublicId::fromString($download), $request->sha256));
 
         return match (true) {
             $answer === null => $this->notFound(),
-            $answer instanceof DownloadView => $this->json(['data' => DownloadResource::from($answer)], headers: ['Cache-Control' => 'private, no-store']),
+            $answer instanceof DownloadView => $this->own(DownloadResource::from($answer)),
             $answer === FetchRefusal::ChecksumMismatch => $this->errorResponse('The device\'s file has another checksum.', Response::HTTP_UNPROCESSABLE_ENTITY, ['reason' => 'checksum_mismatch']),
             $answer === FetchRefusal::NotReady => $this->errorResponse('The download\'s file is not prepared.', Response::HTTP_CONFLICT, ['reason' => 'not_ready']),
             $answer === FetchRefusal::Gone => $this->errorResponse('The server no longer keeps the download\'s file.', Response::HTTP_GONE),

@@ -23,6 +23,9 @@ final readonly class SourceVideoBytes
 {
     private const int TIMEOUT_SECONDS = 3600;
 
+    /** A three-hour film with a keyframe every quarter of a second has 43,200 groups. */
+    private const int MOST_GROUPS = 50_000;
+
     /** @param ?string $cacheDirectory where indexes are kept by content hash; null keeps none */
     public function __construct(
         private string $ffprobePath = '/usr/bin/ffprobe',
@@ -55,7 +58,7 @@ final readonly class SourceVideoBytes
         ];
         try {
             $result = ProcessExecutor::exec(DiscInputConfinement::command($command, $source, [$workDirectory]), self::TIMEOUT_SECONDS, $continue);
-            if ($result['code'] !== 0) {
+            if (!ChunkPlanner::listed($result)) {
                 return $continue === null || $continue() ? throw new RuntimeException('The source\'s packets could not be read: ' . trim($result['error'])) : null;
             }
             $index = self::fromListing(new SplFileObject($listing), $sourceTimestampOrigin);
@@ -68,9 +71,12 @@ final readonly class SourceVideoBytes
     }
 
     /**
+     * Reads the listing twice, first its keyframes and then the packets of their groups, so that its
+     * memory grows with the groups and not with the packets.
+     *
      * @param iterable<string> $listing the lines of ffprobe's compact listing of the stream's time base, the
      *                                  container's start time and each packet's pts, dts, size and flags; a
-     *                                  packet without a pts is placed at its dts
+     *                                  packet without a pts is placed at its dts. It can be iterated again.
      *
      * @throws InvalidArgumentException when the listing names no time base or no keyframe
      */
@@ -78,14 +84,12 @@ final readonly class SourceVideoBytes
     {
         $timeBase = null;
         $startTime = 0.0;
-        $packets = [];
+        $keyframes = [];
         foreach ($listing as $line) {
             if (str_starts_with($line, 'packet|')) {
-                $fields = self::fields($line);
-                $timestamp = ($fields['pts'] ?? 'N/A') === 'N/A' ? ($fields['dts'] ?? 'N/A') : $fields['pts'];
-                $flags = $fields['flags'] ?? '';
-                if ($timestamp !== 'N/A' && !str_contains($flags, 'D')) {
-                    $packets[] = [(int) $timestamp, (int) ($fields['size'] ?? 0), str_contains($flags, 'K')];
+                $packet = self::packet($line);
+                if ($packet !== null && $packet[2]) {
+                    $keyframes[] = $packet[0];
                 }
             } elseif (preg_match('/^stream\|time_base=(\d+)\/(\d+)(?:\||$)/', $line, $match) === 1) {
                 $timeBase = [(int) $match[1], (int) $match[2]];
@@ -97,44 +101,79 @@ final readonly class SourceVideoBytes
             throw new InvalidArgumentException('The packet listing names no time base.');
         }
         $origin = (int) round(($sourceTimestampOrigin ?? $startTime) * 1_000_000);
-        $bytes = 0;
-        $frames = [];
-        foreach ($packets as [$timestamp, $size, $keyframe]) {
-            $bytes += $size;
-            $time = ChunkPlanner::microsecond($timestamp, $timeBase, $origin);
-            if ($time >= 0) {
-                $frames[] = [$time, $size, $keyframe];
+        $starts = self::starts($keyframes, $timeBase, $origin);
+        $frames = $sizes = array_fill(0, count($starts), 0);
+        $bytes = $end = 0;
+        foreach ($listing as $line) {
+            $packet = str_starts_with($line, 'packet|') ? self::packet($line) : null;
+            if ($packet === null) {
+                continue;
+            }
+            $bytes += $packet[1];
+            $time = ChunkPlanner::microsecond($packet[0], $timeBase, $origin);
+            $end = max($end, $time);
+            $group = self::groupAt($starts, $time);
+            if ($group >= 0) {
+                $frames[$group]++;
+                $sizes[$group] += $packet[1];
             }
         }
-        usort($frames, static fn (array $left, array $right): int => $left[0] <=> $right[0]);
 
-        return self::groups($frames, $bytes);
+        return new SourceVideoIndex(
+            array_map(static fn (int $start, int $count, int $size): array => ['start' => $start, 'frames' => $count, 'bytes' => $size], $starts, $frames, $sizes),
+            $bytes,
+            $end,
+        );
     }
 
     /**
-     * @param list<array{int, int, bool}> $frames each frame's presentation time, bytes and whether it is a keyframe, in presentation order
+     * Where the groups start, in microseconds from the origin: at every keyframe, or at every nth one of
+     * a source with more than MOST_GROUPS, such as one coded without predicted frames.
+     *
+     * @param list<int> $keyframes in the time base, in any order
+     * @param array{int, int} $timeBase
+     * @return non-empty-list<int>
      */
-    private static function groups(array $frames, int $bytes): SourceVideoIndex
+    private static function starts(array $keyframes, array $timeBase, int $origin): array
     {
-        $groups = [];
-        $end = 0;
-        foreach ($frames as [$time, $size, $keyframe]) {
-            $end = $time;
-            if ($keyframe && ($groups === [] || $groups[array_key_last($groups)]['start'] !== $time)) {
-                $groups[] = ['start' => $time, 'frames' => 0, 'bytes' => 0];
+        sort($keyframes);
+        $every = max(1, (int) ceil(count($keyframes) / self::MOST_GROUPS));
+        $starts = [];
+        $seen = 0;
+        foreach ($keyframes as $keyframe) {
+            $time = ChunkPlanner::microsecond($keyframe, $timeBase, $origin);
+            if ($time >= 0 && $seen++ % $every === 0 && $time !== end($starts)) {
+                $starts[] = $time;
             }
-            if ($groups === []) {
-                continue;
-            }
-            $last = array_key_last($groups);
-            $groups[$last]['frames']++;
-            $groups[$last]['bytes'] += $size;
-        }
-        if ($groups === []) {
-            throw new InvalidArgumentException('The source has no keyframe.');
         }
 
-        return new SourceVideoIndex($groups, $bytes, $end);
+        return $starts === [] ? throw new InvalidArgumentException('The source has no keyframe.') : $starts;
+    }
+
+    /**
+     * The last group that starts at or before a time, or -1.
+     *
+     * @param non-empty-list<int> $starts
+     */
+    private static function groupAt(array $starts, int $time): int
+    {
+        [$low, $high] = [0, count($starts)];
+        while ($low < $high) {
+            $middle = intdiv($low + $high, 2);
+            [$low, $high] = $starts[$middle] <= $time ? [$middle + 1, $high] : [$low, $middle];
+        }
+
+        return $low - 1;
+    }
+
+    /** @return ?array{int, int, bool} a packet's timestamp, bytes and whether it is a keyframe; null for a discarded one or one without a timestamp */
+    private static function packet(string $line): ?array
+    {
+        $fields = self::fields($line);
+        $timestamp = ($fields['pts'] ?? 'N/A') === 'N/A' ? ($fields['dts'] ?? 'N/A') : $fields['pts'];
+        $flags = $fields['flags'] ?? '';
+
+        return $timestamp === 'N/A' || str_contains($flags, 'D') ? null : [(int) $timestamp, (int) ($fields['size'] ?? 0), str_contains($flags, 'K')];
     }
 
     /** @return array<string, string> */

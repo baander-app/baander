@@ -7,6 +7,7 @@ namespace App\Download\Application\Service;
 use App\Download\Application\DTO\DownloadChoiceFacts;
 use App\Download\Application\DTO\DownloadChoiceList;
 use App\Download\Application\DTO\DownloadChoiceReason;
+use App\Transcode\Application\DTO\DownloadAudio;
 use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Application\DTO\DownloadRateMode;
 use App\Transcode\Application\DTO\RequestedQuality;
@@ -26,8 +27,6 @@ use App\Transcode\Application\DTO\RequestedQuality;
  */
 final readonly class DownloadChoiceRules
 {
-    private const array MP4_AUDIO_CODECS = ['aac', 'ac3', 'eac3', 'flac', 'opus', 'mp3', 'alac'];
-
     private const array HDR_CODECS = ['hevc', 'av1', 'vvc'];
 
     private const int SDR_BIT_DEPTH = 8;
@@ -179,8 +178,11 @@ final readonly class DownloadChoiceRules
     {
         $modes = [];
         foreach (DownloadRateMode::cases() as $mode) {
-            $modes[$mode->value] = $refused
-                ?? ($this->encodes($facts, $codec, $bitDepth, $mode) ? null : DownloadChoiceReason::ServerCannotEncode);
+            $modes[$mode->value] = $refused ?? match (true) {
+                !$this->encodes($facts, $codec, $bitDepth, $mode) => DownloadChoiceReason::ServerCannotEncode,
+                $mode === DownloadRateMode::Bitrate && ($facts->duration ?? 0.0) <= 0.0 => DownloadChoiceReason::DurationUnknown,
+                default => null,
+            };
         }
 
         return $modes;
@@ -216,7 +218,7 @@ final readonly class DownloadChoiceRules
 
         return array_map(static fn (array $stream): array => [
             ...$stream,
-            'action' => in_array($stream['codec'], self::MP4_AUDIO_CODECS, true)
+            'action' => in_array($stream['codec'], DownloadAudio::MP4_CODECS, true)
                 && in_array($stream['codec'], $destination->audioCodecs, true)
                 && ($destination->maxAudioChannels === null || ($stream['channels'] !== null && $stream['channels'] <= $destination->maxAudioChannels))
                     ? 'copy'

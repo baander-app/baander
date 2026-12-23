@@ -26,24 +26,22 @@ final class DownloadSettingsTest extends TestCase
         self::assertSame(403, $ownChange->getStatusCode());
     }
 
-    public function testOnlyASuperAdminCapsAMembersResolutionAndActiveDownloads(): void
+    public function testOnlyASuperAdminChangesAMembersDownloadPermissionAndCaps(): void
     {
         $member = $this->createTestUser();
         $uri = '/api/admin/users/' . $member->getPublicId()->toString() . '/settings/';
+        $admin = $this->createAdminUser();
         $superAdmin = $this->createSuperAdminUser();
+        $values = ['download.allowed' => false, 'download.max_quality' => '1080p', 'download.max_active' => 2];
 
-        $byAdmin = $this->authenticatedRequest('PUT', $uri . 'download.max_quality', $this->createAdminUser(), ['value' => '720p']);
-        $quality = $this->authenticatedRequest('PUT', $uri . 'download.max_quality', $superAdmin, ['value' => '1080p']);
-        $active = $this->authenticatedRequest('PUT', $uri . 'download.max_active', $superAdmin, ['value' => 2]);
+        foreach ($values as $key => $value) {
+            self::assertSame(403, $this->authenticatedRequest('PUT', $uri . $key, $admin, ['value' => $value])->getStatusCode(), $key);
+            self::assertSame($value, $this->assertJsonResponse($this->authenticatedRequest('PUT', $uri . $key, $superAdmin, ['value' => $value]), 200, 'data')['data']['value'], $key);
+        }
         $offTheLadder = $this->authenticatedRequest('PUT', $uri . 'download.max_quality', $superAdmin, ['value' => 'source']);
 
-        self::assertSame(403, $byAdmin->getStatusCode());
-        self::assertSame('1080p', $this->assertJsonResponse($quality, 200, 'data')['data']['value']);
-        self::assertSame(2, $this->assertJsonResponse($active, 200, 'data')['data']['value']);
         self::assertSame(422, $offTheLadder->getStatusCode());
-        $stored = $this->ownSettings($member);
-        self::assertSame('1080p', $stored['download.max_quality']);
-        self::assertSame(2, $stored['download.max_active']);
+        self::assertEquals($values, array_intersect_key($this->ownSettings($member), $values));
     }
 
     public function testTheServerAllowsOneDownloadEncodeAndKeepsFilesWithinItsDefaults(): void

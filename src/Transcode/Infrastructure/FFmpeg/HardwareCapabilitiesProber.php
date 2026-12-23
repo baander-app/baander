@@ -361,13 +361,13 @@ class HardwareCapabilitiesProber
         try {
             $output = $this->exec($this->clipEncode($accel, $encoder, $configuredDevice, $directory));
             if ($this->lastExitCode !== 0) {
-                $this->lastDiagnostic = self::failureReason($output);
+                $this->lastDiagnostic = FFmpegLog::failureReason($output);
 
                 return false;
             }
             $output = $this->exec($this->clipDecode($directory));
             if ($this->lastExitCode !== 0) {
-                $this->lastDiagnostic = 'The clip did not decode: ' . self::failureReason($output);
+                $this->lastDiagnostic = 'The clip did not decode: ' . FFmpegLog::failureReason($output);
 
                 return false;
             }
@@ -446,9 +446,8 @@ class HardwareCapabilitiesProber
      */
     private static function decodeMismatch(string $output): ?string
     {
-        $errors = self::errorLines($output);
-        preg_match_all('/^n:\d+ .*?\bpsnr_avg:(inf|[0-9.]+)/m', $output, $matches);
-        $psnr = array_map(static fn (string $value): float => $value === 'inf' ? INF : (float) $value, $matches[1]);
+        $errors = FFmpegLog::errorLines($output);
+        $psnr = FFmpegLog::psnrFrames($output);
         $lowest = $psnr === [] ? null : min($psnr);
         $findings = [];
         if ($errors !== []) {
@@ -511,35 +510,6 @@ class HardwareCapabilitiesProber
         $method = $accel->ffmpegHwaccelMethod();
 
         return ['-init_hw_device', sprintf('%s=%s_0:%s', $method, $method, $device)];
-    }
-
-    /**
-     * The lines FFmpeg logs at `level+error`, and libraries that print their own log, such as SVT-AV1
-     * with `Svt[error]:`, mark as errors.
-     *
-     * @return array<int, string>
-     */
-    private static function errorLines(string $output): array
-    {
-        return preg_grep('/\[(?:error|fatal|panic)\]/', explode("\n", $output)) ?: [];
-    }
-
-    /**
-     * Why a command failed: the first error line, which names the cause where the lines after it
-     * report the failure spreading through FFmpeg's threads, or else the output's last three non-empty
-     * lines.
-     */
-    private static function failureReason(string $output): string
-    {
-        $errors = self::errorLines($output);
-        if ($errors !== []) {
-            return substr(trim((string) reset($errors)), 0, 512);
-        }
-        $trimmed = array_map(trim(...), explode("\n", $output));
-        $lines = array_filter($trimmed, static fn (string $line): bool => $line !== '');
-        $tail = array_slice($lines, -3);
-
-        return substr(implode(' | ', $tail), 0, 512);
     }
 
     private static function secondsSince(int|float $started): float

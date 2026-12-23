@@ -17,6 +17,7 @@ final class OfflineDownloadState
 {
     /**
      * @param ?Uuid $videoId null once the source video is deleted; a prepared file outlives it
+     * @param array<string, mixed> $deviceCapabilities what the device declared when it asked for the download, as DownloadDevice reads it
      * @param ?EstimateResult $estimate the measured estimate of a quality-level download, once its samples ran
      */
     public function __construct(
@@ -30,6 +31,7 @@ final class OfflineDownloadState
         public QueueReason|PauseReason|FailureReason|CancellationReason|null $reason,
         public int $progressPercent,
         public readonly DownloadSelection $selection,
+        public readonly array $deviceCapabilities,
         public ?EncoderPin $encoderPin,
         public readonly SourcePin $sourcePin,
         public readonly string $requestId,

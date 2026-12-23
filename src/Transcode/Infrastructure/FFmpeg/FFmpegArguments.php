@@ -41,47 +41,71 @@ final class FFmpegArguments
             || (!$sidecar && ($streamIndex === null || $streamIndex < 0))) {
             throw new \InvalidArgumentException('Invalid subtitle asset extraction.');
         }
-        $arguments = [$ffmpegPath, '-nostdin', '-loglevel', 'error', '-nostats', '-y', '-threads', '1'];
-        if ($format === 'font') {
-            array_push($arguments, '-dump_attachment:' . $streamIndex, $outputPath);
-            array_push($arguments, ...self::inputClause($sourcePath, FFmpegInputKind::LibraryVideo));
-            // A null video output allows the attachment demuxer to finish without decoding the movie.
-            array_push($arguments, '-t', '0', '-map', '0:v:0?', '-c', 'copy', '-f', 'null', '-');
-            return $arguments;
+        if (!$sidecar || $format === 'font') {
+            return self::subtitleAssetsExtraction(
+                VideoSourceInput::file($sourcePath),
+                [['streamIndex' => (int) $streamIndex, 'format' => $format, 'path' => $outputPath]],
+                $sourceTimestampOrigin,
+                $ffmpegPath,
+            );
         }
-        if (!$sidecar && $sourceTimestampOrigin !== null) {
+        $demuxer = match ($codec) {
+            'srt', 'subrip' => 'srt',
+            'ssa', 'ass' => 'ass',
+            'webvtt' => 'webvtt',
+            default => throw new \InvalidArgumentException('Unsupported sidecar codec.'),
+        };
+
+        return [
+            $ffmpegPath, '-nostdin', '-loglevel', 'error', '-nostats', '-y', '-threads', '1',
+            '-format_whitelist', $demuxer, '-protocol_whitelist', 'file', '-f', $demuxer, '-i', $sourcePath,
+            ...self::subtitleAssetOutput('0:s:0', $format, $outputPath),
+        ];
+    }
+
+    /**
+     * One pass over a video that writes subtitle streams and attached fonts to files: a text stream as
+     * WebVTT or ASS, an image stream copied into Matroska, on the source's timeline.
+     *
+     * @param non-empty-list<array{streamIndex: int, format: string, path: string}> $assets each with the format
+     *        `vtt`, `ass`, `font` or `copy`
+     * @return non-empty-list<string>
+     */
+    public static function subtitleAssetsExtraction(VideoSourceInput $source, array $assets, ?float $sourceTimestampOrigin = null, string $ffmpegPath = '/usr/bin/ffmpeg'): array
+    {
+        $fonts = array_filter($assets, static fn(array $asset): bool => $asset['format'] === 'font');
+        $streams = array_diff_key($assets, $fonts);
+        $arguments = [$ffmpegPath, '-nostdin', '-loglevel', 'error', '-nostats', '-y', '-threads', '1'];
+        foreach ($fonts as $font) {
+            array_push($arguments, '-dump_attachment:' . $font['streamIndex'], $font['path']);
+        }
+        if ($streams !== [] && $sourceTimestampOrigin !== null) {
             if (!is_finite($sourceTimestampOrigin) || $sourceTimestampOrigin < 0.0) {
                 throw new \InvalidArgumentException('Invalid subtitle timestamp origin.');
             }
             array_push($arguments, '-copyts', '-itsoffset', sprintf('%.6f', -$sourceTimestampOrigin));
         }
-        if ($sidecar) {
-            $demuxer = match ($codec) {
-                'srt', 'subrip' => 'srt',
-                'ssa', 'ass' => 'ass',
-                'webvtt' => 'webvtt',
-                default => throw new \InvalidArgumentException('Unsupported sidecar codec.'),
-            };
-            array_push($arguments, '-format_whitelist', $demuxer, '-protocol_whitelist', 'file', '-f', $demuxer, '-i', $sourcePath);
-        } else {
-            array_push($arguments, ...self::inputClause($sourcePath, FFmpegInputKind::LibraryVideo));
+        array_push($arguments, ...self::videoSourceClause($source));
+        foreach ($streams as $stream) {
+            array_push($arguments, ...self::subtitleAssetOutput('0:' . $stream['streamIndex'], $stream['format'], $stream['path']));
         }
-        $outputCodec = $format === 'ass' ? 'ass' : 'webvtt';
-        array_push(
-            $arguments,
-            '-map',
-            $sidecar ? '0:s:0' : '0:' . $streamIndex,
-            '-vn',
-            '-an',
-            '-c:s',
-            $outputCodec,
-            '-fs',
-            '16777216',
-            '-f',
-            $outputCodec,
-            $outputPath,
-        );
+        if ($streams === []) {
+            // A null video output allows the attachment demuxer to finish without decoding the movie.
+            array_push($arguments, '-t', '0', '-map', '0:v:0?', '-c', 'copy', '-f', 'null', '-');
+        }
+
         return $arguments;
+    }
+
+    /** @return list<string> */
+    private static function subtitleAssetOutput(string $stream, string $format, string $path): array
+    {
+        $codec = $format === 'ass' ? 'ass' : 'webvtt';
+
+        return ['-map', $stream, '-vn', '-an', '-c:s', ...($format === 'copy'
+            // Matroska would otherwise move every cue when the first one starts before the video.
+            ? ['copy', '-avoid_negative_ts', 'disabled', '-f', 'matroska']
+            : [$codec, '-fs', '16777216', '-f', $codec]), $path];
     }
 
     /**

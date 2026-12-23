@@ -9,7 +9,7 @@ use App\Download\Application\DTO\DownloadChoiceReason;
 use App\Download\Application\DTO\DownloadDevice;
 use App\Download\Application\DTO\DownloadEstimateAnswer;
 use App\Download\Application\DTO\DownloadRefusal;
-use App\Download\Application\DTO\DownloadSource;
+use App\Download\Application\DTO\OfferedDownload;
 use App\Download\Application\DTO\RequestedDownloadSelection;
 use App\Download\Domain\Model\CancellationReason;
 use App\Download\Domain\Model\DownloadEstimate;
@@ -43,19 +43,18 @@ final readonly class DownloadEstimator
     /**
      * @param string $screenClass the class of the screen the device plays on, which picks the VMAF model
      *
-     * @throws InvalidArgumentException when the selection is incomplete or names a resolution, codec or audio track the video does not offer
+     * @throws InvalidArgumentException when the selection is incomplete or names what the video does not have
      */
     public function estimate(Uuid $member, PublicId $video, DownloadDevice $device, string $screenClass, RequestedDownloadSelection $requested): DownloadEstimateAnswer|DownloadRefusal|DownloadChoiceReason
     {
-        $selection = $requested->selection();
-        $source = $this->offer->offer($member, $video, $device, $selection);
-        if (!$source instanceof DownloadSource) {
-            return $source;
+        $offered = $this->offer->offer($member, $video, $device, $requested->selection());
+        if (!$offered instanceof OfferedDownload) {
+            return $offered;
         }
-        $computed = $source->computedBytes($selection);
+        $computed = $offered->source->computedBytes($offered->selection);
 
         return $computed === null
-            ? $this->measured($member, $source->metadata, new EstimateRequest($source->pin, $selection, self::model($screenClass)->value))
+            ? $this->measured($member, $offered->source->metadata, new EstimateRequest($offered->source->pin, $offered->selection, self::model($screenClass)->value))
             : DownloadEstimateAnswer::computed($computed);
     }
 

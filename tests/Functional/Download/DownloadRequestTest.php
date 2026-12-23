@@ -6,28 +6,14 @@ namespace App\Tests\Functional\Download;
 
 use App\Auth\Domain\Model\GuestAccountExpiry;
 use App\Auth\Domain\Model\User;
-use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
-use App\Download\Application\Port\DownloadSlotInterface;
 use App\Download\Application\Port\DownloadStorageSpaceInterface;
-use App\Download\Application\Port\DownloadWorkItem;
-use App\Download\Application\Port\DownloadWorkSourceInterface;
-use App\Download\Application\Port\DownloadYieldReason;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Shared\Domain\Model\PublicId;
-use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Download\StubDownloadStorageSpace;
+use App\Tests\Fixtures\Download\StubOfflineEncode;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\TestCase;
-use App\Transcode\Application\DTO\DownloadEncoder;
-use App\Transcode\Application\DTO\OfflineEncodeRequest;
-use App\Transcode\Application\DTO\OfflineEncodeStage;
-use App\Transcode\Application\DTO\OfflineEstimate;
-use App\Transcode\Application\DTO\OfflineEstimateRequest;
-use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
-use App\Transcode\Application\DTO\ScoreBasis;
 use App\Transcode\Application\Port\OfflineEncodeInterface;
-use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
-use App\Transcode\Domain\ValueObject\HardwareAccelerator;
-use ArrayObject;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\DBAL\Connection;
@@ -45,17 +31,11 @@ final class DownloadRequestTest extends TestCase
 
     private const string URI = '/api/downloads';
 
-    /** The stand-in's measured size of every quality level. */
-    private const int MEASURED_BYTES = 612_345_678;
-
     /** The source's duration in DownloadSources, in seconds. */
     private const int DURATION = 1500;
 
-    /** @var ArrayObject<string, mixed> `encode`: a Closure the encode runs first; `proceeded`: what the monitor answered after it */
-    private ArrayObject $encoding;
-
-    /** @var ArrayObject<string, int> `free`: the free bytes the storage reports */
-    private ArrayObject $space;
+    private StubOfflineEncode $encode;
+    private StubDownloadStorageSpace $space;
 
     private Connection $connection;
 
@@ -66,62 +46,11 @@ final class DownloadRequestTest extends TestCase
     {
         parent::setUp();
         $this->connection = $this->entityManager->getConnection();
-        $this->encoding = new ArrayObject();
-        $this->space = new ArrayObject(['free' => PHP_INT_MAX]);
+        $this->encode = new StubOfflineEncode();
+        $this->space = new StubDownloadStorageSpace();
         $container = self::getContainer();
-        $container->set(OfflineEncodeInterface::class, new class ($this->encoding) implements OfflineEncodeInterface {
-            /** @param ArrayObject<string, mixed> $encoding */
-            public function __construct(private readonly ArrayObject $encoding)
-            {
-            }
-
-            public function qualifiedDownloadEncoders(): QualifiedDownloadEncoders
-            {
-                $everyMode = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
-
-                return new QualifiedDownloadEncoders(str_repeat('a', 32), [
-                    new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => $everyMode]),
-                ]);
-            }
-
-            public function sampleIdentity(string $videoCodec, bool $keepHdr): string
-            {
-                return $videoCodec . ' ' . str_repeat('a', 32) . ' software';
-            }
-
-            public function encode(OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor): ?int
-            {
-                $hook = $this->encoding['encode'] ?? null;
-                if ($hook instanceof \Closure) {
-                    $hook();
-                }
-                $monitor->encoderChosen('libx264', str_repeat('a', 32));
-                $monitor->progress(OfflineEncodeStage::Video, 50);
-                $this->encoding['proceeded'] = $monitor->proceed();
-                if ($this->encoding['proceeded'] !== true) {
-                    return null;
-                }
-                new Filesystem()->dumpFile($request->output, 'prepared download');
-
-                return strlen('prepared download');
-            }
-
-            public function estimate(OfflineEstimateRequest $request, OfflineEncodeMonitorInterface $monitor): OfflineEstimate
-            {
-                return new OfflineEstimate(612_345_678, 10, $request->model, 94.25, 88.5, ScoreBasis::Sdr);
-            }
-        });
-        $container->set(DownloadStorageSpaceInterface::class, new class ($this->space) implements DownloadStorageSpaceInterface {
-            /** @param ArrayObject<string, int> $space */
-            public function __construct(private readonly ArrayObject $space)
-            {
-            }
-
-            public function freeBytes(): ?int
-            {
-                return $this->space['free'];
-            }
-        });
+        $container->set(OfflineEncodeInterface::class, $this->encode);
+        $container->set(DownloadStorageSpaceInterface::class, $this->space);
     }
 
     protected function tearDown(): void
@@ -173,7 +102,7 @@ final class DownloadRequestTest extends TestCase
         $member = $this->viewer($library);
         $video = $this->video($library);
         $device = $this->device($member);
-        $body = $this->body($video, $device, ['rateMode' => 'bitrate', 'rateValue' => 4_000_000]);
+        $body = $this->requestBody($video, $device, ['rateMode' => 'bitrate', 'rateValue' => 4_000_000]);
 
         $response = $this->authenticatedRequest('POST', self::URI, $member, $body);
         $created = $this->assertJsonResponse($response, 201, 'data')['data'];
@@ -185,7 +114,7 @@ final class DownloadRequestTest extends TestCase
             [$video->getPublicId()->toString(), $device->toString(), 'queued', null, 'slot', 0, 1, null],
             [$created['video'], $created['device'], $created['state'], $created['stage'], $created['reason'], $created['progressPercent'], $created['queuePosition'], $created['estimate']],
         );
-        self::assertSame(['original' => false, 'resolution' => 'source', 'videoCodec' => 'h264', 'rateMode' => 'bitrate', 'rateValue' => 4_000_000, 'audioStreams' => [1], 'keepHdr' => false], $created['selection']);
+        self::assertSame(['original' => false, 'resolution' => 'source', 'videoCodec' => 'h264', 'rateMode' => 'bitrate', 'rateValue' => 4_000_000, 'audioStreams' => [1], 'subtitles' => [], 'burnInSubtitle' => null, 'keepHdr' => false], $created['selection']);
         self::assertSame($created, $repeat);
         self::assertSame(1, $this->countDownloads($member));
         self::assertSame(
@@ -213,8 +142,8 @@ final class DownloadRequestTest extends TestCase
         $fromEstimate = $this->create($member, $estimated, $device, $quality);
         $fromSamples = $this->create($member, $unmeasured, $device, $quality);
 
-        self::assertSame(['queued', 'slot', self::MEASURED_BYTES], [$fromEstimate['state'], $fromEstimate['reason'], $fromEstimate['estimate']['estimatedBytes'] ?? null]);
-        self::assertSame(OfflineDownload::reservationFor(self::MEASURED_BYTES), $this->reservedBytes($fromEstimate['id']));
+        self::assertSame(['queued', 'slot', StubOfflineEncode::MEASURED_BYTES], [$fromEstimate['state'], $fromEstimate['reason'], $fromEstimate['estimate']['estimatedBytes'] ?? null]);
+        self::assertSame(OfflineDownload::reservationFor(StubOfflineEncode::MEASURED_BYTES), $this->reservedBytes($fromEstimate['id']));
         self::assertSame(['queued', 'slot', null, 0], [$fromSamples['state'], $fromSamples['reason'], $fromSamples['estimate'], $this->reservedBytes($fromSamples['id'])]);
 
         $this->work();
@@ -222,8 +151,8 @@ final class DownloadRequestTest extends TestCase
         $this->downloadDirectory($fromEstimate['id']);
         $this->downloadDirectory($fromSamples['id']);
         $prepared = $this->show($member, $fromSamples['id']);
-        self::assertSame(['ready', self::MEASURED_BYTES, strlen('prepared download')], [$prepared['state'], $prepared['estimate']['estimatedBytes'] ?? null, $prepared['fileBytes']]);
-        self::assertSame(OfflineDownload::reservationFor(self::MEASURED_BYTES), $this->reservedBytes($fromSamples['id']));
+        self::assertSame(['ready', StubOfflineEncode::MEASURED_BYTES, strlen('prepared download')], [$prepared['state'], $prepared['estimate']['estimatedBytes'] ?? null, $prepared['fileBytes']]);
+        self::assertSame(OfflineDownload::reservationFor(StubOfflineEncode::MEASURED_BYTES), $this->reservedBytes($fromSamples['id']));
         self::assertSame(hash('sha256', 'prepared download'), $prepared['sha256']);
     }
 
@@ -247,13 +176,13 @@ final class DownloadRequestTest extends TestCase
         $video = $this->video($library);
         $device = $this->device($member);
         $this->setUserSetting($member, 'download.max_active', 1);
-        $first = $this->body($video, $device, ['rateMode' => 'size', 'rateValue' => 100_000_000]);
+        $first = $this->requestBody($video, $device, ['rateMode' => 'size', 'rateValue' => 100_000_000]);
         $created = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI, $member, $first), 201, 'data')['data'];
 
-        $second = $this->authenticatedRequest('POST', self::URI, $member, $this->body($video, $device, ['rateMode' => 'size', 'rateValue' => 200_000_000]));
+        $second = $this->authenticatedRequest('POST', self::URI, $member, $this->requestBody($video, $device, ['rateMode' => 'size', 'rateValue' => 200_000_000]));
         $repeat = $this->authenticatedRequest('POST', self::URI, $member, $first);
         $this->assertJsonResponse($this->authenticatedRequest('DELETE', self::URI . '/' . $created['id'], $member), 200);
-        $afterCancel = $this->authenticatedRequest('POST', self::URI, $member, $this->body($video, $device, ['rateMode' => 'size', 'rateValue' => 200_000_000]));
+        $afterCancel = $this->authenticatedRequest('POST', self::URI, $member, $this->requestBody($video, $device, ['rateMode' => 'size', 'rateValue' => 200_000_000]));
 
         self::assertSame('active_limit', $this->assertJsonResponse($second, 409, 'error')['error']['details']['reason']);
         $this->assertJsonResponse($repeat, 200);
@@ -268,8 +197,8 @@ final class DownloadRequestTest extends TestCase
         $this->setUserSetting($member, 'download.allowed', false);
         $guest = $this->createGuest(GuestAccountExpiry::Never, [$library->getSlug()])->user;
 
-        $disabled = $this->authenticatedRequest('POST', self::URI, $member, $this->body($video, $this->device($member)));
-        $guestRequest = $this->authenticatedRequest('POST', self::URI, $guest, $this->body($video, $this->device($guest)));
+        $disabled = $this->authenticatedRequest('POST', self::URI, $member, $this->requestBody($video, $this->device($member)));
+        $guestRequest = $this->authenticatedRequest('POST', self::URI, $guest, $this->requestBody($video, $this->device($guest)));
 
         self::assertSame('downloads_disabled', $this->assertJsonResponse($disabled, 403, 'error')['error']['details']['reason']);
         self::assertSame('guest_account', $this->assertJsonResponse($guestRequest, 403, 'error')['error']['details']['reason']);
@@ -283,12 +212,12 @@ final class DownloadRequestTest extends TestCase
         $video = $this->video($library);
         $device = $this->device($member);
 
-        $theirDevice = $this->authenticatedRequest('POST', self::URI, $member, $this->body($video, $this->device($this->viewer($library))));
-        $unknownDevice = $this->authenticatedRequest('POST', self::URI, $member, $this->body($video, new PublicId()));
-        $aboveSource = $this->authenticatedRequest('POST', self::URI, $member, $this->body($video, $device, ['resolution' => '4K']));
-        $noTrack = $this->authenticatedRequest('POST', self::URI, $member, $this->body($video, $device, ['audioStreams' => [7]]));
-        $outside = $this->authenticatedRequest('POST', self::URI, $member, $this->body($this->video($this->library()), $device));
-        $noRequestId = $this->authenticatedRequest('POST', self::URI, $member, ['requestId' => 'again', ...array_diff_key($this->body($video, $device), ['requestId' => true])]);
+        $theirDevice = $this->authenticatedRequest('POST', self::URI, $member, $this->requestBody($video, $this->device($this->viewer($library))));
+        $unknownDevice = $this->authenticatedRequest('POST', self::URI, $member, $this->requestBody($video, new PublicId()));
+        $aboveSource = $this->authenticatedRequest('POST', self::URI, $member, $this->requestBody($video, $device, ['resolution' => '4K']));
+        $noTrack = $this->authenticatedRequest('POST', self::URI, $member, $this->requestBody($video, $device, ['audioStreams' => [7]]));
+        $outside = $this->authenticatedRequest('POST', self::URI, $member, $this->requestBody($this->video($this->library()), $device));
+        $noRequestId = $this->authenticatedRequest('POST', self::URI, $member, ['requestId' => 'again', ...array_diff_key($this->requestBody($video, $device), ['requestId' => true])]);
 
         self::assertSame('unknown_device', $this->assertJsonResponse($theirDevice, 422, 'error')['error']['details']['reason']);
         self::assertSame('unknown_device', $this->assertJsonResponse($unknownDevice, 422, 'error')['error']['details']['reason']);
@@ -311,7 +240,7 @@ final class DownloadRequestTest extends TestCase
         $this->prepare($unfetched['id'], 600_000_000);
 
         $waiting = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 200_000_000]);
-        $behind = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 1_000_000]);
+        $behind = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 40_000_000]);
 
         self::assertSame(['queued', 'storage', 1], [$waiting['state'], $waiting['reason'], $waiting['queuePosition']], '220 MB reserved and a 600 MB file leave no room for 440 MB under 1 GiB.');
         self::assertSame(['queued', 'storage', 2], [$behind['state'], $behind['reason'], $behind['queuePosition']], 'A download that fits waits behind the one queued before it.');
@@ -345,15 +274,20 @@ final class DownloadRequestTest extends TestCase
         $member = $this->viewer($library);
         $video = $this->video($library);
         $device = $this->device($member);
-        $this->space['free'] = 400_000_000;
+        $this->space->free = 400_000_000;
 
         $waiting = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 200_000_000]);
-        $this->space['free'] = 500_000_000;
-        $admitted = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 100_000_000]);
+        $this->space->free = 500_000_000;
+        $second = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 100_000_000]);
 
         self::assertSame('storage', $waiting['reason'], '440 MB do not fit in 400 MB free.');
-        self::assertSame('slot', $admitted['reason'], 'The next request admitted the waiting download first, so this one waits behind no one.');
-        self::assertSame('slot', $this->show($member, $waiting['id'])['reason']);
+        self::assertSame('slot', $this->show($member, $waiting['id'])['reason'], 'The next request admits the download that waited first.');
+        self::assertSame('storage', $second['reason'], 'The 440 MB just admitted leave 60 MB of the free space.');
+
+        $this->space->free = 661_000_000;
+        $third = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 40_000_000]);
+        self::assertSame('slot', $this->show($member, $second['id'])['reason']);
+        self::assertSame('storage', $third['reason']);
     }
 
     public function testTheListShowsQueuePositionsPausedFirstThenInOrderOfCreation(): void
@@ -384,16 +318,17 @@ final class DownloadRequestTest extends TestCase
         $library = $this->library();
         $member = $this->viewer($library);
         $download = $this->create($member, $this->video($library), $this->device($member), ['rateMode' => 'bitrate', 'rateValue' => 400_000]);
-        $this->encoding['encode'] = function () use ($member, $download): void {
-            $this->encoding['during'] = $this->show($member, $download['id'])['state'];
+        $during = null;
+        $this->encode->duringEncode = function () use ($member, $download, &$during): void {
+            $during = $this->show($member, $download['id'])['state'];
             $this->assertJsonResponse($this->authenticatedRequest('DELETE', self::URI . '/' . $download['id'], $member), 200);
         };
 
         $this->work();
 
         $cancelled = $this->show($member, $download['id']);
-        self::assertSame('preparing', $this->encoding['during']);
-        self::assertFalse($this->encoding['proceeded'], 'The work child finds its download cancelled at its next write.');
+        self::assertSame('preparing', $during);
+        self::assertFalse($this->encode->proceeded, 'The work child finds its download cancelled at its next write.');
         self::assertSame(['cancelled', 'member', null], [$cancelled['state'], $cancelled['reason'], $cancelled['stage']]);
         self::assertFileDoesNotExist($this->downloadDirectory($download['id']) . '/file.mp4');
     }
@@ -451,6 +386,91 @@ final class DownloadRequestTest extends TestCase
         self::assertSame(2, $this->countDownloads($member));
     }
 
+    public function testRetryingAChangedSourceIsOfferedAfreshToTheDeviceAsItsRequestDeclaredIt(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $device = $this->device($member);
+        $plays = ['containers' => ['matroska'], 'audioCodecs' => ['aac']];
+        $video = $this->video($library, width: 1280, height: 720);
+        $failed = $this->assertJsonResponse(
+            $this->authenticatedRequest('POST', self::URI, $member, array_replace_recursive($this->requestBody($video, $device, ['original' => true]), ['device' => $plays])),
+            201,
+            'data',
+        )['data']['id'];
+        $converted = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 100_000_000])['id'];
+        $this->connection->executeStatement("UPDATE offline_downloads SET state = 'failed', reason = 'source_changed' WHERE user_id = ?", [$member->getId()->toString()]);
+        $this->setUserSetting($member, 'download.max_quality', '720p');
+        file_put_contents($video->getPath(), random_bytes(8192));
+        $this->connection->executeStatement(
+            "UPDATE videos SET width = 1920, height = 1080, probe = probe::jsonb || '{\"width\": 1920, \"height\": 1080}' || jsonb_build_object('audioStreams', jsonb_set((probe::jsonb)->'audioStreams', '{0,streamIndex}', '2')) WHERE id = ?",
+            [$video->getId()->toString()],
+        );
+        $this->entityManager->clear();
+
+        $overTheCap = $this->authenticatedRequest('POST', self::URI . '/' . $failed . '/retry', $member);
+
+        self::assertSame('user_cap', $this->assertJsonResponse($overTheCap, 409, 'error')['error']['details']['reason']);
+        self::assertSame(2, $this->countDownloads($member));
+
+        $this->setUserSetting($member, 'download.max_quality', 'unlimited');
+        $replacement = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . '/' . $failed . '/retry', $member), 201, 'data')['data'];
+        $withoutItsTrack = $this->authenticatedRequest('POST', self::URI . '/' . $converted . '/retry', $member);
+        self::assertSame('source_changed', $this->assertJsonResponse($withoutItsTrack, 409, 'error')['error']['details']['reason']);
+        self::assertSame([true, 'preparing', 'checksum'], [$replacement['selection']['original'], $replacement['state'], $replacement['stage']], 'The device plays Matroska, as the failed download\'s request said.');
+    }
+
+    public function testRetryingADownloadThatKeptNoDeviceDoesNotReplaceAChangedSource(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $video = $this->video($library);
+        $download = $this->create($member, $video, $this->device($member), ['rateMode' => 'size', 'rateValue' => 100_000_000]);
+        $this->assign($download['id'], "state = 'failed', reason = 'source_changed', device_capabilities = '{}'");
+        file_put_contents($video->getPath(), random_bytes(8192));
+
+        $retry = $this->authenticatedRequest('POST', self::URI . '/' . $download['id'] . '/retry', $member);
+
+        self::assertSame('source_changed', $this->assertJsonResponse($retry, 409, 'error')['error']['details']['reason']);
+        self::assertSame(1, $this->countDownloads($member));
+    }
+
+    public function testRetryingWithTheStorageFullWaitsForStorage(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $video = $this->video($library);
+        $device = $this->device($member);
+        $this->assertJsonResponse($this->authenticatedRequest('PATCH', '/api/admin/settings', $this->createSuperAdminUser(), ['settings' => ['download.storage_limit_gb' => 1]]), 200);
+        $size = ['rateMode' => 'size', 'rateValue' => 300_000_000];
+        $failed = $this->create($member, $video, $device, $size)['id'];
+        $this->assign($failed, "state = 'failed', reason = 'encode_failed'");
+        $holding = $this->create($member, $video, $device, $size);
+
+        $retried = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . '/' . $failed . '/retry', $member), 200, 'data')['data'];
+
+        self::assertSame('slot', $holding['reason']);
+        self::assertSame(['queued', 'storage'], [$retried['state'], $retried['reason']]);
+    }
+
+    public function testRetryingAtTheMembersLimitOfDownloadsAtOnceIsRefused(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $video = $this->video($library);
+        $device = $this->device($member);
+        $size = ['rateMode' => 'size', 'rateValue' => 100_000_000];
+        $failed = $this->create($member, $video, $device, $size)['id'];
+        $this->assign($failed, "state = 'failed', reason = 'encode_failed'");
+        $this->setUserSetting($member, 'download.max_active', 1);
+        $this->create($member, $video, $device, $size);
+
+        $retry = $this->authenticatedRequest('POST', self::URI . '/' . $failed . '/retry', $member);
+
+        self::assertSame('active_limit', $this->assertJsonResponse($retry, 409, 'error')['error']['details']['reason']);
+        self::assertSame('failed', $this->show($member, $failed)['state']);
+    }
+
     public function testRetryingIsRefusedOnceTheMemberMayNoLongerDownload(): void
     {
         $library = $this->library();
@@ -484,7 +504,7 @@ final class DownloadRequestTest extends TestCase
         $library = $this->library();
         $member = $this->viewer($library);
         $video = $this->video($library);
-        $body = $this->body($video, $this->device($member), ['rateMode' => 'size', 'rateValue' => 100_000_000]);
+        $body = $this->requestBody($video, $this->device($member), ['rateMode' => 'size', 'rateValue' => 100_000_000]);
 
         $created = $this->assertJsonResponse($this->delegatedRequest('POST', self::URI, $member, ['library'], $body), 201, 'data')['data'];
         $this->connection->executeStatement("UPDATE offline_downloads SET state = 'failed', reason = 'encode_failed' WHERE public_id = ?", [$created['id']]);
@@ -501,60 +521,10 @@ final class DownloadRequestTest extends TestCase
         self::assertSame(403, $withProfile->getStatusCode(), (string) $withProfile->getContent());
     }
 
-    /**
-     * @param array<string, mixed> $selection
-     * @return array<string, mixed>
-     */
-    private function create(User $member, VideoEntity $video, PublicId $device, array $selection): array
-    {
-        return $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI, $member, $this->body($video, $device, $selection)), 201, 'data')['data'];
-    }
-
-    /** @return array<string, mixed> */
-    private function show(User $member, string $download): array
-    {
-        return $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . '/' . $download, $member), 200, 'data')['data'];
-    }
-
     /** @return list<array<string, mixed>> */
     private function list(User $member, string $query = ''): array
     {
         return $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . $query, $member), 200, 'data')['data'];
-    }
-
-    /**
-     * @param array<string, mixed> $selection
-     * @return array<string, mixed>
-     */
-    private function body(VideoEntity $video, PublicId $device, array $selection = []): array
-    {
-        return [
-            'requestId' => Uuid::v4()->toString(),
-            'video' => $video->getPublicId()->toString(),
-            'deviceId' => $device->toString(),
-            'device' => self::capabilities(),
-            'selection' => ($selection['original'] ?? false) === true ? $selection : ['resolution' => 'source', 'videoCodec' => 'h264', 'audioStreams' => [1], 'rateMode' => 'quality', 'rateValue' => 3, ...$selection],
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private static function capabilities(): array
-    {
-        return ['containers' => ['mp4'], 'videoCodecs' => ['h264'], 'audioCodecs' => ['aac'], 'screenClass' => 'desktop'];
-    }
-
-    private function device(User $member): PublicId
-    {
-        $device = new PublicId();
-        $this->connection->insert('devices', [
-            'id' => Uuid::v7()->toString(),
-            'public_id' => $device->toString(),
-            'user_id' => $member->getId()->toString(),
-            'device_id' => Uuid::v4()->toString(),
-            'created_at' => '2026-12-17 12:00:00+00',
-        ]);
-
-        return $device;
     }
 
     /** Marks the download ready with a file of the size on the server, as a finished encode leaves it. */
@@ -595,37 +565,5 @@ final class DownloadRequestTest extends TestCase
     private function setStorageLimit(int $gigabytes): void
     {
         $this->assertJsonResponse($this->authenticatedRequest('PATCH', '/api/admin/settings', $this->createSuperAdminUser(), ['settings' => ['download.storage_limit_gb' => $gigabytes]]), 200);
-    }
-
-    private function setUserSetting(User $member, string $key, mixed $value): void
-    {
-        $uri = '/api/admin/users/' . $member->getPublicId()->toString() . '/settings/' . $key;
-        $this->assertJsonResponse($this->authenticatedRequest('PUT', $uri, $this->createSuperAdminUser(), ['value' => $value]), 200);
-    }
-
-    /** @return list<string> the keys of every claimable item, estimates and downloads */
-    private function claimable(): array
-    {
-        return array_map(static fn (DownloadWorkItem $item): string => $item->key, self::getContainer()->get(DownloadWorkSourceInterface::class)->claimable(20));
-    }
-
-    /** Runs every claimable estimate and download as a media child would, with its slot kept throughout. */
-    private function work(): void
-    {
-        $source = self::getContainer()->get(DownloadWorkSourceInterface::class);
-        $slot = new class implements DownloadSlotInterface {
-            public function yieldReason(): ?DownloadYieldReason
-            {
-                return null;
-            }
-
-            public function held(): bool
-            {
-                return false;
-            }
-        };
-        foreach ($this->claimable() as $key) {
-            $source->run($key, 'media-child-' . $key, $slot, static fn (): bool => false);
-        }
     }
 }

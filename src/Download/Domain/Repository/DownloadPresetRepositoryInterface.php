@@ -12,8 +12,6 @@ interface DownloadPresetRepositoryInterface
 {
     public function add(DownloadPreset $preset): void;
 
-    public function findByPublicId(PublicId $publicId): ?DownloadPreset;
-
     /** @return list<DownloadPreset> the member's presets for the device, oldest first */
     public function findOnDevice(Uuid $userId, PublicId $devicePublicId): array;
 

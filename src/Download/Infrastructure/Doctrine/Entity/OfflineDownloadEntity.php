@@ -66,6 +66,10 @@ class OfflineDownloadEntity
     #[ORM\Column(type: 'json', options: ['jsonb' => true])]
     private array $selection;
 
+    /** @var array<string, mixed> */
+    #[ORM\Column(type: 'json', options: ['jsonb' => true])]
+    private array $deviceCapabilities;
+
     /** @var ?array<string, mixed> */
     #[ORM\Column(type: 'json', nullable: true, options: ['jsonb' => true])]
     private ?array $encoderPin;
@@ -89,6 +93,9 @@ class OfflineDownloadEntity
 
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?DateTimeImmutable $leaseExpiresAt;
+
+    #[ORM\Column(type: 'integer', options: ['default' => 0])]
+    private int $lapsedLeases;
 
     #[ORM\Column(type: 'integer')]
     private int $transferGeneration;
@@ -132,6 +139,7 @@ class OfflineDownloadEntity
         $this->reason = $state->reason?->value;
         $this->progressPercent = $state->progressPercent;
         $this->selection = $state->selection->toArray();
+        $this->deviceCapabilities = $state->deviceCapabilities;
         $this->encoderPin = $state->encoderPin?->toArray();
         $this->sourcePin = $state->sourcePin->toArray();
         $this->requestId = $state->requestId;
@@ -139,6 +147,7 @@ class OfflineDownloadEntity
         $this->generation = $state->generation;
         $this->leaseHolder = $state->leaseHolder;
         $this->leaseExpiresAt = $state->leaseExpiresAt;
+        $this->lapsedLeases = 0;
         $this->transferGeneration = $state->transferGeneration;
         $this->reservedBytes = $state->reservedBytes;
         $this->fileBytes = $state->fileBytes;

@@ -4,21 +4,25 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg\Download;
 
+use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegInputKind;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use InvalidArgumentException;
 use JsonException;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Joins a download's closed chunks by stream copy into one MP4 with its audio tracks, text subtitles
  * as `mov_text`, chapters, metadata tags and cover art, and verifies the file before it takes its
  * final name.
  *
- * Before the join every chunk must hold its planned frames and share the first chunk's global
- * header, which the joined file's sample entry carries for all of them. After it, the video must
- * hold the plan's frames, every audio track must end within MAX_AUDIO_GAP_SECONDS of the video, and
- * reading every packet must report no error. The join reads only the work directory. The primary
+ * Before the join every chunk must hold the frames it closed with and share the first chunk's global
+ * header, which the joined file's sample entry carries for all of them. Each chunk takes its planned
+ * length in the join, so frames the source lost move nothing after them. After it, the video must
+ * hold the chunks' frames, every audio track must last as long as its own file within
+ * MAX_AUDIO_GAP_SECONDS, the video and every track must end no later than that after the planned
+ * length, and reading every packet must report no error. The join reads only the work directory. The primary
  * audio track comes first and plays by default; HEVC is tagged `hvc1` and VVC `vvc1`; the index
  * precedes the media.
  */
@@ -27,7 +31,7 @@ final readonly class OfflineMuxer
     /** The metadata tags a download carries. */
     public const array TAGS = ['title', 'date', 'show', 'season_number', 'episode_sort', 'episode_id'];
 
-    /** How far an audio track may end from its video: a copied track keeps its own end. */
+    /** How much shorter than its file an audio track may come out, and how much later than planned the video or a track may end. */
     private const float MAX_AUDIO_GAP_SECONDS = 1.0;
 
     private const int TIMEOUT_SECONDS = 3600;
@@ -84,7 +88,7 @@ final readonly class OfflineMuxer
     /**
      * @param string $codec the video codec: `h264`, `hevc`, `av1` or `vvc`
      * @param list<MuxTrack> $audio the audio tracks' MP4 files, the primary track first
-     * @param list<MuxTrack> $subtitles the text subtitle tracks' WebVTT files, at most one of them the default
+     * @param list<MuxTrack> $subtitles the text subtitle tracks' WebVTT files on the video's timeline, at most one of them the default
      * @param list<array{start: float, end: float, title: string}> $chapters on the source's timeline
      * @param array<string, string> $tags by name from TAGS
      * @param ?string $cover the poster's JPEG, PNG or WebP file
@@ -107,20 +111,18 @@ final readonly class OfflineMuxer
         $this->verifyChunks($manifest, $continue);
         $directory = dirname($manifest->chunkPath(0));
         $list = $directory . '/chunks.ffconcat';
-        $lines = array_map(static fn (Chunk $chunk): string => 'file ' . basename($manifest->chunkPath($chunk->index)), $manifest->plan->chunks);
+        $lines = array_map(static fn (Chunk $chunk): string => sprintf("file %s\nduration %.6f", basename($manifest->chunkPath($chunk->index)), $chunk->seconds()), $manifest->plan->chunks);
         $metadata = $directory . '/chapters.ffmeta';
-        $written = file_put_contents($list, "ffconcat version 1.0\n" . implode("\n", $lines) . "\n") !== false
-            && file_put_contents($metadata, self::chapterMetadata($chapters, $manifest->plan)) !== false;
-        if (!$written) {
-            throw new DownloadJoinFailure(DownloadJoinError::JoinFailed, 'the join\'s lists could not be written');
-        }
+        $filesystem = new Filesystem();
+        $filesystem->dumpFile($list, "ffconcat version 1.0\n" . implode("\n", $lines) . "\n");
+        $filesystem->dumpFile($metadata, self::chapterMetadata($chapters, $manifest->plan));
         $temporary = $output . '.part';
         $result = ProcessExecutor::exec($this->command($list, $metadata, $codec, $audio, $subtitles, $tags, $cover, $temporary), self::TIMEOUT_SECONDS, $continue);
         if ($result['code'] !== 0) {
             @unlink($temporary);
             throw new DownloadJoinFailure(DownloadJoinError::JoinFailed, trim($result['error']));
         }
-        $this->verifyOutput($temporary, $manifest->plan->frames(), count($audio), $continue);
+        $this->verifyOutput($temporary, $manifest, $audio, $continue);
         if (!@rename($temporary, $output)) {
             throw new DownloadJoinFailure(DownloadJoinError::JoinFailed, 'the joined file could not take its name');
         }
@@ -131,7 +133,7 @@ final readonly class OfflineMuxer
         $first = null;
         foreach ($manifest->plan->chunks as $chunk) {
             $header = $this->chunkHeader($manifest->chunkPath($chunk->index), $continue);
-            if ($header['frames'] !== $chunk->frames) {
+            if ($header['frames'] !== $manifest->chunkFrames($chunk->index)) {
                 throw DownloadJoinFailure::chunkFrames($chunk, $header['frames']);
             }
             $first ??= $header['extradata'];
@@ -156,12 +158,16 @@ final readonly class OfflineMuxer
         foreach ($audio as $index => $track) {
             array_push($inputs, ...FFmpegArguments::inputClause($track->path, FFmpegInputKind::DownloadChunk));
             array_push($maps, '-map', sprintf('%d:a:0', ++$input));
-            array_push($options, ...self::trackOptions('a', $index, $track, $index === 0));
+            array_push($options, ...self::trackOptions('a', $index, $track, $index === 0 ? ['default'] : []));
         }
         foreach ($subtitles as $index => $track) {
             array_push($inputs, ...FFmpegArguments::inputClause($track->path, FFmpegInputKind::DownloadSubtitle));
             array_push($maps, '-map', sprintf('%d:s:0', ++$input));
-            array_push($options, ...self::trackOptions('s', $index, $track, $track->default));
+            array_push($options, ...self::trackOptions('s', $index, $track, [
+                ...($track->default ? ['default'] : []),
+                ...($track->forced ? ['forced'] : []),
+                ...($track->hearingImpaired ? ['hearing_impaired'] : []),
+            ]));
         }
         array_push($inputs, ...FFmpegArguments::inputClause($metadata, FFmpegInputKind::DownloadMetadata));
         $metadataInput = ++$input;
@@ -176,13 +182,14 @@ final readonly class OfflineMuxer
         foreach ($tags as $name => $value) {
             array_push($options, '-metadata', $name . '=' . $value);
         }
+        $entry = DownloadEncoder::sampleEntryTag($codec);
 
         return [
             $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y',
             ...$inputs,
             ...$maps,
             '-c', 'copy', '-c:s', 'mov_text',
-            ...match ($codec) { 'hevc' => ['-tag:v:0', 'hvc1'], 'vvc' => ['-tag:v:0', 'vvc1'], default => [] },
+            ...($entry === null ? [] : ['-tag:v:0', $entry]),
             ...$options,
             // Dropping only the global and stream metadata keeps the chapters' titles.
             '-map_metadata:g', '-1', '-map_metadata:s', '-1', '-map_chapters', (string) $metadataInput,
@@ -191,13 +198,16 @@ final readonly class OfflineMuxer
         ];
     }
 
-    /** @return list<string> */
-    private static function trackOptions(string $type, int $index, MuxTrack $track, bool $default): array
+    /**
+     * @param list<string> $dispositions
+     * @return list<string>
+     */
+    private static function trackOptions(string $type, int $index, MuxTrack $track, array $dispositions): array
     {
         $stream = sprintf('%s:%d', $type, $index);
 
         return [
-            '-disposition:' . $stream, $default ? 'default' : '0',
+            '-disposition:' . $stream, $dispositions === [] ? '0' : implode('+', $dispositions),
             '-metadata:s:' . $stream, 'language=' . $track->language,
             ...($track->title === '' ? [] : ['-metadata:s:' . $stream, 'title=' . $track->title]),
         ];
@@ -224,11 +234,35 @@ final readonly class OfflineMuxer
         return $metadata;
     }
 
-    private function verifyOutput(string $path, int $frames, int $audioTracks, ?callable $continue): void
+    /** When the audio track of an MP4 file ends, in seconds. */
+    private function audioEnd(string $path, ?callable $continue): float
     {
         $result = ProcessExecutor::exec([
+            $this->ffprobePath, '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=start_time,duration', '-of', 'json',
+            ...FFmpegArguments::inputClause($path, FFmpegInputKind::DownloadChunk),
+        ], 60, $continue);
+        $stream = json_decode($result['output'], true)['streams'][0] ?? null;
+
+        return $result['code'] === 0 && is_array($stream)
+            ? self::end($stream)
+            : throw new DownloadJoinFailure(DownloadJoinError::ChunkMissing, sprintf('%s could not be read: %s', basename($path), trim($result['error'])));
+    }
+
+    /** @param array<string, mixed> $stream the start and duration ffprobe reads from a track */
+    private static function end(array $stream): float
+    {
+        return (float) ($stream['start_time'] ?? 0) + (float) ($stream['duration'] ?? 0);
+    }
+
+    /** @param list<MuxTrack> $tracks the audio tracks the file was joined from */
+    private function verifyOutput(string $path, ChunkManifest $manifest, array $tracks, ?callable $continue): void
+    {
+        $frames = $manifest->closedFrames();
+        $length = $manifest->plan->duration();
+        $ends = array_map(fn (MuxTrack $track): float => $this->audioEnd($track->path, $continue), $tracks);
+        $result = ProcessExecutor::exec([
             $this->ffprobePath, '-v', 'error', '-count_packets',
-            '-show_entries', 'stream=codec_type,nb_read_packets,duration:stream_disposition=attached_pic', '-of', 'json',
+            '-show_entries', 'stream=codec_type,nb_read_packets,start_time,duration:stream_disposition=attached_pic', '-of', 'json',
             ...FFmpegArguments::inputClause($path, FFmpegInputKind::DownloadChunk),
         ], self::TIMEOUT_SECONDS, $continue);
         if ($result['code'] !== 0 || trim($result['error']) !== '') {
@@ -245,14 +279,16 @@ final readonly class OfflineMuxer
         $failure = match (true) {
             $video === null || (int) ($video['nb_read_packets'] ?? 0) !== $frames => new DownloadJoinFailure(
                 DownloadJoinError::OutputFrames,
-                sprintf('the video holds %d frames, the plan %d', (int) ($video['nb_read_packets'] ?? 0), $frames),
+                sprintf('the video holds %d frames, its chunks %d', (int) ($video['nb_read_packets'] ?? 0), $frames),
             ),
-            count($audio) !== $audioTracks || array_any(
+            // The end can come early: a source may have lost its last frames.
+            self::end($video) > $length + self::MAX_AUDIO_GAP_SECONDS || count($audio) !== count($tracks) || array_any(
                 $audio,
-                static fn (array $stream): bool => abs((float) ($stream['duration'] ?? 0) - (float) ($video['duration'] ?? 0)) > self::MAX_AUDIO_GAP_SECONDS,
+                static fn (array $stream, int $index): bool => self::end($stream) < $ends[$index] - self::MAX_AUDIO_GAP_SECONDS
+                    || self::end($stream) > $length + self::MAX_AUDIO_GAP_SECONDS,
             ) => new DownloadJoinFailure(
                 DownloadJoinError::OutputDurations,
-                sprintf('the video lasts %s s, its audio %s', $video['duration'] ?? '?', implode(', ', array_column($audio, 'duration'))),
+                sprintf('the video lasts %s s of %.3f planned, its audio %s, joined from %s', self::end($video), $length, implode(', ', array_map(self::end(...), $audio)), implode(', ', $ends)),
             ),
             default => null,
         };

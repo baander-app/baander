@@ -54,6 +54,7 @@ final readonly class DownloadSampling
             (string) $selection->videoCodec,
             (int) $selection->rateValue,
             $selection->audioStreams,
+            $selection->copiedAudioStreams,
             $selection->keepHdr,
             $pinnedEncoder,
             VmafModel::from($request->model),

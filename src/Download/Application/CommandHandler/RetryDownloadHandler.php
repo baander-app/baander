@@ -6,8 +6,10 @@ namespace App\Download\Application\CommandHandler;
 
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Download\Application\Command\RetryDownloadCommand;
+use App\Download\Application\DTO\DownloadChoiceReason;
+use App\Download\Application\DTO\DownloadDevice;
 use App\Download\Application\DTO\DownloadRefusal;
-use App\Download\Application\DTO\DownloadSource;
+use App\Download\Application\DTO\OfferedDownload;
 use App\Download\Application\DTO\RequestedDownload;
 use App\Download\Application\Service\DownloadEligibility;
 use App\Download\Application\Service\DownloadIntake;
@@ -19,16 +21,17 @@ use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Model\PublicId;
+use InvalidArgumentException;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Queues a member's failed download again. While its source is the file it was pinned to, the same
  * download waits at the back of the queue and its work child resumes from what it kept, unless the
  * purge removed it, or starts again on another encoder; an Original is prepared by its checksum
- * again. A source that changed since gets a new download of the same selection, pinned to the file
- * as it is now, under a request ID derived from the failed one, so a repeated retry answers that
- * download. The device's capabilities are not stored, so the new download is not checked against
- * the choices again.
+ * again. A source that changed since gets a new download of the same selection, offered afresh to the
+ * device as the failed download's request declared it and pinned to the file as it is now, under a
+ * request ID derived from the failed one, so a repeated retry answers that download.
  *
  * The member's request lock comes first, then the admission lock, then the download's row.
  */
@@ -39,6 +42,9 @@ final readonly class RetryDownloadHandler
 
     /** The `reason` of the conflict a download whose video or file is gone is answered with. */
     public const string SOURCE_UNAVAILABLE = 'source_unavailable';
+
+    /** The `reason` of the conflict a download is answered with whose changed source lacks what it chose. */
+    public const string SOURCE_CHANGED = 'source_changed';
 
     public function __construct(
         private OfflineDownloadRepositoryInterface $downloads,
@@ -53,16 +59,16 @@ final readonly class RetryDownloadHandler
     }
 
     /**
-     * @return RequestedDownload|DownloadRefusal|null the download queued again or the new one; a refusal of the member; null when the member has no download with the public ID
+     * @return RequestedDownload|DownloadRefusal|DownloadChoiceReason|null the download queued again or the new one; a refusal of the member; the reason a changed source does not offer the selection; null when the member has no download with the public ID
      *
-     * @throws ConflictException when the download did not fail, its source is gone, or the member is at their limit of downloads at once
+     * @throws ConflictException when the download did not fail, its source is gone or lacks a chosen track, or the member is at their limit of downloads at once
      */
     #[AsMessageHandler]
-    public function __invoke(RetryDownloadCommand $command): RequestedDownload|DownloadRefusal|null
+    public function __invoke(RetryDownloadCommand $command): RequestedDownload|DownloadRefusal|DownloadChoiceReason|null
     {
         $this->admission->readmit();
 
-        return $this->transaction->run(function () use ($command): RequestedDownload|DownloadRefusal|null {
+        return $this->transaction->run(function () use ($command): RequestedDownload|DownloadRefusal|DownloadChoiceReason|null {
             $this->downloads->lockRequests($command->member);
             $failed = $this->downloads->findByPublicId($command->download);
             if ($failed === null || !$failed->getUserId()->equals($command->member)) {
@@ -76,13 +82,13 @@ final readonly class RetryDownloadHandler
             }
             $publicId = $video === null ? null : $this->videos->findByUuid($video)?->getPublicId();
             $source = $publicId === null ? null : $this->offer->source($command->member, $publicId);
-            if ($source === null) {
+            if ($publicId === null || $source === null) {
                 throw new ConflictException('The download\'s video or its file is gone.', ['reason' => self::SOURCE_UNAVAILABLE]);
             }
 
             return $source->pin->matches($failed->getState()->sourcePin)
                 ? $this->requeue($command)
-                : $this->replace($failed, $source);
+                : $this->replace($failed, $publicId);
         });
     }
 
@@ -105,14 +111,24 @@ final readonly class RetryDownloadHandler
         return new RequestedDownload($download, false);
     }
 
-    private function replace(OfflineDownload $failed, DownloadSource $source): RequestedDownload
+    private function replace(OfflineDownload $failed, PublicId $video): RequestedDownload|DownloadRefusal|DownloadChoiceReason
     {
+        $member = $failed->getUserId();
         $requestId = 'retry:' . $failed->getPublicId()->toString();
-        $existing = $this->downloads->findByRequestId($failed->getUserId(), $requestId);
+        $existing = $this->downloads->findByRequestId($member, $requestId);
+        if ($existing !== null) {
+            return new RequestedDownload($existing, false);
+        }
+        try {
+            $device = DownloadDevice::fromArray($failed->getState()->deviceCapabilities);
+            $offered = $this->offer->offer($member, $video, $device, $failed->getSelection());
+        } catch (InvalidArgumentException $lacking) {
+            throw new ConflictException($lacking->getMessage(), ['reason' => self::SOURCE_CHANGED]);
+        }
 
-        return $existing === null
-            ? new RequestedDownload($this->intake->enqueue($failed->getUserId(), $failed->getDevicePublicId(), $source, $failed->getSelection(), $requestId), true)
-            : new RequestedDownload($existing, false);
+        return $offered instanceof OfferedDownload
+            ? new RequestedDownload($this->intake->enqueue($member, $failed->getDevicePublicId(), $device, $offered, $requestId), true)
+            : $offered;
     }
 
     private static function assertFailed(OfflineDownload $download): void

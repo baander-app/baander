@@ -21,10 +21,13 @@ interface OfflineEncodeInterface
 
     /**
      * What a quality-level sample estimate of the codec is measured with: the encoder a download
-     * would choose, the FFmpeg build and the tone-mapping path. Two estimates of one selection
-     * with the same answer measure the same thing. Null when no qualified encoder covers it.
+     * would choose, the FFmpeg build, the tone-mapping path, and the encoder's quality control with the
+     * value it takes at the level. Two estimates of one selection with the same answer measure the same
+     * thing. Null when no qualified encoder covers it.
+     *
+     * @param int $level the quality level's number
      */
-    public function sampleIdentity(string $videoCodec, bool $keepHdr): ?string;
+    public function sampleIdentity(string $videoCodec, bool $keepHdr, int $level): ?string;
 
     /**
      * Encodes a download's file in a media worker's download child: its audio tracks once each,

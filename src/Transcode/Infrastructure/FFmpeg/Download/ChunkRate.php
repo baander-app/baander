@@ -51,10 +51,13 @@ final readonly class ChunkRate
         return ['-b:v', (string) $bitrate, '-maxrate', (string) $this->peak(), '-bufsize', (string) (2 * $bitrate)];
     }
 
-    /** The peak rate in bits per second, or null when this rate names no average rate. */
+    /**
+     * The peak rate in bits per second, rounded up because libvvenc refuses one below 1.5 times the
+     * average; null when this rate names no average rate.
+     */
     public function peak(): ?int
     {
-        return $this->bitrate === null ? null : intdiv($this->bitrate * 3, 2);
+        return $this->bitrate === null ? null : intdiv($this->bitrate * 3 + 1, 2);
     }
 
     /** The highest average rate whose peak stays within $peak bits per second. */

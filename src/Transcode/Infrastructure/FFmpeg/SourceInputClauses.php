@@ -45,6 +45,9 @@ final readonly class SourceInputClauses
      * @param ?float $sourceTimestampOrigin the verified start of the source's video timestamps
      * @param ?float $sourceStartTime the start time FFmpeg reads from the source opened at its head; a
      *                                Blu-ray title with entry points is entered on that clock
+     * @param bool $trimsLead whether a filter drops the video before the position in a source with a timestamp
+     *                        origin, so that every frame from the position on is kept: FFmpeg's accurate seek
+     *                        compares the moved timestamps with the position and drops them all
      */
     public static function open(
         VideoSourceInput $source,
@@ -56,6 +59,7 @@ final readonly class SourceInputClauses
         ?float $sourceTimestampOrigin = null,
         int $audioOffsetMs = 0,
         ?float $sourceStartTime = null,
+        bool $trimsLead = false,
     ): self {
         if ($audioOffsetMs < -10000 || $audioOffsetMs > 10000 || (!$hasAudio && $audioOffsetMs !== 0)) {
             throw new InvalidArgumentException('Invalid source audio correction.');
@@ -108,12 +112,16 @@ final readonly class SourceInputClauses
 
         $entered = $dvd || $bluray;
         $seekInput = !$entered && $seeking && !($sourceTimestampOrigin !== null && $sparse && $sourceStart < 1 / $sourceFrameRate);
+        $trims = $trimsLead && $sourceTimestampOrigin !== null && $seekInput && !$sparse;
+        if ($trims) {
+            $videoFilters = self::chain(['trim=start=0', $videoFilters]);
+        }
         $video = [];
         if ($sourceTimestampOrigin !== null) {
             array_push($video, '-copyts', '-seek_timestamp', '1', '-itsoffset', sprintf('%.6f', -($sourceTimestampOrigin + $sourceStart)));
         }
         if ($seekInput) {
-            array_push($video, '-ss', sprintf('%.6f', ($sourceTimestampOrigin ?? 0.0) + $sourceStart), ...($sparse ? ['-noaccurate_seek'] : []));
+            array_push($video, '-ss', sprintf('%.6f', ($sourceTimestampOrigin ?? 0.0) + $sourceStart), ...($sparse || $trims ? ['-noaccurate_seek'] : []));
         }
 
         $audioSeek = [];

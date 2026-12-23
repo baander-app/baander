@@ -7,7 +7,7 @@ namespace App\Download\Application\CommandHandler;
 use App\Download\Application\Command\RequestDownloadCommand;
 use App\Download\Application\DTO\DownloadChoiceReason;
 use App\Download\Application\DTO\DownloadRefusal;
-use App\Download\Application\DTO\DownloadSource;
+use App\Download\Application\DTO\OfferedDownload;
 use App\Download\Application\DTO\RequestedDownload;
 use App\Download\Application\Service\DownloadIntake;
 use App\Download\Application\Service\DownloadOffer;
@@ -20,7 +20,6 @@ use App\Session\Application\Port\DeviceOwnershipInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Domain\Model\PublicId;
 use InvalidArgumentException;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -58,7 +57,7 @@ final readonly class RequestDownloadHandler
      *
      * @throws InvalidInputException    when the device is not one of the member's, or the preset not one of the device's
      * @throws ConflictException        when the member is at their limit of downloads at once
-     * @throws InvalidArgumentException when the selection names a resolution, codec or audio track the video does not offer
+     * @throws InvalidArgumentException when the selection names what the video does not have
      */
     #[AsMessageHandler]
     public function __invoke(RequestDownloadCommand $command): RequestedDownload|DownloadRefusal|DownloadChoiceReason
@@ -67,61 +66,46 @@ final readonly class RequestDownloadHandler
         if ($existing !== null) {
             return new RequestedDownload($existing, false);
         }
-        if ($command->selection instanceof DownloadSelection) {
-            $selection = $command->selection;
-            $source = $this->offer->offer($command->member, $command->video, $command->capabilities, $selection);
-            if (!$source instanceof DownloadSource) {
-                return $source;
-            }
-            $this->assertOwnsDevice($command);
-        } else {
-            $selection = $this->fromPreset($command, $command->selection);
-            if (!$selection instanceof DownloadSelection) {
-                return $selection;
-            }
-            $source = $this->offer->source($command->member, $command->video) ?? DownloadRefusal::MediaUnavailable;
-            if (!$source instanceof DownloadSource) {
-                return $source;
-            }
+        $offered = $this->offered($command);
+        if (!$offered instanceof OfferedDownload) {
+            return $offered;
         }
-        if (!$selection->original) {
+        if (!$offered->selection->original) {
             $this->admission->readmit();
         }
 
-        return $this->transaction->run(function () use ($command, $source, $selection): RequestedDownload {
+        return $this->transaction->run(function () use ($command, $offered): RequestedDownload {
             $this->downloads->lockRequests($command->member);
             $existing = $this->downloads->findByRequestId($command->member, $command->requestId);
 
             return $existing === null
-                ? new RequestedDownload($this->intake->enqueue($command->member, $command->device, $source, $selection, $command->requestId), true)
+                ? new RequestedDownload($this->intake->enqueue($command->member, $command->device, $command->capabilities, $offered, $command->requestId), true)
                 : new RequestedDownload($existing, false);
         });
     }
 
     /**
-     * The selection the device's preset resolves to against the video's choices; a refusal of the
-     * member before the device and the preset are checked, or the reason a choice is not offered.
+     * The requested selection, or the one the device's preset resolves to, as the video's choices
+     * offer it. The member is checked before the device, and the device before the preset.
      *
      * @throws InvalidInputException when the device is not one of the member's, or the preset not one of the device's
      */
-    private function fromPreset(RequestDownloadCommand $command, PublicId $preset): DownloadSelection|DownloadRefusal|DownloadChoiceReason
+    private function offered(RequestDownloadCommand $command): OfferedDownload|DownloadRefusal|DownloadChoiceReason
     {
         $choices = $this->offer->choices($command->member, $command->video, $command->capabilities);
         if ($choices instanceof DownloadRefusal) {
             return $choices;
         }
-        $this->assertOwnsDevice($command);
-        $stored = $this->presets->findOneOnDevice($command->member, $command->device, $preset)
-            ?? throw new InvalidInputException('The preset is not one of the device\'s presets.', ['reason' => self::UNKNOWN_PRESET]);
-
-        return $this->presetSelection->resolve($stored->getChoices(), $choices);
-    }
-
-    /** @throws InvalidInputException when the device is not one of the member's */
-    private function assertOwnsDevice(RequestDownloadCommand $command): void
-    {
         if (!$this->devices->ownsDevice($command->member, $command->device)) {
             throw new InvalidInputException('The device is not one of the member\'s registered devices.', ['reason' => self::UNKNOWN_DEVICE]);
         }
+        $selection = $command->selection;
+        if (!$selection instanceof DownloadSelection) {
+            $preset = $this->presets->findOneOnDevice($command->member, $command->device, $selection)
+                ?? throw new InvalidInputException('The preset is not one of the device\'s presets.', ['reason' => self::UNKNOWN_PRESET]);
+            $selection = $this->presetSelection->resolve($preset->getChoices(), $choices);
+        }
+
+        return $selection instanceof DownloadSelection ? $this->offer->offered($command->member, $choices, $selection) : $selection;
     }
 }

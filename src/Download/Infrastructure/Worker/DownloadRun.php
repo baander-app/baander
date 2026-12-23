@@ -32,6 +32,9 @@ final class DownloadRun implements OfflineEncodeMonitorInterface
     public const float RENEW_SECONDS = 10.0;
     public const float STOP_CHECK_SECONDS = 1.0;
 
+    /** How many leases in a row may lapse, each with a dead child behind it, before the work is given up. */
+    public const int LAPSED_LEASES = 3;
+
     private PauseReason|QueueReason|null $deferral = null;
     private bool $lost = false;
     private float $nextRenewal;
@@ -39,10 +42,14 @@ final class DownloadRun implements OfflineEncodeMonitorInterface
     /** @var array{PreparationStage, int}|null */
     private ?array $recorded = null;
 
-    /** @param Closure(): bool $stopRequested */
+    /**
+     * @param ?PreparationStage $claimedStage the stage the claim found; a resumed run records earlier ones again
+     * @param Closure(): bool $stopRequested
+     */
     public function __construct(
         private readonly OfflineDownloadRepositoryInterface $downloads,
         public readonly DownloadLease $lease,
+        private readonly ?PreparationStage $claimedStage,
         private readonly ?EncoderPin $pin,
         private readonly string $workDirectory,
         private readonly DownloadSlotInterface $slot,
@@ -117,7 +124,7 @@ final class DownloadRun implements OfflineEncodeMonitorInterface
         if ($this->lost || $this->recorded === [$stage, $percent]) {
             return;
         }
-        $this->lost = !$this->downloads->recordProgress($this->lease, $stage, $percent);
+        $this->lost = !$this->downloads->recordProgress($this->lease, $stage, $percent, $stage->comesAfter($this->claimedStage));
         $this->recorded = [$stage, $percent];
     }
 

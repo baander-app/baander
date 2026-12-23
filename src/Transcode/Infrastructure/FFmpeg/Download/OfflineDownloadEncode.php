@@ -7,7 +7,10 @@ namespace App\Transcode\Infrastructure\FFmpeg\Download;
 use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Infrastructure\Worker\NativeExecutionException;
+use App\Transcode\Application\DTO\DownloadAudio;
 use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Application\DTO\DownloadRateMode;
 use App\Transcode\Application\DTO\LibplaceboDevice;
@@ -16,6 +19,7 @@ use App\Transcode\Application\DTO\OfflineEncodeRequest;
 use App\Transcode\Application\DTO\OfflineEncodeStage;
 use App\Transcode\Application\DTO\OfflineEstimate;
 use App\Transcode\Application\DTO\OfflineEstimateRequest;
+use App\Transcode\Application\DTO\OfflineFileMetadata;
 use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Application\Exception\OfflineEncodeFailedException;
 use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
@@ -27,12 +31,14 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\AacImplementationProbe;
 use App\Transcode\Infrastructure\FFmpeg\DiscInputConfinement;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
+use App\Transcode\Infrastructure\FFmpeg\LocalProcessTimeoutException;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
+use Exception;
 use InvalidArgumentException;
 use JsonException;
 use RuntimeException;
-use Throwable;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * A download's encode in its media child: the source checked against its pin, the audio tracks once
@@ -42,21 +48,23 @@ use Throwable;
  *
  * A quality-level download encodes every chunk at its level's constant-quality value. The bitrate
  * and size modes run the budget loop, which sets each chunk's rate from the bytes the closed chunks
- * and the audio tracks took; a size-mode file over its target encodes its last chunk again. The
- * file carries the selected audio tracks and the source's chapters.
+ * and the other tracks took; a size-mode file over its target encodes its last chunk again. The
+ * file carries the selected audio tracks and text subtitles, the source's chapters, and the title's
+ * tags and cover. The source is checked against its pin again before the join, so that no file mixes
+ * two versions of it.
  *
  * A quality-level estimate checks the source the same way and measures sample encodes with the
  * download's encoder and settings; the audio's bytes are predicted from its rates.
  */
 final readonly class OfflineDownloadEncode
 {
-    private const array COPIED_AUDIO_CODECS = ['aac'];
-
     private const int COMMAND_TIMEOUT_SECONDS = 4 * 3600;
     private const int PROBE_TIMEOUT_SECONDS = 120;
-    private const string DEADLINE = 'Native execution deadline exceeded.';
 
     private const int AAC_FRAME_SAMPLES = 1024;
+
+    /** What FFmpeg, PHP and ffprobe report when a write finds the disk or the quota full. */
+    private const string DISK_FULL = '/No space left on device|out of free disk space|Disk quota exceeded/';
 
     public function __construct(
         private VideoPortInterface $videos,
@@ -67,6 +75,8 @@ final readonly class OfflineDownloadEncode
         private OfflineMuxer $muxer,
         private HdrSideDataProbe $sideData,
         private SampleEncoder $samples,
+        private DownloadSubtitles $subtitles,
+        private CopiedAudioRate $audioRate,
         private string $ffprobePath = '/usr/bin/ffprobe',
     ) {
     }
@@ -78,20 +88,63 @@ final readonly class OfflineDownloadEncode
      */
     public function encode(OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor, ?QualifiedDownloadEncoders $qualified): ?int
     {
+        return self::guarded($monitor, fn (): ?int => $this->encodeFile($request, $monitor, $qualified));
+    }
+
+    /**
+     * @return ?OfflineEstimate null when the monitor stopped the estimate
+     *
+     * @throws OfflineEncodeFailedException
+     */
+    public function estimate(OfflineEstimateRequest $request, OfflineEncodeMonitorInterface $monitor, ?QualifiedDownloadEncoders $qualified): ?OfflineEstimate
+    {
+        return self::guarded($monitor, fn (): ?OfflineEstimate => $this->measure($request, $monitor, $qualified));
+    }
+
+    /**
+     * Runs an encode or an estimate so that every failure in it leaves as the download's own: the media
+     * child serves other work after this one. Only a command the native daemon may still be running
+     * is passed on, because the worker has to contain it.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T|null null when the monitor stopped the work, whose commands then fail
+     *
+     * @throws OfflineEncodeFailedException
+     */
+    private static function guarded(OfflineEncodeMonitorInterface $monitor, callable $work): mixed
+    {
+        try {
+            return $work();
+        } catch (OfflineEncodeFailedException $failure) {
+            throw $failure;
+        } catch (Exception $failure) {
+            if ($failure instanceof NativeExecutionException && $failure->uncertain) {
+                throw $failure;
+            }
+
+            return $monitor->proceed() ? throw self::failure($failure) : null;
+        }
+    }
+
+    private function encodeFile(OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor, ?QualifiedDownloadEncoders $qualified): ?int
+    {
         $video = $this->prepare($request, $request->rateMode, $monitor, $qualified);
         if ($video === null) {
             return null;
         }
         $manifest = ChunkManifest::load($request->workDirectory) ?? $this->plan($video, $request->workDirectory, $monitor);
-        if ($manifest === null) {
-            return null;
-        }
-        $duration = $manifest->plan->frames() / $video->probe->framerate;
+        $video = $manifest->plan->constantRate ? $video : $video->withVariableRate();
+        $duration = $manifest->plan->duration();
+        $publicId = PublicId::fromString($this->source($request)->publicId);
+        $subtitles = $this->subtitles->extract($request, $video, $publicId, $manifest->plan->start(), $duration, $monitor->proceed(...));
+        $video = $video->withBurnIn($subtitles->burnIn);
         $tracks = $this->audio($request, $video, $manifest, $duration, $monitor);
-        $control = $tracks === null ? null : $this->rateControl($request, $video, $manifest, $tracks, $monitor);
-        if ($tracks === null || $control === false) {
+        if ($tracks === null) {
             return null;
         }
+        $parts = new DownloadFileParts($tracks, $subtitles->tracks, self::tags($request->metadata), self::cover($request));
+        $control = $this->rateControl($request, $video, $manifest, $parts, $monitor);
         $video = $control === null ? $video : $video->withPeakBitrate($control->peakBitrate());
         $hash = $this->commands->parameterHash($video);
         $quality = $control === null ? self::qualityRate($video, $request->rateValue) : null;
@@ -104,30 +157,21 @@ final readonly class OfflineDownloadEncode
             $monitor->progress(OfflineEncodeStage::Video, intdiv(100 * $closed, $manifest->plan->frames()));
         }
 
-        return $this->join($video, $manifest, $hash, $tracks, $control, $request, $monitor);
+        return $this->join($video, $manifest, $hash, $parts, $control, $request, $monitor);
     }
 
-    /**
-     * @return ?OfflineEstimate null when the monitor stopped the estimate
-     *
-     * @throws OfflineEncodeFailedException
-     */
-    public function estimate(OfflineEstimateRequest $request, OfflineEncodeMonitorInterface $monitor, ?QualifiedDownloadEncoders $qualified): ?OfflineEstimate
+    private function measure(OfflineEstimateRequest $request, OfflineEncodeMonitorInterface $monitor, ?QualifiedDownloadEncoders $qualified): ?OfflineEstimate
     {
         $video = $this->prepare($request, DownloadRateMode::Quality, $monitor, $qualified);
         if ($video === null) {
             return null;
         }
         $rate = self::qualityRate($video, $request->level);
-        try {
-            $measured = $this->samples->measure($video, $request->sourceHash, $rate, $request->model, $request->workDirectory, $monitor, $request->threads, $qualified?->libplaceboDevice());
-        } catch (RuntimeException $failure) {
-            return $monitor->proceed() ? throw self::failure($failure->getMessage(), $failure) : null;
-        }
+        $measured = $this->samples->measure($video, $request->sourceHash, $rate, $request->model, $request->workDirectory, $monitor, $request->threads, $qualified?->libplaceboDevice());
         if ($measured === null) {
             return null;
         }
-        $audio = $this->audioEstimate($request, $video, $measured->frames / $video->probe->framerate);
+        $audio = $this->audioEstimate($request, $video, $measured->seconds, $monitor);
 
         return new OfflineEstimate(
             $measured->videoBytes + array_sum(array_column($audio, 'bytes')) + DownloadRateControl::indexBytes($measured->frames, $audio),
@@ -210,26 +254,17 @@ final readonly class OfflineDownloadEncode
         if ($probe === null) {
             return null;
         }
-        try {
-            $picture = $this->sideData->probe($input);
-            $tier = $request->resolution === QualityTier::SOURCE ? null : QualityTier::fromString($request->resolution);
-        } catch (InvalidArgumentException|RuntimeException $refusal) {
-            throw self::failed($refusal->getMessage(), $refusal);
-        }
+        $picture = $this->sideData->probe($input);
+        $tier = $request->resolution === QualityTier::SOURCE ? null : QualityTier::fromString($request->resolution);
         $bitDepth = DownloadEncoder::outputBitDepth($request->videoCodec, $request->keepHdr ? 10 : 8);
         [$encoder, $device] = self::encoderAndDevice($qualified, $request->videoCodec, $bitDepth, $mode, $request->pinnedEncoder, $picture, $probe, $request->keepHdr, $tier);
         $monitor->encoderChosen($encoder->encoder, $qualified->ffmpegBuild ?? '');
         if (!$monitor->proceed()) {
             return null;
         }
-        if (!is_dir($request->workDirectory) && !@mkdir($request->workDirectory, 0750, true) && !is_dir($request->workDirectory)) {
-            throw new OfflineEncodeFailedException(OfflineEncodeError::EncodeFailed, 'The download\'s work directory could not be created.');
-        }
-        try {
-            return new DownloadVideo($input, $probe, $picture, $encoder, $bitDepth, $request->keepHdr, $tier, sourceStartTime: $probe->containerStartTime, libplacebo: $device);
-        } catch (InvalidArgumentException $refusal) {
-            throw self::failed($refusal->getMessage(), $refusal);
-        }
+        new Filesystem()->mkdir($request->workDirectory, 0750);
+
+        return new DownloadVideo($input, $probe, $picture, $encoder, $bitDepth, $request->keepHdr, $tier, sourceStartTime: $probe->containerStartTime, libplacebo: $device);
     }
 
     /**
@@ -263,19 +298,59 @@ final readonly class OfflineDownloadEncode
         try {
             $raw = json_decode($result['output'], true, flags: JSON_THROW_ON_ERROR);
         } catch (JsonException $error) {
-            throw self::failed('ffprobe wrote an unreadable probe of the source.', $error);
+            throw new RuntimeException('ffprobe wrote an unreadable probe of the source.', previous: $error);
         }
 
         return VideoProbeResult::fromProbeOutput(is_array($raw) ? $raw : []);
     }
 
-    private function plan(DownloadVideo $video, string $workDirectory, OfflineEncodeMonitorInterface $monitor): ?ChunkManifest
+    private function plan(DownloadVideo $video, string $workDirectory, OfflineEncodeMonitorInterface $monitor): ChunkManifest
     {
-        try {
-            return ChunkManifest::create($workDirectory, $this->planner->plan($video->source, $video->probe->sourceTimestampOrigin, $workDirectory, $monitor->proceed(...)));
-        } catch (RuntimeException $failure) {
-            return $monitor->proceed() ? throw self::failed($failure->getMessage(), $failure) : null;
+        return ChunkManifest::create($workDirectory, $this->planner->plan($video->source, $video->probe->sourceTimestampOrigin, $workDirectory, $monitor->proceed(...), $video->probe->framerate));
+    }
+
+    /**
+     * The title's tags by the names the muxer writes.
+     *
+     * @return array<string, string>
+     */
+    private static function tags(OfflineFileMetadata $metadata): array
+    {
+        [$season, $episode] = [$metadata->seasonNumber, $metadata->episodeNumber];
+
+        return array_filter([
+            'title' => (string) $metadata->title,
+            'date' => (string) $metadata->date,
+            'show' => (string) $metadata->show,
+            'season_number' => (string) $season,
+            'episode_sort' => (string) $episode,
+            'episode_id' => $season === null || $episode === null ? '' : sprintf('S%02dE%02d', $season, $episode),
+        ], static fn (string $value): bool => $value !== '');
+    }
+
+    /**
+     * A copy of the poster in the work directory, which the join reads alone, named for the format it
+     * holds: the muxer takes the picture's codec from its extension. A poster that is missing or in no
+     * format MP4 takes leaves the file without a cover.
+     */
+    private static function cover(OfflineEncodeRequest $request): ?string
+    {
+        $poster = (string) $request->metadata->cover;
+        $image = is_file($poster) ? @getimagesize($poster) : false;
+        $extension = match ($image['mime'] ?? '') {
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            default => null,
+        };
+        $contents = $extension === null ? false : @file_get_contents($poster);
+        if ($contents === false) {
+            return null;
         }
+        $cover = sprintf('%s/cover.%s', $request->workDirectory, $extension);
+        new Filesystem()->dumpFile($cover, $contents);
+
+        return $cover;
     }
 
     /**
@@ -296,7 +371,7 @@ final readonly class OfflineDownloadEncode
                 $monitor->progress(OfflineEncodeStage::Audio, $before);
                 $partial = $path . '.part';
                 $result = ProcessExecutor::exec(
-                    $command->build($video->source, $track, $ordinal, self::COPIED_AUDIO_CODECS, $manifest->plan->start(), $duration, $partial, $video->probe->sourceTimestampOrigin, sourceStartTime: $video->sourceStartTime),
+                    $command->build($video->source, $track, $ordinal, in_array($streamIndex, $request->copiedAudioStreams, true), $manifest->plan->start(), $duration, $partial, $video->probe->sourceTimestampOrigin, sourceStartTime: $video->sourceStartTime),
                     self::COMMAND_TIMEOUT_SECONDS,
                     $monitor->proceed(...),
                 );
@@ -309,7 +384,7 @@ final readonly class OfflineDownloadEncode
                     throw new OfflineEncodeFailedException(OfflineEncodeError::EncodeFailed, sprintf('Audio stream %d could not take its name.', $streamIndex));
                 }
             }
-            $tracks[] = new MuxTrack($path, $track->language, $track->title, $position === 0);
+            $tracks[] = new MuxTrack($path, TrackLanguage::code($track->language), $track->title, $position === 0);
             $done = intdiv(100 * count($tracks), count($request->audioStreams));
             $monitor->progress(OfflineEncodeStage::Audio, $done);
         }
@@ -318,27 +393,21 @@ final readonly class OfflineDownloadEncode
     }
 
     /**
-     * The budget loop of a bitrate or size-mode download, from the audio files' bytes and packet
-     * counts; null for a quality-level download.
-     *
-     * @param list<MuxTrack> $tracks
-     * @return DownloadRateControl|false|null false when the monitor stopped the encode
+     * The budget loop of a bitrate or size-mode download, from the bytes of the file's other parts and
+     * the audio tracks' packet counts; null for a quality-level download.
      */
-    private function rateControl(OfflineEncodeRequest $request, DownloadVideo $video, ChunkManifest $manifest, array $tracks, OfflineEncodeMonitorInterface $monitor): DownloadRateControl|false|null
+    private function rateControl(OfflineEncodeRequest $request, DownloadVideo $video, ChunkManifest $manifest, DownloadFileParts $parts, OfflineEncodeMonitorInterface $monitor): ?DownloadRateControl
     {
         if ($request->rateMode === DownloadRateMode::Quality) {
             return null;
         }
+        $audio = array_map(fn (MuxTrack $track): array => [
+            'bytes' => (int) filesize($track->path),
+            'frames' => $this->muxer->audioPackets($track->path, $monitor->proceed(...)),
+        ], $parts->audio);
+        $highestBitrate = $video->highestBitrate();
         try {
-            $audio = array_map(fn (MuxTrack $track): array => [
-                'bytes' => (int) filesize($track->path),
-                'frames' => $this->muxer->audioPackets($track->path, $monitor->proceed(...)),
-            ], $tracks);
-        } catch (DownloadJoinFailure $failure) {
-            return $monitor->proceed() ? throw self::failed($failure->getMessage(), $failure) : false;
-        }
-        try {
-            return new DownloadRateControl($request->rateMode, $request->rateValue, $manifest->plan, $video->probe->framerate, $audio);
+            return new DownloadRateControl($request->rateMode, $request->rateValue, $manifest->plan, $manifest->plan->frameRate(), $audio, $parts->otherBytes(), highestBitrate: $highestBitrate);
         } catch (InvalidArgumentException $tooSmall) {
             throw new OfflineEncodeFailedException(OfflineEncodeError::TargetExceeded, $tooSmall->getMessage(), $tooSmall);
         }
@@ -356,12 +425,8 @@ final readonly class OfflineDownloadEncode
         if (!$monitor->proceed()) {
             return false;
         }
-        try {
-            if (!DolbyVisionMetadataCheck::run($this->commands, $video, $chunk, $threads, $monitor->proceed(...))) {
-                return false;
-            }
-        } catch (RuntimeException $failure) {
-            throw self::failure($failure->getMessage(), $failure);
+        if (!DolbyVisionMetadataCheck::run($this->commands, $video, $chunk, $threads, $monitor->proceed(...))) {
+            return false;
         }
         $temporary = $manifest->temporaryPath($chunk->index);
         $result = ProcessExecutor::exec($this->commands->chunk($video, $chunk, $rate, $temporary, $threads), self::COMMAND_TIMEOUT_SECONDS, $monitor->proceed(...));
@@ -372,41 +437,41 @@ final readonly class OfflineDownloadEncode
         }
         try {
             $manifest->close($chunk, $hash, $this->muxer->chunkHeader($temporary, $monitor->proceed(...)), $rate->bitrate, $retry);
-        } catch (DownloadJoinFailure $failure) {
+        } finally {
             @unlink($temporary);
-
-            return $monitor->proceed() ? throw self::failed($failure->getMessage(), $failure) : false;
         }
 
         return true;
     }
 
     /**
-     * Joins the chunks with the audio tracks. A size-mode file more than its tolerance over its
-     * target encodes its last chunk again at the rate the budget loop gives, and joins again; the
-     * retries count in the manifest, so a resume continues them.
+     * Joins the chunks with the file's other parts, once the source still is the pinned one. A
+     * size-mode file more than its tolerance over its target encodes its last chunk again at the rate
+     * the budget loop gives, and joins again; the retries count in the manifest, so a resume continues
+     * them, until the encode fails with target_exceeded.
      *
-     * @param list<MuxTrack> $tracks
      * @return ?int the file's bytes, or null when the monitor stopped the encode
      */
-    private function join(DownloadVideo $video, ChunkManifest $manifest, string $hash, array $tracks, ?DownloadRateControl $control, OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor): ?int
+    private function join(DownloadVideo $video, ChunkManifest $manifest, string $hash, DownloadFileParts $parts, ?DownloadRateControl $control, OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor): ?int
     {
         $last = $manifest->plan->chunks[array_key_last($manifest->plan->chunks)];
         while (true) {
+            $this->source($request);
             $monitor->progress(OfflineEncodeStage::Finishing, 0);
+            $this->muxer->join($manifest, $video->encoder->codec, $parts->audio, $parts->subtitles, $video->probe->chapters, $parts->tags, $parts->cover, $request->output, $monitor->proceed(...));
+            clearstatcache(true, $request->output);
+            $bytes = @filesize($request->output);
+            if ($bytes === false || $bytes < 1) {
+                throw new RuntimeException('The joined file is missing.');
+            }
+            $previous = $manifest->chunkBitrate($last->index);
             try {
-                $this->muxer->join($manifest, $video->encoder->codec, $tracks, [], $video->probe->chapters, [], null, $request->output, $monitor->proceed(...));
-                clearstatcache(true, $request->output);
-                $bytes = @filesize($request->output);
-                if ($bytes === false || $bytes < 1) {
-                    throw new OfflineEncodeFailedException(OfflineEncodeError::EncodeFailed, 'The joined file is missing.');
-                }
-                $previous = $manifest->chunkBitrate($last->index);
                 $retry = $control === null || $previous === null
                     ? null
                     : $control->retryRate(ChunkRate::average($request->rateMode, $previous), $manifest->chunkBytes($last->index), $bytes, $manifest->retries());
-            } catch (DownloadJoinFailure $failure) {
-                return $monitor->proceed() ? throw self::failed($failure->getMessage(), $failure) : null;
+            } catch (DownloadJoinFailure $exceeded) {
+                $manifest->forgetRetries();
+                throw $exceeded;
             }
             if ($retry === null) {
                 $monitor->progress(OfflineEncodeStage::Finishing, 100);
@@ -425,15 +490,16 @@ final readonly class OfflineDownloadEncode
      *
      * @return list<array{bytes: int, frames: int}>
      */
-    private function audioEstimate(OfflineEstimateRequest $request, DownloadVideo $video, float $duration): array
+    private function audioEstimate(OfflineEstimateRequest $request, DownloadVideo $video, float $duration, OfflineEncodeMonitorInterface $monitor): array
     {
-        return array_map(static function (int $streamIndex) use ($video, $duration): array {
-            $track = self::audioStream($video, $streamIndex)[1];
-            $copied = in_array($track->codec, self::COPIED_AUDIO_CODECS, true) && $track->bitrate > 0;
-            $bitrate = $copied ? $track->bitrate : DownloadAudioCommand::aacBitrate($track->channels);
+        return array_map(function (int $streamIndex) use ($request, $video, $duration, $monitor): array {
+            [$ordinal, $track] = self::audioStream($video, $streamIndex);
+            $copied = DownloadAudioCommand::copies($track, in_array($streamIndex, $request->copiedAudioStreams, true))
+                ? $this->audioRate->of($video, $track, $ordinal, $duration, $monitor->proceed(...))
+                : null;
 
             return [
-                'bytes' => (int) round($bitrate * $duration / 8),
+                'bytes' => (int) round(($copied ?? DownloadAudio::aacBitrate($track->channels)) * $duration / 8),
                 'frames' => (int) ceil($duration * ($track->sampleRate > 0 ? $track->sampleRate : 48_000) / self::AAC_FRAME_SAMPLES),
             ];
         }, $request->audioStreams);
@@ -468,22 +534,18 @@ final readonly class OfflineDownloadEncode
 
     private static function commandFailed(string $what, string $error): OfflineEncodeFailedException
     {
-        return self::failure($what . ': ' . trim($error));
+        return self::failure(new RuntimeException($what . ': ' . trim($error)));
     }
 
-    private static function failure(string $detail, ?Throwable $previous = null): OfflineEncodeFailedException
+    private static function failure(Exception $failure): OfflineEncodeFailedException
     {
-        return new OfflineEncodeFailedException(
-            str_contains($detail, self::DEADLINE) ? OfflineEncodeError::RunTimeExceeded : OfflineEncodeError::EncodeFailed,
-            $detail,
-            $previous,
-        );
-    }
+        $detail = $failure->getMessage();
 
-    private static function failed(string $detail, Throwable $previous): OfflineEncodeFailedException
-    {
-        $exceeded = $previous instanceof DownloadJoinFailure && $previous->error === DownloadJoinError::TargetExceeded;
-
-        return new OfflineEncodeFailedException($exceeded ? OfflineEncodeError::TargetExceeded : OfflineEncodeError::EncodeFailed, $detail, $previous);
+        return new OfflineEncodeFailedException(match (true) {
+            $failure instanceof DownloadJoinFailure && $failure->error === DownloadJoinError::TargetExceeded => OfflineEncodeError::TargetExceeded,
+            $failure instanceof LocalProcessTimeoutException || ProcessExecutor::reachedDeadline($detail) => OfflineEncodeError::RunTimeExceeded,
+            preg_match(self::DISK_FULL, $detail) === 1 => OfflineEncodeError::ServerStorageFull,
+            default => OfflineEncodeError::EncodeFailed,
+        }, $detail, $failure);
     }
 }

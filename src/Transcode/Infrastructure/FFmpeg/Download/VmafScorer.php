@@ -60,9 +60,9 @@ final readonly class VmafScorer
      */
     public static function frame(DownloadVideo $video, VmafModel $model): array
     {
-        $probe = $video->probe;
-        $height = (float) min($model->displayHeight(), $probe->height);
-        $width = $height * $video->picture->displayWidth($probe->width) / $probe->height;
+        [$sourceWidth, $sourceHeight] = $video->picture->turned($video->probe->width, $video->probe->height);
+        $height = (float) min($model->displayHeight(), $sourceHeight);
+        $width = $height * $video->picture->displayWidth($sourceWidth) / $sourceHeight;
         $scale = max(1.0, $model->smallestSide() / min($width, $height));
         $even = static fn (float $side): int => 2 * (int) ceil(round($side * $scale, 6) / 2);
 
@@ -100,17 +100,11 @@ final readonly class VmafScorer
      */
     public function command(DownloadVideo $video, Chunk $sample, string $encoded, VmafModel $model, ?LibplaceboDevice $scoring = null): array
     {
-        $inputs = SourceInputClauses::open(
-            $video->source,
-            $sample->startSeconds(),
-            hasAudio: false,
-            sourceTimestampOrigin: $video->probe->sourceTimestampOrigin,
-            sourceStartTime: $video->sourceStartTime,
-        );
+        $inputs = $video->openAt($sample->startSeconds());
         $frame = self::frame($video, $model);
         $source = [
             $inputs->videoFilters,
-            $video->probe->isInterlaced ? 'bwdif=mode=send_frame' : '',
+            $video->probe->isInterlaced ? DownloadCommandBuilder::DEINTERLACE : '',
             sprintf('trim=end_frame=%d', $sample->frames),
         ];
         $profile5 = $video->picture->profile5();

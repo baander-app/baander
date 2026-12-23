@@ -68,6 +68,51 @@ final class ChunkPlannerTest extends TestCase
         self::assertSame(6, new ChunkPlanner()->fromPacketIndex(explode("\n", $index))->frames(), 'Without an origin, times count from the container start.');
     }
 
+    public function testAConstantRatesChunksLastWholeFramesThoughTheirTimesAreRounded(): void
+    {
+        // Matroska rounds 23.976 fps to the millisecond; a keyframe every second.
+        $times = array_map(static fn (int $frame): int => (int) round($frame * 1001 / 24) * 1000, range(0, 239));
+
+        $plan = new ChunkPlanner(chunkSeconds: 4.0, tailChunkSeconds: 2.0)->fromTimes($times, self::everyNth($times, 24), frameRate: 24000 / 1001);
+
+        self::assertTrue($plan->constantRate);
+        self::assertSame([[0, 96, 4_004_000], [4_004_000, 96, 4_004_000], [8_008_000, 48, 2_002_000]], array_map(
+            static fn (Chunk $chunk): array => [$chunk->start, $chunk->frames, $chunk->length],
+            $plan->chunks,
+        ));
+        self::assertEqualsWithDelta(240 * 1001 / 24000, $plan->duration(), 1e-6);
+    }
+
+    public function testFramesOffTheStatedRatesBeatLastUntilTheNextChunksFirstFrame(): void
+    {
+        // Film at 24 fps, its frames shown for three and two fields in turn, stated at 30000/1001.
+        $times = array_map(static fn (int $frame): int => (int) round(floor(2.5 * $frame + 0.5) * 1_001_000_000 / 60_000), range(0, 239));
+
+        $plan = new ChunkPlanner(chunkSeconds: 4.0, tailChunkSeconds: 2.0)->fromTimes($times, self::everyNth($times, 24), frameRate: 30000 / 1001);
+
+        self::assertFalse($plan->constantRate);
+        self::assertSame([96, 96, 48], self::frameCounts($plan));
+        self::assertSame([4_004_000, 4_004_000], [$plan->chunks[0]->length, $plan->chunks[1]->length]);
+        self::assertEqualsWithDelta(10.01, $plan->duration(), 0.02);
+        self::assertEqualsWithDelta(24000 / 1001, $plan->frameRate(), 0.05);
+    }
+
+    public function testTwoPacketsOfHalfAFrameEachAreOneFrame(): void
+    {
+        $lines = ['stream|time_base=1/1000|', 'format|start_time=0.000000|'];
+        foreach (range(0, 49) as $frame) {
+            $flags = $frame % 25 === 0 ? 'K__' : '___';
+            // A frame coded whole, and two fields of which the second carries no time of its own.
+            array_push($lines, ...($frame % 5 === 0
+                ? [sprintf('packet|pts=%d|dts=%1$d|duration_time=0.040000|flags=%s', $frame * 40, $flags)]
+                : [sprintf('packet|pts=%d|dts=%1$d|duration_time=0.020000|flags=%s', $frame * 40, $flags), 'packet|pts=N/A|dts=N/A|duration_time=0.020000|flags=___']));
+        }
+
+        $plan = new ChunkPlanner(chunkSeconds: 1.0, tailChunkSeconds: 1.0)->fromPacketIndex($lines, frameRate: 25.0);
+
+        self::assertSame([[25, 1_000_000], [25, 1_000_000]], array_map(static fn (Chunk $chunk): array => [$chunk->frames, $chunk->length], $plan->chunks));
+    }
+
     public function testADvdTitlesChunksStartAtItsEntriesNearAKeyframe(): void
     {
         // Ten minutes at 25 fps with a keyframe every second; each entry lies within half a second of one.
@@ -95,7 +140,16 @@ final class ChunkPlannerTest extends TestCase
     {
         $times = array_map(static fn (int $frame): int => (int) floor($frame * $frameDuration), range(0, $count - 1));
 
-        return [$times, array_values(array_filter($times, static fn (int $frame): bool => $frame % $keyframeInterval === 0, ARRAY_FILTER_USE_KEY))];
+        return [$times, self::everyNth($times, $keyframeInterval)];
+    }
+
+    /**
+     * @param list<int> $times
+     * @return list<int>
+     */
+    private static function everyNth(array $times, int $interval): array
+    {
+        return array_values(array_filter($times, static fn (int $frame): bool => $frame % $interval === 0, ARRAY_FILTER_USE_KEY));
     }
 
     /** @return list<int> each chunk's start, in whole seconds */

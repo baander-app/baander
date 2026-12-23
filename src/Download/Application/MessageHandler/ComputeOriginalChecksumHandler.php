@@ -11,12 +11,14 @@ use App\Download\Application\Port\DownloadFilesInterface;
 use App\Download\Application\Port\DownloadSourcePinsInterface;
 use App\Download\Application\Service\DownloadEligibility;
 use App\Download\Application\Service\DownloadOffer;
+use App\Download\Application\Service\OriginalChecksums;
 use App\Download\Domain\Model\CancellationReason;
 use App\Download\Domain\Model\DownloadLease;
 use App\Download\Domain\Model\FailureReason;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\PreparationStage;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
+use App\Shared\Domain\Model\Uuid;
 use Closure;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -27,8 +29,12 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * claims the download under the next generation, checks the member's eligibility and the pin, hashes
  * the library file in pieces while it renews the lease, checks the pin again and makes the download
  * ready with the file's size and SHA-256. A source that changed fails the download with
- * `source_changed`, one that is gone with `source_unavailable`. A download that moved on, or that
- * another holder's live lease covers, is left alone, so a redelivered message does nothing.
+ * `source_changed`, one that is gone with `source_unavailable`. A download that moved on is left
+ * alone, so a redelivered message does nothing.
+ *
+ * One checksum runs at a time, because the transport also carries mails and library scans and one
+ * consumer serves it by default: a message that finds another checksum's live lease leaves its
+ * download waiting, and the end of a checksum queues the next one.
  */
 final readonly class ComputeOriginalChecksumHandler
 {
@@ -42,6 +48,7 @@ final readonly class ComputeOriginalChecksumHandler
         private DownloadOffer $offer,
         private DownloadSourcePinsInterface $pins,
         private DownloadFilesInterface $files,
+        private OriginalChecksums $checksums,
         private LoggerInterface $logger,
     ) {
     }
@@ -49,7 +56,13 @@ final readonly class ComputeOriginalChecksumHandler
     #[AsMessageHandler(fromTransport: 'async', sign: true)]
     public function __invoke(ComputeOriginalChecksum $message): void
     {
-        $download = $this->downloads->findById($message->download);
+        $this->prepare($message->download);
+        $this->checksums->startNext();
+    }
+
+    private function prepare(Uuid $original): void
+    {
+        $download = $this->downloads->findById($original);
         $lease = $download?->awaitsChecksum() === true
             ? $this->downloads->claimChecksum($download, sprintf('checksum:%s:%d', gethostname() ?: 'host', getmypid()), self::LEASE_SECONDS)
             : null;

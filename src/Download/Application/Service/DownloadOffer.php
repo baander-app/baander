@@ -11,6 +11,7 @@ use App\Download\Application\DTO\DownloadChoiceReason;
 use App\Download\Application\DTO\DownloadDevice;
 use App\Download\Application\DTO\DownloadRefusal;
 use App\Download\Application\DTO\DownloadSource;
+use App\Download\Application\DTO\OfferedDownload;
 use App\Download\Application\Port\DownloadSourcePinsInterface;
 use App\Download\Domain\Model\DownloadSelection;
 use App\Download\Domain\Model\SourcePin;
@@ -34,24 +35,36 @@ final readonly class DownloadOffer
     }
 
     /**
-     * The source of an offered selection; a refusal of the member, or the reason the choices do not
-     * offer the selection. A member whose download permission is off is refused, not told why each
-     * choice is missing.
+     * The selection as the choices offer it now, or why they do not, with a member who may not
+     * download refused.
      *
-     * @throws InvalidArgumentException when the selection names a resolution, codec or audio track the video does not offer
+     * @throws InvalidArgumentException when the selection names what the video does not have
      */
-    public function offer(Uuid $member, PublicId $video, DownloadDevice $device, DownloadSelection $selection): DownloadSource|DownloadRefusal|DownloadChoiceReason
+    public function offer(Uuid $member, PublicId $video, DownloadDevice $device, DownloadSelection $selection): OfferedDownload|DownloadRefusal|DownloadChoiceReason
     {
-        $choices = $this->choices->choices($member, $video, $device);
-        if ($choices instanceof DownloadRefusal) {
-            return $choices;
-        }
+        $choices = $this->choices($member, $video, $device);
+
+        return $choices instanceof DownloadRefusal ? $choices : $this->offered($member, $choices, $selection);
+    }
+
+    /**
+     * The selection checked against choices the member was given, its source read afresh.
+     *
+     * @throws InvalidArgumentException when the selection names what the video does not have
+     */
+    public function offered(Uuid $member, DownloadChoiceList $choices, DownloadSelection $selection): OfferedDownload|DownloadRefusal|DownloadChoiceReason
+    {
         $refusal = $choices->refusalFor($selection);
         if ($refusal !== null) {
-            return $refusal === DownloadChoiceReason::DownloadsDisabled ? DownloadRefusal::DownloadsDisabled : $refusal;
+            return $refusal;
         }
+        $source = $this->source($member, $choices->video);
+        if ($source === null) {
+            return DownloadRefusal::MediaUnavailable;
+        }
+        $selection = $selection->copying($choices->copiedAudio());
 
-        return $this->source($member, $video) ?? DownloadRefusal::MediaUnavailable;
+        return $source->leavesRoomForVideo($selection) ? new OfferedDownload($selection, $source) : DownloadChoiceReason::RateTooLow;
     }
 
     /**

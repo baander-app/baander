@@ -82,25 +82,25 @@ final class DownloadDolbyVisionMediaTest extends TestCase
 
     public function testWithoutALibplaceboDeviceAProfile5DownloadFailsAsEncoderUnavailable(): void
     {
-        $this->assertFailure(OfflineEncodeError::EncoderUnavailable, fn () => $this->download(self::CLIPS . '/profile5.mp4', 'hevc', keepHdr: true, devices: []));
+        self::assertEncodeFails(OfflineEncodeError::EncoderUnavailable, fn () => $this->download(self::CLIPS . '/profile5.mp4', 'hevc', keepHdr: true, devices: []));
     }
 
     public function testOnLavapipeAProfile5PictureAbove1080pIsUnavailable(): void
     {
         $choose = static fn (?QualityTier $tier): array => OfflineDownloadEncode::encoderAndDevice(
-            self::qualified([self::lavapipe()]), 'hevc', 10, DownloadRateMode::Quality, null, new SourcePicture(doviProfile: 5), self::sourceProbe(3840, 2160), true, $tier,
+            self::softwareEncoders([self::lavapipe()]), 'hevc', 10, DownloadRateMode::Quality, null, new SourcePicture(doviProfile: 5), self::sourceProbe(3840, 2160), true, $tier,
         );
 
         self::assertSame(['libx265', 'lavapipe'], [$choose(QualityTier::fromString('1080p'))[0]->encoder, $choose(QualityTier::fromString('1080p'))[1]?->driver]);
-        $this->assertFailure(OfflineEncodeError::EncoderUnavailable, static fn (): array => $choose(null), 'up to 1920x1080');
-        $this->assertFailure(OfflineEncodeError::EncoderUnavailable, static fn (): array => $choose(QualityTier::fromString('1440p')), 'up to 1920x1080');
+        self::assertEncodeFails(OfflineEncodeError::EncoderUnavailable, static fn (): array => $choose(null), 'up to 1920x1080');
+        self::assertEncodeFails(OfflineEncodeError::EncoderUnavailable, static fn (): array => $choose(QualityTier::fromString('1440p')), 'up to 1920x1080');
     }
 
     public function testAProfile5ChunkWhoseRpuIsCorruptFailsAsEncodeFailedAndWritesNoChunk(): void
     {
         $corrupt = $this->corruptRpu(self::CLIPS . '/profile5.mp4', frame: 4);
 
-        $this->assertFailure(OfflineEncodeError::EncodeFailed, fn () => $this->download($corrupt, 'hevc', keepHdr: true), 'Dolby Vision metadata');
+        self::assertEncodeFails(OfflineEncodeError::EncodeFailed, fn () => $this->download($corrupt, 'hevc', keepHdr: true), 'Dolby Vision metadata');
         self::assertSame([], glob($this->work . '/encode/chunk-*') ?: [], 'No chunk is written.');
     }
 
@@ -127,35 +127,11 @@ final class DownloadDolbyVisionMediaTest extends TestCase
     /** @param list<LibplaceboDevice>|null $devices the worker's libplacebo devices, lavapipe when null */
     private function download(string $source, string $codec, bool $keepHdr, ?array $devices = null): string
     {
-        $videos = $this->createStub(VideoPortInterface::class);
-        $video = Video::create($source, 'dolby-vision-clip');
-        $videos->method('findByUuid')->willReturn($video);
-        $videos->method('getSourceMetadata')->willReturn(new VideoSourceMetadata(
-            $video->getId(), $video->getPublicId()->toString(), $source, basename($source), (int) filesize($source), 'video/mp4',
-            'dolby-vision-clip', 'mov,mp4,m4a,3gp,3g2,mj2', 'hevc', 0, [], 640, 360, 24.0, 8 / 24,
-        ));
-        $settings = $this->createStub(SystemSettingsPortInterface::class);
-        $settings->method('get')->willReturn('ffmpeg');
-        $encode = new OfflineDownloadEncode(
-            $videos,
-            $settings,
-            new AacImplementationProbe('/usr/bin/ffmpeg'),
-            new ChunkPlanner(),
-            new DownloadCommandBuilder(),
-            new OfflineMuxer(),
-            new HdrSideDataProbe(),
-            new SampleEncoder(new SourceVideoBytes(), new DownloadCommandBuilder(), new OfflineMuxer(), new VmafScorer()),
-        );
-        $output = $this->work . '/download.mp4';
-        $request = new OfflineEncodeRequest(
-            $video->getId(), 'dolby-vision-clip', (int) filesize($source), (int) filemtime($source), QualityTier::SOURCE, $codec,
-            DownloadRateMode::Quality, 3, [], [], null, $keepHdr, null, $this->work . '/encode', $output, 2,
-        );
-        $monitor = $this->createStub(OfflineEncodeMonitorInterface::class);
-        $monitor->method('proceed')->willReturn(true);
-        $encode->encode($request, $monitor, self::qualified($devices ?? [self::lavapipe()]));
+        $video = Video::create($source, 'content');
+        $request = $this->encodeRequest($video, $source, ['videoCodec' => $codec, 'keepHdr' => $keepHdr]);
+        $this->offlineEncode($video, $source)->encode($request, $this->monitor(), self::softwareEncoders($devices ?? [self::lavapipe()]));
 
-        return $output;
+        return $request->output;
     }
 
     private function downloadVideo(string $source, string $encoder, LibplaceboDevice $device): DownloadVideo
@@ -228,28 +204,6 @@ final class DownloadDolbyVisionMediaTest extends TestCase
         file_put_contents($path, $bytes);
 
         return $path;
-    }
-
-    private function assertFailure(OfflineEncodeError $error, callable $encode, string $detail = ''): void
-    {
-        try {
-            $encode();
-            self::fail('The encode did not fail.');
-        } catch (OfflineEncodeFailedException $failure) {
-            self::assertSame($error, $failure->error, $failure->getMessage());
-            self::assertStringContainsString($detail, $failure->getMessage());
-        }
-    }
-
-    /** @param list<LibplaceboDevice> $devices */
-    private static function qualified(array $devices): QualifiedDownloadEncoders
-    {
-        return new QualifiedDownloadEncoders(str_repeat('d', 32), [self::softwareEncoder('libx264'), self::softwareEncoder('libx265'), self::softwareEncoder('libsvtav1')], $devices);
-    }
-
-    private static function lavapipe(): LibplaceboDevice
-    {
-        return new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libx264' => [8], 'libx265' => [8, 10], 'libsvtav1' => [8, 10]]);
     }
 
     private static function sourceProbe(int $width, int $height): VideoProbeResult

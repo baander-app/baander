@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg\Download;
 
+use App\Transcode\Application\DTO\DownloadAudio;
 use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioStreamInfo;
 use App\Transcode\Infrastructure\FFmpeg\DiscInputConfinement;
@@ -23,9 +24,6 @@ use InvalidArgumentException;
  */
 final readonly class DownloadAudioCommand
 {
-    /** The audio codecs an MP4 file carries, by FFmpeg codec name. */
-    public const array MP4_CODECS = ['aac', 'ac3', 'eac3', 'flac', 'opus', 'mp3', 'alac'];
-
     public function __construct(
         private string $ffmpegPath = '/usr/bin/ffmpeg',
         private AacImplementation $aacImplementation = AacImplementation::Bac,
@@ -33,8 +31,17 @@ final readonly class DownloadAudioCommand
     }
 
     /**
+     * Whether a track is copied as far as its codec decides: a disc title entered inside a group of
+     * pictures converts it all the same.
+     */
+    public static function copies(AudioStreamInfo $track, bool $plays): bool
+    {
+        return $plays && in_array($track->codec, DownloadAudio::MP4_CODECS, true);
+    }
+
+    /**
      * @param int $ordinal the track's ordinal among the source's audio streams
-     * @param list<string> $deviceCodecs the audio codecs the device plays, by FFmpeg codec name
+     * @param bool $plays whether the device plays the track as it is
      * @param float $start where the video starts, in seconds from the source's start
      * @param float $duration the video's duration in seconds
      * @param string $output the track's file, written in a directory the command may write into
@@ -44,7 +51,7 @@ final readonly class DownloadAudioCommand
         VideoSourceInput $source,
         AudioStreamInfo $track,
         int $ordinal,
-        array $deviceCodecs,
+        bool $plays,
         float $start,
         float $duration,
         string $output,
@@ -62,7 +69,7 @@ final readonly class DownloadAudioCommand
             audioOffsetMs: $audioOffsetMs,
             sourceStartTime: $sourceStartTime,
         );
-        $copy = $inputs->audioFilters === '' && in_array($track->codec, self::MP4_CODECS, true) && in_array($track->codec, $deviceCodecs, true);
+        $copy = $inputs->audioFilters === '' && self::copies($track, $plays);
         $end = sprintf('%.6f', $duration);
         $command = [
             $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y',
@@ -73,7 +80,7 @@ final readonly class DownloadAudioCommand
             ...($copy ? ['-c:a', 'copy', '-t', $end] : [
                 '-c:a', $this->aacImplementation->encoderName(),
                 ...($track->channels > 2 ? ['-ac', '6'] : []),
-                '-b:a', (string) self::aacBitrate($track->channels),
+                '-b:a', (string) DownloadAudio::aacBitrate($track->channels),
                 '-af', SourceInputClauses::chain([
                     $inputs->audioFilters,
                     sprintf('aresample=first_pts=0,apad=packet_size=1024:whole_dur=%1$s,atrim=end=%1$s', $end),
@@ -84,10 +91,5 @@ final readonly class DownloadAudioCommand
         ];
 
         return DiscInputConfinement::command($command, $source, [dirname($output)]);
-    }
-
-    public static function aacBitrate(int $channels): int
-    {
-        return $channels > 2 ? 384_000 : 192_000;
     }
 }

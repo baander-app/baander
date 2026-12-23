@@ -26,9 +26,9 @@ use Psr\Log\NullLogger;
 /**
  * The production account deletion with the download departure, over one disposable schema that
  * copies the users and devices tables and the download tables with their indexes, and adds back
- * the foreign keys among them in the order the migrated schema created them. Shared by
- * DownloadAccountDeletionLockTest and the child process it runs (download-deletion.php) as a
- * second PostgreSQL session.
+ * the foreign keys among them in the order the migrated schema created them. Shared by the
+ * download lock tests and the child process they run (download-deletion.php) as a second
+ * PostgreSQL session.
  */
 final class DownloadDeletionRace
 {

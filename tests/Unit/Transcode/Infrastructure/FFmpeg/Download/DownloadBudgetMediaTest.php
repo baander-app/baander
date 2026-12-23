@@ -56,17 +56,17 @@ final class DownloadBudgetMediaTest extends TestCase
         $source = self::source();
         $input = VideoSourceInput::file($source);
         $probe = self::libraryProbe($source);
-        $plan = new ChunkPlanner()->plan($input, $probe->sourceTimestampOrigin, $this->work);
+        $plan = new ChunkPlanner()->plan($input, $probe->sourceTimestampOrigin, $this->work, frameRate: $probe->framerate);
         self::assertCount(5, $plan->chunks);
-        $duration = $plan->frames() / $probe->framerate;
+        $duration = $plan->duration();
         $audio = $this->work . '/audio-0.mp4';
         $track = $probe->audioStreams[0] ?? self::fail('The source has no audio track.');
-        $command = new DownloadAudioCommand()->build($input, $track, 0, ['aac'], $plan->start(), $duration, $audio);
+        $command = new DownloadAudioCommand()->build($input, $track, 0, true, $plan->start(), $duration, $audio);
         self::assertSame(0, ProcessExecutor::exec($command, 300)['code']);
         $tracks = [['bytes' => (int) filesize($audio), 'frames' => self::frames($audio)]];
         $downloads = [];
         foreach ([DownloadRateMode::Bitrate->value => self::BITRATE, DownloadRateMode::Size->value => self::SIZE] as $mode => $target) {
-            $control = new DownloadRateControl(DownloadRateMode::from($mode), $target, $plan, $probe->framerate, $tracks);
+            $control = new DownloadRateControl(DownloadRateMode::from($mode), $target, $plan, $plan->frameRate(), $tracks);
             $video = new DownloadVideo($input, $probe, new HdrSideDataProbe()->probe($input), self::softwareEncoder($encoder), 8, false, peakBitrate: $control->peakBitrate());
             mkdir($this->work . '/' . $mode);
             $downloads[$mode] = ['control' => $control, 'video' => $video, 'manifest' => ChunkManifest::create($this->work . '/' . $mode, $plan)];

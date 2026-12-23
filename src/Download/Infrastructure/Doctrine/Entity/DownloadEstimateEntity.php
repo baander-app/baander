@@ -21,6 +21,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_download_estimates_video_id', columns: ['video_id'])]
 #[ORM\Index(name: 'idx_download_estimates_state_created_at_id', columns: ['state', 'created_at', 'id'], options: ['where' => "(state = ANY (ARRAY['queued'::text, 'running'::text]))"])]
 #[ORM\Index(name: 'idx_download_estimates_sample_key_updated_at', columns: ['sample_key', 'updated_at'], options: ['where' => "(state = 'ready'::text)"])]
+#[ORM\Index(name: 'idx_download_estimates_updated_at', columns: ['updated_at'], options: ['where' => "(state = ANY (ARRAY['ready'::text, 'failed'::text, 'cancelled'::text]))"])]
 class DownloadEstimateEntity
 {
     #[ORM\Id]
@@ -69,6 +70,9 @@ class DownloadEstimateEntity
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?DateTimeImmutable $leaseExpiresAt;
 
+    #[ORM\Column(type: 'integer', options: ['default' => 0])]
+    private int $lapsedLeases;
+
     #[ORM\Column(type: 'datetime_immutable')]
     private DateTimeImmutable $createdAt;
 
@@ -91,6 +95,7 @@ class DownloadEstimateEntity
         $this->generation = $state->generation;
         $this->leaseHolder = $state->leaseHolder;
         $this->leaseExpiresAt = $state->leaseExpiresAt;
+        $this->lapsedLeases = 0;
         $this->createdAt = $state->createdAt;
         $this->updatedAt = $state->updatedAt;
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Download\Interface\Resource;
 
+use App\Download\Application\DTO\RequestedRate;
 use App\Download\Domain\Model\DownloadPreset;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Resource\AbstractResource;
@@ -24,7 +25,7 @@ use OpenApi\Spec as OA;
             properties: [
                 'resolution' => new OA\Schema(type: 'string'),
                 'videoCodec' => new OA\Schema(type: 'string'),
-                'rateMode' => new OA\Schema(type: 'string', enum: DownloadResource::RATE_MODES),
+                'rateMode' => new OA\Schema(type: 'string', enum: RequestedRate::MODES),
                 'rateValue' => new OA\Schema(type: 'integer', format: 'int64'),
                 'audioLanguages' => new OA\Schema(type: 'array', items: new OA\Schema(type: 'string')),
                 'subtitleLanguage' => new OA\Schema(type: 'string', nullable: true),

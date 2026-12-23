@@ -13,19 +13,15 @@ use App\Download\Application\Service\DownloadPresets;
 use App\Download\Interface\Request\DownloadPresetCreateRequest;
 use App\Download\Interface\Request\DownloadPresetUpdateRequest;
 use App\Download\Interface\Resource\DownloadPresetResource;
-use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
 use InvalidArgumentException;
 use OpenApi\Spec as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -35,7 +31,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[Route('/api/devices/{deviceId}/download-presets', name: 'download_preset_', requirements: ['deviceId' => PublicId::PATTERN])]
 final readonly class DownloadPresetController
 {
-    use ApiResponsesTrait;
+    use DownloadResponsesTrait;
 
     public function __construct(
         private DownloadPresets $presets,
@@ -67,7 +63,7 @@ final readonly class DownloadPresetController
 
         return $presets === null
             ? $this->notFound()
-            : $this->json(['data' => DownloadPresetResource::collection($presets)], headers: ['Cache-Control' => 'private, no-store']);
+            : $this->own(DownloadPresetResource::collection($presets));
     }
 
     #[OA\Operation\Post(
@@ -85,7 +81,7 @@ final readonly class DownloadPresetController
                 headers: [new OA\Header(header: 'Location', schema: new OA\Schema(type: 'string'))],
                 content: new OA\MediaType\Json(schema: new OA\Schema(type: 'object', properties: ['data' => new OA\Schema(ref: DownloadPresetResource::class)], required: ['data'])),
             ),
-            new OA\Response(response: '400', description: 'The choices name a resolution, codec or rate mode no download has, or a quality level outside its range', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
+            new OA\Response(response: '400', description: 'The choices name a resolution, codec or rate mode no download has, or a rate outside its mode\'s range', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '401', description: 'Not authenticated', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '404', description: 'The device is not one of the caller\'s', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '409', description: 'The device has a preset of that name (`error.details.reason` `' . DownloadPresetNameTaken::REASON . '`)', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
@@ -108,10 +104,7 @@ final readonly class DownloadPresetController
         }
         $resource = DownloadPresetResource::from($preset);
 
-        return $this->json(['data' => $resource], Response::HTTP_CREATED, [
-            'Cache-Control' => 'private, no-store',
-            'Location' => '/api/devices/' . $deviceId . '/download-presets/' . $resource['id'],
-        ]);
+        return $this->own($resource, Response::HTTP_CREATED, '/api/devices/' . $deviceId . '/download-presets/' . $resource['id']);
     }
 
     #[OA\Operation\Patch(
@@ -125,6 +118,7 @@ final readonly class DownloadPresetController
         ],
         responses: [
             new OA\Response(response: '200', description: 'The preset as it now stands', content: new OA\MediaType\Json(schema: new OA\Schema(type: 'object', properties: ['data' => new OA\Schema(ref: DownloadPresetResource::class)], required: ['data']))),
+            new OA\Response(response: '400', description: 'The body is not JSON, or the name is not one a preset can have', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '401', description: 'Not authenticated', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '404', description: 'The device is not one of the caller\'s, or has no preset with that ID', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '409', description: 'Another preset of the device has that name (`error.details.reason` `' . DownloadPresetNameTaken::REASON . '`)', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
@@ -146,7 +140,7 @@ final readonly class DownloadPresetController
             return $this->errorResponse($invalid->getMessage());
         }
 
-        return $this->json(['data' => DownloadPresetResource::from($preset)], headers: ['Cache-Control' => 'private, no-store']);
+        return $this->own(DownloadPresetResource::from($preset));
     }
 
     #[OA\Operation\Delete(
@@ -169,20 +163,5 @@ final readonly class DownloadPresetController
         $this->dispatch(new DeleteDownloadPresetCommand(Uuid::fromString($user->getId()), PublicId::fromString($deviceId), PublicId::fromString($presetId)));
 
         return $this->noContent();
-    }
-
-    /**
-     * Dispatches a command and answers its handler's result. An invalid argument the handler threw
-     * reaches the caller unwrapped; the shared outcome exceptions reach the exception subscriber.
-     */
-    private function dispatch(object $command): mixed
-    {
-        try {
-            return $this->commandBus->dispatch($command)->last(HandledStamp::class)?->getResult();
-        } catch (HandlerFailedException $failed) {
-            $cause = HandlerFailure::cause($failed);
-
-            throw $cause instanceof InvalidArgumentException ? $cause : $failed;
-        }
     }
 }

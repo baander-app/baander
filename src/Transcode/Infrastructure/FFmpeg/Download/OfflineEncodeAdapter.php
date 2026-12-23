@@ -27,14 +27,17 @@ final readonly class OfflineEncodeAdapter implements OfflineEncodeInterface
         return $this->snapshots->read()?->download;
     }
 
-    public function sampleIdentity(string $videoCodec, bool $keepHdr): ?string
+    public function sampleIdentity(string $videoCodec, bool $keepHdr, int $level): ?string
     {
         $qualified = $this->qualifiedDownloadEncoders();
-        $encoder = OfflineDownloadEncode::chooseEncoder($qualified, $videoCodec, DownloadEncoder::outputBitDepth($videoCodec, $keepHdr ? 10 : 8), DownloadRateMode::Quality);
+        $bitDepth = DownloadEncoder::outputBitDepth($videoCodec, $keepHdr ? 10 : 8);
+        $encoder = OfflineDownloadEncode::chooseEncoder($qualified, $videoCodec, $bitDepth, DownloadRateMode::Quality);
+        if ($qualified === null || $encoder === null) {
+            return null;
+        }
+        $quality = sprintf('%s=%s', $encoder->controls[$bitDepth][DownloadRateMode::Quality->value], QualityLevels::value($encoder->encoder, $level));
 
-        return $qualified === null || $encoder === null
-            ? null
-            : implode(' ', [$encoder->encoder, $qualified->ffmpegBuild, $qualified->toneMapPath()]);
+        return implode(' ', [$encoder->encoder, $qualified->ffmpegBuild, $qualified->toneMapPath(), $quality]);
     }
 
     public function encode(OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor): ?int

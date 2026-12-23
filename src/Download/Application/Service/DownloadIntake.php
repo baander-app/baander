@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Download\Application\Service;
 
+use App\Download\Application\DTO\DownloadDevice;
 use App\Download\Application\DTO\DownloadSource;
+use App\Download\Application\DTO\OfferedDownload;
 use App\Download\Application\Settings\DownloadSettingDefinitions;
 use App\Download\Domain\Model\DownloadEstimate;
 use App\Download\Domain\Model\DownloadSelection;
@@ -53,11 +55,13 @@ final readonly class DownloadIntake
     }
 
     /** @throws ConflictException when the member is at their limit of downloads at once */
-    public function enqueue(Uuid $member, PublicId $device, DownloadSource $source, DownloadSelection $selection, string $requestId): OfflineDownload
+    public function enqueue(Uuid $member, PublicId $device, DownloadDevice $capabilities, OfferedDownload $offered, string $requestId): OfflineDownload
     {
         $this->assertBelowActiveLimit($member);
+        $source = $offered->source;
+        $selection = $offered->selection;
         $estimate = $selection->rateMode === RateMode::Quality && !$selection->original ? $this->measuredBefore($source, $selection) : null;
-        $download = OfflineDownload::request($member, $device, $source->metadata->videoId, $selection, $source->pin, $requestId, $estimate);
+        $download = OfflineDownload::request($member, $device, $source->metadata->videoId, $selection, $source->pin, $requestId, $estimate, $capabilities->toArray());
         if (!$selection->original) {
             $bytes = $estimate->estimatedBytes ?? $source->computedBytes($selection);
             if ($bytes !== null && $bytes > 0) {

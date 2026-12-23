@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg\Download;
 
+use App\Transcode\Application\DTO\DownloadRateMode;
 use InvalidArgumentException;
 
 /**
@@ -43,12 +44,22 @@ final class QualityLevels
     public static function rate(DownloadVideo $video, int $level): ChunkRate
     {
         $encoder = $video->encoder;
-        $value = self::VALUES[$encoder->encoder][$level - 1]
-            ?? throw new InvalidArgumentException(sprintf('%s has no quality level %d.', $encoder->encoder, $level));
-        $control = $encoder->controls[$video->bitDepth]['quality']
+        $value = self::value($encoder->encoder, $level);
+        $control = $encoder->controls[$video->bitDepth][DownloadRateMode::Quality->value]
             ?? throw new InvalidArgumentException(sprintf('%s has no quality mode at %d bits.', $encoder->encoder, $video->bitDepth));
         $cap = $control === 'qvbr' ? ChunkRate::averageWithin(CodecLevel::peakBitrate($encoder->codec, $video->level())) : null;
 
         return ChunkRate::quality($value, $cap);
+    }
+
+    /**
+     * An encoder's constant-quality value of a level.
+     *
+     * @throws InvalidArgumentException when the level is not one of the five, or the encoder makes no downloads
+     */
+    public static function value(string $encoder, int $level): int
+    {
+        return self::VALUES[$encoder][$level - 1]
+            ?? throw new InvalidArgumentException(sprintf('%s has no quality level %d.', $encoder, $level));
     }
 }

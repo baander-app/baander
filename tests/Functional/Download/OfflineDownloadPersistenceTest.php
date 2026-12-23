@@ -23,7 +23,6 @@ use App\Download\Domain\Repository\DownloadEstimateRepositoryInterface;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Download\Infrastructure\Doctrine\DownloadPresetRepository;
 use App\Shared\Domain\Model\PublicId;
-use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
@@ -37,6 +36,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class OfflineDownloadPersistenceTest extends TestCase
 {
+    use DownloadSources;
+
     private Connection $connection;
     private OfflineDownloadRepositoryInterface $downloads;
 
@@ -169,20 +170,6 @@ final class OfflineDownloadPersistenceTest extends TestCase
         $estimateNow = self::getContainer()->get(DownloadEstimateRepositoryInterface::class)->findByPublicId($estimate->getPublicId());
         self::assertSame([EstimateState::Cancelled, CancellationReason::AccountDeparted], [$estimateNow?->getEstimateState(), $estimateNow?->getReason()]);
         self::assertFalse($this->downloads->recordProgress($lease, PreparationStage::Video, 10), 'The work child of a cancelled download writes nothing.');
-    }
-
-    private function device(User $member): PublicId
-    {
-        $device = new PublicId();
-        $this->connection->insert('devices', [
-            'id' => Uuid::v7()->toString(),
-            'public_id' => $device->toString(),
-            'user_id' => $member->getId()->toString(),
-            'device_id' => Uuid::v4()->toString(),
-            'created_at' => '2026-12-17 12:00:00+00',
-        ]);
-
-        return $device;
     }
 
     private function download(User $member, PublicId $device, string $requestId, ?VideoEntity $video = null): OfflineDownload

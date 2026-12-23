@@ -21,6 +21,9 @@ final class ProcessExecutor
     /** Standard error keeps its newest bytes only: callers report its end. */
     public const int ERROR_TAIL_BYTES = NativeExecutionProtocol::ERROR_TAIL_BYTES;
 
+    /** The error text of a command the native daemon ended at its run time limit. */
+    private const string DEADLINE_EXCEEDED = 'Native execution deadline exceeded.';
+
     private static ?NativeExecutionClientInterface $nativeExecution = null;
     private static bool $nativeRequired = false;
 
@@ -59,6 +62,12 @@ final class ProcessExecutor
             throw new RuntimeException('The worker native execution client is unavailable.');
         }
         return self::execWithProcOpen($command, $timeoutSeconds, $continue, $localEnvironment);
+    }
+
+    /** Whether a failed command's error text says that the native daemon ended it at its run time limit. */
+    public static function reachedDeadline(string $error): bool
+    {
+        return str_contains($error, self::DEADLINE_EXCEEDED);
     }
 
     /**

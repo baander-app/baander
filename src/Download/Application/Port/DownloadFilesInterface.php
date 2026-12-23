@@ -33,6 +33,9 @@ interface DownloadFilesInterface
      */
     public function estimateDirectories(): array;
 
+    /** The bytes the download's directory holds, its work included; 0 when it has none. */
+    public function downloadBytes(PublicId $download): int;
+
     public function removeDownload(PublicId $download): void;
 
     public function removeEstimate(PublicId $estimate): void;

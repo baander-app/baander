@@ -8,15 +8,9 @@ use App\Auth\Domain\Model\User;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Download\StubOfflineEncode;
 use App\Tests\Functional\TestCase;
-use App\Transcode\Application\DTO\DownloadEncoder;
-use App\Transcode\Application\DTO\OfflineEncodeRequest;
-use App\Transcode\Application\DTO\OfflineEstimate;
-use App\Transcode\Application\DTO\OfflineEstimateRequest;
-use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Application\Port\OfflineEncodeInterface;
-use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
-use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -30,32 +24,7 @@ final class DownloadPresetTest extends TestCase
     {
         parent::setUp();
         $this->connection = $this->entityManager->getConnection();
-        self::getContainer()->set(OfflineEncodeInterface::class, new class implements OfflineEncodeInterface {
-            public function qualifiedDownloadEncoders(): QualifiedDownloadEncoders
-            {
-                $everyMode = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
-
-                return new QualifiedDownloadEncoders(str_repeat('a', 32), [
-                    new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => $everyMode]),
-                    new DownloadEncoder('libx265', 'hevc', HardwareAccelerator::None, '', [8 => $everyMode, 10 => $everyMode]),
-                ]);
-            }
-
-            public function sampleIdentity(string $videoCodec, bool $keepHdr): string
-            {
-                return $videoCodec . ' ' . str_repeat('a', 32) . ' software';
-            }
-
-            public function encode(OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor): ?int
-            {
-                throw new \LogicException('No media worker runs in these tests.');
-            }
-
-            public function estimate(OfflineEstimateRequest $request, OfflineEncodeMonitorInterface $monitor): ?OfflineEstimate
-            {
-                throw new \LogicException('No media worker runs in these tests.');
-            }
-        });
+        self::getContainer()->set(OfflineEncodeInterface::class, new StubOfflineEncode(['h264', 'hevc']));
     }
 
     public function testAMemberSavesAPresetForADeviceAndListsIt(): void
@@ -246,7 +215,7 @@ final class DownloadPresetTest extends TestCase
         self::assertSame('/api/downloads/' . $download['id'], $response->headers->get('Location'));
         self::assertSame(['queued', 'slot', $tablet->toString()], [$download['state'], $download['reason'], $download['device']]);
         self::assertSame(
-            ['original' => false, 'resolution' => '1080p', 'videoCodec' => 'h264', 'rateMode' => 'bitrate', 'rateValue' => 8_000_000, 'audioStreams' => [1], 'keepHdr' => false],
+            ['original' => false, 'resolution' => '1080p', 'videoCodec' => 'h264', 'rateMode' => 'bitrate', 'rateValue' => 8_000_000, 'audioStreams' => [1], 'subtitles' => [], 'burnInSubtitle' => null, 'keepHdr' => false],
             $download['selection'],
         );
     }
@@ -261,18 +230,23 @@ final class DownloadPresetTest extends TestCase
                 ['streamIndex' => 1, 'codec' => 'aac', 'channels' => 2, 'language' => 'ger', 'title' => 'Deutsch', 'isDefault' => true],
                 ['streamIndex' => 2, 'codec' => 'aac', 'channels' => 2, 'language' => 'eng', 'title' => 'English', 'isDefault' => false],
             ],
-            subtitles: [['index' => 3, 'language' => 'ger', 'codec' => 'subrip']],
+            subtitles: [
+                ['index' => 3, 'language' => 'eng', 'codec' => 'hdmv_pgs_subtitle'],
+                ['index' => 4, 'language' => 'eng', 'codec' => 'subrip'],
+            ],
         );
         $tablet = $this->device($member);
-        $preset = $this->save($member, $tablet, 'Danish first', ['audioLanguages' => ['dan', 'eng'], 'subtitleLanguage' => 'dan']);
+        $preset = $this->save($member, $tablet, 'Danish first', ['audioLanguages' => ['dan', 'eng'], 'subtitleLanguage' => 'eng']);
+        $burnedIn = $this->save($member, $tablet, 'Burned in', ['subtitleLanguage' => 'eng', 'burnInSubtitles' => true]);
+        $german = $this->save($member, $tablet, 'German subtitles', ['subtitleLanguage' => 'ger']);
 
-        $download = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/downloads', $member, $this->start($video, $tablet, $preset['id'])), 201, 'data')['data'];
-
-        self::assertSame([2], $download['selection']['audioStreams']);
-        self::assertSame(
-            ['subtitleStreams' => [], 'burnInSubtitleStream' => null],
-            self::fields($this->storedSelection($download['id']), 'subtitleStreams', 'burnInSubtitleStream'),
+        $selections = array_map(
+            fn (array $saved): array => $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/downloads', $member, $this->start($video, $tablet, $saved['id'])), 201, 'data')['data']['selection'],
+            [$preset, $burnedIn, $german],
         );
+
+        self::assertSame([2], $selections[0]['audioStreams']);
+        self::assertSame([[['s4'], null], [[], 's3'], [[], null]], array_map(static fn (array $selection): array => [$selection['subtitles'], $selection['burnInSubtitle']], $selections));
     }
 
     public function testStartingFromAnHevcPresetOnADeviceThatNoLongerDecodesHevcAnswers409(): void
@@ -422,20 +396,6 @@ final class DownloadPresetTest extends TestCase
         return '/api/devices/' . $device->toString() . '/download-presets' . ($preset === null ? '' : '/' . $preset);
     }
 
-    private function device(User $member): PublicId
-    {
-        $device = new PublicId();
-        $this->connection->insert('devices', [
-            'id' => Uuid::v7()->toString(),
-            'public_id' => $device->toString(),
-            'user_id' => $member->getId()->toString(),
-            'device_id' => Uuid::v4()->toString(),
-            'created_at' => '2026-12-17 12:00:00+00',
-        ]);
-
-        return $device;
-    }
-
     /**
      * @param array<string, mixed> $row
      * @return array<string, mixed> the row's fields of those names, in the row's order
@@ -443,12 +403,6 @@ final class DownloadPresetTest extends TestCase
     private static function fields(array $row, string ...$names): array
     {
         return array_filter($row, static fn (string $name): bool => in_array($name, $names, true), ARRAY_FILTER_USE_KEY);
-    }
-
-    /** @return array<string, mixed> */
-    private function storedSelection(string $download): array
-    {
-        return json_decode((string) $this->connection->fetchOne('SELECT selection FROM offline_downloads WHERE public_id = ?', [$download]), true, flags: JSON_THROW_ON_ERROR);
     }
 
     private function countDownloads(User $member): int

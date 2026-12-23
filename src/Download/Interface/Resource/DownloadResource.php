@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Download\Interface\Resource;
 
 use App\Download\Application\DTO\DownloadView;
+use App\Download\Application\DTO\RequestedRate;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Resource\AbstractResource;
 use DateTimeImmutable;
@@ -17,6 +18,22 @@ use OpenApi\Spec as OA;
     properties: [
         'id' => new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
         'video' => new OA\Schema(description: 'The public ID of the video the download is made from; null once the video is deleted, after which the transfer refuses and the purge releases a prepared file. A file already on a device stays there.', type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN, nullable: true),
+        'title' => new OA\Schema(
+            description: 'What the video plays as in the libraries the member may read now; null when nothing there does',
+            type: 'object',
+            properties: [
+                'name' => new OA\Schema(description: 'The movie\'s title, the episode\'s name, or an extra\'s kind or disc title number, after its movie\'s title if it has one', type: 'string'),
+                'kind' => new OA\Schema(type: 'string', enum: DownloadResource::TITLE_KINDS),
+                'id' => new OA\Schema(description: 'The public ID of the movie, the episode or the extra\'s video placement, which the progress route takes as `titleId`', type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
+                'year' => new OA\Schema(description: 'The movie\'s year or the year the episode aired', type: 'integer', nullable: true),
+                'series' => new OA\Schema(description: 'The series an episode or an extra belongs to', type: 'string', nullable: true),
+                'seasonNumber' => new OA\Schema(type: 'integer', nullable: true),
+                'episodeNumber' => new OA\Schema(type: 'integer', nullable: true),
+            ],
+            required: ['name', 'kind', 'id', 'year', 'series', 'seasonNumber', 'episodeNumber'],
+            nullable: true,
+        ),
+        'fileName' => new OA\Schema(description: 'The name the transfer gives the file, with its extension; null when `title` is', type: 'string', nullable: true),
         'device' => new OA\Schema(description: 'The public ID of the member\'s device the download is for', type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
         'state' => new OA\Schema(type: 'string', enum: DownloadResource::STATES),
         'stage' => new OA\Schema(description: 'The step a preparing or paused download is at, or was at when it failed', type: 'string', enum: DownloadResource::STAGES, nullable: true),
@@ -40,12 +57,14 @@ use OpenApi\Spec as OA;
                 'original' => new OA\Schema(type: 'boolean'),
                 'resolution' => new OA\Schema(type: 'string', nullable: true),
                 'videoCodec' => new OA\Schema(type: 'string', nullable: true),
-                'rateMode' => new OA\Schema(type: 'string', enum: DownloadResource::RATE_MODES, nullable: true),
+                'rateMode' => new OA\Schema(type: 'string', enum: RequestedRate::MODES, nullable: true),
                 'rateValue' => new OA\Schema(type: 'integer', format: 'int64', nullable: true),
                 'audioStreams' => new OA\Schema(type: 'array', items: new OA\Schema(type: 'integer')),
+                'subtitles' => new OA\Schema(description: 'The keys of the subtitle tracks the file carries as soft tracks', type: 'array', items: new OA\Schema(type: 'string')),
+                'burnInSubtitle' => new OA\Schema(description: 'The key of the subtitle track drawn into the picture', type: 'string', nullable: true),
                 'keepHdr' => new OA\Schema(type: 'boolean'),
             ],
-            required: ['original', 'resolution', 'videoCodec', 'rateMode', 'rateValue', 'audioStreams', 'keepHdr'],
+            required: ['original', 'resolution', 'videoCodec', 'rateMode', 'rateValue', 'audioStreams', 'subtitles', 'burnInSubtitle', 'keepHdr'],
         ),
         'estimate' => new OA\Schema(
             description: 'The measured estimate of a quality level: one measured for its samples within 30 days when the download was created, or its own samples\' once they ran',
@@ -74,7 +93,7 @@ use OpenApi\Spec as OA;
         'fetchedAt' => new OA\Schema(type: 'string', format: 'date-time', nullable: true),
         'purgeAfter' => new OA\Schema(description: 'When the server removes the file', type: 'string', format: 'date-time', nullable: true),
     ],
-    required: ['id', 'video', 'device', 'state', 'stage', 'reason', 'progressPercent', 'queuePosition', 'selection', 'estimate', 'fileBytes', 'sha256', 'transferUrl', 'createdAt', 'queuedAt', 'readyAt', 'fetchedAt', 'purgeAfter'],
+    required: ['id', 'video', 'title', 'fileName', 'device', 'state', 'stage', 'reason', 'progressPercent', 'queuePosition', 'selection', 'estimate', 'fileBytes', 'sha256', 'transferUrl', 'createdAt', 'queuedAt', 'readyAt', 'fetchedAt', 'purgeAfter'],
     component: 'DownloadResource',
 )]
 final class DownloadResource extends AbstractResource
@@ -83,7 +102,7 @@ final class DownloadResource extends AbstractResource
 
     public const array STAGES = ['sampling', 'audio', 'video', 'finishing', 'checksum'];
 
-    public const array RATE_MODES = ['quality', 'bitrate', 'size'];
+    public const array TITLE_KINDS = ['movie', 'episode', 'extra'];
 
     public const array REASONS = [
         'slot',
@@ -117,6 +136,8 @@ final class DownloadResource extends AbstractResource
         return [
             'id' => $state->publicId->toString(),
             'video' => $source->video?->toString(),
+            'title' => self::title($source),
+            'fileName' => $source->fileName,
             'device' => $state->devicePublicId->toString(),
             'state' => $state->state->value,
             'stage' => $state->stage?->value,
@@ -130,6 +151,8 @@ final class DownloadResource extends AbstractResource
                 'rateMode' => $selection->rateMode?->value,
                 'rateValue' => $selection->rateValue,
                 'audioStreams' => $selection->audioStreams,
+                'subtitles' => $selection->subtitles,
+                'burnInSubtitle' => $selection->burnInSubtitle,
                 'keepHdr' => $selection->keepHdr,
             ],
             'estimate' => $estimate === null ? null : [
@@ -148,6 +171,22 @@ final class DownloadResource extends AbstractResource
             'readyAt' => self::instant($state->readyAt),
             'fetchedAt' => self::instant($state->fetchedAt),
             'purgeAfter' => self::instant($state->purgeAfter),
+        ];
+    }
+
+    /** @return ?array{name: string, kind: string, id: string, year: ?int, series: ?string, seasonNumber: ?int, episodeNumber: ?int} */
+    private static function title(DownloadView $source): ?array
+    {
+        $title = $source->title;
+
+        return $title === null ? null : [
+            'name' => $title->title,
+            'kind' => $title->kind->value,
+            'id' => $title->id->toString(),
+            'year' => $title->year,
+            'series' => $title->series,
+            'seasonNumber' => $title->seasonNumber,
+            'episodeNumber' => $title->episodeNumber,
         ];
     }
 

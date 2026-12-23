@@ -4,32 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Download;
 
-use App\Auth\Domain\Model\User;
-use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Download\Application\Port\DownloadStorageSpaceInterface;
-use App\Download\Domain\Model\OfflineDownload;
-use App\Download\Domain\Model\DownloadSelection;
-use App\Download\Domain\Model\RateMode;
-use App\Download\Domain\Model\SourcePin;
-use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Shared\Domain\Model\PublicId;
-use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Download\StubDownloadStorageSpace;
+use App\Tests\Fixtures\Download\StubOfflineEncode;
 use App\Tests\Functional\TestCase;
-use App\Transcode\Application\DTO\DownloadEncoder;
-use App\Transcode\Application\DTO\OfflineEncodeRequest;
-use App\Transcode\Application\DTO\OfflineEstimate;
-use App\Transcode\Application\DTO\OfflineEstimateRequest;
-use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
-use App\Transcode\Application\DTO\ScoreBasis;
 use App\Transcode\Application\Port\OfflineEncodeInterface;
-use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
-use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
-use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Administrators see every member's downloads with the storage they account for, discard a
@@ -43,57 +28,14 @@ final class AdminDownloadTest extends TestCase
     private const int GB = 1024 ** 3;
 
     private Connection $connection;
-    private OfflineDownloadRepositoryInterface $downloads;
-
-    /** @var list<string> */
-    private array $directories = [];
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->connection = $this->entityManager->getConnection();
-        $this->downloads = self::getContainer()->get(OfflineDownloadRepositoryInterface::class);
         $container = self::getContainer();
-        $container->set(OfflineEncodeInterface::class, new class implements OfflineEncodeInterface {
-            public function qualifiedDownloadEncoders(): QualifiedDownloadEncoders
-            {
-                $everyMode = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
-
-                return new QualifiedDownloadEncoders(str_repeat('a', 32), [
-                    new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => $everyMode]),
-                ]);
-            }
-
-            public function sampleIdentity(string $videoCodec, bool $keepHdr): string
-            {
-                return $videoCodec . ' ' . str_repeat('a', 32) . ' software';
-            }
-
-            public function encode(OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor): int
-            {
-                $monitor->encoderChosen('libx264', str_repeat('a', 32));
-                new Filesystem()->dumpFile($request->output, 'prepared download');
-
-                return strlen('prepared download');
-            }
-
-            public function estimate(OfflineEstimateRequest $request, OfflineEncodeMonitorInterface $monitor): OfflineEstimate
-            {
-                return new OfflineEstimate(612_345_678, 10, $request->model, 94.25, 88.5, ScoreBasis::Sdr);
-            }
-        });
-        $container->set(DownloadStorageSpaceInterface::class, new class implements DownloadStorageSpaceInterface {
-            public function freeBytes(): int
-            {
-                return PHP_INT_MAX;
-            }
-        });
-    }
-
-    protected function tearDown(): void
-    {
-        new Filesystem()->remove($this->directories);
-        parent::tearDown();
+        $container->set(OfflineEncodeInterface::class, new StubOfflineEncode());
+        $container->set(DownloadStorageSpaceInterface::class, new StubDownloadStorageSpace());
     }
 
     public function testAPlainAdminListsEveryMembersDownloadsWithStorageUseAndTheConsolePrintsTheApiData(): void
@@ -103,7 +45,7 @@ final class AdminDownloadTest extends TestCase
         self::getContainer()->get(LibraryAccessPortInterface::class)->grant($member->getId(), $library->getId());
         $video = $this->video($library);
         $device = $this->device($member);
-        $created = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/downloads', $member, $this->body($video, $device)), 201, 'data')['data'];
+        $created = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/downloads', $member, $this->requestBody($video, $device)), 201, 'data')['data'];
 
         $admin = $this->createAdminUser();
         $response = $this->authenticatedRequest('GET', self::DOWNLOADS, $admin);
@@ -156,17 +98,20 @@ final class AdminDownloadTest extends TestCase
         self::assertStringContainsString('Download test film', $table->getDisplay());
     }
 
-    public function testOnlyASuperAdminChangesDownloadPermissionAndCaps(): void
+    public function testAnEndedDownloadTakesNoSpaceAndOneThatHoldsItsFileTakesTheFiles(): void
     {
-        $member = $this->createTestUser();
-        $uri = '/api/admin/users/' . $member->getPublicId()->toString() . '/settings/';
-        $admin = $this->createAdminUser();
-        $superAdmin = $this->createSuperAdminUser();
-
-        foreach (['download.allowed' => false, 'download.max_quality' => '720p', 'download.max_active' => 2] as $key => $value) {
-            self::assertSame(403, $this->authenticatedRequest('PUT', $uri . $key, $admin, ['value' => $value])->getStatusCode(), $key);
-            self::assertSame($value, $this->assertJsonResponse($this->authenticatedRequest('PUT', $uri . $key, $superAdmin, ['value' => $value]), 200, 'data')['data']['value'], $key);
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $video = $this->video($library);
+        $device = $this->device($member);
+        $file = 'file_bytes = 24, reserved_bytes = 4096, sha256 = \'' . str_repeat('b', 64) . '\', ready_at = clock_timestamp()';
+        foreach (["state = 'released', reason = NULL, " . $file, "state = 'failed', reason = 'encode_failed', reserved_bytes = 4096", "state = 'ready', reason = NULL, " . $file, "state = 'preparing', reason = NULL, stage = 'video', reserved_bytes = 4096"] as $assignments) {
+            $this->assign($this->download($member, $video, $device), $assignments);
         }
+
+        $rows = $this->assertJsonResponse($this->authenticatedRequest('GET', self::DOWNLOADS, $this->createAdminUser()), 200, 'data')['data'];
+
+        self::assertEqualsCanonicalizing(['released' => 0, 'failed' => 0, 'ready' => 24, 'preparing' => 4096], array_column($rows, 'sizeBytes', 'state'));
     }
 
     public function testDiscardingAReadyDownloadFreesItsStorageAndAdmitsTheWaitingConversion(): void
@@ -254,29 +199,6 @@ final class AdminDownloadTest extends TestCase
         return $command;
     }
 
-    private function download(User $member, VideoEntity $video, PublicId $device): PublicId
-    {
-        $download = OfflineDownload::request(
-            $member->getId(),
-            $device,
-            $video->getId(),
-            DownloadSelection::converted('source', 'h264', RateMode::Bitrate, 4_000_000, [1]),
-            new SourcePin($video->getHash(), 4096, 1_765_000_000),
-            Uuid::v4()->toString(),
-        );
-        $this->downloads->add($download);
-
-        return $download->getPublicId();
-    }
-
-    private function assign(PublicId $download, string $assignments): void
-    {
-        $this->connection->executeStatement(
-            'UPDATE offline_downloads SET ' . $assignments . ' WHERE public_id = ?',
-            [$download->toString()],
-        );
-    }
-
     /** @return array{string, ?string} */
     private function discardedState(PublicId $download): array
     {
@@ -284,38 +206,6 @@ final class AdminDownloadTest extends TestCase
         self::assertIsArray($row);
 
         return [(string) $row['state'], $row['reason'] === null ? null : (string) $row['reason']];
-    }
-
-    private function device(User $member): PublicId
-    {
-        $device = new PublicId();
-        $this->connection->insert('devices', [
-            'id' => Uuid::v7()->toString(),
-            'public_id' => $device->toString(),
-            'user_id' => $member->getId()->toString(),
-            'device_id' => Uuid::v4()->toString(),
-            'created_at' => '2026-12-17 12:00:00+00',
-        ]);
-
-        return $device;
-    }
-
-    /** @return array<string, mixed> */
-    private function body(VideoEntity $video, PublicId $device): array
-    {
-        return [
-            'requestId' => Uuid::v4()->toString(),
-            'video' => $video->getPublicId()->toString(),
-            'deviceId' => $device->toString(),
-            'device' => ['containers' => ['mp4'], 'videoCodecs' => ['h264'], 'audioCodecs' => ['aac'], 'screenClass' => 'desktop'],
-            'selection' => [
-                'resolution' => 'source',
-                'videoCodec' => 'h264',
-                'audioStreams' => [1],
-                'rateMode' => 'bitrate',
-                'rateValue' => 4_000_000,
-            ],
-        ];
     }
 
     /**

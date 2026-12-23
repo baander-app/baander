@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Download\Application\Service;
 
+use App\Download\Application\DTO\StorageRoom;
+use App\Download\Application\Port\DownloadFilesInterface;
 use App\Download\Application\Port\DownloadStorageSpaceInterface;
 use App\Download\Application\Settings\DownloadSettingDefinitions;
 use App\Download\Domain\Model\DownloadLease;
@@ -19,12 +21,18 @@ use App\Shared\Application\Port\TransactionPortInterface;
  * Admits a conversion to work once the download storage limit and the file system hold its
  * reservation, in queue order: a download waits for storage while one queued before it does. A
  * reservation the limit alone cannot hold fails the download, and a lowered limit removes nothing.
+ * The free space also holds the reservations of the conversions in work, and of the download's own
+ * only what its work has not written yet.
  *
- * A size not yet measured reserves nothing: a quality level without an estimate is admitted, and
- * its work child admits it again with the reservation its samples call for. Every decision holds
- * the admission lock. The downloads waiting for storage are admitted again in a transaction of
- * their own, before a request decides and after a cancellation frees storage, so no transaction
- * that inserts a download, and so checks its foreign keys, holds another download's row.
+ * A size not yet measured reserves nothing: a quality level without an estimate is admitted while
+ * the file system has room for its samples, and its work child admits it again with the
+ * reservation they call for. A download whose encode filled the file system waits for storage with
+ * its work, and only the end of another download, a request or the purge decides about it again.
+ *
+ * Every decision holds the admission lock. The downloads waiting for storage are admitted again in
+ * a transaction of their own, before a request decides and after a cancellation frees storage, so
+ * no transaction that inserts a download, and so checks its foreign keys, holds another download's
+ * row.
  */
 final readonly class StorageAdmission
 {
@@ -37,27 +45,9 @@ final readonly class StorageAdmission
         private OfflineDownloadRepositoryInterface $downloads,
         private SystemSettingsPortInterface $settings,
         private DownloadStorageSpaceInterface $space,
+        private DownloadFilesInterface $files,
         private TransactionPortInterface $transaction,
     ) {
-    }
-
-    /**
-     * What a reservation waits for: a slot when it is admitted, or storage while the limit, the
-     * file system or a download queued before it holds it back; the failure when the limit alone
-     * cannot hold it.
-     *
-     * @param int $reservation 0 for a size not yet measured
-     * @param ?int $freeBytes null when the file system could not be read, which holds nothing back
-     */
-    public static function verdict(int $reservation, int $limit, int $inUse, ?int $freeBytes, bool $queueAhead): QueueReason|FailureReason
-    {
-        return match (true) {
-            $reservation > $limit => FailureReason::ServerStorageFull,
-            $queueAhead => QueueReason::Storage,
-            $reservation === 0 => QueueReason::Slot,
-            $inUse + $reservation > $limit, $freeBytes !== null && $freeBytes < $reservation => QueueReason::Storage,
-            default => QueueReason::Slot,
-        };
     }
 
     /**
@@ -67,7 +57,7 @@ final readonly class StorageAdmission
     public function admit(OfflineDownload $download): void
     {
         $this->downloads->lockAdmission();
-        self::apply($download, $this->verdictFor($download->getReservedBytes(), $this->downloads->waitsForStorageAhead($download)));
+        self::apply($download, $this->verdict($download, $download->getReservedBytes()));
     }
 
     /**
@@ -84,7 +74,7 @@ final readonly class StorageAdmission
 
         return $this->transaction->run(function () use ($lease, $download, $estimate, $reservation): bool {
             $this->downloads->lockAdmission();
-            $verdict = $this->verdictFor($reservation, $this->downloads->waitsForStorageAhead($download));
+            $verdict = $this->verdict($download, $reservation);
             if ($verdict === QueueReason::Slot) {
                 return $this->downloads->recordEstimate($lease, $estimate, $reservation);
             }
@@ -96,38 +86,46 @@ final readonly class StorageAdmission
 
     /**
      * Admits the downloads waiting for storage that it now holds, oldest first, and stops at the
-     * first it does not hold. Runs in a transaction of its own; the storage in use is read once
-     * and grows by each reservation it admits.
+     * first it does not hold. Runs in a transaction of its own; the room is read once and shrinks
+     * by each reservation it admits.
      */
     public function readmit(): void
     {
         $this->transaction->run(function (): void {
             $this->downloads->lockAdmission();
-            $limit = $this->limit();
-            $inUse = $this->downloads->storageInUse();
-            $free = $this->space->freeBytes();
+            $room = $this->room();
             foreach ($this->downloads->lockWaitingForStorage(self::READMISSION_BATCH) as $waiting) {
-                $verdict = self::verdict($waiting->getReservedBytes(), $limit, $inUse, $free, false);
+                $verdict = $room->verdict($waiting->getReservedBytes(), $this->files->downloadBytes($waiting->getPublicId()), false);
                 if ($verdict === QueueReason::Storage) {
                     return;
                 }
                 self::apply($waiting, $verdict);
                 $this->downloads->save($waiting);
                 if ($verdict === QueueReason::Slot) {
-                    $inUse += $waiting->getReservedBytes();
+                    $room = $room->admitting($waiting->getReservedBytes());
                 }
             }
         });
     }
 
-    private function verdictFor(int $reservation, bool $queueAhead): QueueReason|FailureReason
-    {
-        return self::verdict($reservation, $this->limit(), $this->downloads->storageInUse(), $this->space->freeBytes(), $queueAhead);
-    }
-
-    private function limit(): int
+    /** The download storage limit in bytes. */
+    public function limit(): int
     {
         return (int) $this->settings->get(DownloadSettingDefinitions::STORAGE_LIMIT_GB) * self::BYTES_PER_GB;
+    }
+
+    private function verdict(OfflineDownload $download, int $reservation): QueueReason|FailureReason
+    {
+        return $this->room()->verdict(
+            $reservation,
+            $this->files->downloadBytes($download->getPublicId()),
+            $this->downloads->waitsForStorageAhead($download),
+        );
+    }
+
+    private function room(): StorageRoom
+    {
+        return new StorageRoom($this->limit(), $this->downloads->storageInUse(), $this->downloads->storageReserved(), $this->space->freeBytes());
     }
 
     private static function apply(OfflineDownload $download, QueueReason|FailureReason $verdict): void

@@ -34,7 +34,7 @@ final class DownloadMuxMediaTest extends TestCase
         $tracks = [];
         foreach ($video->probe->audioStreams as $ordinal => $track) {
             $path = sprintf('%s/audio-%d.mp4', $this->work, $ordinal);
-            $commands[] = $audio->build($input, $track, $ordinal, ['aac'], $manifest->plan->start(), self::DURATION, $path);
+            $commands[] = $audio->build($input, $track, $ordinal, $ordinal === 0, $manifest->plan->start(), self::DURATION, $path);
             self::assertSame(0, ProcessExecutor::exec(end($commands), 300)['code']);
             $tracks[] = new MuxTrack($path, $track->language, $track->title);
         }

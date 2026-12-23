@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Download;
 
 use App\Auth\Application\Command\User\DisableUserCommand;
-use App\Auth\Application\Port\CurrentUserAuthorityReader;
-use App\Auth\Application\Port\GuestAccountsInterface;
 use App\Auth\Domain\Model\GuestAccountExpiry;
-use App\Catalog\Application\Port\VideoPortInterface;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Download\Application\DTO\DownloadRefusal;
 use App\Download\Application\Service\DownloadEligibility;
@@ -20,7 +17,6 @@ use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\Party\PartyFixtures;
 use App\Tests\Functional\TestCase;
-use App\UserPreference\Application\Port\UserSettingsContractInterface;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -126,18 +122,9 @@ final class DownloadEligibilityTest extends TestCase
         self::assertNull($withOwnAccess);
     }
 
-    /** The container removes the service while nothing uses it, so the test builds it from the services it reads. */
     private function eligibility(): DownloadEligibility
     {
-        $container = self::getContainer();
-
-        return new DownloadEligibility(
-            $container->get(CurrentUserAuthorityReader::class),
-            $container->get(GuestAccountsInterface::class),
-            $container->get(UserSettingsContractInterface::class),
-            $container->get(PlaybackMediaAccessInterface::class),
-            $container->get(VideoPortInterface::class),
-        );
+        return self::getContainer()->get(DownloadEligibility::class);
     }
 
     /**

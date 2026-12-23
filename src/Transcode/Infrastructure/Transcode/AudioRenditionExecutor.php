@@ -28,8 +28,6 @@ final class AudioRenditionExecutor
 {
     private const int TIMEOUT_SECONDS = 3600;
     private const int PROBE_TIMEOUT_SECONDS = 60;
-    /** The reason native execution gives for a command it stopped at its deadline. */
-    private const string DEADLINE_EXCEEDED = 'Native execution deadline exceeded.';
 
     public function __construct(
         private readonly MediaExecutionPolicy $executionPolicy,
@@ -217,7 +215,7 @@ final class AudioRenditionExecutor
     private static function probeOutcome(array $probe): string
     {
         return match (true) {
-            str_contains($probe['error'], self::DEADLINE_EXCEEDED) => sprintf('timed out after %d seconds', self::PROBE_TIMEOUT_SECONDS),
+            ProcessExecutor::reachedDeadline($probe['error']) => sprintf('timed out after %d seconds', self::PROBE_TIMEOUT_SECONDS),
             $probe['code'] !== 0 => sprintf('exited with code %d', $probe['code']),
             default => 'named no codec',
         };
