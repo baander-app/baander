@@ -43,6 +43,8 @@ jobs:
         steps:
             -   name: Install the Qt and media build toolchain
                 run: |
+                    # The install leaves out a repository whose mirror timed out.
+                    for pause in 20 60 120; do zypper --non-interactive refresh && break; sleep "$pause"; done
                     zypper --non-interactive install --no-recommends \
                       git-core cmake ninja make gcc-c++ nasm nodejs-default python3 \
                       rpm-build \
