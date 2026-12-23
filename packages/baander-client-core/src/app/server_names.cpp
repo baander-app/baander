@@ -1,10 +1,12 @@
 #include "baander/client/app/server_names.h"
 
 #include "baander/client/app/admin_people_names.h"
+#include "baander/client/app/favorite_names.h"
 #include "baander/client/app/library_names.h"
 #include "baander/client/app/music_names.h"
 #include "baander/client/app/search_names.h"
 #include "baander/client/app/settings_names.h"
+#include "baander/client/app/video_names.h"
 
 namespace baander::client {
 
@@ -12,10 +14,12 @@ void addServerNames(Registry &names, Loop &loop, AccountSession &session, LiveUp
 {
     ApiClient &api = session.api();
     addLibraryNames(names, loop, api, live);
+    addFavoriteNames(names, loop, api, live);
     addMusicNames(names, loop, api, live);
     addSearchNames(names, loop, api, live);
     addAdminPeopleNames(names, loop, api, live);
     addSettingsNames(names, loop, session, live);
+    addVideoNames(names, loop, api, live);
 }
 
 } // namespace baander::client

@@ -10,6 +10,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -50,11 +51,6 @@ FocusScope {
     activeFocusOnTab: true
     anchors.fill: parent
 
-    function param(name) {
-        if (!root.params || root.params[name] === undefined) return "";
-        return String(root.params[name]);
-    }
-
     function focusInitial() { root.forceActiveFocus(); }
 
     function encode(value) {
@@ -65,42 +61,24 @@ FocusScope {
         if (root.router && typeof root.router.navigate === "function") root.router.navigate(path);
     }
 
-    function reload() {
-        discoveryRead.load();
-        collectionsRead.load();
-        recentRead.load();
-        continueRowItem.load();
-        upNextRowItem.load();
-    }
-
-    function load() { root.reload(); }
-
-    Component.onCompleted: root.reload()
-
-    DesktopLiveRead {
+    ClientRead {
         id: discoveryRead
-        api: root.api
-        path: "/api/movies/discovery"
-        failure: "Could not load the movie library. Try again."
-        families: ["catalog"]
+        client: root.client
+        name: "movies.discovery"
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: collectionsRead
-        api: root.api
-        path: "/api/movies/collections"
-        query: ({ limit: 6 })
-        failure: "Could not load your collections."
-        families: ["catalog"]
+        client: root.client
+        name: "movies.collections"
+        parameters: ({ limit: 6 })
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: recentRead
-        api: root.api
-        path: "/api/user/movies/recent"
-        query: ({ limit: 6 })
-        failure: "Could not load recently watched movies."
-        families: ["activity"]
+        client: root.client
+        name: "movies.recent"
+        parameters: ({ limit: 6 })
     }
 
     Rectangle {
@@ -199,7 +177,7 @@ FocusScope {
                 emptyTitle: "Your movie library is empty."
                 emptyDescription: "Movies will appear here after a library scan."
                 loadingText: "Loading movies…"
-                onRetryRequested: root.reload()
+                onRetryRequested: discoveryRead.retry()
             }
 
             Rectangle {
@@ -253,7 +231,7 @@ FocusScope {
                     DesktopText {
                         width: parent.width
                         visible: text.length > 0
-                        text: root.featuredMeta(root.featured)
+                        text: String(root.featured && root.featured.minutesLine || "")
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
                         elide: Text.ElideRight
@@ -308,6 +286,7 @@ FocusScope {
                 DesktopVideoMenu {
                     id: featuredMenu
                     objectName: "moviesFeaturedMenu"
+                    client: root.client
                     api: root.api
                     controller: root.controller
                     router: root.router
@@ -322,6 +301,7 @@ FocusScope {
                 id: continueRowItem
                 width: parent.width
                 kind: "movie"
+                client: root.client
                 api: root.api
                 controller: root.controller
                 auth: root.auth
@@ -335,6 +315,7 @@ FocusScope {
                 upNext: true
                 // The movie library lists episodes only when there are some to go on with.
                 visible: items.length > 0 || failed
+                client: root.client
                 api: root.api
                 controller: root.controller
                 auth: root.auth
@@ -379,6 +360,7 @@ FocusScope {
                         model: DesktopRowModel { items: root.recentlyAdded }
                         delegate: DesktopMovieCard {
                             movie: JSON.parse(model.json)
+                            client: root.client
                             api: root.api
                             controller: root.controller
                             router: root.router
@@ -454,7 +436,7 @@ FocusScope {
                         text: "Retry Recently Watched"
                         size: "sm"
                         variant: "ghost"
-                        onClicked: recentRead.load()
+                        onClicked: recentRead.retry()
                     }
                 }
 
@@ -467,6 +449,7 @@ FocusScope {
                         model: DesktopRowModel { items: root.recentlyWatched }
                         delegate: DesktopMovieCard {
                             movie: JSON.parse(model.json)
+                            client: root.client
                             api: root.api
                             controller: root.controller
                             router: root.router
@@ -632,7 +615,7 @@ FocusScope {
                         text: "Retry collections"
                         size: "sm"
                         variant: "ghost"
-                        onClicked: collectionsRead.load()
+                        onClicked: collectionsRead.retry()
                     }
                 }
 
@@ -660,17 +643,8 @@ FocusScope {
 
     DesktopAddToCollectionDialog {
         id: addDialogItem
-        api: root.api
+        client: root.client
         onCreateCollectionRequested: root.navigate("/movies/collections")
-    }
-
-    function featuredMeta(movie) {
-        if (!movie) return "";
-        const parts = [];
-        if (movie.year !== undefined && movie.year !== null) parts.push(String(movie.year));
-        if (movie.runtime !== undefined && movie.runtime !== null) parts.push(String(movie.runtime) + " min");
-        if (typeof movie.rating === "number") parts.push(movie.rating.toFixed(1) + " rating");
-        return parts.join(" · ");
     }
 
     function addToCollection(movie) { addDialogItem.openFor(movie.publicId, movie.title); }

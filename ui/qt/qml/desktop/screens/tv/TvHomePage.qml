@@ -4,6 +4,7 @@ import QtQuick
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -29,6 +30,7 @@ FocusScope {
         id: browserItem
         anchors.fill: parent
         focus: true
+        client: root.client
         api: root.api
         controller: root.controller
         auth: root.auth

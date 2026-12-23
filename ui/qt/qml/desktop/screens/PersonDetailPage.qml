@@ -3,13 +3,12 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Person profile with biography facts, credit-kind tabs, credit search and paging from
- * `GET /api/people/{publicId}` and `/api/people/{publicId}/credits`.
+ * Person profile with biography facts, credit-kind tabs, credit search and paging.
  */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
@@ -30,23 +29,18 @@ FocusScope {
     property string queryText: ""
 
     readonly property string personId: root.param("publicId")
-    readonly property var kinds: [
-        { key: "movie", label: "Movies", countField: "movieCount" },
-        { key: "series", label: "TV series", countField: "seriesCount" },
-        { key: "episode", label: "Episodes", countField: "episodeCount" },
-        { key: "song", label: "Songs", countField: "songCount" },
-        { key: "album", label: "Albums", countField: "albumCount" }
-    ]
+    /** The kinds of work a route may ask for. */
+    readonly property var kinds: ["movie", "series", "episode", "song", "album"]
     readonly property string displayTitle: root.notFound ? "Person not found"
         : (root.person && root.person.name ? String(root.person.name) : "Person")
     // As text, the tabs change only when a label does, which keeps the keyboard focus in them.
-    readonly property string kindTabsJson: JSON.stringify(root.buildKindTabs())
+    readonly property string kindTabsJson: JSON.stringify(root.person ? root.person.creditKinds : [])
     readonly property var kindTabs: JSON.parse(root.kindTabsJson)
-    readonly property var facts: root.buildFacts()
+    readonly property var facts: root.person ? root.person.facts : []
     readonly property bool profileEmpty: !root.profileLoading && root.profileError.length === 0
         && (root.notFound || root.person === null)
-    readonly property alias totalPages: creditsRead.lastPage
-    readonly property alias currentPage: creditsRead.currentPage
+    readonly property alias totalPages: creditsRead.pages
+    readonly property alias currentPage: creditsRead.page
     readonly property bool creditsEmpty: !root.creditsLoading && root.creditsError.length === 0
         && root.credits.length === 0
     readonly property string creditsEmptyText: root.queryText.length > 0 ? "No matching credits."
@@ -89,32 +83,6 @@ FocusScope {
         try { root.router.navigate(path); } finally { root.selfNavigating = false; }
     }
 
-    function kindKnown(kind) {
-        for (let i = 0; i < root.kinds.length; ++i) {
-            if (root.kinds[i].key === kind) return true;
-        }
-        return false;
-    }
-
-    function defaultKindFor(person) {
-        if (!person) return "movie";
-        for (let i = 0; i < root.kinds.length; ++i) {
-            const entry = root.kinds[i];
-            if (Number(person[entry.countField]) > 0) return entry.key;
-        }
-        return "movie";
-    }
-
-    function buildKindTabs() {
-        const tabs = [];
-        for (let i = 0; i < root.kinds.length; ++i) {
-            const entry = root.kinds[i];
-            const count = root.person ? Number(root.person[entry.countField]) || 0 : 0;
-            tabs.push({ key: entry.key, label: entry.label + " (" + count + ")" });
-        }
-        return tabs;
-    }
-
     function buildPath() {
         const parts = [];
         if (root.creditsKind.length > 0) parts.push("kind=" + root.encode(root.creditsKind));
@@ -125,31 +93,28 @@ FocusScope {
 
     function load() {
         const kind = root.queryParam("kind", "");
-        root.creditsKind = root.kindKnown(kind) ? kind : root.person ? root.defaultKindFor(root.person) : "";
+        root.creditsKind = root.kinds.includes(kind) ? kind : root.person ? root.person.creditKind : "";
         root.queryText = root.queryParam("q", "");
         root.creditsPage = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
-        root.reloadBoth();
     }
 
     function reloadBoth() {
-        personRead.load();
-        creditsRead.load();
+        personRead.retry();
+        creditsRead.retry();
     }
 
     function selectKind(kind) {
-        if (!root.kindKnown(kind) || kind === root.creditsKind) return;
+        if (!root.kinds.includes(kind) || kind === root.creditsKind) return;
         root.creditsKind = kind;
         root.creditsPage = 1;
         root.navigate(root.buildPath());
-        creditsRead.load();
     }
 
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.creditsPage = 1;
         root.navigate(root.buildPath());
-        creditsRead.load();
     }
 
     function setPage(nextPage) {
@@ -157,22 +122,6 @@ FocusScope {
         if (target === root.currentPage && root.credits.length > 0) return;
         root.creditsPage = target;
         root.navigate(root.buildPath());
-        creditsRead.load();
-    }
-
-    function creditLabel(credit) {
-        if (!credit) return "";
-        const job = credit.job || credit.role || "";
-        const character = credit.characterName ? " as " + String(credit.characterName) : "";
-        const credited = credit.creditedName ? " (credited as " + String(credit.creditedName) + ")" : "";
-        return String(job) + character + credited;
-    }
-
-    function workRolesText(work) {
-        if (!work || !work.roles || work.roles.length === 0) return "";
-        const labels = [];
-        for (let i = 0; i < work.roles.length; ++i) labels.push(root.creditLabel(work.roles[i]));
-        return labels.join(" · ");
     }
 
     function workPath(work) {
@@ -193,25 +142,6 @@ FocusScope {
         if (path.length > 0) root.navigate(path);
     }
 
-    function buildFacts() {
-        const list = [];
-        const person = root.person;
-        if (!person) return list;
-        if (person.birthDate) list.push({ label: "Born", value: String(person.birthDate) });
-        if (person.deathDate) list.push({ label: "Died", value: String(person.deathDate) });
-        else if (person.isDeceased) list.push({ label: "Died", value: "Date unknown" });
-        if (person.age !== undefined && person.age !== null) {
-            list.push({ label: person.isDeceased ? "Age at death" : "Age", value: String(person.age) });
-        }
-        if (person.birthplace) list.push({ label: "Birthplace", value: String(person.birthplace) });
-        if (person.sex) list.push({ label: "Sex", value: String(person.sex) });
-        if (person.gender) list.push({ label: "Gender", value: String(person.gender) });
-        if (person.aliases && person.aliases.length > 0) {
-            list.push({ label: "Also known as", value: person.aliases.join(", ") });
-        }
-        return list;
-    }
-
     Component.onCompleted: root.load()
 
     Connections {
@@ -221,29 +151,23 @@ FocusScope {
         function onRouteChanged() { if (root.selfNavigating) return; root.load(); }
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: personRead
-        api: root.api
-        path: root.personId.length > 0 ? "/api/people/" + root.encode(root.personId) : ""
-        failure: "Unable to load results. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "people.person"
+        parameters: ({ personId: root.personId })
         onChanged: {
-            if (!root.person || root.creditsKind.length > 0) return;
-            root.creditsKind = root.defaultKindFor(root.person);
-            creditsRead.load();
+            if (root.person && root.creditsKind.length === 0) root.creditsKind = root.person.creditKind;
         }
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: creditsRead
-        api: root.api
-        path: root.creditsKind.length > 0 ? personRead.path + "/credits" : ""
-        query: ({ kind: root.creditsKind, q: root.queryText })
-        limit: 50
-        failure: "Unable to load results. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "people.credits"
+        parameters: Object.assign({ personId: root.personId, kind: root.creditsKind },
+            root.queryText.length > 0 ? { q: root.queryText } : {})
+        active: root.creditsKind.length > 0
     }
 
     Rectangle {
@@ -411,7 +335,7 @@ FocusScope {
                     emptyTitle: "Credits"
                     emptyDescription: root.creditsEmptyText
                     loadingText: "Loading credits…"
-                    onRetryRequested: creditsRead.load()
+                    onRetryRequested: creditsRead.retry()
                 }
 
                 Column {
@@ -450,7 +374,7 @@ FocusScope {
 
                                 DesktopText {
                                     width: parent.width
-                                    text: root.workRolesText(workRow.work)
+                                    text: workRow.work.roleLine
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                     elide: Text.ElideRight

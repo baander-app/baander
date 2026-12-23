@@ -1,4 +1,5 @@
 #include "desktop/desktop_files.h"
+#include "facts.h"
 #include "playback/audio_settings.h"
 #include "scripted_client.h"
 #include "typography/fonts.h"
@@ -31,6 +32,7 @@ public slots:
         qmlRegisterType<baander::playback::AudioSettings>("Baander.Test", 1, 0, "AudioSettings");
         qmlRegisterType<baander::desktop::DesktopFiles>("Baander.Test", 1, 0, "DesktopFiles");
         qmlRegisterType<baander::desktop::test::ScriptedClient>("Baander.Test", 1, 0, "ScriptedClient");
+        qmlRegisterType<baander::desktop::test::Facts>("Baander.Test", 1, 0, "Facts");
     }
 };
 

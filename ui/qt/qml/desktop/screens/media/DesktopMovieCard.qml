@@ -9,6 +9,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var movie: ({})
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -26,7 +27,7 @@ FocusScope {
         const value = Number(root.movie && root.movie.progress);
         return isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
     }
-    readonly property string metaText: root.buildMeta()
+    readonly property string metaText: String(root.movie && root.movie.cardLine || "")
     readonly property real posterHeight: Math.round(root.width * 3 / 2)
 
     readonly property alias poster: posterArt
@@ -42,13 +43,6 @@ FocusScope {
     implicitHeight: root.posterHeight + 8 + captionRow.height
     height: implicitHeight
     activeFocusOnTab: true
-
-    function buildMeta() {
-        const parts = [];
-        if (root.movie && root.movie.year !== undefined && root.movie.year !== null) parts.push(String(root.movie.year));
-        if (root.movie && typeof root.movie.rating === "number") parts.push(root.movie.rating.toFixed(1));
-        return parts.join(" · ");
-    }
 
     function openDetail() { videoMenu.openDetails(); }
 
@@ -206,6 +200,7 @@ FocusScope {
 
     DesktopVideoMenu {
         id: videoMenu
+        client: root.client
         api: root.api
         controller: root.controller
         router: root.router

@@ -42,6 +42,10 @@ Json placeAfter(Parts parts, const Json &place, std::size_t count, const Json &b
         if (place.integer() < meta["last_page"].integer()) next = place.integer() + 1;
         break;
     case Parts::Offset:
+        if (body["data"].contains("nextOffset")) {
+            next = Json(body["data"]["nextOffset"].maybeInteger());
+            break;
+        }
         next = place.integer() + static_cast<std::int64_t>(count);
         if (next.integer() >= meta["total"].integer()) next = {};
         break;
@@ -49,6 +53,24 @@ Json placeAfter(Parts parts, const Json &place, std::size_t count, const Json &b
     }
     // A server that stands still would be asked for ever.
     return next == place ? Json() : next;
+}
+
+/** Sets the item's members in each object that has its `publicId`. False when there is none. */
+bool mergeInto(Json &value, const Json &item)
+{
+    bool found = false;
+    if (value.isArray()) {
+        for (Json &entry : value.mutableItems()) found |= mergeInto(entry, item);
+        return found;
+    }
+    std::vector<std::string> nested;
+    for (const auto &[name, member] : value.members()) {
+        if (member.isArray() || member.isObject()) nested.push_back(name);
+    }
+    for (const std::string &name : nested) found |= mergeInto(value.member(name), item);
+    if (value["publicId"] != item["publicId"]) return found;
+    for (const auto &[name, member] : item.members()) value.set(name, member);
+    return true;
 }
 
 } // namespace
@@ -76,6 +98,12 @@ Resource::Resource(Loop &loop, ApiClient &api, LiveUpdates &live)
     : loop_(loop)
     , api_(api)
     , schedule_(loop, live, [this] { refresh(); })
+    , expiry_(loop, [this] {
+        expiryAhead_ = false;
+        // The schedule reads what has expired only with a live session.
+        if (schedule_.isHeld()) schedule_.expire();
+        else refresh();
+    })
 {
     scope_.connect(schedule_.newerHeldChanged, [this] {
         set(state_.newerHeld, schedule_.isNewerHeld());
@@ -135,6 +163,12 @@ void Resource::more()
     tell();
 }
 
+void Resource::setShown(bool shown)
+{
+    schedule_.setShown(shown);
+    awaitExpiry();
+}
+
 void Resource::setHeld(bool held)
 {
     if (held && run_ && !state_.loading) drop();
@@ -142,21 +176,30 @@ void Resource::setHeld(bool held)
     tell();
 }
 
+void Resource::playerClosed()
+{
+    if (!schedule_.isLive()) refresh();
+}
+
 void Resource::merge(const Json &item)
 {
     const Json &id = item["publicId"];
     if (id.isNull()) return;
     const auto merged = [&](Json &into, const std::function<void(Json &)> &describe) {
-        if (into["publicId"] != id) return;
-        for (const auto &[name, value] : item.members()) into.set(name, value);
-        if (describe) describe(into);
+        if (mergeInto(into, item) && describe) describe(into);
     };
     Json value = state_.value;
-    merged(value, request_.describeValue);
-    set(state_.value, std::move(value));
     Json::Array rows = serverRows();
+    if (const std::string &list = request_.rowsIn; !list.empty() && value["publicId"] == id && item[list].isArray()) {
+        rows = item[list].items();
+        if (request_.describeRow) std::ranges::for_each(rows, request_.describeRow);
+    }
+    merged(value, request_.describeValue);
+    if (!request_.rowsIn.empty()) value.remove(request_.rowsIn);
+    set(state_.value, std::move(value));
     for (Json &row : rows) merged(row, request_.describeRow);
     showRows(std::move(rows));
+    if (run_) refresh();
     tell();
 }
 
@@ -250,6 +293,7 @@ void Resource::show(const Json &meta, Json next)
     set(state_.loading, false);
     set(state_.loadingMore, false);
     run_.reset();
+    awaitExpiry();
     schedule_.ended(true);
     tell();
 }
@@ -286,6 +330,21 @@ void Resource::clear()
     set(state_.outdated, false);
     set(state_.loading, false);
     set(state_.loadingMore, false);
+    awaitExpiry();
+}
+
+void Resource::awaitExpiry()
+{
+    if (!request_.rowsExpire) return;
+    std::optional<WallTime> first;
+    for (const Json &row : state_.rows) {
+        const auto expiry = parseIsoTime(row["expiresAt"].string());
+        if (expiry && (!first || *expiry < *first)) first = expiry;
+    }
+    // Waited for once: a clock ahead of the server's would otherwise read without a pause.
+    if (std::exchange(firstExpiry_, first) != first) expiryAhead_ = first.has_value();
+    if (expiryAhead_ && schedule_.isShown()) expiry_.start(std::max(milliseconds(0), *first - loop_.wallNow()));
+    else expiry_.stop();
 }
 
 void Resource::drop()

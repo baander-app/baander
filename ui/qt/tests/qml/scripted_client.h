@@ -37,6 +37,9 @@ class ScriptedClient : public ClientNames, private client::Http, private client:
     Q_PROPERTY(QVariantMap account READ account WRITE setAccount NOTIFY accountChanged)
     /** How often the client asked for it. */
     Q_PROPERTY(int accountReads READ accountReads NOTIFY accountReadsChanged)
+
+    /** False for a server without a live session, on which a page reads again for reasons of its own only. To be set at the start. */
+    Q_PROPERTY(bool connects MEMBER connects_)
     /** Changes are announced. A page that opens earlier reads its data a second time when this comes. */
     Q_PROPERTY(bool current READ isCurrent NOTIFY currentChanged)
 
@@ -78,6 +81,7 @@ private:
 
     QJSValue server_;
     QStringList families_;
+    bool connects_ = true;
     std::shared_ptr<Connection> connection_;
     QTimer health_;
     QVariantMap account_;

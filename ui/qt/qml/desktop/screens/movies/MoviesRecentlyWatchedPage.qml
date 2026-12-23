@@ -3,10 +3,11 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Member's recently watched movies (`GET /api/user/movies/recent`) with paging. */
+/** Member's recently watched movies with paging. */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -21,8 +22,8 @@ FocusScope {
     readonly property alias errorMessage: pageRead.errorMessage
     property alias page: pageRead.page
 
-    readonly property alias totalPages: pageRead.lastPage
-    readonly property alias currentPage: pageRead.currentPage
+    readonly property alias totalPages: pageRead.pages
+    readonly property alias currentPage: pageRead.page
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.movies.length === 0
 
     readonly property alias stateView: stateViewItem
@@ -34,11 +35,6 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
     anchors.fill: parent
-
-    function param(name) {
-        if (!root.params || root.params[name] === undefined) return "";
-        return String(root.params[name]);
-    }
 
     function focusInitial() { root.forceActiveFocus(); }
 
@@ -56,24 +52,20 @@ FocusScope {
 
     function load() {
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
-        pageRead.load();
     }
 
     function setPage(nextPage) {
         const target = Math.max(1, Math.min(root.totalPages, Number(nextPage) || 1));
         root.page = target;
         root.navigate("/movies/recent" + (target > 1 ? "?page=" + target : ""));
-        pageRead.load();
     }
 
     Component.onCompleted: root.load()
 
-    DesktopLiveRead {
+    ClientRead {
         id: pageRead
-        api: root.api
-        path: "/api/user/movies/recent"
-        limit: 24
-        families: ["activity"]
+        client: root.client
+        name: "movies.recent"
     }
 
     Connections {
@@ -132,7 +124,7 @@ FocusScope {
                 emptyTitle: "No recent movies"
                 emptyDescription: "Movies you watch will appear here."
                 loadingText: "Loading recently watched…"
-                onRetryRequested: pageRead.load()
+                onRetryRequested: pageRead.retry()
             }
 
             Flow {
@@ -145,6 +137,7 @@ FocusScope {
                     model: DesktopRowModel { items: root.movies }
                     delegate: DesktopMovieCard {
                         movie: JSON.parse(model.json)
+                        client: root.client
                         api: root.api
                         controller: root.controller
                         router: root.router
@@ -194,7 +187,7 @@ FocusScope {
 
     DesktopAddToCollectionDialog {
         id: addDialogItem
-        api: root.api
+        client: root.client
         onCreateCollectionRequested: root.navigate("/movies/collections")
     }
 }

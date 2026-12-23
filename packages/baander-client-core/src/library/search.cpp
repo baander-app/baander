@@ -1,9 +1,12 @@
 #include "baander/client/library/search.h"
 
 #include "baander/client/base/text.h"
+#include "baander/client/library/movies.h"
 #include "baander/client/library/music.h"
 #include "baander/client/library/named_routes.h"
+#include "baander/client/library/people.h"
 
+#include <algorithm>
 #include <string>
 
 namespace baander::client {
@@ -64,15 +67,14 @@ ResourceRequest movieSearch()
         .path = "/api/movies/search",
         .families = {"catalog"},
         .describeValue = [](Json &found) {
-            for (const char *name : {"movies", "people", "franchises", "collections"}) {
+            const auto describe = [&found](const char *name, void (*describeRow)(Json &)) {
                 if (!found[name].isArray()) found.set(name, Json::array());
-            }
-            for (const char *name : {"people", "franchises", "collections"}) {
-                for (Json &item : found.member(name).mutableItems()) {
-                    const Json &count = item["count"].isNull() ? item["movieCount"] : item["count"];
-                    item.set("countText", countText(count.integer(), "movie", "movies"));
-                }
-            }
+                std::ranges::for_each(found.member(name).mutableItems(), describeRow);
+            };
+            describe("movies", describeMovie);
+            describe("people", describePerson);
+            describe("franchises", describeMovieGroup);
+            describe("collections", describeMovieGroup);
         },
         .sampleEvery = seconds(30),
         .failure = "Could not search movies. Try again.",

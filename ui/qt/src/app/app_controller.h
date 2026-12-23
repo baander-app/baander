@@ -169,15 +169,12 @@ class AppController : public QObject
     Q_PROPERTY(QString seriesGridError READ seriesGridError NOTIFY viewingChanged)
     Q_PROPERTY(QVariantMap movieDetail READ movieDetail NOTIFY viewingChanged)
     Q_PROPERTY(QVariantList movieCredits READ movieCredits NOTIFY viewingChanged)
-    Q_PROPERTY(QVariantMap movieViewing READ movieViewing NOTIFY viewingChanged)
     Q_PROPERTY(bool movieDetailLoading READ movieDetailLoading NOTIFY viewingChanged)
     Q_PROPERTY(bool movieDetailUnreachable READ movieDetailUnreachable NOTIFY viewingChanged)
     Q_PROPERTY(QString movieDetailError READ movieDetailError NOTIFY viewingChanged)
     Q_PROPERTY(QVariantMap seriesDetail READ seriesDetail NOTIFY viewingChanged)
     Q_PROPERTY(QVariantList seriesEpisodes READ seriesEpisodes NOTIFY viewingChanged)
     Q_PROPERTY(QVariantList seriesCredits READ seriesCredits NOTIFY viewingChanged)
-    Q_PROPERTY(QVariantMap seriesNextEpisode READ seriesNextEpisode NOTIFY viewingChanged)
-    Q_PROPERTY(QString seriesNextEpisodeId READ seriesNextEpisodeId NOTIFY viewingChanged)
     Q_PROPERTY(bool seriesDetailLoading READ seriesDetailLoading NOTIFY viewingChanged)
     Q_PROPERTY(bool seriesDetailUnreachable READ seriesDetailUnreachable NOTIFY viewingChanged)
     Q_PROPERTY(QString seriesDetailError READ seriesDetailError NOTIFY viewingChanged)
@@ -266,15 +263,12 @@ public:
     QString seriesGridError() const { return seriesGridError_; }
     QVariantMap movieDetail() const { return movieDetail_; }
     QVariantList movieCredits() const { return movieCredits_; }
-    QVariantMap movieViewing() const { return movieViewing_; }
     bool movieDetailLoading() const { return movieDetailLoading_; }
     bool movieDetailUnreachable() const { return movieDetailUnreachable_; }
     QString movieDetailError() const { return movieDetailError_; }
     QVariantMap seriesDetail() const { return seriesDetail_; }
     QVariantList seriesEpisodes() const { return seriesEpisodes_; }
     QVariantList seriesCredits() const { return seriesCredits_; }
-    QVariantMap seriesNextEpisode() const { return seriesNextEpisode_; }
-    QString seriesNextEpisodeId() const { return seriesNextEpisodeId_; }
     bool seriesDetailLoading() const { return seriesDetailLoading_; }
     bool seriesDetailUnreachable() const { return seriesDetailUnreachable_; }
     QString seriesDetailError() const { return seriesDetailError_; }
@@ -521,7 +515,6 @@ private:
     QVariantList movieContinueWatching_;
     QVariantList tvContinueWatching_;
     QVariantList upNext_;
-    QList<core::ViewingItem> upNextItems_;
     bool moviesLoading_ = false;
     bool moviesUnreachable_ = false;
     QString moviesError_;
@@ -540,7 +533,6 @@ private:
     QString seriesGridError_;
     QVariantMap movieDetail_;
     QVariantList movieCredits_;
-    QVariantMap movieViewing_;
     bool movieDetailLoading_ = false;
     bool movieDetailUnreachable_ = false;
     QString movieDetailError_;
@@ -549,8 +541,6 @@ private:
     QVariantMap seriesDetail_;
     QVariantList seriesEpisodes_;
     QVariantList seriesCredits_;
-    QVariantMap seriesNextEpisode_;
-    QString seriesNextEpisodeId_;
     bool seriesDetailLoading_ = false;
     bool seriesDetailUnreachable_ = false;
     QString seriesDetailError_;

@@ -7,8 +7,6 @@ FocusScope {
     property var series: null
     property var episodes: []
     property var credits: []
-    property var nextEpisode: null
-    property string nextEpisodeId: ""
     property bool loading: false
     property bool serverUnreachable: false
     property string errorMessage: ""
@@ -17,8 +15,8 @@ FocusScope {
     property string selectedSeasonId: ""
     property int currentSeasonIndex: 0
     property int currentEpisodeIndex: 0
-    property bool showingSeasonSelection: false
     property bool seasonChosenByUser: false
+    property string openSeriesId: ""
 
     readonly property bool hasSeries: series !== null && series !== undefined
         && series.name !== undefined && series.name !== null
@@ -49,17 +47,18 @@ FocusScope {
             : " cannot see this title in their libraries and will get no credit.");
     }
     readonly property bool hasCast: credits !== null && credits !== undefined && credits.length > 0
-    readonly property var seasons: buildSeasons()
-    readonly property var selectedSeason: findSeason(selectedSeasonId)
-    readonly property var visibleEpisodes: filterEpisodes()
-    readonly property string selectedSeasonLabel: selectedSeason ? seasonLabel(selectedSeason) : ""
+    readonly property var seasons: hasSeries ? series.tabs : []
+    readonly property var selectedSeason: seasons.find(season => season.key === selectedSeasonId) || null
+    readonly property var visibleEpisodes: (episodes || []).filter(episode => episode.seasonKey === selectedSeasonId)
+    readonly property string selectedSeasonLabel: selectedSeason ? selectedSeason.label : ""
 
-    readonly property var headerEpisode: findHeaderEpisode()
-    readonly property string headerVideoId: episodeVideoId(headerEpisode)
-    readonly property real headerResumeSeconds: headerEpisode ? episodeResumeSeconds(headerEpisode) : 0
+    readonly property var headerEpisode: selectedSeason
+        ? visibleEpisodes.find(episode => episode.publicId === selectedSeason.playsEpisodeId) || null : null
+    readonly property string headerVideoId: headerEpisode ? headerEpisode.playsVideoId : ""
+    readonly property real headerResumeSeconds: headerEpisode ? headerEpisode.positionSeconds : 0
     readonly property bool headerResumable: headerResumeSeconds > 0
     readonly property string headerResumeNotice: headerResumable
-        ? "Resume from " + formatDuration(headerResumeSeconds) : ""
+        ? "Resume from " + headerEpisode.positionText : ""
 
     property alias header: header
     property alias stateView: stateView
@@ -85,238 +84,27 @@ FocusScope {
     Component.onCompleted: root.initializeSeason()
 
     onSeriesChanged: root.initializeSeason()
-    onNextEpisodeChanged: root.initializeSeason()
-    onNextEpisodeIdChanged: root.initializeSeason()
-    onEpisodesChanged: {
-        if (!root.seasonChosenByUser && (root.nextEpisode || root.nextEpisodeId.length > 0)) {
-            root.initializeSeason();
-        }
-    }
-
-    function padNumber(value) {
-        return value < 10 ? "0" + value : String(value);
-    }
-
-    function formatDuration(seconds) {
-        if (typeof seconds !== "number" || !isFinite(seconds) || seconds < 0) return "—";
-        const total = Math.round(seconds);
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        const secs = total % 60;
-        if (hours > 0) return padNumber(hours) + ":" + padNumber(minutes) + ":" + padNumber(secs);
-        return padNumber(minutes) + ":" + padNumber(secs);
-    }
-
-    function buildSeasons() {
-        const out = [];
-        if (!root.hasSeries) return out;
-        const source = root.series.seasons || [];
-        for (let i = 0; i < source.length; i++) {
-            if (source[i] && source[i].publicId) out.push(source[i]);
-        }
-        out.sort(function(a, b) { return (a.number || 0) - (b.number || 0); });
-        if (root.series.unseasonedCount > 0) {
-            let hasUnseasoned = false;
-            for (let i = 0; i < out.length; i++) {
-                if (out[i].publicId === "unseasoned") hasUnseasoned = true;
-            }
-            if (!hasUnseasoned) {
-                out.push({
-                    publicId: "unseasoned",
-                    number: 0,
-                    name: "Unseasoned",
-                    ownedCount: root.series.unseasonedCount,
-                    totalCount: root.series.unseasonedCount,
-                    watchedCount: 0
-                });
-            }
-        }
-        return out;
-    }
-
-    function findSeason(publicId) {
-        const list = root.seasons;
-        for (let i = 0; i < list.length; i++) {
-            if (list[i].publicId === publicId) return list[i];
-        }
-        return list.length > 0 ? list[0] : null;
-    }
 
     function seasonIndex(publicId) {
-        const list = root.seasons;
-        for (let i = 0; i < list.length; i++) {
-            if (list[i].publicId === publicId) return i;
-        }
-        return -1;
+        return root.seasons.findIndex(season => season.key === publicId);
     }
 
-    function seasonNumber(publicId) {
-        const season = root.findSeason(publicId);
-        return season ? season.number : null;
-    }
-
-    function seasonLabel(season) {
-        if (!season) return "";
-        if (season.publicId === "unseasoned") return "Unseasoned";
-        if (season.name && season.name.length > 0) return season.name;
-        return season.number > 0 ? "Season " + season.number : "Unseasoned";
-    }
-
-    function episodeSeasonPublicId(episode) {
-        if (!episode) return "";
-        if (episode.seasonPublicId) return episode.seasonPublicId;
-        if (episode.seasonNumber !== null && episode.seasonNumber !== undefined && episode.seasonNumber > 0) {
-            const list = root.seasons;
-            for (let i = 0; i < list.length; i++) {
-                if (list[i].number === episode.seasonNumber) return list[i].publicId;
-            }
-        }
-        return "unseasoned";
-    }
-
-    function computeInitialSeason() {
-        if (!root.hasSeries) return "";
-        const list = root.seasons;
-        if (list.length === 0) return "";
-        if (root.nextEpisode && root.nextEpisode.seasonNumber !== null
-                && root.nextEpisode.seasonNumber !== undefined) {
-            for (let i = 0; i < list.length; i++) {
-                if (list[i].number === root.nextEpisode.seasonNumber) return list[i].publicId;
-            }
-        }
-        const nextId = root.nextEpisode && root.nextEpisode.titleId
-            ? root.nextEpisode.titleId : root.nextEpisodeId;
-        if (nextId && root.episodes && root.episodes.length > 0) {
-            for (let i = 0; i < root.episodes.length; i++) {
-                const episode = root.episodes[i];
-                if (episode && episode.publicId === nextId) return root.episodeSeasonPublicId(episode);
-            }
-        }
-        let firstNumbered = null;
-        for (let i = 0; i < list.length; i++) {
-            if (list[i].number > 0 && (firstNumbered === null || list[i].number < firstNumbered.number)) {
-                firstNumbered = list[i];
-            }
-        }
-        if (firstNumbered) return firstNumbered.publicId;
-        if (root.series.unseasonedCount > 0) return "unseasoned";
-        return list[0].publicId;
-    }
-
+    /** A season that the member has chosen stays while this series has it, also when the series is read again. */
     function initializeSeason() {
-        if (root.showingSeasonSelection === true) return;
+        // Not through the properties that follow the series: they change after this.
+        const series = root.series;
+        if (!series || !series.tabs) return;
+        if (root.seasonChosenByUser && series.publicId === root.openSeriesId
+                && series.tabs.some(season => season.key === root.selectedSeasonId)) return;
+        root.openSeriesId = series.publicId;
         root.seasonChosenByUser = false;
-        root.selectedSeasonId = root.computeInitialSeason();
-        root.currentSeasonIndex = Math.max(0, root.seasonIndex(root.selectedSeasonId));
+        root.selectedSeasonId = series.opensAt;
+        root.currentSeasonIndex = Math.max(0, series.tabs.findIndex(season => season.key === series.opensAt));
         root.currentEpisodeIndex = 0;
-    }
-
-    function filterEpisodes() {
-        const out = [];
-        const source = root.episodes || [];
-        if (source.length === 0) return out;
-        const season = root.selectedSeason;
-        if (!season) return out;
-        const selected = root.selectedSeasonId;
-        for (let i = 0; i < source.length; i++) {
-            const episode = source[i];
-            if (!episode) continue;
-            if (root.episodeSeasonPublicId(episode) === selected) out.push(episode);
-            else if (selected === "unseasoned" && (episode.seasonNumber === null
-                    || episode.seasonNumber === undefined || episode.seasonNumber === 0)) out.push(episode);
-        }
-        return out;
-    }
-
-    function episodeLabel(episode) {
-        if (!episode) return "";
-        const season = episode.seasonNumber;
-        const number = episode.episodeNumber !== null && episode.episodeNumber !== undefined
-            ? episode.episodeNumber : episode.absoluteNumber;
-        const parts = [];
-        if (season !== null && season !== undefined && season > 0) parts.push("S" + padNumber(season));
-        if (number !== null && number !== undefined) parts.push("E" + padNumber(number));
-        return parts.join(" ");
-    }
-
-    function episodeTitle(episode) {
-        if (!episode) return "";
-        if (episode.name) return episode.name;
-        const label = root.episodeLabel(episode);
-        return label.length > 0 ? label : "Episode";
-    }
-
-    function episodeVideoId(episode) {
-        if (!episode) return "";
-        const videos = episode.videos || [];
-        const preferred = episode.defaultVideoPublicId || "";
-        for (let i = 0; i < videos.length; i++) {
-            if (videos[i] && videos[i].publicId === preferred) return videos[i].publicId;
-        }
-        if (preferred.length > 0) return preferred;
-        for (let i = 0; i < videos.length; i++) {
-            if (videos[i] && videos[i].publicId) return videos[i].publicId;
-        }
-        return "";
-    }
-
-    function episodeResumeSeconds(episode) {
-        if (!episode) return 0;
-        const videos = episode.videos || [];
-        const preferred = episode.defaultVideoPublicId || "";
-        let chosen = null;
-        for (let i = 0; i < videos.length; i++) {
-            if (videos[i] && videos[i].publicId === preferred) chosen = videos[i];
-        }
-        if (!chosen && videos.length > 0) chosen = videos[0];
-        if (chosen && typeof chosen.positionSeconds === "number" && chosen.positionSeconds > 0) {
-            return chosen.positionSeconds;
-        }
-        return 0;
-    }
-
-    function episodeResumeNotice(episode) {
-        const seconds = root.episodeResumeSeconds(episode);
-        if (seconds > 0) return "Resume at " + formatDuration(seconds);
-        const progress = episode && typeof episode.progress === "number" ? episode.progress : 0;
-        if (progress > 0 && progress < 1) return "In progress";
-        if (episode && episode.watched) return "Watched";
-        const airDate = episode && episode.airDate ? episode.airDate : "";
-        return airDate;
-    }
-
-    function findHeaderEpisode() {
-        const list = root.visibleEpisodes;
-        if (list.length === 0) return null;
-        const nextId = root.nextEpisode && root.nextEpisode.titleId
-            ? root.nextEpisode.titleId : root.nextEpisodeId;
-        if (nextId) {
-            for (let i = 0; i < list.length; i++) {
-                if (list[i] && list[i].publicId === nextId) return list[i];
-            }
-        }
-        for (let i = 0; i < list.length; i++) {
-            if (list[i] && !list[i].watched) return list[i];
-        }
-        return list[0];
     }
 
     function creditName(credit) {
         return credit && credit.name ? credit.name : "";
-    }
-
-    function creditDetail(credit) {
-        if (!credit) return "";
-        const roleObject = credit.role && typeof credit.role === "object" ? credit.role : null;
-        const character = roleObject && roleObject.characterName
-            ? roleObject.characterName : (credit.characterName || "");
-        const job = roleObject && roleObject.job ? roleObject.job : (credit.job || "");
-        const roleName = roleObject && roleObject.role
-            ? roleObject.role : (typeof credit.role === "string" ? credit.role : "");
-        if (character.length > 0 && job.length > 0) return character + " · " + job;
-        if (character.length > 0) return character;
-        if (job.length > 0) return job;
-        return roleName;
     }
 
     function isDescendant(item, ancestor) {
@@ -359,9 +147,7 @@ FocusScope {
     function selectSeason(publicId) {
         if (publicId.length === 0) return;
         if (root.selectedSeasonId === publicId) return;
-        root.showingSeasonSelection = true;
         root.selectedSeasonId = publicId;
-        root.showingSeasonSelection = false;
         root.seasonChosenByUser = true;
         root.currentSeasonIndex = Math.max(0, root.seasonIndex(publicId));
         root.currentEpisodeIndex = 0;
@@ -397,34 +183,26 @@ FocusScope {
     }
 
     function playEpisode(episode, startSeconds) {
-        const videoId = root.episodeVideoId(episode);
-        if (videoId.length === 0) return;
-        const start = typeof startSeconds === "number" && startSeconds > 0 ? startSeconds : 0;
-        root.episodeActivated(episode, videoId, start);
-        root.playRequested(videoId, start);
+        if (episode.playsVideoId.length === 0) return;
+        root.episodeActivated(episode, episode.playsVideoId, startSeconds);
+        root.playRequested(episode.playsVideoId, startSeconds);
     }
 
     function activatePrimary() {
-        const episode = root.headerEpisode;
-        if (!episode) return;
-        root.playEpisode(episode, root.headerResumable ? root.headerResumeSeconds : 0);
+        if (root.headerEpisode) root.playEpisode(root.headerEpisode, root.headerResumeSeconds);
     }
 
     function activateStartOver() {
-        const episode = root.headerEpisode;
-        if (!episode) return;
-        const videoId = root.episodeVideoId(episode);
-        if (videoId.length === 0) return;
-        root.startOverRequested(videoId);
-        root.episodeActivated(episode, videoId, 0);
-        root.playRequested(videoId, 0);
+        if (root.headerVideoId.length === 0) return;
+        root.startOverRequested(root.headerVideoId);
+        root.playEpisode(root.headerEpisode, 0);
     }
 
     function activateEpisode(index) {
         const episode = root.visibleEpisodes[index];
         if (!episode) return;
         root.currentEpisodeIndex = index;
-        root.playEpisode(episode, root.episodeResumeSeconds(episode));
+        root.playEpisode(episode, episode.positionSeconds);
     }
 
     onShowsStateChanged: {
@@ -460,6 +238,7 @@ FocusScope {
     function saveState() {
         return {
             selectedSeasonId: root.selectedSeasonId,
+            seasonChosenByUser: root.seasonChosenByUser,
             currentSeasonIndex: root.currentSeasonIndex,
             currentEpisodeIndex: root.currentEpisodeIndex,
             contentY: root.episodeFlickable.contentY,
@@ -471,9 +250,8 @@ FocusScope {
         if (!state) return;
         if (typeof state.selectedSeasonId === "string"
                 && root.seasonIndex(state.selectedSeasonId) >= 0) {
-            root.showingSeasonSelection = true;
             root.selectedSeasonId = state.selectedSeasonId;
-            root.showingSeasonSelection = false;
+            root.seasonChosenByUser = state.seasonChosenByUser === true;
             root.currentSeasonIndex = Math.max(0, root.seasonIndex(state.selectedSeasonId));
         }
         root.episodeFlickable.contentY = Math.max(0, state.contentY || 0);
@@ -621,7 +399,7 @@ FocusScope {
 
                         TypeText {
                             width: Math.max(0, parent.width - 130 - Theme.space.sm)
-                            text: root.creditDetail(modelData)
+                            text: modelData.castLine
                             typeRole: Theme.text.caption
                             color: Theme.color.mutedForeground
                             elide: Text.ElideRight
@@ -652,9 +430,9 @@ FocusScope {
 
                     delegate: FocusButton {
                         objectName: "seasonButton-" + modelData.number
-                        text: root.seasonLabel(modelData)
-                        variant: root.selectedSeasonId === modelData.publicId ? "primary" : "secondary"
-                        onActivated: root.selectSeason(modelData.publicId)
+                        text: modelData.label
+                        variant: root.selectedSeasonId === modelData.key ? "primary" : "secondary"
+                        onActivated: root.selectSeason(modelData.key)
                         onActiveFocusChanged: {
                             if (activeFocus) root.currentSeasonIndex = index;
                         }
@@ -726,7 +504,7 @@ FocusScope {
 
                                 TypeText {
                                     width: parent.width
-                                    text: root.episodeTitle(modelData)
+                                    text: modelData.displayName
                                     typeRole: Theme.text.body
                                     color: Theme.color.foreground
                                     elide: Text.ElideRight
@@ -735,7 +513,7 @@ FocusScope {
                                 TypeText {
                                     width: parent.width
                                     visible: text.length > 0
-                                    text: root.episodeLabel(modelData)
+                                    text: modelData.label
                                     typeRole: Theme.text.caption
                                     color: Theme.color.mutedForeground
                                     elide: Text.ElideRight
@@ -748,7 +526,7 @@ FocusScope {
                                 anchors.rightMargin: Theme.space.md
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.min(implicitWidth, parent.width * 0.28)
-                                text: root.episodeResumeNotice(modelData)
+                                text: modelData.stateText
                                 typeRole: Theme.text.bodySm
                                 color: Theme.color.mutedForeground
                                 horizontalAlignment: Text.AlignRight

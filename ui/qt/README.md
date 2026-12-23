@@ -1059,9 +1059,14 @@ no full-screen button, and Escape closes the player. While video plays, the chro
 activity; pointer movement or a forwarded key shows it again. It stays visible while playback is paused or waiting
 and while a panel is open. Error and disc-menu states replace it.
 
-`DesktopViewingRow` pages Continue Watching and Up Next 20 titles at a time. It reads as many again when the
-member's activity changes, every 5 seconds while it is shown, and when its first title expires. Without a live
-session it also reads when the player closes. The genre, franchise, collection and credit tiles are `DesktopTile`s:
+The movie, TV and people pages read through `ClientRead` and write through `ClientActions`, by the names in the
+[client core's README](../../packages/baander-client-core/README.md). The rows carry the words a page shows, such as a
+length, an episode number or the label of a version, so a page of the television mode, which describes its rows in
+`src/app/viewing_bridge.cpp`, says the same. `DesktopVideoMenu` marks titles as watched and as favorites; the core puts
+the change into every read that shows the title. A page that shows positions calls `playerClosed()` on its read when the
+player closes, which reads again only without a live session.
+
+`DesktopViewingRow` pages Continue Watching and Up Next 20 titles at a time. The genre, franchise, collection and credit tiles are `DesktopTile`s:
 they take the keyboard focus with the ring the cards have, and Return or Space opens them.
 
 A song found by the search plays with every available song result as its queue, and one that is unavailable opens
@@ -1155,18 +1160,17 @@ server has newer data. `sampleInterval` also reads at an interval while the page
 the server does not announce. `refused(response)` tells whether the account lost access, in which case the page must
 drop its content, and `differs(shown, answer)` whether an answer changes anything on screen.
 
-The movie, TV, people and radio pages declare one `DesktopLiveRead` per server read, which holds the
+The radio page and the administration pages declare one `DesktopLiveRead` per server read, which holds the
 `DesktopLiveReload` and the answer:
 
 ```qml
 DesktopLiveRead {
-    id: seriesRead
+    id: starredRead
     api: root.api
-    path: "/api/tv/series"
-    query: ({ q: root.queryText })
-    limit: 50
-    families: ["catalog"]
-    sampleInterval: 30000
+    path: "/api/radio/starred"
+    families: ["radio"]
+    held: root.pendingStation.length > 0
+    failure: "Your starred stations could not be loaded."
 }
 ```
 
@@ -1177,7 +1181,7 @@ such a list takes a `DesktopRowModel`, which keeps the delegate of every item th
 open menu and artwork. A delegate takes its item from `JSON.parse(model.json)`. `denied` tells a refusal (403) from
 other errors.
 
-The administration pages use the same reads. `OpsOffsetRead` adds the paging by `limit` and `offset`: `open(offset)`
+In the administration, `OpsOffsetRead` adds the paging by `limit` and `offset`: `open(offset)`
 shows a page and `filter` holds the other parameters. `OpsCursorRead` reads cursor pages: `loadMore()` appends one, and
 a live change reads as many pages again as are shown.
 

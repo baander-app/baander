@@ -11,6 +11,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -31,14 +32,8 @@ FocusScope {
     readonly property var selectedVideo: root.resolveSelectedVideo()
     readonly property var selectedSource: root.selectedVideo && root.selectedVideo.source
         ? root.selectedVideo.source : ({})
-    readonly property bool unplayable: root.selectedSource.playable === false
-    readonly property string unplayableReason: {
-        if (!root.unplayable) return "";
-        const reason = root.selectedVideo.source.unavailableReason
-            ? String(root.selectedVideo.source.unavailableReason) : "";
-        if (reason === "disc_title_requires_encoding") return "This disc needs a server that encodes video.";
-        return "This version cannot play on this server.";
-    }
+    readonly property string unplayableReason: root.selectedVideo ? root.selectedVideo.unavailableText : ""
+    readonly property bool unplayable: root.unplayableReason.length > 0
     readonly property bool hasDiscMenu: root.selectedVideo !== null
         && root.selectedSource.menu === true && !root.unplayable
     readonly property bool resumable: root.resumeSeconds > 0
@@ -48,19 +43,18 @@ FocusScope {
         return isFinite(value) && value > 0 ? value : 0;
     }
     readonly property string resumeNotice: root.resumable
-        ? "Resume from " + root.formatTime(root.resumeSeconds) : ""
+        ? "Resume from " + root.selectedVideo.positionText : ""
     readonly property bool favorite: videoMenu.favorite
     readonly property bool favoriteKnown: videoMenu.favoriteKnown
     readonly property bool isWatched: videoMenu.isWatched
     readonly property bool hasMovie: root.movie !== null && root.movie !== undefined
     readonly property string displayTitle: root.hasMovie && root.movie.title
         ? String(root.movie.title) : (root.notFound ? "Movie unavailable" : "Movie")
-    readonly property string runtimeText: root.hasMovie && root.movie.runtime
-        ? Math.floor(root.movie.runtime / 60) + "h " + root.movie.runtime % 60 + "m" : ""
-    readonly property string metadataText: root.buildMetadata()
+    readonly property string runtimeText: root.hasMovie ? root.movie.runtimeText : ""
+    readonly property string metadataText: root.hasMovie ? root.movie.detailLine : ""
     readonly property string overviewText: root.hasMovie
         ? String(root.movie.overview || root.movie.summary || "") : ""
-    readonly property string genresText: root.buildGenres()
+    readonly property string genresText: root.hasMovie ? root.movie.genreLine : ""
     /** The genres with a page to link to. */
     readonly property var movieGenres: (root.movie && root.movie.genres || []).filter(genre => genre && genre.slug && genre.name)
     readonly property var extras: root.movie && root.movie.extras ? root.movie.extras : []
@@ -120,62 +114,9 @@ FocusScope {
         if (root.router && typeof root.router.navigate === "function") root.router.navigate(path);
     }
 
-    function formatTime(seconds) {
-        if (typeof seconds !== "number" || !isFinite(seconds) || seconds < 0) return "0:00";
-        const total = Math.round(seconds);
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        const secs = total % 60;
-        const pad = value => value < 10 ? "0" + value : String(value);
-        if (hours > 0) return hours + ":" + pad(minutes) + ":" + pad(secs);
-        return minutes + ":" + pad(secs);
-    }
-
     function resolveSelectedVideo() {
-        if (!root.hasMovie || root.videos.length === 0) return null;
-        if (root.selectedVideoId.length > 0) {
-            for (let i = 0; i < root.videos.length; ++i) {
-                if (root.videos[i] && String(root.videos[i].publicId) === root.selectedVideoId) {
-                    return root.videos[i];
-                }
-            }
-        }
-        const preferred = root.movie.defaultVideoPublicId ? String(root.movie.defaultVideoPublicId) : "";
-        for (let i = 0; i < root.videos.length; ++i) {
-            if (root.videos[i] && String(root.videos[i].publicId) === preferred) return root.videos[i];
-        }
-        return root.videos[0];
-    }
-
-    function buildMetadata() {
-        if (!root.hasMovie) return "";
-        const parts = [];
-        if (root.movie.year !== undefined && root.movie.year !== null) parts.push(String(root.movie.year));
-        if (root.runtimeText.length > 0) parts.push(root.runtimeText);
-        if (typeof root.movie.rating === "number") parts.push(root.movie.rating.toFixed(1) + " rating");
-        return parts.join(" · ");
-    }
-
-    function buildGenres() {
-        if (!root.hasMovie || !root.movie.genres) return "";
-        const names = [];
-        for (let i = 0; i < root.movie.genres.length; ++i) {
-            if (root.movie.genres[i] && root.movie.genres[i].name) names.push(String(root.movie.genres[i].name));
-        }
-        return names.join(" · ");
-    }
-
-    function load() {
-        movieRead.load();
-        root.loadCredits(1);
-        videoMenu.loadFavorite();
-    }
-
-    function reload() { root.load(); }
-
-    function loadCredits(page) {
-        creditsRead.page = Math.max(1, Number(page) || 1);
-        creditsRead.load();
+        const byId = id => root.videos.find(video => video.publicId === id) || null;
+        return byId(root.selectedVideoId) || (root.hasMovie ? byId(root.movie.playsVideoId) : null);
     }
 
     function playSelected() { videoMenu.play(); }
@@ -217,12 +158,6 @@ FocusScope {
         root.editDialog.openFor(root.movie);
     }
 
-    function applyEditedMovie(updated) {
-        if (!updated || typeof updated !== "object") return;
-        const base = root.movie && typeof root.movie === "object" ? root.movie : {};
-        movieRead.show(Object.assign({}, base, updated, { watched: root.isWatched }), {});
-    }
-
     function openGenre(genre) {
         if (!genre) return;
         root.navigate("/movies/browse?genre=" + root.encode(genre.slug));
@@ -238,58 +173,33 @@ FocusScope {
         root.navigate("/people/" + root.encode(publicId));
     }
 
-    function versionLabel(video, index) {
-        let label = "Version " + (index + 1);
-        const source = video && video.source ? video.source : {};
-        if (source.kind === "disc") {
-            label += " · " + (source.format === "bluray" ? "Blu-ray" : "DVD");
-        } else if (video && video.width && video.height) {
-            label += " · " + video.width + " × " + video.height;
-        }
-        return label;
-    }
-
     function versionOptions() {
-        const options = [];
-        for (let i = 0; i < root.videos.length; ++i) {
-            const video = root.videos[i];
-            if (!video || !video.publicId) continue;
-            options.push({ value: String(video.publicId), label: root.versionLabel(video, i) });
-        }
-        return options;
+        return root.videos.filter(video => video.publicId).map(video => ({ value: video.publicId, label: video.label }));
     }
 
-    Component.onCompleted: root.load()
-
-    DesktopLiveRead {
+    ClientRead {
         id: movieRead
-        api: root.api
-        path: root.movieId.length > 0 ? "/api/movies/" + root.encode(root.movieId) : ""
-        failure: "Failed to load movie."
-        // The answer also holds the member's position, which changes with their activity.
-        families: ["catalog", "activity"]
+        client: root.client
+        name: "movies.movie"
+        parameters: ({ movieId: root.movieId })
         held: videoMenu.busy || editDialogItem.saving || editDialogItem.artworkBusy
-        player: root.controller
         onChanged: {
             if (root.videos.some(video => String(video.publicId) === root.selectedVideoId)) return;
             root.selectedVideoId = root.selectedVideo ? String(root.selectedVideo.publicId) : "";
         }
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: creditsRead
-        api: root.api
-        path: movieRead.path.length > 0 ? movieRead.path + "/credits" : ""
-        limit: 50
-        failure: "Unable to load results. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "movies.credits"
+        parameters: ({ movieId: root.movieId })
     }
 
-    DesktopLiveReload {
-        families: ["activity"]
-        held: videoMenu.busy
-        reload: done => videoMenu.loadFavorite(done)
+    Connections {
+        target: root.controller
+        ignoreUnknownSignals: true
+        function onPlayerOpenChanged() { if (root.controller.playerOpen !== true) movieRead.playerClosed(); }
     }
 
     Rectangle {
@@ -346,7 +256,10 @@ FocusScope {
                 emptyTitle: root.notFound ? "Movie unavailable" : "Movie"
                 emptyDescription: root.emptyText
                 loadingText: "Loading movie…"
-                onRetryRequested: root.load()
+                onRetryRequested: {
+                    movieRead.retry();
+                    creditsRead.retry();
+                }
             }
 
             Column {
@@ -638,9 +551,7 @@ FocusScope {
                     width: parent.width
                     movie: root.movie
                     runtimeText: root.runtimeText
-                    versions: root.videos.map((video, index) => ({
-                        label: root.versionLabel(video, index), durationText: root.formatTime(video.duration)
-                    }))
+                    versions: root.videos
                 }
 
                 DesktopExtrasRow {
@@ -655,13 +566,7 @@ FocusScope {
                 DesktopCreditsList {
                     id: creditsListControl
                     width: parent.width
-                    credits: root.credits
-                    loading: creditsRead.loading
-                    errorMessage: creditsRead.errorMessage
-                    meta: creditsRead.meta
-                    title: "Credits"
-                    onRetryRequested: creditsRead.load()
-                    onPageRequested: function(page) { root.loadCredits(page); }
+                    read: creditsRead
                     onPersonRequested: function(publicId) { root.openPerson(publicId); }
                 }
             }
@@ -672,6 +577,7 @@ FocusScope {
 
     DesktopVideoMenu {
         id: videoMenu
+        client: root.client
         api: root.api
         controller: root.controller
         router: root.router
@@ -680,13 +586,14 @@ FocusScope {
         item: root.movie || ({ publicId: root.movieId })
         videoId: root.selectedVideoId
         showOpenDetails: false
+        showsFavorite: true
         onChanged: movieRead.refresh()
         onAddToCollectionRequested: root.openAddDialog()
     }
 
     DesktopAddToCollectionDialog {
         id: addDialogItem
-        api: root.api
+        client: root.client
         onCreateCollectionRequested: root.navigate("/movies/collections")
     }
 
@@ -694,7 +601,7 @@ FocusScope {
         id: editDialogItem
         api: root.api
         movie: root.movie
-        onMovieUpdated: function(updated) { root.applyEditedMovie(updated); }
-        onSaved: function(updated) { root.applyEditedMovie(updated); }
+        onMovieUpdated: movieRead.refresh()
+        onSaved: movieRead.refresh()
     }
 }

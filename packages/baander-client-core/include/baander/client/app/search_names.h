@@ -7,7 +7,7 @@
 
 namespace baander::client {
 
-/** `search.music` and `search.movies`, and `movies.movie`, one of the found ones. */
+/** `search.music` and `search.movies`. */
 void addSearchNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &live);
 
 } // namespace baander::client

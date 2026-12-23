@@ -7,11 +7,6 @@
 
 namespace baander::core {
 
-inline bool isUnreachable(const ApiResponse &response)
-{
-    return response.status == 0 || response.status == 503;
-}
-
 inline QString apiErrorMessage(const ApiResponse &response, const QString &fallback)
 {
     const QString description = response.oauthErrorDescription();

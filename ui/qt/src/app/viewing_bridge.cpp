@@ -1,5 +1,11 @@
 #include "app/viewing_bridge.h"
 
+#include "baander/client/library/media_facts.h"
+#include "baander/client/library/movies.h"
+#include "baander/client/library/series.h"
+#include "baander/client/library/viewing.h"
+#include "core/bridge/convert.h"
+
 #include <QDateTime>
 
 namespace baander::app {
@@ -21,9 +27,7 @@ QVariant dateTimeValue(const std::optional<QDateTime> &value)
     return value ? QVariant(value->toUTC().toString(Qt::ISODateWithMs)) : QVariant();
 }
 
-} // namespace
-
-QVariantMap viewingItemToMap(const core::ViewingItem &item)
+QVariantMap viewingItemMap(const core::ViewingItem &item)
 {
     return QVariantMap{
         {QStringLiteral("titleKind"), item.titleKind},
@@ -40,15 +44,7 @@ QVariantMap viewingItemToMap(const core::ViewingItem &item)
     };
 }
 
-QVariantList viewingItemsToList(const QList<core::ViewingItem> &items)
-{
-    QVariantList result;
-    result.reserve(items.size());
-    for (const core::ViewingItem &item : items) result.append(viewingItemToMap(item));
-    return result;
-}
-
-QVariantMap videoFileToMap(const core::VideoFile &video)
+QVariantMap videoFileMap(const core::VideoFile &video)
 {
     return QVariantMap{
         {QStringLiteral("publicId"), video.publicId},
@@ -67,15 +63,15 @@ QVariantMap videoFileToMap(const core::VideoFile &video)
     };
 }
 
-QVariantList videoFilesToList(const QList<core::VideoFile> &videos)
+QVariantList videoFileList(const QList<core::VideoFile> &videos)
 {
     QVariantList result;
     result.reserve(videos.size());
-    for (const core::VideoFile &video : videos) result.append(videoFileToMap(video));
+    for (const core::VideoFile &video : videos) result.append(videoFileMap(video));
     return result;
 }
 
-QVariantMap movieToMap(const core::Movie &movie)
+QVariantMap movieMap(const core::Movie &movie)
 {
     QVariantList genres;
     for (const core::Genre &genre : movie.genres) {
@@ -99,19 +95,11 @@ QVariantMap movieToMap(const core::Movie &movie)
         {QStringLiteral("watched"), movie.watched},
         {QStringLiteral("progress"), optionalDoubleValue(movie.progress)},
         {QStringLiteral("genres"), genres},
-        {QStringLiteral("videos"), videoFilesToList(movie.videos)},
+        {QStringLiteral("videos"), videoFileList(movie.videos)},
     };
 }
 
-QVariantList moviesToList(const QList<core::Movie> &movies)
-{
-    QVariantList result;
-    result.reserve(movies.size());
-    for (const core::Movie &movie : movies) result.append(movieToMap(movie));
-    return result;
-}
-
-QVariantMap seriesToMap(const core::Series &series)
+QVariantMap seriesMap(const core::Series &series)
 {
     QVariantList seasons;
     for (const core::Season &season : series.seasons) {
@@ -137,15 +125,7 @@ QVariantMap seriesToMap(const core::Series &series)
     };
 }
 
-QVariantList seriesToList(const QList<core::Series> &series)
-{
-    QVariantList result;
-    result.reserve(series.size());
-    for (const core::Series &entry : series) result.append(seriesToMap(entry));
-    return result;
-}
-
-QVariantMap episodeToMap(const core::Episode &episode)
+QVariantMap episodeMap(const core::Episode &episode)
 {
     return QVariantMap{
         {QStringLiteral("publicId"), episode.publicId},
@@ -162,19 +142,11 @@ QVariantMap episodeToMap(const core::Episode &episode)
         {QStringLiteral("defaultVideoPublicId"), episode.defaultVideoPublicId},
         {QStringLiteral("watched"), episode.watched},
         {QStringLiteral("progress"), optionalDoubleValue(episode.progress)},
-        {QStringLiteral("videos"), videoFilesToList(episode.videos)},
+        {QStringLiteral("videos"), videoFileList(episode.videos)},
     };
 }
 
-QVariantList episodesToList(const QList<core::Episode> &episodes)
-{
-    QVariantList result;
-    result.reserve(episodes.size());
-    for (const core::Episode &episode : episodes) result.append(episodeToMap(episode));
-    return result;
-}
-
-QVariantMap creditToMap(const core::Credit &credit)
+QVariantMap creditMap(const core::Credit &credit)
 {
     return QVariantMap{
         {QStringLiteral("publicId"), credit.publicId},
@@ -192,12 +164,70 @@ QVariantMap creditToMap(const core::Credit &credit)
     };
 }
 
+client::Json rowToCore(const QVariantMap &row)
+{
+    return core::jsonToCore(QJsonObject::fromVariantMap(row));
+}
+
+QVariantMap rowToQt(const client::Json &row)
+{
+    return core::objectToQt(row).toVariantMap();
+}
+
+QVariantMap described(const QVariantMap &row, void (*describe)(client::Json &))
+{
+    client::Json json = rowToCore(row);
+    describe(json);
+    return rowToQt(json);
+}
+
+template<class Value>
+QVariantList describedList(const QList<Value> &values, QVariantMap (*toMap)(const Value &), void (*describe)(client::Json &))
+{
+    QVariantList rows;
+    rows.reserve(values.size());
+    for (const Value &value : values) rows.append(described(toMap(value), describe));
+    return rows;
+}
+
+} // namespace
+
+QVariantList viewingItemsToList(const QList<core::ViewingItem> &items)
+{
+    return describedList(items, viewingItemMap, client::describeViewingItem);
+}
+
+QVariantMap movieToMap(const core::Movie &movie)
+{
+    return described(movieMap(movie), client::describeMovie);
+}
+
+QVariantList moviesToList(const QList<core::Movie> &movies)
+{
+    return describedList(movies, movieMap, client::describeMovie);
+}
+
+QVariantList seriesToList(const QList<core::Series> &series)
+{
+    return describedList(series, seriesMap, client::describeSeries);
+}
+
+QVariantMap seriesToMap(const core::Series &series, const QVariantList &episodes, const QVariantList &upNext)
+{
+    client::Json json = rowToCore(seriesMap(series));
+    client::describeSeries(json);
+    client::describeEpisodesOf(json, core::tracksToCore(episodes), core::tracksToCore(upNext));
+    return rowToQt(json);
+}
+
+QVariantList episodesToList(const QList<core::Episode> &episodes)
+{
+    return describedList(episodes, episodeMap, client::describeEpisode);
+}
+
 QVariantList creditsToList(const QList<core::Credit> &credits)
 {
-    QVariantList result;
-    result.reserve(credits.size());
-    for (const core::Credit &credit : credits) result.append(creditToMap(credit));
-    return result;
+    return describedList(credits, creditMap, client::describeCredit);
 }
 
 } // namespace baander::app

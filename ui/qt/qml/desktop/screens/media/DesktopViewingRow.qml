@@ -8,6 +8,7 @@ import Baander.Desktop.Components
  */
 Column {
     id: root
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
@@ -16,15 +17,12 @@ Column {
     /** What Continue Watching lists, `movie` or `episode`; Up Next holds episodes only. */
     property string kind: "episode"
 
-    property var items: []
-    property var nextOffset: null
-    property bool loading: false
-    property string errorMessage: ""
     property int wanted: root.rememberedCount()
-    property int request: 0
 
     readonly property int pageSize: 20
-    readonly property double firstExpiry: root.earliestExpiry()
+    readonly property alias items: itemsRead.rows
+    readonly property bool loading: itemsRead.loading || itemsRead.loadingMore
+    readonly property string errorMessage: itemsRead.errorMessage || itemsRead.moreError
     readonly property bool failed: root.errorMessage.length > 0
     readonly property string title: root.upNext ? "Up Next" : "Continue Watching"
 
@@ -42,66 +40,9 @@ Column {
         return Math.max(root.pageSize, Number(count) || 0);
     }
 
-    /** Reads the list from its start, as far as it is on show. */
-    function load() {
-        root.loading = true;
-        root.fetch([], 0, null);
-    }
-
-    /** Reads as much again without a loading state. */
-    function refresh() { root.fetch([], 0, null); }
-
     function showMore() {
         root.wanted = root.items.length + root.pageSize;
-        root.loading = true;
-        root.fetch(root.items, root.nextOffset, null);
-    }
-
-    /** Adds pages to `kept` up to the wanted number. A failed live read, which has a `done`, is silent. */
-    function fetch(kept, offset, done) {
-        const request = ++root.request;
-        const query = { offset: offset, limit: root.pageSize };
-        if (!root.upNext) query.kind = root.kind;
-        helper.get(root.upNext ? "/api/user/up-next" : "/api/user/continue-watching", query, function(response) {
-            if (request !== root.request) {
-                if (done) done(false);
-                return;
-            }
-            if (!helper.ok(response)) {
-                const refused = liveReload.refused(response);
-                if (refused) {
-                    root.items = [];
-                    root.nextOffset = null;
-                }
-                if (!done || root.loading || refused) root.errorMessage = helper.errorMessage(response, "Try again.");
-                root.loading = false;
-                if (done) done(refused);
-                return;
-            }
-            const data = helper.payload(response) || {};
-            const items = kept.concat(helper.arrayOf(data.items));
-            const next = data.nextOffset !== undefined ? data.nextOffset : null;
-            if (next !== null && items.length < root.wanted) {
-                root.fetch(items, next, done);
-                return;
-            }
-            root.loading = false;
-            root.errorMessage = "";
-            root.items = items;
-            root.nextOffset = next;
-            if (done) done(true);
-        });
-    }
-
-    /** The first time at which one of the titles drops out of the list; 0 without one. */
-    function earliestExpiry() {
-        const times = root.items.map(item => Date.parse(item.expiresAt)).filter(time => time > 0);
-        return times.length > 0 ? Math.min(...times) : 0;
-    }
-
-    MusicApi {
-        id: helper
-        api: root.api
+        itemsRead.more();
     }
 
     Connections {
@@ -110,38 +51,20 @@ Column {
         function onLeaving() { root.router.remember(root.title, root.wanted); }
     }
 
-    DesktopLiveReload {
-        id: liveReload
+    ClientRead {
+        id: itemsRead
         // Beside the row, because a page hides the row while it is empty.
         parent: root.parent
-        families: ["activity"]
-        sampleInterval: 5000
-        reload: done => root.fetch([], 0, done)
-        onShownChanged: expiryTimer.arm()
+        client: root.client
+        name: root.upNext ? "viewing.upNext" : "viewing.continueWatching"
+        parameters: root.upNext ? {} : { kind: root.kind }
+        onChanged: if (!itemsRead.complete && itemsRead.rows.length < root.wanted) itemsRead.more()
     }
 
     Connections {
         target: root.controller
         ignoreUnknownSignals: true
-        function onPlayerOpenChanged() {
-            // A live session announces the last position once it is saved, which a read now could miss.
-            if (root.controller.playerOpen !== true && !(liveReload.live && liveReload.live.ready)) root.refresh();
-        }
-    }
-
-    onFirstExpiryChanged: expiryTimer.arm()
-
-    // Armed once per expiry: a clock ahead of the server's would otherwise read without a pause.
-    Timer {
-        id: expiryTimer
-        readonly property int longestMs: 2147483647
-        function arm() {
-            stop();
-            if (root.firstExpiry === 0 || !liveReload.shown) return;
-            interval = Math.min(Math.max(root.firstExpiry - Date.now(), 1), longestMs);
-            start();
-        }
-        onTriggered: root.refresh()
+        function onPlayerOpenChanged() { if (root.controller.playerOpen !== true) itemsRead.playerClosed(); }
     }
 
     DesktopText {
@@ -176,11 +99,12 @@ Column {
                 item: JSON.parse(model.json)
                 resume: !root.upNext
                 positionKey: root.title + ":" + item.titleId
+                client: root.client
                 api: root.api
                 controller: root.controller
                 auth: root.auth
                 router: root.router
-                onChanged: root.refresh()
+                onChanged: itemsRead.refresh()
                 onAddToCollectionRequested: function(movie) { root.addToCollectionRequested(movie); }
             }
         }
@@ -211,12 +135,12 @@ Column {
         size: "sm"
         variant: "secondary"
         enabled: !root.loading
-        onClicked: root.load()
+        onClicked: itemsRead.retry()
     }
 
     DesktopButton {
         id: showMoreButtonItem
-        visible: root.nextOffset !== null
+        visible: !itemsRead.complete
         text: root.loading ? "Loading…" : "Show more " + root.title
         size: "sm"
         variant: "ghost"

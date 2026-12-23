@@ -32,6 +32,11 @@ enum class WatchCommand {
     More,
     /** Reads again after a failure and says so. */
     Retry,
+    /**
+     * The player has closed and left its position in the data. Reads again only without a live session,
+     * which announces the position once the server has saved it. A read right now could miss it.
+     */
+    PlayerClosed,
 };
 
 /** What an operation is given. The bytes are a picture to upload for example. */

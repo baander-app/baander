@@ -80,7 +80,6 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 | `favorites.songs`, `favorites.albums`, `favorites.artists` | Lists of 48 rows in a part |
 | `search.music` | `artists`, `albums` and `songs` for the words `q`, at most as many as the parameters of these names say, or 20. It is loading until all three are there; a failure of one leaves the others |
 | `search.movies` | `movies`, `people`, `franchises` and `collections` for the words `q` |
-| `movies.movie` | The movie `movieId` |
 | `library.libraries` | A list without parts: the libraries that the account can see |
 | `admin.users` | A list, with `role`, `disabled`. A row also has `label`, `roleLabels`, `admin`, `superAdmin` |
 | `admin.settings` | A list without parts: the server's settings |
@@ -89,6 +88,25 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 | `admin.libraryAccess` | A list without parts: each library, and whether the user `userId` may see it |
 | `admin.oauthClients` | A list without parts. A row also has `typeLabel`, `authMethodLabel`, `canRotateSecret`, `canReplaceKeys`, `canRevoke` |
 | `admin.loginBlocks` | A list |
+| `movies.discovery` | The start page of the movies: `featured`, `recentlyAdded`, `genres`, `franchises` |
+| `movies.list` | A list, with `q`, `genre`, `year`, `watched`, `sort` |
+| `movies.movie`, `movies.credits` | The movie `movieId`, and a list of its cast and crew |
+| `movies.recent`, `favorites.movies` | Lists of the movies that the member watched last and of the favorites |
+| `movies.genres`, `movies.allGenres` | The genres as a list, and all of them at once |
+| `movies.franchises`, `movies.collections` | Lists, with `q` |
+| `movies.franchise`, `movies.collection` | One, by `collectionId`, with its movies as rows |
+| `movies.directors`, `movies.people` | Lists of people, with `q` |
+| `movies.director`, `movies.directorMovies` | The person `personId`, and a list of the movies the person directed |
+| `series.list` | A list, with `q`, `library` |
+| `series.libraries` | The libraries with series |
+| `series.series` | The series `seriesId` with the member's `nextEpisode` of it, a row of `viewing.upNext`, and `opensAt`, the key of the tab a page opens at; that is null until both are read |
+| `series.episodes` | A list of the episodes of `seriesId` in the tab `season` |
+| `series.episode`, `series.credits`, `series.episodeCredits` | The episode `episodeId`, and lists of the cast and crew of a series or an episode |
+| `series.introSegments` | Where the intro of the video `videoId` of `episodeId` is |
+| `people.list` | A list, with `q` |
+| `people.person`, `people.credits` | The person `personId`, and a list of the works of a `kind`, with `q` |
+| `viewing.continueWatching` | A list of what the member has begun, with `kind` for movies or episodes only. A row goes when its time runs out |
+| `viewing.upNext` | A list of the next episodes to watch |
 | `live.changes` | `families` of data to read again. It reports nothing before the first change |
 | `settings.list` | The keyed settings with their definitions, values and choices |
 | `settings.themeMood`, `settings.accentColor` | `mood` or `color` |
@@ -109,6 +127,23 @@ tells of a change, while its screen is shown and does not hold it.
 | `total`, `page`, `pages`, `complete` | the rows on the server, the first part that is shown, how many parts there are, and whether nothing follows |
 | `failure`, `moreFailure` | why there is nothing to show, and why the next part did not come |
 | `outdated`, `newerHeld` | whether the last read again failed, and whether the server has newer data that a hold keeps back |
+
+Reads of movies, series, people and what is being watched add these members to the server's, in
+the words that every app shows. A length reads `1:05` or `1:02:05`, an episode `S01 E02`, and the
+season 0 is `Specials`.
+
+| Row | Members |
+|---|---|
+| A movie or an episode | `playsVideoId`, the version it plays, with that one's `positionSeconds`, `positionText` and `resumes`. Each of its `videos` has `label`, `lengthText`, `positionText`, `resumes` and `unavailableText`, a sentence for one that cannot play |
+| A movie | `runtimeText`, `cardLine`, `listLine`, `detailLine`, `minutesLine`, `genreLine`, `gridLine` |
+| An episode | `displayName`, `label`, `numberText`, `placeLine`, `stateText`, `seasonKey`, `fileName` |
+| A series | `tabs` in their order, each with `key`, `label`, `number`, `ownedCount` and `countText`; `episodeCountText`, `seasonCountText` |
+| An extra of a movie or a series | `label`, `discName` when there are several discs, `fullName`, `resumes`, `progress` |
+| A genre, a franchise, a collection or a person | `countText` |
+| The cast and crew | `castLine`, `roleLine` |
+| `people.person` | `facts` as `label` and `value`, `creditKinds` as `key` and `label`, and `creditKind`, the one to open |
+| `people.credits` | `roleLine` |
+| What is being watched | `label`, `positionText`, `resumes`, `resumeLine`, `nextLine`, `fileName` |
 
 The parameters of a list are `limit`, the size of a part, `page`, the part to begin with, and
 those of the server's list. A call instead of a watch gives the first answer.
@@ -207,6 +242,12 @@ another account signs in.
 | `equalizer.assignOutput`, `equalizer.changeOutput` | `devicePublicId` or `publicId`, `outputKey`, `label`, `profilePublicId` | the assignment |
 | `equalizer.checkOutput` | the same | nothing, or what `equalizer.assignOutput` would refuse |
 | `equalizer.removeOutput` | `publicId` | the server's answer |
+| `viewing.setWatched` | `kind` (`movie`, `episode`, `season` or `series`), `publicId`, `watched` | what the server answers. Every state that shows the title has the change at once |
+| `movies.createCollection` | `name` | the collection |
+| `movies.renameCollection` | `collectionId`, `name` | the collection |
+| `movies.orderCollection` | `collectionId`, `revision`, `movieIds` | the collection. It fails with the status 409 when the collection has changed since that revision |
+| `movies.deleteCollection` | `collectionId` | |
+| `movies.addToCollection`, `movies.removeFromCollection` | `collectionId`, `movieId` | what the server answers |
 
 `music.tracks` reads the songs of an album or an artist that has none in its `item`, and leaves out the
 ones that cannot be played. It fails with `song_unavailable`, `album_empty` or `nothing_playable`. One

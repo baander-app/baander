@@ -6,7 +6,6 @@ FocusScope {
     id: root
     property var movie: null
     property var credits: []
-    property var viewing: null
     property bool loading: false
     property bool serverUnreachable: false
     property string errorMessage: ""
@@ -40,20 +39,15 @@ FocusScope {
     readonly property string stateName: loading ? "loading"
         : serverUnreachable ? "serverUnreachable" : "noResults"
 
-    readonly property var videos: hasMovie && movie.videos ? movie.videos : []
-    readonly property var defaultVideo: findDefaultVideo()
-    readonly property string videoId: defaultVideo && defaultVideo.publicId
-        ? defaultVideo.publicId
-        : (hasMovie && movie.defaultVideoPublicId ? movie.defaultVideoPublicId : "")
-    readonly property real resumeSeconds: resolveResumeSeconds()
+    readonly property string videoId: hasMovie ? movie.playsVideoId : ""
+    readonly property real resumeSeconds: hasMovie ? movie.positionSeconds : 0
     readonly property bool resumable: resumeSeconds > 0
-    readonly property string resumePositionText: formatDuration(resumeSeconds)
-    readonly property string resumeNotice: resumable ? "Resume from " + resumePositionText : ""
+    readonly property string resumeNotice: resumable ? "Resume from " + movie.positionText : ""
     readonly property string titleText: hasMovie && movie.title ? movie.title : ""
-    readonly property string metadataText: buildMetadata()
+    readonly property string metadataText: hasMovie ? movie.minutesLine : ""
     readonly property string overviewText: hasMovie
         ? (movie.overview || movie.summary || "") : ""
-    readonly property string genresText: buildGenres()
+    readonly property string genresText: hasMovie ? movie.genreLine : ""
     readonly property bool hasCast: credits !== null && credits !== undefined && credits.length > 0
 
     property alias header: header
@@ -70,73 +64,8 @@ FocusScope {
     signal startOverRequested(string videoId)
     signal refreshRequested()
 
-    function formatDuration(seconds) {
-        if (typeof seconds !== "number" || !isFinite(seconds) || seconds < 0) return "—";
-        function pad(value) { return value < 10 ? "0" + value : String(value); }
-        const total = Math.round(seconds);
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        const secs = total % 60;
-        if (hours > 0) return pad(hours) + ":" + pad(minutes) + ":" + pad(secs);
-        return pad(minutes) + ":" + pad(secs);
-    }
-
-    function findDefaultVideo() {
-        if (!root.hasMovie || !root.movie.videos || root.movie.videos.length === 0) return null;
-        const preferred = root.movie.defaultVideoPublicId || "";
-        for (let i = 0; i < root.movie.videos.length; i++) {
-            const video = root.movie.videos[i];
-            if (video && video.publicId === preferred) return video;
-        }
-        return root.movie.videos[0];
-    }
-
-    function resolveResumeSeconds() {
-        if (root.viewing && typeof root.viewing.positionSeconds === "number"
-                && root.viewing.positionSeconds > 0) {
-            return root.viewing.positionSeconds;
-        }
-        const video = root.defaultVideo;
-        if (video && typeof video.positionSeconds === "number" && video.positionSeconds > 0) {
-            return video.positionSeconds;
-        }
-        return 0;
-    }
-
-    function buildMetadata() {
-        if (!root.hasMovie) return "";
-        const parts = [];
-        if (root.movie.year !== null && root.movie.year !== undefined) parts.push(String(root.movie.year));
-        if (root.movie.runtime !== null && root.movie.runtime !== undefined) parts.push(root.movie.runtime + " min");
-        if (typeof root.movie.rating === "number") parts.push(root.movie.rating.toFixed(1) + " rating");
-        return parts.join(" · ");
-    }
-
-    function buildGenres() {
-        if (!root.hasMovie || !root.movie.genres) return "";
-        const names = [];
-        for (let i = 0; i < root.movie.genres.length; i++) {
-            if (root.movie.genres[i] && root.movie.genres[i].name) names.push(root.movie.genres[i].name);
-        }
-        return names.join(" · ");
-    }
-
     function creditName(credit) {
         return credit && credit.name ? credit.name : "";
-    }
-
-    function creditDetail(credit) {
-        if (!credit) return "";
-        const roleObject = credit.role && typeof credit.role === "object" ? credit.role : null;
-        const character = roleObject && roleObject.characterName
-            ? roleObject.characterName : (credit.characterName || "");
-        const job = roleObject && roleObject.job ? roleObject.job : (credit.job || "");
-        const roleName = roleObject && roleObject.role
-            ? roleObject.role : (typeof credit.role === "string" ? credit.role : "");
-        if (character.length > 0 && job.length > 0) return character + " · " + job;
-        if (character.length > 0) return character;
-        if (job.length > 0) return job;
-        return roleName;
     }
 
     function activatePrimary() {
@@ -325,7 +254,7 @@ FocusScope {
 
                     TypeText {
                         width: Math.max(0, parent.width - 360 - Theme.space.sm)
-                        text: root.creditDetail(modelData)
+                        text: modelData.castLine
                         typeRole: Theme.text.bodySm
                         color: Theme.color.mutedForeground
                         elide: Text.ElideRight

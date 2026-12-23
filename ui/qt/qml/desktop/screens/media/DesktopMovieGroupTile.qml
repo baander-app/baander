@@ -8,8 +8,6 @@ DesktopTile {
     property var group: ({})
     property string iconName: "movies"
 
-    readonly property int movieCount: Number(root.group.count) || 0
-
     width: 260
     height: 76
     hoveredSurface: DesktopTheme.color.highlight
@@ -44,7 +42,7 @@ DesktopTile {
 
             DesktopText {
                 width: parent.width
-                text: root.movieCount + (root.movieCount === 1 ? " movie" : " movies")
+                text: String(root.group.countText || "")
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
                 elide: Text.ElideRight

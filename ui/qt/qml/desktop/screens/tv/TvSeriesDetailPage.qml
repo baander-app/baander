@@ -10,6 +10,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -25,42 +26,36 @@ FocusScope {
     readonly property string errorMessage: root.notFound ? "" : seriesRead.errorMessage
     property string selectedSeasonId: ""
     readonly property alias episodes: episodesRead.rows
-    readonly property alias episodesLoading: episodesRead.loading
+    /** Also while the series does not say yet which season to show. */
+    readonly property bool episodesLoading: episodesRead.loading || (root.hasSeasons && root.selectedSeasonId.length === 0)
     readonly property alias episodesError: episodesRead.errorMessage
     property alias episodesPage: episodesRead.page
     readonly property alias credits: creditsRead.rows
     /** The episode Up Next lists for this series. */
-    readonly property var nextEpisode: nextRead.rows.find(item => !item.seriesTitle || !root.series
-        || String(item.seriesTitle) === String(root.series.name)) || null
+    readonly property var nextEpisode: root.series ? root.series.nextEpisode || null : null
 
     readonly property string seriesId: root.param("publicId")
     readonly property string displayTitle: root.notFound ? "Series unavailable"
         : (root.series && root.series.name ? String(root.series.name) : "TV Series")
-    readonly property var seasons: root.sortedSeasons()
     // As text, the tabs change only when a label does, which keeps the keyboard focus in them.
-    readonly property string seasonTabsJson: JSON.stringify(root.buildSeasonTabs())
+    readonly property string seasonTabsJson: JSON.stringify(root.series
+        ? root.series.tabs.map(tab => ({ key: tab.key, label: tab.label })) : [])
     readonly property var seasonTabs: JSON.parse(root.seasonTabsJson)
-    readonly property var selectedSeason: root.findSeason(root.selectedSeasonId)
-    readonly property int selectedOwnedCount: root.ownedCount(root.series, root.selectedSeasonId)
-    readonly property int selectedTotalCount: root.selectedSeason ? Number(root.selectedSeason.totalCount) || 0
-        : root.selectedOwnedCount
+    readonly property int selectedOwnedCount: root.ownedCount(root.selectedSeasonId)
     /** The season whose episodes are listed; empty when the library has none of them. */
-    readonly property string listedSeasonId: root.ownedCount(root.series, root.selectedSeasonId) > 0
-        ? root.selectedSeasonId : ""
-    readonly property bool ownsEpisodes: root.seasonTabs.some(tab => root.ownedCount(root.series, tab.key) > 0)
-    readonly property string episodeCountText: root.selectedOwnedCount + " of "
-        + root.selectedTotalCount + " episodes"
+    readonly property string listedSeasonId: root.selectedOwnedCount > 0 ? root.selectedSeasonId : ""
+    readonly property bool ownsEpisodes: root.seasonTabs.some(tab => root.ownedCount(tab.key) > 0)
+    readonly property string episodeCountText: root.tabOf(root.selectedSeasonId)?.countText ?? ""
     readonly property var extras: root.series && root.series.extras ? root.series.extras : []
-    readonly property bool hasSeasons: root.series !== null && (root.seasons.length > 0
-        || Number(root.series.unseasonedCount) > 0)
+    readonly property bool hasSeasons: root.seasonTabs.length > 0
     readonly property bool empty: !root.loading && root.errorMessage.length === 0
         && (root.notFound || root.series === null)
     readonly property string emptyText: root.notFound ? "This series is unavailable."
         : "Could not load this series."
     readonly property bool episodesEmpty: !root.episodesLoading && root.episodesError.length === 0
         && root.episodes.length === 0
-    readonly property alias episodePages: episodesRead.lastPage
-    readonly property alias episodeCurrentPage: episodesRead.currentPage
+    readonly property alias episodePages: episodesRead.pages
+    readonly property alias episodeCurrentPage: episodesRead.page
     readonly property string nextEpisodeTitle: root.nextEpisode && root.nextEpisode.title
         ? String(root.nextEpisode.title) : ""
 
@@ -107,69 +102,16 @@ FocusScope {
         } finally { root.selfNavigating = false; }
     }
 
-    function sortedSeasons() {
-        const source = root.series && root.series.seasons ? root.series.seasons : [];
-        const list = [];
-        for (let i = 0; i < source.length; ++i) if (source[i]) list.push(source[i]);
-        list.sort(function(a, b) { return Number(a && a.number || 0) - Number(b && b.number || 0); });
-        return list;
+    function tabOf(key) {
+        return root.series ? root.series.tabs.find(tab => tab.key === key) || null : null;
     }
 
-    function findSeason(publicId) {
-        for (let i = 0; i < root.seasons.length; ++i) {
-            if (root.seasons[i] && String(root.seasons[i].publicId) === String(publicId)) return root.seasons[i];
-        }
-        return null;
-    }
+    function ownedCount(key) { return root.tabOf(key)?.ownedCount ?? 0; }
 
-    function ownedCount(series, seasonId) {
-        if (!series) return 0;
-        if (seasonId === "unseasoned") return Number(series.unseasonedCount) || 0;
-        const season = (series.seasons || []).find(entry => entry && String(entry.publicId) === seasonId);
-        return season ? Number(season.ownedCount) || 0 : 0;
-    }
-
-    function seasonLabel(season) {
-        if (!season) return "Specials";
-        if (Number(season.number) === 0) return "Specials";
-        return season.name ? String(season.name) : "Season " + String(season.number);
-    }
-
-    function buildSeasonTabs() {
-        const tabs = [];
-        const specials = [];
-        for (let i = 0; i < root.seasons.length; ++i) {
-            const season = root.seasons[i];
-            if (!season) continue;
-            if (Number(season.number) === 0) specials.push(season);
-            else tabs.push({ key: String(season.publicId), label: root.seasonLabel(season) });
-        }
-        if (root.series && Number(root.series.unseasonedCount) > 0) {
-            tabs.push({ key: "unseasoned", label: "Unseasoned" });
-        }
-        for (let i = 0; i < specials.length; ++i) {
-            tabs.push({ key: String(specials[i].publicId), label: root.seasonLabel(specials[i]) });
-        }
-        return tabs;
-    }
-
-    function determineDefaultSeason() {
+    /** The season the route names, else the one the series opens at; empty until that is known. */
+    function openingSeason() {
         const requested = root.queryParam("season", "");
-        if (requested === "unseasoned" && root.series && Number(root.series.unseasonedCount) > 0) {
-            return "unseasoned";
-        }
-        if (requested.length > 0 && root.findSeason(requested)) return requested;
-        let regular = undefined;
-        for (let i = 0; i < root.seasons.length; ++i) {
-            if (Number(root.seasons[i].number) > 0) {
-                regular = root.seasons[i];
-                break;
-            }
-        }
-        if (regular !== undefined) return String(regular.publicId);
-        if (root.series && Number(root.series.unseasonedCount) > 0) return "unseasoned";
-        if (root.seasons.length > 0) return String(root.seasons[0].publicId);
-        return "unseasoned";
+        return root.tabOf(requested) ? requested : String(root.series.opensAt ?? "");
     }
 
     function pathOf(seasonId, page) {
@@ -177,40 +119,18 @@ FocusScope {
             + (page > 1 ? "&page=" + page : "");
     }
 
-    function load() {
-        root.episodesPage = Math.max(1, Number(root.queryParam("page", "1")) || 1);
-        seriesRead.load();
-        root.loadEpisodes();
-        root.loadCredits(1);
-        nextRead.load();
+    function reload() {
+        seriesRead.retry();
+        episodesRead.retry();
+        creditsRead.retry();
     }
 
-    function reload() { root.load(); }
-
-    function loadEpisodes() {
-        const season = root.listedSeasonId;
-        episodesRead.path = season.length > 0 ? seriesRead.path + "/episodes" : "";
-        episodesRead.query = season === "unseasoned" ? { unseasoned: true } : { season: season };
-        episodesRead.load();
-    }
-
-    onListedSeasonIdChanged: root.loadEpisodes()
     onSelectedSeasonIdChanged: seasonTabsItem.currentKey = root.selectedSeasonId
 
     /** Reads what marking an episode, season or series changes. */
     function refreshProgress() {
         episodesRead.refresh();
-        nextRead.refresh();
-    }
-
-    function watchedSaved(ok, error) {
-        if (ok) root.refreshProgress();
-        else DesktopToasts.error(error);
-    }
-
-    function loadCredits(page) {
-        creditsRead.page = Math.max(1, Number(page) || 1);
-        creditsRead.load();
+        seriesRead.refresh();
     }
 
     function selectSeason(key) {
@@ -226,25 +146,6 @@ FocusScope {
         if (target === root.episodeCurrentPage && root.episodes.length > 0) return;
         root.navigate(root.pathOf(root.selectedSeasonId, target));
         root.episodesPage = target;
-        episodesRead.load();
-    }
-
-    function episodeTitle(episode) {
-        if (!episode) return "Episode";
-        if (episode.name) return String(episode.name);
-        const number = episode.episodeNumber !== undefined && episode.episodeNumber !== null
-            ? episode.episodeNumber : episode.absoluteNumber;
-        if (number !== undefined && number !== null) return "Episode " + number;
-        if (episode.airDate) return String(episode.airDate);
-        return "Episode";
-    }
-
-    function episodeMeta(episode) {
-        if (!episode) return "";
-        const number = episode.episodeNumber !== undefined && episode.episodeNumber !== null
-            ? episode.episodeNumber : episode.absoluteNumber;
-        if (number !== undefined && number !== null) return "Episode " + number;
-        return episode.airDate ? String(episode.airDate) : "";
     }
 
     function openEpisode(episode) {
@@ -263,53 +164,44 @@ FocusScope {
         root.navigate(library);
     }
 
-    Component.onCompleted: root.load()
+    Component.onCompleted: root.episodesPage = Math.max(1, Number(root.queryParam("page", "1")) || 1)
 
-    DesktopLiveRead {
+    ClientRead {
         id: seriesRead
-        api: root.api
-        path: root.seriesId.length > 0 ? "/api/tv/series/" + root.encode(root.seriesId) : ""
-        failure: "Failed to load series."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "series.series"
+        parameters: ({ seriesId: root.seriesId })
         onChanged: {
             // The series names the season to show first, and can lose the one on show.
-            if (root.seasonTabs.some(tab => tab.key === root.selectedSeasonId)) return;
+            if (!root.series || root.tabOf(root.selectedSeasonId)) return;
             if (root.selectedSeasonId.length > 0) root.episodesPage = 1;
-            root.selectedSeasonId = root.determineDefaultSeason();
+            root.selectedSeasonId = root.openingSeason();
         }
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: episodesRead
-        api: root.api
-        limit: 50
-        failure: "Unable to load results. Try again."
-        // The answer also holds the member's positions, which change with their activity.
-        families: ["catalog", "activity"]
-        sampleInterval: 30000
-        player: root.controller
+        client: root.client
+        name: "series.episodes"
+        parameters: ({ seriesId: root.seriesId, season: root.listedSeasonId })
+        active: root.listedSeasonId.length > 0
     }
 
-    DesktopLiveRead {
-        id: nextRead
-        api: root.api
-        path: "/api/user/up-next"
-        query: ({ offset: 0, limit: 20 })
-        rowsOf: list => list ? list.items : []
-        families: ["activity"]
-        sampleInterval: 5000
-        player: root.controller
-    }
-
-    DesktopLiveRead {
+    ClientRead {
         id: creditsRead
-        api: root.api
-        path: seriesRead.path.length > 0 ? seriesRead.path + "/credits" : ""
-        limit: 50
-        failure: "Unable to load results. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "series.credits"
+        parameters: ({ seriesId: root.seriesId })
+    }
+
+    Connections {
+        target: root.controller
+        ignoreUnknownSignals: true
+        function onPlayerOpenChanged() {
+            if (root.controller.playerOpen === true) return;
+            seriesRead.playerClosed();
+            episodesRead.playerClosed();
+        }
     }
 
     DesktopWatchedMenu {
@@ -318,8 +210,8 @@ FocusScope {
         showButton: false
         kind: "season"
         publicId: ""
-        api: root.api
-        onFinished: function(ok, watched, error) { root.watchedSaved(ok, error); }
+        client: root.client
+        onChanged: root.refreshProgress()
     }
 
     Connections {
@@ -329,13 +221,10 @@ FocusScope {
         function onRouteChanged() {
             if (root.selfNavigating || !root.series) return;
             if (root.router.path !== "/tv/series/" + root.encode(root.seriesId)) return;
-            const season = root.determineDefaultSeason();
+            const season = root.openingSeason();
             const page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
-            const sameSeason = season === root.selectedSeasonId;
-            if (sameSeason && page === root.episodesPage) return;
             root.episodesPage = page;
             root.selectedSeasonId = season;
-            if (sameSeason) episodesRead.load();
         }
     }
 
@@ -371,7 +260,7 @@ FocusScope {
                 emptyTitle: "Series unavailable"
                 emptyDescription: root.emptyText
                 loadingText: "Loading title…"
-                onRetryRequested: root.load()
+                onRetryRequested: root.reload()
             }
 
             Column {
@@ -448,8 +337,8 @@ FocusScope {
                                 Layout.alignment: Qt.AlignVCenter
                                 kind: "series"
                                 publicId: root.ownsEpisodes ? root.seriesId : ""
-                                api: root.api
-                                onFinished: function(ok, watched, error) { root.watchedSaved(ok, error); }
+                                client: root.client
+                                onChanged: root.refreshProgress()
                             }
 
                             DesktopText {
@@ -500,6 +389,7 @@ FocusScope {
                     DesktopVideoMenu {
                         id: nextEpisodeMenu
                         objectName: "seriesNextEpisodeMenu"
+                        client: root.client
                         api: root.api
                         controller: root.controller
                         router: root.router
@@ -582,7 +472,7 @@ FocusScope {
                         contextMenuEnabled: true
                         onTabSelected: function(key) { root.selectSeason(key); }
                         onTabContextRequested: function(index, key, source, x, y) {
-                            if (String(key) === "unseasoned" || root.ownedCount(root.series, key) === 0) return;
+                            if (String(key) === "unseasoned" || root.ownedCount(key) === 0) return;
                             seasonContextWatchMenu.publicId = String(key);
                             seasonContextWatchMenu.openAt(source, x, y);
                         }
@@ -603,8 +493,8 @@ FocusScope {
                             id: seasonWatchMenuItem
                             kind: "season"
                             publicId: root.listedSeasonId === "unseasoned" ? "" : root.listedSeasonId
-                            api: root.api
-                            onFinished: function(ok, watched, error) { root.watchedSaved(ok, error); }
+                            client: root.client
+                            onChanged: root.refreshProgress()
                         }
 
                         DesktopText {
@@ -624,7 +514,7 @@ FocusScope {
                         empty: root.episodesEmpty && root.selectedOwnedCount > 0
                         emptyTitle: "No available episodes."
                         loadingText: "Loading episodes…"
-                        onRetryRequested: episodesRead.load()
+                        onRetryRequested: episodesRead.retry()
                     }
 
                     Rectangle {
@@ -707,13 +597,13 @@ FocusScope {
                                             objectName: "seriesEpisodeTitle-" + index
                                             focus: true
                                             width: Math.min(implicitWidth, parent.width)
-                                            text: root.episodeTitle(episodeRow.episode)
+                                            text: episodeRow.episode.displayName
                                             onClicked: root.openEpisode(episodeRow.episode)
                                         }
 
                                         DesktopText {
                                             width: parent.width
-                                            text: root.episodeMeta(episodeRow.episode)
+                                            text: episodeRow.episode.numberText
                                             typeRole: DesktopTheme.text.caption
                                             color: DesktopTheme.color.mutedForeground
                                             elide: Text.ElideRight
@@ -767,7 +657,7 @@ FocusScope {
                                                 id: episodeMenuButton
                                                 objectName: "seriesEpisodeMenu-" + index
                                                 iconName: "more"
-                                                tooltip: "Options for " + root.episodeTitle(episodeRow.episode)
+                                                tooltip: "Options for " + episodeRow.episode.displayName
                                                 size: "iconSm"
                                                 variant: "ghost"
                                                 enabled: !episodeMenu.busy
@@ -790,13 +680,13 @@ FocusScope {
 
                                 DesktopVideoMenu {
                                     id: episodeMenu
+                                    client: root.client
                                     api: root.api
                                     controller: root.controller
                                     router: root.router
                                     auth: root.auth
                                     kind: "episode"
-                                    item: Object.assign({}, episodeRow.episode,
-                                                        { title: root.episodeTitle(episodeRow.episode) })
+                                    item: episodeRow.episode
                                     onChanged: root.refreshProgress()
                                 }
                             }
@@ -847,13 +737,7 @@ FocusScope {
                 DesktopCreditsList {
                     id: creditsListControl
                     width: parent.width
-                    credits: root.credits
-                    loading: creditsRead.loading
-                    errorMessage: creditsRead.errorMessage
-                    meta: creditsRead.meta
-                    title: "Credits"
-                    onRetryRequested: creditsRead.load()
-                    onPageRequested: function(page) { root.loadCredits(page); }
+                    read: creditsRead
                     onPersonRequested: function(publicId) { root.openPerson(publicId); }
                 }
             }

@@ -7,6 +7,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -24,16 +25,12 @@ FocusScope {
     property alias page: pageRead.page
 
     readonly property string collectionId: root.param("collectionId")
-    readonly property alias totalPages: pageRead.lastPage
-    readonly property alias currentPage: pageRead.currentPage
+    readonly property alias totalPages: pageRead.pages
+    readonly property alias currentPage: pageRead.page
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.movies.length === 0
     readonly property string displayTitle: root.franchise && root.franchise.name
         ? String(root.franchise.name) : "Franchise"
-    readonly property string countText: {
-        if (!root.franchise) return "";
-        const count = Number(root.franchise.count) || root.movies.length;
-        return count + (count === 1 ? " movie" : " movies");
-    }
+    readonly property string countText: root.franchise ? String(root.franchise.countText) : ""
 
     readonly property alias stateView: stateViewItem
     readonly property alias gridRepeater: gridRepeaterItem
@@ -70,7 +67,6 @@ FocusScope {
 
     function load() {
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
-        pageRead.load();
     }
 
     function setPage(nextPage) {
@@ -78,19 +74,15 @@ FocusScope {
         root.page = target;
         root.navigate("/movies/franchises/" + root.encode(root.collectionId)
             + (target > 1 ? "?page=" + target : ""));
-        pageRead.load();
     }
 
     Component.onCompleted: root.load()
 
-    DesktopLiveRead {
+    ClientRead {
         id: pageRead
-        api: root.api
-        path: root.collectionId.length > 0 ? "/api/movies/franchises/" + root.encode(root.collectionId) : ""
-        limit: 24
-        rowsOf: franchise => franchise ? franchise.movies : []
-        failure: "Could not load this franchise. Try again."
-        families: ["catalog"]
+        client: root.client
+        name: "movies.franchise"
+        parameters: ({ collectionId: root.collectionId })
     }
 
     Connections {
@@ -159,7 +151,7 @@ FocusScope {
                 emptyDescription: root.notFound ? "This franchise is unavailable."
                     : "No movies in this franchise are available in your libraries."
                 loadingText: "Loading franchise…"
-                onRetryRequested: pageRead.load()
+                onRetryRequested: pageRead.retry()
             }
 
             DesktopText {
@@ -180,6 +172,7 @@ FocusScope {
                     model: DesktopRowModel { items: root.movies }
                     delegate: DesktopMovieCard {
                         movie: JSON.parse(model.json)
+                        client: root.client
                         api: root.api
                         controller: root.controller
                         router: root.router
@@ -229,7 +222,7 @@ FocusScope {
 
     DesktopAddToCollectionDialog {
         id: addDialogItem
-        api: root.api
+        client: root.client
         onCreateCollectionRequested: root.navigate("/movies/collections")
     }
 }

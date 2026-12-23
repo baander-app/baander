@@ -1,7 +1,6 @@
 #include "baander/client/app/music_names.h"
 
 #include "baander/client/base/text.h"
-#include "baander/client/library/favorites.h"
 #include "baander/client/library/music.h"
 #include "baander/client/library/music_tracks.h"
 #include "baander/client/library/named_routes.h"
@@ -15,14 +14,6 @@
 namespace baander::client {
 
 namespace {
-
-/** Takes a parameter that is for the client and not for the server. */
-Json take(Json &parameters, std::string_view name)
-{
-    Json value = parameters[name];
-    parameters.remove(name);
-    return value;
-}
 
 ResourceRequest history(std::function<Json::Array(const Json::Array &)> arrange)
 {
@@ -82,7 +73,8 @@ void addReads(NamedRoutes &routes, Loop &loop)
 
     routes.read("activity.history", history(musicPlays));
     routes.read("activity.periods", [&loop](Json &parameters) {
-        const std::chrono::minutes utcOffset(take(parameters, "utcOffset").integer());
+        const std::chrono::minutes utcOffset(parameters["utcOffset"].integer());
+        parameters.remove("utcOffset");
         return history([&loop, utcOffset](const Json::Array &entries) { return playsByPeriod(entries, loop.wallNow(), utcOffset); });
     });
     routes.read("activity.recent", [](Json &parameters) -> ResourceRequest {
@@ -95,34 +87,6 @@ void addReads(NamedRoutes &routes, Loop &loop)
             .describeRow = describeRecent,
             .failure = "Recent items could not be loaded.",
         };
-    });
-}
-
-void addFavorites(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &api)
-{
-    const auto favorites = std::make_shared<Favorites>(loop, api);
-    routes.read("favorites.state", [](Json &parameters) {
-        const std::string kind = take(parameters, "kind").string();
-        return Favorites::one(kind, take(parameters, "publicId").string());
-    }, {.follow = [favorites](const Json &parameters, Resource &resource, Scope &scope) {
-        favorites->follow(parameters["kind"].string(), parameters["publicId"].string(), resource, scope);
-    }});
-    for (const auto &[kind, describe] : {std::pair("song", describeSong), std::pair("album", describeAlbum), std::pair("artist", describeArtist)}) {
-        ResourceRequest request = Favorites::all(kind);
-        request.describeRow = describe;
-        routes.read("favorites." + std::string(kind) + 's', request, {.follow = [favorites, kind = std::string(kind)](const Json &, Resource &resource, Scope &scope) {
-            favorites->follow(kind, "", resource, scope);
-        }});
-    }
-    names.addOperation("favorites.set", [favorites](const NamedCall &call, const Registry::Report &report) {
-        const Json &parameters = call.parameters;
-        favorites->set(parameters["kind"].string(), parameters["publicId"].string(), parameters["favorite"].boolean(true),
-                       [report](std::expected<bool, Failure> outcome) {
-            if (!outcome) return report(std::unexpected(std::move(outcome.error())));
-            report(NamedReply{.value = Json::object({
-                {"favorite", *outcome}, {"message", *outcome ? "Added to Favorites." : "Removed from Favorites."}})});
-        });
-        return Connection();
     });
 }
 
@@ -199,7 +163,6 @@ void addMusicNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &liv
 {
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, loop);
-    addFavorites(names, routes, loop, api);
     addTracks(names, loop, api);
     addGenres(names, loop, api);
 }

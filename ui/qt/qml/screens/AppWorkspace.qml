@@ -185,7 +185,6 @@ FocusScope {
         MovieDetailScreen {
             movie: workspace.controller ? workspace.controller.movieDetail : null
             credits: workspace.controller ? workspace.controller.movieCredits : []
-            viewing: workspace.controller ? workspace.controller.movieViewing : null
             loading: workspace.controller ? workspace.controller.movieDetailLoading : false
             serverUnreachable: workspace.controller ? workspace.controller.movieDetailUnreachable : false
             errorMessage: workspace.controller ? workspace.controller.movieDetailError : ""
@@ -234,8 +233,6 @@ FocusScope {
             series: workspace.controller ? workspace.controller.seriesDetail : null
             episodes: workspace.controller ? workspace.controller.seriesEpisodes : []
             credits: workspace.controller ? workspace.controller.seriesCredits : []
-            nextEpisode: workspace.controller ? workspace.controller.seriesNextEpisode : null
-            nextEpisodeId: workspace.controller ? workspace.controller.seriesNextEpisodeId : ""
             loading: workspace.controller ? workspace.controller.seriesDetailLoading : false
             serverUnreachable: workspace.controller ? workspace.controller.seriesDetailUnreachable : false
             errorMessage: workspace.controller ? workspace.controller.seriesDetailError : ""

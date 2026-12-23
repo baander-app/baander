@@ -993,6 +993,14 @@
     },
     {
       "method": "get",
+      "path": "/api/images/{publicId}/file",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
       "path": "/api/videos/{publicId}/timeline-preview",
       "request": [],
       "responses": {
@@ -1199,6 +1207,7 @@
           "data.absoluteNumber",
           "data.seriesPublicId",
           "data.seriesName",
+          "data.seasonPublicId",
           "data.defaultVideoPublicId",
           "data.watched",
           "data.progress",

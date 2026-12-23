@@ -166,6 +166,7 @@ void ScriptedClient::ask(const std::shared_ptr<Call> &call)
 {
     if (call->ended) return;
     const std::string path(call->request.url.path());
+    if (!connects_ && (path == "/api/ws/tickets" || path == "/api/live/recovery")) return call->fail("The test has no live session.");
     if (path == "/api/ws/tickets") {
         return call->answer(201, client::Json::object({{"data", client::Json::object({
             {"ticket", std::string(64, 'a')}, {"expiresAt", "2100-01-01T00:00:00+00:00"}})}}));

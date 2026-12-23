@@ -10,6 +10,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -32,19 +33,15 @@ FocusScope {
     readonly property string seriesName: root.hasEpisode && root.episode.seriesName
         ? String(root.episode.seriesName) : "TV series"
     readonly property string displayTitle: root.notFound ? "Episode unavailable"
-        : (root.hasEpisode && root.episode.name ? String(root.episode.name) : "Episode")
+        : (root.hasEpisode ? root.episode.displayName : "Episode")
     readonly property var videos: root.hasEpisode && root.episode.videos ? root.episode.videos : []
-    readonly property var selectedVideo: root.resolveSelectedVideo()
-    readonly property real resumeSeconds: {
-        if (!root.selectedVideo) return 0;
-        const value = Number(root.selectedVideo.positionSeconds);
-        return isFinite(value) && value > 0 ? value : 0;
-    }
-    readonly property bool resumable: root.resumeSeconds > 0
+    readonly property var selectedVideo: root.hasEpisode
+        ? root.videos.find(video => video.publicId === root.episode.playsVideoId) || null : null
+    readonly property bool resumable: root.hasEpisode && root.episode.resumes
     readonly property bool isWatched: videoMenu.isWatched
     readonly property real progressFraction: root.hasEpisode && root.episode.progress
         ? Math.max(0, Math.min(1, Number(root.episode.progress))) : 0
-    readonly property string metadataText: root.buildMetadata()
+    readonly property string metadataText: root.hasEpisode ? root.episode.placeLine : ""
     readonly property string overviewText: root.hasEpisode && root.episode.overview
         ? String(root.episode.overview) : ""
     readonly property bool empty: !root.loading && root.errorMessage.length === 0
@@ -78,39 +75,10 @@ FocusScope {
         if (root.router && typeof root.router.navigate === "function") root.router.navigate(path);
     }
 
-    function resolveSelectedVideo() {
-        if (!root.hasEpisode || root.videos.length === 0) return null;
-        const preferred = root.episode.defaultVideoPublicId ? String(root.episode.defaultVideoPublicId) : "";
-        for (let i = 0; i < root.videos.length; ++i) {
-            if (String(root.videos[i].publicId) === preferred) return root.videos[i];
-        }
-        return root.videos[0];
-    }
-
-    function buildMetadata() {
-        if (!root.hasEpisode) return "";
-        const parts = [];
-        if (root.episode.seasonNumber !== undefined && root.episode.seasonNumber !== null) {
-            parts.push("Season " + root.episode.seasonNumber);
-        }
-        const number = root.episode.episodeNumber !== undefined && root.episode.episodeNumber !== null
-            ? root.episode.episodeNumber : root.episode.absoluteNumber;
-        if (number !== undefined && number !== null) parts.push("Episode " + number);
-        else if (root.episode.airDate) parts.push(String(root.episode.airDate));
-        return parts.join(" · ");
-    }
-
-    function load() {
-        episodeRead.load();
-        introRead.load();
-        root.loadCredits(1);
-    }
-
-    function reload() { root.load(); }
-
-    function loadCredits(page) {
-        creditsRead.page = Math.max(1, Number(page) || 1);
-        creditsRead.load();
+    function reload() {
+        episodeRead.retry();
+        introRead.retry();
+        creditsRead.retry();
     }
 
     function playEpisode() { videoMenu.play(); }
@@ -130,49 +98,44 @@ FocusScope {
         root.navigate("/people/" + root.encode(publicId));
     }
 
-    Component.onCompleted: root.load()
-
-    DesktopLiveRead {
+    ClientRead {
         id: episodeRead
-        api: root.api
-        path: root.episodeId.length > 0 ? "/api/tv/episodes/" + root.encode(root.episodeId) : ""
-        failure: "Failed to load episode."
-        // The answer also holds the member's position, which changes with their activity.
-        families: ["catalog", "activity"]
-        sampleInterval: 30000
+        client: root.client
+        name: "series.episode"
+        parameters: ({ episodeId: root.episodeId })
         held: videoMenu.busy
-        player: root.controller
     }
 
-    DesktopLiveRead {
+    Connections {
+        target: root.controller
+        ignoreUnknownSignals: true
+        function onPlayerOpenChanged() { if (root.controller.playerOpen !== true) episodeRead.playerClosed(); }
+    }
+
+    ClientRead {
         id: creditsRead
-        api: root.api
-        path: episodeRead.path.length > 0 ? episodeRead.path + "/credits" : ""
-        limit: 50
-        failure: "Unable to load results. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "series.episodeCredits"
+        parameters: ({ episodeId: root.episodeId })
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: introRead
-        api: root.api
-        path: root.selectedVideo
-            ? episodeRead.path + "/videos/" + root.encode(root.selectedVideo.publicId) + "/intro-segments" : ""
-        rowsOf: intro => intro ? intro.segments : []
-        families: ["catalog"]
-        sampleInterval: 5000
-        onPathChanged: introRead.load()
+        client: root.client
+        name: "series.introSegments"
+        parameters: ({ episodeId: root.episodeId, videoId: root.selectedVideo ? root.selectedVideo.publicId : "" })
+        active: root.selectedVideo !== null
     }
 
     DesktopVideoMenu {
         id: videoMenu
+        client: root.client
         api: root.api
         controller: root.controller
         router: root.router
         auth: root.auth
         kind: "episode"
-        item: root.hasEpisode ? Object.assign({}, root.episode, { title: root.displayTitle }) : null
+        item: root.episode
         showOpenDetails: false
         onChanged: episodeRead.refresh()
     }
@@ -209,7 +172,7 @@ FocusScope {
                 emptyTitle: "Episode unavailable"
                 emptyDescription: root.emptyText
                 loadingText: "Loading title…"
-                onRetryRequested: root.load()
+                onRetryRequested: root.reload()
             }
 
             Column {
@@ -382,13 +345,7 @@ FocusScope {
                 DesktopCreditsList {
                     id: creditsListControl
                     width: parent.width
-                    credits: root.credits
-                    loading: creditsRead.loading
-                    errorMessage: creditsRead.errorMessage
-                    meta: creditsRead.meta
-                    title: "Credits"
-                    onRetryRequested: creditsRead.load()
-                    onPageRequested: function(page) { root.loadCredits(page); }
+                    read: creditsRead
                     onPersonRequested: function(publicId) { root.openPerson(publicId); }
                 }
             }

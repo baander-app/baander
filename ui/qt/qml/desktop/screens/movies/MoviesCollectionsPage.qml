@@ -9,7 +9,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
@@ -27,17 +27,16 @@ FocusScope {
     readonly property alias franchises: franchisesRead.rows
     readonly property alias franchisesLoading: franchisesRead.loading
     readonly property alias franchisesError: franchisesRead.errorMessage
-    property string createName: ""
-    property bool creating: false
+    readonly property alias creating: actions.busy
     property string createError: ""
     /** Holds the view at the franchises until it is scrolled or another view of the page opens. */
     property bool showingFranchises: false
     readonly property real franchisesTop: root.scrollTopOfFranchises()
 
-    readonly property alias collectionPages: collectionsRead.lastPage
-    readonly property alias collectionCurrent: collectionsRead.currentPage
-    readonly property alias franchisePages: franchisesRead.lastPage
-    readonly property alias franchiseCurrent: franchisesRead.currentPage
+    readonly property alias collectionPages: collectionsRead.pages
+    readonly property alias collectionCurrent: collectionsRead.page
+    readonly property alias franchisePages: franchisesRead.pages
+    readonly property alias franchiseCurrent: franchisesRead.page
     readonly property bool collectionsEmpty: !root.collectionsLoading && root.collectionsError.length === 0
         && root.collections.length === 0
     readonly property string collectionsEmptyText: root.queryText.length > 0
@@ -67,11 +66,6 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
     anchors.fill: parent
-
-    function param(name) {
-        if (!root.params || root.params[name] === undefined) return "";
-        return String(root.params[name]);
-    }
 
     function focusInitial() { root.forceActiveFocus(); }
 
@@ -106,7 +100,6 @@ FocusScope {
         root.franchisePage = Math.max(1, Number(root.queryParam("franchisePage", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
         root.showingFranchises = root.queryParam("section", "") === "franchises";
-        root.readBoth();
         root.followFranchises();
     }
 
@@ -136,36 +129,19 @@ FocusScope {
         root.page = 1;
         root.franchisePage = 1;
         root.navigate(root.buildPath());
-        root.readBoth();
-    }
-
-    function readBoth() {
-        collectionsRead.load();
-        franchisesRead.load();
     }
 
     function createCollection() {
-        const name = root.nameField ? root.nameField.text.trim() : root.createName.trim();
+        const name = root.nameField.text.trim();
         if (name.length === 0 || root.creating) return;
-        if (!root.api || typeof root.api.post !== "function") {
-            root.createError = "Could not create the collection. Try again.";
-            return;
-        }
-        root.creating = true;
         root.createError = "";
-        root.api.post("/api/movies/collections", { name: name }, function(response) {
-            root.creating = false;
-            if (!response || response.ok !== true) {
-                root.createError = response && response.error ? String(response.error)
-                    : "Could not create the collection. Try again.";
+        actions.call("movies.createCollection", { name: name }, answer => {
+            if (!answer.ok) {
+                root.createError = answer.error;
                 return;
             }
-            const data = response.data && response.data.data ? response.data.data : {};
-            const publicId = data && data.publicId ? String(data.publicId) : "";
             root.nameField.text = "";
-            root.createName = "";
-            if (publicId.length > 0) root.navigate("/movies/collections/" + root.encode(publicId));
-            else collectionsRead.load();
+            root.navigate("/movies/collections/" + root.encode(answer.value.publicId));
         });
     }
 
@@ -173,34 +149,33 @@ FocusScope {
         const target = Math.max(1, Math.min(root.collectionPages, Number(nextPage) || 1));
         root.page = target;
         root.navigate(root.buildPath());
-        collectionsRead.load();
     }
 
     function setFranchisePage(nextPage) {
         const target = Math.max(1, Math.min(root.franchisePages, Number(nextPage) || 1));
         root.franchisePage = target;
         root.navigate(root.buildPath());
-        franchisesRead.load();
     }
 
     Component.onCompleted: root.load()
 
-    DesktopLiveRead {
+    ClientRead {
         id: collectionsRead
-        api: root.api
-        path: "/api/movies/collections"
-        query: ({ q: root.queryText })
-        limit: 24
-        families: ["catalog"]
+        client: root.client
+        name: "movies.collections"
+        parameters: root.queryText.length > 0 ? { q: root.queryText } : {}
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: franchisesRead
-        api: root.api
-        path: "/api/movies/franchises"
-        query: ({ q: root.queryText })
-        limit: 24
-        families: ["catalog"]
+        client: root.client
+        name: "movies.franchises"
+        parameters: root.queryText.length > 0 ? { q: root.queryText } : {}
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
     Connections {
@@ -321,7 +296,7 @@ FocusScope {
                 emptyTitle: "No collections"
                 emptyDescription: root.collectionsEmptyText
                 loadingText: "Loading collections…"
-                onRetryRequested: collectionsRead.load()
+                onRetryRequested: collectionsRead.retry()
             }
 
             Flow {
@@ -394,7 +369,7 @@ FocusScope {
                 emptyTitle: "No franchises"
                 emptyDescription: root.franchisesEmptyText
                 loadingText: "Loading franchises…"
-                onRetryRequested: franchisesRead.load()
+                onRetryRequested: franchisesRead.retry()
             }
 
             Flow {

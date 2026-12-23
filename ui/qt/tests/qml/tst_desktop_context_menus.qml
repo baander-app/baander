@@ -764,25 +764,36 @@ TestCase {
     }
 
     Component {
+        id: videoClientComponent
+        ScriptedClient { connects: false }
+    }
+
+    /** Over the same routes as the `DesktopApi` fake. */
+    function videoClient(api) { return createTemporaryObject(videoClientComponent, testCase, { server: api }); }
+
+    Component {
         id: movieCardHostComponent
         Item {
             width: 800
             height: 600
+            property alias client: movieRead.client
             property var api: null
             property var controller: null
             property var router: null
             property alias card: card
+            ClientRead {
+                id: movieRead
+                name: "movies.movie"
+                parameters: ({ movieId: "movie1" })
+            }
             DesktopMovieCard {
                 id: card
                 x: 0
                 y: 0
                 width: 168
                 height: 336
-                movie: ({
-                    publicId: "movie1", title: "Night Signal", year: 2024, rating: 7.5,
-                    videos: [{ publicId: "video1", positionSeconds: 0 }],
-                    defaultVideoPublicId: "video1", watched: false, progress: 0
-                })
+                movie: movieRead.value || {}
+                client: parent.client
                 api: parent.api
                 controller: parent.controller
                 router: parent.router
@@ -792,6 +803,11 @@ TestCase {
 
     function test_movie_card_opens_its_action_menu_on_right_click() {
         const api = createApi({
+            "GET /api/movies/movie1": ok(envelope({
+                publicId: "movie1", title: "Night Signal", year: 2024, rating: 7.5,
+                videos: [{ publicId: "video1", positionSeconds: 0 }],
+                defaultVideoPublicId: "video1", watched: false, progress: 0
+            })),
             "GET /api/user/movies/loved/state": ok(envelope({ movie1: false })),
             "GET /api/user/settings": ok(envelope([{ key: "party.may_host", value: true }])),
             "GET /api/party/rooms": ok(envelope([])),
@@ -801,9 +817,9 @@ TestCase {
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(movieCardHostComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            client: videoClient(api), api: api, controller: controller, router: router
         });
-        wait(0);
+        tryCompare(host.card, "movieTitle", "Night Signal");
         mouseClick(host.card, 40, 40, Qt.RightButton);
         wait(0);
         compare(host.card.menu.menu.opened, true);
@@ -834,16 +850,20 @@ TestCase {
             property var router: null
             property var auth: null
             property string kind: "movie"
-            property var item: ({})
+            property alias client: itemRead.client
+            property alias name: itemRead.name
+            property alias parameters: itemRead.parameters
             property alias menu: videoMenu
+            ClientRead { id: itemRead }
             DesktopVideoMenu {
                 id: videoMenu
+                client: videoMenuHost.client
                 api: videoMenuHost.api
                 controller: videoMenuHost.controller
                 router: videoMenuHost.router
                 auth: videoMenuHost.auth
                 kind: videoMenuHost.kind
-                item: videoMenuHost.item
+                item: itemRead.rows.length > 0 ? itemRead.rows[0] : itemRead.value || {}
             }
         }
     }
@@ -869,15 +889,20 @@ TestCase {
 
     function openVideoMenu(kind, item, routes) {
         const parent = testCase.Window.window.contentItem;
+        const id = item.publicId || item.titleId;
+        const read = item.titleId ? ["viewing.continueWatching", { kind: kind }, "/api/user/continue-watching", { items: [item] }]
+            : kind === "movie" ? ["movies.movie", { movieId: id }, "/api/movies/" + id, item]
+            : ["series.episode", { episodeId: id }, "/api/tv/episodes/" + id, item];
+        const api = createApi(videoRoutes(Object.assign({ ["GET " + read[2]]: ok(envelope(read[3])) }, routes || {})));
         const host = createTemporaryObject(videoMenuHostComponent, parent, {
-            kind: kind, item: item,
-            api: createApi(videoRoutes(routes)),
+            kind: kind, name: read[0], parameters: read[1], client: videoClient(api), api: api,
             controller: createTemporaryObject(videoControllerComponent, parent),
             router: createTemporaryObject(fakeRouterComponent, parent),
             auth: createTemporaryObject(fakeAuthComponent, parent)
         });
+        tryCompare(host.menu, "titleId", id);
         host.menu.openAt(host, 20, 30);
-        wait(0);
+        if (kind === "movie") tryCompare(host.menu, "favoriteKnown", true);
         return host;
     }
 
@@ -926,8 +951,8 @@ TestCase {
         compare(added.videoId, "file2");
 
         host.menu.trigger("unwatched");
+        tryCompare(host.menu, "isWatched", false);
         compare(host.api.requestsFor("PUT", "/api/activity/watched/episode/episode150")[0].body.watched, false);
-        compare(host.menu.isWatched, false);
         verify(menuIds(host.menu).indexOf("watched") >= 0);
     }
 
@@ -978,9 +1003,9 @@ TestCase {
               item: { publicId: "movie1", title: "Night Signal", videos: [{ publicId: "video1" }], defaultVideoPublicId: "video1" } },
             { tag: "episode", kind: "episode", item: Object.assign(sampleEpisode(), {
                   seriesName: "Harbour", seasonNumber: 2, episodeNumber: 3
-              }), target: { videoId: "file2", title: "Harbour · S02E03 · The Long One", titleKind: "episode", titleId: "episode150" } },
+              }), target: { videoId: "file2", title: "Harbour · S02 E03 · The Long One", titleKind: "episode", titleId: "episode150" } },
             { tag: "viewing item", kind: "episode", item: viewing,
-              target: { videoId: "file2", title: "Harbour · S01E12 · The Long One", titleKind: "episode", titleId: "episode150" } }
+              target: { videoId: "file2", title: "Harbour · S01 E12 · The Long One", titleKind: "episode", titleId: "episode150" } }
         ];
     }
 
@@ -1025,7 +1050,7 @@ TestCase {
         let changes = 0;
         host.menu.changed.connect(function() { changes += 1; });
         host.menu.trigger(row.entry);
-        compare(toasts.shown.length, 1);
+        tryVerify(() => toasts.shown.length === 1);
         compare(toasts.shown[0].text, "No " + row.tag + " today.");
         compare(changes, 0);
         compare(host.menu.isWatched, false);

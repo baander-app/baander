@@ -7,7 +7,7 @@
 
 namespace baander::client {
 
-/** The music of the library, what was played of it, suggestions, the member's favorites, and what to play. */
+/** The music of the library, what was played of it, suggestions, and what to play. */
 void addMusicNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &live);
 
 } // namespace baander::client

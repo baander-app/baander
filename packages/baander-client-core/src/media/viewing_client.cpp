@@ -2,8 +2,12 @@
 
 #include "baander/client/api/fetch.h"
 #include "baander/client/base/url.h"
+#include "baander/client/library/series.h"
 
+#include <algorithm>
+#include <iterator>
 #include <memory>
+#include <utility>
 
 namespace baander::client {
 
@@ -19,6 +23,33 @@ auto listReader(Read read, const char *member = nullptr)
     };
 }
 
+/** Reads a list of the server part by part, and calls `done` once with all of it or with the first failure. */
+template<class Read, class Value>
+void fetchAll(Loop &loop, ApiClient &api, std::string path, Query query, Read read, ViewingClient::Done<std::vector<Value>> done,
+              std::vector<Value> before = {}, std::int64_t page = 1)
+{
+    struct Part
+    {
+        std::vector<Value> items;
+        bool isLast = true;
+    };
+    const auto readPart = [read, page](const Json &answer) -> std::optional<Part> {
+        auto items = listReader(read)(answer);
+        if (!items) return std::nullopt;
+        const bool isLast = items->empty() || page >= answer["meta"]["last_page"].integer();
+        return Part{.items = *std::move(items), .isLast = isLast};
+    };
+    Query numbered = query;
+    if (page > 1) numbered.add("page", std::to_string(page));
+    fetch(loop, api, getRequest(numbered.appendedTo(path)), readPart,
+          [&loop, &api, path, query, read, page, done = std::move(done), all = std::move(before)](std::expected<Part, Failure> part) mutable {
+              if (!part) return done(std::unexpected(std::move(part.error())));
+              std::ranges::move(part->items, std::back_inserter(all));
+              if (part->isLast) return done(std::move(all));
+              fetchAll<Read, Value>(loop, api, std::move(path), std::move(query), read, std::move(done), std::move(all), page + 1);
+          });
+}
+
 template<class Read>
 auto itemReader(Read read)
 {
@@ -27,10 +58,10 @@ auto itemReader(Read read)
 
 /** Collects the parts of a detail from several requests. The first one that fails ends it. */
 template<class Detail>
-class Parts
+class DetailParts
 {
 public:
-    Parts(int count, ViewingClient::Done<Detail> done) : state_(std::make_shared<State>(count, std::move(done))) {}
+    DetailParts(int count, ViewingClient::Done<Detail> done) : state_(std::make_shared<State>(count, std::move(done))) {}
 
     template<class Part>
     auto into(Part Detail::*part) const
@@ -74,31 +105,31 @@ void ViewingClient::fetchUpNext(Done<std::vector<ViewingItem>> done)
 
 void ViewingClient::fetchMovies(Done<std::vector<Movie>> done)
 {
-    fetch(loop_, api_, getRequest("/api/movies/?limit=100&sort=title_asc"), listReader(readMovie), std::move(done));
+    fetchAll(loop_, api_, "/api/movies/", {{"limit", "100"}, {"sort", "title_asc"}}, readMovie, std::move(done));
 }
 
 void ViewingClient::fetchMovieDetail(std::string_view publicId, Done<MovieDetail> done)
 {
     const std::string path = "/api/movies/" + percentEncoded(publicId);
-    const Parts<MovieDetail> parts(2, std::move(done));
+    const DetailParts<MovieDetail> parts(2, std::move(done));
     fetch(loop_, api_, getRequest(path), itemReader(readMovie), parts.into(&MovieDetail::movie));
     fetch(loop_, api_, getRequest(path + "/credits?limit=100"), listReader(readCredit), parts.into(&MovieDetail::credits));
 }
 
 void ViewingClient::fetchSeries(Done<std::vector<Series>> done)
 {
-    fetch(loop_, api_, getRequest("/api/tv/series?limit=100"), listReader(readSeries), std::move(done));
+    fetchAll(loop_, api_, "/api/tv/series", {{"limit", "100"}}, readSeries, std::move(done));
 }
 
 void ViewingClient::fetchSeriesDetail(std::string_view publicId, std::optional<ViewingItem> nextEpisode, Done<SeriesDetail> done)
 {
     const std::string path = "/api/tv/series/" + percentEncoded(publicId);
-    const Parts<SeriesDetail> parts(3, [next = std::move(nextEpisode), done = std::move(done)](std::expected<SeriesDetail, Failure> detail) {
+    const DetailParts<SeriesDetail> parts(3, [next = std::move(nextEpisode), done = std::move(done)](std::expected<SeriesDetail, Failure> detail) {
         if (detail) detail->openingSeason = openingSeason(detail->series, next);
         done(std::move(detail));
     });
     fetch(loop_, api_, getRequest(path), itemReader(readSeries), parts.into(&SeriesDetail::series));
-    fetch(loop_, api_, getRequest(path + "/episodes?limit=100"), listReader(readEpisode), parts.into(&SeriesDetail::episodes));
+    fetchAll<decltype(&readEpisode), Episode>(loop_, api_, path + "/episodes", {{"limit", "100"}}, &readEpisode, parts.into(&SeriesDetail::episodes));
     fetch(loop_, api_, getRequest(path + "/credits?limit=100"), listReader(readCredit), parts.into(&SeriesDetail::credits));
 }
 

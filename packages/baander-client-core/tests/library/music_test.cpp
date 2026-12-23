@@ -41,19 +41,14 @@ std::string fact(const Json &item, std::string_view code)
 
 } // namespace
 
-TEST_CASE("a length is minutes and seconds, with hours from an hour on")
+TEST_CASE("a song says nothing of a length that the server does not know")
 {
-    CHECK(lengthText(65) == "1:05");
-    CHECK(lengthText(59.6) == "1:00");
-    CHECK(lengthText(9) == "0:09");
-    CHECK(lengthText(600) == "10:00");
-    // Search and the column browser counted the minutes on: 62:05.
-    CHECK(lengthText(3725) == "1:02:05");
-    CHECK(lengthText(36'000) == "10:00:00");
-    // The column browser had a dash.
-    CHECK(lengthText(0).empty());
-    CHECK(lengthText(-3).empty());
-    CHECK(lengthText(std::numeric_limits<double>::quiet_NaN()).empty());
+    Json song = Json::object({{"publicId", "s"}, {"length", 0}});
+    describeSong(song);
+    CHECK(song["lengthText"].string().empty());
+    song.set("length", 65);
+    describeSong(song);
+    CHECK(song["lengthText"] == Json("1:05"));
 }
 
 TEST_CASE("a song has its cover from its album")

@@ -2,8 +2,7 @@
 
 #include "baander/client/api/fetch.h"
 
-#include <algorithm>
-#include <cmath>
+#include <utility>
 
 namespace baander::client {
 
@@ -11,19 +10,7 @@ namespace {
 
 std::optional<VideoFile> readVideo(const Json &json)
 {
-    const Json &source = json["source"];
-    VideoFile video{
-        .publicId = json["publicId"].string(),
-        .width = maybeInt(json["width"]),
-        .height = maybeInt(json["height"]),
-        .duration = json["duration"].maybeNumber(),
-        .positionSeconds = json["positionSeconds"].maybeNumber(),
-        .sourceKind = source["kind"].string(),
-        .discFormat = source["format"].string(),
-        .hasDiscMenu = source["menu"].boolean(),
-        .playable = source["playable"].boolean(true),
-        .unavailableReason = source["unavailableReason"].string(),
-    };
+    VideoFile video = readVideoFile(json);
     return video.publicId.empty() ? std::nullopt : std::optional(std::move(video));
 }
 
@@ -46,12 +33,24 @@ std::optional<Season> readSeason(const Json &json)
     return season.publicId.empty() ? std::nullopt : std::optional(std::move(season));
 }
 
-std::string twoDigits(std::int64_t number)
-{
-    return (number >= 0 && number < 10 ? "0" : "") + std::to_string(number);
-}
-
 } // namespace
+
+VideoFile readVideoFile(const Json &json)
+{
+    const Json &source = json["source"];
+    return {
+        .publicId = json["publicId"].string(),
+        .width = maybeInt(json["width"]),
+        .height = maybeInt(json["height"]),
+        .duration = json["duration"].maybeNumber(),
+        .positionSeconds = json["positionSeconds"].maybeNumber(),
+        .sourceKind = source["kind"].string(),
+        .discFormat = source["format"].string(),
+        .hasDiscMenu = source["menu"].boolean(),
+        .playable = source["playable"].boolean(true),
+        .unavailableReason = source["unavailableReason"].string(),
+    };
+}
 
 std::optional<ViewingItem> readViewingItem(const Json &json)
 {
@@ -150,61 +149,6 @@ std::optional<Credit> readCredit(const Json &json)
         .department = role["department"].string(),
     };
     return credit.name.empty() ? std::nullopt : std::optional(std::move(credit));
-}
-
-const VideoFile *defaultVideo(const std::string &defaultPublicId, const std::vector<VideoFile> &videos)
-{
-    if (videos.empty()) return nullptr;
-    const auto named = std::ranges::find(videos, defaultPublicId, &VideoFile::publicId);
-    return named == videos.end() ? &videos.front() : &*named;
-}
-
-double resumePosition(const std::string &defaultPublicId, const std::vector<VideoFile> &videos)
-{
-    const VideoFile *video = defaultVideo(defaultPublicId, videos);
-    return video == nullptr ? 0 : video->positionSeconds.value_or(0);
-}
-
-std::string openingSeason(const Series &series, const std::optional<ViewingItem> &nextEpisode)
-{
-    if (nextEpisode && nextEpisode->titleKind == "episode" && nextEpisode->seasonNumber) {
-        const auto next = std::ranges::find(series.seasons, *nextEpisode->seasonNumber, &Season::number);
-        if (next != series.seasons.end()) return next->publicId;
-    }
-    const Season *first = nullptr;
-    for (const Season &season : series.seasons) {
-        if (season.number > 0 && (first == nullptr || season.number < first->number)) first = &season;
-    }
-    if (first != nullptr) return first->publicId;
-    if (series.unseasonedCount > 0) return std::string(kUnseasoned);
-    return series.seasons.empty() ? std::string() : series.seasons.front().publicId;
-}
-
-std::vector<Episode> episodesOfSeason(const std::vector<Episode> &episodes, std::string_view seasonPublicId)
-{
-    std::vector<Episode> selected;
-    std::ranges::copy_if(episodes, std::back_inserter(selected), [seasonPublicId](const Episode &episode) {
-        if (seasonPublicId.empty()) return true;
-        if (seasonPublicId == kUnseasoned) return episode.seasonPublicId.empty() && episode.seasonNumber.value_or(0) == 0;
-        return episode.seasonPublicId == seasonPublicId;
-    });
-    return selected;
-}
-
-std::string episodeLabel(std::optional<int> season, std::optional<int> episode, std::optional<int> absolute)
-{
-    if (season && episode) return "S" + twoDigits(*season) + " E" + twoDigits(*episode);
-    if (season) return "S" + twoDigits(*season);
-    if (episode) return "E" + twoDigits(*episode);
-    return absolute ? "Episode " + std::to_string(*absolute) : std::string();
-}
-
-std::string mediaDuration(double seconds)
-{
-    if (!std::isfinite(seconds) || seconds < 0) return "—";
-    const std::int64_t total = std::llround(seconds);
-    const std::string minutesAndSeconds = twoDigits(total / 60 % 60) + ':' + twoDigits(total % 60);
-    return total < 3600 ? minutesAndSeconds : twoDigits(total / 3600) + ':' + minutesAndSeconds;
 }
 
 } // namespace baander::client

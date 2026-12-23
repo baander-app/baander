@@ -350,6 +350,75 @@ TEST_CASE_FIXTURE(Fixture, "the core describes rows and values, also a saved one
     CHECK(resource->state().rows[0]["label"] == Json("Song a"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "a saved item is found inside a value too")
+{
+    resource->open({.path = "/api/home", .describeValue = [](Json &value) { value.set("loved", value["featured"]["loved"]); }});
+    clock.settle();
+    answer(*Json::parse(R"({"data": {"featured": {"publicId": "a", "loved": false}, "recent": [{"publicId": "b"}, {"publicId": "a"}]}})"));
+    resource->merge(Json::object({{"publicId", "a"}, {"loved", true}}));
+    CHECK(resource->state().value == *Json::parse(
+        R"({"featured": {"publicId": "a", "loved": true}, "loved": true, "recent": [{"publicId": "b"}, {"loved": true, "publicId": "a"}]})"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a row leaves the list when its time runs out, also without a live session")
+{
+    const auto lasting = [&](std::string_view ids, milliseconds time) {
+        Json::Array items;
+        for (const char id : ids) {
+            items.push_back(Json::object({{"publicId", std::string(1, id)}, {"expiresAt", isoTime(clock.loop.wallNow() + time)}}));
+            time += 1h;
+        }
+        return Json::object({{"data", Json::object({{"items", std::move(items)}, {"nextOffset", nullptr}})}});
+    };
+    bool isLive = true;
+    SUBCASE("with a live session") {}
+    SUBCASE("without one")
+    {
+        live.stop();
+        isLive = false;
+    }
+    const auto wait = [&](milliseconds time) {
+        if (isLive) pass(time);
+        else clock.advance(time);
+    };
+    resource->open({.path = "/api/user/up-next", .parts = Parts::Offset, .rowsIn = "items", .rowsExpire = true, .families = {"playlists"}});
+    answer(lasting("ab", 1min));
+    CHECK(state().complete);
+    wait(59s);
+    CHECK(asked() == "1 /api/user/up-next?limit=100&offset=0");
+    wait(2s);
+    CHECK(asked() == "2 /api/user/up-next?limit=100&offset=0");
+
+    // The server's clock is behind: the same row comes again, but it is not asked for in a loop.
+    answer(lasting("b", -10s));
+    wait(1s);
+    CHECK(asked() == "3 /api/user/up-next?limit=100&offset=0");
+    http.last().answer(200, Json::object({{"data", Json::object({{"items", state().rows}, {"nextOffset", nullptr}})}}));
+    wait(1min);
+    CHECK(asked() == "3 /api/user/up-next?limit=100&offset=0");
+
+    // A list that nobody sees waits until it is shown again.
+    resource->refresh();
+    answer(lasting("a", 1min));
+    resource->setShown(false);
+    wait(2min);
+    CHECK(asked() == "4 /api/user/up-next?limit=100&offset=0");
+    resource->setShown(true);
+    wait(1s);
+    CHECK(asked() == "5 /api/user/up-next?limit=100&offset=0");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a closed player's position is read unless a live session tells of it")
+{
+    resource->open(kSong);
+    answer(Json::object({{"data", Json::object({{"publicId", "s"}})}}));
+    resource->playerClosed();
+    CHECK(asked() == "1 /api/songs/s");
+    live.stop();
+    resource->playerClosed();
+    CHECK(asked() == "2 /api/songs/s");
+}
+
 TEST_CASE_FIXTURE(Fixture, "a list shows its rows in an order of its own")
 {
     ResourceRequest request = kPages;

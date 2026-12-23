@@ -29,18 +29,9 @@ FocusScope {
         for (let i = 0; i < source.length; i++) {
             const show = source[i];
             if (!show) continue;
-            let detail = "";
-            const seasons = show.seasons || [];
-            let counted = 0;
-            for (let s = 0; s < seasons.length; s++) {
-                if (seasons[s] && seasons[s].number > 0) counted += 1;
-            }
-            if (counted === 1) detail = "1 season";
-            else if (counted > 1) detail = counted + " seasons";
-            else if (show.unseasonedCount > 0) detail = "Specials";
             out.push({
                 title: show.name || "",
-                subtitle: detail,
+                subtitle: show.seasonCountText,
                 publicId: show.publicId || "",
                 source: show
             });

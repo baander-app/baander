@@ -3,6 +3,7 @@ import QtTest
 import Baander.Theme
 import Baander.Components
 import Baander.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -10,6 +11,8 @@ TestCase {
     when: windowShown
     width: 1728
     height: 972
+
+    Facts { id: facts }
 
     function create(component, properties) {
         return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
@@ -325,7 +328,7 @@ TestCase {
 
     function test_credit_warning_names_excluded_members_before_play() {
         const movie = create(movieDetailComponent, {
-            movie: sampleMovie(),
+            movie: facts.movie(sampleMovie()),
             credits: [],
             creditExcludedMembers: [{ id: "member-b", displayName: "Ben" }]
         });
@@ -344,8 +347,8 @@ TestCase {
         compare(played[0], "video-arrival:0");
 
         const series = create(seriesDetailComponent, {
-            series: sampleSeries(),
-            episodes: sampleEpisodes(),
+            series: facts.series(sampleSeries(), sampleEpisodes()),
+            episodes: sampleEpisodes().map(episode => facts.episode(episode)),
             credits: [],
             creditExcludedMembers: [
                 { id: "member-b", displayName: "Ben" },

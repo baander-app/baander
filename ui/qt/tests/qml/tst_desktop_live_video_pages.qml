@@ -63,6 +63,9 @@ TestCase {
             width: 1280
             height: 800
             property var api: null
+            /** A page that has no names of the core for its reads follows this one. */
+            property QtObject live: null
+            property alias connects: scripted.connects
             readonly property alias client: scripted
             property alias router: routerItem
             property alias routeView: routeViewItem
@@ -87,7 +90,7 @@ TestCase {
                 onScreenLoaded: screen => {
                     if (screen.api !== undefined) screen.api = shell.api
                     if (screen.client !== undefined) screen.client = shell.client
-                    else if (typeof screen.load === "function") screen.load()
+                    if (typeof screen.load === "function") screen.load()
                 }
             }
         }
@@ -199,21 +202,36 @@ TestCase {
         for (let i = 0; i < item.children.length; ++i) visit(item.children[i], use)
     }
 
-    /** Opens a route in the shell's route view with a live session, and forgets the page's first requests. */
-    function open(route, routes, live) {
+    /** Opens a route in the shell's route view, with a live session or without, and forgets the page's first requests. */
+    function open(route, routes, connects) {
         const api = createTemporaryObject(apiComponent, testCase)
         api.routes = Object.assign(library(), routes || {})
-        const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, { api: api })
-        tryVerify(() => shell.page !== null && shell.client.current)
+        const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
+            api: api, live: createTemporaryObject(liveComponent, testCase), connects: connects !== false
+        })
+        tryVerify(() => shell.page !== null)
+        if (connects !== false) tryVerify(() => shell.client.current)
         shell.router.navigate(route)
         tryVerify(() => shell.page !== null && shell.page.route === route)
-        visit(shell.page, item => { if (item.families !== undefined && item.live !== undefined) item.live = live })
-        tryVerify(() => scrollArea(shell).settled)
+        visit(shell.page, item => { if (item.families !== undefined && item.live !== undefined) item.live = shell.live })
+        settle(shell)
         api.requests = []
         return shell
     }
 
-    function makeLive() { return createTemporaryObject(liveComponent, testCase) }
+    /** Waits for the page and for the reads that follow another one's answer. */
+    function settle(shell) {
+        tryVerify(() => scrollArea(shell).settled)
+        for (let count = -1; count !== shell.api.requests.length; wait(30)) count = shell.api.requests.length
+    }
+
+    /** The families that answer differently once the server has named this one. */
+    function reached(family) { return family === "activity" ? ["activity"] : ["catalog", "activity", "libraries"] }
+
+    function change(shell, families) {
+        shell.live.changed(families.some(family => family !== "activity") ? reached("catalog") : families)
+        shell.client.change(families)
+    }
 
     function scrollArea(shell) {
         let found = null
@@ -271,15 +289,14 @@ TestCase {
     }
 
     function test_each_page_reads_its_families_again(row) {
-        const live = makeLive()
-        const shell = open(row.route, {}, live)
+        const shell = open(row.route)
         for (const family of ["catalog", "activity", "libraries"]) {
             shell.api.requests = []
-            live.changed([family])
-            shell.client.change([family])
-            if (row[family].length === 0) wait(150)
-            else tryVerify(() => shell.api.requests.length >= row[family].length, 1000, family + " is read again")
-            compare(shell.api.paths().sort(), row[family].slice().sort(), family)
+            change(shell, [family])
+            const expected = Array.from(new Set([].concat(...reached(family).map(name => row[name])))).sort()
+            if (expected.length === 0) wait(150)
+            else tryVerify(() => shell.api.requests.length >= expected.length, 1000, family + " is read again")
+            compare(shell.api.paths().sort(), expected, family)
             // Reads in a burst are half a second apart.
             wait(600)
         }
@@ -317,8 +334,7 @@ TestCase {
     }
 
     function test_a_quiet_read_keeps_the_rows_that_did_not_change(row) {
-        const live = makeLive()
-        const shell = open(row.route, {}, live)
+        const shell = open(row.route)
         const rows = row.rows(shell.api.routes[row.path])
         const first = row.prefix + String(rows[0][row.id]).split("-")[1]
         const view = scrollArea(shell).flickableItem
@@ -339,8 +355,7 @@ TestCase {
         rows.unshift(added)
         rows[1][rows[1].title !== undefined ? "title" : "name"] = "Another name"
         shell.api.hold = true
-        live.changed([row.family])
-        shell.client.change([row.family])
+        change(shell, [row.family])
         tryVerify(() => shell.api.count(row.path) === 1)
         verify(scrollArea(shell).ready, "a quiet read shows no loading state")
         compare(keys(shell, row.prefix), before)
@@ -356,8 +371,7 @@ TestCase {
     }
 
     function test_a_quiet_read_keeps_an_open_menu() {
-        const live = makeLive()
-        const shell = open("/movies/browse", {}, live)
+        const shell = open("/movies/browse")
         const movies = shell.api.routes["/api/movies/"].data
         const shown = card(shell, "movie-2")
         shown.menu.openAt(shown, 20, 20)
@@ -365,18 +379,17 @@ TestCase {
         verify(shown.menu.entries.some(entry => entry.id === "watched"))
         movies[2].watched = true
         movies.push(movie(90))
-        live.changed(["catalog"])
+        change(shell, ["catalog"])
         tryVerify(() => card(shell, "movie-90") !== null)
         verify(shown.menu.menu.opened, "the menu stays open")
         verify(shown.menu.entries.some(entry => entry.id === "unwatched"), "the menu shows the new state")
     }
 
     function test_a_failed_quiet_read_keeps_the_page_and_is_repeated() {
-        const live = makeLive()
-        const shell = open("/movies/favorites", {}, live)
+        const shell = open("/movies/favorites")
         const movies = shell.api.routes["/api/user/movies/loved"]
         shell.api.routes["/api/user/movies/loved"] = refusal(503, "The server is busy.")
-        live.changed(["activity"])
+        change(shell, ["activity"])
         tryVerify(() => shell.api.requests.length === 1)
         compare(shell.page.movies.length, 24)
         compare(shell.page.errorMessage, "")
@@ -384,7 +397,7 @@ TestCase {
         tryVerify(() => shell.page.movies.length === 5, 3000)
 
         shell.api.routes["/api/user/movies/loved"] = refusal(403, "Not allowed.")
-        live.changed(["activity"])
+        change(shell, ["activity"])
         tryCompare(shell.page, "errorMessage", "Not allowed.")
         compare(shell.page.movies.length, 0)
     }
@@ -404,44 +417,41 @@ TestCase {
     }
 
     function test_a_removed_title_shows_the_page_as_not_found(row) {
-        const live = makeLive()
-        const shell = open(row.route, {}, live)
+        const shell = open(row.route)
         verify(!shell.page.notFound)
         const title = shell.api.routes[row.path]
         for (const path in shell.api.routes) {
             if (path.startsWith(row.path)) shell.api.routes[path] = refusal(404, "Not found.")
         }
-        live.changed(["catalog"])
+        change(shell, ["catalog"])
         tryCompare(shell.page, "notFound", true)
         verify(shell.page.stateView.emptyState.visible)
         compare(shell.page.stateView.emptyState.title, row.title)
         compare(keys(shell, ""), [])
 
         shell.api.routes = Object.assign(library(), { [row.path]: title })
-        live.changed(["catalog"])
+        change(shell, ["catalog"])
         tryCompare(shell.page, "notFound", false)
         verify(!shell.page.stateView.active)
     }
 
     function test_a_page_past_the_end_goes_to_the_last_one() {
         let count = 60
-        const live = makeLive()
-        const shell = open("/movies/favorites?page=3", { "/api/user/movies/loved": paged(() => list(count, movie)) }, live)
+        const shell = open("/movies/favorites?page=3", { "/api/user/movies/loved": paged(() => list(count, movie)) })
         compare(shell.page.movies.length, 12)
         count = 30
-        live.changed(["activity"])
+        change(shell, ["activity"])
         tryVerify(() => shell.page.movies.length === 6)
         compare(shell.page.currentPage, 2)
         compare(shell.page.totalPages, 2)
     }
 
     function test_unapplied_filters_stay_out_of_a_quiet_read() {
-        const live = makeLive()
-        const shell = open("/movies/browse?genre=genre-2", {}, live)
+        const shell = open("/movies/browse?genre=genre-2")
         shell.page.genreCombo.optionSelected("genre-4")
         shell.page.watchedCombo.optionSelected("watched")
         shell.page.searchField.text = "half typed"
-        live.changed(["catalog"])
+        change(shell, ["catalog"])
         tryVerify(() => shell.api.count("/api/movies/") === 1)
         const query = shell.api.requests.find(request => request.path === "/api/movies/").query
         compare(query.genre, "genre-2")
@@ -453,32 +463,30 @@ TestCase {
     }
 
     function test_a_renamed_collection_keeps_the_name_that_is_being_typed() {
-        const live = makeLive()
-        const shell = open("/movies/collections/group-1", {}, live)
+        const shell = open("/movies/collections/group-1")
         const collection = shell.api.routes["/api/movies/collections/group-1"]
         collection.name = "Renamed elsewhere"
-        live.changed(["catalog"])
+        change(shell, ["catalog"])
         tryCompare(shell.page.nameField, "text", "Renamed elsewhere")
         shell.page.nameField.text = "Half typed"
         collection.name = "Renamed again"
-        live.changed(["catalog"])
+        change(shell, ["catalog"])
         tryCompare(shell.page, "displayTitle", "Renamed again")
         compare(shell.page.nameField.text, "Half typed")
     }
 
     function test_a_failed_read_of_the_favorite_state_is_repeated() {
-        const live = makeLive()
-        const shell = open("/movies/movie-1", { "/api/user/movies/loved/state": { "movie-1": true } }, live)
+        const shell = open("/movies/movie-1", { "/api/user/movies/loved/state": { "movie-1": true } })
         const entry = () => shell.page.menu.entries.find(item => item.icon === "favorites")
-        compare(entry().label, "Remove from Favorites")
+        tryVerify(() => entry().label === "Remove from Favorites")
         shell.api.routes["/api/user/movies/loved/state"] = refusal(503, "The server is busy.")
-        live.changed(["activity"])
+        change(shell, ["activity"])
         tryVerify(() => shell.api.count("/api/user/movies/loved/state") === 1)
         compare(entry().label, "Remove from Favorites")
         verify(entry().enabled)
         shell.api.routes["/api/user/movies/loved/state"] = { "movie-1": false }
-        tryVerify(() => shell.api.count("/api/user/movies/loved/state") === 2, 3000)
-        compare(entry().label, "Add to Favorites")
+        tryVerify(() => entry().label === "Add to Favorites", 3000)
+        compare(shell.api.count("/api/user/movies/loved/state"), 2)
     }
 
     function test_a_read_from_before_a_change_does_not_undo_it_data() {
@@ -493,8 +501,7 @@ TestCase {
     }
 
     function test_a_read_from_before_a_change_does_not_undo_it(row) {
-        const live = makeLive()
-        const shell = open(row.route, {}, live)
+        const shell = open(row.route)
         const routes = shell.api.routes
         routes["PUT /api/movies/collections/group-1/order"] = (query, body) => {
             const collection = routes["/api/movies/collections/group-1"]
@@ -511,13 +518,13 @@ TestCase {
             return { favorited: true }
         }
         shell.api.hold = true
-        live.changed(["catalog", "activity"])
+        change(shell, ["catalog", "activity"])
         tryVerify(() => shell.api.count(row.path) === 1)
         const early = shell.api.held
         shell.api.held = []
         shell.api.hold = false
         row.change(shell.page)
-        compare(row.shown(shell.page), row.wanted)
+        tryVerify(() => row.shown(shell.page) === row.wanted)
         for (const answer of early) answer()
         compare(row.shown(shell.page), row.wanted)
         tryVerify(() => shell.api.count(row.path) >= 2, 3000, "the dropped read is repeated")
@@ -526,35 +533,33 @@ TestCase {
 
     function test_the_viewing_row_keeps_the_titles_shown_more() {
         let rows = list(50, i => viewing("movie", i))
-        const live = makeLive()
-        const shell = open("/movies", { "/api/user/continue-watching": viewingRow("movie", () => rows) }, live)
+        const shell = open("/movies", { "/api/user/continue-watching": viewingRow("movie", () => rows) })
         const row = shell.page.continueRow
         row.showMoreButton.activate()
-        compare(row.items.length, 40)
+        tryVerify(() => row.items.length === 40)
         shell.api.requests = []
         const shown = card(shell, "Continue Watching:movie-30")
         rows = rows.slice(1)
         shell.api.hold = true
-        live.changed(["activity"])
+        change(shell, ["activity"])
         tryVerify(() => shell.api.count("/api/user/continue-watching") === 1)
         verify(!row.loading)
         verify(row.showMoreButton.enabled)
         shell.api.release()
+        tryVerify(() => row.items[39].titleId === "movie-40")
         compare(row.items.length, 40)
-        compare(row.items[39].titleId, "movie-40")
         verify(card(shell, "Continue Watching:movie-30") === shown)
     }
 
     function test_an_empty_up_next_row_appears_once_there_is_an_episode() {
         let rows = []
-        const live = makeLive()
-        const shell = open("/movies", { "/api/user/up-next": viewingRow("episode", () => rows) }, live)
+        const shell = open("/movies", { "/api/user/up-next": viewingRow("episode", () => rows) })
         verify(!shell.page.upNextRow.visible)
         rows = [viewing("episode", 1)]
-        live.changed(["activity"])
+        change(shell, ["activity"])
         tryCompare(shell.page.upNextRow, "visible", true)
         rows = []
-        live.changed(["activity"])
+        change(shell, ["activity"])
         tryCompare(shell.page.upNextRow, "visible", false)
     }
 
@@ -563,13 +568,11 @@ TestCase {
     }
 
     function test_closing_the_player_reads_the_row_once(row) {
-        const live = makeLive()
-        const shell = open("/movies", {}, live)
-        live.ready = row.ready
+        const shell = open("/movies", {}, row.ready)
         shell.player.playerOpen = true
         shell.player.playerOpen = false
         // The server announces the position once it has saved it, a moment after the player closed.
-        if (row.ready) live.changed(["activity"])
+        if (row.ready) change(shell, ["activity"])
         tryVerify(() => shell.api.count("/api/user/continue-watching") > 0)
         wait(1000)
         compare(shell.api.count("/api/user/continue-watching"), 1)
@@ -578,10 +581,8 @@ TestCase {
     function test_the_row_is_read_again_when_its_first_title_expires() {
         let expiry = new Date(Date.now() + 1500).toISOString()
         let rows = [viewing("movie", 1, { expiresAt: expiry }), viewing("movie", 2)]
-        const live = makeLive()
-        const shell = open("/movies", { "/api/user/continue-watching": viewingRow("movie", () => rows, () => expiry) }, live)
-        // A session that is not ready leaves the expiry as the only reason to read.
-        live.ready = false
+        // Without a live session the expiry is the only reason to read.
+        const shell = open("/movies", { "/api/user/continue-watching": viewingRow("movie", () => rows, () => expiry) }, false)
         wait(300)
         compare(shell.api.count("/api/user/continue-watching"), 0)
         rows = [viewing("movie", 2)]
@@ -594,11 +595,9 @@ TestCase {
 
     function test_an_expired_title_the_server_still_lists_is_not_read_in_a_loop() {
         const expiry = new Date(Date.now() - 5000).toISOString()
-        const live = makeLive()
         const shell = open("/movies", {
             "/api/user/continue-watching": viewingRow("movie", () => [viewing("movie", 1, { expiresAt: expiry })], () => expiry)
-        }, live)
-        live.ready = false
+        }, false)
         shell.api.requests = []
         wait(900)
         verify(shell.api.count("/api/user/continue-watching") <= 1)
@@ -609,50 +608,47 @@ TestCase {
         const api = createTemporaryObject(apiComponent, testCase)
         api.routes = Object.assign(library(), { [intro]: { segments: [{ startSeconds: 5, endSeconds: 40 }] } })
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, { api: api })
-        tryVerify(() => shell.page !== null)
+        tryVerify(() => shell.page !== null && shell.client.current)
         api.hold = true
         shell.router.navigate("/tv/episodes/episode-1")
         tryVerify(() => api.count("/api/tv/episodes/episode-1") > 0)
         compare(api.count(intro), 0)
         api.release()
+        tryVerify(() => shell.page.introSegments.length === 1)
         compare(api.count(intro), 1)
-        compare(shell.page.introSegments.length, 1)
     }
 
     function test_a_series_follows_its_seasons() {
-        const live = makeLive()
-        const shell = open("/tv/series/series-1", {}, live)
+        const shell = open("/tv/series/series-1")
         const shown = shell.api.routes["/api/tv/series/series-1"]
         shown.seasons.push({ publicId: "season-2", number: 2, name: "Season 2", ownedCount: 0, totalCount: 5 })
-        live.changed(["catalog"])
+        change(shell, ["catalog"])
         tryVerify(() => shell.page.seasonTabs.length === 2)
         compare(shell.page.selectedSeasonId, "season-1")
         shell.page.selectSeason("season-2")
         tryVerify(() => shell.page.selectedSeasonId === "season-2")
-        visit(shell.page, item => { if (item.families !== undefined && item.live !== undefined) item.live = live })
-        compare(shell.page.episodes.length, 0)
-        tryVerify(() => scrollArea(shell).settled)
+        tryCompare(shell.page.episodes, "length", 0)
+        settle(shell)
 
         shown.seasons[1].ownedCount = 1
         shell.api.requests = []
-        live.changed(["catalog"])
+        change(shell, ["catalog"])
         tryVerify(() => shell.page.episodes.length === 30, 1000, "the first episode of a season lists it")
         compare(shell.api.requests.find(request => request.path.endsWith("/episodes")).query.season, "season-2")
 
         shown.seasons.pop()
-        live.changed(["catalog"])
+        change(shell, ["catalog"])
         tryCompare(shell.page, "selectedSeasonId", "season-1")
         compare(shell.page.seasonTabsControl.currentKey, "season-1")
-        compare(shell.api.requests.filter(request => request.path.endsWith("/episodes")).pop().query.season, "season-1")
+        tryVerify(() => shell.api.requests.filter(request => request.path.endsWith("/episodes")).pop().query.season === "season-1")
     }
 
     function test_a_season_that_did_not_change_keeps_its_tab() {
-        const live = makeLive()
-        const shell = open("/tv/series/series-1", {}, live)
+        const shell = open("/tv/series/series-1")
         const tab = shell.page.seasonTabsControl.itemAt(0)
         tab.forceActiveFocus()
         shell.api.routes["/api/tv/series/series-1"].overview = "A new overview."
-        live.changed(["catalog"])
+        change(shell, ["catalog"])
         tryVerify(() => shell.page.series.overview === "A new overview.")
         verify(shell.page.seasonTabsControl.itemAt(0) === tab)
         verify(tab.activeFocus)

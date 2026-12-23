@@ -4,16 +4,10 @@
 #include "baander/client/base/time.h"
 
 #include <chrono>
-#include <cstdint>
 #include <string>
 #include <string_view>
 
 namespace baander::client {
-
-/** A length as text: `1:05`, or `1:02:05` from an hour on. Empty when the length is not known. */
-std::string lengthText(double seconds);
-/** `1 song` or `250 songs`. */
-std::string countText(std::int64_t count, std::string_view one, std::string_view many);
 
 /**
  * What a queue holds of a song. `from` is the album or the list the song was chosen in: it has the

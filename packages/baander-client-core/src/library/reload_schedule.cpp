@@ -95,7 +95,7 @@ void ReloadSchedule::dropped()
 
 bool ReloadSchedule::mayRead() const
 {
-    return shown_ && !held_ && !reading_ && live_.state().ready;
+    return shown_ && !held_ && !reading_ && isLive();
 }
 
 void ReloadSchedule::update()

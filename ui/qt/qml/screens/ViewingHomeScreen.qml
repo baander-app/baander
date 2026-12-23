@@ -33,38 +33,6 @@ FocusScope {
     signal browseRequested()
     signal refreshRequested()
 
-    function padNumber(value) {
-        return value < 10 ? "0" + value : String(value);
-    }
-
-    function formatDuration(seconds) {
-        if (typeof seconds !== "number" || !isFinite(seconds) || seconds < 0) return "—";
-        const total = Math.round(seconds);
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        const secs = total % 60;
-        if (hours > 0) return padNumber(hours) + ":" + padNumber(minutes) + ":" + padNumber(secs);
-        return padNumber(minutes) + ":" + padNumber(secs);
-    }
-
-    function episodeLabel(item) {
-        if (!item || item.seasonNumber === null || item.seasonNumber === undefined) return "";
-        if (item.episodeNumber === null || item.episodeNumber === undefined) return "";
-        return "S" + padNumber(item.seasonNumber) + " E" + padNumber(item.episodeNumber);
-    }
-
-    function displaySubtitle(item, upNextRow) {
-        const parts = [];
-        const label = episodeLabel(item);
-        if (label.length > 0) parts.push(label);
-        if (item && item.seriesTitle) parts.push(item.seriesTitle);
-        if (!upNextRow && item && typeof item.positionSeconds === "number" && item.positionSeconds > 0) {
-            parts.push("Resume at " + formatDuration(item.positionSeconds));
-        }
-        if (upNextRow && item && item.title && item.title !== item.seriesTitle) parts.push(item.title);
-        return parts.join(" · ");
-    }
-
     function mapItems(source, isUpNext) {
         const out = [];
         if (!source) return out;
@@ -73,7 +41,7 @@ FocusScope {
             if (!item) continue;
             out.push({
                 title: isUpNext && item.seriesTitle ? item.seriesTitle : (item.title || ""),
-                subtitle: displaySubtitle(item, isUpNext),
+                subtitle: isUpNext ? item.nextLine : item.resumeLine,
                 source: item
             });
         }

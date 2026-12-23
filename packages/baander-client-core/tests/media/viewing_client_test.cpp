@@ -123,3 +123,39 @@ TEST_CASE("a series is read with its episodes and opens on the next one's season
     CHECK(detail.answers[0]->openingSeason == "s2");
     CHECK(detail.answers[0]->episodes.front().name == "Troy");
 }
+
+TEST_CASE("a list of more than one part is read to its end")
+{
+    Fixture f;
+    Collected<std::vector<Movie>> movies;
+    const auto part = [](const char *id, int last) {
+        return Json::object({{"data", Json::array({Json::object({{"publicId", id}})})}, {"meta", Json::object({{"last_page", last}})}});
+    };
+    f.viewing.fetchMovies(movies.callback());
+    f.http.at(0).answer(200, part("a", 3));
+    CHECK(movies.answers.empty());
+    CHECK(f.target(1) == "/api/movies/?limit=100&sort=title_asc&page=2");
+    SUBCASE("which gives all of it")
+    {
+        // The list has become shorter in the meantime.
+        f.http.at(1).answer(200, part("b", 2));
+        REQUIRE(movies.answers.size() == 1);
+        REQUIRE(movies.answers[0]->size() == 2);
+        CHECK(movies.answers[0]->back().publicId == "b");
+    }
+    SUBCASE("or the failure of a part")
+    {
+        f.http.at(1).answer(500, test::refusal("Later."));
+        REQUIRE(movies.answers.size() == 1);
+        CHECK(movies.answers[0].error().message == "Later.");
+    }
+
+    Collected<std::vector<Series>> series;
+    f.viewing.fetchSeries(series.callback());
+    f.http.at(2).answer(200, part("s", 2));
+    CHECK(f.target(3) == "/api/tv/series?limit=100&page=2");
+    Collected<SeriesDetail> detail;
+    f.viewing.fetchSeriesDetail("s", std::nullopt, detail.callback());
+    f.http.at(5).answer(200, part("ep", 2));
+    CHECK(f.target(7) == "/api/tv/series/s/episodes?limit=100&page=2");
+}

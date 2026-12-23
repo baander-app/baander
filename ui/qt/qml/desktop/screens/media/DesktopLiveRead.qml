@@ -26,8 +26,6 @@ Item {
     property int sampleInterval: 0
     /** Set during the page's own writes: it also drops the answer of a read that began before them. */
     property bool held: false
-    /** The controller whose player leaves new positions behind in this data. */
-    property var player: null
 
     property var value: null
     property var meta: ({})
@@ -120,14 +118,5 @@ Item {
         sampleInterval: root.sampleInterval
         held: root.held
         reload: done => root.fetch(done)
-    }
-
-    Connections {
-        target: root.player
-        ignoreUnknownSignals: true
-        function onPlayerOpenChanged() {
-            // A live session announces the last position once it is saved, which a read now could miss.
-            if (root.player.playerOpen !== true && !(liveReload.live && liveReload.live.ready)) root.refresh();
-        }
     }
 }

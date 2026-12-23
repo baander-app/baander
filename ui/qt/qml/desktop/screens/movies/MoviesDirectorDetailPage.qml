@@ -7,6 +7,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -26,17 +27,13 @@ FocusScope {
     property string queryText: ""
 
     readonly property string directorId: root.param("publicId")
-    readonly property alias totalPages: moviesRead.lastPage
-    readonly property alias currentPage: moviesRead.currentPage
+    readonly property alias totalPages: moviesRead.pages
+    readonly property alias currentPage: moviesRead.page
     readonly property bool empty: !root.loading && !root.moviesLoading && root.errorMessage.length === 0
         && !root.notFound && root.movies.length === 0
     readonly property string displayTitle: root.notFound ? "Director not found"
         : (root.director && root.director.name ? String(root.director.name) : "Director")
-    readonly property string countText: {
-        if (!root.director || root.director.movieCount === undefined || root.director.movieCount === null) return "";
-        const count = Number(root.director.movieCount) || 0;
-        return count + (count === 1 ? " movie" : " movies");
-    }
+    readonly property string countText: String(root.director && root.director.countText || "")
     readonly property string emptyText: root.notFound ? "This director is unavailable."
         : (root.queryText.length > 0 ? "No movies found." : "No movies available.")
 
@@ -79,14 +76,12 @@ FocusScope {
         root.queryText = root.queryParam("q", "");
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
-        root.reloadBoth();
     }
 
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.page = 1;
         root.navigate(root.buildPath());
-        moviesRead.load();
     }
 
     function buildPath() {
@@ -100,34 +95,27 @@ FocusScope {
         const target = Math.max(1, Math.min(root.totalPages, Number(nextPage) || 1));
         root.page = target;
         root.navigate(root.buildPath());
-        moviesRead.load();
     }
 
     function reloadBoth() {
-        directorRead.load();
-        moviesRead.load();
+        directorRead.retry();
+        moviesRead.retry();
     }
 
     Component.onCompleted: root.load()
 
-    DesktopLiveRead {
+    ClientRead {
         id: directorRead
-        api: root.api
-        path: root.directorId.length > 0 ? "/api/movies/directors/" + root.encode(root.directorId) : ""
-        failure: "Unable to load results. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "movies.director"
+        parameters: ({ personId: root.directorId })
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: moviesRead
-        api: root.api
-        path: directorRead.path.length > 0 ? directorRead.path + "/movies" : ""
-        query: ({ q: root.queryText })
-        limit: 50
-        failure: "Unable to load results. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "movies.directorMovies"
+        parameters: Object.assign({ personId: root.directorId }, root.queryText.length > 0 ? { q: root.queryText } : {})
     }
 
     Connections {
@@ -243,6 +231,7 @@ FocusScope {
                     model: DesktopRowModel { items: root.movies }
                     delegate: DesktopMovieCard {
                         movie: JSON.parse(model.json)
+                        client: root.client
                         api: root.api
                         controller: root.controller
                         router: root.router
@@ -292,7 +281,7 @@ FocusScope {
 
     DesktopAddToCollectionDialog {
         id: addDialogItem
-        api: root.api
+        client: root.client
         onCreateCollectionRequested: root.navigate("/movies/collections")
     }
 }

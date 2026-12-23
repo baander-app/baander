@@ -2,11 +2,11 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Movie genres browser with counts and paging from `GET /api/movies/genres`. */
+/** Movie genres browser with counts and paging. */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
@@ -20,8 +20,8 @@ FocusScope {
     readonly property alias errorMessage: pageRead.errorMessage
     property alias page: pageRead.page
 
-    readonly property alias totalPages: pageRead.lastPage
-    readonly property alias currentPage: pageRead.currentPage
+    readonly property alias totalPages: pageRead.pages
+    readonly property alias currentPage: pageRead.page
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.genres.length === 0
 
     readonly property alias stateView: stateViewItem
@@ -32,11 +32,6 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
     anchors.fill: parent
-
-    function param(name) {
-        if (!root.params || root.params[name] === undefined) return "";
-        return String(root.params[name]);
-    }
 
     function focusInitial() { root.forceActiveFocus(); }
 
@@ -54,7 +49,6 @@ FocusScope {
 
     function load() {
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
-        pageRead.load();
     }
 
     function setPage(nextPage) {
@@ -63,7 +57,6 @@ FocusScope {
         const path = target > 1 ? "/movies/genres?page=" + target : "/movies/genres";
         root.page = target;
         root.navigate(path);
-        pageRead.load();
     }
 
     function openGenre(genre) {
@@ -73,13 +66,10 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
-    DesktopLiveRead {
+    ClientRead {
         id: pageRead
-        api: root.api
-        path: "/api/movies/genres"
-        limit: 50
-        failure: "Could not load movie genres. Try again."
-        families: ["catalog"]
+        client: root.client
+        name: "movies.genres"
     }
 
     Connections {
@@ -119,7 +109,7 @@ FocusScope {
                 empty: root.empty
                 emptyTitle: "No movie genres yet."
                 loadingText: "Loading movie genres…"
-                onRetryRequested: pageRead.load()
+                onRetryRequested: pageRead.retry()
             }
 
             Flow {
@@ -132,7 +122,6 @@ FocusScope {
                     delegate: DesktopTile {
                         id: genreTile
                         readonly property var genre: JSON.parse(model.json)
-                        readonly property int movieCount: Number(genre.count) || 0
                         width: 210
                         height: 108
                         positionKey: genre.slug
@@ -153,7 +142,7 @@ FocusScope {
 
                             DesktopText {
                                 width: parent.width
-                                text: genreTile.movieCount + (genreTile.movieCount === 1 ? " movie" : " movies")
+                                text: genreTile.genre.countText
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 elide: Text.ElideRight

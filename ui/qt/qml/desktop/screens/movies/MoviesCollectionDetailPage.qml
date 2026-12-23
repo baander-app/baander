@@ -5,12 +5,13 @@ import Baander.Desktop.Components
 
 /**
  * Personal movie collection detail: rename, delete, add/remove movies, and reorder with the
- * optimistic revision (`PUT /api/movies/collections/{publicId}/order`). A 409 conflict offers
- * a reload of the collection before ordering again.
+ * revision that is shown. When somebody else has changed the collection, a reload comes before
+ * ordering again.
  */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -24,7 +25,7 @@ FocusScope {
     readonly property alias loading: collectionRead.loading
     readonly property alias notFound: collectionRead.notFound
     readonly property string errorMessage: root.notFound ? "" : collectionRead.errorMessage
-    property bool saving: false
+    readonly property alias saving: actions.busy
     property bool conflict: false
     property string saveError: ""
     property bool confirmDelete: false
@@ -32,16 +33,12 @@ FocusScope {
     property string savedName: ""
 
     readonly property string collectionId: root.param("publicId")
-    readonly property var movies: root.collection && root.collection.movies ? root.collection.movies : []
+    readonly property alias movies: collectionRead.rows
     readonly property bool empty: !root.loading && root.errorMessage.length === 0
         && root.collection !== null && root.movies.length === 0
     readonly property string displayTitle: root.collection && root.collection.name
         ? String(root.collection.name) : "Collection"
-    readonly property string countText: {
-        if (!root.collection) return "";
-        const count = Number(root.collection.count) || root.movies.length;
-        return count + (count === 1 ? " movie" : " movies");
-    }
+    readonly property string countText: root.collection ? String(root.collection.countText) : ""
 
     readonly property alias stateView: stateViewItem
     readonly property alias nameField: nameFieldItem
@@ -79,42 +76,22 @@ FocusScope {
         } finally { root.selfNavigating = false; }
     }
 
-    function load() {
+    /** Shows what a write of the page answered. The core has put the new collection into the read by then. */
+    function save(name, parameters, saved) {
+        if (root.saving) return;
         root.saveError = "";
         root.conflict = false;
-        collectionRead.load();
-    }
-
-    /** Shows the collection a write answered with. */
-    function applyCollection(data) {
-        if (data) collectionRead.show(data, {});
-        else collectionRead.refresh();
-        root.saveError = "";
-        root.conflict = false;
+        actions.call(name, Object.assign({ collectionId: root.collectionId }, parameters), answer => {
+            if (answer.ok) saved();
+            else root.saveError = answer.error;
+            root.conflict = answer.status === 409;
+        });
     }
 
     function rename() {
-        if (root.saving || !root.collection) return;
         const name = root.nameField.text.trim();
-        if (name.length === 0) return;
-        if (!root.api || typeof root.api.patch !== "function") {
-            root.saveError = "Could not save the collection. Try again.";
-            return;
-        }
-        root.saving = true;
-        root.saveError = "";
-        root.conflict = false;
-        const path = "/api/movies/collections/" + root.encode(root.collectionId);
-        root.api.patch(path, { name: name }, function(response) {
-            root.saving = false;
-            if (!response || response.ok !== true) {
-                root.saveError = response && response.error ? String(response.error)
-                    : "Could not save the collection. Try again.";
-                return;
-            }
-            root.savedName = name;
-            root.applyCollection(response.data && response.data.data);
-        });
+        if (!root.collection || name.length === 0) return;
+        root.save("movies.renameCollection", { name: name }, () => root.savedName = name);
     }
 
     function requestDelete() {
@@ -126,21 +103,7 @@ FocusScope {
     }
 
     function confirmDeleteCollection() {
-        if (root.saving) return;
-        if (!root.api || typeof root.api.remove !== "function") {
-            root.saveError = "Could not save the collection. Try again.";
-            return;
-        }
-        root.saving = true;
-        root.saveError = "";
-        const path = "/api/movies/collections/" + root.encode(root.collectionId);
-        root.api.remove(path, {}, function(response) {
-            root.saving = false;
-            if (!response || response.ok !== true) {
-                root.saveError = response && response.error ? String(response.error)
-                    : "Could not save the collection. Try again.";
-                return;
-            }
+        root.save("movies.deleteCollection", {}, () => {
             root.confirmDelete = false;
             root.navigate("/movies/collections");
         });
@@ -150,49 +113,27 @@ FocusScope {
         if (root.saving || root.conflict || !root.collection) return;
         const target = index + delta;
         if (index < 0 || index >= root.movies.length || target < 0 || target >= root.movies.length) return;
-        const ids = [];
-        for (let i = 0; i < root.movies.length; ++i) ids.push(String(root.movies[i].publicId));
-        const current = ids[index];
-        ids[index] = ids[target];
-        ids[target] = current;
-        root.saveOrder(ids);
-    }
-
-    function saveOrder(movieIds) {
-        if (!root.api || typeof root.api.put !== "function" || !root.collection) return;
-        root.saving = true;
-        root.saveError = "";
-        root.conflict = false;
-        const path = "/api/movies/collections/" + root.encode(root.collectionId) + "/order";
-        const revision = Number(root.collection.revision) || 0;
-        root.api.put(path, { revision: revision, movieIds: movieIds }, function(response) {
-            root.saving = false;
-            if (!response || response.ok !== true) {
-                if (response && response.status === 409) {
-                    root.conflict = true;
-                    root.saveError = "This collection changed. Reload it before changing its order.";
-                    return;
-                }
-                root.saveError = response && response.error ? String(response.error)
-                    : "Could not save the collection. Try again.";
-                return;
-            }
-            root.applyCollection(response.data && response.data.data);
-        });
+        const ids = root.movies.map(movie => movie.publicId);
+        [ids[index], ids[target]] = [ids[target], ids[index]];
+        root.save("movies.orderCollection", { revision: root.collection.revision, movieIds: ids }, () => {});
     }
 
     function reloadOrder() {
-        root.load();
+        root.saveError = "";
+        root.conflict = false;
+        collectionRead.retry();
     }
 
-    Component.onCompleted: root.load()
+    ClientActions {
+        id: actions
+        client: root.client
+    }
 
-    DesktopLiveRead {
+    ClientRead {
         id: collectionRead
-        api: root.api
-        path: root.collectionId.length > 0 ? "/api/movies/collections/" + root.encode(root.collectionId) : ""
-        failure: "Could not load this collection. Try again."
-        families: ["catalog"]
+        client: root.client
+        name: "movies.collection"
+        parameters: ({ collectionId: root.collectionId })
         // After a conflict the member asks for the new order with Reload.
         held: root.saving || root.conflict
         onChanged: {
@@ -260,7 +201,7 @@ FocusScope {
                 emptyTitle: "Collection not found"
                 emptyDescription: "This collection is unavailable."
                 loadingText: "Loading collection…"
-                onRetryRequested: root.load()
+                onRetryRequested: collectionRead.retry()
             }
 
             Column {
@@ -408,6 +349,7 @@ FocusScope {
 
                             DesktopMovieCard {
                                 movie: movieItem.movieData
+                                client: root.client
                                 api: root.api
                                 controller: root.controller
                                 router: root.router
@@ -458,7 +400,7 @@ FocusScope {
 
     DesktopAddToCollectionDialog {
         id: addDialogItem
-        api: root.api
+        client: root.client
         onCreateCollectionRequested: root.navigate("/movies/collections")
     }
 }

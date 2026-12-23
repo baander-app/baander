@@ -1,5 +1,6 @@
 #include "baander/client/app/music_names.h"
 
+#include "baander/client/app/favorite_names.h"
 #include "library/live_data_fixture.h"
 #include "support/print.h"
 
@@ -21,6 +22,7 @@ struct Fixture : test::LiveDataFixture
     Fixture()
     {
         families = {"catalog", "activity"};
+        addFavoriteNames(names, clock.loop, api, live);
         addMusicNames(names, clock.loop, api, live);
         goLive();
         clock.settle();

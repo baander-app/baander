@@ -1268,6 +1268,10 @@ void PreviewIntegrationTest::musicCatalogMatchesPreviewLibrary()
         QJsonArray playlistsData;
         QVERIFY2(fetchDataArray(*fixture_, *api, u"/api/playlists/?limit=100&offset=0"_s,
                                 playlistsData, error), qPrintable(error));
+        for (const QJsonValue &value : playlistsData) {
+            const QJsonObject listed = value.toObject();
+            if (listed.value(u"publicId"_s).toString() == playlistId) QCOMPARE(listed.value(u"songCount"_s).toInt(), 1);
+        }
         grid.load(u"playlists"_s);
         QVERIFY2(PreviewServerFixture::waitUntil([&] {
                      return grid.state() == u"ready"_s || grid.state() == u"empty"_s
@@ -1289,7 +1293,6 @@ void PreviewIntegrationTest::musicCatalogMatchesPreviewLibrary()
                 gridHasPlaylist = true;
                 QCOMPARE(item.value(u"title"_s).toString(), playlistName);
                 QCOMPARE(item.value(u"subtitle"_s).toString(), playlistDescription);
-                QCOMPARE(item.value(u"songCount"_s).toInt(), 1);
             }
         }
         QVERIFY2(gridHasPlaylist, "The created playlist was not listed by the Playlists grid.");

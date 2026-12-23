@@ -53,6 +53,8 @@ public:
     Q_INVOKABLE void refresh() { tell(client::WatchCommand::Refresh); }
     /** Reads again and shows that it does, as after a failure. */
     Q_INVOKABLE void retry() { tell(client::WatchCommand::Retry); }
+    /** Reads the position the player has left behind, unless the live session will tell of it. */
+    Q_INVOKABLE void playerClosed() { tell(client::WatchCommand::PlayerClosed); }
 
 signals:
     void clientChanged();

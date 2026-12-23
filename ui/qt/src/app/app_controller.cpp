@@ -940,7 +940,6 @@ void AppController::clearViewingData()
     movieContinueWatching_.clear();
     tvContinueWatching_.clear();
     upNext_.clear();
-    upNextItems_.clear();
     movies_.clear();
     movieItems_.clear();
     series_.clear();
@@ -965,7 +964,6 @@ void AppController::clearViewingDetail()
 {
     movieDetail_ = {};
     movieCredits_.clear();
-    movieViewing_ = {};
     movieDetailLoading_ = false;
     movieDetailUnreachable_ = false;
     movieDetailError_.clear();
@@ -974,8 +972,6 @@ void AppController::clearViewingDetail()
     seriesDetail_ = {};
     seriesEpisodes_.clear();
     seriesCredits_.clear();
-    seriesNextEpisode_ = {};
-    seriesNextEpisodeId_.clear();
     seriesDetailLoading_ = false;
     seriesDetailUnreachable_ = false;
     seriesDetailError_.clear();
@@ -1038,7 +1034,6 @@ void AppController::refreshMoviesHome()
             if (!self || generation != self->moviesHomeGeneration_) return;
             if (ok) {
                 self->upNext_ = viewingItemsToList(items);
-                self->upNextItems_ = items;
             } else {
                 if (self->moviesError_.isEmpty()) self->moviesError_ = error;
                 self->moviesUnreachable_ = self->moviesUnreachable_ || looksUnreachable(error);
@@ -1087,7 +1082,6 @@ void AppController::refreshTvHome()
             if (!self || generation != self->tvHomeGeneration_) return;
             if (ok) {
                 self->upNext_ = viewingItemsToList(items);
-                self->upNextItems_ = items;
             } else {
                 if (self->tvError_.isEmpty()) self->tvError_ = error;
                 self->tvUnreachable_ = self->tvUnreachable_ || looksUnreachable(error);
@@ -1166,7 +1160,6 @@ void AppController::openMovieDetail(const QString &publicId)
     currentMovieTitle_.clear();
     movieDetail_ = {};
     movieCredits_.clear();
-    movieViewing_ = {};
     movieDetailLoading_ = true;
     movieDetailUnreachable_ = false;
     movieDetailError_.clear();
@@ -1193,14 +1186,6 @@ void AppController::openMovieDetail(const QString &publicId)
             self->movieDetail_ = movieToMap(detail.movie);
             self->movieCredits_ = creditsToList(detail.credits);
             self->currentMovieTitle_ = detail.movie.title;
-            for (const QVariant &row : self->movieContinueWatching_) {
-                const QVariantMap map = row.toMap();
-                if (map.value(QStringLiteral("titleKind")).toString() == QStringLiteral("movie")
-                    && map.value(QStringLiteral("titleId")).toString() == publicId) {
-                    self->movieViewing_ = map;
-                    break;
-                }
-            }
             self->movieDetailUnreachable_ = false;
             self->movieDetailError_.clear();
             emit self->viewingChanged();
@@ -1221,8 +1206,6 @@ void AppController::openSeriesDetail(const QString &publicId)
     seriesDetail_ = {};
     seriesEpisodes_.clear();
     seriesCredits_.clear();
-    seriesNextEpisode_ = {};
-    seriesNextEpisodeId_.clear();
     currentEpisodes_.clear();
     seriesDetailLoading_ = true;
     seriesDetailUnreachable_ = false;
@@ -1247,28 +1230,11 @@ void AppController::openSeriesDetail(const QString &publicId)
                 emit self->viewingChanged();
                 return;
             }
-            self->seriesDetail_ = seriesToMap(detail.series);
             self->seriesEpisodes_ = episodesToList(detail.episodes);
+            self->seriesDetail_ = seriesToMap(detail.series, self->seriesEpisodes_, self->upNext_);
             self->seriesCredits_ = creditsToList(detail.credits);
             self->currentSeriesName_ = detail.series.name;
             self->currentEpisodes_ = detail.episodes;
-            self->seriesNextEpisode_ = {};
-            self->seriesNextEpisodeId_.clear();
-            for (const core::ViewingItem &row : self->upNextItems_) {
-                if (row.titleKind != QStringLiteral("episode")) continue;
-                bool foundEpisode = false;
-                for (const core::Episode &episode : detail.episodes) {
-                    if (episode.publicId == row.titleId) {
-                        foundEpisode = true;
-                        break;
-                    }
-                }
-                if (foundEpisode) {
-                    self->seriesNextEpisode_ = viewingItemToMap(row);
-                    self->seriesNextEpisodeId_ = row.titleId;
-                    break;
-                }
-            }
             self->seriesDetailUnreachable_ = false;
             self->seriesDetailError_.clear();
             emit self->viewingChanged();

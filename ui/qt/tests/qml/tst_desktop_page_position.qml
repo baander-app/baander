@@ -58,6 +58,7 @@ TestCase {
             ScriptedClient {
                 id: scripted
                 server: shell.api
+                connects: false
             }
 
             DesktopRouter { id: routerItem }
@@ -70,7 +71,7 @@ TestCase {
                 onScreenLoaded: function(screen) {
                     if (screen.api !== undefined) screen.api = shell.api;
                     if (screen.client !== undefined) screen.client = shell.client;
-                    else if (typeof screen.load === "function") screen.load();
+                    if (typeof screen.load === "function") screen.load();
                 }
             }
 
@@ -430,8 +431,9 @@ TestCase {
     function test_back_loads_the_pages_shown_more_added() {
         const shell = makeShell("/tv");
         const row = shell.routeView.currentScreen.browser.continueRow;
+        tryVerify(function() { return row.showMoreButton.visible; });
         row.showMoreButton.activate();
-        compare(row.items.length, 40);
+        tryVerify(function() { return row.items.length === 40; });
         const y = focusCard(shell, "Continue Watching:episode-35");
         shell.router.navigate("/tv/episodes/episode-35");
         verify(shell.router.back());
@@ -465,9 +467,11 @@ TestCase {
     function test_back_returns_to_the_season_and_page_before() {
         const shell = makeShell("/tv/series/series-1");
         const page = shell.routeView.currentScreen;
+        tryCompare(page, "selectedSeasonId", "season-1");
         const listed = function(season, number) {
             tryVerify(function() {
                 const reads = shell.api.requests.filter(request => request.path === "/api/tv/series/series-1/episodes");
+                if (reads.length === 0) return false;
                 const last = reads[reads.length - 1].query;
                 return last.season === season && last.page === number && page.selectedSeasonId === season;
             });
@@ -489,9 +493,12 @@ TestCase {
         const y = focusCard(shell, "movie-40");
         shell.api.holding = true;
         card(shell, "movie-40").menu.markWatched(true);
-        shell.api.release();
-        shell.api.holding = true;
-        wait(50);
+        // The change itself, and the list that is read again after it.
+        for (let turn = 0; turn < 2; ++turn) {
+            tryVerify(function() { return shell.api.held.length > 0; });
+            shell.api.release();
+            shell.api.holding = true;
+        }
         shell.api.release();
         verifyRestored(shell, "movie-40", y);
     }
@@ -504,7 +511,7 @@ TestCase {
         const before = card(shell, "episode-20").episode.videos[0].positionSeconds;
         shell.player.playerOpen = true;
         shell.player.playerOpen = false;
-        verify(card(shell, "episode-20").episode.videos[0].positionSeconds > before);
+        tryVerify(function() { return card(shell, "episode-20").episode.videos[0].positionSeconds > before; });
         verifyRestored(shell, "episode-20", y);
     }
 
@@ -513,9 +520,12 @@ TestCase {
         const y = focusCard(shell, "movie-40");
         const area = scrollArea(shell.routeView.currentScreen);
         tryVerify(function() { return area.settled; });
+        shell.routeView.currentScreen.changeSort("year_desc");
+        tryVerify(function() { return area.settled && area.flickableItem.contentY === 0; });
+        area.flickableItem.contentY = y;
         shell.api.holding = true;
-        shell.routeView.currentScreen.load();
-        verify(area.pending !== null);
+        verify(shell.router.back());
+        tryVerify(function() { return area.pending !== null; });
         mouseWheel(area, 200, 200, 0, 120);
         tryVerify(function() { return area.pending === null; });
         tryVerify(function() { return !area.flickableItem.moving; });

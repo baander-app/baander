@@ -3,6 +3,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -11,9 +12,16 @@ TestCase {
     width: 1440
     height: 900
 
+    Facts { id: facts }
+
     Component {
         id: fakeApiComponent
         QtObject {
+            id: fakeApi
+            property ScriptedClient client: ScriptedClient {
+                server: fakeApi
+                connects: false
+            }
             property var requests: []
             property var responder: null
             property int nextId: 1
@@ -143,6 +151,23 @@ TestCase {
     Component { id: favoritesComponent; MoviesFavoritesPage { anchors.fill: parent } }
     Component { id: recentComponent; MoviesRecentlyWatchedPage { anchors.fill: parent } }
     Component { id: cardComponent; DesktopMovieCard { width: 168; height: 336 } }
+    /** A card in a list that the client core reads. */
+    Component {
+        id: cardHostComponent
+        Item {
+            id: cardHost
+            property var api: null
+            property alias card: hostedCard
+            property alias client: listRead.client
+            ClientRead { id: listRead; name: "movies.list" }
+            DesktopMovieCard {
+                id: hostedCard
+                movie: listRead.rows[0]
+                api: cardHost.api
+                client: listRead.client
+            }
+        }
+    }
     Component { id: rowComponent; DesktopMovieRow { width: 600 } }
     Component {
         id: selectionHostComponent
@@ -171,13 +196,17 @@ TestCase {
             property alias dialog: addDialogItem
             DesktopAddToCollectionDialog {
                 id: addDialogItem
-                api: null
             }
         }
     }
 
     function makeApi(parent) {
         return createTemporaryObject(fakeApiComponent, parent);
+    }
+
+    /** Waits until the pages have asked for everything that the answers lead to. */
+    function settle(api) {
+        for (let count = -1; count !== api.requests.length; wait(30)) count = api.requests.length;
     }
 
     function makeRouter(parent, route, mediaMode) {
@@ -257,10 +286,10 @@ TestCase {
             return respondOk({ data: { data: [] } });
         };
         const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            api: api, client: api.client, controller: controller, router: router
         });
         verify(page !== null);
-        wait(0);
+        settle(api);
         compare(page.routeName, "movies.home");
         compare(page.loading, false);
         compare(page.errorMessage, "");
@@ -286,7 +315,7 @@ TestCase {
 
         const genre = page.genreRepeater.itemAt(0);
         compare(genre.group.posterUrl, "/api/images/scifi");
-        compare(genre.movieCount, 3);
+        compare(genre.group.countText, "3 movies");
         genre.activated();
         compare(router.navigated[router.navigated.length - 1], "/movies/browse?genre=scifi");
         page.navigate("/movies/collections/col-1");
@@ -302,8 +331,8 @@ TestCase {
         DesktopSelection.host = host;
         const window = testCase.Window.window.contentItem;
         const router = makeRouter(window, "/movies", "movies");
-        const item = createTemporaryObject(row.component, window, { movie: sampleMovie("movie-1"), router: router });
-        const other = createTemporaryObject(row.component, window, { y: 400, movie: sampleMovie("movie-2"), router: router });
+        const item = createTemporaryObject(row.component, window, { movie: facts.movie(sampleMovie("movie-1")), router: router });
+        const other = createTemporaryObject(row.component, window, { y: 400, movie: facts.movie(sampleMovie("movie-2")), router: router });
         waitForRendering(item);
         const mark = findChild(item, "selectionMark");
         verify(!mark.visible);
@@ -341,8 +370,8 @@ TestCase {
 
     function test_movie_and_viewing_cards_fit_long_text_without_overflow() {
         const movie = sampleMovie("movie-long", "A very long movie title that cannot fit on one card line");
-        const card = createTemporaryObject(cardComponent, testCase.Window.window.contentItem, { movie: movie });
-        wait(0);
+        const card = createTemporaryObject(cardComponent, testCase.Window.window.contentItem, { movie: facts.movie(movie) });
+        waitForRendering(card);
         verify(card.titleText.clip);
         verify(card.titleText.mapToItem(card, 0, card.titleText.height).y <= card.height + 0.01);
         compare(card.menu.entries[0].id, "play");
@@ -352,10 +381,10 @@ TestCase {
 
         const item = sampleViewing("episode", "episode-long", "A very long episode title that must wrap inside the card");
         const viewing = createTemporaryObject(viewingCardComponent, testCase.Window.window.contentItem, {
-            item: item,
+            item: facts.viewingItem(item),
             resume: true
         });
-        wait(0);
+        waitForRendering(viewing);
         compare(viewing.width, 144);
         compare(viewing.poster.width, 128);
         compare(viewing.poster.height, 192);
@@ -378,15 +407,15 @@ TestCase {
             return respondOk({ data: [], meta: { current_page: 1, last_page: 1 } });
         };
         const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller
+            api: api, client: api.client, controller: controller
         });
-        wait(0);
+        settle(api);
         compare(page.errorMessage, "Library offline");
         verify(page.stateView.hasError);
         verify(page.stateView.errorState.visible);
         fail = false;
         page.stateView.retryButton.activate();
-        wait(0);
+        settle(api);
         compare(page.errorMessage, "");
         compare(page.recentlyAdded.length, 1);
     }
@@ -412,8 +441,9 @@ TestCase {
 
     function makeHome(api, controller, router) {
         const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router || null
+            api: api, client: api.client, controller: controller, router: router || null
         });
+        settle(api);
         waitForRendering(page);
         return page;
     }
@@ -427,6 +457,7 @@ TestCase {
         compare(row.showMoreButton.text, "Show more Continue Watching");
 
         row.showMoreButton.activate();
+        settle(api);
         const requests = requestsFor(api, "GET", "/api/user/continue-watching");
         compare(requests.length, 2);
         compare(requests[1].query, { offset: 20, limit: 20, kind: "movie" });
@@ -442,10 +473,13 @@ TestCase {
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const row = makeHome(api, controller).continueRow;
         row.showMoreButton.activate();
+        settle(api);
         api.requests = [];
         controller.playerOpen = true;
         compare(api.requests.length, 0);
         controller.playerOpen = false;
+        tryVerify(() => requestsFor(api, "GET", "/api/user/continue-watching").length === 2);
+        settle(api);
         compare(requestsFor(api, "GET", "/api/user/continue-watching").map(function(request) {
             return request.query.offset;
         }), [0, 20]);
@@ -454,8 +488,8 @@ TestCase {
 
     function test_viewing_card_shows_a_resume_position_past_an_hour_in_full() {
         const card = createTemporaryObject(viewingCardComponent, testCase.Window.window.contentItem, {
-            item: { titleKind: "movie", titleId: "movie-1", videoId: "video-1", title: "Portrait of a Lady on Fire",
-                    posterUrl: "", positionSeconds: 5999 }
+            item: facts.viewingItem({ titleKind: "movie", titleId: "movie-1", videoId: "video-1", title: "Portrait of a Lady on Fire",
+                                      posterUrl: "", positionSeconds: 5999 })
         });
         const resume = findChild(card, "viewingCardResume");
         verify(resume !== null);
@@ -478,17 +512,21 @@ TestCase {
 
         failing = "";
         page.continueRow.retryButton.activate();
+        settle(api);
         compare(page.continueRow.messageText.text, "");
         compare(page.continueRow.repeater.count, 20);
 
         failing = "/api/user/continue-watching";
         page.continueRow.showMoreButton.activate();
+        settle(api);
         compare(page.continueRow.repeater.count, 20);
         compare(page.continueRow.messageText.text, "Unable to refresh Continue Watching. The server is busy.");
 
         api.responder = viewingResponder(0);
-        page.load();
-        compare(page.continueRow.messageText.text, "Nothing to continue yet.");
+        controller.playerOpen = true;
+        controller.playerOpen = false;
+        tryCompare(page.continueRow.messageText, "text", "Nothing to continue yet.");
+        settle(api);
         verify(!page.upNextRow.visible);
     }
 
@@ -533,8 +571,9 @@ TestCase {
         };
         const router = makeRouter(testCase.Window.window.contentItem, "/movies/browse?view=list", "movies");
         const page = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
-            api: api, controller: createTemporaryObject(fakeControllerComponent, testCase), router: router
+            api: api, client: api.client, controller: createTemporaryObject(fakeControllerComponent, testCase), router: router
         });
+        settle(api);
         waitForRendering(page);
         const row = page.listRepeater.itemAt(0);
         compare(findChild(row, "movieRowMeta").text, "2024 · 7.5 · In progress");
@@ -551,15 +590,17 @@ TestCase {
         api.responder = function(method, path, body) {
             if (path === "/api/movies/" + movie.publicId) return respondOk({ data: Object.assign({}, movie) });
             if (path === "/api/user/movies/loved/state") return respondOk({ data: {} });
+            if (path === "/api/activity/watched/movie/" + movie.publicId) movie.watched = body.watched === true;
             if (method === "PUT") return respondOk({ data: { watched: body.watched === true } });
             if (path === "/api/downloads/choices") return respondError(503, "Not now.");
             return respondOk({ data: [], meta: {} });
         };
         const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, Object.assign({
-            api: api, controller: createTemporaryObject(fakeControllerComponent, testCase),
+            api: api, client: api.client, controller: createTemporaryObject(fakeControllerComponent, testCase),
             router: makeRouter(testCase.Window.window.contentItem, "/movies/" + movie.publicId, "movies"),
             params: { publicId: movie.publicId }
         }, properties || {}));
+        settle(api);
         waitForRendering(page);
         return page;
     }
@@ -604,9 +645,9 @@ TestCase {
         };
         api.holding = true;
         const page = createTemporaryObject(detailComponent, window, {
-            api: api, router: makeRouter(window, "/movies/movie-1", "movies"), params: { publicId: "movie-1" }
+            api: api, client: api.client, router: makeRouter(window, "/movies/movie-1", "movies"), params: { publicId: "movie-1" }
         });
-        while (api.held.length > 0) {
+        for (settle(api); api.held.length > 0; settle(api)) {
             const answers = api.held;
             api.held = [];
             for (const answer of answers) answer();
@@ -680,9 +721,11 @@ TestCase {
         compare(page.controller.playViewingCalls[0].videoId, "video-2");
         compare(page.controller.playViewingCalls[0].positionSeconds, 30);
         page.menu.trigger("watched");
+        settle(page.api);
         compare(page.isWatched, true);
         compare(page.watchedButton.text, "Mark as unwatched");
         page.menu.trigger("favorite");
+        settle(page.api);
         compare(page.favoriteButton.text, "Remove from Favorites");
         page.menu.menu.close();
     }
@@ -755,7 +798,7 @@ TestCase {
         }));
         const page = openMovie(movie);
         const card = page.extrasRow.repeater.itemAt(0);
-        compare(page.extrasRow.extraDiscName(card.extra), row.shown);
+        compare(card.extra.discName, row.shown);
         findChild(card, "extraPlayButton").activate();
         compare(page.controller.playViewingCalls[0].title, row.title);
     }
@@ -767,7 +810,7 @@ TestCase {
         page.controller.playerOpen = true;
         movie.videos = [Object.assign({}, movie.videos[0], { positionSeconds: 3000 })];
         page.controller.playerOpen = false;
-        compare(page.resumeSeconds, 3000);
+        tryCompare(page, "resumeSeconds", 3000);
         verify(page.hasMovie);
     }
 
@@ -801,6 +844,7 @@ TestCase {
                 return respondOk({ data: { "movie-1": true } });
             }
             if (method === "PUT" && path === "/api/activity/watched/movie/movie-1") {
+                movie.watched = body.watched === true;
                 return respondOk({ data: { watched: body.watched === true, titles: 1 } });
             }
             if (method === "DELETE" && path === "/api/user/movies/loved/movie-1") {
@@ -812,9 +856,9 @@ TestCase {
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, params: { publicId: "movie-1" }
+            api: api, client: api.client, controller: controller, router: router, params: { publicId: "movie-1" }
         });
-        wait(0);
+        settle(api);
         compare(page.routeName, "movies.movie");
         compare(page.displayTitle, "Arrival");
         compare(page.errorMessage, "");
@@ -828,13 +872,13 @@ TestCase {
         compare(page.extras.length, 1);
 
         page.playSelected();
-        wait(0);
+        settle(api);
         compare(controller.playViewingCalls.length, 1);
         compare(controller.playViewingCalls[0], {
             titleKind: "movie", titleId: "movie-1", videoId: "video-1", title: "Arrival", positionSeconds: 120
         });
         page.startOver();
-        wait(0);
+        settle(api);
         compare(controller.playViewingCalls.length, 2);
         compare(controller.playViewingCalls[1].positionSeconds, 0);
         controller.playViewingCalls = [];
@@ -842,8 +886,9 @@ TestCase {
         page.openDiscMenu();
         compare(controller.discMenuCalls.length, 0);
         movie.videos[0].source = { kind: "disc", format: "bluray", menu: true, playable: true, unavailableReason: null };
-        page.load();
-        wait(0);
+        controller.playerOpen = true;
+        controller.playerOpen = false;
+        tryCompare(page, "hasDiscMenu", true);
         page.openDiscMenu();
         compare(controller.playViewingCalls.length, 0);
         compare(controller.discMenuCalls, [{
@@ -852,16 +897,16 @@ TestCase {
         }]);
 
         page.toggleWatched();
-        wait(0);
+        settle(api);
         compare(page.isWatched, true);
         compare(requestsFor(api, "PUT", "/api/activity/watched/movie/movie-1").length, 1);
 
         page.toggleFavorite();
-        wait(0);
+        settle(api);
         compare(page.favorite, false);
         compare(requestsFor(api, "DELETE", "/api/user/movies/loved/movie-1").length, 1);
         page.toggleFavorite();
-        wait(0);
+        settle(api);
         compare(page.favorite, true);
         compare(requestsFor(api, "PUT", "/api/user/movies/loved/movie-1").length, 1);
 
@@ -873,7 +918,7 @@ TestCase {
         compare(router.navigated[router.navigated.length - 1], "/movies/franchises/42");
 
         page.selectedVideoId = "video-2";
-        wait(0);
+        settle(api);
         compare(page.selectedVideo.publicId, "video-2");
     }
 
@@ -910,26 +955,29 @@ TestCase {
                 return respondOk({ data: updated });
             }
             if (method === "UPLOAD" && path === "/api/movies/movie-1/artwork/poster") {
+                stored = Object.assign({}, stored, { posterUrl: "/api/images/img-poster/file", lockedFields: ["posterUrl"] });
                 return respondOk({ data: { publicId: "img-poster", url: "/api/images/img-poster/file",
                     size: 12, width: 4, height: 6 } });
             }
             if (method === "UPLOAD" && path === "/api/movies/movie-1/artwork/backdrop") {
+                stored = Object.assign({}, stored, { backdropUrl: "/api/images/img-backdrop/file" });
                 return respondOk({ data: { publicId: "img-backdrop", url: "/api/images/img-backdrop/file",
                     size: 20, width: 8, height: 4 } });
             }
             if (method === "DELETE" && path === "/api/movies/movie-1/artwork/poster") {
+                stored = Object.assign({}, stored, { posterUrl: null });
                 return { ok: true, status: 204, data: null, error: "", errorCode: "",
                          errorReason: "", retryAfterSeconds: 0, networkError: 0 };
             }
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: auth, params: { publicId: "movie-1" }
+            api: api, client: api.client, controller: controller, router: router, auth: auth, params: { publicId: "movie-1" }
         });
-        wait(0);
+        settle(api);
         verify(page.editButton.visible);
         page.editButton.activate();
-        wait(0);
+        settle(api);
         verify(page.editDialog.opened);
         const titleField = findChild(page.editDialog, "movieEditTitle");
         const yearField = findChild(page.editDialog, "movieEditYear");
@@ -950,9 +998,9 @@ TestCase {
         summaryField.text = "New summary";
         ratingField.text = "";
         languageField.text = "fr";
-        wait(0);
+        settle(api);
         page.editDialog.confirmButton.activate();
-        wait(0);
+        settle(api);
         compare(patchRequests.length, 1);
         compare(patchRequests[0].title, "Arrival Remastered");
         compare(patchRequests[0].year, 2017);
@@ -964,19 +1012,19 @@ TestCase {
         compare(page.videos.length, 1);
 
         page.editButton.activate();
-        wait(0);
+        settle(api);
         page.editDialog.uploadArtwork("poster", "file:///tmp/poster.png");
-        wait(0);
+        settle(api);
         const uploads = requestsFor(api, "UPLOAD", "/api/movies/movie-1/artwork/poster");
         compare(uploads.length, 1);
         compare(uploads[0].body.fieldName, "image");
         compare(page.movie.posterUrl, "/api/images/img-poster/file");
         verify(page.movie.lockedFields.indexOf("posterUrl") >= 0);
         page.editDialog.uploadArtwork("backdrop", "file:///tmp/backdrop.webp");
-        wait(0);
+        settle(api);
         compare(page.movie.backdropUrl, "/api/images/img-backdrop/file");
         page.editDialog.removeArtwork("poster");
-        wait(0);
+        settle(api);
         compare(requestsFor(api, "DELETE", "/api/movies/movie-1/artwork/poster").length, 1);
         compare(page.movie.posterUrl, null);
 
@@ -986,9 +1034,9 @@ TestCase {
         const currentYear = findChild(page.editDialog, "movieEditYear");
         currentTitle.text = "Another title";
         currentYear.text = "not-a-year";
-        wait(0);
+        settle(api);
         page.editDialog.confirmButton.activate();
-        wait(0);
+        settle(api);
         compare(patchRequests.length, before);
         verify(page.editDialog.opened);
         verify(page.editDialog.errorText.indexOf("Year") >= 0);
@@ -997,9 +1045,9 @@ TestCase {
         const memberAuth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem,
             { roles: ["ROLE_USER"] });
         const memberPage = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: memberAuth, params: { publicId: "movie-1" }
+            api: api, client: api.client, controller: controller, router: router, auth: memberAuth, params: { publicId: "movie-1" }
         });
-        wait(0);
+        settle(api);
         verify(!memberPage.editButton.visible);
     }
 
@@ -1011,9 +1059,9 @@ TestCase {
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, params: { publicId: "missing" }
+            api: api, client: api.client, controller: controller, params: { publicId: "missing" }
         });
-        wait(0);
+        settle(api);
         compare(page.notFound, true);
         verify(page.stateView.empty);
         compare(page.stateView.emptyState.title, "Movie unavailable");
@@ -1035,9 +1083,9 @@ TestCase {
             return respondOk({ data: [] });
         };
         const page = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            api: api, client: api.client, controller: controller, router: router
         });
-        wait(0);
+        settle(api);
         compare(page.routeName, "movies.browse");
         compare(page.loading, false);
         compare(page.selectedGenre, "scifi");
@@ -1056,7 +1104,7 @@ TestCase {
         page.yearField.text = "2016";
         page.watchedCombo.optionSelected("watched");
         page.applyFilters();
-        wait(0);
+        settle(api);
         const filteredRequest = requestsFor(api, "GET", "/api/movies/")[1];
         compare(filteredRequest.query.q, "arrival");
         compare(filteredRequest.query.year, 2016);
@@ -1065,10 +1113,10 @@ TestCase {
         verify(router.navigated[router.navigated.length - 1].indexOf("/movies/browse?") === 0);
 
         page.changeSort("rating_desc");
-        wait(0);
+        settle(api);
         compare(page.sort, "rating_desc");
         page.setPage(2);
-        wait(0);
+        settle(api);
         compare(page.page, 2);
         verify(page.previousButton.enabled);
         compare(requestsFor(api, "GET", "/api/movies/")[requestsFor(api, "GET", "/api/movies/").length - 1].query.page, 2);
@@ -1076,7 +1124,7 @@ TestCase {
         page.toggleView();
         compare(page.viewMode, "list");
         page.clearFilters();
-        wait(0);
+        settle(api);
         compare(page.watched, "all");
         compare(page.searchField.text, "");
     }
@@ -1089,7 +1137,8 @@ TestCase {
             if (path === "/api/movies/genres") return respondOk({ data: [{ slug: "scifi", name: "Science Fiction", count: 3 }] });
             return respondOk({ data: [], meta: { current_page: 1, last_page: 3 } });
         };
-        const page = createTemporaryObject(browseComponent, window, { api: api, router: router });
+        const page = createTemporaryObject(browseComponent, window, { api: api, client: api.client, router: router });
+        settle(api);
         waitForRendering(page);
         page.genreCombo.optionSelected("scifi");
         page.watchedCombo.optionSelected("unwatched");
@@ -1102,6 +1151,7 @@ TestCase {
         compare(router.route, "/movies/browse?sort=rating_desc");
         page.toggleView();
         compare(router.route, "/movies/browse?sort=rating_desc&view=list");
+        settle(api);
         const sorted = requestsFor(api, "GET", "/api/movies/").pop().query;
         compare(sorted.genre, undefined);
         compare(sorted.watched, "all");
@@ -1111,6 +1161,7 @@ TestCase {
         page.applyFilters();
         compare(router.route, "/movies/browse?genre=scifi&watched=unwatched&sort=rating_desc&view=list");
         compare(page.yearField.text, "");
+        settle(api);
         const applied = requestsFor(api, "GET", "/api/movies/").pop().query;
         compare(applied.genre, "scifi");
         compare(applied.watched, "unwatched");
@@ -1151,63 +1202,65 @@ TestCase {
         };
 
         const genres = createTemporaryObject(genresComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
-        wait(0);
+        settle(api);
         compare(genres.repeater.count, 1);
         genres.openGenre({ slug: "scifi" });
         compare(router.navigated[router.navigated.length - 1], "/movies/browse?genre=scifi");
 
         const people = createTemporaryObject(peopleComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
-        wait(0);
+        settle(api);
         compare(people.gridRepeater.count, 1);
         compare(people.people[0].name, "Mira Jensen");
         people.searchField.text = "Mira";
         people.applySearch();
+        settle(api);
         verify(requestsFor(api, "GET", "/api/movies/search/people")[requestsFor(api, "GET", "/api/movies/search/people").length - 1].query.q === "Mira");
 
         const directors = createTemporaryObject(directorsComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
-        wait(0);
+        settle(api);
         compare(directors.directors[0].name, "Mira Jensen");
         directors.openDirector(directors.directors[0]);
         compare(router.navigated[router.navigated.length - 1], "/movies/directors/person-1");
 
         const detailRouter = makeRouter(testCase.Window.window.contentItem, "/movies/directors/person-1", "movies");
         const directorDetail = createTemporaryObject(directorDetailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: detailRouter, params: { publicId: "person-1" }
+            api: api, client: api.client, controller: controller, router: detailRouter, params: { publicId: "person-1" }
         });
-        wait(0);
+        settle(api);
         compare(directorDetail.director.name, "Mira Jensen");
         compare(directorDetail.movies.length, 1);
         compare(directorDetail.gridRepeater.count, 1);
         directorDetail.navigate("/people/person-1");
 
         const franchise = createTemporaryObject(franchiseComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, params: { collectionId: "42" }
+            api: api, client: api.client, controller: controller, router: router, params: { collectionId: "42" }
         });
-        wait(0);
+        settle(api);
         compare(franchise.displayTitle, "Night Saga");
         compare(franchise.movies.length, 1);
         verify(franchise.gridRepeater.count === 1);
         verify(findChild(franchise, "franchiseMoviesTitle").visible);
 
         const favorites = createTemporaryObject(favoritesComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            api: api, client: api.client, controller: controller, router: router
         });
-        wait(0);
+        settle(api);
         compare(favorites.gridRepeater.count, 1);
         verify(favorites.nextButton.visible);
         favorites.setPage(2);
+        settle(api);
         compare(requestsFor(api, "GET", "/api/user/movies/loved")[1].query.page, 2);
 
         const recent = createTemporaryObject(recentComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            api: api, client: api.client, controller: controller, router: router
         });
-        wait(0);
+        settle(api);
         compare(recent.gridRepeater.count, 1);
         compare(recent.movies[0].title, "Arrival");
     }
@@ -1218,6 +1271,7 @@ TestCase {
         const router = makeRouter(testCase.Window.window.contentItem, "/movies", "movies");
         const movie = sampleMovie("movie-1", "Arrival");
         api.responder = function(method, path, body) {
+            if (path === "/api/movies/") return respondOk({ data: [movie], meta: { current_page: 1, last_page: 1 } });
             if (path === "/api/user/movies/loved/state") return respondOk({ data: { "movie-1": false } });
             if (method === "PUT" && path === "/api/activity/watched/movie/movie-1") {
                 return respondOk({ data: { watched: body.watched === true, titles: 1 } });
@@ -1242,14 +1296,17 @@ TestCase {
             }
             return respondOk({ data: null });
         };
-        const card = createTemporaryObject(cardComponent, testCase.Window.window.contentItem, {
-            movie: movie, api: api, controller: controller, router: router, collectionId: "col-9"
-        });
-        wait(0);
+        const card = createTemporaryObject(cardHostComponent, testCase.Window.window.contentItem, {
+            api: api, client: api.client
+        }).card;
+        card.controller = controller;
+        card.router = router;
+        card.collectionId = "col-9";
+        settle(api);
         compare(card.movieTitle, "Arrival");
         const menu = card.menu;
         menu.openAt(card, 10, 10);
-        wait(0);
+        settle(api);
         compare(menu.favoriteKnown, true);
         compare(menu.favorite, false);
         let changed = 0;
@@ -1264,19 +1321,19 @@ TestCase {
         compare(controller.playViewingCalls[0].positionSeconds, 120);
 
         menu.trigger("watched");
-        wait(0);
+        settle(api);
         compare(card.isWatched, true);
         compare(requestsFor(api, "PUT", "/api/activity/watched/movie/movie-1")[0].body.watched, true);
         menu.trigger("unwatched");
-        wait(0);
+        settle(api);
         compare(card.isWatched, false);
         compare(requestsFor(api, "PUT", "/api/activity/watched/movie/movie-1")[1].body.watched, false);
 
         menu.trigger("favorite");
-        wait(0);
+        settle(api);
         compare(menu.favorite, true);
         menu.trigger("unfavorite");
-        wait(0);
+        settle(api);
         compare(menu.favorite, false);
         compare(requestsFor(api, "DELETE", "/api/user/movies/loved/movie-1").length, 1);
 
@@ -1286,21 +1343,21 @@ TestCase {
         compare(chosen.publicId, "movie-1");
 
         menu.trigger("removeFromCollection");
-        wait(0);
+        settle(api);
         compare(requestsFor(api, "DELETE", "/api/movies/collections/col-9/movies/movie-1").length, 1);
         verify(changed >= 4);
 
         const dialogWrapper = createTemporaryObject(addDialogComponent, testCase.Window.window.contentItem);
         const dialog = dialogWrapper.dialog;
-        dialog.api = api;
+        dialog.client = api.client;
         let added = [];
         dialog.added.connect(function(id) { added = added.concat([String(id)]); });
         dialog.openFor("movie-1", "Arrival");
-        wait(0);
+        settle(api);
         compare(dialog.collections.length, 1);
         compare(dialog.collectionRepeater.count, 1);
         dialog.chooseCollection("col-1");
-        wait(0);
+        settle(api);
         compare(added.length, 1);
         compare(added[0], "col-1");
         compare(Object.keys(requestsFor(api, "PUT", "/api/movies/collections/col-1/movies/movie-1")[0].body).length, 0);
@@ -1346,36 +1403,36 @@ TestCase {
         };
 
         const page = createTemporaryObject(collectionsComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
-        wait(0);
+        settle(api);
         compare(page.collectionRepeater.count, 1);
         compare(page.franchiseRepeater.count, 1);
         page.searchField.text = "Friday";
         page.applySearch();
-        wait(0);
+        settle(api);
         compare(requestsFor(api, "GET", "/api/movies/collections")[1].query.q, "Friday");
         page.nameField.text = "New Picks";
         page.createCollection();
-        wait(0);
+        settle(api);
         compare(requestsFor(api, "POST", "/api/movies/collections")[0].body.name, "New Picks");
         compare(router.navigated[router.navigated.length - 1], "/movies/collections/col-new");
 
         const detailRouter = makeRouter(testCase.Window.window.contentItem, "/movies/collections/col-1", "movies");
         const detail = createTemporaryObject(collectionDetailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: detailRouter, params: { publicId: "col-1" }
+            api: api, client: api.client, controller: controller, router: detailRouter, params: { publicId: "col-1" }
         });
-        wait(0);
+        settle(api);
         compare(detail.collection.name, "Friday Picks");
         compare(detail.movieRepeater.count, 2);
         const firstCard = detail.movieRepeater.itemAt(0).children[0];
         firstCard.menu.trigger("addToCollection");
-        wait(0);
+        settle(api);
         compare(detail.addDialog.opened, true);
         compare(detail.addDialog.movieId, "movie-1");
         detail.addDialog.close();
         detail.moveMovie(1, -1);
-        wait(0);
+        settle(api);
         const order = requestsFor(api, "PUT", "/api/movies/collections/col-1/order");
         compare(order.length, 1);
         compare(order[0].body.revision, 3);
@@ -1386,21 +1443,21 @@ TestCase {
         failOrder = false;
         revision = 4;
         detail.reloadOrder();
-        wait(0);
+        settle(api);
         compare(detail.collection.revision, 4);
         detail.moveMovie(1, -1);
-        wait(0);
+        settle(api);
         const second = requestsFor(api, "PUT", "/api/movies/collections/col-1/order")[1];
         compare(second.body.revision, 4);
         compare(detail.conflict, false);
         detail.nameField.text = "Renamed Picks";
         detail.rename();
-        wait(0);
+        settle(api);
         compare(requestsFor(api, "PATCH", "/api/movies/collections/col-1")[0].body.name, "Renamed Picks");
         detail.requestDelete();
         verify(detail.confirmDeleteRow.visible);
         detail.confirmDeleteCollection();
-        wait(0);
+        settle(api);
         compare(requestsFor(api, "DELETE", "/api/movies/collections/col-1").length, 1);
         compare(detailRouter.navigated[detailRouter.navigated.length - 1], "/movies/collections");
     }
@@ -1416,15 +1473,16 @@ TestCase {
         api.holding = true;
         const router = makeRouter(testCase.Window.window.contentItem, "/movies/collections?q=Night&section=franchises", "movies");
         const page = createTemporaryObject(collectionsComponent, testCase.Window.window.contentItem, {
-            api: api, controller: null, router: router
+            client: api.client, controller: null, router: router
         });
+        settle(api);
         const flickable = page.scrollArea.flickableItem;
-        compare(api.requests.map(function(request) { return request.path; }),
-                ["/api/movies/collections", "/api/movies/franchises"]);
+        const paths = api.requests.map(function(request) { return request.path; });
+        compare(paths.slice().sort(), ["/api/movies/collections", "/api/movies/franchises"]);
         // The collections above the franchises answer last and push them down.
-        api.held[1]();
-        waitForRendering(page);
-        api.held[0]();
+        api.held[paths.indexOf("/api/movies/franchises")]();
+        settle(api);
+        api.held[paths.indexOf("/api/movies/collections")]();
         tryVerify(function() {
             return Math.abs(page.franchisesHeading.mapToItem(page, 0, 0).y) < 2;
         }, 1000);
@@ -1432,7 +1490,7 @@ TestCase {
         flickable.contentY = 0;
         api.holding = false;
         page.setCollectionPage(2);
-        waitForRendering(page);
+        settle(api);
         compare(flickable.contentY, 0);
     }
 
@@ -1445,7 +1503,7 @@ TestCase {
         const router = makeRouter(host, "/movies/browse", "movies");
         const controller = createTemporaryObject(fakeControllerComponent, host);
         const page = createTemporaryObject(browseComponent, host, {
-            api: api, controller: controller, router: router
+            api: api, client: api.client, controller: controller, router: router
         });
         verify(page !== null);
         wait(20);

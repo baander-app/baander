@@ -326,6 +326,7 @@ FocusScope {
                             delegate: DesktopMovieCard {
                                 positionKey: "movie:" + movieId
                                 movie: JSON.parse(model.json)
+                                client: root.client
                                 api: root.api
                                 controller: root.controller
                                 router: root.router
@@ -618,7 +619,7 @@ FocusScope {
 
     DesktopAddToCollectionDialog {
         id: addDialogItem
-        api: root.api
+        client: root.client
         onCreateCollectionRequested: root.navigate("/movies/collections")
     }
 }

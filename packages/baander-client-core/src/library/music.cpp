@@ -2,6 +2,7 @@
 
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
+#include "baander/client/library/media_facts.h"
 
 #include <algorithm>
 #include <array>
@@ -17,11 +18,6 @@
 namespace baander::client {
 
 namespace {
-
-std::string twoDigits(std::int64_t number)
-{
-    return (number < 10 ? "0" : "") + std::to_string(number);
-}
 
 /** The first of these members with something in it. */
 std::string firstOf(const Json &item, std::initializer_list<const char *> names)
@@ -43,6 +39,12 @@ std::string imageOf(const Json &item)
 double lengthOf(const Json &song)
 {
     return song["length"].isNull() ? song["duration"].number() : song["length"].number();
+}
+
+/** The server has 0 for a length that it does not know. */
+std::string knownLength(double seconds)
+{
+    return seconds > 0 ? lengthText(seconds) : std::string();
 }
 
 /**
@@ -95,20 +97,6 @@ std::chrono::sys_days dayOf(WallTime time, std::chrono::minutes utcOffset)
 
 } // namespace
 
-std::string lengthText(double seconds)
-{
-    if (!std::isfinite(seconds) || seconds <= 0) return {};
-    const auto total = static_cast<std::int64_t>(std::llround(seconds));
-    const std::int64_t hours = total / 3600;
-    const std::int64_t minutes = total % 3600 / 60;
-    return (hours > 0 ? std::to_string(hours) + ':' + twoDigits(minutes) : std::to_string(minutes)) + ':' + twoDigits(total % 60);
-}
-
-std::string countText(std::int64_t count, std::string_view one, std::string_view many)
-{
-    return std::to_string(count) + ' ' + std::string(count == 1 ? one : many);
-}
-
 Json trackFromSong(const Json &song, const Json &from)
 {
     const auto either = [&](const char *name) {
@@ -146,7 +134,7 @@ void describeSong(Json &song)
 {
     const std::int64_t kilobits = std::llround(song["bitrate"].number() / 1000);
     song.set("artworkUrl", songArtwork(song, firstOf(song, {"albumId", "albumPublicId"})));
-    song.set("lengthText", lengthText(lengthOf(song)));
+    song.set("lengthText", knownLength(lengthOf(song)));
     song.set("bitrateText", kilobits > 0 ? std::to_string(kilobits) + " kbps" : "");
 }
 
@@ -187,7 +175,7 @@ void describeAlbumPage(Json &album)
 
     Facts facts;
     facts.add("tracks", "Tracks", Json(songs.size()));
-    facts.add("duration", "Duration", lengthText(length));
+    facts.add("duration", "Duration", knownLength(length));
     facts.add("type", "Type", album["type"]);
     facts.add("year", "Year", album["year"]);
     facts.add("label", "Label", album["label"]);

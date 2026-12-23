@@ -5,7 +5,6 @@
 
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace baander::client {
@@ -142,30 +141,11 @@ struct Episode
 
 /** Nothing without the title and video to play. */
 std::optional<ViewingItem> readViewingItem(const Json &json);
+/** Also a video without an id, which nothing can play. */
+VideoFile readVideoFile(const Json &json);
 std::optional<Movie> readMovie(const Json &json);
 std::optional<Series> readSeries(const Json &json);
 std::optional<Episode> readEpisode(const Json &json);
 std::optional<Credit> readCredit(const Json &json);
-
-/** The video a movie or an episode plays: its default when it still has it, else its first. */
-const VideoFile *defaultVideo(const std::string &defaultPublicId, const std::vector<VideoFile> &videos);
-/** Where the default video continues, 0 for its start. */
-double resumePosition(const std::string &defaultPublicId, const std::vector<VideoFile> &videos);
-
-/** What a season tab for the episodes without a season has for an id. */
-inline constexpr std::string_view kUnseasoned = "unseasoned";
-
-/**
- * The season a series opens on: the one of the episode to watch next, else the first numbered season,
- * then the episodes without a season, then the first season listed.
- */
-std::string openingSeason(const Series &series, const std::optional<ViewingItem> &nextEpisode);
-/** The episodes on a season's tab, all of them without a season. */
-std::vector<Episode> episodesOfSeason(const std::vector<Episode> &episodes, std::string_view seasonPublicId);
-
-/** `S02 E05`, or `Episode 14` for one that is only counted through the series. */
-std::string episodeLabel(std::optional<int> season, std::optional<int> episode, std::optional<int> absolute = {});
-/** `42:05`, or `01:01:01` from one hour. */
-std::string mediaDuration(double seconds);
 
 } // namespace baander::client

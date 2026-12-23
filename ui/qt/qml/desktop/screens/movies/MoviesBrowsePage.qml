@@ -5,11 +5,12 @@ import Baander.Desktop.Components
 
 /**
  * Movie library browser: search, genre, release year and watched filters, sorting, grid/list
- * view toggle and page metadata from `GET /api/movies/`.
+ * view toggle and pages.
  */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -22,10 +23,8 @@ FocusScope {
     readonly property alias movies: moviesRead.rows
     readonly property alias loading: moviesRead.loading
     readonly property alias errorMessage: moviesRead.errorMessage
-    property var genres: []
-    property bool genresLoading: false
-    property string genresError: ""
-    property int genresGeneration: 0
+    readonly property alias genres: genresRead.rows
+    readonly property alias genresError: genresRead.errorMessage
 
     property string queryText: ""
     property string selectedGenre: ""
@@ -40,8 +39,8 @@ FocusScope {
 
     readonly property bool hasFilters: root.queryText.length > 0 || root.selectedGenre.length > 0
         || root.yearText.length > 0 || root.watched !== "all"
-    readonly property alias totalPages: moviesRead.lastPage
-    readonly property alias currentPage: moviesRead.currentPage
+    readonly property alias totalPages: moviesRead.pages
+    readonly property alias currentPage: moviesRead.page
     readonly property var genreOptions: root.buildGenreOptions()
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.movies.length === 0
     readonly property string emptyText: root.hasFilters ? "No movies match these filters."
@@ -62,11 +61,6 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
     anchors.fill: parent
-
-    function param(name) {
-        if (!root.params || root.params[name] === undefined) return "";
-        return String(root.params[name]);
-    }
 
     function focusInitial() { root.forceActiveFocus(); }
 
@@ -134,59 +128,6 @@ FocusScope {
         return "/movies/browse" + (parts.length > 0 ? "?" + parts.join("&") : "");
     }
 
-    function reload() {
-        root.readQuery();
-        root.loadMovies();
-        if (root.genres.length === 0 && !root.genresLoading) root.loadGenres();
-    }
-
-    function load() { root.reload(); }
-
-    function loadMovies() {
-        const query = { watched: root.watched, sort: root.sort };
-        if (root.queryText.length > 0) query.q = root.queryText;
-        if (root.selectedGenre.length > 0) query.genre = root.selectedGenre;
-        if (root.yearText.length > 0) query.year = Number(root.yearText);
-        moviesRead.query = query;
-        moviesRead.load();
-    }
-
-    function loadGenres() {
-        root.genresLoading = true;
-        root.genresError = "";
-        root.fetchGenres(1, [], null);
-    }
-
-    /** Reads the filter's genres page by page; with `done`, a failed read keeps those it has. */
-    function fetchGenres(pageNumber, collected, done) {
-        const generation = pageNumber === 1 ? ++root.genresGeneration : root.genresGeneration;
-        helper.get("/api/movies/genres", { page: pageNumber, limit: 100 }, function(response) {
-            if (generation !== root.genresGeneration) {
-                if (done) done(false);
-                return;
-            }
-            const refused = genresReload.refused(response);
-            if (!helper.ok(response)) {
-                if (!done || refused || root.genresLoading) {
-                    root.genres = collected;
-                    root.genresError = helper.errorMessage(response, "Try again.");
-                }
-                root.genresLoading = false;
-                if (done) done(refused);
-                return;
-            }
-            const genres = collected.concat(helper.arrayOf(helper.payload(response)));
-            if (pageNumber < Number(helper.meta(response).last_page) && pageNumber < 20) {
-                root.fetchGenres(pageNumber + 1, genres, done);
-                return;
-            }
-            if (genresReload.differs(root.genres, genres)) root.genres = genres;
-            root.genresError = "";
-            root.genresLoading = false;
-            if (done) done(true);
-        });
-    }
-
     function buildGenreOptions() {
         const options = [{ label: "All genres", value: "" }];
         for (let i = 0; i < root.genres.length; ++i) {
@@ -215,7 +156,6 @@ FocusScope {
         root.showApplied();
         root.page = 1;
         root.navigate(root.buildPath(1));
-        root.loadMovies();
     }
 
     function clearFilters() {
@@ -226,14 +166,12 @@ FocusScope {
         root.showApplied();
         root.page = 1;
         root.navigate(root.buildPath(1));
-        root.loadMovies();
     }
 
     function changeSort(value) {
         root.sort = root.validSort(String(value));
         root.page = 1;
         root.navigate(root.buildPath(1));
-        root.loadMovies();
     }
 
     function toggleView() {
@@ -246,40 +184,31 @@ FocusScope {
         if (target === root.page) return;
         root.page = target;
         root.navigate(root.buildPath(target));
-        root.loadMovies();
     }
 
-    Component.onCompleted: root.reload()
+    Component.onCompleted: root.readQuery()
 
-    MusicApi {
-        id: helper
-        api: root.api
-    }
-
-    DesktopLiveRead {
+    ClientRead {
         id: moviesRead
-        api: root.api
-        path: "/api/movies/"
-        limit: 24
-        failure: "Could not load movies. Try again."
-        families: ["catalog"]
+        client: root.client
+        name: "movies.list"
+        parameters: Object.assign({ watched: root.watched, sort: root.sort },
+            root.queryText.length > 0 ? { q: root.queryText } : {},
+            root.selectedGenre.length > 0 ? { genre: root.selectedGenre } : {},
+            root.yearText.length > 0 ? { year: Number(root.yearText) } : {})
     }
 
-    DesktopLiveReload {
-        id: genresReload
-        families: ["catalog"]
-        reload: done => root.fetchGenres(1, [], done)
+    ClientRead {
+        id: genresRead
+        client: root.client
+        name: "movies.allGenres"
     }
 
     Connections {
         target: root.router
         enabled: root.router !== null
         ignoreUnknownSignals: true
-        function onRouteChanged() {
-            if (root.selfNavigating) return;
-            root.readQuery();
-            root.loadMovies();
-        }
+        function onRouteChanged() { if (!root.selfNavigating) root.readQuery(); }
     }
 
     Rectangle {
@@ -473,7 +402,7 @@ FocusScope {
                 emptyTitle: "No movies"
                 emptyDescription: root.emptyText
                 loadingText: "Loading movies…"
-                onRetryRequested: moviesRead.load()
+                onRetryRequested: moviesRead.retry()
             }
 
             Flow {
@@ -486,6 +415,7 @@ FocusScope {
                     model: DesktopRowModel { items: root.movies }
                     delegate: DesktopMovieCard {
                         movie: JSON.parse(model.json)
+                        client: root.client
                         api: root.api
                         controller: root.controller
                         router: root.router
@@ -509,6 +439,7 @@ FocusScope {
                     delegate: DesktopMovieRow {
                         width: parent.width
                         movie: JSON.parse(model.json)
+                        client: root.client
                         api: root.api
                         controller: root.controller
                         router: root.router
@@ -560,7 +491,7 @@ FocusScope {
 
     DesktopAddToCollectionDialog {
         id: addDialogItem
-        api: root.api
+        client: root.client
         onCreateCollectionRequested: root.navigate("/movies/collections")
     }
 }

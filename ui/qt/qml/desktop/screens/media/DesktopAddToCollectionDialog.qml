@@ -3,24 +3,18 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/**
- * Chooses one of the member's personal movie collections and adds the movie to it.
- * Loads `GET /api/movies/collections` with paging and saves with
- * `PUT /api/movies/collections/{publicId}/movies/{moviePublicId}`.
- */
+/** Chooses one of the member's personal movie collections and adds the movie to it. */
 Popup {
     id: root
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string movieId: ""
     property string movieTitle: ""
-    property var collections: []
-    property var meta: ({})
-    property int page: 1
-    property bool loading: false
-    property bool saving: false
-    property string errorMessage: ""
     property string saveError: ""
 
+    readonly property alias collections: collectionsRead.rows
+    readonly property alias loading: collectionsRead.loading
+    readonly property alias errorMessage: collectionsRead.errorMessage
+    readonly property alias saving: actions.busy
     readonly property alias collectionRepeater: collectionRepeaterItem
     readonly property alias retryButton: retryButtonItem
     readonly property alias closeButton: closeButtonItem
@@ -45,61 +39,21 @@ Popup {
         radius: DesktopTheme.radius.xl
     }
 
-    onClosed: {
-        root.loading = false;
-        root.saving = false;
-    }
-
     function openFor(id, title) {
         root.movieId = String(id || "");
         root.movieTitle = String(title || "");
-        root.collections = [];
-        root.meta = {};
-        root.page = 1;
-        root.errorMessage = "";
         root.saveError = "";
+        collectionsRead.page = 1;
         root.open();
-        root.loadPage(1);
-    }
-
-    function loadPage(page) {
-        if (!root.api || typeof root.api.getWithQuery !== "function") {
-            root.loading = false;
-            root.errorMessage = "The collection list is unavailable.";
-            return;
-        }
-        root.loading = true;
-        root.errorMessage = "";
-        const requested = Math.max(1, Number(page) || 1);
-        root.api.getWithQuery("/api/movies/collections", { page: requested, limit: 20 }, function(response) {
-            root.loading = false;
-            if (!response || response.ok !== true) {
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Could not load your collections. Try again.";
-                return;
-            }
-            const body = response.data || {};
-            root.collections = Array.isArray(body.data) ? body.data : [];
-            root.meta = body.meta && typeof body.meta === "object" ? body.meta : {};
-            root.page = Number(root.meta.current_page) || requested;
-        });
     }
 
     function chooseCollection(collectionId) {
         if (root.saving) return;
-        if (!root.api || typeof root.api.put !== "function") {
-            root.saveError = "Could not add the movie. Try again.";
-            return;
-        }
-        root.saving = true;
         root.saveError = "";
         const id = String(collectionId || "");
-        root.api.put("/api/movies/collections/" + encodeURIComponent(id) + "/movies/" + encodeURIComponent(root.movieId),
-                     {}, function(response) {
-            root.saving = false;
-            if (!response || response.ok !== true) {
-                root.saveError = response && response.error ? String(response.error)
-                    : "Could not add the movie. Try again.";
+        actions.call("movies.addToCollection", { collectionId: id, movieId: root.movieId }, answer => {
+            if (!answer.ok) {
+                root.saveError = answer.error;
                 return;
             }
             root.added(id);
@@ -107,20 +61,24 @@ Popup {
         });
     }
 
-    function previousPage() {
-        if (root.page > 1) root.loadPage(root.page - 1);
-    }
-
-    function nextPage() {
-        const last = Number(root.meta.last_page) || 1;
-        if (root.page < last) root.loadPage(root.page + 1);
-    }
-
     contentItem: FocusScope {
         id: content
         focus: true
         implicitHeight: contentColumn.implicitHeight
         width: root.availableWidth
+
+        ClientRead {
+            id: collectionsRead
+            client: root.client
+            name: "movies.collections"
+            parameters: ({ limit: 20 })
+            active: root.opened
+        }
+
+        ClientActions {
+            id: actions
+            client: root.client
+        }
 
         Column {
             id: contentColumn
@@ -192,7 +150,7 @@ Popup {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "Retry"
                         size: "sm"
-                        onClicked: root.loadPage(root.page)
+                        onClicked: collectionsRead.retry()
                     }
                 }
 
@@ -256,20 +214,20 @@ Popup {
             Row {
                 width: parent.width
                 spacing: 8
-                visible: Number(root.meta.last_page) > 1
+                visible: collectionsRead.pages > 1
 
                 DesktopButton {
                     id: previousButtonItem
                     text: "Previous"
                     size: "sm"
                     variant: "ghost"
-                    enabled: root.page > 1 && !root.loading && !root.saving
-                    onClicked: root.previousPage()
+                    enabled: collectionsRead.page > 1 && !root.loading && !root.saving
+                    onClicked: collectionsRead.page -= 1
                 }
 
                 DesktopText {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.page + " / " + (Number(root.meta.last_page) || 1)
+                    text: collectionsRead.page + " / " + collectionsRead.pages
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -279,8 +237,8 @@ Popup {
                     text: "Next"
                     size: "sm"
                     variant: "ghost"
-                    enabled: root.page < (Number(root.meta.last_page) || 1) && !root.loading && !root.saving
-                    onClicked: root.nextPage()
+                    enabled: collectionsRead.page < collectionsRead.pages && !root.loading && !root.saving
+                    onClicked: collectionsRead.page += 1
                 }
             }
 

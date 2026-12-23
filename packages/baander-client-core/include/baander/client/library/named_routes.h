@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace baander::client {
@@ -56,6 +57,11 @@ struct WriteRules
     EntryCheck body{};
     /** Completes the value when the server has accepted. It gets the parameters of the call. */
     std::function<void(Json &value, const Json &parameters)> accepted{};
+    /**
+     * What the change made of an item, from the parameters of the call and the data of the answer: the
+     * `publicId` and the new members. Every state of the same NamedRoutes that shows the item has them at once.
+     */
+    std::function<Json(const Json &parameters, const Json &answer)> saved{};
     /** What to say when the server gives no reason. */
     std::string failure{};
     /** Says a refusal of the server in other words. */
@@ -112,6 +118,7 @@ private:
     Loop &loop_;
     ApiClient &api_;
     LiveUpdates &live_;
+    std::shared_ptr<Signal<const Json &>> saved_ = std::make_shared<Signal<const Json &>>();
 };
 
 } // namespace baander::client

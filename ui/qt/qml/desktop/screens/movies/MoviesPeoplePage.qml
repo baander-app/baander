@@ -6,7 +6,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
@@ -21,8 +21,8 @@ FocusScope {
     property alias page: pageRead.page
     property string queryText: ""
 
-    readonly property alias totalPages: pageRead.lastPage
-    readonly property alias currentPage: pageRead.currentPage
+    readonly property alias totalPages: pageRead.pages
+    readonly property alias currentPage: pageRead.page
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.people.length === 0
     readonly property string emptyText: root.queryText.length > 0 ? "No movie people match this search."
         : "No people with available movie credits yet."
@@ -36,11 +36,6 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
     anchors.fill: parent
-
-    function param(name) {
-        if (!root.params || root.params[name] === undefined) return "";
-        return String(root.params[name]);
-    }
 
     function focusInitial() { root.forceActiveFocus(); }
 
@@ -67,14 +62,12 @@ FocusScope {
         root.queryText = root.queryParam("q", "");
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
-        pageRead.load();
     }
 
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.page = 1;
         root.navigate(root.buildPath());
-        pageRead.load();
     }
 
     function setPage(nextPage) {
@@ -82,7 +75,6 @@ FocusScope {
         if (target === root.currentPage && root.people.length > 0) return;
         root.page = target;
         root.navigate(root.buildPath());
-        pageRead.load();
     }
 
     function openPerson(person) {
@@ -92,15 +84,11 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
-    DesktopLiveRead {
+    ClientRead {
         id: pageRead
-        api: root.api
-        path: "/api/movies/search/people"
-        query: ({ q: root.queryText })
-        limit: 50
-        failure: "Unable to load results. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "movies.people"
+        parameters: root.queryText.length > 0 ? { q: root.queryText } : {}
     }
 
     Connections {
@@ -163,7 +151,7 @@ FocusScope {
                 empty: root.empty
                 emptyTitle: root.emptyText
                 loadingText: "Loading movie people…"
-                onRetryRequested: pageRead.load()
+                onRetryRequested: pageRead.retry()
             }
 
             Flow {

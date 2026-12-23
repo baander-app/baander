@@ -11,6 +11,7 @@ FocusScope {
     id: root
     property var item: ({})
     property bool resume: true
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -21,8 +22,9 @@ FocusScope {
     readonly property string title: root.item && root.item.title ? String(root.item.title) : "Untitled"
     readonly property string seriesTitle: root.item && root.item.seriesTitle ? String(root.item.seriesTitle) : ""
     readonly property string posterUrl: root.item && root.item.posterUrl ? String(root.item.posterUrl) : ""
-    readonly property string episodeLabel: root.buildEpisodeLabel()
-    readonly property string resumeText: root.buildResumeText()
+    readonly property string episodeLabel: String(root.item && root.item.label || "")
+    readonly property string resumeText: root.resume && root.item && root.item.resumes
+        ? "Resume at " + root.item.positionText : ""
     readonly property bool isMovie: root.item && String(root.item.titleKind) === "movie"
     readonly property bool hovered: pointer.containsMouse
 
@@ -39,32 +41,6 @@ FocusScope {
     width: implicitWidth
     height: implicitHeight
     activeFocusOnTab: true
-
-    function formatDuration(seconds) {
-        if (typeof seconds !== "number" || !isFinite(seconds) || seconds < 0) return "0:00";
-        const total = Math.round(seconds);
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        const secs = total % 60;
-        const pad = value => value < 10 ? "0" + value : String(value);
-        if (hours > 0) return hours + ":" + pad(minutes) + ":" + pad(secs);
-        return minutes + ":" + pad(secs);
-    }
-
-    function buildEpisodeLabel() {
-        const season = root.item ? root.item.seasonNumber : null;
-        const episode = root.item ? root.item.episodeNumber : null;
-        if (season === null || season === undefined || episode === null || episode === undefined) return "";
-        const pad = value => Number(value) < 10 ? "0" + Number(value) : String(value);
-        return "S" + pad(season) + " E" + pad(episode);
-    }
-
-    function buildResumeText() {
-        if (!root.resume) return "";
-        const position = Number(root.item && root.item.positionSeconds);
-        if (!isFinite(position) || position <= 0) return "";
-        return "Resume at " + root.formatDuration(position);
-    }
 
     function activate() { videoMenu.play(); }
 
@@ -200,6 +176,7 @@ FocusScope {
 
     DesktopVideoMenu {
         id: videoMenu
+        client: root.client
         api: root.api
         controller: root.controller
         router: root.router

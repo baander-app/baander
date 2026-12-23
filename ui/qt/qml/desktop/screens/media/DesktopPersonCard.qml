@@ -15,7 +15,7 @@ FocusScope {
     readonly property string personId: root.person && root.person.publicId ? String(root.person.publicId) : ""
     readonly property string personName: root.person && root.person.name ? String(root.person.name) : "Unknown"
     readonly property string profileUrl: root.person && root.person.profileUrl ? String(root.person.profileUrl) : ""
-    readonly property string detailText: root.subtitle.length > 0 ? root.subtitle : root.buildCount()
+    readonly property string detailText: root.subtitle.length > 0 ? root.subtitle : String(root.person && root.person.countText || "")
 
     readonly property alias portrait: portraitArt
     readonly property alias nameText: nameLabel
@@ -27,12 +27,6 @@ FocusScope {
     implicitHeight: cardColumn.implicitHeight + 20
     height: implicitHeight
     activeFocusOnTab: true
-
-    function buildCount() {
-        if (!root.person || root.person.movieCount === undefined || root.person.movieCount === null) return "";
-        const count = Number(root.person.movieCount) || 0;
-        return count + (count === 1 ? " movie" : " movies");
-    }
 
     function openDetail() {
         if (root.personId.length === 0) return;

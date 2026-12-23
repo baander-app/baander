@@ -4,10 +4,11 @@ import Baander.Desktop.Components
 
 /**
  * Shared TV browser rendered by /tv, /tv/shows and /tv/browse: Continue Watching, Up Next,
- * series search/library filter and paging from `GET /api/tv/series`.
+ * series search/library filter and paging.
  */
 FocusScope {
     id: root
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
@@ -25,8 +26,8 @@ FocusScope {
     property string library: ""
     readonly property alias libraries: librariesRead.rows
 
-    readonly property alias totalPages: seriesRead.lastPage
-    readonly property alias currentPage: seriesRead.currentPage
+    readonly property alias totalPages: seriesRead.pages
+    readonly property alias currentPage: seriesRead.page
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.series.length === 0
     readonly property string emptyText: root.queryText.length > 0 ? "No matching shows."
         : "No TV shows are available."
@@ -89,24 +90,18 @@ FocusScope {
         root.library = root.queryParam("library", "");
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
-        seriesRead.load();
-        continueRowItem.load();
-        upNextRowItem.load();
-        librariesRead.load();
     }
 
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.page = 1;
         root.navigate(root.buildPath());
-        seriesRead.load();
     }
 
     function selectLibrary(value) {
         root.library = String(value || "");
         root.page = 1;
         root.navigate(root.buildPath());
-        seriesRead.load();
     }
 
     function setPage(nextPage) {
@@ -114,7 +109,6 @@ FocusScope {
         if (target === root.currentPage && root.series.length > 0) return;
         root.page = target;
         root.navigate(root.buildPath());
-        seriesRead.load();
     }
 
     function openSeries(entry) {
@@ -124,23 +118,18 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
-    DesktopLiveRead {
+    ClientRead {
         id: seriesRead
-        api: root.api
-        path: "/api/tv/series"
-        query: ({ q: root.queryText, library: root.library })
-        limit: 50
-        failure: "Unable to load shows. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "series.list"
+        parameters: Object.assign({}, root.queryText.length > 0 ? { q: root.queryText } : {},
+            root.library.length > 0 ? { library: root.library } : {})
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: librariesRead
-        api: root.api
-        path: "/api/libraries"
-        query: ({ type: "tv_show" })
-        families: ["libraries"]
+        client: root.client
+        name: "series.libraries"
     }
 
     Connections {
@@ -208,6 +197,7 @@ FocusScope {
             DesktopViewingRow {
                 id: continueRowItem
                 width: parent.width
+                client: root.client
                 api: root.api
                 controller: root.controller
                 auth: root.auth
@@ -218,6 +208,7 @@ FocusScope {
                 id: upNextRowItem
                 width: parent.width
                 upNext: true
+                client: root.client
                 api: root.api
                 controller: root.controller
                 auth: root.auth
@@ -233,7 +224,7 @@ FocusScope {
                 emptyTitle: "TV Shows"
                 emptyDescription: root.emptyText
                 loadingText: "Loading TV shows…"
-                onRetryRequested: seriesRead.load()
+                onRetryRequested: seriesRead.retry()
             }
 
             Flow {

@@ -58,7 +58,8 @@ struct Looking
         case WatchCommand::Release: return hold(false);
         case WatchCommand::Refresh:
         case WatchCommand::Retry: return document->load();
-        case WatchCommand::More: return;
+        case WatchCommand::More:
+        case WatchCommand::PlayerClosed: return;
         }
     }
 
@@ -118,6 +119,7 @@ void tell(Resource &resource, WatchCommand command)
     case WatchCommand::Refresh: return resource.refresh();
     case WatchCommand::More: return resource.more();
     case WatchCommand::Retry: return resource.retry();
+    case WatchCommand::PlayerClosed: return resource.playerClosed();
     }
 }
 
@@ -176,6 +178,7 @@ void NamedRoutes::read(std::string name, RequestOf requestOf, ReadRules rules)
         };
         reading->scope.connect(reading->resource.changed, reportState);
         for (Signal<> *changed : rules.dependsOn) reading->scope.connect(*changed, reportState);
+        reading->scope.connect(*this_.saved_, [&resource = reading->resource](const Json &item) { resource.merge(item); });
         if (!once) {
             reading->scope.connect(*call.commands, [&resource = reading->resource](WatchCommand command) { tell(resource, command); });
         }
@@ -280,7 +283,7 @@ std::shared_ptr<VersionedDocument> NamedRoutes::document(const std::string &name
 
 Connection NamedRoutes::send(ApiRequest request, Registry::Report report, const WriteRules &rules, Json parameters)
 {
-    const auto id = api_.send(std::move(request), [&loop = loop_, report = std::move(report), rules, parameters = std::move(parameters)](const ApiAnswer &answer) {
+    const auto id = api_.send(std::move(request), [&loop = loop_, report = std::move(report), rules, parameters = std::move(parameters), saved = saved_](const ApiAnswer &answer) {
         if (!answer.ok()) {
             Failure failure = failureOf(answer, loop.wallNow());
             if (!failure.explained && !rules.failure.empty()) failure.message = rules.failure;
@@ -289,6 +292,7 @@ Connection NamedRoutes::send(ApiRequest request, Registry::Report report, const 
         }
         const Json &body = answer.json();
         Json value = body.contains("data") ? body["data"] : body;
+        if (rules.saved) (*saved)(rules.saved(parameters, value));
         if (rules.accepted) rules.accepted(value, parameters);
         report(NamedReply{.value = std::move(value)});
     });

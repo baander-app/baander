@@ -15,6 +15,11 @@ TestCase {
     Component {
         id: fakeApiComponent
         QtObject {
+            id: fakeApi
+            property ScriptedClient client: ScriptedClient {
+                server: fakeApi
+                connects: false
+            }
             property var requests: []
             property var responder: null
             property int nextId: 1
@@ -144,6 +149,11 @@ TestCase {
         return createTemporaryObject(fakeApiComponent, parent);
     }
 
+    /** Waits until the pages have asked for everything that the answers lead to. */
+    function settle(api) {
+        for (let count = -1; count !== api.requests.length; wait(30)) count = api.requests.length;
+    }
+
     function makeRouter(parent, route, mediaMode) {
         const router = createTemporaryObject(fakeRouterComponent, parent, { mediaMode: mediaMode || "movies" });
         router.navigate(route);
@@ -181,9 +191,9 @@ TestCase {
             return respondOk({ data: [] });
         };
         const page = createTemporaryObject(peopleComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
-        wait(0);
+        settle(api);
         compare(page.routeName, "people.list");
         compare(page.people.length, 1);
         compare(page.people[0].name, "Mira Jensen");
@@ -195,12 +205,12 @@ TestCase {
 
         page.searchField.text = "Mira J";
         page.applySearch();
-        wait(0);
+        settle(api);
         const second = requestsFor(api, "GET", "/api/people")[1];
         compare(second.query.q, "Mira J");
         compare(second.query.page, 1);
         page.setPage(3);
-        wait(0);
+        settle(api);
         compare(requestsFor(api, "GET", "/api/people")[2].query.page, 3);
         page.openPerson(page.people[0]);
         compare(router.navigated[router.navigated.length - 1], "/people/person-1");
@@ -231,16 +241,16 @@ TestCase {
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(personComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, params: { publicId: "person-1" }
+            client: api.client, controller: controller, router: router, params: { publicId: "person-1" }
         });
-        wait(0);
+        settle(api);
         compare(page.routeName, "people.person");
         compare(page.displayTitle, "Mira Jensen");
         compare(page.profileLoading, false);
         compare(page.creditsKind, "movie");
         compare(page.credits.length, 1);
         compare(page.kindTabsControl.count, 5);
-        compare(page.creditLabel(page.credits[0].roles[0]), "Actor as Louise Banks");
+        compare(page.credits[0].roleLine, "Actor as Louise Banks");
         compare(page.facts.length, 6);
         compare(page.biographyText.text, "A director and actor.");
         compare(requestsFor(api, "GET", "/api/people/person-1/credits")[0].query.kind, "movie");
@@ -248,7 +258,7 @@ TestCase {
         compare(creditTitle.label.mapToItem(creditTitle.parent, 0, 0).x, 0, "the title starts at the text column");
 
         page.selectKind("series");
-        wait(0);
+        settle(api);
         compare(page.creditsKind, "series");
         compare(page.credits[0].title, "Severance");
         compare(page.totalPages, 2);
@@ -257,11 +267,11 @@ TestCase {
 
         page.searchField.text = "Severance";
         page.applySearch();
-        wait(0);
+        settle(api);
         const searchRequest = requestsFor(api, "GET", "/api/people/person-1/credits");
         compare(searchRequest[searchRequest.length - 1].query.q, "Severance");
         page.setPage(2);
-        wait(0);
+        settle(api);
         compare(requestsFor(api, "GET", "/api/people/person-1/credits")[searchRequest.length].query.page, 2);
 
         page.openWork(page.credits[0]);
@@ -280,9 +290,9 @@ TestCase {
             return respondOk({ data: null });
         };
         const missing = createTemporaryObject(personComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, params: { publicId: "missing" }
+            client: api.client, controller: controller, params: { publicId: "missing" }
         });
-        wait(0);
+        settle(api);
         compare(missing.notFound, true);
         verify(missing.stateView.empty);
         compare(missing.stateView.emptyState.title, "Person not found");
@@ -299,13 +309,13 @@ TestCase {
             return respondOk({ data: [], meta: { current_page: 1, last_page: 1 } });
         };
         const page = createTemporaryObject(personComponent, testCase.Window.window.contentItem, {
-            api: retryApi, controller: controller, params: { publicId: "person-2" }
+            client: retryApi.client, controller: controller, params: { publicId: "person-2" }
         });
-        wait(0);
+        settle(retryApi);
         compare(page.profileError, "Offline");
         fail = false;
         page.stateView.retryButton.activate();
-        wait(0);
+        settle(retryApi);
         compare(page.profileError, "");
         compare(page.person.name, "Jeremy Renner");
     }

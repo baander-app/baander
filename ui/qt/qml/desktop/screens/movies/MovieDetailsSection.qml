@@ -7,7 +7,7 @@ Column {
     id: root
     property var movie: ({})
     property string runtimeText: ""
-    /** `{ label, durationText }` per version. */
+    /** The videos of the movie. */
     property var versions: []
     property bool expanded: true
 
@@ -120,7 +120,7 @@ Column {
 
                 DesktopText {
                     id: versionDuration
-                    text: version.durationText
+                    text: version.lengthText
                     typeRole: DesktopTheme.text.monoSm
                     color: DesktopTheme.color.mutedForeground
                 }

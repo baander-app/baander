@@ -9,6 +9,7 @@ import Baander.Desktop.Components
  */
 Item {
     id: root
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -30,27 +31,28 @@ Item {
      */
     property var extraEntries: []
 
-    property bool favorite: false
-    property bool favoriteKnown: false
-    property bool favoriteUnavailable: false
-    /** Counts the saved changes of the favorite, which outdate the answers of reads begun before them. */
-    property int favoriteWrites: 0
-    property var watchedOverride: null
-    property bool busy: false
+    /** Reads whether a movie is a favorite from the start, and not only once the menu has been opened. */
+    property bool showsFavorite: false
+
+    readonly property var favoriteState: {
+        const state = favoriteRead.value;
+        return state && state.publicId === root.titleId ? state.favorite : null;
+    }
+    readonly property bool favorite: root.favoriteState === true
+    readonly property bool favoriteKnown: typeof root.favoriteState === "boolean"
+    readonly property bool favoriteUnavailable: !root.favoriteKnown && favoriteRead.errorMessage.length > 0
+    readonly property alias busy: actions.busy
 
     readonly property string titleId: String((root.item && (root.item.titleId || root.item.publicId)) || "")
-    readonly property string title: String((root.item && (root.item.title || root.item.name)) || "Untitled")
+    readonly property string title: String((root.item && (root.item.title || root.item.displayName)) || "Untitled")
     /** The file a party plays; empty when the title has no default one. */
     readonly property string defaultVideoId: String((root.item && (root.item.videoId || root.item.defaultVideoPublicId)) || "")
     readonly property var video: root.findVideo()
-    readonly property bool playable: root.video !== null
-        && !(root.video.source && root.video.source.playable === false)
+    readonly property bool playable: root.video !== null && !root.video.unavailableText
     readonly property bool resumable: root.video !== null
-        && (Number(root.video.positionSeconds) > 0 || (root.videoId === "" && Number(root.item.progress) > 0))
-    readonly property bool watchedKnown: root.watchedOverride !== null
-        || (!!root.item && root.item.watched !== undefined && root.item.watched !== null)
-    readonly property bool isWatched: root.watchedOverride !== null
-        ? root.watchedOverride === true : !!root.item && root.item.watched === true
+        && (root.video.resumes === true || (root.videoId === "" && root.item.resumes === true))
+    readonly property bool watchedKnown: !!root.item && typeof root.item.watched === "boolean"
+    readonly property bool isWatched: !!root.item && root.item.watched === true
     readonly property var entries: root.buildEntries()
 
     readonly property alias menu: menuPopup
@@ -62,25 +64,14 @@ Item {
     signal addToCollectionRequested(var movie)
     signal extraTriggered(string id)
 
-    onItemChanged: root.watchedOverride = null
-    // Titles carry no favorite state, so it outlives a refresh of the same title.
-    onTitleIdChanged: {
-        root.favorite = false;
-        root.favoriteKnown = false;
-        root.favoriteUnavailable = false;
-    }
-
     function findVideo() {
         if (!root.item) return null;
         if (root.item.videoId) {
-            return { publicId: root.defaultVideoId, positionSeconds: root.item.positionSeconds };
+            return { publicId: root.defaultVideoId, positionSeconds: root.item.positionSeconds, resumes: root.item.resumes };
         }
         const videos = root.item.videos || [];
-        const wanted = root.videoId || root.defaultVideoId;
-        for (let i = 0; i < videos.length; ++i) {
-            if (videos[i] && String(videos[i].publicId) === wanted) return videos[i];
-        }
-        return videos.length > 0 ? videos[0] : null;
+        const byId = id => videos.find(video => video.publicId === id) || null;
+        return byId(root.videoId) || byId(root.item.playsVideoId);
     }
 
     function buildEntries() {
@@ -110,16 +101,6 @@ Item {
         return list;
     }
 
-    /** An episode's name says little in a list of files, so its series and number come first. */
-    function downloadTitle() {
-        if (root.kind !== "episode" || !root.item) return root.title;
-        const pad = number => String(number).padStart(2, "0");
-        const number = root.item.seasonNumber && root.item.episodeNumber
-            ? "S" + pad(root.item.seasonNumber) + "E" + pad(root.item.episodeNumber) : "";
-        return [root.item.seriesName || root.item.seriesTitle || "", number, root.title]
-            .filter(part => part.length > 0).join(" · ");
-    }
-
     /** Opens the menu at a point of `source`, or closes it when it is open. */
     function openAt(source, x, y) {
         if (menuPopup.opened) {
@@ -131,26 +112,10 @@ Item {
             partyHelper.prepare("episode", root.titleId, root.video === null, root.defaultVideoId);
         } else {
             partyHelper.prepare("video", root.defaultVideoId, false);
-            root.loadFavorite();
+            root.showsFavorite = true;
         }
         downloadHelper.prepare();
         menuPopup.showAt(point.x, point.y);
-    }
-
-    /** Reads whether the movie is a favorite. With `done(ok)`, a failed read keeps what is shown. */
-    function loadFavorite(done) {
-        const id = root.titleId;
-        const writes = root.favoriteWrites;
-        helper.get("/api/user/movies/loved/state", { movieIds: id }, function(response) {
-            const current = id === root.titleId && writes === root.favoriteWrites;
-            const ok = helper.ok(response);
-            if (current && ok) {
-                root.favorite = (helper.payload(response) || {})[id] === true;
-                root.favoriteKnown = true;
-            }
-            if (current && (ok || !done)) root.favoriteUnavailable = !ok;
-            if (done) done(current && ok);
-        });
     }
 
     function openDetails() {
@@ -182,49 +147,25 @@ Item {
         });
     }
 
-    /** Sends one change; `applied` takes over the answer before the owner hears of it. */
-    function save(send, fallback, applied) {
+    /** The core changes the title wherever it is shown, once the server has saved the change. */
+    function save(name, parameters) {
         if (root.busy || root.titleId.length === 0) return;
-        const id = root.titleId;
-        root.busy = true;
-        send(function(response) {
-            root.busy = false;
-            if (!helper.ok(response)) {
-                DesktopToasts.failure(response, fallback);
-                return;
-            }
-            if (id === root.titleId) applied(helper.payload(response) || {});
-            root.changed();
+        actions.call(name, parameters, answer => {
+            if (answer.ok) root.changed();
+            else DesktopToasts.refused(answer);
         });
     }
 
     function markWatched(watched) {
-        const path = "/api/activity/watched/" + root.kind + "/" + encodeURIComponent(root.titleId);
-        root.save(function(done) { helper.put(path, { watched: watched }, done); },
-                  "Could not update the watched state. Try again.",
-                  function(data) {
-                      root.watchedOverride = data.watched !== undefined ? data.watched === true : watched;
-                  });
+        root.save("viewing.setWatched", { kind: root.kind, publicId: root.titleId, watched: watched });
     }
 
     function setFavorite(favorite) {
-        const path = "/api/user/movies/loved/" + encodeURIComponent(root.titleId);
-        root.save(function(done) {
-            if (favorite) helper.put(path, {}, done);
-            else helper.remove(path, done);
-        }, "Could not update Favorites. Try again.", function() {
-            ++root.favoriteWrites;
-            root.favorite = favorite;
-            root.favoriteKnown = true;
-            root.favoriteUnavailable = false;
-        });
+        root.save("favorites.set", { kind: "movie", publicId: root.titleId, favorite: favorite });
     }
 
     function removeFromCollection() {
-        const path = "/api/movies/collections/" + encodeURIComponent(root.collectionId)
-            + "/movies/" + encodeURIComponent(root.titleId);
-        root.save(function(done) { helper.remove(path, done); },
-                  "Could not remove the movie. Try again.", function() {});
+        root.save("movies.removeFromCollection", { collectionId: root.collectionId, movieId: root.titleId });
     }
 
     function trigger(id) {
@@ -241,9 +182,18 @@ Item {
         else root.extraTriggered(id);
     }
 
-    MusicApi {
-        id: helper
-        api: root.api
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
+    ClientRead {
+        id: favoriteRead
+        client: root.client
+        name: "favorites.state"
+        parameters: ({ kind: "movie", publicId: root.titleId })
+        active: root.showsFavorite && root.kind === "movie" && root.titleId.length > 0
+        held: actions.busy
     }
 
     DesktopPartyActions {
@@ -259,7 +209,7 @@ Item {
         api: root.api
         downloads: root.downloads
         videoId: root.video ? String(root.video.publicId) : ""
-        title: root.downloadTitle()
+        title: String((root.item && root.item.fileName) || root.title)
         titleKind: root.kind
         titleId: root.titleId
     }

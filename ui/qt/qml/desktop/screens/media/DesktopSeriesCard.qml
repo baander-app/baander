@@ -12,7 +12,7 @@ FocusScope {
 
     readonly property string seriesId: root.series && root.series.publicId ? String(root.series.publicId) : ""
     readonly property string seriesName: root.series && root.series.name ? String(root.series.name) : "Untitled"
-    readonly property string metaText: root.buildMeta()
+    readonly property string metaText: String(root.series && root.series.episodeCountText || "")
 
     readonly property alias poster: posterArt
     readonly property alias titleText: nameLabel
@@ -23,17 +23,6 @@ FocusScope {
     implicitHeight: cardColumn.implicitHeight + 16
     height: implicitHeight
     activeFocusOnTab: true
-
-    function buildMeta() {
-        const seasons = root.series && root.series.seasons ? root.series.seasons : [];
-        let owned = 0;
-        for (let i = 0; i < seasons.length; ++i) {
-            const season = seasons[i];
-            if (season) owned += Number(season.ownedCount) || 0;
-        }
-        owned += Number(root.series && root.series.unseasonedCount) || 0;
-        return owned > 0 ? owned + (owned === 1 ? " episode" : " episodes") : "";
-    }
 
     function openDetail() {
         if (root.seriesId.length === 0) return;

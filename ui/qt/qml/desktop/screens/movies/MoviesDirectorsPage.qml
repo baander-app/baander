@@ -2,11 +2,11 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Director index with search and paging from `GET /api/movies/directors`. */
+/** Director index with search and paging. */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
@@ -21,8 +21,8 @@ FocusScope {
     property alias page: pageRead.page
     property string queryText: ""
 
-    readonly property alias totalPages: pageRead.lastPage
-    readonly property alias currentPage: pageRead.currentPage
+    readonly property alias totalPages: pageRead.pages
+    readonly property alias currentPage: pageRead.page
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.directors.length === 0
     readonly property string emptyText: root.queryText.length > 0 ? "No directors found." : "No directors yet."
 
@@ -35,11 +35,6 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
     anchors.fill: parent
-
-    function param(name) {
-        if (!root.params || root.params[name] === undefined) return "";
-        return String(root.params[name]);
-    }
 
     function focusInitial() { root.forceActiveFocus(); }
 
@@ -66,21 +61,18 @@ FocusScope {
         root.queryText = root.queryParam("q", "");
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
         if (root.searchField) root.searchField.text = root.queryText;
-        pageRead.load();
     }
 
     function applySearch() {
         root.queryText = root.searchField.text.trim();
         root.page = 1;
         root.navigate(root.buildPath());
-        pageRead.load();
     }
 
     function setPage(nextPage) {
         const target = Math.max(1, Math.min(root.totalPages, Number(nextPage) || 1));
         root.page = target;
         root.navigate(root.buildPath());
-        pageRead.load();
     }
 
     function openDirector(director) {
@@ -90,15 +82,11 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
-    DesktopLiveRead {
+    ClientRead {
         id: pageRead
-        api: root.api
-        path: "/api/movies/directors"
-        query: ({ q: root.queryText })
-        limit: 50
-        failure: "Unable to load results. Try again."
-        families: ["catalog"]
-        sampleInterval: 30000
+        client: root.client
+        name: "movies.directors"
+        parameters: root.queryText.length > 0 ? { q: root.queryText } : {}
     }
 
     Connections {
@@ -161,7 +149,7 @@ FocusScope {
                 empty: root.empty
                 emptyTitle: root.emptyText
                 loadingText: "Loading directors…"
-                onRetryRequested: pageRead.load()
+                onRetryRequested: pageRead.retry()
             }
 
             Flow {

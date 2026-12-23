@@ -3,10 +3,11 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Member's favorite movies (`GET /api/user/movies/loved`) with paging and card actions. */
+/** Member's favorite movies with paging and card actions. */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
@@ -21,8 +22,8 @@ FocusScope {
     readonly property alias errorMessage: pageRead.errorMessage
     property alias page: pageRead.page
 
-    readonly property alias totalPages: pageRead.lastPage
-    readonly property alias currentPage: pageRead.currentPage
+    readonly property alias totalPages: pageRead.pages
+    readonly property alias currentPage: pageRead.page
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && root.movies.length === 0
 
     readonly property alias stateView: stateViewItem
@@ -34,11 +35,6 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
     anchors.fill: parent
-
-    function param(name) {
-        if (!root.params || root.params[name] === undefined) return "";
-        return String(root.params[name]);
-    }
 
     function focusInitial() { root.forceActiveFocus(); }
 
@@ -56,24 +52,21 @@ FocusScope {
 
     function load() {
         root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
-        pageRead.load();
     }
 
     function setPage(nextPage) {
         const target = Math.max(1, Math.min(root.totalPages, Number(nextPage) || 1));
         root.page = target;
         root.navigate("/movies/favorites" + (target > 1 ? "?page=" + target : ""));
-        pageRead.load();
     }
 
     Component.onCompleted: root.load()
 
-    DesktopLiveRead {
+    ClientRead {
         id: pageRead
-        api: root.api
-        path: "/api/user/movies/loved"
-        limit: 24
-        families: ["activity"]
+        client: root.client
+        name: "favorites.movies"
+        parameters: ({ limit: 24 })
     }
 
     Connections {
@@ -132,7 +125,7 @@ FocusScope {
                 emptyTitle: "No favorites yet"
                 emptyDescription: "Favorite a movie from its menu to find it here."
                 loadingText: "Loading favorites…"
-                onRetryRequested: pageRead.load()
+                onRetryRequested: pageRead.retry()
             }
 
             Flow {
@@ -145,6 +138,7 @@ FocusScope {
                     model: DesktopRowModel { items: root.movies }
                     delegate: DesktopMovieCard {
                         movie: JSON.parse(model.json)
+                        client: root.client
                         api: root.api
                         controller: root.controller
                         router: root.router
@@ -194,7 +188,7 @@ FocusScope {
 
     DesktopAddToCollectionDialog {
         id: addDialogItem
-        api: root.api
+        client: root.client
         onCreateCollectionRequested: root.navigate("/movies/collections")
     }
 }

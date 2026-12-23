@@ -2,29 +2,25 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/**
- * Watched/unwatched action menu for a movie, episode, season or series. Calls the shared
- * activity watched endpoint and reports the resulting state through `finished`.
- */
+/** Marks an episode, a season or a series as watched or unwatched. `changed` follows a saved change. */
 Item {
     id: root
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string kind: "movie"
     property string publicId: ""
-    property bool busy: false
-    property string errorMessage: ""
     property bool showButton: true
 
     readonly property alias button: menuButton
     readonly property alias menu: menuPopup
+    readonly property alias busy: actions.busy
 
-    signal finished(bool ok, bool watched, string error)
+    signal changed()
 
     implicitWidth: root.showButton ? menuButton.implicitWidth : 0
     implicitHeight: root.showButton ? menuButton.implicitHeight : 0
 
     function openAt(source, x, y) {
-        if (!root.api || root.publicId.length === 0) return;
+        if (root.publicId.length === 0) return;
         const mapped = source && typeof root.mapFromItem === "function"
             ? root.mapFromItem(source, x, y) : ({ x: x, y: y });
         if (menuPopup.opened) menuPopup.close();
@@ -33,33 +29,20 @@ Item {
     }
 
     function mark(watched) {
-        if (root.busy) return;
-        if (!root.api || typeof root.api.put !== "function" || root.publicId.length === 0) {
-            root.errorMessage = "The watched action is unavailable.";
-            root.finished(false, watched, root.errorMessage);
-            return;
-        }
-        root.busy = true;
-        root.errorMessage = "";
-        const targetKind = root.kind;
-        const targetId = root.publicId;
-        root.api.put("/api/activity/watched/" + encodeURIComponent(targetKind) + "/" + encodeURIComponent(targetId),
-                     { watched: watched }, function(response) {
-            root.busy = false;
-            if (!response || response.ok !== true) {
-                root.errorMessage = response && response.error ? String(response.error)
-                    : "Could not update the watched state. Try again.";
-                root.finished(false, watched, root.errorMessage);
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : response.data;
-            const effective = data && data.watched !== undefined ? data.watched === true : watched;
-            root.finished(true, effective, "");
+        if (root.busy || root.publicId.length === 0) return;
+        actions.call("viewing.setWatched", { kind: root.kind, publicId: root.publicId, watched: watched }, answer => {
+            if (answer.ok) root.changed();
+            else DesktopToasts.refused(answer);
         });
     }
 
     function markWatched() { root.mark(true); }
     function markUnwatched() { root.mark(false); }
+
+    ClientActions {
+        id: actions
+        client: root.client
+    }
 
     DesktopIconButton {
         id: menuButton

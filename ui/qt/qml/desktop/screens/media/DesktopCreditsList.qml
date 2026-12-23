@@ -2,53 +2,24 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Shared movie/series/episode credits list with paging and person links. */
+/** The credits of a movie, a series or an episode, page by page. A person's card asks to open the person. */
 Item {
     id: root
-    property var credits: []
-    property bool loading: false
-    property string errorMessage: ""
-    property var meta: ({})
+    /** A `ClientRead` of the credits. */
+    required property var read
     property string title: "Credits"
-    property bool showPaging: true
 
-    readonly property bool hasError: errorMessage.length > 0
-    readonly property int count: credits ? credits.length : 0
+    readonly property bool ready: !root.read.loading && root.read.errorMessage.length === 0
     readonly property alias stateView: stateViewItem
     readonly property alias repeater: creditsRepeater
     readonly property alias previousButton: previousButtonItem
     readonly property alias nextButton: nextButtonItem
     readonly property alias titleText: titleLabel
 
-    signal retryRequested()
-    signal pageRequested(int page)
     signal personRequested(string publicId)
-
-    visible: true
 
     function creditName(credit) {
         return credit && credit.name ? String(credit.name) : "Unknown";
-    }
-
-    function creditRoleText(credit) {
-        if (!credit) return "";
-        const role = credit.role && typeof credit.role === "object" ? credit.role : credit;
-        const job = role.job ? String(role.job) : "";
-        const roleName = role.role && typeof role.role === "string" ? role.role : "";
-        const character = role.characterName ? String(role.characterName) : "";
-        const credited = role.creditedName ? String(role.creditedName) : "";
-        let label = job || roleName;
-        if (character.length > 0) label += (label.length > 0 ? " as " : "") + character;
-        if (credited.length > 0) label += " (credited as " + credited + ")";
-        return label;
-    }
-
-    function creditLabelWithRole(credit) {
-        const role = credit && credit.role && typeof credit.role === "object" ? credit.role : {};
-        const job = role.job ? String(role.job) : (role.role ? String(role.role) : "");
-        const character = role.characterName ? " as " + String(role.characterName) : "";
-        const credited = role.creditedName ? " (credited as " + String(role.creditedName) + ")" : "";
-        return job + character + credited;
     }
 
     function openPerson(publicId) {
@@ -74,22 +45,22 @@ Item {
         MediaStateView {
             id: stateViewItem
             width: parent.width
-            loading: root.loading
-            errorMessage: root.errorMessage
-            empty: !root.loading && !root.hasError && root.count === 0
+            loading: root.read.loading
+            errorMessage: root.read.errorMessage
+            empty: root.read.empty
             emptyTitle: "No credits available."
             loadingText: "Loading credits…"
-            onRetryRequested: root.retryRequested()
+            onRetryRequested: root.read.retry()
         }
 
         Flow {
             width: parent.width
             spacing: 12
-            visible: !root.loading && !root.hasError && root.count > 0
+            visible: root.ready && !root.read.empty
 
             Repeater {
                 id: creditsRepeater
-                model: DesktopRowModel { items: root.credits || [] }
+                model: DesktopRowModel { items: root.read.rows }
                 delegate: DesktopTile {
                     id: creditCard
                     readonly property var credit: JSON.parse(model.json)
@@ -133,7 +104,7 @@ Item {
 
                             DesktopText {
                                 width: parent.width
-                                text: root.creditLabelWithRole(creditCard.credit)
+                                text: creditCard.credit.roleLine
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 elide: Text.ElideRight
@@ -147,22 +118,20 @@ Item {
         Row {
             width: parent.width
             spacing: 8
-            visible: root.showPaging && !root.loading && !root.hasError
-                     && Number(root.meta && root.meta.last_page) > 1
+            visible: root.ready && root.read.pages > 1
 
             DesktopButton {
                 id: previousButtonItem
                 text: "Previous"
                 size: "sm"
                 variant: "ghost"
-                enabled: Number(root.meta.current_page || 1) > 1
-                onClicked: root.pageRequested(Number(root.meta.current_page || 1) - 1)
+                enabled: root.read.page > 1
+                onClicked: root.read.page -= 1
             }
 
             DesktopText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: String(Number(root.meta && root.meta.current_page) || 1)
-                    + " / " + String(Number(root.meta && root.meta.last_page) || 1)
+                text: root.read.page + " / " + root.read.pages
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
             }
@@ -172,8 +141,8 @@ Item {
                 text: "Next"
                 size: "sm"
                 variant: "ghost"
-                enabled: Number(root.meta.current_page || 1) < Number(root.meta.last_page || 1)
-                onClicked: root.pageRequested(Number(root.meta.current_page || 1) + 1)
+                enabled: root.read.page < root.read.pages
+                onClicked: root.read.page += 1
             }
         }
     }

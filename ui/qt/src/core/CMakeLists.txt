@@ -46,7 +46,7 @@ qt_add_library(core STATIC
     watch_together_access.cpp watch_together_access.h
     watch_together_reporter.cpp watch_together_reporter.h
     playback_queue.cpp playback_queue.h
-    catalog_items.cpp catalog_items.h
+    catalog_model.cpp catalog_model.h
     catalog_util.h
     catalog_home_model.cpp catalog_home_model.h
     catalog_grid_model.cpp catalog_grid_model.h

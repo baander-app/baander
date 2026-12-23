@@ -9,6 +9,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var movie: ({})
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -115,13 +116,7 @@ FocusScope {
             objectName: "movieRowMeta"
             width: parent.width
             visible: text.length > 0
-            text: {
-                const parts = [];
-                if (root.movie.year) parts.push(String(root.movie.year));
-                if (typeof root.movie.rating === "number") parts.push(root.movie.rating.toFixed(1));
-                if (root.movie.progress) parts.push("In progress");
-                return parts.join(" · ");
-            }
+            text: String(root.movie.listLine || "")
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground
             elide: Text.ElideRight
@@ -170,6 +165,7 @@ FocusScope {
 
     DesktopVideoMenu {
         id: videoMenu
+        client: root.client
         api: root.api
         controller: root.controller
         router: root.router

@@ -24,38 +24,6 @@ Item {
     visible: root.count > 0
     height: root.count > 0 ? column.implicitHeight : 0
 
-    function extraLabel(extra) {
-        if (!extra) return "Extra";
-        if (extra.disc) {
-            const title = "Title " + String(extra.disc.title);
-            return extra.duration ? title + " (" + formatDuration(extra.duration) + ")" : title;
-        }
-        const kind = String(extra.kind || "extra").replace(/_/g, " ");
-        return kind.charAt(0).toUpperCase() + kind.slice(1);
-    }
-
-    /** The disc of a title, when the extras come from several: their titles share numbers. */
-    function extraDiscName(extra) {
-        const names = (root.extras || []).filter(entry => entry.disc).map(entry => entry.disc.name);
-        return extra.disc && new Set(names).size > 1 ? String(extra.disc.name) : "";
-    }
-
-    function titleOf(owners, extra) {
-        return owners.concat(root.extraLabel(extra), root.extraDiscName(extra)).filter(part => part.length > 0).join(" · ");
-    }
-
-    function formatDuration(seconds) {
-        const value = Number(seconds);
-        if (!isFinite(value) || value <= 0) return "";
-        const total = Math.round(value);
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        const secs = total % 60;
-        const pad = v => v < 10 ? "0" + v : String(v);
-        if (hours > 0) return hours + ":" + pad(minutes) + ":" + pad(secs);
-        return minutes + ":" + pad(secs);
-    }
-
     function activate(extra) {
         if (!extra) return;
         const position = Number(extra.positionSeconds) > 0 ? Number(extra.positionSeconds) : 0;
@@ -63,7 +31,7 @@ Item {
             titleKind: "extra",
             titleId: extra.placementPublicId ? String(extra.placementPublicId) : String(extra.publicId || ""),
             videoId: extra.videoPublicId ? String(extra.videoPublicId) : String(extra.publicId || ""),
-            title: root.titleOf([], extra),
+            title: extra.fullName,
             positionSeconds: position
         });
     }
@@ -81,7 +49,7 @@ Item {
         api: root.api
         downloads: root.downloads
         videoId: root.menuExtra ? String(root.menuExtra.videoPublicId || root.menuExtra.publicId || "") : ""
-        title: root.menuExtra ? root.titleOf([root.ownerTitle], root.menuExtra) : ""
+        title: root.menuExtra ? [root.ownerTitle, root.menuExtra.fullName].filter(part => part.length > 0).join(" · ") : ""
         titleKind: "extra"
         titleId: root.menuExtra ? String(root.menuExtra.placementPublicId || root.menuExtra.publicId || "") : ""
     }
@@ -136,7 +104,7 @@ Item {
 
                         DesktopText {
                             width: parent.width
-                            text: root.extraLabel(extraCard.extra)
+                            text: extraCard.extra.label
                             typeRole: DesktopTheme.text.bodySm
                             fontWeight: 500
                             color: DesktopTheme.color.foreground
@@ -146,7 +114,7 @@ Item {
                         DesktopText {
                             width: parent.width
                             visible: text.length > 0
-                            text: root.extraDiscName(extraCard.extra)
+                            text: extraCard.extra.discName
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                             elide: Text.ElideRight
@@ -156,14 +124,11 @@ Item {
                             width: parent.width
                             height: 4
                             radius: 2
-                            visible: Number(extraCard.extra && extraCard.extra.positionSeconds) > 0
-                                     && Number(extraCard.extra && extraCard.extra.duration) > 0
+                            visible: extraCard.extra.progress > 0
                             color: DesktopTheme.color.muted
 
                             Rectangle {
-                                width: parent.width * Math.max(0, Math.min(1,
-                                    Number(extraCard.extra && extraCard.extra.positionSeconds)
-                                    / Math.max(1, Number(extraCard.extra && extraCard.extra.duration))))
+                                width: parent.width * extraCard.extra.progress
                                 height: parent.height
                                 radius: 2
                                 color: DesktopTheme.color.primary
@@ -177,7 +142,7 @@ Item {
 
                             DesktopButton {
                                 objectName: "extraPlayButton"
-                                text: Number(extraCard.extra && extraCard.extra.positionSeconds) > 0 ? "Resume" : "Play"
+                                text: extraCard.extra.resumes ? "Resume" : "Play"
                                 iconName: "play"
                                 size: "sm"
                                 variant: "secondary"
@@ -191,7 +156,7 @@ Item {
                                 iconName: "more"
                                 size: "iconSm"
                                 variant: "ghost"
-                                tooltip: "Options for " + root.extraLabel(extraCard.extra)
+                                tooltip: "Options for " + extraCard.extra.label
                                 onClicked: root.openMenu(extraCard.extra, extraMenuButton, 0, extraMenuButton.height + 4)
                             }
                         }

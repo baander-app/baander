@@ -23,7 +23,6 @@ void addSearchNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &li
 {
     NamedRoutes routes(names, loop, api, live);
     routes.read("search.movies", movieSearch());
-    routes.read("movies.movie", {.path = "/api/movies/{movieId}", .families = {"catalog", "activity"}, .failure = "Failed to load movie."});
     names.addState("search.music", [&loop, &api, &live](const NamedCall &call, const Registry::Report &report) {
         auto searching = std::make_shared<Searching>(loop, api, live);
         const bool once = !call.commands;

@@ -36,6 +36,9 @@ public:
     void setHeld(bool held);
     bool isHeld() const { return held_; }
 
+    /** Changes on the server are announced, and what has expired is read again. */
+    bool isLive() const { return live_.state().ready; }
+
     /** What is shown is out of date. */
     void expire();
     bool isExpired() const { return expired_; }

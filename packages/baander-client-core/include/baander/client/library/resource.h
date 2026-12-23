@@ -19,7 +19,7 @@ enum class Parts {
     None,
     /** `page` from 1 on; `meta.last_page` ends the list. */
     Page,
-    /** `offset` in rows; `meta.total` ends the list. */
+    /** `offset` in rows; `meta.total` ends the list, or a `nextOffset` of null beside the rows. */
     Offset,
     /** `cursor` from the part before, in the `meta` of an answer or beside its rows. */
     Cursor,
@@ -38,6 +38,8 @@ struct ResourceRequest
     bool whole = false;
     /** The member of the answer's data that holds the rows; empty when the data is the list. */
     std::string rowsIn{};
+    /** A row leaves the list at its `expiresAt`, and the list is read again then. */
+    bool rowsExpire = false;
     /** A change in one of these families of live data reads again. */
     std::vector<std::string> families{};
     /**
@@ -110,11 +112,16 @@ public:
     /** Reads the next part too. */
     void more();
 
-    void setShown(bool shown) { schedule_.setShown(shown); }
+    void setShown(bool shown);
+    /** Reads again when no live session will tell of what the player has left behind. */
+    void playerClosed();
     /** During the screen's own writes and a person's edits. The answer of a read before them is dropped. */
     void setHeld(bool held);
 
-    /** Puts the new values of a saved item into its row, or into the value when that is the item. */
+    /**
+     * Puts the new values of a saved item where its `publicId` is shown. A read that began before may
+     * not know them and starts again.
+     */
     void merge(const Json &item);
 
     /** The state has changed. */
@@ -139,6 +146,7 @@ private:
     void fail(const ApiAnswer &answer);
     void drop();
     void clear();
+    void awaitExpiry();
 
     /** The rows of the server that are shown, before arrange(). */
     const Json::Array &serverRows() const { return request_.arrange ? serverRows_ : state_.rows; }
@@ -168,7 +176,11 @@ private:
     std::optional<Run> run_;
     /** The part that is on its way, or 0. */
     ApiClient::RequestId asked_ = 0;
+    /** When the first of the shown rows runs out, and whether that is still waited for. */
+    std::optional<WallTime> firstExpiry_;
+    bool expiryAhead_ = false;
     ReloadSchedule schedule_;
+    Timer expiry_;
     Scope scope_;
 };
 

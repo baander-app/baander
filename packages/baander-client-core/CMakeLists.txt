@@ -14,6 +14,7 @@ add_library(baander-client STATIC
     src/api/query.cpp
     src/api/tokens.cpp
     src/app/admin_people_names.cpp
+    src/app/favorite_names.cpp
     src/app/library_names.cpp
     src/app/live_names.cpp
     src/app/music_names.cpp
@@ -23,6 +24,7 @@ add_library(baander-client STATIC
     src/app/server_names.cpp
     src/app/session_names.cpp
     src/app/settings_names.cpp
+    src/app/video_names.cpp
     src/auth/account_session.cpp
     src/auth/device_flow.cpp
     src/auth/device_identity.cpp
@@ -53,14 +55,21 @@ add_library(baander-client STATIC
     src/downloads/offline_progress.cpp
     src/downloads/paths.cpp
     src/downloads/transfers.cpp
+    src/library/catalog.cpp
     src/library/favorites.cpp
+    src/library/images.cpp
+    src/library/media_facts.cpp
+    src/library/movies.cpp
     src/library/music.cpp
     src/library/music_tracks.cpp
     src/library/named_routes.cpp
+    src/library/people.cpp
     src/library/reload_schedule.cpp
     src/library/resource.cpp
     src/library/search.cpp
+    src/library/series.cpp
     src/library/versioned_document.cpp
+    src/library/viewing.cpp
     src/live/account_live.cpp
     src/live/families.cpp
     src/live/live_message.cpp

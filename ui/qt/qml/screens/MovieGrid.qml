@@ -29,18 +29,9 @@ FocusScope {
         for (let i = 0; i < source.length; i++) {
             const movie = source[i];
             if (!movie) continue;
-            const parts = [];
-            if (movie.year !== null && movie.year !== undefined) parts.push(String(movie.year));
-            if (movie.genres && movie.genres.length > 0) {
-                const names = [];
-                for (let g = 0; g < movie.genres.length; g++) {
-                    if (movie.genres[g] && movie.genres[g].name) names.push(movie.genres[g].name);
-                }
-                if (names.length > 0) parts.push(names.join(", "));
-            }
             out.push({
                 title: movie.title || "",
-                subtitle: parts.join(" · "),
+                subtitle: movie.gridLine,
                 publicId: movie.publicId || "",
                 source: movie
             });
