@@ -11,13 +11,13 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <memory>
 
 using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
 using namespace baander::core;
 
 namespace {
@@ -32,7 +32,6 @@ public:
     PlaybackContent held;
     PlaybackObservation state;
     QStringList calls;
-    bool refusePrepare = false;
     std::function<void()> changed;
 
     void listenerPlays(const QStringList &songs, int index, double position = 0)
@@ -53,8 +52,6 @@ public:
     {
         calls.append(u"prepare"_s);
         PlaybackAdapterResult result;
-        result.ok = !refusePrepare;
-        if (refusePrepare) result.rejectionReason = u"media_unavailable"_s;
         result.observation = state;
         result.observation.position = command.payload.value(u"position"_s).toDouble();
         done(result);
@@ -112,7 +109,7 @@ private:
 
 PlaybackSessionTimings quick()
 {
-    return {.retryMs = 20, .pollMs = 50, .controlMs = 2000, .transferMs = 5000, .publishMs = 1, .checkpointMs = 0};
+    return {.retry = 20ms, .poll = 50ms, .control = 2s, .transfer = 5s, .publish = 1ms, .checkpoint = 0ms};
 }
 
 /** One run of the program on the device whose files are in `directory`. */
@@ -130,8 +127,7 @@ struct Program
     QList<PlaybackIntent> played;
     QList<bool> mirrorEnds;
 
-    Program(FakePlaybackServer &server, const QString &directory, const QString &run = u"first"_s,
-            const PlaybackSessionTimings &timings = quick())
+    Program(FakePlaybackServer &server, const QString &directory, const QString &run = u"first"_s)
         : keys(QDir(directory).filePath(u"keys-"_s + run))
         , socket(&api)
     {
@@ -145,7 +141,7 @@ struct Program
         socket.setWebSocketUrl(server.webSocketUrl());
         socket.setReconnectPolicy(10, 10);
         songs.setApiClient(&api);
-        session = std::make_unique<PlaybackSessionClient>(&authority, &engines, &songs, directory, timings);
+        session = std::make_unique<PlaybackSessionClient>(&authority, &engines, &songs, directory, quick());
         engines.changed = [this] { if (session) session->localPlaybackChanged(); };
         QObject::connect(session.get(), &PlaybackSessionClient::failed, &songs,
                          [this](const QString &message) { failures.append(message); });
@@ -233,130 +229,6 @@ private slots:
         QCOMPARE(program.failures, QStringList{});
     }
 
-    void stoppedPlaybackHereReleasesTheSession()
-    {
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        program.engines.listenerPlays({u"a"_s}, 0, 5);
-        QTRY_VERIFY(server_->clientIsActive() && server_->commands.isEmpty() && !program.session->isBusy());
-
-        program.engines.listenerSets(u"stopped"_s);
-        QTRY_VERIFY(server_->active.isEmpty());
-        QCOMPARE(server_->media.toObject(), FakePlaybackServer::song(u"a"_s));
-    }
-
-    void aTransferStopsPlaybackHereOnlyOnceTheDestinationIsReady()
-    {
-        Program program(*server_, directory_->path());
-        server_->addDevice(u"Kitchen"_s).silent = true;
-        QVERIFY(program.join());
-        program.engines.listenerPlays({u"a"_s, u"b"_s}, 0, 30);
-        QTRY_VERIFY(server_->clientIsActive());
-
-        program.session->transferTo(program.incarnationOf(u"Kitchen"_s));
-        QTRY_VERIFY(server_->hasCommandFor(u"Kitchen"_s, u"prepare"_s));
-        QTRY_COMPARE(program.session->transferState(), u"preparing"_s);
-        QCOMPARE(program.engines.state.observedState, u"playing"_s);
-        QVERIFY(program.session->isBusy());
-
-        server_->answerFor(u"Kitchen"_s);
-        QTRY_VERIFY(server_->hasCommandFor(u"Kitchen"_s, u"start"_s));
-        QCOMPARE(program.engines.state.observedState, u"paused"_s);
-        QCOMPARE(program.engines.calls, QStringList{u"quiesce"_s});
-
-        // Only the destination's own confirmation ends playback here.
-        server_->answerFor(u"Kitchen"_s);
-        QTRY_VERIFY(program.session->isRemote());
-        QTRY_COMPARE(program.engines.state.observedState, u"stopped"_s);
-        QCOMPARE(program.session->activeName(), u"Kitchen"_s);
-        QCOMPARE(program.authority.owner(), Owner::Remote);
-        QTRY_VERIFY(!program.session->isBusy());
-        QCOMPARE(program.failures, QStringList{});
-    }
-
-    void aRefusedTransferLeavesPlaybackHereAsItWas()
-    {
-        Program program(*server_, directory_->path());
-        server_->addDevice(u"TV"_s, u"tv"_s).silent = true;
-        QVERIFY(program.join());
-        program.engines.listenerPlays({u"a"_s}, 0, 30);
-        QTRY_VERIFY(server_->clientIsActive());
-
-        program.session->transferTo(program.incarnationOf(u"TV"_s));
-        QTRY_VERIFY(server_->hasCommandFor(u"TV"_s, u"prepare"_s));
-        server_->answerFor(u"TV"_s, false, u"declined_at_destination"_s);
-
-        QTRY_COMPARE(program.failures, QStringList{u"The TV declined."_s});
-        QCOMPARE(program.session->message(), u"The TV declined."_s);
-        QCOMPARE(program.engines.state.observedState, u"playing"_s);
-        QCOMPARE(program.engines.calls, QStringList{});
-        QVERIFY(server_->clientIsActive());
-    }
-
-    void anUncertainTransferOffersCheckAndPlayHereAnyway()
-    {
-        Program program(*server_, directory_->path());
-        server_->addDevice(u"Kitchen"_s).silent = true;
-        QVERIFY(program.join());
-        program.engines.listenerPlays({u"a"_s}, 0, 30);
-        QTRY_VERIFY(server_->clientIsActive());
-        program.session->transferTo(program.incarnationOf(u"Kitchen"_s));
-        QTRY_VERIFY(server_->hasCommandFor(u"Kitchen"_s, u"prepare"_s));
-        server_->answerFor(u"Kitchen"_s);
-        QTRY_VERIFY(server_->hasCommandFor(u"Kitchen"_s, u"start"_s));
-        server_->makeUncertain();
-
-        QTRY_COMPARE(program.session->transferState(), u"uncertain"_s);
-        QTRY_COMPARE(program.failures.size(), 1);
-        QVERIFY(!program.session->isOverridable());
-        // Playing here now could mean two devices playing, so the listener is asked first.
-        QVERIFY(program.offer(Action::Play));
-        QCOMPARE(program.engines.state.observedState, u"paused"_s);
-        QCOMPARE(program.failures.size(), 2);
-
-        program.session->checkDestination();
-        QTRY_VERIFY(server_->hasCommandFor(u"Kitchen"_s, u"stop"_s));
-        server_->makeUncertain();
-        server_->setAvailable(u"Kitchen"_s, false);
-        QTRY_VERIFY(program.session->isOverridable());
-        QVERIFY(program.session->transferTargetGone());
-
-        program.session->playHereAnyway();
-        QTRY_VERIFY(server_->clientIsActive());
-        // It starts the Play that was refused.
-        QTRY_COMPARE(program.engines.calls.last(), u"start"_s);
-        QCOMPARE(program.engines.state.position, 30.0);
-        QCOMPARE(program.engines.state.observedState, u"playing"_s);
-        QCOMPARE(program.authority.owner(), Owner::Local);
-        for (const FakePlaybackServer::Request &request : std::as_const(server_->requests)) {
-            if (request.path == u"/api/session/override"_s) {
-                QCOMPARE(request.capability, server_->client()->capability.toUtf8());
-            }
-        }
-    }
-
-    void aConfirmedStopAtTheDestinationGivesPlaybackBack()
-    {
-        Program program(*server_, directory_->path());
-        server_->addDevice(u"Kitchen"_s).silent = true;
-        QVERIFY(program.join());
-        program.engines.listenerPlays({u"a"_s}, 0, 30);
-        QTRY_VERIFY(server_->clientIsActive());
-        program.session->transferTo(program.incarnationOf(u"Kitchen"_s));
-        QTRY_VERIFY(server_->hasCommandFor(u"Kitchen"_s, u"prepare"_s));
-        server_->answerFor(u"Kitchen"_s);
-        QTRY_VERIFY(server_->hasCommandFor(u"Kitchen"_s, u"start"_s));
-        server_->makeUncertain();
-        QTRY_COMPARE(program.session->transferState(), u"uncertain"_s);
-
-        program.session->checkDestination();
-        QTRY_VERIFY(server_->hasCommandFor(u"Kitchen"_s, u"stop"_s));
-        server_->answerFor(u"Kitchen"_s);
-        QTRY_COMPARE(program.session->transferState(), QString());
-        QCOMPARE(program.authority.owner(), Owner::Local);
-        QVERIFY(!program.offer(Action::Play));
-    }
-
     void anotherDevicesPlaybackIsShownAndControlled()
     {
         server_->addDevice(u"Kitchen"_s).volume = 0.4;
@@ -392,102 +264,6 @@ private slots:
         QCOMPARE(program.failures, QStringList{});
     }
 
-    void goingBackRestartsATrackThatHasPlayed()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"a"_s, u"b"_s}, 1, 60, u"paused"_s);
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        QTRY_VERIFY(program.session->isRemote());
-
-        const PlaybackIntent back{.action = Action::Previous, .tracks = tracks({u"a"_s, u"b"_s}), .index = 0};
-        QVERIFY(program.authority.offer(back));
-        QTRY_COMPARE(server_->position, 0.0);
-        QCOMPARE(server_->index, 1);
-        QTRY_VERIFY(!program.session->isBusy());
-        QTRY_COMPARE(program.session->position(), 0.0);
-        QVERIFY(program.authority.offer(back));
-        QTRY_COMPARE(server_->index, 0);
-    }
-
-    void aControlFollowsAChangeFromAnotherDevice()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"a"_s}, 0, 60);
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        QTRY_VERIFY(program.session->isRemote());
-
-        bool first = true;
-        server_->intercept = [&](const LocalHttpServer::Request &request) -> LocalHttpServer::Response {
-            if (!first || request.path != "/api/session/control") return {.status = 0};
-            first = false;
-            ++server_->revision;
-            return {409, {{"Content-Type", "application/json"}}, R"({"error":{"message":"Playback revision conflict."}})"};
-        };
-        QVERIFY(program.offer(Action::Pause));
-        QTRY_COMPARE(server_->device(u"Kitchen"_s)->observed, u"paused"_s);
-        QCOMPARE(server_->actions(), (QStringList{u"pause"_s, u"pause"_s}));
-        QCOMPARE(program.failures, QStringList{});
-    }
-
-    void anAnswerThatASnapshotOvertookIsAskedForAgainAtOnce()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"a"_s}, 0, 60);
-        PlaybackSessionTimings timings = quick();
-        timings.pollMs = 60'000;
-        Program program(*server_, directory_->path(), u"first"_s, timings);
-        QVERIFY(program.join());
-        QTRY_VERIFY(program.session->isRemote());
-
-        server_->controlDelayMs = 100;
-        QVERIFY(program.offer(Action::Pause));
-        QTRY_VERIFY(!program.session->isPlaying());
-        QVERIFY(program.session->isBusy());
-        QTRY_VERIFY(!program.session->isBusy());
-        QCOMPARE(server_->actions(), QStringList{u"pause"_s});
-        QCOMPARE(program.failures, QStringList{});
-    }
-
-    void aRepeatedControlKeepsItsRequestId()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"a"_s}, 0, 60);
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        QTRY_VERIFY(program.session->isRemote());
-
-        int failures = 2;
-        server_->intercept = [&](const LocalHttpServer::Request &request) -> LocalHttpServer::Response {
-            return {.status = request.path == "/api/session/control" && failures-- > 0 ? 503 : 0};
-        };
-        QVERIFY(program.offer(Action::Pause));
-        QTRY_COMPARE(server_->device(u"Kitchen"_s)->observed, u"paused"_s);
-        const QList<QJsonObject> bodies = server_->bodies(u"/api/session/control"_s);
-        QVERIFY(bodies.size() >= 3);
-        for (const QJsonObject &body : bodies) QCOMPARE(body.value(u"requestId"_s), bodies.first().value(u"requestId"_s));
-        QCOMPARE(program.failures, QStringList{});
-    }
-
-    void aRefusedChangePutsTheOtherDevicesQueueBack()
-    {
-        Program program(*server_, directory_->path());
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"a"_s, u"b"_s}, 0, 60);
-        QVERIFY(program.join());
-        QTRY_COMPARE(program.mirrors.size(), 1);
-
-        server_->intercept = [](const LocalHttpServer::Request &request) -> LocalHttpServer::Response {
-            if (request.path != "/api/session/control") return {.status = 0};
-            return {422, {{"Content-Type", "application/json"}}, R"({"error":{"message":"The queue is too long."}})"};
-        };
-        QVERIFY(program.authority.offer({.action = Action::Queue, .tracks = tracks({u"a"_s, u"x"_s}), .index = 0}));
-        QTRY_COMPARE(program.failures, QStringList{u"The queue is too long."_s});
-        QTRY_COMPARE(program.mirrors.size(), 2);
-        QCOMPARE(program.mirrors.last(), program.mirrors.first());
-    }
-
     void anIncomingTransferStartsTheEnginesAtItsQueueAndPosition()
     {
         server_->addDevice(u"Kitchen"_s);
@@ -512,39 +288,6 @@ private slots:
         QCOMPARE(server_->actions(), QStringList{});
     }
 
-    void playbackComesBackFromAnotherDevice()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"a"_s}, 0, 40);
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        QTRY_VERIFY(program.session->isRemote());
-
-        program.session->playHere();
-        QTRY_VERIFY(server_->clientIsActive());
-        QCOMPARE(program.engines.state.position, 40.0);
-        QCOMPARE(server_->device(u"Kitchen"_s)->observed, u"paused"_s);
-        QTRY_VERIFY(!program.session->isBusy());
-        QCOMPARE(program.failures, QStringList{});
-    }
-
-    void playbackThatEndsElsewhereGivesThisDevicesQueueBack()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"a"_s}, 0, 40);
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        QTRY_VERIFY(program.session->isRemote());
-
-        server_->active.clear();
-        ++server_->revision;
-        server_->setAvailable(u"Kitchen"_s, true);
-        QTRY_VERIFY(!program.session->isRemote());
-        QCOMPARE(program.mirrorEnds, QList<bool>{false});
-        QCOMPARE(program.authority.owner(), Owner::Local);
-        QVERIFY(program.session->isResumable());
-    }
-
     void anotherDeviceTakingTheSessionSilencesPlaybackHere()
     {
         server_->addDevice(u"Kitchen"_s);
@@ -557,21 +300,6 @@ private slots:
         server_->playOn(u"Kitchen"_s, {u"z"_s}, 0, 0);
         QTRY_COMPARE(program.engines.state.observedState, u"stopped"_s);
         QTRY_VERIFY(program.session->isRemote());
-    }
-
-    void playbackStartedWithoutTheServerStaysHere()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"z"_s}, 0, 0);
-        Program program(*server_, directory_->path());
-        program.engines.listenerPlays({u"a"_s}, 0, 5);
-        QVERIFY(program.join());
-
-        QTest::qWait(50);
-        QCOMPARE(program.engines.state.observedState, u"playing"_s);
-        QVERIFY(!program.session->isRemote());
-        QCOMPARE(program.authority.owner(), Owner::Local);
-        QCOMPARE(server_->device(u"Kitchen"_s)->observed, u"playing"_s);
     }
 
     void aLoadRefusedForALostDeviceStartsOnceTheListenerOverridesIt()
@@ -593,57 +321,6 @@ private slots:
         QTRY_COMPARE(program.played.size(), 1);
         QCOMPARE(program.played.first().media, FakePlaybackServer::song(u"a"_s));
         QVERIFY(server_->active.isEmpty());
-    }
-
-    void anOverrideWithoutARefusedRequestStartsNothing()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"z"_s}, 0, 20);
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        server_->setAvailable(u"Kitchen"_s, false);
-        QTRY_VERIFY(program.session->isOverridable());
-
-        program.session->playHereAnyway();
-        QTRY_VERIFY(server_->active.isEmpty());
-        QTRY_VERIFY(!program.session->isBusy() && !program.session->isRemote());
-        QTest::qWait(50);
-        QVERIFY(server_->active.isEmpty());
-        QCOMPARE(program.engines.calls, QStringList{});
-        QVERIFY(program.session->isResumable());
-    }
-
-    void aLostConnectionKeepsRemotePlaybackAndRefusesControls()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"a"_s}, 0, 40);
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        QTRY_VERIFY(program.session->isRemote());
-
-        program.socket.stop();
-        program.session->handleSessionEnded();
-        QVERIFY(!program.session->isConnected());
-        QVERIFY(program.session->isRemote());
-        QVERIFY(program.offer(Action::Pause));
-        QCOMPARE(program.failures, QStringList{u"Connection lost. Remote playback may still be active."_s});
-        QCOMPARE(server_->actions(), QStringList{});
-    }
-
-    void aReconnectKeepsPlaybackHere()
-    {
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        program.engines.listenerPlays({u"a"_s}, 0, 5);
-        QTRY_VERIFY(server_->clientIsActive() && !program.session->isBusy());
-        const QString before = server_->active;
-
-        server_->dropSockets();
-        QTRY_VERIFY(!server_->active.isEmpty() && server_->active != before);
-        QTRY_VERIFY(program.session->isConnected());
-        QVERIFY(server_->clientIsActive());
-        QCOMPARE(program.engines.state.observedState, u"playing"_s);
-        QCOMPARE(program.engines.calls, QStringList{});
     }
 
     void leavingReportsWherePlaybackHereWas()
@@ -695,57 +372,6 @@ private slots:
         QCOMPARE(program.failures, QStringList{});
     }
 
-    void aRefusedRecoverySaysThatPlaybackIsUnconfirmed()
-    {
-        {
-            Program program(*server_, directory_->path());
-            QVERIFY(program.join());
-            program.engines.listenerPlays({u"a"_s}, 0, 5);
-            QTRY_VERIFY(server_->clientIsActive() && !program.session->isBusy());
-        }
-        // Another device has taken the session since and is gone too.
-        server_->lapseClient();
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"z"_s}, 0, 0);
-        server_->setAvailable(u"Kitchen"_s, false);
-        server_->intercept = [](const LocalHttpServer::Request &request) -> LocalHttpServer::Response {
-            if (request.path != "/api/session/recover-local") return {.status = 0};
-            return {409, {{"Content-Type", "application/json"}}, R"({"error":{"message":"Recovery refused."}})"};
-        };
-
-        Program program(*server_, directory_->path(), u"second"_s);
-        QVERIFY(program.join());
-        QTRY_COMPARE(program.session->recoveryMessage(),
-                     u"The server refused the recovery of previous playback. It remains unconfirmed."_s);
-        QCOMPARE(program.engines.calls, QStringList{});
-        QVERIFY(!program.session->isRecoveryRetryable());
-    }
-
-    void anUnansweredRecoveryCanBeTriedAgain()
-    {
-        {
-            Program program(*server_, directory_->path());
-            QVERIFY(program.join());
-            program.engines.listenerPlays({u"a"_s}, 0, 5);
-            QTRY_VERIFY(server_->clientIsActive() && !program.session->isBusy());
-        }
-        server_->lapseClient();
-        bool down = true;
-        server_->intercept = [&](const LocalHttpServer::Request &request) -> LocalHttpServer::Response {
-            return {.status = down && request.path == "/api/session/recover-local" ? 503 : 0};
-        };
-
-        Program program(*server_, directory_->path(), u"second"_s);
-        QVERIFY(program.join());
-        QVERIFY(program.session->isRecoveryRetryable());
-        QCOMPARE(program.session->recoveryMessage(),
-                 u"The server did not answer the check of previous local playback."_s);
-        down = false;
-        program.session->retryRecovery();
-        QTRY_VERIFY(!program.session->isRecoveryRetryable());
-        QTRY_VERIFY(!program.session->recoveryMessage().startsWith(u"Checking"_s));
-    }
-
     void aSecondProgramIsADestinationOfItsOwn()
     {
         Program program(*server_, directory_->path());
@@ -762,50 +388,6 @@ private slots:
         QVERIFY(server_->bodies(u"/api/session/recover-local"_s).isEmpty());
     }
 
-    void aPartyKeepsTheSessionFromTheEngines()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"a"_s}, 0, 40);
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        QTRY_VERIFY(program.session->isRemote());
-        QList<Action> led;
-        program.authority.take(Owner::Party, [&](const PlaybackIntent &intent) {
-            led.append(intent.action);
-            return true;
-        });
-        QVERIFY(program.offer(Action::Pause));
-        QCOMPARE(led, QList<Action>{Action::Pause});
-
-        server_->beginTransfer(server_->client()->incarnationId);
-        QTRY_VERIFY(server_->transfer.isEmpty());
-        QVERIFY(!server_->clientIsActive());
-        QCOMPARE(program.engines.calls, QStringList{});
-        // The other device still plays, so it owns playback again once the party is over.
-        program.authority.release(Owner::Party);
-        QCOMPARE(program.authority.owner(), Owner::Remote);
-    }
-
-    void whatAPartyPlaysIsNotTheSessions()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        Program program(*server_, directory_->path());
-        QVERIFY(program.join());
-        program.engines.listenerPlays({u"a"_s}, 0, 20);
-        QTRY_VERIFY(server_->clientIsActive());
-        QSignalSpy releases(program.session.get(), &PlaybackSessionClient::releaseRequested);
-        program.authority.take(Owner::Party, [](const PlaybackIntent &) { return true; });
-        QTRY_VERIFY(!server_->clientIsActive());
-        // The party's song happens to be the one the session holds.
-        program.engines.listenerPlays({u"a"_s}, 0, 90);
-        program.session->localPositionChanged();
-        server_->playOn(u"Kitchen"_s, {u"a"_s}, 0, 40);
-        QTRY_VERIFY(program.session->isRemote());
-        QCOMPARE(releases.size(), 0);
-        QCOMPARE(program.engines.state.observedState, u"playing"_s);
-        QCOMPARE(program.authority.owner(), Owner::Party);
-    }
-
     void aRemoteVideoIsNamed()
     {
         server_->addDevice(u"TV"_s, u"tv"_s);
@@ -819,6 +401,24 @@ private slots:
         QTRY_COMPARE(program.session->videoTitle(), u"Arrival"_s);
         QCOMPARE(program.session->duration(), 6960.0);
         QCOMPARE(program.session->remoteKind(), u"video"_s);
+    }
+
+    void theSessionEndsWithTheObjectsItWasGiven()
+    {
+        server_->addDevice(u"Kitchen"_s);
+        server_->playOn(u"Kitchen"_s, {u"a"_s}, 0, 40);
+        Program program(*server_, directory_->path());
+        auto socket = std::make_unique<LiveSocket>(&program.api);
+        socket->setWebSocketUrl(server_->webSocketUrl());
+        socket->start();
+        program.session->attach(&program.api, u"account"_s, socket.get());
+        QTRY_VERIFY(program.session->isRemote());
+
+        socket.reset();
+        QVERIFY(!program.session->isConnected());
+        QVERIFY(!program.session->isRemote());
+        QCOMPARE(program.authority.owner(), Owner::Local);
+        QCOMPARE(program.failures, QStringList{});
     }
 
 private:

@@ -4,6 +4,7 @@ qt_add_library(core STATIC
     bridge/continuous_clock.cpp bridge/continuous_clock.h
     bridge/convert.cpp bridge/convert.h
     bridge/qt_http.cpp bridge/qt_http.h
+    bridge/qt_installation_lock.cpp bridge/qt_installation_lock.h
     bridge/qt_storage.cpp bridge/qt_storage.h
     bridge/qt_loop_host.cpp bridge/qt_loop_host.h
     bridge/openssl_pin_hasher.cpp bridge/openssl_pin_hasher.h
@@ -33,7 +34,6 @@ qt_add_library(core STATIC
     offline_report_queue.cpp offline_report_queue.h
     playback_authority.cpp playback_authority.h
     playback_endpoint_client.cpp playback_endpoint_client.h
-    playback_recovery_store.cpp playback_recovery_store.h
     playback_session_client.cpp playback_session_client.h
     party_client.cpp party_client.h
     song_lookup.cpp song_lookup.h

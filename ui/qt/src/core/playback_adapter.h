@@ -1,5 +1,7 @@
 #pragma once
 
+#include "baander/client/playback/playback_adapter.h"
+
 #include <QDateTime>
 #include <QJsonObject>
 #include <QString>
@@ -10,7 +12,7 @@
 
 namespace baander::core {
 
-/** A command delivered in a playback snapshot, addressed to one endpoint incarnation. */
+/** The client core's PlaybackCommand in Qt's types. */
 struct PlaybackCommand
 {
     QString id;
@@ -21,11 +23,9 @@ struct PlaybackCommand
     QString type;
     QJsonObject payload;
     QDateTime expiresAt;
-
-    bool isValid() const;
-    static std::optional<PlaybackCommand> fromJson(const QJsonObject &json);
-    QJsonObject toJson() const;
 };
+
+PlaybackCommand commandToQt(const client::PlaybackCommand &command);
 
 struct PlaybackObservation
 {
@@ -48,7 +48,7 @@ struct PlaybackContent
     bool busy = false;
 };
 
-/** The outcome of one adapter step. `rejectionReason` is a PlaybackRejectionReason value. */
+/** The outcome of one adapter step. `rejectionReason` is one of the server's. */
 struct PlaybackAdapterResult
 {
     bool ok = true;
@@ -105,8 +105,26 @@ private:
     std::function<bool()> open_;
 };
 
-/** Whether the string is one of the server's PlaybackRejectionReason values. */
-bool isPlaybackRejectionReason(const QString &reason);
+/** A player with Qt's types as the client core uses it. The player has to outlive it. */
+class CorePlaybackAdapter final : public client::PlaybackAdapter
+{
+public:
+    explicit CorePlaybackAdapter(core::PlaybackAdapter *player) : player_(player) {}
+
+    core::PlaybackAdapter *player() const { return player_; }
+
+    void prepare(const client::PlaybackCommand &command, Done done) override;
+    void quiesce(Done done) override;
+    void execute(const client::PlaybackCommand &command, Done done) override;
+    void stop(Done done) override;
+    client::PlaybackObservation observe() override;
+    client::PlaybackContent content() override;
+    void dropPreparation() override { player_->dropPreparation(); }
+    void silenceLostPlayback() override { player_->silenceLostPlayback(); }
+
+private:
+    core::PlaybackAdapter *player_;
+};
 
 /** A rejected prepare always names a reason; an unknown reason string becomes `unknown`. */
 QString normalizedRejectionReason(const QString &reason);

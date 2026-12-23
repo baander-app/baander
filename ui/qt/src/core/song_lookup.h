@@ -23,6 +23,8 @@ class SongLookup : public QObject
 public:
     explicit SongLookup(QObject *parent = nullptr);
 
+    client::SongLookup &coreLookup() { return lookup_; }
+
     void setApiClient(ApiClient *api);
     void remember(const QVariantList &tracks);
     /** Unlike the core it answers for known songs before it returns, so that a queue of them is shown at once. */

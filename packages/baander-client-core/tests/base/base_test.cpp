@@ -63,6 +63,18 @@ TEST_CASE("uuid")
     CHECK_FALSE(isUuid("0d2f3c1a-8b7e-4c55-a0d4-3e9b7c6d5g41"));
 }
 
+TEST_CASE("uuid of a name")
+{
+    // As Python's uuid.uuid5() gives them. The names around 40 characters meet SHA-1's block size.
+    constexpr const char *kDns = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+    CHECK(uuidFromName(kDns, "") == "4ebd0208-8328-5d69-8c44-ec50939c0967");
+    CHECK(uuidFromName(kDns, "baander.app") == "451b7e7a-1fcd-53b3-ae3f-4f0fd930f04f");
+    CHECK(uuidFromName("6BA7B810-9DAD-11D1-80B4-00C04FD430C8", "baander.app") == "451b7e7a-1fcd-53b3-ae3f-4f0fd930f04f");
+    CHECK(uuidFromName(kDns, std::string(39, 'a')) == "5824f981-4282-59d4-9716-acb6d741350e");
+    CHECK(uuidFromName(kDns, std::string(40, 'a')) == "39f39c20-db47-5131-8879-62f8f67f9014");
+    CHECK(uuidFromName(kDns, std::string(48, 'a')) == "7280cc42-274a-5c4a-91fc-ae23f853eeb7");
+}
+
 TEST_CASE("text")
 {
     CHECK(trimmed(" \t a b \n") == "a b");

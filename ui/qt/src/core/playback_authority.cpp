@@ -22,6 +22,14 @@ client::PlaybackIntent intentToCore(const PlaybackIntent &intent)
     };
 }
 
+client::PlaybackAuthority::Handler handlerToCore(PlaybackAuthority::Handler handler)
+{
+    if (!handler) return {};
+    return [handler = std::move(handler)](const client::PlaybackIntent &intent) { return handler(intentToQt(intent)); };
+}
+
+} // namespace
+
 PlaybackIntent intentToQt(const client::PlaybackIntent &intent)
 {
     return {
@@ -35,14 +43,6 @@ PlaybackIntent intentToQt(const client::PlaybackIntent &intent)
         .start = intent.start,
     };
 }
-
-client::PlaybackAuthority::Handler handlerToCore(PlaybackAuthority::Handler handler)
-{
-    if (!handler) return {};
-    return [handler = std::move(handler)](const client::PlaybackIntent &intent) { return handler(intentToQt(intent)); };
-}
-
-} // namespace
 
 PlaybackAuthority::Driver::Driver(PlaybackAuthority *authority)
 {

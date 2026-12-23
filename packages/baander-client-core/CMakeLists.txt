@@ -69,9 +69,13 @@ add_library(baander-client STATIC
     src/media/viewing_client.cpp
     src/media/viewing_progress.cpp
     src/members/pin_store.cpp
+    src/playback/endpoint_client.cpp
     src/playback/music_queue_store.cpp
+    src/playback/playback_adapter.cpp
     src/playback/playback_authority.cpp
     src/playback/playback_queue.cpp
+    src/playback/recovery_store.cpp
+    src/playback/session_client.cpp
     src/playback/song_lookup.cpp
     src/playback/video_title.cpp
     third_party/qrcodegen/qrcodegen.cpp

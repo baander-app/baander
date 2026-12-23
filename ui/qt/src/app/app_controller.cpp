@@ -170,7 +170,7 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     partyPlayer_ = std::make_unique<EnginePartyPlayer>(&musicEngine_, &videoEngine_, &playerSession_, &authority_,
                                                        playbackSession_.get(), &songLookup_);
     party_ = std::make_unique<playback::PartyPlayback>(&partyClient_, partyPlayer_.get(), &authority_,
-                                                       playbackSession_->endpoint().endpointId());
+                                                       playbackSession_->endpointId());
     connectParty();
 
     videoEngine_.setProgressSender([this](const QString &videoId, const QJsonObject &body,

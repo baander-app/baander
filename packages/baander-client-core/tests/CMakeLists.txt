@@ -1,5 +1,4 @@
 add_executable(baander_client_tests
-    main.cpp
     api/api_client_test.cpp
     api/failure_test.cpp
     api/query_test.cpp
@@ -22,10 +21,12 @@ add_executable(baander_client_tests
     base/loop_test.cpp
     base/qr_code_test.cpp
     base/url_test.cpp
+    c/services_test.cpp
     live/families_test.cpp
     live/live_message_test.cpp
     live/live_socket_test.cpp
     live/live_updates_test.cpp
+    main.cpp
     media/audio_outputs_test.cpp
     media/audio_settings_test.cpp
     media/delivery_test.cpp
@@ -49,12 +50,14 @@ add_executable(baander_client_tests
     media/viewing_progress_test.cpp
     media/viewing_test.cpp
     members/pin_store_test.cpp
+    playback/endpoint_client_test.cpp
     playback/music_queue_store_test.cpp
     playback/playback_authority_test.cpp
     playback/playback_queue_test.cpp
+    playback/recovery_store_test.cpp
+    playback/session_client_test.cpp
     playback/song_lookup_test.cpp
     playback/video_title_test.cpp
-    c/services_test.cpp
 )
 target_link_libraries(baander_client_tests PRIVATE baander::client)
 target_include_directories(baander_client_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ../src)

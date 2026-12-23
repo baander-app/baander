@@ -27,6 +27,7 @@ interface for each of these and hands it over:
 | `KeyStore` | one place that creates, loads and removes such keys, and says whether it works on this device |
 | `Storage` | small named entries that only this user can read, such as `session.json` |
 | `Log` | a line in the app's log, which never holds a token or a key |
+| `InstallationLock` | whether this process is the first running one of the installation, which then recovers playback after a crash |
 | `WebSocket` | one connection for text messages, with an origin and a size limit |
 | `PinHasher` | Argon2id, for a client that several members share |
 | `Http` | one request at a time, with its head before its body; a body can go to a sink of the app, such as a file or a player's buffer, without passing through the core |

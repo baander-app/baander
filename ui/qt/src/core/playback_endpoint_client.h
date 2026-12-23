@@ -2,15 +2,13 @@
 
 #include "core/playback_adapter.h"
 
-#include <QDateTime>
-#include <QHash>
+#include "baander/client/base/scope.h"
+#include "baander/client/playback/endpoint_client.h"
+
 #include <QJsonObject>
 #include <QObject>
-#include <QPointer>
-#include <QSet>
 #include <QString>
 #include <QStringList>
-#include <QTimer>
 
 #include <functional>
 #include <memory>
@@ -31,82 +29,41 @@ struct PlaybackEndpointInfo
     int epoch = 0;
     QString capability;
 
-    bool isValid() const
-    {
-        return !destinationId.isEmpty() && !incarnationId.isEmpty() && epoch >= 1 && !capability.isEmpty();
-    }
-    QJsonObject toJson() const;
+    bool isValid() const { return !incarnationId.isEmpty() && !capability.isEmpty(); }
 };
 
-/**
- * One account's playback endpoint on an authenticated API client and its live socket. It registers
- * the device and the endpoint with the process page identity whenever the socket opens, binds the
- * incarnation answer, runs commands through the adapter, acknowledges them, renews presence and
- * keeps commands ordered by snapshot revision.
- */
+/** The client core's PlaybackEndpointClient in Qt's types and on the app's loop. */
 class PlaybackEndpointClient : public QObject
 {
     Q_OBJECT
 
 public:
-    /**
-     * Decides asynchronously whether a prepare may reach the player. The callback answers with
-     * an empty string to proceed or a PlaybackRejectionReason to refuse. A gate that never
-     * answers leaves the command pending until the session moves to another revision.
-     */
+    /** The core's PrepareGate. */
     using PrepareGate = std::function<void(const PlaybackCommand &, std::function<void(const QString &)>)>;
 
     explicit PlaybackEndpointClient(QObject *parent = nullptr);
 
     void configure(const QString &deviceId, const QString &endpointId, const QString &name,
                    const QStringList &capabilities, const QString &pageId);
-    /** The destination kind other devices are shown: `tv`, the default, or `browser`. */
-    void setKind(const QString &kind) { kind_ = kind; }
-    /** Asks for a recovery credential for this tab with every registration. */
-    void setRecoveryTab(const QString &tabId) { recoveryTabId_ = tabId; }
-    /** Follows the socket and registers whenever it is open, now included; both may be null. */
+    /** Follows the socket until one of the two is destroyed. */
     void attach(ApiClient *api, LiveSocket *socket);
-    /** Stops registering and forgets the session, so another account can attach. */
-    void detach();
     void setAdapter(PlaybackAdapter *adapter);
-    void setPrepareDecision(std::function<QString(const PlaybackCommand &)> decision);
-    void setPrepareGate(PrepareGate gate);
-    void setObserveIntervalMs(int milliseconds);
-    QString deviceId() const { return deviceId_; }
-    QString endpointId() const { return endpointId_; }
-    QString pageId() const { return pageId_; }
-    QString name() const { return name_; }
-    QStringList capabilities() const { return capabilities_; }
-    int observeIntervalMs() const { return observeMs_; }
+    /** Refuses a prepare that the gate lets pass when it answers with a reason. */
+    void setPrepareDecision(std::function<QString(const PlaybackCommand &)> decision) { prepareDecision_ = std::move(decision); }
+    void setPrepareGate(PrepareGate gate) { prepareGate_ = std::move(gate); }
+    void setObserveIntervalMs(int milliseconds) { endpoint_.setObserveInterval(client::milliseconds(milliseconds)); }
 
-    void sendRegistration();
-    /** Keeps a later socket or a refused registration from registering this endpoint again. */
-    void stopRegistering();
-    void handleSocketClosed();
-    /** Takes a snapshot that answered an HTTP request; the socket's own arrive by themselves. */
-    void acceptSnapshot(const QJsonObject &snapshot) { applySnapshot(snapshot); }
-    void sendObserve();
-    /**
-     * Reports that this page's players have stopped and it is going away. The checkpoint carries
-     * `position`, or the session's own one without it. `done` tells whether the server has it.
-     */
-    void close(std::optional<double> position, std::function<void(bool ok)> done);
-    QString sendControl(const QString &action, const QJsonObject &extra = {});
+    void sendRegistration() { endpoint_.sendRegistration(); }
+    void stopRegistering() { endpoint_.stopRegistering(); }
+    void handleSocketClosed() { endpoint_.handleSocketClosed(); }
+    void close(std::optional<double> position, std::function<void(bool ok)> done) { endpoint_.close(position, std::move(done)); }
     QString sendControlStop();
 
-    PlaybackEndpointInfo endpoint() const { return endpoint_; }
-    /** The registration answer's endpoint object, which also holds the recovery credential. */
-    QJsonObject registration() const { return registration_; }
-    QJsonObject snapshot() const { return snapshot_; }
-    int snapshotRevision() const { return snapshotRevision_; }
-    bool isRegistered() const { return bound_; }
-    bool registrationPending() const { return registrationPending_; }
-    bool isPageNamedBySnapshot() const;
-    /** Whether this process registered the incarnation, now or before a reconnect. */
-    bool ownsIncarnation(const QString &incarnationId) const { return incarnations_.contains(incarnationId); }
-    QByteArray lastAck() const { return lastAck_; }
-    int ackCount() const { return ackCount_; }
-    PlaybackAdapter *adapter() const { return adapter_; }
+    PlaybackEndpointInfo endpoint() const;
+    QJsonObject snapshot() const;
+    bool isRegistered() const { return endpoint_.isRegistered(); }
+    bool registrationPending() const { return endpoint_.isRegistrationPending(); }
+    PlaybackAdapter *adapter() const { return player_ ? player_->player() : nullptr; }
 
 signals:
     void socketClosed();
@@ -117,62 +74,15 @@ signals:
     void errorOccurred(const QString &message);
 
 private:
-    struct PendingEffect
-    {
-        bool done = false;
-        PlaybackAdapterResult result;
-        QList<std::function<void()>> waiters;
-    };
+    void decide(const client::PlaybackCommand &command, const std::function<void(std::string_view)> &answer);
 
-    bool send(const QJsonObject &message);
-    void registerDevice();
-    void retryRegistration();
-    void handleMessage(const QJsonObject &message);
-    void applySnapshot(const QJsonObject &snapshot);
-    void bindEndpoint(const QJsonObject &endpointJson);
-    bool namesPage(const QJsonObject &snapshot) const;
-    void letGoUnlessNamed(const QJsonObject &snapshot);
-    void dispatchCommands(const QJsonObject &snapshot);
-    void acceptCommand(const PlaybackCommand &command, int revision);
-    void executeCommand(const PlaybackCommand &command, int generation,
-                        std::function<void(const PlaybackAdapterResult &)> done);
-    void sendAck(const PlaybackCommand &command, const PlaybackAdapterResult &result);
-    PlaybackObservation currentObservation() const;
-    QString validState(const QString &state) const;
-
-    QString deviceId_;
-    QString endpointId_;
-    QString name_;
-    QStringList capabilities_;
-    QString pageId_;
-    QString kind_ = QStringLiteral("tv");
-    QString recoveryTabId_;
-    QPointer<ApiClient> api_;
-    QPointer<LiveSocket> socket_;
-    QTimer registrationTimer_;
-    /** Counts the attachments, so an answer for an earlier account is dropped. */
-    quint64 attachment_ = 0;
-    bool registering_ = false;
-    bool deviceRequestRunning_ = false;
-    PlaybackAdapter *adapter_ = nullptr;
     std::function<QString(const PlaybackCommand &)> prepareDecision_;
     PrepareGate prepareGate_;
-
-    PlaybackEndpointInfo endpoint_;
-    QJsonObject registration_;
-    QJsonObject snapshot_;
-    int snapshotRevision_ = -1;
-    QSet<QString> incarnations_;
-    QHash<QString, std::shared_ptr<PendingEffect>> pending_;
-    int generation_ = 0;
-    int runnerRevision_ = -1;
-    int observeMs_ = 10000;
-    bool bound_ = false;
-    bool registrationPending_ = false;
-    QTimer observeTimer_;
-    QByteArray lastAck_;
-    int ackCount_ = 0;
-    bool pageNamed_ = false;
+    std::optional<CorePlaybackAdapter> player_;
+    client::PlaybackEndpointClient endpoint_;
+    /** Receives the end of the attached objects. */
+    std::unique_ptr<QObject> attached_;
+    client::Scope scope_;
 };
 
 } // namespace baander::core

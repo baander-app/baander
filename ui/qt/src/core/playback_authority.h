@@ -28,6 +28,8 @@ struct PlaybackIntent
     std::function<void()> start;
 };
 
+PlaybackIntent intentToQt(const client::PlaybackIntent &intent);
+
 /** The client core's PlaybackAuthority for owners and engines that use Qt's types. */
 class PlaybackAuthority : public QObject
 {
@@ -48,6 +50,8 @@ public:
     };
 
     explicit PlaybackAuthority(QObject *parent = nullptr);
+
+    client::PlaybackAuthority &coreAuthority() { return authority_; }
 
     Owner owner() const { return authority_.owner(); }
     void take(Owner owner, Handler handler);

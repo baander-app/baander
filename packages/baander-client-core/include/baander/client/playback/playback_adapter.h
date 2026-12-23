@@ -1,0 +1,95 @@
+#pragma once
+
+#include "baander/client/base/json.h"
+#include "baander/client/base/time.h"
+
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace baander::client {
+
+/** A command of the playback session for one registration of this device. */
+struct PlaybackCommand
+{
+    std::string id;
+    /** The request or the transfer that it is a step of. */
+    std::string attemptId;
+    std::int64_t revision = 0;
+    std::string incarnationId;
+    std::int64_t epoch = 0;
+    /** `prepare`, `quiesce`, `start`, `load`, `play`, `pause`, `stop`, `seek`, `volume`, `queue` and others. */
+    std::string type;
+    /** `media`, `queue`, `currentTrackIndex`, `position`, `desiredState` and what the type needs besides. */
+    Json payload;
+    WallTime expiresAt{};
+
+    friend bool operator==(const PlaybackCommand &, const PlaybackCommand &) = default;
+};
+
+/** A command as a snapshot holds it; nothing for one that nobody could carry out. */
+std::optional<PlaybackCommand> playbackCommandFrom(const Json &json);
+
+struct PlaybackObservation
+{
+    /** `playing`, `paused` or `stopped`; `unknown` while the player is on its way to one of them. */
+    std::string state = "stopped";
+    /** Seconds. */
+    double position = 0;
+    /** 0 to 1. */
+    std::optional<double> volume;
+
+    friend bool operator==(const PlaybackObservation &, const PlaybackObservation &) = default;
+};
+
+/** What a player holds, in the playback protocol's terms. */
+struct PlaybackContent
+{
+    /** Null when nothing here could play on another device, as with a radio stream or a disc menu. */
+    Json media;
+    /** The queued songs behind a song; empty for a video. */
+    std::vector<std::string> queue;
+    int index = 0;
+    /** `media` is loaded; otherwise it is the queued track that would play next. */
+    bool loaded = false;
+    /** The player is in use, by `media` or by something only this device can play. */
+    bool busy = false;
+};
+
+/** What the player observed after a step, or the server's rejection reason why there was none. */
+using PlaybackOutcome = std::expected<PlaybackObservation, std::string>;
+
+/** The reason itself when the server knows it, else `unknown`: a rejection always names a reason. */
+std::string normalizedRejectionReason(std::string_view reason);
+
+/**
+ * The app's player as the playback session uses it. `done` is called once, during the call or later. A
+ * player that cannot answer yet may keep it as long as it likes.
+ */
+class PlaybackAdapter
+{
+public:
+    using Done = std::function<void(const PlaybackOutcome &)>;
+
+    virtual ~PlaybackAdapter() = default;
+
+    /** Makes the media of a transfer ready while what plays here goes on. */
+    virtual void prepare(const PlaybackCommand &command, Done done) = 0;
+    /** Pauses or stops, because playback moves to another device. */
+    virtual void quiesce(Done done) = 0;
+    /** Every other command. The observation has to show that it was carried out. */
+    virtual void execute(const PlaybackCommand &command, Done done) = 0;
+    virtual void stop(Done done) = 0;
+    virtual PlaybackObservation observe() = 0;
+    virtual PlaybackContent content() = 0;
+    /** Drops media only prepared for a transfer the session no longer names. */
+    virtual void dropPreparation() = 0;
+    /** Silences media that still plays after the session stopped naming this device. */
+    virtual void silenceLostPlayback() = 0;
+};
+
+} // namespace baander::client

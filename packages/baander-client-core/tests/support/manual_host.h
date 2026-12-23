@@ -6,7 +6,7 @@
 
 namespace baander::client::test {
 
-/** A host whose clocks move only when a test says so, and whose random bytes are a counter. */
+/** A host whose clocks move only when a test says so, and whose random bytes are a counter that shifts with each round. */
 class ManualHost final : public LoopHost
 {
 public:
@@ -15,7 +15,7 @@ public:
     std::string randomBytes(std::size_t count) override
     {
         std::string bytes;
-        while (bytes.size() < count) bytes += static_cast<char>(++random_);
+        for (; bytes.size() < count; ++random_) bytes += static_cast<char>(random_ + random_ / 256);
         return bytes;
     }
     void wakeAt(std::optional<MonotonicTime> time) override { wake_ = time; }
@@ -41,6 +41,20 @@ public:
         moveTo(end);
     }
 
+    /** Moves both clocks from timer to timer until this holds. False when it does not within the time. */
+    template<class Condition>
+    bool advanceUntil(Loop &loop, Condition holds, milliseconds limit)
+    {
+        const MonotonicTime end = now_ + limit;
+        settle(loop);
+        while (!holds()) {
+            if (!wake_ || *wake_ > end) return false;
+            moveTo(*wake_);
+            settle(loop);
+        }
+        return true;
+    }
+
     /** Moves both clocks in one step, as a computer that slept does. */
     void jump(Loop &loop, milliseconds duration)
     {
@@ -58,7 +72,7 @@ private:
     MonotonicTime now_{milliseconds(1'000'000)};
     WallTime wall_{std::chrono::sys_days(std::chrono::year(2026) / 12 / 22) + std::chrono::hours(12)};
     std::optional<MonotonicTime> wake_;
-    std::uint8_t random_ = 0;
+    std::uint32_t random_ = 1;
 };
 
 /** A loop on a manual host, as most tests need it. */
@@ -70,6 +84,11 @@ struct ManualLoop
     void settle() { host.settle(loop); }
     void advance(milliseconds duration) { host.advance(loop, duration); }
     void jump(milliseconds duration) { host.jump(loop, duration); }
+    template<class Condition>
+    bool advanceUntil(Condition holds, milliseconds limit = std::chrono::minutes(1))
+    {
+        return host.advanceUntil(loop, std::move(holds), limit);
+    }
 };
 
 } // namespace baander::client::test
