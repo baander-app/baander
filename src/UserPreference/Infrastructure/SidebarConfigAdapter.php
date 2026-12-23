@@ -13,8 +13,7 @@ use App\UserPreference\Domain\Repository\SidebarConfigRepositoryInterface;
 final class SidebarConfigAdapter implements SidebarConfigPortInterface
 {
     /**
-     * Per-media-type default sections matching frontend schemas exactly.
-     * Stored as flat items per section — the controller restructures to sections on read.
+     * The default items by media type, in the order of the sections that the controller groups them into.
      *
      * @var array<string, array<int, array{id: string, type: string, label: string, icon: string, config: array<string, mixed>}>>
      */
@@ -46,10 +45,6 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
             ['id' => 'tv-home', 'type' => 'page_link', 'label' => 'Home', 'icon' => 'home', 'config' => ['route' => '/tv']],
             ['id' => 'tv-browse', 'type' => 'page_link', 'label' => 'Browse', 'icon' => 'disc', 'config' => ['route' => '/tv/browse']],
             ['id' => 'tv-shows', 'type' => 'page_link', 'label' => 'Shows', 'icon' => 'disc', 'config' => ['route' => '/tv/shows']],
-            ['id' => 'tv-networks', 'type' => 'page_link', 'label' => 'Networks', 'icon' => 'mic-2', 'config' => ['route' => '/tv/networks']],
-            ['id' => 'tv-genres', 'type' => 'page_link', 'label' => 'Genres', 'icon' => 'tag', 'config' => ['route' => '/tv/genres']],
-            ['id' => 'tv-watchlists', 'type' => 'page_link', 'label' => 'Watchlists', 'icon' => 'list-music', 'config' => ['route' => '/tv/watchlists']],
-            ['id' => 'tv-recommended', 'type' => 'page_link', 'label' => 'Recommended', 'icon' => 'sparkles', 'config' => ['route' => '/tv/recommended']],
         ],
         'podcasts' => [
             ['id' => 'podcasts-home', 'type' => 'page_link', 'label' => 'Home', 'icon' => 'home', 'config' => ['route' => '/podcasts']],

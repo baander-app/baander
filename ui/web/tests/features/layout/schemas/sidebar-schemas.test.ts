@@ -11,10 +11,9 @@ describe('sidebar schemas', () => {
     })
   })
 
-  it('every schema has at least 3 sections', () => {
+  it('every schema starts with its home page', () => {
     MEDIA_TYPES.forEach((mt) => {
-      const schema = ALL_SCHEMAS[mt]
-      expect(schema.sections.length).toBeGreaterThanOrEqual(3)
+      expect(ALL_SCHEMAS[mt].sections[0].items[0].config.route).toBe(`/${mt}`)
     })
   })
 

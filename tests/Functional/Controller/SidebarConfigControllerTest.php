@@ -72,9 +72,7 @@ final class SidebarConfigControllerTest extends TestCase
         ]];
         yield 'tv without favorites' => ['tv', [
             'tv-quick-jump' => ['Home' => '/tv', 'Browse' => '/tv/browse'],
-            'tv-library' => ['Shows' => '/tv/shows', 'Networks' => '/tv/networks', 'Genres' => '/tv/genres'],
-            'tv-collections' => ['Watchlists' => '/tv/watchlists'],
-            'tv-discover' => ['Recommended' => '/tv/recommended'],
+            'tv-library' => ['Shows' => '/tv/shows'],
         ]];
         yield 'concerts without favorites' => ['concerts', [
             'concerts-quick-jump' => ['Home' => '/concerts', 'Browse' => '/concerts/browse'],

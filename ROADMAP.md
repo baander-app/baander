@@ -928,9 +928,6 @@ features the Electron desktop app has and the Qt client lacks. Open:
 
 ## Web app and website
 
-- **TV sidebar defaults.** The server's default TV sidebar (`SidebarConfigAdapter`)
-  links `/tv/networks`, `/tv/genres`, `/tv/watchlists` and `/tv/recommended`, which
-  have no route in the web app.
 - **Live updates.** Restore a passing run of the
   [live-updates browser suite](ui/web/tests/e2e/live-updates): seven of fourteen cases
   failed on its last recorded run; the capacity case took 11.51 s for 10,000 captures

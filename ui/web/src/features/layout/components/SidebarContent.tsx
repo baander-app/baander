@@ -20,7 +20,8 @@ interface SidebarContentProps {
   onItemClick?: (item: SidebarItemData) => void
 }
 
-function TvLibraryLinks({ id, label }: { id: string; label: string }) {
+/** Stands beside the sections that the server stores, because nobody can customize it. */
+function TvLibraryLinks() {
   const { data: libraries = [] } = useLibraries('tv_show')
   const items = libraries.map((library): SidebarItemData => ({
     id: library.publicId,
@@ -30,7 +31,7 @@ function TvLibraryLinks({ id, label }: { id: string; label: string }) {
     config: { route: `/tv/shows?library=${encodeURIComponent(library.publicId)}`, library: library.publicId },
   }))
 
-  return <SidebarSection id={id} label={label} items={items} />
+  return <SidebarSection id="tv-member-libraries" label="TV libraries" items={items} />
 }
 
 export function SidebarContent({ onItemClick }: SidebarContentProps) {
@@ -41,7 +42,6 @@ export function SidebarContent({ onItemClick }: SidebarContentProps) {
   return (
     <Nav>
       {schema.sections.map((section, index) => {
-        if (section.type === 'tv-libraries') return <TvLibraryLinks key={section.id} id={section.id} label={section.label} />
         if (section.type !== 'navigation') return null
         return (
           <SidebarSection
@@ -54,6 +54,7 @@ export function SidebarContent({ onItemClick }: SidebarContentProps) {
           />
         )
       })}
+      {activeMedia === 'tv' && <TvLibraryLinks />}
       <SidebarRecentItems items={recentItems} isLoading={recentLoading} />
     </Nav>
   )

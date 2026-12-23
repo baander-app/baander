@@ -20,6 +20,5 @@ export const tvSidebar: MediaSidebarSchema = {
         { id: 'tv-shows', type: 'page_link', label: 'Shows', icon: '_disc', config: { route: '/tv/shows' } },
       ],
     },
-    { id: 'tv-member-libraries', label: 'TV libraries', type: 'tv-libraries', items: [] },
   ],
 }
