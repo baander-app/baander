@@ -83,39 +83,34 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 ## Master CI
 
 The last run that passed every job is 49895830430 on `433ad31e4` (2026-12-16). Run
-51066866280 on `c42f66151` (2026-12-22) failed these jobs, and its red `build` job
+51203521130 on `8c9b59ddc` (2026-12-23) failed these jobs, and its red `build` job
 skipped every job that needs the CI image:
 
 - `build` and `production-image`: the capability gate requires `libvvenc` since
   `46f822ab3`, and the pinned FFmpeg image (`sha256:29a74416…`) lacks it. No newer image
-  can be pinned until the "Build FFmpeg Image" workflow passes. Its last run,
-  50661110757, stopped at the Qt media prefix cache step, where `hashFiles` failed.
+  can be pinned until the "Build FFmpeg Image" workflow passes. Run 51203521171 failed
+  twice: on amd64 `lv2plug.in` did not answer, and on arm64 the finished image's push
+  ended with "unknown blob", whose cause is unknown. Archives on small hosts now have a
+  second address, and the push is repeated without a new build. Neither change has run
+  on GitHub.
 - `production-image-arm64`: the pinned FFmpeg image has no ARM64 manifest.
-- `frontend-quality`: `ui/electron/yarn.lock` holds an old hash of
-  `@baander/audio-core`, so the immutable install refuses it.
+- `frontend-quality`: the desktop download tests start `ffmpeg`, which the job lacked. It
+  installs the package now and waits for a green run.
 - `qt-client-quality`: GitHub has no Qt media prefix cache until the "Build FFmpeg
   Image" workflow above passes. `registry.opensuse.org` deletes Tumbleweed images after
   about three months, so the digest that this job and `qt-release.yaml` pin has to be
   renewed or mirrored before March 2027.
-- The Public website workflow, red since `0f4aaa09e` (run 51066866089): at 390 px
-  `/features/native-client/` is wider than the viewport, and the home page wraps
-  differently in the fallback fonts.
-
-Hidden behind the red `build` job. These four tests failed locally on `c42f66151`:
-
-- `InstantBindConventionTest`: `OfflineDownloadRepository` and
-  `DownloadEstimateRepository` bind `DATETIMETZ_IMMUTABLE` in six places.
-- `PgroongaCleanupConventionTest`: `StaleAlbumsReadQueryTest` runs `ANALYZE` without
-  clearing leftovers first.
-- `PythonBoundaryTest`: `qt-media-build.sh`, `qt-media-check.sh`, `qt-media-cross.yaml`
-  and `qt-release.yaml` call Python without a classification.
-- `OpenApiSpecTest::test_movie_spec_parameters_preserve_the_complete_published_contract`.
+- The Qt Media Prefix workflow (run 51203521250) on macOS and Windows. FFmpeg 8.1 does
+  not compile with Vulkan-Headers 1.4.370, which Homebrew and MSYS2 ship, and on Windows
+  the script deleted the source tree that it had just unpacked. Both are changed, with
+  FFmpeg's own fix for the first; neither system has built the prefix since.
+- The Public website workflow (run 51203521145): `/features/native-client/` was wider
+  than the viewport at 390 px, and the home page wrapped differently in the fallback
+  fonts. Both pages are changed and wait for a green run.
 
 These failed in run 50554944593 on `18f424344`, the last to reach them, and have not
 been rerun:
 
-- `RevokedSocketReconcilerProbeTest::testEachTickReleasesThePooledServicesItsCoroutineTook`.
-- `SegmentEncoderSparseMediaTest`, the H.264 paced publication case.
 - Lane `stack-2`: a ParaTest worker ended without a result file after all 508 tests.
 - `two-command-deployment` in `worker-chromium`: "Timed out waiting for resuming after
   web-restart to decode from the recovered position".
@@ -127,18 +122,13 @@ Open from earlier runs:
   caused it at 10 s. The hold never occurred in 24 local runs, so only CI runs without
   the failure confirm the fix; runs 49895830430, 50025639622 and 50554944593 passed the
   job.
-- Nine lock-wait probes accept any lock wait instead of one that a client backend of the
-  test holds (`tests/Fixtures/Shared/BlockedLockWait::awaitTestSession`), so an
-  autovacuum worker can satisfy them: `EqDeviceProfileWriteTest`,
-  `IntroDecisionStoreTest`, `PartyCreationLimitRaceTest`,
-  `PushSubscriptionRemovalTransactionTest`, `SchedulerManualOccurrenceRecorderTest`,
-  `SchedulerWorkerRunnerTest`, `SuperAdminRemovalRaceTest`, `UserDisableRaceTest` and
-  `VersionedPreferencesWriterTest`. The cause of the CI failures that led to the
-  stricter probe (runs 49822643091 and 50025639622) stays unverified, because neither
-  recorded its blocker.
+- The CI failures of the lock-wait tests in runs 49822643091 and 50025639622 have no
+  verified cause, because neither run recorded its blocker.
 
 Seen before and not reproduced:
 
+- `SegmentEncoderSparseMediaTest`, the H.264 paced publication case, in run 50554944593.
+  It passed in two local runs.
 - A timeout (exit 124) in `worker-chromium` (run 49336102320) and in
   `browser-playback` (run 49337546368).
 - The media ownership drill's "Timed out waiting for native pause to commit" in

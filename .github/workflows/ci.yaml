@@ -3017,10 +3017,10 @@ jobs:
                     set -euo pipefail
                     export DOCKER_BUILDKIT=1
                     ARM_IMAGE="baander-arm64:${{ github.run_id }}-${{ github.run_attempt }}"
-                    layout=$(python3 -c 'import json; print(json.dumps(json.load(open("packages/baander-configuration/resources/application-layout.json")), separators=(",", ":")))')
-                    app_home=$(python3 -c 'import json; print(json.load(open("packages/baander-configuration/resources/application-layout.json"))["root"])')
-                    operator_helper=$(python3 -c 'import json; print(json.load(open("packages/baander-configuration/resources/tooling-defaults.json"))["images"]["operatorHelper"]["reference"])')
-                    ffmpeg=$(python3 -c 'import json; print(json.load(open("packages/baander-configuration/resources/tooling-defaults.json"))["images"]["ffmpeg"]["reference"])')
+                    layout=$(jq -c . packages/baander-configuration/resources/application-layout.json)
+                    app_home=$(jq -er .root packages/baander-configuration/resources/application-layout.json)
+                    operator_helper=$(jq -er .images.operatorHelper.reference packages/baander-configuration/resources/tooling-defaults.json)
+                    ffmpeg=$(jq -er .images.ffmpeg.reference packages/baander-configuration/resources/tooling-defaults.json)
                     build_image() {
                         local target="$1" tag="$2"
                         docker build \
@@ -3178,6 +3178,11 @@ jobs:
                     yarn install --immutable
                     yarn typecheck
                     yarn test
+            # The desktop download tests mux an MP4 with chapters, subtitles and two audio tracks.
+            -   name: Install FFmpeg for the desktop tests
+                run: |
+                    apt-get update
+                    apt-get install -y --no-install-recommends ffmpeg
             -   name: Desktop security checks
                 working-directory: ui/electron
                 run: |

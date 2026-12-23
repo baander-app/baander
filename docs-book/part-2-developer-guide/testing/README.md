@@ -116,9 +116,9 @@ line.
 commit affect? It compares the changed files with the paths each job claims. A changed
 shared input, such as a workflow, the `Makefile` or a Dockerfile, selects every check,
 and so does a changed file that no check claims. Files such as `ROADMAP.md` and those
-under `docs/` select none, and `build` and `production-image` always run. Without
-`--head`, the comparison includes the working tree and untracked files. `ci.yaml` does
-not use the selection yet: each of its runs still runs every check.
+under `docs/` select none, and `build`, `production-image` and `production-image-arm64`
+always run. Without `--head`, the comparison includes the working tree and untracked
+files. `ci.yaml` does not use the selection yet: each of its runs still runs every check.
 
 ## Backend & Conventions
 
