@@ -303,9 +303,9 @@ def apply_patch(source: Path, patch: Path) -> None:
 
 def host_env(prefix: Path, platform: str, arch: str) -> dict[str, str]:
     env = os.environ.copy()
-    pkg_paths: list[str] = [str(prefix / "lib" / "pkgconfig")]
-    include_paths: list[str] = [str(prefix / "include")]
-    lib_paths: list[str] = [str(prefix / "lib")]
+    pkg_paths: list[str] = [(prefix / "lib" / "pkgconfig").as_posix()]
+    include_paths: list[str] = [(prefix / "include").as_posix()]
+    lib_paths: list[str] = [(prefix / "lib").as_posix()]
     if platform == "macos":
         brew = shutil.which("brew")
         if brew:
@@ -440,15 +440,21 @@ def build_ffmpeg(prefix: Path, build_dir: Path, sources: dict[str, Path], platfo
     configure = ["bash", "configure", *ffmpeg_configure_args(prefix, platform)]
     if platform == "linux":
         configure.append("--enable-vaapi")
-    if platform != "windows":
-        if env.get("CXX") and ("clang" in env["CXX"] or "g++" in env["CXX"]):
-            configure.append(f"--extra-libs={' -lc++' if platform == 'macos' else ' -lstdc++'}")
+    # libbac is a static C++ library, and FFmpeg links with the C compiler.
+    configure.append(f"--extra-libs={'-lc++' if platform == 'macos' else '-lstdc++'}")
     if platform == "macos":
         configure.append(f"--extra-ldflags=-L{(prefix / 'lib').as_posix()} -Wl,-rpath,@loader_path/../lib")
     else:
         configure.append(f"--extra-ldflags=-L{(prefix / 'lib').as_posix()}")
     configure.append(f"--extra-cflags=-I{(prefix / 'include').as_posix()}")
-    run(configure, cwd=source, env=env)
+    try:
+        run(configure, cwd=source, env=env)
+    except BuildError:
+        # configure names only the check that failed; its log has the compiler's reason.
+        config_log = source / "ffbuild" / "config.log"
+        if config_log.is_file():
+            log("end of ffbuild/config.log:\n" + "\n".join(config_log.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]))
+        raise
     run(["make", "-j", str(jobs)], cwd=source, env=env)
     run(["make", "install"], cwd=source, env=env)
 
@@ -536,23 +542,24 @@ def bundle_macos_dependencies(prefix: Path) -> None:
         if directory.is_dir():
             pending.extend(path for path in directory.iterdir() if path.is_file())
     seen = {path.name for path in libdir.iterdir()}
+    copied_from: dict[str, Path] = {}
     while pending:
         path = pending.pop()
         for dependency in otool_dependencies(path):
-            if is_system_macos_dependency(dependency):
-                continue
             name = Path(dependency).name
-            if dependency.startswith(("@rpath/", "@loader_path/", "@executable_path/")):
-                if name not in seen and not (libdir / name).exists():
-                    raise BuildError(f"{path.name} depends on unresolved {dependency}")
+            if is_system_macos_dependency(dependency) or name in seen:
                 continue
             source = Path(dependency)
+            if dependency.startswith("@"):
+                # Homebrew's libraries name the others of their formula through @rpath.
+                source = copied_from.get(path.name, libdir) / name
             if not source.is_file():
                 raise BuildError(f"{path.name} depends on missing library {dependency}")
             target = libdir / name
-            if name in seen:
-                continue
             shutil.copy2(source, target)
+            # Homebrew installs libraries read-only, and install_name_tool writes to them.
+            target.chmod(0o755)
+            copied_from[name] = source.parent
             seen.add(name)
             pending.append(target)
 
@@ -566,52 +573,25 @@ def rewrite_macos_prefix(prefix: Path) -> None:
         if not directory.is_dir():
             continue
         for path in directory.iterdir():
-            if not path.is_file():
+            if path.is_symlink() or not path.is_file():
                 continue
             if path.suffix == ".dylib" or (directory.name == "bin" and os.access(path, os.X_OK)):
                 targets.append(path)
     for path in targets:
-        linked = run(["otool", "-L", path], capture=True, check=False)
-        if linked.returncode != 0:
-            continue
-        lines = [line.strip() for line in linked.stdout.splitlines() if line.strip()]
-        for line in lines[1:]:
-            dependency = line.split(" (", 1)[0].strip()
-            if not dependency or dependency.startswith(("@rpath/", "@loader_path/", "@executable_path/", "/usr/lib/", "/System/Library/", "/Library/Apple/")):
+        for dependency in otool_dependencies(path):
+            if is_system_macos_dependency(dependency) or dependency.startswith("@rpath/"):
                 continue
-            replacement = "@rpath/" + Path(dependency).name
-            run(["install_name_tool", "-change", dependency, replacement, path], capture=True, check=False)
+            run(["install_name_tool", "-change", dependency, "@rpath/" + Path(dependency).name, path], capture=True)
         if path.suffix == ".dylib":
-            ident = run(["otool", "-D", path], capture=True, check=False)
-            id_lines = [line.strip() for line in ident.stdout.splitlines() if line.strip() and not line.endswith(":")]
-            if id_lines and not id_lines[0].startswith(("@rpath/", "@loader_path/", "@executable_path/")):
-                run(["install_name_tool", "-id", "@rpath/" + path.name, path], capture=True, check=False)
+            run(["install_name_tool", "-id", "@rpath/" + path.name, path], capture=True)
             rpath = "@loader_path"
         else:
             rpath = "@executable_path/../lib"
         existing = run(["otool", "-l", path], capture=True, check=False).stdout
         if f"path {rpath} (offset" not in existing:
-            run(["install_name_tool", "-add_rpath", rpath, path], capture=True, check=False)
-
-
-def msys_to_path(value: str) -> Path | None:
-    candidate = Path(value)
-    if candidate.exists():
-        return candidate
-    match = re.match(r"^/([a-zA-Z])/(.*)$", value)
-    if match:
-        converted = Path(f"{match.group(1).upper()}:/{match.group(2)}")
-        if converted.exists():
-            return converted
-    match = re.match(r"^/(usr|mingw64|ucrt64|clang64)/(.*)$", value)
-    if match:
-        bash = shutil.which("bash")
-        if bash:
-            root = Path(bash).resolve().parent.parent.parent
-            converted = root / match.group(1) / match.group(2)
-            if converted.exists():
-                return converted
-    return None
+            run(["install_name_tool", "-add_rpath", rpath, path], capture=True)
+        # The changes above invalidate the signature, without which arm64 refuses to load the file.
+        run(["codesign", "--force", "--sign", "-", path], capture=True)
 
 
 def ensure_windows_import_libs(prefix: Path) -> None:
@@ -635,54 +615,24 @@ def ensure_windows_import_libs(prefix: Path) -> None:
             shutil.copy2(archive, target)
 
 
-def copy_windows_runtime_dlls(prefix: Path) -> None:
-    if os.name != "nt" and not sys.platform.startswith(("win", "cygwin", "msys")):
-        return
+def dll_imports(binary: Path) -> list[str]:
+    listing = run(["objdump", "-p", str(binary)], capture=True).stdout
+    return re.findall(r"^\s*DLL Name: (\S+)", listing, re.MULTILINE)
+
+
+def copy_windows_runtime_dlls(prefix: Path, toolchain: Path) -> None:
+    """Copy the toolchain's DLLs that the prefix imports into prefix/bin, so it runs without MSYS2."""
     bindir = prefix / "bin"
-    bindir.mkdir(parents=True, exist_ok=True)
-    known = {
-        "libcrypto-3-x64.dll", "libssl-3-x64.dll", "libcrypto-3.dll", "libssl-3.dll",
-        "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll",
-        "libgcc_s_dw2-1.dll", "libgomp-1.dll", "libssp-0.dll", "zlib1.dll",
-        "zlib.dll", "shaderc_shared.dll", "vulkan-1.dll", "liblzma-5.dll",
-        "libbz2-1.dll", "libiconv-2.dll", "libintl-8.dll", "libzstd.dll",
-    }
-    copies = 0
-    dirs: list[Path] = []
-    for tool in ("gcc", "g++", "clang", "clang++", "cc", "pkg-config", "meson", "cmake"):
-        path = shutil.which(tool)
-        if path:
-            dirs.append(Path(path).parent)
-    for var in ("MSYSTEM_PREFIX", "MINGW_PREFIX"):
-        value = os.environ.get(var)
-        if value:
-            dirs.append(Path(value) / "bin")
-    for directory in dirs:
-        if not directory.is_dir():
-            continue
-        for name in known:
-            candidate = directory / name
-            if candidate.is_file() and not (bindir / name).exists():
-                shutil.copy2(candidate, bindir / name)
-                copies += 1
-                if copies > 30:
-                    break
-    ldd = shutil.which("ldd")
-    if ldd:
-        for binary in list(bindir.glob("*.dll")) + list(bindir.glob("*.exe")):
-            result = run([ldd, str(binary)], capture=True, check=False)
-            for line in result.stdout.splitlines():
-                match = re.match(r"\s*\S+\s+=>\s+(\S+)\s+\(0x", line)
-                if not match:
-                    continue
-                source = msys_to_path(match.group(1))
-                if source is None or not source.is_file():
-                    continue
-                if source.resolve().parent == bindir.resolve():
-                    continue
-                destination = bindir / source.name
-                if not destination.exists():
-                    shutil.copy2(source, destination)
+    pending = [*bindir.glob("*.dll"), *bindir.glob("*.exe")]
+    seen = {path.name.lower() for path in pending}
+    while pending:
+        for name in dll_imports(pending.pop()):
+            source = toolchain / name
+            # What the toolchain lacks is Windows's own; qt-media-check.py knows those names.
+            if name.lower() in seen or not source.is_file():
+                continue
+            seen.add(name.lower())
+            pending.append(Path(shutil.copy2(source, bindir / name)))
 
 
 def toolchain_text(platform: str, env: dict[str, str]) -> str:
@@ -851,7 +801,7 @@ def main() -> int:
         rewrite_macos_prefix(prefix)
     elif platform == "windows":
         ensure_windows_import_libs(prefix)
-        copy_windows_runtime_dlls(prefix)
+        copy_windows_runtime_dlls(prefix, Path(env["CC"]).parent)
     else:
         patchelf = shutil.which("patchelf")
         if patchelf:

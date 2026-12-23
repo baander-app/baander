@@ -63,15 +63,18 @@ REQUIRED_DECODERS = (
 )
 REQUIRED_FILTERS = ("equalizer", "biquad", "volume", "alimiter", "libplacebo")
 WINDOWS_SYSTEM_DLLS = {
-    "advapi32.dll", "avrt.dll", "bcrypt.dll", "cfgmgr32.dll", "comctl32.dll",
-    "comdlg32.dll", "crypt32.dll", "d3d11.dll", "d3dcompiler_47.dll",
-    "dbghelp.dll", "dwmapi.dll", "dxgi.dll", "gdi32.dll", "imm32.dll",
-    "iphlpapi.dll", "kernel32.dll", "ksuser.dll", "mfplat.dll",
-    "mfreadwrite.dll", "mfuuid.dll", "msvcrt.dll", "netapi32.dll",
-    "ntdll.dll", "ole32.dll", "oleaut32.dll", "powrprof.dll", "propsys.dll",
-    "psapi.dll", "secur32.dll", "setupapi.dll", "shell32.dll", "shlwapi.dll",
-    "ucrtbase.dll", "user32.dll", "userenv.dll", "uxtheme.dll", "version.dll",
-    "winhttp.dll", "winmm.dll", "ws2_32.dll", "wtsapi32.dll",
+    "advapi32.dll", "avicap32.dll", "avrt.dll", "bcrypt.dll", "cfgmgr32.dll",
+    "comctl32.dll", "comdlg32.dll", "crypt32.dll", "d2d1.dll", "d3d11.dll",
+    "d3d9.dll", "d3dcompiler_47.dll", "dbghelp.dll", "dnsapi.dll",
+    "dwmapi.dll", "dwrite.dll", "dxgi.dll", "dxva2.dll", "gdi32.dll",
+    "imm32.dll", "iphlpapi.dll", "kernel32.dll", "ksuser.dll", "mf.dll",
+    "mfplat.dll", "mfreadwrite.dll", "mfuuid.dll", "msimg32.dll",
+    "msvcrt.dll", "ncrypt.dll", "netapi32.dll", "ntdll.dll", "ole32.dll",
+    "oleaut32.dll", "opengl32.dll", "pathcch.dll", "powrprof.dll",
+    "propsys.dll", "psapi.dll", "rpcrt4.dll", "secur32.dll", "setupapi.dll",
+    "shcore.dll", "shell32.dll", "shlwapi.dll", "ucrtbase.dll", "user32.dll",
+    "userenv.dll", "usp10.dll", "uxtheme.dll", "version.dll", "winhttp.dll",
+    "winmm.dll", "ws2_32.dll", "wtsapi32.dll",
 }
 WINDOWS_RUNTIME_PREFIXES = (
     "avcodec", "avdevice", "avfilter", "avformat", "avutil", "swresample",
@@ -522,8 +525,9 @@ def check_windows_linkage(prefix: Path, found: dict[str, object]) -> None:
             lowered = imported.lower()
             if lowered in available:
                 continue
-            if lowered in WINDOWS_SYSTEM_DLLS or lowered.startswith(("api-ms-win-", "ext-ms-", "vcruntime", "msvcp", "concrt", "d3d")) or lowered.startswith(("avcodec", "avformat", "avutil", "swresample", "swscale", "avfilter", "avdevice", "libmpv", "mpv-", "libplacebo", "placebo-", "shaderc", "libcrypto", "libssl", "libgcc", "libstdc++", "libwinpthread", "zlib", "libz", "liblzma", "libbz2", "libiconv", "libintl")):
-                fail(f"{path.name} imports missing prefix runtime DLL {imported}")
+            if lowered in WINDOWS_SYSTEM_DLLS or lowered.startswith(("api-ms-win-", "ext-ms-")):
+                continue
+            fail(f"{path.name} imports {imported}, which is neither in bin/ nor part of Windows")
     for stem in ("avcodec", "avformat", "avutil", "swresample"):
         require(any((libdir / name).is_file() for name in (f"{stem}.lib", f"lib{stem}.lib", f"lib{stem}.dll.a", f"lib{stem}.a")),
                 f"{stem} import library is missing in lib/")
