@@ -11,7 +11,6 @@ import "../security"
 FocusScope {
     id: root
     property var client: null
-    property var auth: null
     property var router: null
 
     readonly property var libraries: librariesRead.rows

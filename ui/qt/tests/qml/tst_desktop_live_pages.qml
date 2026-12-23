@@ -117,7 +117,6 @@ TestCase {
 
     /** The live session and the client, which pages find under these names. */
     property var desktopLive: null
-    property var desktopApi: null
     property var desktopClient: null
 
     Component { id: clientComponent; ScriptedClient {} }
@@ -125,7 +124,6 @@ TestCase {
     function cleanup() {
         testCase.desktopLive = null
         testCase.desktopClient = null
-        testCase.desktopApi = null
     }
 
     function test_music_pages_follow_their_families_data() {
@@ -160,7 +158,6 @@ TestCase {
             routes["GET " + path] = ok(path.includes("item1") ? { publicId: "item1", title: "Item" } : { data: [], meta: { total: 0 } })
         }
         const api = makeApi(routes)
-        testCase.desktopApi = api
         const live = makeLive()
         live.families = Object.keys(data.families)
         testCase.desktopLive = live
@@ -421,7 +418,7 @@ TestCase {
 
     function makeShell(api, live, client) {
         const shell = createTemporaryObject(shellComponent, testCase.host, {
-            api: api, live: live, client: client, auth: { authenticated: true }
+            live: live, client: client, auth: { authenticated: true }
         })
         verify(shell !== null)
         return shell

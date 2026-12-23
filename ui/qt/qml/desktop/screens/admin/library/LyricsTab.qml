@@ -26,15 +26,7 @@ FocusScope {
     property alias coveragePanel: coveragePanel
     property alias syncPanel: syncPanel
 
-    readonly property bool isSuperAdmin: {
-        if (!root.auth) return false;
-        if (root.auth.isSuperAdmin === true) return true;
-        const roles = root.auth.roles || root.auth.memberRoles || [];
-        for (let i = 0; i < roles.length; ++i) {
-            if (String(roles[i]) === "ROLE_SUPER_ADMIN") return true;
-        }
-        return false;
-    }
+    readonly property bool isSuperAdmin: root.auth !== null && root.auth.isSuperAdmin === true
 
     function formatTimestamp(iso) {
         if (!iso) return "Never";

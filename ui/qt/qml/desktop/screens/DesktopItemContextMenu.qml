@@ -12,7 +12,6 @@ Item {
     anchors.fill: parent
 
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null

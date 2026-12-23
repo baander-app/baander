@@ -21,9 +21,9 @@ Rectangle {
     radius: DesktopTheme.radius.md
     color: DesktopTheme.color.secondary
 
-    readonly property string resolvedSource: (typeof desktopApi !== "undefined" && desktopApi !== null
-        && typeof desktopApi.imageSource === "function")
-        ? String(desktopApi.imageSource(root.source)) : root.source
+    readonly property string resolvedSource: typeof desktopClient !== "undefined" && desktopClient !== null
+        && typeof desktopClient.imageSource === "function"
+        ? String(desktopClient.imageSource(root.source)) : root.source
     readonly property bool hasImage: resolvedSource.length > 0 && image.status === Image.Ready
     /** `clip` cuts to a rectangle, so a shape filled with the image rounds the corners. The software renderer cannot fill one. */
     readonly property bool rounded: root.radius > 0 && GraphicsInfo.api !== GraphicsInfo.Software

@@ -113,15 +113,7 @@ FocusScope {
     /** What was typed for a setting and is not saved yet, by its key. */
     property var settingDrafts: ({})
 
-    readonly property bool isSuperAdmin: {
-        if (!root.auth) return false;
-        if (root.auth.isSuperAdmin === true) return true;
-        const roles = root.auth.roles || root.auth.memberRoles || [];
-        for (let i = 0; i < roles.length; ++i) {
-            if (String(roles[i]) === "ROLE_SUPER_ADMIN") return true;
-        }
-        return false;
-    }
+    readonly property bool isSuperAdmin: root.auth !== null && root.auth.isSuperAdmin === true
 
     property alias roleFilterCombo: roleFilterCombo
     property alias statusFilterCombo: statusFilterCombo

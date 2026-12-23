@@ -11,7 +11,6 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
@@ -327,10 +326,8 @@ FocusScope {
                                 positionKey: "movie:" + movieId
                                 movie: JSON.parse(model.json)
                                 client: root.client
-                                api: root.api
                                 controller: root.controller
                                 router: root.router
-                                auth: root.auth
                                 onChanged: moviesRead.refresh()
                                 onAddToCollectionRequested: function(movie) {
                                     addDialog.openFor(movie.publicId, movie.title);
@@ -519,7 +516,6 @@ FocusScope {
                                 contextKind: "artist"
                                 contextItem: artist
                                 client: root.client
-                                api: root.api
                                 controller: root.controller
                                 router: root.router
                                 auth: root.auth
@@ -558,7 +554,6 @@ FocusScope {
                                 contextKind: "album"
                                 contextItem: album
                                 client: root.client
-                                api: root.api
                                 controller: root.controller
                                 router: root.router
                                 auth: root.auth
@@ -602,7 +597,6 @@ FocusScope {
                                 available: song.available !== false
                                 songData: song
                                 client: root.client
-                                api: root.api
                                 controller: root.controller
                                 router: root.router
                                 auth: root.auth

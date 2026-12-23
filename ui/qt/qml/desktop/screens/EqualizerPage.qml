@@ -23,7 +23,6 @@ FocusScope {
     property string subtitle: "Audio processing, equalizer profiles, output assignments and visualizer."
     property string iconName: "equalizer"
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var files: typeof desktopFiles !== "undefined" ? desktopFiles : null
     property bool autoLoad: true
 

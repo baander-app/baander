@@ -29,13 +29,4 @@ QtObject {
         // The operation belongs to an account that has signed out since.
         if (answer.code !== "account_changed") root.error(answer.error);
     }
-
-    /** Shows the message of a failed `desktopApi` response, or `fallback` when it carries none. */
-    function failure(response, fallback) {
-        // The request belongs to an account that has signed out since.
-        if (response && response.errorCode === "session_changed") return;
-        const message = response && response.error ? String(response.error) : fallback;
-        const seconds = response ? Number(response.retryAfterSeconds) || 0 : 0;
-        root.error(seconds > 0 ? message + " Try again in " + seconds + " seconds." : message);
-    }
 }

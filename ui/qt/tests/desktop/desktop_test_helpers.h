@@ -3,7 +3,6 @@
 #include "core/api_client.h"
 #include "core/bridge/qt_storage.h"
 #include "desktop/desktop_auth_controller.h"
-#include "desktop/desktop_api.h"
 
 #include "../core/local_http_server.h"
 
@@ -28,7 +27,6 @@ namespace desktop_test {
 
 using baander::core::ApiResponse;
 using baander::core::TokenPair;
-using baander::desktop::DesktopApi;
 using baander::desktop::DesktopAuthController;
 using baander::desktop::DesktopAuthOptions;
 

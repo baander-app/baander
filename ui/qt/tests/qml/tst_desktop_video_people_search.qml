@@ -124,7 +124,7 @@ TestCase {
 
     function openSearch(api, controller, router) {
         const page = createTemporaryObject(searchComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router
+            client: createClient(api), controller: controller, router: router
         });
         tryVerify(function() { return page.songRepeater.count > 0; });
         waitForRendering(page);
@@ -348,7 +348,7 @@ TestCase {
             return respondOk({ data: [] });
         };
         const page = createTemporaryObject(searchComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router
+            client: createClient(api), controller: controller, router: router
         });
         wait(0);
         compare(page.routeName, "search");
@@ -483,7 +483,7 @@ TestCase {
             } });
         };
         const page = createTemporaryObject(searchComponent, host, {
-            client: createClient(api), api: api, controller: null, router: makeRouter(host, "/search?q=night&scope=movies", "movies")
+            client: createClient(api), controller: null, router: makeRouter(host, "/search?q=night&scope=movies", "movies")
         });
         tryVerify(() => page.collectionRepeater.count === 1);
         waitForRendering(page);
@@ -509,7 +509,7 @@ TestCase {
             return respondOk({ data: [] });
         };
         const page = createTemporaryObject(searchComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router
+            client: createClient(api), controller: controller, router: router
         });
         wait(0);
         compare(page.scope, "movies");
@@ -545,7 +545,7 @@ TestCase {
         const router = makeRouter(host, "/search?q=night&scope=movies", "movies");
         const controller = createTemporaryObject(fakeControllerComponent, host);
         const page = createTemporaryObject(searchComponent, host, {
-            client: createClient(api), api: api, controller: controller, router: router
+            client: createClient(api), controller: controller, router: router
         });
         verify(page !== null);
         wait(0);

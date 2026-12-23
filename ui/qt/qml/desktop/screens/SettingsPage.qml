@@ -4,7 +4,7 @@ import Baander.Desktop.Components
 
 /**
  * Desktop settings, account, security, devices, connections, notifications link and sidebar
- * editor. Mirrors the web Settings page using the desktop API bridge and auth controller.
+ * editor. Mirrors the web Settings page using the client core and the auth controller.
  */
 FocusScope {
     id: root
@@ -17,20 +17,7 @@ FocusScope {
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
-    readonly property bool isAdmin: {
-        const auth = root.auth
-        if (!auth) return false
-        if (auth.isAdmin === true || auth.admin === true) return true
-        const roles = auth.roles !== undefined ? auth.roles
-            : (auth.memberRoles !== undefined ? auth.memberRoles : null)
-        if (roles && roles.length !== undefined) {
-            for (let i = 0; i < roles.length; ++i) {
-                if (/admin/i.test(String(roles[i]))) return true
-            }
-        }
-        if (auth.role !== undefined && /admin/i.test(String(auth.role))) return true
-        return false
-    }
+    readonly property bool isAdmin: root.auth !== null && root.auth.isAdmin === true
 
     readonly property alias store: settingsController
     readonly property alias scrollArea: scroll
@@ -70,7 +57,6 @@ FocusScope {
     SettingsController {
         id: settingsController
         client: root.client
-        auth: root.auth
         controller: root.controller
         editing: subtitleDefaults.dirty || audioSection.editing
     }
@@ -261,6 +247,7 @@ FocusScope {
                     objectName: "settingsAccountSection"
                     width: parent.width
                     store: settingsController
+                    auth: root.auth
                 }
             }
 

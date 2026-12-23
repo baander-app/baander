@@ -9,9 +9,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
     property string route: ""
@@ -198,9 +196,7 @@ FocusScope {
                 id: continueRowItem
                 width: parent.width
                 client: root.client
-                api: root.api
                 controller: root.controller
-                auth: root.auth
                 router: root.router
             }
 
@@ -209,9 +205,7 @@ FocusScope {
                 width: parent.width
                 upNext: true
                 client: root.client
-                api: root.api
                 controller: root.controller
-                auth: root.auth
                 router: root.router
             }
 

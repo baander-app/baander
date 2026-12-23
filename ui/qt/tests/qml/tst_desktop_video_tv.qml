@@ -189,7 +189,7 @@ TestCase {
             return respondOk({ data: [] });
         };
         const home = createTemporaryObject(tvHomeComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
         settle(api);
         compare(home.routeName, "tv.home");
@@ -223,10 +223,10 @@ TestCase {
         compare(router.navigated[router.navigated.length - 1], "/tv/series/series-1");
 
         const shows = createTemporaryObject(tvShowsComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
         const browse = createTemporaryObject(tvBrowseComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
         settle(api);
         compare(shows.routeName, "tv.shows");
@@ -245,7 +245,7 @@ TestCase {
             return respondOk({ data: { items: [] } });
         };
         const page = createTemporaryObject(tvHomeComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller
+            client: api.client, controller: controller
         });
         settle(api);
         compare(page.browser.errorMessage, "TV offline");
@@ -291,7 +291,7 @@ TestCase {
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(seriesComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router, params: { publicId: "series-1" }
+            client: api.client, controller: controller, router: router, params: { publicId: "series-1" }
         });
         settle(api);
         compare(page.routeName, "tv.series");
@@ -403,7 +403,7 @@ TestCase {
             return respondOk({ data: [], meta: {} });
         };
         const page = createTemporaryObject(seriesComponent, window, {
-            api: api, client: api.client, controller: createTemporaryObject(fakeControllerComponent, window),
+            client: api.client, controller: createTemporaryObject(fakeControllerComponent, window),
             router: makeRouter(window, "/tv/series/series-1"), params: { publicId: "series-1" }
         });
         settle(api);
@@ -419,7 +419,7 @@ TestCase {
         const page = openSeries({ watched: false, position: 0 });
         verify(!page.episodeRepeater.itemAt(0).menu.isWatched);
         page[row.menu].markWatched();
-        settle(page.api);
+        settle(page.client.server);
         verify(page.episodeRepeater.itemAt(0).menu.isWatched);
     }
 
@@ -429,7 +429,7 @@ TestCase {
         verify(bar.visible);
         compare(bar.children[0].width, bar.width / 4);
         page.seasonWatchMenu.markWatched();
-        settle(page.api);
+        settle(page.client.server);
         verify(!bar.visible);
     }
 
@@ -453,7 +453,7 @@ TestCase {
         DesktopToasts.host = host;
         const page = openSeries({ watched: false, position: 0, refused: true });
         page.seasonWatchMenu.markWatched();
-        settle(page.api);
+        settle(page.client.server);
         compare(host.messages, [{ text: "The server is busy.", kind: "error" }]);
         DesktopToasts.host = null;
     }
@@ -484,7 +484,7 @@ TestCase {
                                                    { metadataSource: "tvdb" }) });
         };
         const episode = createTemporaryObject(episodeComponent, window, {
-            api: api, client: api.client, params: { publicId: "episode-1" }
+            client: api.client, params: { publicId: "episode-1" }
         });
         settle(api);
         waitForRendering(episode);
@@ -502,7 +502,7 @@ TestCase {
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(seriesComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, params: { publicId: "missing" }
+            client: api.client, controller: controller, params: { publicId: "missing" }
         });
         settle(api);
         compare(page.notFound, true);
@@ -516,7 +516,7 @@ TestCase {
             return respondOk({ data: sampleEpisode("episode-1", 1, "Good News", 0) });
         };
         const episode = createTemporaryObject(episodeComponent, testCase.Window.window.contentItem, {
-            api: episodeApi, client: episodeApi.client, controller: controller, params: { publicId: "episode-1" }
+            client: episodeApi.client, controller: controller, params: { publicId: "episode-1" }
         });
         settle(episodeApi);
         compare(episode.errorMessage, "Unavailable");
@@ -551,7 +551,7 @@ TestCase {
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(episodeComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router, params: { publicId: "episode-1" }
+            client: api.client, controller: controller, router: router, params: { publicId: "episode-1" }
         });
         settle(api);
         compare(page.routeName, "tv.episode");

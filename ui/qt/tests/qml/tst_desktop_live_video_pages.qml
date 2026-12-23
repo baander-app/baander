@@ -88,7 +88,6 @@ TestCase {
                 router: routerItem
                 controller: shell.player
                 onScreenLoaded: screen => {
-                    if (screen.api !== undefined) screen.api = shell.api
                     if (screen.client !== undefined) screen.client = shell.client
                     if (typeof screen.load === "function") screen.load()
                 }

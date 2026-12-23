@@ -12,7 +12,6 @@ Rectangle {
     property var router: null
     property var controller: null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var notificationCenter: null
     property bool collapsed: false
     property bool isAdmin: false

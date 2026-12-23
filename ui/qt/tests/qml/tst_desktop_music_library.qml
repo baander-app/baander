@@ -182,7 +182,6 @@ TestCase {
             property bool authenticated: true
             property string publicId: "viewer1"
             property bool isAdmin: false
-            property var roles: []
         }
     }
 
@@ -318,7 +317,7 @@ TestCase {
     function openHome(routes, controller, router) {
         const api = createApi(Object.assign({}, testCase.homeRoutes, routes));
         const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller || createController(),
+            client: createClient(api), controller: controller || createController(),
             router: router || createRouter(), auth: createAuth()
         });
         verify(!page.empty);
@@ -332,7 +331,7 @@ TestCase {
         const calls = controller.playbackQueue.calls;
         const page = openHome({}, controller, router);
         tryVerify(() => !page.radioRow.visible);
-        verify(page.api.requestsFor("GET", "/api/albums/").some(({ query }) => query.sort === "added" && query.order === "desc"));
+        verify(page.client.server.requestsFor("GET", "/api/albums/").some(({ query }) => query.sort === "added" && query.order === "desc"));
 
         const recent = named(page, "musicHomeRecent-0");
         compare(recent.title, "Played Song");
@@ -363,12 +362,12 @@ TestCase {
             verify(row.cards.visible, row.title);
         }
 
-        const read = page.api.requests.length;
-        page.api.routes = testCase.homeRoutes;
+        const read = page.client.server.requests.length;
+        page.client.server.routes = testCase.homeRoutes;
         page.recentRow.retryButton.activate();
         compare(page.recentRow.errorMessage, "");
         tryVerify(() => page.recentRow.cards.visible);
-        compare(page.api.requests.length, read + 1);
+        compare(page.client.server.requests.length, read + 1);
     }
 
     function test_home_without_music_says_so() {
@@ -399,7 +398,7 @@ TestCase {
         });
         const router = createRouter();
         const page = createTemporaryObject(albumsComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, router: router, controller: createController(), auth: createAuth()
+            client: createClient(api), router: router, controller: createController(), auth: createAuth()
         });
         tryVerify(() => page.rows.length === 1 && page.genreOptions.length === 3);
         compare(page.genreOptions.map(option => option.value), ["", "jazz", "rock"]);
@@ -478,7 +477,7 @@ TestCase {
             }, album)))
         });
         const page = createTemporaryObject(albumsComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, router: router, controller: controller, auth: createAuth()
+            client: createClient(api), router: router, controller: controller, auth: createAuth()
         });
         const card = named(page, "musicAlbumsCard-0");
         const calls = controller.playbackQueue.calls;
@@ -523,7 +522,7 @@ TestCase {
         const controller = createController();
         const router = createRouter();
         const page = createTemporaryObject(albumDetailComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router, auth: createAuth(),
+            client: createClient(api), controller: controller, router: router, auth: createAuth(),
             params: { publicId: "album1" }
         });
         tryVerify(() => page.songs.length === 2);
@@ -604,7 +603,7 @@ TestCase {
         });
         const router = createRouter();
         const artistsPage = createTemporaryObject(artistsComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, router: router, controller: createController(), auth: createAuth()
+            client: createClient(api), router: router, controller: createController(), auth: createAuth()
         });
         tryVerify(() => artistsPage.rows.length === 1 && artistsPage.genreOptions.length === 2);
         const asked = () => api.lastRequest("GET", "/api/artists/").query;
@@ -622,7 +621,7 @@ TestCase {
 
         const controller = createController();
         const detail = createTemporaryObject(artistDetailComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router, auth: createAuth(),
+            client: createClient(api), controller: controller, router: router, auth: createAuth(),
             params: { publicId: "artist1" }
         });
         tryCompare(detail, "artistName", "Miles");
@@ -661,7 +660,7 @@ TestCase {
         });
         const controller = createController();
         const page = createTemporaryObject(artistDetailComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: createRouter(), auth: createAuth(),
+            client: createClient(api), controller: controller, router: createRouter(), auth: createAuth(),
             params: { publicId: "artist1" }
         });
         tryCompare(page, "artistName", "Miles");
@@ -695,7 +694,7 @@ TestCase {
         const controller = createController();
         const router = createRouter();
         const page = createTemporaryObject(songDetailComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router, auth: createAuth(),
+            client: createClient(api), controller: controller, router: router, auth: createAuth(),
             params: { publicId: "song1" }
         });
         tryCompare(page, "songTitle", "One");
@@ -796,7 +795,7 @@ TestCase {
         const controller = createController();
         const router = createRouter();
         const page = createTemporaryObject(favoritesComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router, auth: createAuth()
+            client: createClient(api), controller: controller, router: router, auth: createAuth()
         });
         compare(page.tab, "songs");
         tryCompare(page, "state", "ready");

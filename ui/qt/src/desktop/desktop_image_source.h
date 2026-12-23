@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QString>
-#include <QVariant>
 
 namespace baander::desktop {
 
@@ -10,9 +9,6 @@ namespace baander::desktop {
  * source that DesktopImageProvider fetches with them. Other strings are returned unchanged.
  */
 QString desktopImageSource(const QString &value);
-
-/** Applies desktopImageSource() to every string in a JSON-like variant tree. */
-QVariant desktopImageVariant(const QVariant &value);
 
 /** Decodes the provider id produced by desktopImageSource(). */
 QString decodeDesktopImageId(const QString &id);

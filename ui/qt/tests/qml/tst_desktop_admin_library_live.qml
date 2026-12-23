@@ -45,7 +45,7 @@ TestCase {
         const client = createClient(server)
         const router = createTemporaryObject(routerComponent, testCase, { route: route, entries: [route] })
         const page = createTemporaryObject(libraryPage, testCase.Window.window.contentItem,
-                                           { api: server, client: client, auth: server.admin, router: router, width: 1280, height: 900 })
+                                           { client: client, auth: server.admin, router: router, width: 1280, height: 900 })
         server.watch(page)
         tryVerify(() => page.contentLoader.item !== null)
         return { server: server, client: client, router: router, page: page, tab: page.contentLoader.item }
@@ -292,7 +292,7 @@ TestCase {
         const server = createTemporaryObject(serverComponent, testCase)
         const router = createTemporaryObject(routerComponent, testCase, { route: "/music/albums", entries: ["/music/albums"] })
         const menu = createTemporaryObject(menuComponent, testCase.Window.window.contentItem,
-                                           { api: server, auth: { isAdmin: row.isAdmin }, router: router })
+                                           { auth: { isAdmin: row.isAdmin }, router: router })
         menu.openFor(10, 10, "album", gold)
         compare(menu.buildModel().some(entry => entry.id === "duplicates"), row.isAdmin)
         if (!row.isAdmin) return

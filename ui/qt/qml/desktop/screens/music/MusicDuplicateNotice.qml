@@ -10,7 +10,6 @@ import Baander.Desktop.Components
 Item {
     id: root
     property var client: null
-    property var api: null
     property string albumId: ""
     property bool isAdmin: false
     property bool dismissed: false

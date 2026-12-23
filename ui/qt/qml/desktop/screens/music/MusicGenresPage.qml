@@ -29,18 +29,7 @@ FocusScope {
     property bool slugEditedByUser: false
     property bool autoUpdatingSlug: false
 
-    readonly property bool isAdmin: {
-        const value = page.auth;
-        if (!value) return false;
-        if (value.isAdmin === true || value.admin === true) return true;
-        const roles = value.roles !== undefined ? value.roles : value.memberRoles;
-        if (roles && roles.length !== undefined) {
-            for (let i = 0; i < roles.length; ++i) {
-                if (/admin/i.test(String(roles[i]))) return true;
-            }
-        }
-        return false;
-    }
+    readonly property bool isAdmin: page.auth !== null && page.auth.isAdmin === true
 
     readonly property alias read: genresRead
     readonly property alias cards: cards

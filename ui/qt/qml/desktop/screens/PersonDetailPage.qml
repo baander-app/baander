@@ -9,7 +9,6 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
     property string route: ""

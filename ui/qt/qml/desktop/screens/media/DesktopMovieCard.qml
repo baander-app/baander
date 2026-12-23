@@ -10,10 +10,8 @@ FocusScope {
     id: root
     property var movie: ({})
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string collectionId: ""
     /** Names the card to `DesktopPageScrollArea`. */
     property string positionKey: root.movieId
@@ -201,10 +199,8 @@ FocusScope {
     DesktopVideoMenu {
         id: videoMenu
         client: root.client
-        api: root.api
         controller: root.controller
         router: root.router
-        auth: root.auth
         item: root.movie
         collectionId: root.collectionId
         onChanged: root.changed()

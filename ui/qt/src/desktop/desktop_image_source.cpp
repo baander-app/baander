@@ -4,8 +4,6 @@
 #include "core/bridge/convert.h"
 
 #include <QByteArray>
-#include <QVariantList>
-#include <QVariantMap>
 
 namespace baander::desktop {
 
@@ -30,29 +28,6 @@ QString decodeDesktopImageId(const QString &id)
         id.toLatin1(), QByteArray::Base64UrlEncoding | QByteArray::AbortOnBase64DecodingErrors);
     if (bytes.isEmpty()) return {};
     return QString::fromUtf8(bytes);
-}
-
-QVariant desktopImageVariant(const QVariant &value)
-{
-    if (value.typeId() == QMetaType::QVariantMap || value.typeId() == QMetaType::QVariantHash) {
-        const QVariantMap source = value.toMap();
-        QVariantMap result;
-        for (auto it = source.cbegin(); it != source.cend(); ++it) {
-            result.insert(it.key(), desktopImageVariant(it.value()));
-        }
-        return result;
-    }
-    if (value.typeId() == QMetaType::QVariantList) {
-        const QVariantList source = value.toList();
-        QVariantList result;
-        result.reserve(source.size());
-        for (const QVariant &entry : source) result.append(desktopImageVariant(entry));
-        return result;
-    }
-    if (value.typeId() == QMetaType::QString) {
-        return desktopImageSource(value.toString());
-    }
-    return value;
 }
 
 } // namespace baander::desktop

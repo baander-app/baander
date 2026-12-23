@@ -14,7 +14,6 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: ""
     property string title: ""
@@ -259,7 +258,6 @@ FocusScope {
                             kind: page.kind
                             item: JSON.parse(model.json)
                             client: page.client
-                            api: page.api
                             controller: page.controller
                             router: page.router
                             auth: page.auth
@@ -285,7 +283,6 @@ FocusScope {
                             item: JSON.parse(model.json)
                             trailingText: String(item.year || "")
                             client: page.client
-                            api: page.api
                             controller: page.controller
                             router: page.router
                             auth: page.auth

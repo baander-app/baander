@@ -10,10 +10,8 @@ import Baander.Desktop.Components
 Item {
     id: root
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var downloads: typeof desktopDownloads !== "undefined" ? desktopDownloads : null
 
     /** `movie` or `episode`. */

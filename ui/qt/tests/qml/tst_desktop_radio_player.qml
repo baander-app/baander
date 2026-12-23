@@ -93,7 +93,7 @@ TestCase {
     function createShell() {
         const controller = createTemporaryObject(controllerComponent, testCase);
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
-            controller: controller, api: createTemporaryObject(apiComponent, testCase), auth: ({ authenticated: true })
+            controller: controller, auth: ({ authenticated: true })
         });
         return { engine: controller.musicEngine, radio: controller.musicEngine.radio, controller: controller, shell: shell, bar: shell.nowPlayingBar };
     }

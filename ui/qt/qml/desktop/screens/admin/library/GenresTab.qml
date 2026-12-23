@@ -9,7 +9,6 @@ import "../security"
 FocusScope {
     id: root
     property var client: null
-    property var auth: null
 
     readonly property var genres: genresRead.rows
     readonly property bool loading: genresRead.loading

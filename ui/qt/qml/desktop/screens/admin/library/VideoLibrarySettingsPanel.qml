@@ -36,15 +36,7 @@ FocusScope {
     property bool rematchBusy: false
     property string rematchError: ""
 
-    readonly property bool isAdmin: {
-        if (!root.auth) return false;
-        if (root.auth.isAdmin === true || root.auth.isSuperAdmin === true) return true;
-        const roles = root.auth.roles || root.auth.memberRoles || [];
-        for (let i = 0; i < roles.length; ++i) {
-            if (String(roles[i]) === "ROLE_ADMIN" || String(roles[i]) === "ROLE_SUPER_ADMIN") return true;
-        }
-        return false;
-    }
+    readonly property bool isAdmin: root.auth !== null && root.auth.isAdmin === true
     readonly property bool changed: root.order.join(",") !== root.savedOrder.join(",")
     readonly property bool busy: root.saving || root.rematchBusy
 

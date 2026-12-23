@@ -13,7 +13,6 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property Component authComponent: null
@@ -24,20 +23,7 @@ FocusScope {
         && root.auth.authenticated === true
     /** The server refuses an account with an unverified address everything the shell shows. */
     readonly property bool admitted: root.authenticated && root.auth.awaitsVerification !== true
-    readonly property bool isAdmin: {
-        const auth = root.auth;
-        if (!auth) return false;
-        if (auth.isAdmin === true || auth.admin === true) return true;
-        const roles = auth.roles !== undefined ? auth.roles
-            : (auth.memberRoles !== undefined ? auth.memberRoles : null);
-        if (roles && roles.length !== undefined) {
-            for (let i = 0; i < roles.length; ++i) {
-                if (/admin/i.test(String(roles[i]))) return true;
-            }
-        }
-        if (auth.role !== undefined && /admin/i.test(String(auth.role))) return true;
-        return false;
-    }
+    readonly property bool isAdmin: root.auth !== null && root.auth.isAdmin === true
     readonly property alias shell: desktopShell
     readonly property alias authLoader: authLoader
     readonly property alias authPlaceholder: authPlaceholder
@@ -48,8 +34,8 @@ FocusScope {
 
     onAuthenticatedChanged: root.downloadsOpen = false
     Component.onCompleted: {
-        if (!root.api || !root.auth || root.auth.hasServerUrl !== true) return;
-        root.api.probeServer(function(live) {
+        if (!root.auth || root.auth.hasServerUrl !== true) return;
+        root.auth.probeServer(function(live) {
             if (live) return;
             if (root.authenticated) desktopShell.replace("/downloads");
             else root.downloadsOpen = true;
@@ -166,7 +152,6 @@ FocusScope {
         controller: root.controller
         uiMode: root.uiMode
         auth: root.auth
-        api: root.api
         client: root.client
         isAdmin: root.isAdmin
     }

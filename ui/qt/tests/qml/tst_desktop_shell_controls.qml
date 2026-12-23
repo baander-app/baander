@@ -165,7 +165,6 @@ TestCase {
     }
 
     /** The application's clients, which pages find under these names. */
-    property var desktopApi: null
     property var desktopClient: null
 
     function createShell(options) {
@@ -176,7 +175,6 @@ TestCase {
         const controller = createTemporaryObject(controllerComponent, testCase);
         const api = createTemporaryObject(apiComponent, testCase);
         api.routes = Object.assign(baseRoutes(), extra.routes || {});
-        testCase.desktopApi = api;
         const client = createTemporaryObject(clientComponent, testCase, { server: api });
         tryCompare(client, "current", true);
         testCase.desktopClient = client;
@@ -184,7 +182,7 @@ TestCase {
         const settings = createTemporaryObject(settingsComponent, testCase);
         const auth = createTemporaryObject(authComponent, testCase);
         const shell = createTemporaryObject(shellComponent, host, {
-            controller: controller, client: client, api: api, live: live, auth: auth, localSettings: settings
+            controller: controller, client: client, live: live, auth: auth, localSettings: settings
         });
         verify(shell !== null);
         tryVerify(() => shell.routeView.currentScreen !== null);
@@ -661,7 +659,7 @@ TestCase {
 
         f.settings.contextPanelWidth = kept;
         const next = createTemporaryObject(shellComponent, f.host, {
-            controller: f.controller, client: f.client, api: f.api, localSettings: f.settings
+            controller: f.controller, client: f.client, localSettings: f.settings
         });
         compare(next.contextPanel.width, kept);
     }

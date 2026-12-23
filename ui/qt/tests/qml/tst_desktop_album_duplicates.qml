@@ -62,7 +62,7 @@ TestCase {
         tryCompare(f.client, "current", true);
         DesktopToasts.host = f.toasts;
         f.page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem,
-                                       { client: f.client, api: f.api, auth: f.auth, router: f.router, params: { publicId: "album-1" } });
+                                       { client: f.client, auth: f.auth, router: f.router, params: { publicId: "album-1" } });
         tryVerify(() => f.page.read.value !== null);
         f.notice = findChild(f.page, "musicDuplicateNotice");
         if (f.auth.isAdmin) tryVerify(() => f.api.sent(duplicates).length > 0 && !f.notice.read.loading);

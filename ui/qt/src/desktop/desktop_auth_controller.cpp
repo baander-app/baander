@@ -4,6 +4,7 @@
 #include "core/bridge/qt_loop_host.h"
 #include "core/platform_key_store.h"
 
+#include <QPointer>
 #include <QStandardPaths>
 
 #include <expected>
@@ -295,6 +296,13 @@ void DesktopAuthController::refreshProfileSilently(const QJSValue &done)
 
 void DesktopAuthController::retry() { session_.retry(); }
 
+void DesktopAuthController::probeServer(const QJSValue &done)
+{
+    apiClient()->checkLive([self = QPointer(this), done](bool live) {
+        if (self && done.isCallable()) done.call({QJSValue(live)});
+    });
+}
+
 bool DesktopAuthController::setServerUrl(const QString &url)
 {
     QString error;
@@ -305,7 +313,6 @@ bool DesktopAuthController::setServerUrl(const QString &url)
 
 void DesktopAuthController::clearError() { session_.clearError(); }
 void DesktopAuthController::clearNotice() { session_.clearNotice(); }
-bool DesktopAuthController::hasRole(const QString &role) const { return session_.account().hasRole(toCore(role)); }
 
 void DesktopAuthController::resetDeviceAuthorization() { session_.resetDeviceAuthorization(); }
 void DesktopAuthController::verifyDeviceCode(const QString &userCode) { session_.verifyDeviceCode(toCore(userCode)); }

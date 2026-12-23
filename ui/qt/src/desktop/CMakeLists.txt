@@ -2,9 +2,7 @@ qt_add_library(desktop STATIC
     desktop_server_config.cpp desktop_server_config.h
     desktop_settings.cpp desktop_settings.h
     server_discovery.cpp server_discovery.h
-    desktop_error.cpp desktop_error.h
     desktop_auth_controller.cpp desktop_auth_controller.h
-    desktop_api.cpp desktop_api.h
     desktop_downloads.cpp desktop_downloads.h
     desktop_live.cpp desktop_live.h
     desktop_client.cpp desktop_client.h

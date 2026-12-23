@@ -15,8 +15,6 @@ TestCase {
         QtObject {
             property bool isAdmin: true
             property bool isSuperAdmin: true
-            property var roles: ["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]
-            function hasRole(role) { return roles.indexOf(role) >= 0 }
         }
     }
 
@@ -369,7 +367,6 @@ TestCase {
         const nonAdmin = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         nonAdmin.isAdmin = false;
         nonAdmin.isSuperAdmin = false;
-        nonAdmin.roles = [];
         const deniedApi = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem);
         const deniedPage = createDetailPage(deniedApi, nonAdmin);
         compare(deniedPage.routeName, "admin.libraryDetail");

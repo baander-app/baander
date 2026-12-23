@@ -159,7 +159,7 @@ TestCase {
             auth: createTemporaryObject(fakeAuthComponent, parent, extra || {})
         };
         const host = createTemporaryObject(contextMenuHostComponent, parent, {
-            client: createClient(setup.api, extra), api: setup.api, controller: setup.controller, router: setup.router, auth: setup.auth
+            client: createClient(setup.api, extra), controller: setup.controller, router: setup.router, auth: setup.auth
         });
         setup.menuRoot = host.menu;
         setup.menuRoot.openFor(10, 10, kind, item);
@@ -319,7 +319,6 @@ TestCase {
             width: 600
             height: 500
             property var client: null
-            property var api: null
             property var controller: null
             property var router: null
             property var auth: null
@@ -328,7 +327,6 @@ TestCase {
                 id: menu
                 anchors.fill: parent
                 client: parent.client
-                api: parent.api
                 controller: parent.controller
                 router: parent.router
                 auth: parent.auth
@@ -342,7 +340,7 @@ TestCase {
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(contextMenuHostComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router, auth: auth
+            client: createClient(api), controller: controller, router: router, auth: auth
         });
         const menuRoot = host.menu;
         menuRoot.openFor(10, 10, "song", sampleSong());
@@ -450,7 +448,7 @@ TestCase {
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(contextMenuHostComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router, auth: auth
+            client: createClient(api), controller: controller, router: router, auth: auth
         });
         const menuRoot = host.menu;
         const album = {
@@ -513,7 +511,7 @@ TestCase {
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(contextMenuHostComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router, auth: auth
+            client: createClient(api), controller: controller, router: router, auth: auth
         });
         const menuRoot = host.menu;
         menuRoot.openFor(10, 10, "song", sampleSong());
@@ -696,7 +694,6 @@ TestCase {
             width: 800
             height: 600
             property var client: null
-            property var api: null
             property var controller: null
             property var router: null
             property var auth: null
@@ -714,7 +711,6 @@ TestCase {
                 durationText: "3:20"
                 songData: ({ publicId: "song1", title: "Song One", artistName: "Artist One", albumName: "Album One", albumId: "album1", available: true, length: 200 })
                 client: parent.client
-                api: parent.api
                 controller: parent.controller
                 router: parent.router
                 auth: parent.auth
@@ -729,7 +725,6 @@ TestCase {
                 contextKind: "album"
                 contextItem: ({ publicId: "album1", title: "Album One", artists: [{ publicId: "artist1", name: "Artist One" }] })
                 client: parent.client
-                api: parent.api
                 controller: parent.controller
                 router: parent.router
                 auth: parent.auth
@@ -740,7 +735,7 @@ TestCase {
     Component { id: signalSpyComponent; SignalSpy {} }
 
     function test_a_double_click_starts_a_track_once() {
-        const host = createTemporaryObject(rowHostComponent, testCase.Window.window.contentItem, { api: createApi({}) });
+        const host = createTemporaryObject(rowHostComponent, testCase.Window.window.contentItem);
         const activated = createTemporaryObject(signalSpyComponent, testCase, { target: host.row, signalName: "activated" });
         mouseDoubleClickSequence(host.row, host.row.width / 2, 20);
         compare(activated.count, 1);
@@ -757,7 +752,7 @@ TestCase {
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(rowHostComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: controller, router: router, auth: auth
+            client: createClient(api), controller: controller, router: router, auth: auth
         });
         wait(0);
 
@@ -779,7 +774,7 @@ TestCase {
         ScriptedClient { connects: false }
     }
 
-    /** Over the same routes as the `DesktopApi` fake. */
+    /** Over the same routes as the fake server. */
     function videoClient(api) { return createTemporaryObject(videoClientComponent, testCase, { server: api }); }
 
     Component {
@@ -788,7 +783,6 @@ TestCase {
             width: 800
             height: 600
             property alias client: movieRead.client
-            property var api: null
             property var controller: null
             property var router: null
             property alias card: card
@@ -805,7 +799,6 @@ TestCase {
                 height: 336
                 movie: movieRead.value || {}
                 client: parent.client
-                api: parent.api
                 controller: parent.controller
                 router: parent.router
             }
@@ -828,7 +821,7 @@ TestCase {
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         const host = createTemporaryObject(movieCardHostComponent, testCase.Window.window.contentItem, {
-            client: videoClient(api), api: api, controller: controller, router: router
+            client: videoClient(api), controller: controller, router: router
         });
         tryCompare(host.card, "movieTitle", "Night Signal");
         mouseClick(host.card, 40, 40, Qt.RightButton);
@@ -856,10 +849,8 @@ TestCase {
             id: videoMenuHost
             width: 600
             height: 500
-            property var api: null
             property var controller: null
             property var router: null
-            property var auth: null
             property string kind: "movie"
             property alias client: itemRead.client
             property alias name: itemRead.name
@@ -869,10 +860,8 @@ TestCase {
             DesktopVideoMenu {
                 id: videoMenu
                 client: videoMenuHost.client
-                api: videoMenuHost.api
                 controller: videoMenuHost.controller
                 router: videoMenuHost.router
-                auth: videoMenuHost.auth
                 kind: videoMenuHost.kind
                 item: itemRead.rows.length > 0 ? itemRead.rows[0] : itemRead.value || {}
             }
@@ -906,10 +895,9 @@ TestCase {
             : ["series.episode", { episodeId: id }, "/api/tv/episodes/" + id, item];
         const api = createApi(videoRoutes(Object.assign({ ["GET " + read[2]]: ok(envelope(read[3])) }, routes || {})));
         const host = createTemporaryObject(videoMenuHostComponent, parent, {
-            kind: kind, name: read[0], parameters: read[1], client: videoClient(api), api: api,
+            kind: kind, name: read[0], parameters: read[1], client: videoClient(api),
             controller: createTemporaryObject(videoControllerComponent, parent),
             router: createTemporaryObject(fakeRouterComponent, parent),
-            auth: createTemporaryObject(fakeAuthComponent, parent)
         });
         tryCompare(host.menu, "titleId", id);
         host.menu.openAt(host, 20, 30);
@@ -943,7 +931,7 @@ TestCase {
         compare(host.menu.menu.opened, true);
         compare(menuIds(host.menu), ["play", "open", "partyAdd", "unwatched"]);
         compare(host.menu.entries[0].label, "Resume");
-        compare(host.api.requestsFor("GET", "/api/user/movies/loved/state").length, 0);
+        compare(host.client.server.requestsFor("GET", "/api/user/movies/loved/state").length, 0);
 
         host.menu.trigger("play");
         compare(host.controller.played.length, 1);
@@ -957,15 +945,15 @@ TestCase {
         compare(host.router.navigations, ["/tv/episodes/episode150"]);
 
         host.menu.trigger("partyAdd");
-        tryVerify(() => host.api.requestsFor("POST", "/api/party/sessions/party-active/queue").length === 1);
-        const added = host.api.requestsFor("POST", "/api/party/sessions/party-active/queue")[0].body.item;
+        tryVerify(() => host.client.server.requestsFor("POST", "/api/party/sessions/party-active/queue").length === 1);
+        const added = host.client.server.requestsFor("POST", "/api/party/sessions/party-active/queue")[0].body.item;
         compare(added.type, "episode");
         compare(added.id, "episode150");
         compare(added.videoId, "file2");
 
         host.menu.trigger("unwatched");
         tryCompare(host.menu, "isWatched", false);
-        compare(host.api.requestsFor("PUT", "/api/activity/watched/episode/episode150")[0].body.watched, false);
+        compare(host.client.server.requestsFor("PUT", "/api/activity/watched/episode/episode150")[0].body.watched, false);
         verify(menuIds(host.menu).indexOf("watched") >= 0);
     }
 
@@ -1025,7 +1013,7 @@ TestCase {
     function test_video_menu_downloads_the_title(row) {
         const host = openVideoMenu(row.kind, row.item);
         // Arrays in an initial property would arrive as QVariant lists.
-        host.api.routes = videoRoutes({
+        host.client.server.routes = videoRoutes({
             "GET /api/devices": ok(envelope([{ publicId: "dev-1", deviceId: "device-uuid", name: "Desk" }])),
             "GET /api/devices/dev-1/download-presets": ok(envelope([{ id: "p-1", name: "Travel", isDefault: true }]))
         });
@@ -1042,8 +1030,8 @@ TestCase {
         compare(host.menu.download.target(), row.target);
         host.menu.trigger("download");
         tryCompare(host.menu.download.dialog, "opened", true);
-        tryVerify(() => host.api.requestsFor("POST", "/api/downloads/choices").length === 1);
-        compare(host.api.requestsFor("POST", "/api/downloads/choices")[0].body.video, row.target.videoId);
+        tryVerify(() => host.client.server.requestsFor("POST", "/api/downloads/choices").length === 1);
+        compare(host.client.server.requestsFor("POST", "/api/downloads/choices")[0].body.video, row.target.videoId);
         host.menu.download.dialog.close();
     }
 

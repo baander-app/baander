@@ -40,15 +40,7 @@ FocusScope {
     property bool revokeBusy: false
     property string revokeError: ""
 
-    readonly property bool isSuperAdmin: {
-        if (!root.auth) return false;
-        if (root.auth.isSuperAdmin === true) return true;
-        const roles = root.auth.roles || root.auth.memberRoles || [];
-        for (let i = 0; i < roles.length; ++i) {
-            if (String(roles[i]) === "ROLE_SUPER_ADMIN") return true;
-        }
-        return false;
-    }
+    readonly property bool isSuperAdmin: root.auth !== null && root.auth.isSuperAdmin === true
 
     property alias clientRepeater: clientRepeater
     property alias createClientButton: createClientButton

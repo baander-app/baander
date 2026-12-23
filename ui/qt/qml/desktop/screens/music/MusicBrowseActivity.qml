@@ -6,7 +6,6 @@ import Baander.Desktop.Components
 Item {
     id: root
     property var client: null
-    property var api: null
     property var controller: null
     property var router: null
     property var auth: null
@@ -71,7 +70,6 @@ Item {
                             selects: true
                             songData: entry.song
                             client: root.client
-                            api: root.api
                             controller: root.controller
                             router: root.router
                             auth: root.auth

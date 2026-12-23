@@ -9,9 +9,7 @@ import Baander.Desktop.Components
 Column {
     id: root
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property bool upNext: false
     /** What Continue Watching lists, `movie` or `episode`; Up Next holds episodes only. */
@@ -100,9 +98,7 @@ Column {
                 resume: !root.upNext
                 positionKey: root.title + ":" + item.titleId
                 client: root.client
-                api: root.api
                 controller: root.controller
-                auth: root.auth
                 router: root.router
                 onChanged: itemsRead.refresh()
                 onAddToCollectionRequested: function(movie) { root.addToCollectionRequested(movie); }

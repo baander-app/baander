@@ -38,19 +38,7 @@ FocusScope {
         return "";
     }
 
-    readonly property bool isAdmin: {
-        if (!root.auth) return false;
-        if (root.auth.isAdmin === true || root.auth.isSuperAdmin === true) return true;
-        const roles = root.auth.roles || root.auth.memberRoles || [];
-        for (let i = 0; i < roles.length; ++i) {
-            const role = String(roles[i]);
-            if (role === "ROLE_ADMIN" || role === "ROLE_SUPER_ADMIN") return true;
-        }
-        if (typeof root.auth.hasRole === "function") {
-            return root.auth.hasRole("ROLE_ADMIN") === true || root.auth.hasRole("ROLE_SUPER_ADMIN") === true;
-        }
-        return false;
-    }
+    readonly property bool isAdmin: root.auth !== null && root.auth.isAdmin === true
 
     property alias backButton: backButton
     property alias scanButton: scanButton

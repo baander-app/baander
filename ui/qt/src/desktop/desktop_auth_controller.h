@@ -161,10 +161,11 @@ public:
     /** Reads the profile again without `loading`, an error or `operationFinished`, and calls `done(ok)`. */
     Q_INVOKABLE void refreshProfileSilently(const QJSValue &done = {});
     Q_INVOKABLE void retry();
+    /** Calls `done(live)` with whether the configured server takes requests; needs no signed-in account. */
+    Q_INVOKABLE void probeServer(const QJSValue &done);
     Q_INVOKABLE bool setServerUrl(const QString &url);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void clearNotice();
-    Q_INVOKABLE bool hasRole(const QString &role) const;
     Q_INVOKABLE void resetDeviceAuthorization();
     Q_INVOKABLE void verifyDeviceCode(const QString &userCode);
     Q_INVOKABLE void decideDeviceAuthorization(const QString &userCode, const QString &decision);

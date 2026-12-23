@@ -480,7 +480,6 @@ TestCase {
         QtObject {
             property bool isAdmin: true
             property bool isSuperAdmin: true
-            property var roles: ["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]
         }
     }
 

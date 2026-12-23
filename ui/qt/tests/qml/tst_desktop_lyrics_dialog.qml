@@ -62,7 +62,6 @@ TestCase {
         Item {
             id: row
             property var client: null
-            property var api: null
             property var auth: null
             property var controller: null
             property alias lyrics: menu.lyricsDialog
@@ -71,7 +70,7 @@ TestCase {
             y: 500
             width: 300
             height: 40
-            DesktopItemContextMenu { id: menu; client: row.client; api: row.api; auth: row.auth; controller: row.controller }
+            DesktopItemContextMenu { id: menu; client: row.client; auth: row.auth; controller: row.controller }
         }
     }
 
@@ -105,7 +104,7 @@ TestCase {
         }, routes || {});
         DesktopToasts.host = f.toasts;
         const row = createTemporaryObject(rowComponent, parent, {
-            client: createTemporaryObject(clientComponent, testCase, { server: f.api }), api: f.api, controller: f.controller, auth: createTemporaryObject(authComponent, testCase, { isAdmin: isAdmin !== false })
+            client: createTemporaryObject(clientComponent, testCase, { server: f.api }), controller: f.controller, auth: createTemporaryObject(authComponent, testCase, { isAdmin: isAdmin !== false })
         });
         f.row = row;
         f.dialog = row.lyrics;

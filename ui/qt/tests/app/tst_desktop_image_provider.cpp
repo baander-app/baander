@@ -50,6 +50,27 @@ class DesktopImageProviderTest : public QObject
     Q_OBJECT
 
 private slots:
+    void onlyAPictureThatNeedsTheAccountGetsASourceOfTheProvider_data()
+    {
+        QTest::addColumn<QString>("address");
+        QTest::addColumn<bool>("provided");
+        QTest::newRow("cover") << u"https://baander.app/api/images/abc123/file?preset=thumb"_s << true;
+        QTest::newRow("timeline sheet") << u"/api/videos/video-1/timeline-preview?party=party-1"_s << true;
+        QTest::newRow("another route of a video") << u"/api/videos/video-1/playback-information"_s << false;
+        QTest::newRow("another server") << u"https://cdn.baander.app/cover.jpg"_s << false;
+    }
+
+    void onlyAPictureThatNeedsTheAccountGetsASourceOfTheProvider()
+    {
+        QFETCH(const QString, address);
+        QFETCH(const bool, provided);
+        const QString source = desktop::desktopImageSource(address);
+        const QString prefix = u"image://desktop/"_s;
+        QCOMPARE(source.startsWith(prefix), provided);
+        QCOMPARE(provided ? desktop::decodeDesktopImageId(source.sliced(prefix.size())) : source, address);
+        QCOMPARE(desktop::desktopImageSource(source), source);
+    }
+
     void init()
     {
         fixture_ = std::make_unique<Fixture>();

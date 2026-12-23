@@ -7,7 +7,6 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var client: null
-    property var api: null
     property var controller: null
     property var router: null
     property var auth: null
@@ -160,7 +159,6 @@ FocusScope {
             songIndex: row.index
             layout: columns
             client: root.client
-            api: root.api
             controller: root.controller
             router: root.router
             auth: root.auth

@@ -29,21 +29,8 @@ FocusScope {
         : (typeof desktopAuth !== "undefined" ? desktopAuth : null)
     readonly property bool authPresent: effectiveAuth !== null && effectiveAuth !== undefined
 
-    function _rolesOf(object) {
-        if (object === null || object === undefined) return []
-        let value = object.roles
-        if (value === undefined || value === null) value = object.memberRoles
-        if (value === undefined || value === null) return []
-        if (typeof value === "string") return [value]
-        const result = []
-        for (let i = 0; i < value.length; ++i) result.push(String(value[i]))
-        return result
-    }
-
-    readonly property bool superAdmin: authPresent
-        && (effectiveAuth.isSuperAdmin === true || _rolesOf(effectiveAuth).indexOf("ROLE_SUPER_ADMIN") >= 0)
-    readonly property bool admin: authPresent
-        && (effectiveAuth.isAdmin === true || superAdmin || _rolesOf(effectiveAuth).indexOf("ROLE_ADMIN") >= 0)
+    readonly property bool superAdmin: authPresent && effectiveAuth.isSuperAdmin === true
+    readonly property bool admin: authPresent && effectiveAuth.isAdmin === true
     readonly property bool allowed: requiresSuperAdmin ? superAdmin : admin
     readonly property string denialTitle: requiresSuperAdmin ? "Super admin access required" : "Admin access required"
     readonly property alias contentItem: contentArea

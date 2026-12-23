@@ -11,8 +11,6 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
     property string route: ""
@@ -287,10 +285,8 @@ FocusScope {
                     id: featuredMenu
                     objectName: "moviesFeaturedMenu"
                     client: root.client
-                    api: root.api
                     controller: root.controller
                     router: root.router
-                    auth: root.auth
                     item: root.featured
                     onChanged: discoveryRead.refresh()
                     onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }
@@ -302,9 +298,7 @@ FocusScope {
                 width: parent.width
                 kind: "movie"
                 client: root.client
-                api: root.api
                 controller: root.controller
-                auth: root.auth
                 router: root.router
                 onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }
             }
@@ -316,9 +310,7 @@ FocusScope {
                 // The movie library lists episodes only when there are some to go on with.
                 visible: items.length > 0 || failed
                 client: root.client
-                api: root.api
                 controller: root.controller
-                auth: root.auth
                 router: root.router
             }
 
@@ -361,10 +353,8 @@ FocusScope {
                         delegate: DesktopMovieCard {
                             movie: JSON.parse(model.json)
                             client: root.client
-                            api: root.api
                             controller: root.controller
                             router: root.router
-                            auth: root.auth
                             positionKey: "recentlyAdded:" + movieId
                             onChanged: discoveryRead.refresh()
                             onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }
@@ -450,10 +440,8 @@ FocusScope {
                         delegate: DesktopMovieCard {
                             movie: JSON.parse(model.json)
                             client: root.client
-                            api: root.api
                             controller: root.controller
                             router: root.router
-                            auth: root.auth
                             positionKey: "recentlyWatched:" + movieId
                             onChanged: recentRead.refresh()
                             onAddToCollectionRequested: function(movie) { root.addToCollection(movie); }

@@ -138,7 +138,7 @@ TestCase {
         const live = createTemporaryObject(liveComponent, testCase);
         const auth = createTemporaryObject(authComponent, testCase, { isAdmin: extra.isAdmin !== false });
         const shell = createTemporaryObject(shellComponent, host, {
-            controller: createTemporaryObject(controllerComponent, testCase), client: client, api: api, live: live, auth: auth, isAdmin: auth.isAdmin
+            controller: createTemporaryObject(controllerComponent, testCase), client: client, live: live, auth: auth, isAdmin: auth.isAdmin
         });
         verify(shell !== null);
         tryVerify(() => shell.routeView.currentScreen !== null);
@@ -572,7 +572,7 @@ TestCase {
 
     function test_the_item_menu_offers_the_edit_to_administrators(data) {
         const f = createShell();
-        const menu = createTemporaryObject(menuComponent, f.host, { api: f.api, auth: f.auth });
+        const menu = createTemporaryObject(menuComponent, f.host, { auth: f.auth });
         const ids = () => menu.buildModel().map(entry => entry.id);
         menu.kind = data.tag;
         menu.contextItem = { publicId: data.publicId };

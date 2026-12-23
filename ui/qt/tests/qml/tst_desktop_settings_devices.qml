@@ -64,7 +64,6 @@ TestCase {
             property string publicId: "member-1"
             property string name: "Member"
             property string email: "member@baander.app"
-            property var roles: ["ROLE_USER"]
             property bool guest: false
             property bool hasPassword: true
             property string emailVerifiedAt: "2026-10-01T09:00:00+00:00"

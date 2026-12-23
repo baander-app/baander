@@ -5,8 +5,6 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
     property string route: ""
@@ -32,9 +30,7 @@ FocusScope {
         anchors.fill: parent
         focus: true
         client: root.client
-        api: root.api
         controller: root.controller
-        auth: root.auth
         router: root.router
         params: root.params
         route: root.route

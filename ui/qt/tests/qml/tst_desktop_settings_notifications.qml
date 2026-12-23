@@ -303,7 +303,7 @@ TestCase {
         api.routes = routes
         const client = createTemporaryObject(clientComponent, testCase, { server: api })
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
-            api: api, client: client, controller: controller, auth: ({ authenticated: true })
+            client: client, controller: controller, auth: ({ authenticated: true })
         })
         verify(shell !== null)
         tryCompare(shell.sidebar, "unreadCount", 2)
@@ -374,7 +374,7 @@ TestCase {
         api.routes = routes
         const client = createTemporaryObject(clientComponent, testCase, { server: api })
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
-            api: api, client: client, controller: controller, auth: ({ authenticated: true })
+            client: client, controller: controller, auth: ({ authenticated: true })
         })
         wait(0)
         tryCompare(shell, "contextPanelOpen", false)

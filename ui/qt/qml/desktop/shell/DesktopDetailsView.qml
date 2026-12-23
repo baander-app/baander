@@ -11,7 +11,6 @@ import Baander.Desktop.Screens
 Item {
     id: root
     property var client: null
-    property var api: null
     property var controller: null
     /** DesktopPlaybackState */
     property var playback: null

@@ -15,8 +15,6 @@ TestCase {
         QtObject {
             property bool isAdmin: true
             property bool isSuperAdmin: true
-            property var roles: ["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]
-            function hasRole(role) { return roles.indexOf(role) >= 0 }
         }
     }
 
@@ -71,14 +69,13 @@ TestCase {
     function createAuth(superAdmin) {
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         auth.isSuperAdmin = superAdmin;
-        auth.roles = superAdmin ? ["ROLE_ADMIN", "ROLE_SUPER_ADMIN"] : ["ROLE_ADMIN"];
         return auth;
     }
 
     function createPage(api, auth) {
         const client = createTemporaryObject(clientComponent, testCase, { server: api });
         tryCompare(client, "current", true);
-        return createTemporaryObject(pageComponent, testCase.Window.window.contentItem, { api: api, client: client, auth: auth });
+        return createTemporaryObject(pageComponent, testCase.Window.window.contentItem, { client: client, auth: auth });
     }
 
     function openMetadata(page) {

@@ -123,7 +123,6 @@ TestCase {
             property bool authenticated: true
             property string publicId: "viewer1"
             property bool isAdmin: false
-            property var roles: []
         }
     }
 

@@ -16,7 +16,6 @@ TestCase {
         QtObject {
             property bool authenticated: false
             property bool isAdmin: false
-            property var roles: []
             property string mode: "desktop"
             property bool isDesktop: mode === "desktop"
             property bool awaitsVerification: false
@@ -165,7 +164,7 @@ TestCase {
         keyClick(Qt.Key_L);
         compare(root.shell.activeContextTab, "lyrics");
 
-        auth.roles = ["ROLE_ADMIN"];
+        auth.isAdmin = true;
         wait(0);
         verify(root.isAdmin);
         compare(root.shell.isAdmin, true);
@@ -226,7 +225,7 @@ TestCase {
         const client = createTemporaryObject(clientComponent, testCase, { server: api });
         tryCompare(client, "current", true);
         const root = createTemporaryObject(rootComponent, host, {
-            auth: auth, api: api, client: client, controller: createTemporaryObject(fakeControllerComponent, host),
+            auth: auth, client: client, controller: createTemporaryObject(fakeControllerComponent, host),
             authComponent: fakeAuthScreenComponent
         });
         // The layout is read as soon as the shell is there.

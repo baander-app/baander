@@ -15,7 +15,6 @@ FocusScope {
     property string route: ""
     property string routeName: "admin.library"
     property string title: "Library"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     /** Empty until the route is read, so that no other tab is loaded first. */
@@ -33,19 +32,7 @@ FocusScope {
         { key: "lyrics", label: "Lyrics", icon: "lyrics" }
     ]
 
-    readonly property bool isAdmin: {
-        if (!root.auth) return false;
-        if (root.auth.isAdmin === true || root.auth.isSuperAdmin === true) return true;
-        const roles = root.auth.roles || root.auth.memberRoles || [];
-        for (let i = 0; i < roles.length; ++i) {
-            const role = String(roles[i]);
-            if (role === "ROLE_ADMIN" || role === "ROLE_SUPER_ADMIN") return true;
-        }
-        if (typeof root.auth.hasRole === "function") {
-            return root.auth.hasRole("ROLE_ADMIN") === true || root.auth.hasRole("ROLE_SUPER_ADMIN") === true;
-        }
-        return false;
-    }
+    readonly property bool isAdmin: root.auth !== null && root.auth.isAdmin === true
 
     property alias tabs: tabsBar
     property alias contentLoader: contentLoader
@@ -166,7 +153,7 @@ FocusScope {
                     id: unavailableState
                     objectName: "adminLibraryUnavailableState"
                     anchors.fill: parent
-                    visible: root.isAdmin && root.api === null
+                    visible: root.isAdmin && root.client === null
                     title: "Administrator API is not available"
                     message: "The desktop session is not connected to a server."
                     retryText: ""
@@ -180,8 +167,8 @@ FocusScope {
                     anchors.rightMargin: 24
                     anchors.topMargin: 12
                     anchors.bottomMargin: 12
-                    visible: root.isAdmin && root.api !== null
-                    active: root.isAdmin && root.api !== null
+                    visible: root.isAdmin && root.client !== null
+                    active: root.isAdmin && root.client !== null
                     sourceComponent: {
                         if (root.currentTab === "metadata") return metadataComponent;
                         if (root.currentTab === "genres") return genresComponent;
@@ -198,7 +185,6 @@ FocusScope {
         id: librariesComponent
         LibraryListTab {
             client: root.client
-            auth: root.auth
             router: root.router
         }
     }
@@ -206,7 +192,6 @@ FocusScope {
     Component {
         id: metadataComponent
         MetadataTab {
-            api: root.api
             client: root.client
             auth: root.auth
         }
@@ -216,7 +201,6 @@ FocusScope {
         id: genresComponent
         GenresTab {
             client: root.client
-            auth: root.auth
         }
     }
 

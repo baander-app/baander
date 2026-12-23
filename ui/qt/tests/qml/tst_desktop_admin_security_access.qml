@@ -15,8 +15,6 @@ TestCase {
         QtObject {
             property bool isAdmin: true
             property bool isSuperAdmin: true
-            property var roles: ["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]
-            function hasRole(role) { return roles.indexOf(role) >= 0 }
         }
     }
 
@@ -242,7 +240,6 @@ TestCase {
         // Ordinary admins cannot clear all; the server requires a super admin.
         const adminAuth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         adminAuth.isSuperAdmin = false;
-        adminAuth.roles = ["ROLE_ADMIN"];
         const adminPage = createPage(api, adminAuth);
         const adminTab = openTab(adminPage, "login-blocks");
         tryCompare(adminTab, "loading", false);
@@ -479,7 +476,6 @@ TestCase {
         api.handler = oauthHandler(state);
         const adminAuth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         adminAuth.isSuperAdmin = false;
-        adminAuth.roles = ["ROLE_ADMIN"];
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
         router.query = { tab: "oauth-clients" };
         const page = createPage(api, adminAuth, router);

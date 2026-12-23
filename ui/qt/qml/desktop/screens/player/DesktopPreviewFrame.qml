@@ -29,8 +29,8 @@ Item {
         y: -root.row * root.height
         width: root.columns * root.width
         height: Math.ceil(root.count / root.columns) * root.height
-        source: path.length > 0 && typeof desktopApi !== "undefined" && desktopApi !== null
-                && typeof desktopApi.imageSource === "function" ? desktopApi.imageSource(path) : path
+        source: path.length > 0 && typeof desktopClient !== "undefined" && desktopClient !== null
+                && typeof desktopClient.imageSource === "function" ? desktopClient.imageSource(path) : path
         asynchronous: true
     }
 }

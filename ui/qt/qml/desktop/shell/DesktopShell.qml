@@ -15,7 +15,6 @@ FocusScope {
     property var controller: typeof appController !== "undefined" ? appController : null
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property var auth: null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var live: typeof desktopLive !== "undefined" ? desktopLive : null
     property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
@@ -48,19 +47,7 @@ FocusScope {
     property alias spotlight: spotlight
     property alias partyPresence: partyPresence
     readonly property var playback: nowPlayingBar.playbackState
-    readonly property bool isSuperAdmin: {
-        const auth = root.auth;
-        if (!auth) return false;
-        if (auth.isSuperAdmin === true) return true;
-        const roles = auth.roles !== undefined ? auth.roles
-            : (auth.memberRoles !== undefined ? auth.memberRoles : null);
-        if (roles && roles.length !== undefined) {
-            for (let i = 0; i < roles.length; ++i) {
-                if (String(roles[i]) === "ROLE_SUPER_ADMIN") return true;
-            }
-        }
-        return auth.role !== undefined && String(auth.role) === "ROLE_SUPER_ADMIN";
-    }
+    readonly property bool isSuperAdmin: root.auth !== null && root.auth.isSuperAdmin === true
 
     signal searchRequested()
     signal toggleSidebarRequested()
@@ -454,7 +441,6 @@ FocusScope {
             router: router
             controller: root.controller
             client: root.client
-            api: root.api
             notificationCenter: notificationCenter
             isAdmin: root.isAdmin
             isSuperAdmin: root.isSuperAdmin
@@ -489,7 +475,6 @@ FocusScope {
             enabled: visible
             controller: root.controller
             client: root.client
-            api: root.api
             isAdmin: root.isAdmin
             panelWidth: root.localSettings && root.localSettings.contextPanelWidth > 0
                 ? root.localSettings.contextPanelWidth : DesktopTheme.layout.contextPanelWidth

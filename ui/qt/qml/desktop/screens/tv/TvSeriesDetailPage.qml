@@ -11,8 +11,6 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
     property string route: ""
@@ -390,10 +388,8 @@ FocusScope {
                         id: nextEpisodeMenu
                         objectName: "seriesNextEpisodeMenu"
                         client: root.client
-                        api: root.api
                         controller: root.controller
                         router: root.router
-                        auth: root.auth
                         kind: "episode"
                         item: root.nextEpisode
                         onChanged: root.refreshProgress()
@@ -681,10 +677,8 @@ FocusScope {
                                 DesktopVideoMenu {
                                     id: episodeMenu
                                     client: root.client
-                                    api: root.api
                                     controller: root.controller
                                     router: root.router
-                                    auth: root.auth
                                     kind: "episode"
                                     item: episodeRow.episode
                                     onChanged: root.refreshProgress()

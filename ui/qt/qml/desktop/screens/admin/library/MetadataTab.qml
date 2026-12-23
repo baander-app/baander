@@ -8,7 +8,6 @@ import "../ops"
 FocusScope {
     id: root
     /** For the dialogs and the section that match albums and videos. */
-    property var api: null
     property var client: null
     property var auth: null
 
@@ -41,25 +40,9 @@ FocusScope {
     property alias musicBrainzMatchDialog: musicBrainzMatchDialog
     property alias videoMatchSection: videoMatchSection
 
-    readonly property bool isSuperAdmin: {
-        if (!root.auth) return false;
-        if (root.auth.isSuperAdmin === true) return true;
-        const roles = root.auth.roles || root.auth.memberRoles || [];
-        for (let i = 0; i < roles.length; ++i) {
-            if (String(roles[i]) === "ROLE_SUPER_ADMIN") return true;
-        }
-        return false;
-    }
+    readonly property bool isSuperAdmin: root.auth !== null && root.auth.isSuperAdmin === true
 
-    readonly property bool canManageProviders: {
-        if (!root.auth) return false;
-        if (root.auth.isAdmin === true || root.auth.isSuperAdmin === true) return true;
-        const roles = root.auth.roles || root.auth.memberRoles || [];
-        for (let i = 0; i < roles.length; ++i) {
-            if (String(roles[i]) === "ROLE_ADMIN" || String(roles[i]) === "ROLE_SUPER_ADMIN") return true;
-        }
-        return false;
-    }
+    readonly property bool canManageProviders: root.auth !== null && root.auth.isAdmin === true
 
     function formatRelativeTime(iso) {
         return iso ? DesktopRelativeTime.format(iso) : "Never";

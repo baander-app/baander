@@ -12,7 +12,7 @@ Column {
 
     property var store: null
     readonly property var client: root.store ? root.store.client : null
-    readonly property var auth: root.store ? root.store.auth : null
+    property var auth: null
     property bool syncingName: false
     property bool savingName: false
     /** The name the profile last gave the field; any other text in it is an unsaved edit. */

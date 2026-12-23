@@ -271,7 +271,6 @@ TestCase {
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, {
             client: client,
             controller: controller,
-            auth: ({ authenticated: true })
         });
         return { api: api, client: client, controller: controller, page: page };
     }

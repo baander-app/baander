@@ -12,7 +12,6 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.home"
     property string title: "Music"
@@ -171,7 +170,6 @@ FocusScope {
                     contextKind: "song"
                     contextItem: entry.song
                     client: page.client
-                    api: page.api
                     controller: page.controller
                     router: page.router
                     auth: page.auth
@@ -207,7 +205,6 @@ FocusScope {
                     selectKind: song.albumId.length > 0 ? "album" : contextKind
                     selectId: song.albumId || song.publicId
                     client: page.client
-                    api: page.api
                     controller: page.controller
                     router: page.router
                     auth: page.auth
@@ -285,7 +282,6 @@ FocusScope {
             item: JSON.parse(model.json)
             subtitle2: String(item.year || "")
             client: page.client
-            api: page.api
             controller: page.controller
             router: page.router
             auth: page.auth

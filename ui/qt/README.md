@@ -21,7 +21,7 @@ both and switches live between them without restarting playback or live sessions
 | `desktop_theme` (`qml/desktop/theme`) | the generated `Baander.DesktopTheme` singleton at web scale | Qt Quick |
 | `desktop_components` (`qml/desktop/components`) | `Baander.Desktop.Components` web-like UI kit (Controls Basic) | `desktop_theme`, Qt Quick Controls 2 |
 | `desktopauth` (`qml/desktop/auth`) | the `Baander.Desktop.Auth` QML module: desktop auth gate and screens | `theme` |
-| `desktop_screens` (`qml/desktop/screens`) | `Baander.Desktop.Screens` route table and placeholder page files | `desktop_components` |
+| `desktop_screens` (`qml/desktop/screens`) | `Baander.Desktop.Screens` route table and pages | `desktop_components` |
 | `desktop_shell` (`qml/desktop/shell`) | `Baander.Desktop.Shell` sidebar, routed content, context panel, now-playing bar, toasts, router and auth gate | `desktop_screens`, `desktop_components` |
 | `app` (`src/app`) | `main`, `UiModeStore`, the TV/desktop windows and QML registration; builds the `baander` executable | all of the above |
 
@@ -230,20 +230,20 @@ needed) switches the active member and lands on the shell. The controller starts
 viewing and lyrics models to that member's client. `EnginePlaybackAdapter` maps playback endpoint commands onto `MusicEngine` and
 `VideoPlayerSession`/`VideoPlaybackEngine`, so local screens and remote sends share the same player. In desktop mode
 the members' endpoints answer a send as busy and only the desktop account's endpoint reaches the engines. `main.cpp`
-creates `DesktopAuthController` and `DesktopApi`, exposes them as `desktopAuth` and `desktopApi`, and `Main.qml`
+creates `DesktopAuthController` and `DesktopClient`, exposes them as `desktopAuth` and `desktopClient`, and `Main.qml`
 passes `DesktopAuthRoot` as the desktop window's auth component. `Main.qml` owns the
 TV and desktop windows, binding `appController`, `uiModeController`, `playbackOverlay` and the desktop auth bridge
 from the context; `AppRoot` and `AppWorkspace` in `Baander.Screens` route the TV screen seams, rail entries, player overlay,
 prompts, member settings, box settings and rail-PIN prompt. Closing either window shuts the live sessions down so every
 member receives a close report.
 
-## Desktop authentication and API bridge
+## Desktop authentication
 
-The desktop mode's first-party session lives in `src/desktop` and is driven through two context properties:
-`desktopAuth` (a `DesktopAuthController`) and `desktopApi` (a `DesktopApi`). When desktop auth signs in, `main.cpp`
+The desktop mode's first-party session lives in `src/desktop` and is driven through the context property
+`desktopAuth` (a `DesktopAuthController`). When desktop auth signs in, `main.cpp`
 passes its `ApiClient` to `AppController::setDesktopSession()`, so music and video delivery, lyrics and player
-preferences use the desktop session whenever no TV box member API is active. `DesktopApi` rewrites image endpoint
-URLs in responses to `image://desktop/<base64url>`; `DesktopImageProvider` fetches those covers, posters, stills
+preferences use the desktop session whenever no TV box member API is active. `DesktopClient::imageSource()` turns the address
+of a picture that needs the account into `image://desktop/<base64url>`; `DesktopImageProvider` fetches those covers, posters, stills
 and portraits through the same DPoP client and caches decoded images. `DesktopAuthController` exposes the
 signed-in profile as `authenticated`, `initializing`, `loading`, `user`/`profile` (`publicId`, `name`, `email`,
 `roles`, `guest`, `hasPassword`, `emailVerified`/`emailVerifiedAt`, `totpEnabled`, `pendingEmail`,
@@ -252,7 +252,7 @@ signed-in profile as `authenticated`, `initializing`, `loading`, `user`/`profile
 state properties. Its invokables are `initialize`, `login(email, password, totpCode, honeypot)`,
 `registerUser(name, email, password)`, `checkRegistrationOpen`, `requestPasswordReset`, `resetPassword`,
 `verifyEmail`, `resendVerificationEmail`, `guestSetupInspect`, `guestSetupPassword`, `logout`, `refreshProfile`,
-`retry`, `setServerUrl`, `clearError`, `clearNotice`, `hasRole`, `verifyDeviceCode`,
+`retry`, `setServerUrl`, `clearError`, `clearNotice`, `probeServer`, `verifyDeviceCode`,
 `decideDeviceAuthorization`, `lookupAuthorization`, `decideAuthorization` and their reset helpers. State and
 operation results are announced with `authenticatedChanged`, `initializingChanged`, `loadingChanged`,
 `profileChanged`, `sessionChanged`, `serverUrlChanged`, `errorMessageChanged`, `noticeChanged`,
@@ -315,31 +315,12 @@ reads the preferences, the sidebar and the open page again. Wire the objects bef
 
 ```cpp
 engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
-engine.rootContext()->setContextProperty(QStringLiteral("desktopApi"), &desktopApi);
+engine.rootContext()->setContextProperty(QStringLiteral("desktopClient"), &desktopClient);
 engine.rootContext()->setContextProperty(QStringLiteral("desktopLive"), &desktopLive);
 ```
 
-`DesktopApi` wraps the session's `ApiClient` for QML screens. Its invokables are `get(path, callback)`,
-`getWithQuery(path, query, callback)`, `post`/`postWithQuery`, `put`/`putWithQuery`, `patch`/`patchWithQuery`,
-`remove`/`del`/`removeWithQuery`, and `request(method, path, body, query, callback)`. The callback is optional;
-every call also emits `responseReady(requestId, response)`. A response map carries `ok`, `status`, `data` (the
-parsed JSON root, or null for an empty/non-JSON body), `error`, `errorCode`, `errorReason`, `retryAfterSeconds`
-and `networkError`; HTTP validation envelopes become a readable message, and a transport failure reports status 0.
-Query maps may carry strings, numbers, booleans or lists (repeated query keys); an empty body map sends no body.
-All calls use the stored session and its DPoP proof, so expiry or a 401 triggers one shared refresh and retry.
-Login, logout and server changes reset the bridge (`resetOccurred`, `sessionChanged`, `readyChanged`), and an
-in-flight request from the previous session answers `ok: false` with `errorCode: session_changed` instead of
-applying stale data. Example:
-
-```qml
-Component.onCompleted: desktopApi.getWithQuery("/api/songs/", { "limit": 50 }, function(response) {
-    if (!response.ok) {
-        console.warn(response.status, response.error);
-        return;
-    }
-    // response.data.data is the API envelope's data array
-})
-```
+Pages read and act through `desktopClient`, which has the client core's operations and states by name:
+`ClientRead` and `ClientActions` take it as their `client`.
 
 Platform WebAuthn passkeys have no Qt implementation in this client: passkey sign-in and guest passkey setup
 are not called, and the screens show the password paths with a note that passkeys require the web app in a
@@ -352,8 +333,8 @@ The rules of signing in are in the [client core](../../packages/baander-client-c
 cover them. The Qt tests cover what the client adds, with a local HTTP server and a QML auth stub:
 
 - `tst_desktop_server_config`: the server URL's defaults and persistence.
-- `tst_desktop_auth`: the controller's property, state and operation names, the private files and a restored session.
-- `tst_desktop_api`: the QML bridge's methods and callbacks, with a token refresh after a 401.
+- `tst_desktop_auth`: the controller's property, state and operation names, the private files, a restored session and the
+  check of a server's address.
 - `tst_desktop_auth_qml`: the state transitions of the auth screens.
 - `tst_desktop_pending_logouts`: a logout without a network, the address it is sent to and the file permissions.
 
@@ -808,8 +789,8 @@ of the artist. `DesktopPlaybackState.track` is what plays, a song or a radio sta
 `stationId`. For a station the bar shows its country and genres, its state and a Stop button, and turns off shuffle,
 previous, next and repeat.
 `DesktopToastOverlay` shows dismissible toasts, each for four seconds. Pages, menus and helpers raise one through the
-`DesktopToasts` singleton, which `DesktopShell` hosts: `failure(response, fallback)` shows the server's message of a
-failed `desktopApi` response, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client.
+`DesktopToasts` singleton, which `DesktopShell` hosts: `refused(answer)` shows why an operation of the client core
+failed, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client.
 While the video player is open they appear above it, in `DesktopToasts.layer`.
 
 `DesktopShortcuts` holds the keyboard shortcuts, with the web client's keys, and `DesktopShortcutsOverlay` lists them
@@ -863,20 +844,17 @@ patterns such as `/music`, `/music/albums`, `/music/albums/:publicId`, `/music/a
 `/movies/:publicId`, `/tv`, `/tv/series/:publicId`, `/search`, `/settings`, `/equalizer`, `/admin`,
 `/admin/library`, party routes and the rest of the web route tree to one QML file under
 `qml/desktop/screens/`. Static segments win over `:param` segments by specificity, query strings stay in
-`router.query`, and unmatched paths load `NotFoundPage.qml`. Each placeholder page file is a small
-`DesktopPlaceholderPage` that shows the page title, route and parameters, with a button back to `/music`. A
-feature replaces a placeholder file with the real screen, keeping the screen contract: a root
+`router.query`, and unmatched paths load `NotFoundPage.qml`. A page is a root
 `Item`/`FocusScope` with `controller`, `params`, `route` properties (the shell also passes `router`), and an
 optional `focusInitial()` function. A screen that also has a `selfNavigating` property follows `router.query` itself: it
-stays loaded while only the query changes, so sorting a list keeps the filters the member has not applied yet. All
-placeholder route entries load through `DesktopRouteView`.
+stays loaded while only the query changes, so sorting a list keeps the filters the member has not applied yet.
 
 ### Auth seam
 
 The desktop authentication layer supplies `DesktopAuthController` and its QML screens. `DesktopRoot` accepts the context
-property `desktopAuth` (any object with `authenticated`, optionally `isAdmin`/`roles`) and `authComponent`
+property `desktopAuth` (any object with `authenticated`, optionally `isAdmin`/`isSuperAdmin`) and `authComponent`
 (`Component`) for the signed-out flow; `Main.qml` wires `DesktopAuthRoot` as that component. The loaded auth
-component inherits the engine context properties, including `desktopAuth`, `desktopApi` and `appController`. When
+component inherits the engine context properties, including `desktopAuth`, `desktopClient` and `appController`. When
 `authenticated` changes to true, the shell replaces the auth screen; logging out or an unauthenticated startup swaps
 back without touching the shell's controller or playback state.
 
@@ -915,7 +893,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopTooltip` | `text`, `shown`, `target`, rendered in `DesktopTooltipLayer` |
 | `DesktopSelection` | singleton with `select(kind, publicId)`, `follow(kind, publicId)` and `shows(kind, publicId)` for the album, artist, song or movie in the context panel, `edit(kind, publicId)` for its metadata form and the signal `saved(kind, item)` |
 | `DesktopFact` | a `label` above its `value`, or a dash when it has none |
-| `DesktopToasts` | singleton with `failure(response, fallback)`, `success(text)`, `error(text)`, `show(text, kind)` |
+| `DesktopToasts` | singleton with `refused(answer)`, `success(text)`, `error(text)`, `show(text, kind)`, `offer(text, actionText, action)` |
 | `DesktopRadio` | singleton for the chosen radio station: `station`, `stationId`, `state`, `statusText`, `play(station)`, `stop()`, `toggle(station)`; see [Radio](#radio-party-media-homes-and-downloads) |
 | `DesktopRelativeTime` | singleton with `format(iso)`, a time as "2h ago", and as a date after a week |
 | `DesktopUuid` | singleton with `create()`, a version 4 UUID for request IDs |
@@ -1139,7 +1117,7 @@ keeps the newest report of each video with the time it was observed. The reports
 signed in and are never sent for another one. A network failure keeps a report. A refusal that cannot succeed later,
 such as 404 for a deleted video, drops it with a notice.
 
-At start `DesktopRoot` calls `desktopApi.probeServer(callback)` once, which sends `GET /live` and waits up to five
+At start `DesktopRoot` calls `desktopAuth.probeServer(done)` once, which sends `GET /live` and waits up to five
 seconds. If the server does not answer or is shutting down, the downloads page opens: in the shell for a signed-in
 account, otherwise in place of the sign-in until its "Sign in" button is used. "Open downloads" on the sign-in screen
 opens the same page.
@@ -1327,8 +1305,7 @@ controls, maximize toggle and resize grips), `tst_typography.qml` (role metadata
 tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings mode action),
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `FakeServer.qml` is the API of a page test: it
 answers from a map of routes, records the requests, can hold its answers back, and announces live changes with
-`live.changed(families)` once `watch(page)` has connected the page. `tst_desktop_api` covers the authenticated API
-bridge, native QML arrays and image URL rewriting. `tst_mpv_music_player` covers what the core's player does with mpv,
+`live.changed(families)` once `watch(page)` has connected the page. `tst_mpv_music_player` covers what the core's player does with mpv,
 and `tst_music_engine` what the core tells the screens; the rules of music playback have their tests in the core.
 `tst_equalizer_integration` runs the page against the real engine; `tst_fonts` checks the bundled font resources and
 variable weights from C++.

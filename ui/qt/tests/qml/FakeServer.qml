@@ -1,7 +1,7 @@
 import QtQuick
 
 /**
- * A `DesktopApi` for page tests. `routes` maps "/path" or "METHOD /path" to the answer's `data`, to a function of the
+ * A server for page tests. `routes` maps "/path" or "METHOD /path" to the answer's `data`, to a function of the
  * query and the body that returns it, or to a `refusal`. Every request is recorded in `requests`.
  */
 QtObject {
@@ -16,12 +16,10 @@ QtObject {
     readonly property QtObject superAdmin: QtObject {
         property bool isAdmin: true
         property bool isSuperAdmin: true
-        property var roles: ["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]
     }
     readonly property QtObject admin: QtObject {
         property bool isAdmin: true
         property bool isSuperAdmin: false
-        property var roles: ["ROLE_ADMIN"]
     }
     /** A live session that is current. Give it to a loaded page with `watch(page)`, then announce with `changed()`. */
     readonly property QtObject live: QtObject {

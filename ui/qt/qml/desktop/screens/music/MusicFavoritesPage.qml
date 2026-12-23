@@ -12,7 +12,6 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.favorites"
     property string title: "Favorites"
@@ -262,7 +261,6 @@ FocusScope {
                                 selects: true
                                 songData: song
                                 client: page.client
-                                api: page.api
                                 controller: page.controller
                                 router: page.router
                                 auth: page.auth
@@ -307,7 +305,6 @@ FocusScope {
                                     kind: page.tab === "artists" ? "artist" : "album"
                                     item: favorite.item
                                     client: page.client
-                                    api: page.api
                                     controller: page.controller
                                     router: page.router
                                     auth: page.auth

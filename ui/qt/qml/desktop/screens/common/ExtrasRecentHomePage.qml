@@ -12,7 +12,6 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string routeName: ""
     property string title: "Media"

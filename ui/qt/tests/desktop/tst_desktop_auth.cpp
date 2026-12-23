@@ -88,8 +88,6 @@ private slots:
             QCOMPARE(controller->guestExpiresAt(), u"2026-12-31T00:00:00+00:00"_s);
             QVERIFY(controller->isAdmin());
             QVERIFY(!controller->isSuperAdmin());
-            QVERIFY(controller->hasRole(u"ROLE_ADMIN"_s));
-            QVERIFY(!controller->hasRole(u"ROLE_SUPER_ADMIN"_s));
             QCOMPARE(controller->profile(), user.toVariantMap());
             QCOMPARE(controller->keyStorageBackend(), u"file"_s);
             QVERIFY(controller->keyStorageSummary().contains(u"Files"_s));
@@ -245,6 +243,29 @@ private slots:
         QCOMPARE(controller->errorMessage(), QString());
         QCOMPARE(controller->name(), u"Alice"_s);
         QVERIFY(ops.isEmpty());
+    }
+
+    void theServerIsProbedWithoutAnAccount()
+    {
+        Fixture fixture;
+        auto server = std::make_unique<LocalHttpServer>();
+        server->setHandler([](const LocalHttpServer::Request &) {
+            return jsonResponse(200, QJsonObject{{u"status"_s, u"ok"_s}});
+        });
+        fixture.setServerUrl(server->baseUrl().toString());
+        auto controller = fixture.controller();
+        QJSEngine engine;
+        engine.evaluate(u"var answers = []"_s);
+        const QJSValue done = engine.evaluate(u"(live => answers.push(live))"_s);
+        const auto answers = [&engine] { return engine.evaluate(u"answers.join()"_s).toString(); };
+
+        controller->probeServer(done);
+        QTRY_COMPARE(answers(), u"true"_s);
+        QCOMPARE(server->requests().size(), 1);
+        QCOMPARE(server->requests().first().path, "/live");
+        server.reset();
+        controller->probeServer(done);
+        QTRY_COMPARE(answers(), u"true,false"_s);
     }
 
     void aGuestLinkHasTheStateNamesOfItsScreen()

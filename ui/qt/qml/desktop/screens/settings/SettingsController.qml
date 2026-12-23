@@ -11,7 +11,6 @@ Item {
     id: root
 
     property var client: null
-    property var auth: null
     property var controller: null
 
     property var settingsMap: ({})

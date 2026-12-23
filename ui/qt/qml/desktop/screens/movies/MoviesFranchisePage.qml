@@ -8,8 +8,6 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
     property string route: ""
@@ -173,10 +171,8 @@ FocusScope {
                     delegate: DesktopMovieCard {
                         movie: JSON.parse(model.json)
                         client: root.client
-                        api: root.api
                         controller: root.controller
                         router: root.router
-                        auth: root.auth
                         onChanged: pageRead.refresh()
                         onAddToCollectionRequested: function(movie) {
                             addDialog.openFor(movie.publicId, movie.title);

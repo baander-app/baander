@@ -55,7 +55,7 @@ TestCase {
     Component {
         id: fakeAuthComponent
         QtObject {
-            property var roles: ["ROLE_ADMIN"]
+            property bool isAdmin: true
         }
     }
 
@@ -154,14 +154,12 @@ TestCase {
         id: cardHostComponent
         Item {
             id: cardHost
-            property var api: null
             property alias card: hostedCard
             property alias client: listRead.client
             ClientRead { id: listRead; name: "movies.list" }
             DesktopMovieCard {
                 id: hostedCard
                 movie: listRead.rows[0]
-                api: cardHost.api
                 client: listRead.client
             }
         }
@@ -284,7 +282,7 @@ TestCase {
             return respondOk({ data: { data: [] } });
         };
         const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
         verify(page !== null);
         settle(api);
@@ -405,7 +403,7 @@ TestCase {
             return respondOk({ data: [], meta: { current_page: 1, last_page: 1 } });
         };
         const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller
+            client: api.client, controller: controller
         });
         settle(api);
         compare(page.errorMessage, "Library offline");
@@ -439,7 +437,7 @@ TestCase {
 
     function makeHome(api, controller, router) {
         const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router || null
+            client: api.client, controller: controller, router: router || null
         });
         settle(api);
         waitForRendering(page);
@@ -569,7 +567,7 @@ TestCase {
         };
         const router = makeRouter(testCase.Window.window.contentItem, "/movies/browse?view=list", "movies");
         const page = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: createTemporaryObject(fakeControllerComponent, testCase), router: router
+            client: api.client, controller: createTemporaryObject(fakeControllerComponent, testCase), router: router
         });
         settle(api);
         waitForRendering(page);
@@ -643,7 +641,7 @@ TestCase {
         };
         api.holding = true;
         const page = createTemporaryObject(detailComponent, window, {
-            api: api, client: api.client, router: makeRouter(window, "/movies/movie-1", "movies"), params: { publicId: "movie-1" }
+            client: api.client, router: makeRouter(window, "/movies/movie-1", "movies"), params: { publicId: "movie-1" }
         });
         for (settle(api); api.held.length > 0; settle(api)) {
             const answers = api.held;
@@ -719,11 +717,11 @@ TestCase {
         compare(page.controller.playViewingCalls[0].videoId, "video-2");
         compare(page.controller.playViewingCalls[0].positionSeconds, 30);
         page.menu.trigger("watched");
-        settle(page.api);
+        settle(page.client.server);
         compare(page.isWatched, true);
         compare(page.watchedButton.text, "Mark as unwatched");
         page.menu.trigger("favorite");
-        settle(page.api);
+        settle(page.client.server);
         compare(page.favoriteButton.text, "Remove from Favorites");
         page.menu.menu.close();
     }
@@ -748,7 +746,7 @@ TestCase {
     }
 
     function chosenVideos(page) {
-        return page.api.requests.filter(call => call.path === "/api/downloads/choices").map(call => call.body.video);
+        return page.client.server.requests.filter(call => call.path === "/api/downloads/choices").map(call => call.body.video);
     }
 
     function test_the_page_downloads_the_chosen_version_and_its_extras() {
@@ -857,7 +855,7 @@ TestCase {
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router, params: { publicId: "movie-1" }
+            client: api.client, controller: controller, router: router, params: { publicId: "movie-1" }
         });
         settle(api);
         compare(page.routeName, "movies.movie");
@@ -973,7 +971,7 @@ TestCase {
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router, auth: auth, params: { publicId: "movie-1" }
+            client: api.client, controller: controller, router: router, auth: auth, params: { publicId: "movie-1" }
         });
         settle(api);
         verify(page.editButton.visible);
@@ -1047,9 +1045,9 @@ TestCase {
         page.editDialog.reject();
 
         const memberAuth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem,
-            { roles: ["ROLE_USER"] });
+            { isAdmin: false });
         const memberPage = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router, auth: memberAuth, params: { publicId: "movie-1" }
+            client: api.client, controller: controller, router: router, auth: memberAuth, params: { publicId: "movie-1" }
         });
         settle(api);
         verify(!memberPage.editButton.visible);
@@ -1063,7 +1061,7 @@ TestCase {
             return respondOk({ data: null });
         };
         const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, params: { publicId: "missing" }
+            client: api.client, controller: controller, params: { publicId: "missing" }
         });
         settle(api);
         compare(page.notFound, true);
@@ -1087,7 +1085,7 @@ TestCase {
             return respondOk({ data: [] });
         };
         const page = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
         settle(api);
         compare(page.routeName, "movies.browse");
@@ -1141,7 +1139,7 @@ TestCase {
             if (path === "/api/movies/genres") return respondOk({ data: [{ slug: "scifi", name: "Science Fiction", count: 3 }] });
             return respondOk({ data: [], meta: { current_page: 1, last_page: 3 } });
         };
-        const page = createTemporaryObject(browseComponent, window, { api: api, client: api.client, router: router });
+        const page = createTemporaryObject(browseComponent, window, { client: api.client, router: router });
         settle(api);
         waitForRendering(page);
         page.genreCombo.optionSelected("scifi");
@@ -1234,7 +1232,7 @@ TestCase {
 
         const detailRouter = makeRouter(testCase.Window.window.contentItem, "/movies/directors/person-1", "movies");
         const directorDetail = createTemporaryObject(directorDetailComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: detailRouter, params: { publicId: "person-1" }
+            client: api.client, controller: controller, router: detailRouter, params: { publicId: "person-1" }
         });
         settle(api);
         compare(directorDetail.director.name, "Mira Jensen");
@@ -1243,7 +1241,7 @@ TestCase {
         directorDetail.navigate("/people/person-1");
 
         const franchise = createTemporaryObject(franchiseComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router, params: { collectionId: "42" }
+            client: api.client, controller: controller, router: router, params: { collectionId: "42" }
         });
         settle(api);
         compare(franchise.displayTitle, "Night Saga");
@@ -1252,7 +1250,7 @@ TestCase {
         verify(findChild(franchise, "franchiseMoviesTitle").visible);
 
         const favorites = createTemporaryObject(favoritesComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
         settle(api);
         compare(favorites.gridRepeater.count, 1);
@@ -1262,7 +1260,7 @@ TestCase {
         compare(requestsFor(api, "GET", "/api/user/movies/loved")[1].query.page, 2);
 
         const recent = createTemporaryObject(recentComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
         settle(api);
         compare(recent.gridRepeater.count, 1);
@@ -1301,7 +1299,7 @@ TestCase {
             return respondOk({ data: null });
         };
         const card = createTemporaryObject(cardHostComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client
+            client: api.client
         }).card;
         card.controller = controller;
         card.router = router;
@@ -1424,7 +1422,7 @@ TestCase {
 
         const detailRouter = makeRouter(testCase.Window.window.contentItem, "/movies/collections/col-1", "movies");
         const detail = createTemporaryObject(collectionDetailComponent, testCase.Window.window.contentItem, {
-            api: api, client: api.client, controller: controller, router: detailRouter, params: { publicId: "col-1" }
+            client: api.client, controller: controller, router: detailRouter, params: { publicId: "col-1" }
         });
         settle(api);
         compare(detail.collection.name, "Friday Picks");
@@ -1507,7 +1505,7 @@ TestCase {
         const router = makeRouter(host, "/movies/browse", "movies");
         const controller = createTemporaryObject(fakeControllerComponent, host);
         const page = createTemporaryObject(browseComponent, host, {
-            api: api, client: api.client, controller: controller, router: router
+            client: api.client, controller: controller, router: router
         });
         verify(page !== null);
         wait(20);

@@ -15,8 +15,6 @@ TestCase {
         QtObject {
             property bool isAdmin: true
             property bool isSuperAdmin: true
-            property var roles: ["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]
-            function hasRole(role) { return roles.indexOf(role) >= 0 }
         }
     }
 
@@ -97,7 +95,6 @@ TestCase {
     function createFakeAuth(superAdmin) {
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         auth.isSuperAdmin = superAdmin;
-        auth.roles = superAdmin ? ["ROLE_ADMIN", "ROLE_SUPER_ADMIN"] : ["ROLE_ADMIN"];
         return auth;
     }
 
@@ -132,7 +129,6 @@ TestCase {
         const nonAdmin = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         nonAdmin.isAdmin = false;
         nonAdmin.isSuperAdmin = false;
-        nonAdmin.roles = [];
         const page = createPage(api, nonAdmin);
         compare(page.routeName, "admin.library");
         compare(page.title, "Library");
@@ -142,7 +138,7 @@ TestCase {
 
         const admin = createFakeAuth(true);
         const unavailablePage = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, {
-            api: null, auth: admin
+            client: null, auth: admin
         });
         wait(0);
         verify(unavailablePage.unavailableState.visible);

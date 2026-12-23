@@ -12,7 +12,6 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
@@ -62,19 +61,7 @@ FocusScope {
         ? Math.max(0, Math.min(1, Number(root.movie.progress))) : 0
     readonly property int tmdbCollectionId: root.hasMovie && root.movie.tmdbCollectionId !== undefined
         && root.movie.tmdbCollectionId !== null ? Number(root.movie.tmdbCollectionId) : 0
-    readonly property bool canEditMovie: {
-        if (!root.auth) return false;
-        if (root.auth.isAdmin === true || root.auth.isSuperAdmin === true) return true;
-        const roles = root.auth.roles || root.auth.memberRoles || [];
-        for (let i = 0; i < roles.length; ++i) {
-            const role = String(roles[i]);
-            if (role === "ROLE_ADMIN" || role === "ROLE_SUPER_ADMIN") return true;
-        }
-        if (typeof root.auth.hasRole === "function") {
-            return root.auth.hasRole("ROLE_ADMIN") === true || root.auth.hasRole("ROLE_SUPER_ADMIN") === true;
-        }
-        return false;
-    }
+    readonly property bool canEditMovie: root.auth !== null && root.auth.isAdmin === true
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && (root.notFound || !root.hasMovie)
     readonly property string emptyText: root.notFound ? "This movie is no longer in your library."
         : "Could not load this movie."
@@ -578,10 +565,8 @@ FocusScope {
     DesktopVideoMenu {
         id: videoMenu
         client: root.client
-        api: root.api
         controller: root.controller
         router: root.router
-        auth: root.auth
         // The id is known before the movie, and the favorite state is read by it.
         item: root.movie || ({ publicId: root.movieId })
         videoId: root.selectedVideoId

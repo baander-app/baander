@@ -10,7 +10,6 @@ Rectangle {
     id: root
     property var controller: null
     property var client: null
-    property var api: null
     property bool isAdmin: false
     property string activeTab: "nowPlaying"
     property int panelWidth: DesktopTheme.layout.contextPanelWidth
@@ -253,7 +252,6 @@ Rectangle {
             anchors.fill: parent
             visible: root.activeTab === "details"
             client: root.client
-            api: root.api
             controller: root.controller
             playback: playback
             isAdmin: root.isAdmin

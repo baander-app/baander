@@ -111,7 +111,6 @@ TestCase {
             property bool authenticated: true
             property string publicId: "viewer1"
             property bool isAdmin: false
-            property var roles: []
         }
     }
 
@@ -179,7 +178,7 @@ TestCase {
     function openBrowse(routes, view) {
         const api = createApi(routes);
         const page = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: createController(), router: createRouter(view ? { view: view } : {}),
+            client: createClient(api), controller: createController(), router: createRouter(view ? { view: view } : {}),
             auth: createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
         });
         tryVerify(() => !page.view.read.loading);
@@ -188,7 +187,7 @@ TestCase {
 
     function openSongs(api) {
         const page = createTemporaryObject(songsComponent, testCase.Window.window.contentItem, {
-            client: createClient(api), api: api, controller: createController(), router: createRouter(),
+            client: createClient(api), controller: createController(), router: createRouter(),
             auth: createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
         });
         const browser = page.columnBrowser;
@@ -390,7 +389,7 @@ TestCase {
     function test_song_list_sorts_from_its_header_and_reads_on_near_its_end() {
         const page = openBrowse(testCase.songRoutes, "list");
         const view = page.view;
-        const query = () => page.api.lastRequest("GET", "/api/songs/").query;
+        const query = () => page.client.server.lastRequest("GET", "/api/songs/").query;
         const count = findChild(page, "musicBrowseListCount");
         compare(count.text, "300 songs");
         tryVerify(() => Math.abs((count.y + count.height / 2) - count.parent.height / 2) < 1.5, 1000,
@@ -404,7 +403,7 @@ TestCase {
 
         const year = findChild(view.header, "musicListHeader-year");
         const ordered = (sort, order) => {
-            asked(page.api, "/api/songs/", query => query.sort === sort && query.order === order);
+            asked(page.client.server, "/api/songs/", query => query.sort === sort && query.order === order);
             tryCompare(view.read, "loading", false);
         };
         mouseClick(year, 10, 10);
@@ -537,7 +536,7 @@ TestCase {
         tryVerify(() => groups().length === 2);
         view.loadMore.button.activate();
         tryVerify(() => !view.loadMore.visible);
-        compare(page.api.lastRequest("GET", "/api/activity/history").query.offset, 2);
+        compare(page.client.server.lastRequest("GET", "/api/activity/history").query.offset, 2);
         compare(groups(), [["Today", 1], ["Older", 1]]);
 
         const row = findChild(page, "musicActivityRow-act1");
@@ -564,10 +563,10 @@ TestCase {
         mouseClick(cards.itemAtIndex(1).titleText);
         compare(page.router.navigations, ["/music/artists/artist2", "/music/albums/album2"]);
 
-        const read = page.api.requests.length;
+        const read = page.client.server.requests.length;
         verify(page.refreshButton.visible);
         page.refreshButton.activate();
-        tryVerify(() => page.api.requests.length === read + 1);
+        tryVerify(() => page.client.server.requests.length === read + 1);
     }
 
     function test_browse_shows_a_failure_with_retry_and_an_empty_library() {
@@ -575,7 +574,7 @@ TestCase {
         const state = page.view.stateView;
         verify(state.errorState.visible);
         compare(state.errorMessage, "Catalog unavailable");
-        page.api.routes = { "GET /api/albums/": ok(envelope([], { current_page: 1, last_page: 1, per_page: 24, total: 0 })) };
+        page.client.server.routes = { "GET /api/albums/": ok(envelope([], { current_page: 1, last_page: 1, per_page: 24, total: 0 })) };
         state.errorState.retryButton.activate();
         tryVerify(() => state.emptyState.visible);
     }

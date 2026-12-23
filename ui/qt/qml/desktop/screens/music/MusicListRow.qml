@@ -13,7 +13,6 @@ FocusScope {
     /** The `MusicListColumns` that the header above shares. */
     required property var layout
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
@@ -120,7 +119,6 @@ FocusScope {
         objectName: "musicListRowContextMenu"
         contextItem: root.song
         client: root.client
-        api: root.api
         controller: root.controller
         router: root.router
         auth: root.auth

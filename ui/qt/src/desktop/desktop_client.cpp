@@ -3,6 +3,7 @@
 #include "core/bridge/qt_loop_host.h"
 #include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_downloads.h"
+#include "desktop/desktop_image_source.h"
 #include "desktop/desktop_live.h"
 
 #include "baander/client/app/download_names.h"
@@ -22,5 +23,7 @@ DesktopClient::~DesktopClient()
 {
     emit ending();
 }
+
+QString DesktopClient::imageSource(const QString &url) const { return desktopImageSource(url); }
 
 } // namespace baander::desktop

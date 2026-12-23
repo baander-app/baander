@@ -12,7 +12,6 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.artist"
     property string title: "Artist"
@@ -169,7 +168,6 @@ FocusScope {
         objectName: "musicArtistHeaderMenu"
         parent: header
         client: page.client
-        api: page.api
         controller: page.controller
         router: page.router
         auth: page.auth
@@ -270,7 +268,6 @@ FocusScope {
                         item: JSON.parse(model.json)
                         subtitle2: String(item.year || "")
                         client: page.client
-                        api: page.api
                         controller: page.controller
                         router: page.router
                         auth: page.auth

@@ -11,7 +11,6 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.songs"
     property string title: "Songs"
@@ -49,7 +48,6 @@ FocusScope {
             width: parent.width
             height: parent.height - 48
             client: page.client
-            api: page.api
             controller: page.controller
             router: page.router
             auth: page.auth

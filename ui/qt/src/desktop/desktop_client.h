@@ -21,6 +21,9 @@ public:
     /** `party` follows the account's party. All of them have to outlive it. */
     DesktopClient(DesktopAuthController *auth, DesktopLive *live, DesktopDownloads *downloads, client::PartyClient *party, QObject *parent = nullptr);
     ~DesktopClient() override;
+
+    /** The source for an Image: a picture that needs the account's credentials goes through DesktopImageProvider. */
+    Q_INVOKABLE QString imageSource(const QString &url) const;
 };
 
 } // namespace baander::desktop

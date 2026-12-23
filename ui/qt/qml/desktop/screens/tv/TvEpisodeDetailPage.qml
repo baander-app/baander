@@ -11,8 +11,6 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var router: null
     property var params: ({})
     property string route: ""
@@ -130,10 +128,8 @@ FocusScope {
     DesktopVideoMenu {
         id: videoMenu
         client: root.client
-        api: root.api
         controller: root.controller
         router: root.router
-        auth: root.auth
         kind: "episode"
         item: root.episode
         showOpenDetails: false
