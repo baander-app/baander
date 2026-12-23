@@ -352,7 +352,9 @@ operations such as pipes, redirection or variable expansion.
 `make dev-update` requests an immediate remote-master check. `--retry` retries a
 failed build after its cause has been corrected. Inspect `make dev-status` before
 using `make dev-recover`; recovery reconciles a blocked attempt after database
-history has been checked. It does not reverse a migration. `make restart` refreshes
+history has been checked. It does not reverse a migration. When the attempt has not
+changed the database and Docker no longer has its images, for example after
+`docker system prune --all`, recovery builds the release again. `make restart` refreshes
 the selected instance. `make ssh`, `make logs`, and dependency or migration commands
 use the same explicit instance selection.
 

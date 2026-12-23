@@ -527,6 +527,35 @@ final class DevelopmentActivationTest extends TestCase
         self::assertSame(['Version.php' => 'confirmed'], $saved['migration_hashes']);
     }
 
+    /** @return iterable<string,array{bool,string}> */
+    public static function attemptsWithLostImages(): iterable
+    {
+        yield 'before any database change' => [false, 'rebuilt'];
+        yield 'after a database change' => [true, 'new'];
+    }
+
+    #[DataProvider('attemptsWithLostImages')]
+    public function testRecoveryReplacesAnAttemptWhoseImagesLeftTheDaemonOnlyBeforeADatabaseChange(bool $mutated, string $running): void
+    {
+        $rebuilt = array_replace($this->new, ['revision' => 'rebuilt']);
+        $rebuilt['images']['app_image']['resolvedId'] = 'rebuilt-app';
+        $this->store->save('persistent', array_replace($this->instance, [
+            'phase' => 'blocked', 'prepared_release' => $this->new, 'database_mutation_started' => $mutated,
+        ]));
+        file_put_contents($this->root . '/missing-images.json', json_encode([$this->new['images']['app_image']['resolvedId']], JSON_THROW_ON_ERROR));
+        $builder = $this->createMock(ReleaseBuilder::class);
+        $builder->expects($mutated ? self::never() : self::once())->method('prepare')->willReturn($rebuilt);
+        $this->updater->builder = $builder;
+        $database = $this->createStub(Database::class);
+        $database->method('inspect')->willReturn(['fresh' => false, 'pending' => [], 'migration_hashes' => ['confirmed']]);
+        $this->updater->database = $database;
+
+        $this->updater->recover('persistent');
+
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', $running], [$saved['phase'], $saved['running_revision']]);
+    }
+
     /** @return iterable<string,array{bool,bool}> */
     public static function failedRecoveries(): iterable
     {

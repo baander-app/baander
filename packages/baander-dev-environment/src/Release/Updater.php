@@ -587,12 +587,20 @@ class Updater
             $recovering = true;
             $release = $instance['prepared_release'];
             ReleaseContract::fromArray($release)->validateInputs($instance);
+            $adopting = !empty($instance['adoption']) && empty($instance['ownership_transferred']);
+            if (!$adopting && empty($instance['database_mutation_started']) && !$this->resolves($instance, $release)) {
+                // The attempt left the database as it was, so a release prepared anew can replace
+                // one whose images left the daemon.
+                $release = $this->prepare($instance);
+                $this->save($instance, ['target_revision' => $release['revision'], 'prepared_release' => $release]);
+                $this->activate($instance, $release);
+                return;
+            }
             $instance['media'] = $release['effective']['media'];
             $instance['libraries'] = $release['effective']['libraries'];
             foreach (['state_mounts', 'volumes', 'postgres_image', 'redis_image'] as $field) {
                 $instance[$field] = $release['effective'][$field];
             }
-            $adopting = !empty($instance['adoption']) && empty($instance['ownership_transferred']);
             if ($adopting) {
                 $docker = $this->connections->client($instance['docker']);
                 $docker->validateIdentity();
