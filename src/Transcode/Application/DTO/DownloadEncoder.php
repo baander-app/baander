@@ -21,7 +21,7 @@ final readonly class DownloadEncoder
      * @param string $codec one of CODECS
      * @param string $device the device node a hardware encoder opens, empty for software and NVENC
      * @param array<int, array<string, string>> $controls by bit depth, the rate control that passed for each rate
-     *        mode value: `crf`, `cq`, `icq` or `qvbr` for the quality mode, `vbr` for the bitrate and size modes
+     *        mode value: `crf`, `qp`, `cq`, `icq`, `qvbr` or `cqp` for the quality mode, `vbr` for the bitrate and size modes
      */
     public function __construct(
         public string $encoder,

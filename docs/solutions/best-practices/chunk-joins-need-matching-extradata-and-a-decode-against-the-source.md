@@ -72,7 +72,7 @@ Whether the chunks' extradata match depends on the encoder and its options:
 | libx265 | Its info SEI, which carries the option string with the rate (`bitrate=500 vbv-bufsize=1000 vbv-maxrate=750`) | `-x265-params info=0` (the qualification sets `log-level=error:info=0`) |
 | libx265 | The level, derived from the VBV peak rate and buffer: 2.1 at a 750 kbit/s peak, 3 at 6 Mbit/s (ffprobe reports `general_level_idc`, 63 and 90) | A pinned level, `-x265-params level-idc=4` |
 | libx264 | The level, derived the same way: 3.0 at a 750 kbit/s peak, 3.2 at 15 Mbit/s | A pinned level, `-level 4.0` |
-| h264_vaapi | In VBR, a header that differs between chunks at different rates; the implementing agent attributed it to the rate written into the header | None found; it qualified in QVBR only |
+| h264_vaapi | In VBR, a header that differs between chunks at different rates; the implementing agent attributed it to the rate written into the header | None found; only its quality mode qualifies, whose chunks share one rate |
 
 The qualification does not pin a level. It keeps both chunks' peaks inside one level
 instead (`CHUNK_BITRATES`, 500 and 1,000 kbit/s average with peaks at 1.5 times), and
@@ -165,8 +165,19 @@ repeated it:
 | `h264_vaapi` | 8 bits: quality through QVBR | ICQ, as above; VBR: `The chunks and their join carry different global headers`, chunk 1's hash differing and the join's equal to chunk 0's |
 | `hevc_vaapi` | nothing | ICQ, as above; QVBR and VBR at 8 and 10 bits: `The joined file does not match its source`, at 5.1 to 5.4 dB |
 
-AMD's VAAPI driver offers no ICQ, so on that GPU the VAAPI quality mode exists only
-through QVBR. The implementing agent reported that the qualification adds about 8 s
+AMD's VAAPI driver offers no ICQ, and the QVBR of the table above controls no quality: the
+driver accepts QVBR's quality value and ignores it. On 2026-12-23, on the same GPU with
+the worker image's Mesa 25.0.7, ten seconds of a film at QVBR 14, 24 and 34 with
+`-b:v 20M -maxrate 30M` came out at 5,446 kbit/s each from `h264_vaapi` and at 58,115
+kbit/s each from `av1_vaapi`, above the peak it was given. Neither the header comparison
+nor the decode can see that, so the qualification now also encodes the first chunk at a
+quality value 20 coarser and rejects a control whose file is not at least a quarter
+smaller; the software encoders' files come out at 8% to 18% of the size. Constant QP
+follows its value on that GPU (a minute of the film from `h264_vaapi` took 11.9 Mbit/s at
+14 and 0.5 Mbit/s at 32), so it is the third control the quality mode tries, and the one
+both VAAPI encoders now qualify with.
+
+The implementing agent reported that the qualification adds about 8 s
 (7.9 s measured) to a media worker's first start per FFmpeg build without hardware,
 and about 12 s (12.2 s) with VAAPI on that GPU. Later starts read the result from
 `encoder-qualification/download-<key>.json` under `CONVERT_STORAGE_PATH`, keyed by
@@ -178,8 +189,9 @@ the FFmpeg binary's hash and every check command.
   their flags only against the CI FFmpeg's `ffmpeg -h encoder=` option lists.
 - `hevc_vaapi` was tried only under `hvc1`. A join tagged `hev1`, which keeps
   parameter sets in the samples, was not tried.
-- No GPU run was repeated for this document. The `hevc_vaapi`, `h264_vaapi` and
-  `av1_vaapi` results above are the implementing agent's.
+- The results in the table of the one-off hardware run are the implementing agent's. A run
+  of the qualification with the quality check, on 2026-12-23 on the same GPU, again left
+  `hevc_vaapi` out and left `h264_vaapi` without the bitrate modes.
 - The tests in
   `tests/Unit/Transcode/Infrastructure/FFmpeg/DownloadEncoderQualificationMediaTest.php`
   hold each check's rejection path. `testARateModeWhoseChunksCarryDifferentGlobalHeadersIsLeftOut`

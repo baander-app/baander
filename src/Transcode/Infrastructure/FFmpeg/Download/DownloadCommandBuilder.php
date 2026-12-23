@@ -232,6 +232,7 @@ final readonly class DownloadCommandBuilder
             'crf' => ['-crf', $quality],
             'qp' => ['-qp', $quality],
             'icq' => ['-rc_mode', 'ICQ', '-global_quality', $quality],
+            'cqp' => ['-rc_mode', 'CQP', '-global_quality', $quality],
             'qvbr' => ['-rc_mode', 'QVBR', '-global_quality', $quality, ...$rate->averageOptions()],
             'vbr' => match (true) {
                 $video->encoder->encoder === 'libsvtav1' => ['-b:v', (string) $rate->bitrate],

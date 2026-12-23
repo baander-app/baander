@@ -24,7 +24,6 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
 {
     private const array EVERY_MODE = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
 
-
     private string $directory;
 
     private WarningLog $log;
@@ -98,6 +97,21 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
         self::assertSame(['libx264 crf 8', 'libx264 vbr 8'], $this->failedChecks('does not match its source'));
     }
 
+    public function testAQualityControlThatEncodesEveryValueAlikeIsLeftOut(): void
+    {
+        $ignoresTheValue = static function (array $command): array {
+            $value = array_search('-crf', $command, true);
+
+            return $value === false ? $command : array_replace($command, [$value + 1 => '23']);
+        };
+
+        $result = $this->qualification(only: ['libx264'], rewrite: $ignoresTheValue)->qualify();
+
+        self::assertNotNull($result);
+        self::assertSame(['libx264' => [8 => ['bitrate' => 'vbr', 'size' => 'vbr']]], self::controls($result));
+        self::assertSame(['libx264 crf 8'], $this->failedChecks('does not follow its quality value'));
+    }
+
     public function testAVulkanDeviceWhoseReshapeMissesTheKnownAnswerIsNotRecorded(): void
     {
         // Without the RPU the profile 5 clip shows IPT as YCbCr, about 20 dB from its reference.
@@ -146,7 +160,7 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
                 $checks[] = $command[(int) array_search('-c:v', $command, true) + 1] . ' ' . $command[(int) array_search('-rc_mode', $command, true) + 1];
             }
         }
-        $controls = ['ICQ', 'QVBR', 'VBR'];
+        $controls = ['ICQ', 'QVBR', 'CQP', 'VBR'];
         $tried = static fn (string $encoder): array => array_map(static fn (string $control): string => $encoder . ' ' . $control, $controls);
         self::assertSame([...$tried('h264_vaapi'), ...$tried('hevc_vaapi'), ...$tried('hevc_vaapi'), ...$tried('av1_vaapi'), ...$tried('av1_vaapi')], $checks);
     }

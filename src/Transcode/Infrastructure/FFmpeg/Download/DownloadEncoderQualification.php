@@ -27,8 +27,9 @@ use Psr\Log\LoggerInterface;
  * header as the file they join into, and that file decodes in software, without errors, to frames
  * that match the source. In the bitrate modes the second chunk takes twice the first chunk's rate, as
  * the chunks of one download take different rates. H.264 is checked at 8 bits, HEVC and AV1 at 8
- * and 10 bits, and VVC at 10 bits, the depths a download writes them at. A rate mode an encoder
- * fails at a bit depth is left out, with the reason logged.
+ * and 10 bits, and VVC at 10 bits, the depths a download writes them at. A quality control must also
+ * follow its value: a driver can accept a control and encode every value alike. A rate mode an
+ * encoder fails at a bit depth is left out, with the reason logged.
  *
  * libplacebo is then checked on each Vulkan device the worker has: lavapipe, and on a VAAPI worker
  * the GPU's Vulkan device derived from its VAAPI device. A device qualifies when it reshapes the
@@ -63,6 +64,12 @@ class DownloadEncoderQualification
 
     /** The quality mode's constant quality value for each software encoder: each encoder's documented default. */
     private const array CRF = ['libx264' => 23, 'libx265' => 28, 'libsvtav1' => 35, 'libvvenc' => 32];
+
+    /** How much coarser a quality value the control is tried with, on FFmpeg's scale of about 51 values. */
+    private const int COARSER_QUALITY = 20;
+
+    /** The most of the first chunk's size its coarser encode may have; every software encoder writes less than a fifth. */
+    private const float COARSER_SIZE = 0.75;
 
     /** The lowest PSNR, in dB, at which a decoded frame still matches its source frame; HardwareCapabilitiesProber explains the bound. */
     private const float MINIMUM_PSNR = 25.0;
@@ -182,10 +189,16 @@ class DownloadEncoderQualification
         }
         try {
             $commands = $this->commands($encoder, $bitDepth, $control, $work);
-            foreach ([...$commands['encodes'], $commands['join']] as $command) {
+            foreach ([...$commands['encodes'], ...$commands['coarser'], $commands['join']] as $command) {
                 $result = $this->exec($command);
                 if ($result['code'] !== 0) {
                     return $this->rejects($encoder, $bitDepth, $control, self::failureReason($result['error']));
+                }
+            }
+            if ($commands['coarser'] !== []) {
+                [$size, $coarser] = [(int) filesize($work . '/chunk-0.mp4'), (int) filesize($work . '/coarser.mp4')];
+                if ($coarser > self::COARSER_SIZE * $size) {
+                    return $this->rejects($encoder, $bitDepth, $control, sprintf('The control does not follow its quality value: %d bytes, and %d at a value %d coarser.', $size, $coarser, self::COARSER_QUALITY));
                 }
             }
             $headers = array_map(fn (array $probe): string => trim($this->exec($probe)['output']), $commands['probes']);
@@ -400,23 +413,24 @@ class DownloadEncoderQualification
     }
 
     /**
-     * The commands of one check: the two chunk encodes, their join, the global header probes of
-     * both chunks and the join, and the join's decode beside the source.
+     * The commands of one check: the two chunk encodes, for a quality control the first chunk's
+     * coarser encode, the chunks' join, the global header probes of both chunks and the join, and
+     * the join's decode beside the source.
      *
-     * @return array{encodes: list<list<string>>, join: list<string>, probes: list<list<string>>, decode: list<string>}
+     * @return array{encodes: list<list<string>>, coarser: list<list<string>>, join: list<string>, probes: list<list<string>>, decode: list<string>}
      */
     private function commands(string $encoder, int $bitDepth, string $control, string $work): array
     {
         $accelerator = HardwareAccelerator::fromEncoderName($encoder);
-        $encode = fn (int $chunk): array => [
+        $encode = fn (int $chunk, string $file, int $coarser = 0): array => [
             $this->ffmpegPath, '-nostdin', '-y', '-hide_banner', '-loglevel', 'level+error',
             ...$this->deviceArguments($accelerator),
             ...FFmpegArguments::inputClause(self::source($chunk, 1), FFmpegInputKind::GeneratedSource),
             ...self::pictureOptions($accelerator, $bitDepth),
             '-c:v', $encoder,
             ...self::encoderOptions($encoder),
-            ...self::rateControl($encoder, $control, $chunk),
-            '-an', '-f', 'mp4', sprintf('%s/chunk-%d.mp4', $work, $chunk),
+            ...self::rateControl($encoder, $control, $chunk, $coarser),
+            '-an', '-f', 'mp4', $work . '/' . $file,
         ];
         $probe = fn (string $file): array => [
             $this->ffprobePath, '-v', 'error', '-select_streams', 'v:0',
@@ -426,7 +440,8 @@ class DownloadEncoderQualification
         ];
 
         return [
-            'encodes' => [$encode(0), $encode(1)],
+            'encodes' => [$encode(0, 'chunk-0.mp4'), $encode(1, 'chunk-1.mp4')],
+            'coarser' => $control === 'vbr' ? [] : [$encode(0, 'coarser.mp4', self::COARSER_QUALITY)],
             'join' => [
                 $this->ffmpegPath, '-nostdin', '-y', '-hide_banner', '-loglevel', 'level+error',
                 ...FFmpegArguments::inputClause($work . '/chunks.ffconcat', FFmpegInputKind::DownloadChunkList),
@@ -561,7 +576,8 @@ class DownloadEncoderQualification
 
     /**
      * The constant-quality controls the quality mode tries, in order. VAAPI drivers support ICQ or
-     * QVBR, or neither; without one the encoder has no quality mode.
+     * QVBR, or accept QVBR and ignore its value, as Mesa 25.0.7 does on RDNA4; constant QP follows.
+     * Without a control the encoder has no quality mode.
      *
      * @return list<string>
      */
@@ -575,7 +591,7 @@ class DownloadEncoderQualification
             HardwareAccelerator::None => ['crf'],
             HardwareAccelerator::Nvenc => ['cq'],
             HardwareAccelerator::Qsv => ['icq'],
-            HardwareAccelerator::Vaapi => ['icq', 'qvbr'],
+            HardwareAccelerator::Vaapi => ['icq', 'qvbr', 'cqp'],
             HardwareAccelerator::Amf => ['qvbr'],
             HardwareAccelerator::VideoToolbox => [],
         };
@@ -645,24 +661,26 @@ class DownloadEncoderQualification
     /**
      * The rate control's options for one chunk. The bitrate control is one-pass VBR under a peak rate:
      * x264 and x265 with their VBV buffer, SVT-AV1 without a peak, which it refuses outside CRF, and
-     * the hardware encoders with their look-ahead where they have one.
+     * the hardware encoders with their look-ahead where they have one. $coarser raises a quality
+     * control's value, on AV1's constant QP by the five steps of its quantizer index to a QP step.
      *
      * @return list<string>
      */
-    private static function rateControl(string $encoder, string $control, int $chunk): array
+    private static function rateControl(string $encoder, string $control, int $chunk, int $coarser = 0): array
     {
         $accelerator = HardwareAccelerator::fromEncoderName($encoder);
         $peak = static fn (int $rate): array => ChunkRate::average(DownloadRateMode::Bitrate, $rate)->averageOptions();
         $rate = self::CHUNK_BITRATES[$chunk];
 
         return match ($control) {
-            'crf' => ['-crf', (string) self::CRF[$encoder]],
-            'qp' => ['-qp', (string) self::CRF[$encoder]],
-            'cq' => ['-rc', 'vbr', '-cq', '28', '-b:v', '0', '-rc-lookahead', '20'],
-            'icq' => [...($accelerator === HardwareAccelerator::Vaapi ? ['-rc_mode', 'ICQ'] : []), '-global_quality', '25'],
+            'crf' => ['-crf', (string) (self::CRF[$encoder] + $coarser)],
+            'qp' => ['-qp', (string) (self::CRF[$encoder] + $coarser)],
+            'cqp' => ['-rc_mode', 'CQP', '-global_quality', (string) ((25 + $coarser) * (self::codec($encoder) === 'av1' ? 5 : 1))],
+            'cq' => ['-rc', 'vbr', '-cq', (string) (28 + $coarser), '-b:v', '0', '-rc-lookahead', '20'],
+            'icq' => [...($accelerator === HardwareAccelerator::Vaapi ? ['-rc_mode', 'ICQ'] : []), '-global_quality', (string) (25 + $coarser)],
             'qvbr' => $accelerator === HardwareAccelerator::Vaapi
-                ? ['-rc_mode', 'QVBR', '-global_quality', '25', ...$peak(self::QUALITY_PEAK_BITRATE)]
-                : ['-rc', 'qvbr', '-qvbr_quality_level', '23', ...$peak(self::QUALITY_PEAK_BITRATE)],
+                ? ['-rc_mode', 'QVBR', '-global_quality', (string) (25 + $coarser), ...$peak(self::QUALITY_PEAK_BITRATE)]
+                : ['-rc', 'qvbr', '-qvbr_quality_level', (string) (23 + $coarser), ...$peak(self::QUALITY_PEAK_BITRATE)],
             'vbr' => match ($accelerator) {
                 HardwareAccelerator::None => $encoder === 'libsvtav1' ? ['-b:v', (string) $rate] : $peak($rate),
                 HardwareAccelerator::Nvenc => ['-rc', 'vbr', ...$peak($rate), '-rc-lookahead', '20', '-multipass', 'fullres'],
