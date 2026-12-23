@@ -44,6 +44,7 @@ public:
 
     /** The player has to outlive its time here. Without one the device refuses media. */
     void setPlayer(PlaybackAdapter *player);
+    PlaybackAdapter *player() const { return player_; }
 
     void start();
     /** Releases the member. `done` follows when the device is registered again, which waits for a connection. */

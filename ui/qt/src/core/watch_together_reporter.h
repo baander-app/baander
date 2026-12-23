@@ -7,7 +7,6 @@
 
 #include <QJsonObject>
 #include <QString>
-#include <QStringList>
 
 #include <functional>
 
@@ -27,8 +26,6 @@ public:
     void setApiResolver(ApiResolver resolver) { apiResolver_ = std::move(resolver); }
     /** Takes the place of the members' clients. */
     void setQueue(Queue queue) { queue_ = std::move(queue); }
-    void setExcludedMemberIds(const QStringList &memberIds);
-    void clearExcludedMemberIds() { reporter_.setExcluded({}); }
 
 private:
     void send(const QString &memberId, const QString &path, const QJsonObject &body);

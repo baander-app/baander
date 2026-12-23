@@ -39,8 +39,6 @@ public:
 
     void setPlayer(client::PlaybackAdapter *player);
     void setAdapter(PlaybackAdapter *adapter);
-    client::PlaybackAdapter *player() const { return player_; }
-    void setPrepareGate(PlaybackEndpointClient::PrepareGate gate) { endpoint_.setPrepareGate(std::move(gate)); }
 
     void stop() { session_->end(); }
     void queueReport(const QString &path, const QJsonObject &body);
@@ -54,7 +52,6 @@ private:
     ApiClient api_;
     LiveSocket socket_;
     PlaybackEndpointClient endpoint_;
-    client::PlaybackAdapter *player_ = nullptr;
     /** A player with Qt's types. */
     std::optional<CorePlaybackAdapter> adapter_;
     client::Scope scope_;

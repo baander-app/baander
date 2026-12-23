@@ -84,8 +84,41 @@ menu on the live socket and over HTTP, stores its films and button pictures as f
 the viewer's keys. The app plays the file in `film()`, lays the picture in `highlight()` over it,
 and gives `titleRequest()` to `VideoSession` when `changed` says that the disc started a title.
 
+## Watching together
+
 `WatchTogether` in `src/members` is the group of members who watch on a shared device.
 `WatchTogetherReporter` sends the progress of the member who started to the others.
+
+`WatchTogetherAccess` asks the server for a title with the account of each member. `look()` is for the
+page of a title and `beforeStart()` for its start, which waits for the answers. `warning()` then names
+the members who cannot see the title, and the reporter leaves them out.
+
+## A send to a shared device
+
+A member can send playback from their phone to a shared device that another member uses.
+`SendArbitrator` in `src/members` decides what the send does:
+
+| Sender | Result |
+| --- | --- |
+| The member who uses the device | It plays at once |
+| A member of the group that watches together | It plays at once, and the sender becomes the starter |
+| Anybody, while nobody uses the device | It plays at once, and the sender uses the device |
+| Any other member | The device asks. A yes ends the group and hands the device to the sender |
+
+`question()` is what the device asks, and `accept()` or `decline()` answers it. No answer within 30
+seconds is a no. While the question is open, and after a yes until the title is ready to play, every
+other send is refused as busy. The question ends by itself when the server gives the transfer up or the
+sender's sign-in ends.
+
+When an accepted send does not play, `failure()` says so and holds what it interrupted. `resume()` gives
+the device back to that member and emits `resumed`; the app starts the playback.
+
+A send does not ask for the sender's PIN, so it opens only the player. The app calls `leavePlayer()`
+before the player closes. When that returns false, `duePin()` is the PIN to ask for, and the player
+closes once `enterPin()` returns true.
+
+An app that stops receiving calls `setReceiving(false)`. An app that exits does so before
+`MemberLiveSessions::shutDown()`, so that the sender still gets an answer.
 
 ## Which player plays
 
@@ -347,7 +380,8 @@ that prints its argument, so such a text goes into a variable first.
 
 MSVC also ends the temporaries in the range of a `for` loop before the body runs. GCC and
 Clang keep them until the loop ends, so `for (auto part : split(json["x"].string(), ' '))`
-works with them and reads freed memory on Windows. Put the value into a variable first.
+works with them and reads freed memory on Windows. Put the value into a variable first. `Json`
+is safe there: on a temporary, `[]`, `at()`, `items()` and `members()` move their part out.
 `-DBAANDER_CLIENT_SANITIZE=ON` with GCC 15 or later turns that extension off, and the
 address sanitizer then stops in such a loop when a test runs it.
 

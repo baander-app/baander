@@ -76,16 +76,24 @@ public:
     /** Nothing for an empty string too. */
     std::optional<std::string> maybeString() const;
 
-    /** Empty when this is no array or object. */
-    const Array &items() const;
-    const Object &members() const;
+    /**
+     * Empty when this is no array or object. Like operator[] and at(), these move their part out of a
+     * temporary, so that a loop over it does not run over what the end of its first expression destroyed.
+     */
+    const Array &items() const &;
+    Array items() &&;
+    const Object &members() const &;
+    Object members() &&;
     std::size_t size() const;
     bool empty() const { return size() == 0; }
 
     bool contains(std::string_view name) const;
-    const Json &operator[](std::string_view name) const;
-    const Json &operator[](const char *name) const { return (*this)[std::string_view(name)]; }
-    const Json &at(std::size_t index) const;
+    const Json &operator[](std::string_view name) const &;
+    Json operator[](std::string_view name) &&;
+    const Json &operator[](const char *name) const & { return (*this)[std::string_view(name)]; }
+    Json operator[](const char *name) && { return std::move(*this)[std::string_view(name)]; }
+    const Json &at(std::size_t index) const &;
+    Json at(std::size_t index) &&;
 
     /** Turns any other value into an object first. */
     Json &set(std::string name, Json value);

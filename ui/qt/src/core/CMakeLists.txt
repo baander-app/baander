@@ -43,7 +43,6 @@ qt_add_library(core STATIC
     member_live_sessions.cpp member_live_sessions.h
     send_arbitrator.cpp send_arbitrator.h
     watch_together.cpp watch_together.h
-    watch_together_access.cpp watch_together_access.h
     watch_together_reporter.cpp watch_together_reporter.h
     playback_queue.cpp playback_queue.h
     catalog_model.cpp catalog_model.h

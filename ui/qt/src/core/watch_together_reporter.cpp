@@ -13,11 +13,6 @@ WatchTogetherReporter::WatchTogetherReporter(WatchTogether *group)
 {
 }
 
-void WatchTogetherReporter::setExcludedMemberIds(const QStringList &memberIds)
-{
-    reporter_.setExcluded(listToCore(memberIds));
-}
-
 void WatchTogetherReporter::send(const QString &memberId, const QString &path, const QJsonObject &body)
 {
     if (queue_) return queue_(memberId, path, body);

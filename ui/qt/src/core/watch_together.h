@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/member_store.h"
-#include "core/send_arbitrator.h"
 
+#include "baander/client/base/scope.h"
 #include "baander/client/members/watch_together.h"
 
 #include <QObject>
@@ -11,8 +11,8 @@
 
 namespace baander::core {
 
-/** The client core's WatchTogether in Qt's types, and the SendArbitrator's view of it. */
-class WatchTogether : public QObject, public WatchTogetherState
+/** The client core's WatchTogether in Qt's types. */
+class WatchTogether : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool watchingTogether READ isWatchingTogether NOTIFY watchingTogetherChanged)
@@ -26,11 +26,9 @@ public:
 
     client::WatchTogether &coreGroup() { return group_; }
 
-    bool isWatchingTogether() const override { return group_.isActive(); }
-    QStringList memberIds() const override;
-    QString starterId() const override;
-    void setStarter(const QString &memberId) override;
-    void endWatchingTogether() override { group_.end(); }
+    bool isWatchingTogether() const { return group_.isActive(); }
+    QStringList memberIds() const;
+    QString starterId() const;
 
     /** The first member is the starter unless starterId names another selected one. */
     Q_INVOKABLE bool start(const QStringList &memberIds, const QString &starterId = {});

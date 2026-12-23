@@ -48,11 +48,6 @@ PlaybackCommand commandToQt(const client::PlaybackCommand &command)
     };
 }
 
-QString normalizedRejectionReason(const QString &reason)
-{
-    return toQt(client::normalizedRejectionReason(toCore(reason)));
-}
-
 void PlaybackAdapter::prepare(const PlaybackCommand &, PlaybackAdapterCallback done)
 {
     PlaybackAdapterResult result;

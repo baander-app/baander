@@ -887,14 +887,12 @@ void PreviewIntegrationTest::watchTogetherAndArbitratorSeamWithPreviewMembers()
     QCOMPARE(group.creditedMemberIds(u"episode"_s), QStringList({userId, adminId}));
     QCOMPARE(group.creditedMemberIds(u"music"_s), QStringList({userId}));
 
-    SendArbitrator arbitrator(fixture_->store, active, &sessions, fixture_->pins);
-    arbitrator.setGroupState(&group);
+    SendArbitrator arbitrator(fixture_->store, active, sessions, fixture_->pins, group);
     QVERIFY(!arbitrator.promptOpen());
-    QCOMPARE(arbitrator.prepareGateCalls(), 0);
     QVERIFY(sessions.session(userId)->isRegistered());
     QVERIFY(sessions.session(adminId)->isRegistered());
 
-    group.setStarter(adminId);
+    group.coreGroup().setStarter(toCore(adminId));
     QCOMPARE(group.starterId(), adminId);
     group.setPlaybackActive(true);
     QVERIFY(!group.leaveMember(adminId));
@@ -1500,12 +1498,10 @@ void PreviewIntegrationTest::anotherMemberSendDeclinesAndRefusesBusyOnPreview()
     QVERIFY(switchDone);
     QVERIFY2(switchOk, qPrintable(switchError));
 
-    SendArbitrator arbitrator(fixture_->store, active, &sessions, fixture_->pins);
+    WatchTogether group(fixture_->store);
+    SendArbitrator arbitrator(fixture_->store, active, sessions, fixture_->pins, group);
     int wakes = 0;
-    arbitrator.setWakeFunction([&wakes] { ++wakes; });
-    QSignalSpy promptOpenedSpy(&arbitrator, &SendArbitrator::promptOpened);
-    QSignalSpy promptDeclinedSpy(&arbitrator, &SendArbitrator::promptDeclined);
-    QSignalSpy sendBusySpy(&arbitrator, &SendArbitrator::sendBusy);
+    const baander::client::Connection wake = arbitrator.core().wanted.connect([&wakes] { ++wakes; });
 
     PreviewSenderPhone senderB(*fixture_, *fixture_->adminPhone().api,
                                QStringLiteral("Qt preview sender B"));
@@ -1548,7 +1544,6 @@ void PreviewIntegrationTest::anotherMemberSendDeclinesAndRefusesBusyOnPreview()
     QVERIFY(arbitrator.promptRemainingSeconds() <= arbitrator.promptTimeoutSeconds());
     QCOMPARE(arbitrator.promptTimeoutSeconds(), 30);
     QCOMPARE(wakes, 1);
-    QCOMPARE(promptOpenedSpy.count(), 1);
     QCOMPARE(active.memberId(), userId);
     QVERIFY(userSession->isRegistered());
 
@@ -1561,9 +1556,6 @@ void PreviewIntegrationTest::anotherMemberSendDeclinesAndRefusesBusyOnPreview()
 
     QVERIFY(arbitrator.declinePrompt());
     QVERIFY(!arbitrator.promptOpen());
-    QCOMPARE(promptDeclinedSpy.count(), 1);
-    QCOMPARE(promptDeclinedSpy.at(0).at(0).toString(), adminId);
-    QCOMPARE(promptDeclinedSpy.at(0).at(2).toBool(), false);
     QJsonObject declinedSnapshot;
     QVERIFY2(senderB.waitTransferSettled(declinedSnapshot, error), qPrintable(error));
     const QJsonObject declinedResult = declinedSnapshot.value(u"transferResult"_s).toObject();
@@ -1573,7 +1565,6 @@ void PreviewIntegrationTest::anotherMemberSendDeclinesAndRefusesBusyOnPreview()
     QCOMPARE(declinedSnapshot.value(u"activeIncarnationId"_s).toString(), senderB.incarnationId());
     QCOMPARE(declinedSnapshot.value(u"desiredState"_s).toString(), u"playing"_s);
     QCOMPARE(declinedSnapshot.value(u"observedState"_s).toString(), u"playing"_s);
-    QCOMPARE(arbitrator.acceptedPreparePending(), false);
     QCOMPARE(active.memberId(), userId);
     QVERIFY(userSession->isRegistered());
 
@@ -1612,7 +1603,6 @@ void PreviewIntegrationTest::anotherMemberSendDeclinesAndRefusesBusyOnPreview()
              qPrintable(u"The second prompt did not open: "_s + sessionErrors.join(u"; "_s)));
     QCOMPARE(arbitrator.promptSenderId(), userId);
     QCOMPARE(arbitrator.promptSenderName(), fixture_->userPhone().name);
-    QCOMPARE(promptOpenedSpy.count(), 2);
     QCOMPARE(wakes, 2);
     QCOMPARE(active.memberId(), adminId);
 
@@ -1624,8 +1614,6 @@ void PreviewIntegrationTest::anotherMemberSendDeclinesAndRefusesBusyOnPreview()
     QCOMPARE(busyResult.value(u"rejectionReason"_s).toString(), u"destination_busy"_s);
     QVERIFY(busySnapshot.value(u"transfer"_s).isNull());
     QCOMPARE(busySnapshot.value(u"activeIncarnationId"_s).toString(), senderB.incarnationId());
-    QCOMPARE(sendBusySpy.count(), 1);
-    QCOMPARE(sendBusySpy.at(0).at(0).toString(), adminId);
     QVERIFY(arbitrator.promptOpen());
     QCOMPARE(arbitrator.promptSenderId(), userId);
     QCOMPARE(active.memberId(), adminId);
@@ -1717,12 +1705,10 @@ void PreviewIntegrationTest::acceptedMemberSendSwitchesMemberAndSweepsDestinatio
     QVERIFY(switchDone);
     QVERIFY2(switchOk, qPrintable(switchError));
 
-    SendArbitrator arbitrator(fixture_->store, active, &sessions, fixture_->pins);
+    WatchTogether group(fixture_->store);
+    SendArbitrator arbitrator(fixture_->store, active, sessions, fixture_->pins, group);
     int wakes = 0;
-    arbitrator.setWakeFunction([&wakes] { ++wakes; });
-    QSignalSpy promptAcceptedSpy(&arbitrator, &SendArbitrator::promptAccepted);
-    QSignalSpy promptDeclinedSpy(&arbitrator, &SendArbitrator::promptDeclined);
-    QSignalSpy sendStartedSpy(&arbitrator, &SendArbitrator::sendStarted);
+    const baander::client::Connection wake = arbitrator.core().wanted.connect([&wakes] { ++wakes; });
 
     PreviewSenderPhone senderB(*fixture_, *fixture_->adminPhone().api,
                                QStringLiteral("Qt preview sender B"));
@@ -1753,8 +1739,7 @@ void PreviewIntegrationTest::acceptedMemberSendSwitchesMemberAndSweepsDestinatio
             serviceFailed = true;
             return true;
         }
-        return adapterB.prepareCalls == 1 && adapterB.startCalls == 1
-               && !arbitrator.acceptedPreparePending();
+        return adapterB.prepareCalls == 1 && adapterB.startCalls == 1;
     }, 15000);
     QVERIFY2(!serviceFailed, qPrintable(serviceError));
     QVERIFY2(endpointStarted,
@@ -1762,12 +1747,7 @@ void PreviewIntegrationTest::acceptedMemberSendSwitchesMemberAndSweepsDestinatio
     QCOMPARE(adapterB.prepareCalls, 1);
     QCOMPARE(adapterB.startCalls, 1);
     QVERIFY(!arbitrator.promptOpen());
-    QCOMPARE(promptAcceptedSpy.count(), 1);
-    QCOMPARE(promptAcceptedSpy.at(0).at(0).toString(), adminId);
-    QCOMPARE(promptDeclinedSpy.count(), 0);
-    QVERIFY(sendStartedSpy.count() >= 1);
-    QCOMPARE(sendStartedSpy.at(0).at(0).toString(), adminId);
-    QCOMPARE(sendStartedSpy.at(0).at(2).toBool(), true);
+    QVERIFY(!arbitrator.failureOpen());
     QVERIFY(userSession->isRegistered());
     const PlaybackEndpointInfo freshUserTvEndpoint = userSession->endpoint()->endpoint();
     QVERIFY(freshUserTvEndpoint.isValid());
@@ -1920,14 +1900,10 @@ void PreviewIntegrationTest::watchTogetherGroupSendPlaysOnPreview()
     QVERIFY(group.start(QStringList{userId, adminId}, userId));
     QCOMPARE(group.starterId(), userId);
 
-    SendArbitrator arbitrator(fixture_->store, active, &sessions, fixture_->pins);
-    arbitrator.setGroupState(&group);
+    SendArbitrator arbitrator(fixture_->store, active, sessions, fixture_->pins, group);
     int wakes = 0;
-    arbitrator.setWakeFunction([&wakes] { ++wakes; });
-    QSignalSpy openedSpy(&arbitrator, &SendArbitrator::promptOpened);
-    QSignalSpy acceptedSpy(&arbitrator, &SendArbitrator::promptAccepted);
-    QSignalSpy declinedSpy(&arbitrator, &SendArbitrator::promptDeclined);
-    QSignalSpy startedSpy(&arbitrator, &SendArbitrator::sendStarted);
+    const baander::client::Connection wake = arbitrator.core().wanted.connect([&wakes] { ++wakes; });
+    QSignalSpy promptSpy(&arbitrator, &SendArbitrator::promptChanged);
 
     PreviewSenderPhone senderB(*fixture_, *fixture_->adminPhone().api,
                                QStringLiteral("Qt preview sender B"));
@@ -1950,20 +1926,14 @@ void PreviewIntegrationTest::watchTogetherGroupSendPlaysOnPreview()
             return true;
         }
         return active.memberId() == adminId && adapterB.prepareCalls == 1
-               && adapterB.startCalls == 1 && group.starterId() == adminId
-               && !arbitrator.acceptedPreparePending();
+               && adapterB.startCalls == 1 && group.starterId() == adminId;
     }, 15000);
     QVERIFY2(!serviceFailed, qPrintable(serviceError));
     QVERIFY2(groupStarted,
              qPrintable(u"The group send did not play on the TV: "_s + sessionErrors.join(u"; "_s)));
     QVERIFY(!arbitrator.promptOpen());
-    QCOMPARE(openedSpy.count(), 0);
-    QCOMPARE(acceptedSpy.count(), 0);
-    QCOMPARE(declinedSpy.count(), 0);
+    QCOMPARE(promptSpy.count(), 0);
     QCOMPARE(wakes, 1);
-    QVERIFY(startedSpy.count() >= 1);
-    QCOMPARE(startedSpy.at(0).at(0).toString(), adminId);
-    QCOMPARE(startedSpy.at(0).at(2).toBool(), false);
     QVERIFY(group.isWatchingTogether());
     QCOMPARE(group.starterId(), adminId);
     QCOMPARE(group.memberIds().size(), 2);

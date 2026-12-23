@@ -101,7 +101,4 @@ private:
     core::PlaybackAdapter *player_;
 };
 
-/** A rejected prepare always names a reason; an unknown reason string becomes `unknown`. */
-QString normalizedRejectionReason(const QString &reason);
-
 } // namespace baander::core

@@ -24,7 +24,6 @@ QString MemberLiveSession::pageId() const { return toQt(device_.pageId); }
 
 void MemberLiveSession::setPlayer(client::PlaybackAdapter *player)
 {
-    player_ = player;
     session_->setPlayer(player);
     adapter_.reset();
 }
@@ -33,8 +32,7 @@ void MemberLiveSession::setAdapter(PlaybackAdapter *adapter)
 {
     setPlayer(nullptr);
     if (adapter == nullptr) return;
-    player_ = &adapter_.emplace(adapter);
-    session_->setPlayer(player_);
+    session_->setPlayer(&adapter_.emplace(adapter));
 }
 
 void MemberLiveSession::queueReport(const QString &path, const QJsonObject &body)

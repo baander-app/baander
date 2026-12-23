@@ -27,7 +27,6 @@
 #include "core/song_lookup.h"
 #include "core/tpm_key_store.h"
 #include "core/watch_together.h"
-#include "core/watch_together_access.h"
 #include "core/watch_together_reporter.h"
 #include "input/input_manager.h"
 #include "playback/disc_menu_client.h"
@@ -38,6 +37,7 @@
 #include "playback/video_player_session.h"
 
 #include "baander/client/library/title_pages.h"
+#include "baander/client/members/watch_together_access.h"
 #include "baander/client/playback/device_party_player.h"
 #include "baander/client/playback/now_playing.h"
 #include "baander/client/playback/playback_commands.h"
@@ -270,8 +270,8 @@ public:
     bool seriesDetailLoading() const { return titlePages_.openSeries().load.loading; }
     bool seriesDetailUnreachable() const { return titlePages_.openSeries().load.unreachable; }
     QString seriesDetailError() const { return core::toQt(titlePages_.openSeries().load.error); }
-    QVariantList creditExcludedMembers() const { return creditExcludedMembers_; }
-    QString creditWarning() const { return creditWarning_; }
+    QVariantList creditExcludedMembers() const;
+    QString creditWarning() const { return core::toQt(titleAccess_.warning()); }
 
     /** The members of the client core's PlayingItem. */
     QVariantMap nowPlaying() const;
@@ -279,11 +279,11 @@ public:
     bool playerOpen() const { return coordinator_->isVideoOpen(); }
     QString playerTitle() const { return core::toQt(coordinator_->videoTitle()); }
     QString videoError() const { return core::toQt(coordinator_->videoError()); }
-    QString playbackCreditWarning() const { return playbackCreditWarning_; }
-    bool railPinPromptOpen() const { return railPinPromptOpen_; }
-    QString railPinMemberName() const { return railPinMemberName_; }
-    QString railPinErrorMessage() const { return railPinErrorMessage_; }
-    int railPinLockedForSeconds() const { return railPinLockedForSeconds_; }
+    QString playbackCreditWarning() const { return creditWarning(); }
+    bool railPinPromptOpen() const { return sendArbitrator_.core().duePin().has_value(); }
+    QString railPinMemberName() const { return core::toQt(railPin().name); }
+    QString railPinErrorMessage() const { return core::toQt(railPin().message); }
+    int railPinLockedForSeconds() const { return static_cast<int>(railPin().lockedFor.count()); }
     bool shuttingDown() const { return shuttingDown_; }
     bool shutdownComplete() const { return shutdownComplete_; }
 
@@ -367,7 +367,6 @@ public:
     core::MemberSettingsModel &settingsModel() { return settingsModel_; }
     core::SendArbitrator &sendArbitrator() { return sendArbitrator_; }
     core::WatchTogether &watchTogether() { return watchTogether_; }
-    core::WatchTogetherAccess &watchTogetherAccess() { return accessChecks_; }
     core::WatchTogetherReporter &watchTogetherReporter() { return togetherReporter_; }
     core::PlaybackQueue &playbackQueue() { return playbackQueue_; }
     core::CatalogHomeModel &homeModel() { return homeModel_; }
@@ -431,18 +430,11 @@ private:
     void showPages(client::TitlePages::Part part);
     void updateMusicPlaying();
     void updateWatchTogetherPlaybackActive();
-    void ensureAccess(const QString &titleKind, const QString &titleId,
-                      std::function<void(const QVariantList &excludedMembers, const QStringList &excludedIds,
-                                         const QString &warning)> callback = {});
-    void clearCreditWarning();
-    void applyAccessResult(const core::WatchTogetherAccess::Result &result, const QString &key,
-                           const QStringList &memberIds);
     /** Starts what plays this title once the people who watch together may see it. */
     void startAfterAccessCheck(const client::VideoRequest &title, std::function<void()> start);
     void startVideo(const client::VideoRequest &request);
-    void showRailPin();
+    client::DuePin railPin() const { return sendArbitrator_.core().duePin().value_or(client::DuePin()); }
     std::optional<client::VideoRequest> viewingItemRequest(const QVariantMap &item) const;
-    void setCreditWarning(const QVariantList &excluded, const QString &warning);
     void connectPlayback();
     core::ApiClient *apiForMember(const QString &memberId) const;
 
@@ -462,10 +454,10 @@ private:
     core::ActiveMember activeMember_;
     core::MemberPickerModel pickerModel_;
     core::MemberSettingsModel settingsModel_;
-    core::SendArbitrator sendArbitrator_;
     core::WatchTogether watchTogether_;
-    core::WatchTogetherAccess accessChecks_;
+    core::SendArbitrator sendArbitrator_;
     core::WatchTogetherReporter togetherReporter_;
+    client::WatchTogetherAccess titleAccess_;
     core::PlaybackQueue playbackQueue_;
     core::CatalogHomeModel homeModel_;
     core::CatalogGridModel gridModel_;
@@ -524,23 +516,9 @@ private:
     QVariantMap seriesDetail_;
     QVariantList seriesEpisodes_;
     QVariantList seriesCredits_;
-    QVariantList creditExcludedMembers_;
-    QString creditWarning_;
-    QString playbackCreditWarning_;
-    QStringList excludedMemberIds_;
-    QString accessTitleKey_;
-    QStringList accessMemberIds_;
-    QVariantList accessExcludedMembers_;
-    QString accessWarning_;
-    QStringList accessExcludedIds_;
-    quint64 accessGeneration_ = 0;
 
     /** The error that videoErrorChanged() was emitted for. */
     QString videoError_;
-    bool railPinPromptOpen_ = false;
-    QString railPinMemberName_;
-    QString railPinErrorMessage_;
-    int railPinLockedForSeconds_ = 0;
     client::Scope scope_;
 };
 

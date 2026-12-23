@@ -28,11 +28,6 @@ QString WatchTogether::starterId() const
     return toQt(group_.starter());
 }
 
-void WatchTogether::setStarter(const QString &memberId)
-{
-    group_.setStarter(toCore(memberId));
-}
-
 bool WatchTogether::start(const QStringList &memberIds, const QString &starterId)
 {
     return accept(group_.start(listToCore(memberIds), toCore(starterId)));

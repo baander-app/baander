@@ -238,16 +238,28 @@ std::optional<std::string> Json::maybeString() const
     return text != nullptr && !text->empty() ? std::optional(*text) : std::nullopt;
 }
 
-const Json::Array &Json::items() const
+const Json::Array &Json::items() const &
 {
     const auto *items = std::get_if<Array>(&value_);
     return items != nullptr ? *items : kNoItems;
 }
 
-const Json::Object &Json::members() const
+Json::Array Json::items() &&
+{
+    auto *items = std::get_if<Array>(&value_);
+    return items != nullptr ? std::move(*items) : Array();
+}
+
+const Json::Object &Json::members() const &
 {
     const auto *members = std::get_if<Object>(&value_);
     return members != nullptr ? *members : kNoMembers;
+}
+
+Json::Object Json::members() &&
+{
+    auto *members = std::get_if<Object>(&value_);
+    return members != nullptr ? std::move(*members) : Object();
 }
 
 std::size_t Json::size() const
@@ -260,15 +272,29 @@ bool Json::contains(std::string_view name) const
     return members().contains(name);
 }
 
-const Json &Json::operator[](std::string_view name) const
+const Json &Json::operator[](std::string_view name) const &
 {
     const auto member = members().find(name);
     return member != members().end() ? member->second : kNull;
 }
 
-const Json &Json::at(std::size_t index) const
+Json Json::operator[](std::string_view name) &&
+{
+    auto *members = std::get_if<Object>(&value_);
+    if (members == nullptr) return {};
+    const auto member = members->find(name);
+    return member != members->end() ? std::move(member->second) : Json();
+}
+
+const Json &Json::at(std::size_t index) const &
 {
     return index < items().size() ? items()[index] : kNull;
+}
+
+Json Json::at(std::size_t index) &&
+{
+    auto *items = std::get_if<Array>(&value_);
+    return items != nullptr && index < items->size() ? std::move((*items)[index]) : Json();
 }
 
 Json &Json::member(std::string name)
@@ -290,7 +316,7 @@ Json &Json::setPresent(std::string name, Json value)
 
 Json Json::take(std::string_view name)
 {
-    Json taken = (*this)[name];
+    Json taken = std::move(*this)[name];
     remove(name);
     return taken;
 }

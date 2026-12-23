@@ -32,8 +32,7 @@ controller uses the same core DPoP and key-store types as the TV box flows.
 the DPoP key stores, member sign-in, storage and entry PINs (salted Argon2id hashes through OpenSSL's
 `ARGON2ID` KDF in `0600` files, with a 60-second lock after five wrong entries), the active member whose
 switch releases the previous member's live session, the picker and member settings models, the per-member live WebSocket
-and `tv` playback endpoint with its offline report queue, and the send arbitration that answers
-another member's playback transfer prepare with the TV prompt, member switch or refusal reason. The
+and `tv` playback endpoint with its offline report queue, and the client core's `SendArbitrator` for the TV's prompt. The
 `Baander.Screens` module holds the picker, PIN entry, member settings, TV prompt and send failure
 screens beside the catalog, sign-in and playback screens.
 
@@ -1314,57 +1313,36 @@ variable weights from C++.
 
 ## Sends and the TV prompt
 
-`SendArbitrator` gates every member endpoint's transfer prepare. A send from the box's active member,
-from a member of the watching-together group or onto the idle picker is allowed at once; an idle
-picker send makes the sender active. Another signed-in member's send opens a prompt for 30 seconds,
-and declining or timing out answers the prepare with `declined_at_destination`; a second send while
-the prompt is open answers `destination_busy`. Accepting switches the box to the sender through the
-same member switch that stops, closes and freshly registers the previous member's endpoint, then
-lets the prepare run. A prepare that fails after acceptance keeps the failure and the previous
-member's media and stored position for `resumePrevious()`, which switches back and emits
-`resumeRequested` without restarting anything by itself. The prompt exposes the sender's name, title,
-message, remaining seconds and timeout as QML properties; `TvPromptOverlay` shows it with Decline as
-the default focus and `TvSendFailureOverlay` offers the previous member's resume.
+The client core's `SendArbitrator` decides what another device's send does on the TV; its
+[guide](../../docs-book/part-2-developer-guide/development/client-core.md#a-send-to-a-shared-device) has the rules.
+The Qt class of that name shows its question and its failure to QML: `TvPromptOverlay` has the sender, the sentences
+and the seconds left, with Decline as the default focus, and `TvSendFailureOverlay` offers to go on with what the
+send interrupted. That choice gives the TV back to the member before and starts nothing.
 
-The watching-together group arrives through the `WatchTogetherState` interface (`isWatchingTogether`,
-`memberIds`, `starterId`, `setStarter`, `endWatchingTogether`); a group member's send becomes the
-starter, releases the previous starter's endpoint and keeps the previous starter in the group, and an
-accepted send from outside the group ends watching together. CEC wake arrives through
-`SendArbitrator::setWakeFunction`, called when a prompt opens and when a send plays at once. The input
-layer's `<Image View On>` and `<Active Source>` sender plugs in there.
+`AppController` turns the TV on over CEC when the core says that a send plays or asks. It shows `railPinEntry` while
+`SendArbitrator` has a PIN that is due, and leaves the player once that PIN is right. In desktop mode, and from the
+moment the app exits, the TV receives nothing: an open question ends, and every send is refused as busy.
 
-A send that admits a member to the player records a rail-PIN grant when that member has a PIN.
-`leavePlayer()` asks for it by emitting `railPinPromptRequested`; `verifyRailPin()` checks the PIN
-with `PinStore` and clears the grant, and `noteMemberPicked()` clears it after the picker already
-asked. An own send skips the PIN. `PlaybackOverlay` exposes `promptVisible`: while the prompt is
-shown the overlay takes Exclusive keyboard mode even during video playback and restores the previous
-mode when the prompt closes.
+`PlaybackOverlay` exposes `promptVisible`: while the prompt is shown the overlay takes Exclusive keyboard mode even
+during video playback and restores the previous mode when the prompt closes.
 
 ## Watching together
 
-`WatchTogether` implements the `WatchTogetherState` seam and is attached with
-`SendArbitrator::setGroupState()`. Its `start()` takes the selected members in picker-toggle order;
-the first toggled is the starter unless another selected member is named. A group send makes its
-sender the starter while keeping the previous starter in the group, and an accepted send from
-outside the group ends it. `leaveMember()` removes a member, but refuses the starter while
-`playbackActive` is set; the caller sets that flag from player playback, and clearing the whole
-group with `endWatchingTogether()` remains possible for an accepted outside send. Movies and
-episodes credit every member, while music credits only `starterId()`.
+`WatchTogether` and `WatchTogetherReporter` hold the client core's classes of the same names, and `AppController` has
+the core's `WatchTogetherAccess`. `start()` takes the selected members in the order of the picker, and the first one is
+the starter unless another is named. `leaveMember()` refuses the starter while `playbackActive` is set, which
+`AppController` keeps in step with the players. Movies and episodes credit every member, while music credits only
+`starterId()`.
 
-Before Play, `WatchTogetherAccess::checkAccess()` checks each selected member's own API client
-against `/api/movies/{publicId}`, `/api/tv/series/{publicId}` or `/api/tv/episodes/{publicId}`.
-Its result names the excluded members and produces the warning text (`excludedMembers()` and
-`warningText()`) that the movie and series detail screens and the player show through
-`creditExcludedMembers`/`creditWarning`.
+`AppController` tells `WatchTogetherAccess` which movie or series is open, and starts a title through it. The movie and
+series screens and the player show its warning through `creditExcludedMembers`, `creditWarning` and
+`playbackCreditWarning`.
 
-`WatchTogether` and `WatchTogetherReporter` hold the client core's classes of the same names. The
-core's reporter owns the reports the starter's player reporter does not send. It mirrors
-each starter progress report to every other credited member whose access passed, dropping
-`sourceGeneration`, and sends the credits report to each non-starter once when the credits
-countdown starts. `VideoPlayerSession::setWatchTogetherReporter()` hands it to the core's
-`VideoSession`; an autoplayed next episode keeps the group's starter. Set `setExcludedMemberIds()`
-from the access result before play, and optionally `setQueue()` to each member's
-`MemberLiveSession::queueReport()` so reports keep the offline queue's original `reportedAt`.
+The core's reporter owns the reports that the starter's player does not send. It mirrors each progress report of the
+starter to every other member whose access passed, dropping `sourceGeneration`, and sends the credits report to each
+non-starter once when the credits countdown starts. `VideoPlayerSession::setWatchTogetherReporter()` hands it to the
+core's `VideoSession`; an autoplayed next episode keeps the group's starter. With `setQueue()` the reports go through
+each member's `MemberLiveSession::queueReport()`, so they keep the offline queue's original `reportedAt`.
 
 `PickerScreen` offers Watch together, turning member entries into toggles with Starter and Selected
 marks. Start asks the PIN of each selected member who has one through the existing `PinEntryScreen`

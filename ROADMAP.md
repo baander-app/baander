@@ -792,12 +792,11 @@ stays open for its hardware checks, and the
 [desktop parity plan](docs/plans/2026-12-22-1725-feat-qt-desktop-parity-plan.md) for the
 features the Electron desktop app has and the Qt client lacks. Open:
 
-- Client core: sending playback to another device and the check of who may watch together
-  are still written against Qt, and 2 files of the Qt client name 5 server routes (`node
-  ui/qt/scripts/check-domain-routes.mjs`). A household's client, which the Apple TV app
-  will use, plays nothing yet, neither what a member starts nor what is sent to it. The
+- Client core: a household's client, which the Apple TV app will use, plays nothing yet,
+  neither what a member starts nor what is sent to it. One file of the Qt client still names
+  2 server routes (`node ui/qt/scripts/check-domain-routes.mjs`). The
   [client core plan](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md) has the
-  rest (U14, U24 and U27).
+  rest (U24 and U27).
 - Apple TV app: planned in Swift and SwiftUI on the client core, with its own adapters
   for networking, Keychain and `AVPlayer`. It is for a household, like the Qt client's TV
   mode: a member picker, pairing by code and optional PINs (owner, 2026-12-23). It has no

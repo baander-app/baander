@@ -159,7 +159,9 @@ add_library(baander-client STATIC
     src/members/offline_report_queue.cpp
     src/members/pin_service.cpp
     src/members/pin_store.cpp
+    src/members/send_arbitrator.cpp
     src/members/watch_together.cpp
+    src/members/watch_together_access.cpp
     src/members/watch_together_reporter.cpp
     src/party/parties.cpp
     src/party/party_attendance.cpp

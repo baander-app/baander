@@ -78,10 +78,10 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     , activeMember_(memberStore_, &liveSessions_)
     , pickerModel_(memberStore_, pinStore_, &activeMember_)
     , settingsModel_(memberStore_, pinStore_, pinService_, keyStorage_)
-    , sendArbitrator_(memberStore_, activeMember_, &liveSessions_, pinStore_)
     , watchTogether_(memberStore_)
-    , accessChecks_(memberStore_, {})
+    , sendArbitrator_(memberStore_, activeMember_, liveSessions_, pinStore_, watchTogether_)
     , togetherReporter_(&watchTogether_)
+    , titleAccess_(core::appLoop(), memberStore_.core(), liveSessions_.core(), watchTogether_.coreGroup(), togetherReporter_.coreReporter())
     , playbackQueue_()
     , homeModel_()
     , gridModel_()
@@ -112,18 +112,18 @@ AppController::AppController(const AppOptions &options, QObject *parent)
         deviceFlow_.setTimeScale(options_.deviceFlowTimeScale);
     }
 
-    sendArbitrator_.setGroupState(&watchTogether_);
     input::InputOptions inputOptions;
     inputOptions.cecDevicePath = options_.cecDevicePath;
     inputOptions.cecPhysicalAddress = options_.cecPhysicalAddress;
     inputOptions.cecDeviceFactory = options_.cecDeviceFactory;
     inputOptions.gamepadSourceFactory = options_.gamepadSourceFactory;
     input_ = std::make_unique<input::InputManager>(inputOptions);
-    sendArbitrator_.setWakeFunction([this] {
-        if (input_) input_->sendWake();
+    scope_.connect(sendArbitrator_.core().wanted, [this] {
+        input_->sendWake();
         emit wakeRequested();
     });
-    accessChecks_.setApiResolver([this](const QString &memberId) { return apiForMember(memberId); });
+    scope_.connect(sendArbitrator_.core().pinChanged, [this] { emit railPinChanged(); });
+    scope_.connect(titleAccess_.changed, [this] { emit creditWarningChanged(); });
     togetherReporter_.setApiResolver([this](const QString &memberId) { return apiForMember(memberId); });
     togetherReporter_.setQueue([this](const QString &memberId, const QString &path, const QJsonObject &body) {
         if (core::MemberLiveSession *session = liveSessions_.session(memberId)) {
@@ -229,22 +229,6 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     connect(&liveSessions_, &core::MemberLiveSessions::memberError, this,
             [](const QString &, const QString &message) { qWarning("%s", qPrintable(message)); });
     if (options_.webSocketUrl.isValid()) liveSessions_.setWebSocketUrl(options_.webSocketUrl);
-
-    connect(&sendArbitrator_, &core::SendArbitrator::railPinPromptRequested, this,
-            [this](const QString &, const QString &displayName) {
-        railPinMemberName_ = displayName;
-        railPinErrorMessage_ = sendArbitrator_.railPinErrorMessage();
-        railPinLockedForSeconds_ = sendArbitrator_.railPinLockedForSeconds();
-        railPinPromptOpen_ = true;
-        emit railPinChanged();
-    });
-    connect(&sendArbitrator_, &core::SendArbitrator::railPinCleared, this, [this](const QString &) {
-        if (!railPinPromptOpen_) return;
-        railPinPromptOpen_ = false;
-        railPinErrorMessage_.clear();
-        railPinLockedForSeconds_ = 0;
-        emit railPinChanged();
-    });
 
     connect(&playbackQueue_, &core::PlaybackQueue::playingChanged, this, &AppController::updateMusicPlaying);
     connect(&musicEngine_, &playback::MusicEngine::stateChanged, this, [this] {
@@ -562,10 +546,10 @@ void AppController::setDesktopMode(bool desktop)
     desktopMode_ = desktop;
     // The TV's arbitration has no screen to ask on in desktop mode, and its members' media would
     // play as the desktop account.
-    sendArbitrator_.setReceiving(!desktop);
+    sendArbitrator_.core().setReceiving(!desktop);
     playerSession_.setWatchTogetherReporter(desktop ? nullptr : &togetherReporter_);
     titlePages_.clear();
-    clearCreditWarning();
+    titleAccess_.clear();
     bindActiveMemberClient();
     playForAccount();
     if (!desktop && activeMember_.hasActiveMember()) {
@@ -670,7 +654,7 @@ void AppController::onActiveMemberChanged()
     const QString memberId = activeMember_.memberId();
     bindActiveMemberClient();
     if (!desktopMode_) playForAccount();
-    clearCreditWarning();
+    titleAccess_.clear();
     emit activeMemberIdChanged();
     if (!memberId.isEmpty()) {
         homeModel_.reload();
@@ -844,11 +828,9 @@ void AppController::showPages(client::TitlePages::Part part)
         seriesCredits_ = rowsToQt(pages.openSeries().credits);
     }
     emit viewingChanged();
-    if (part == Part::OpenMovie && !pages.openMovie().movie.isNull()) {
-        ensureAccess(QStringLiteral("movie"), core::toQt(pages.openMovie().id));
-    } else if (part == Part::OpenSeries && !pages.openSeries().series.isNull()) {
-        ensureAccess(QStringLiteral("series"), core::toQt(pages.openSeries().id));
-    }
+    if (desktopMode_) return;
+    if (part == Part::OpenMovie && !pages.openMovie().movie.isNull()) titleAccess_.look("movie", pages.openMovie().id);
+    else if (part == Part::OpenSeries && !pages.openSeries().series.isNull()) titleAccess_.look("series", pages.openSeries().id);
 }
 
 void AppController::refreshViewing() { titlePages_.loadPages(); }
@@ -869,83 +851,20 @@ void AppController::reloadSeriesDetail()
     if (const std::string &id = titlePages_.openSeries().id; !id.empty()) titlePages_.openSeries(id);
 }
 
-void AppController::applyAccessResult(const core::WatchTogetherAccess::Result &result, const QString &key,
-                                      const QStringList &memberIds)
+QVariantList AppController::creditExcludedMembers() const
 {
-    accessTitleKey_ = key;
-    accessMemberIds_ = memberIds;
-    accessExcludedMembers_ = result.excludedMembers();
-    accessExcludedIds_ = result.deniedIds;
-    accessWarning_ = result.warningText();
-    setCreditWarning(accessExcludedMembers_, accessWarning_);
-    togetherReporter_.setExcludedMemberIds(result.deniedIds);
-}
-
-void AppController::clearCreditWarning()
-{
-    ++accessGeneration_;
-    accessTitleKey_.clear();
-    accessMemberIds_.clear();
-    accessExcludedMembers_.clear();
-    accessExcludedIds_.clear();
-    accessWarning_.clear();
-    excludedMemberIds_.clear();
-    creditExcludedMembers_.clear();
-    creditWarning_.clear();
-    playbackCreditWarning_.clear();
-    togetherReporter_.clearExcludedMemberIds();
-    emit creditWarningChanged();
-}
-
-void AppController::setCreditWarning(const QVariantList &excluded, const QString &warning)
-{
-    creditExcludedMembers_ = excluded;
-    creditWarning_ = warning;
-    playbackCreditWarning_ = warning;
-    emit creditWarningChanged();
-}
-
-void AppController::ensureAccess(const QString &titleKind, const QString &titleId,
-                                 std::function<void(const QVariantList &, const QStringList &,
-                                                    const QString &)> callback)
-{
-    if (desktopMode_ || !watchTogether_.isWatchingTogether() || titleId.isEmpty()) {
-        clearCreditWarning();
-        if (callback) callback({}, {}, {});
-        return;
+    QVariantList members;
+    for (const client::Member &member : titleAccess_.denied()) {
+        members.append(QVariantMap{{QStringLiteral("id"), core::toQt(member.id)}, {QStringLiteral("displayName"), core::toQt(member.shownName())}});
     }
-    const QString key = titleKind + QLatin1Char(':') + titleId;
-    const QStringList memberIds = watchTogether_.memberIds();
-    if (accessTitleKey_ == key && accessMemberIds_ == memberIds) {
-        if (callback) callback(accessExcludedMembers_, accessExcludedIds_, accessWarning_);
-        return;
-    }
-    const quint64 generation = ++accessGeneration_;
-    QPointer<AppController> self(this);
-    accessChecks_.checkAccess(titleKind, titleId, memberIds,
-        [self, generation, key, memberIds, callback](const core::WatchTogetherAccess::Result &result) {
-            if (!self || generation != self->accessGeneration_) return;
-            if (!self->watchTogether_.isWatchingTogether()) {
-                self->clearCreditWarning();
-                if (callback) callback({}, {}, {});
-                return;
-            }
-            self->applyAccessResult(result, key, memberIds);
-            if (callback) callback(result.excludedMembers(), result.deniedIds, result.warningText());
-        });
+    return members;
 }
 
 void AppController::startAfterAccessCheck(const client::VideoRequest &title, std::function<void()> start)
 {
-    QPointer<AppController> self(this);
-    ensureAccess(core::toQt(title.titleKind), core::toQt(title.titleId),
-                 [self, start = std::move(start)](const QVariantList &, const QStringList &ids, const QString &warning) {
-        if (!self) return;
-        self->togetherReporter_.setExcludedMemberIds(ids);
-        self->playbackCreditWarning_ = warning;
-        emit self->creditWarningChanged();
-        start();
-    });
+    // The group belongs to the TV mode; the desktop account watches alone.
+    if (desktopMode_) return start();
+    titleAccess_.beforeStart(title.titleKind, title.titleId, std::move(start));
 }
 
 void AppController::startVideo(const client::VideoRequest &request)
@@ -1018,17 +937,7 @@ void AppController::requestLeavePlayer()
 {
     if (!playerOpen()) return;
     // The party goes on, and coming back to it opens the player again.
-    if (!coordinator_->showsParty() && sendArbitrator_.leavePlayer()) return showRailPin();
-    coordinator_->leaveVideo();
-}
-
-void AppController::showRailPin()
-{
-    railPinMemberName_ = sendArbitrator_.railPinMemberName();
-    railPinErrorMessage_ = sendArbitrator_.railPinErrorMessage();
-    railPinLockedForSeconds_ = sendArbitrator_.railPinLockedForSeconds();
-    railPinPromptOpen_ = true;
-    emit railPinChanged();
+    if (coordinator_->showsParty() || sendArbitrator_.core().leavePlayer()) coordinator_->leaveVideo();
 }
 
 void AppController::retryVideoPlayback()
@@ -1038,29 +947,12 @@ void AppController::retryVideoPlayback()
 
 void AppController::submitRailPin(const QString &pin)
 {
-    if (!railPinPromptOpen_) return;
-    const QString memberId = activeMember_.memberId();
-    const bool ok = sendArbitrator_.verifyRailPin(memberId, pin);
-    railPinErrorMessage_ = sendArbitrator_.railPinErrorMessage();
-    railPinLockedForSeconds_ = sendArbitrator_.railPinLockedForSeconds();
-    if (ok) {
-        railPinPromptOpen_ = false;
-        railPinErrorMessage_.clear();
-        railPinLockedForSeconds_ = 0;
-        emit railPinChanged();
-        coordinator_->leaveVideo();
-        return;
-    }
-    emit railPinChanged();
+    if (sendArbitrator_.core().enterPin(core::toCore(pin))) coordinator_->leaveVideo();
 }
 
 void AppController::cancelRailPin()
 {
-    if (!railPinPromptOpen_) return;
-    railPinPromptOpen_ = false;
-    railPinErrorMessage_.clear();
-    railPinLockedForSeconds_ = 0;
-    emit railPinChanged();
+    sendArbitrator_.core().cancelPin();
 }
 
 void AppController::shutdown()
@@ -1070,6 +962,8 @@ void AppController::shutdown()
     if (input_) input_->stop();
     emit shutdownChanged();
     deviceFlow_.setActive(false);
+    // The sender still hears an answer to an open question.
+    sendArbitrator_.core().setReceiving(false);
     QPointer<AppController> self(this);
     const auto finished = [self, remaining = std::make_shared<int>(2)] {
         if (--*remaining > 0 || !self) return;

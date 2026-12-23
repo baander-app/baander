@@ -123,6 +123,8 @@ add_executable(baander_client_tests
     members/offline_report_queue_test.cpp
     members/pin_service_test.cpp
     members/pin_store_test.cpp
+    members/send_arbitrator_test.cpp
+    members/watch_together_access_test.cpp
     members/watch_together_test.cpp
     party/party_client_test.cpp
     party/party_clock_test.cpp

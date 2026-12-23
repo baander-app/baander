@@ -3,8 +3,6 @@
 #include "core/bridge/convert.h"
 #include "core/bridge/qt_loop_host.h"
 
-#include <utility>
-
 namespace baander::core {
 
 QString processPageIdentity()
@@ -17,19 +15,6 @@ PlaybackEndpointClient::PlaybackEndpointClient(client::PlaybackEndpointClient &e
     : QObject(parent)
     , endpoint_(endpoint)
 {
-    scope_.connect(endpoint_.commandRejected, [this](const std::string &id, const std::string &reason) {
-        emit commandRejected(toQt(id), toQt(reason));
-    });
-    scope_.connect(endpoint_.commandAcknowledged, [this](const std::string &id, const client::Json &ack) {
-        emit commandAcknowledged(toQt(id), objectToQt(ack));
-    });
-}
-
-void PlaybackEndpointClient::setPrepareGate(PrepareGate gate)
-{
-    endpoint_.setPrepareGate([gate = std::move(gate)](const client::PlaybackCommand &command, std::function<void(std::string_view)> answer) {
-        gate(commandToQt(command), [answer = std::move(answer)](const QString &reason) { answer(toCore(reason)); });
-    });
 }
 
 PlaybackEndpointInfo PlaybackEndpointClient::endpoint() const

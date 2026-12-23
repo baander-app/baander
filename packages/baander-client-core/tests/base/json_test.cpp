@@ -79,6 +79,23 @@ TEST_CASE("text that is not json is refused")
     CHECK(Json::parse(std::string(Json::kMaxDepth, '[') + std::string(Json::kMaxDepth, ']')));
 }
 
+TEST_CASE("a part of a temporary outlives it")
+{
+    const auto answer = [] {
+        return Json::object({{"rows", Json::array({Json::object({{"name", "a name too long to be kept in the string itself"}})})}});
+    };
+    std::vector<std::string> names;
+    for (const Json &row : answer()["rows"].items()) names.push_back(row["name"].string());
+    for (const auto &[name, value] : answer().members()) names.push_back(name + std::to_string(value.size()));
+    const Json &row = answer()["rows"].at(0);
+    CHECK(names == std::vector<std::string>{"a name too long to be kept in the string itself", "rows1"});
+    CHECK(row["name"].string() == names.front());
+    CHECK(answer()["other"].isNull());
+    CHECK(Json("text").items().empty());
+    CHECK(Json("text")["rows"].isNull());
+    CHECK(answer().at(0).isNull());
+}
+
 TEST_CASE("changing json")
 {
     Json json;

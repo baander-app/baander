@@ -292,8 +292,8 @@ private slots:
         QVERIFY(sessions.session(u"member-a"_s)->isRegistered());
 
         // After the switch B's next send is a transfer with a prepare, not a direct control.
-        boxB->setPrepareGate([](const PlaybackCommand &, const std::function<void(const QString &)> &answer) {
-            answer(u"declined_at_destination"_s);
+        sessions.core().find("member-b")->endpoint().setPrepareGate([](const baander::client::PlaybackCommand &, const auto &answer) {
+            answer("declined_at_destination");
         });
         const int commandsBefore = server.commandsSent.size();
         const int acksBefore = server.acks.size();
