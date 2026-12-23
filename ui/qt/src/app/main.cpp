@@ -3,6 +3,7 @@
 #include "app/display_identifier.h"
 #include "app/playback_overlay.h"
 #include "app/system_integration.h"
+#include "app/system_quit.h"
 #include "app/termination_signals.h"
 #include "app/ui_mode_store.h"
 #include "core/box_config.h"
@@ -308,6 +309,9 @@ int main(int argc, char *argv[])
     // QApplication::quit() asks no QQuickWindow first, so that playback would not be stopped.
     baander::app::TerminationSignals termination;
     QObject::connect(&termination, &baander::app::TerminationSignals::received,
+                     system.menu(), &baander::platform::ApplicationMenu::quitRequested);
+    baander::app::SystemQuit systemQuit([&controller] { return controller.shuttingDown(); });
+    QObject::connect(&systemQuit, &baander::app::SystemQuit::requested,
                      system.menu(), &baander::platform::ApplicationMenu::quitRequested);
     return application.exec();
 }

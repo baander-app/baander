@@ -711,6 +711,8 @@ waits for `shutdownFinished`. The server keeps a film's encoded session until th
 waits while the engine is `releasing`, and quits the process after five seconds whatever is still open. `SIGTERM` and
 `SIGINT` take the same way: `TerminationSignals` turns the first of each into the "Quit" of `ApplicationMenu`. A second
 one ends the process at once. `QCoreApplication::quit()` on its own asks no window, so it stops nothing first.
+macOS uses it for "Quit" in the Dock and at the end of a session: `SystemQuit` holds that request back, triggers the
+same "Quit" and lets the request pass once playback has ended.
 
 The desktop shell's pinned sidebar footer has a "TV mode" action, and the TV box settings screen has a
 "Switch to desktop mode" button and `switchToDesktop()`/`switchToTv()` hooks. The TV sign-in screen also offers

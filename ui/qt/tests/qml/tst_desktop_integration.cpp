@@ -1,6 +1,7 @@
 #include "app_test_fixture.h"
 
 #include "app/playback_overlay.h"
+#include "app/system_quit.h"
 #include "app/termination_signals.h"
 #include "app/ui_mode_store.h"
 #include "platform/application_menu.h"
@@ -762,9 +763,14 @@ private slots:
     }
 
 #ifdef Q_OS_UNIX
-    void aSignalEndsTheClientOnceItsEncodedSessionIsReleased()
+    void theSystemEndsTheClientOnceItsEncodedSessionIsReleased()
     {
-        for (const int signal : {SIGTERM, SIGINT}) {
+        const auto send = [](int signal) { return [signal] { raise(signal); }; };
+        const auto quit = [] {
+            QEvent event(QEvent::Quit);
+            QCoreApplication::sendEvent(qApp, &event);
+        };
+        for (const std::function<void()> &end : std::initializer_list<std::function<void()>>{send(SIGTERM), send(SIGINT), quit}) {
             QTemporaryDir directory;
             seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
             FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
@@ -808,7 +814,9 @@ private slots:
             QTRY_VERIFY(client.desktop->isVisible());
             baander::app::TerminationSignals termination;
             connect(&termination, &baander::app::TerminationSignals::received, &client.menu, &ApplicationMenu::quitRequested);
-            QTimer::singleShot(0, qApp, [signal] { raise(signal); });
+            baander::app::SystemQuit systemQuit([&controller] { return controller.shuttingDown(); });
+            connect(&systemQuit, &baander::app::SystemQuit::requested, &client.menu, &ApplicationMenu::quitRequested);
+            QTimer::singleShot(0, qApp, end);
             QElapsedTimer elapsed;
             elapsed.start();
             QCOMPARE(QCoreApplication::exec(), 0);
