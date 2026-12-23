@@ -2,8 +2,8 @@
 
 This page lists every place where Baander hashes, encrypts, signs or exchanges keys,
 with the algorithm, what it protects and a verdict against an attacker who has a
-quantum computer. It covers the server, the web and desktop clients, the registry
-and its backups, deployment and the developer tooling. The React Native client in
+quantum computer. It covers the server, the web, desktop and native clients, the
+registry and its backups, deployment and the developer tooling. The React Native client in
 `ui/rn` is not covered.
 
 A quantum computer breaks public-key cryptography, in two ways that need different
@@ -669,9 +669,10 @@ confidentiality of a password or token in transit rests on TLS alone.
 | Proof signature | ES256 with the public key in the header; the `ath` claim and the key thumbprint are SHA-256 | One request | Blocked with the key | [`proof.ts`](../../../ui/shared/dpop/proof.ts) |
 | Stored tokens | The access and refresh tokens sit beside the key as plain strings; the client encrypts nothing | The session, protected by the browser profile | Safe as it is: no primitive of the client's own | [`auth-db.ts`](../../../ui/shared/crypto/auth-db.ts) |
 | Passkey registration | The client passes the server's algorithm list to `navigator.credentials.create` unchanged | Follows [Passkeys](#passkeys) | Blocked with the server row | [`use-passkey-registration.ts`](../../../ui/web/src/features/settings/hooks/use-passkey-registration.ts) |
+| Passkey sign-in and confirmation | The client passes the server's options to `navigator.credentials.get` and posts the assertion | Follows [Passkeys](#passkeys) | Blocked with the server row | [`webauthn-utils.ts`](../../../ui/web/src/features/settings/utils/webauthn-utils.ts), [`use-passkey-login.ts`](../../../ui/web/src/features/auth/hooks/use-passkey-login.ts) |
 
-The web client has no passkey sign-in call and no push subscription code yet, so those
-server routes have no first-party caller.
+The web client has no push subscription code yet, so those server routes have no
+first-party caller.
 
 ### Desktop client
 
@@ -683,6 +684,23 @@ rows above apply to it and its TLS is Chromium's.
 | Saved login | Handed to the operating system's keyring | A saved user name and password | Safe as it is: the operating system's protection | [`credential.service.ts`](../../../ui/electron/src/services/credential.service.ts) |
 | Module and download integrity | SHA-256 of each packaged WebAssembly module, and of the prebuilt audio binding against committed digests | The code a packaged build loads | Safe as it is | [`resource-protocol.ts`](../../../ui/electron/src/main/protocols/resource-protocol.ts), [`vite-plugin-copy-wasm-hashes.ts`](../../../ui/electron/config/vite-plugin-copy-wasm-hashes.ts), [`fetch-prebuilds.mjs`](../../../packages/baander-audio-core/node/scripts/fetch-prebuilds.mjs) |
 | Server address | A typed server URL may be `http` or `https`; a discovered server may be `http` only on the local network | Passwords and tokens in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`config.ipc.ts`](../../../ui/electron/src/ipc/modules/config.ipc.ts), [`discovery.service.ts`](../../../ui/electron/src/main/services/discovery.service.ts) |
+
+### Native client
+
+The Qt client signs with keys of its own. The [client core](../development/client-core.md)
+builds the proofs and decides what is stored. The app supplies the keys, the random
+bytes, Argon2id and the network.
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| DPoP key | On Linux with a usable TPM 2.0, ECDSA on P-256 from a key that the chip creates and does not release. Otherwise Ed25519 through OpenSSL, kept as PKCS #8 in the macOS keychain, the Windows Credential Manager or a file with mode `0600`. | The proofs of one member's or the desktop's session, for the life of the token chain | Follows [DPoP proofs](#dpop-proofs) | [`tpm_key_store.cpp`](../../../ui/qt/src/core/tpm_key_store.cpp), [`ed25519_key.cpp`](../../../ui/qt/src/core/ed25519_key.cpp), [`key_storage.cpp`](../../../ui/qt/src/core/key_storage.cpp) |
+| Wrapping of a new TPM key | The chip encrypts the private part under a P-256 storage key with AES-128 in CFB mode. The client loads the result back at once and lets the chip keep the key; its own file holds only the key's handle. | The DPoP key on its way out of the chip and back | Safe as it is: the wrapped key passes through the client's memory once and is not stored | [`tpm_key_store.cpp`](../../../ui/qt/src/core/tpm_key_store.cpp) (`eccTemplate`) |
+| Proof signature | ES256 or EdDSA with the public key in the header; the `ath` claim is SHA-256 | One request | Follows [DPoP proofs](#dpop-proofs) | [`dpop_proof.cpp`](../../../packages/baander-client-core/src/auth/dpop_proof.cpp) |
+| Stored tokens | The access and refresh tokens are plain JSON in files with mode `0600`, and a file with another owner or mode is refused. A file's name is the SHA-256 of the member's ID. | The session, protected by the user's account on the computer | Safe as it is: no primitive of the client's own | [`member_store.cpp`](../../../packages/baander-client-core/src/auth/member_store.cpp), [`secure_file.cpp`](../../../ui/qt/src/core/secure_file.cpp) |
+| Member PIN on a shared device | Argon2id with 19 MiB, 2 iterations and 1 lane, a 16-byte random salt and a 32-byte hash. Five wrong attempts lock the PIN for 60 seconds. | The choice between the members signed in on one device, not a session | Exempt | [`pin_store.cpp`](../../../packages/baander-client-core/src/members/pin_store.cpp), [`pin_hasher.h`](../../../packages/baander-client-core/include/baander/client/platform/pin_hasher.h) |
+| Download integrity | SHA-256 of the file, compared with the digest that the server names | A stored download | Safe as it is | [`transfers.cpp`](../../../packages/baander-client-core/src/downloads/transfers.cpp) |
+| Transport | Qt Network carries the API, and the OpenSSL built into the FFmpeg libraries carries the media that libmpv opens. Both check the server's certificate and name against the system's roots. Neither sets a suite or a key-exchange group. | Passwords, tokens and signed media addresses in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`mpv_player.cpp`](../../../ui/qt/src/playback/mpv_player.cpp), [`trusted_roots.cpp`](../../../ui/qt/src/playback/trusted_roots.cpp) |
+| Server address | A typed address may be `http` or `https`; a discovered server may be `http` only on the local network | Passwords and tokens in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`server_address.cpp`](../../../packages/baander-client-core/src/auth/server_address.cpp), [`server_discovery.cpp`](../../../ui/qt/src/desktop/server_discovery.cpp) |
 
 ## Developer tooling
 
