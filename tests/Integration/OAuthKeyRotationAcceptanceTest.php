@@ -19,6 +19,8 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use Symfony\Component\Console\Command\Command;
@@ -29,8 +31,11 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Exercise offline key cutover through production signing, authentication, and refresh services,
- * in each access token signing mode.
+ * in each access token signing mode. Each mode boots three kernels, whose compiled containers
+ * a PHP process never frees.
  */
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(false)]
 final class OAuthKeyRotationAcceptanceTest extends TestCase
 {
     private const string ORIGIN = 'https://baander.app';

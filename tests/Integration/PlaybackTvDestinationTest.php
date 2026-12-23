@@ -35,7 +35,7 @@ final class PlaybackTvDestinationTest extends TestCase
         // The socket hands a registration to the coordinator without the HTTP request's validation.
         $destinations = (int) $this->observer->fetchOne('SELECT count(*) FROM playback_destinations WHERE user_id=?', [$owner->toString()]);
         try {
-            $service->execute($owner, PlaybackOperation::Endpoint, $this->tabOnAPage($owner, ['kind' => 'cast']));
+            $service->execute($owner, PlaybackOperation::Endpoint, $this->tabOnAPage($owner, ['kind' => 'speaker']));
             self::fail('A registration of an unsupported kind was accepted.');
         } catch (InvalidInputException $error) {
             self::assertSame('Unsupported playback destination kind.', $error->getMessage());

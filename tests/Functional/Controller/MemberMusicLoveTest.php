@@ -80,7 +80,11 @@ final class MemberMusicLoveTest extends TestCase
         $hidden = $this->item($kind, $this->library());
         $this->change('PUT', $kind, $member, $loved);
 
-        self::assertSame([$loved => true, $other => false], $this->state($kind, $member, [$loved, $other, $hidden]));
+        $expected = [$loved => true, $other => false];
+        $state = $this->state($kind, $member, [$loved, $other, $hidden]);
+        ksort($expected);
+        ksort($state);
+        self::assertSame($expected, $state);
 
         $parameter = self::noun($kind) . 'Ids';
         $tooMany = array_map(static fn (): string => new PublicId()->toString(), range(1, 101));
