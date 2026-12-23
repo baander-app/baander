@@ -109,6 +109,8 @@ jobs:
                 # The Qt client CI job restores this prefix instead of building FFmpeg and
                 # libmpv in its Tumbleweed container. It shares the cache key and path with
                 # .github/workflows/ci.yaml because actions/cache restores to the same path.
+                # The image's build and the Qt client job run qt-media-check.sh; this container lacks
+                # the system libraries that the programs load.
                 if: github.server_url != 'https://github.com' || steps.qt-media-cache.outputs.cache-hit != 'true'
                 run: |
                     rm -rf /tmp/qt-media-export ui/qt/build/qt-media
@@ -120,7 +122,6 @@ jobs:
                       --output type=local,dest=/tmp/qt-media-export \
                       .
                     cp -a /tmp/qt-media-export/opt/baander/qt-media/. ui/qt/build/qt-media/
-                    bash docker/ffmpeg/qt-media-check.sh --prefix "$PWD/ui/qt/build/qt-media"
 
             -   name: Publish the Qt media prefix on Forgejo
                 if: github.server_url != 'https://github.com' && github.ref == 'refs/heads/master'
