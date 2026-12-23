@@ -304,7 +304,7 @@ for text in \
     "SHA256SUMS.txt" \
     "--prerelease" \
     "gh release" \
-    "qt-media-ffmpeg-\${{ hashFiles('docker/ffmpeg/**', 'packages/baander-audio-core/**') }}" \
+    "qt-media-ffmpeg-\${{ hashFiles('docker/ffmpeg/**', '!docker/ffmpeg/build-qt-media-native.py', 'packages/baander-audio-core/**') }}" \
     "qt-media-macos-arm64-" \
     "qt-media-windows-x86_64-" \
     "build-rpm.sh" \
