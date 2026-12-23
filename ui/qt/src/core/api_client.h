@@ -33,13 +33,6 @@ struct TokenPair {
 client::Tokens tokensToCore(const TokenPair &tokens);
 TokenPair tokensToQt(const client::Tokens &tokens);
 
-/** Reads an answer of the OAuth token endpoint that arrived now. */
-std::optional<TokenPair> tokenPairFromJson(const QJsonObject &json, const QDateTime &now, QString *error = nullptr);
-
-/** Reads an answer of the first-party sign-in, shaped {data:{accessToken, refreshToken, expiresIn}}. */
-std::optional<TokenPair> tokenPairFromFirstPartyJson(const QJsonObject &json, const QDateTime &now,
-                                                     QString *error = nullptr);
-
 struct ApiResponse {
     bool ok = false;
     /** 0 when no answer came. */

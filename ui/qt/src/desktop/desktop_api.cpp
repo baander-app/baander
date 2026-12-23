@@ -195,7 +195,7 @@ int DesktopApi::del(const QString &path, const QVariantMap &body, const QJSValue
 void DesktopApi::probeServer(const QJSValue &callback)
 {
     auth_->apiClient()->checkLive([self = QPointer(this), callback](bool live) {
-        if (self) callback.call({QJSValue(live)});
+        if (self && callback.isCallable()) callback.call({QJSValue(live)});
     });
 }
 

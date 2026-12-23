@@ -1185,6 +1185,7 @@ FocusScope {
                             DesktopSwitch {
                                 id: equalizerSwitch
                                 objectName: "equalizerEnabledSwitch"
+                                anchors.verticalCenter: parent.verticalCenter
                                 checked: equalizerModel.enabled
                                 text: "EQ enabled"
                                 onToggled: function(checked) { equalizerModel.setEnabled(checked) }
@@ -1609,6 +1610,7 @@ FocusScope {
                                     DesktopSwitch {
                                         id: normalizationSwitch
                                         objectName: "equalizerNormalizationSwitch"
+                                        anchors.verticalCenter: parent.verticalCenter
                                         checked: equalizerModel.normalizationEnabled
                                         text: "Loudness normalization"
                                         onToggled: function(checked) { equalizerModel.setNormalizationEnabled(checked) }
@@ -1778,6 +1780,7 @@ FocusScope {
                                     spacing: 8
                                     DesktopSwitch {
                                         objectName: "equalizerCompressionSwitch"
+                                        anchors.verticalCenter: parent.verticalCenter
                                         checked: equalizerModel.compressionEnabled
                                         text: "Compressor"
                                         onToggled: function(checked) { equalizerModel.setCompressionEnabled(checked) }
@@ -1901,6 +1904,7 @@ FocusScope {
                                     spacing: 8
                                     DesktopSwitch {
                                         objectName: "equalizerStereoSwitch"
+                                        anchors.verticalCenter: parent.verticalCenter
                                         checked: equalizerModel.stereoEnabled
                                         text: "Stereo width"
                                         onToggled: function(checked) { equalizerModel.setStereoEnabled(checked) }
@@ -1946,6 +1950,7 @@ FocusScope {
                                     spacing: 8
                                     DesktopSwitch {
                                         objectName: "equalizerCrossfeedSwitch"
+                                        anchors.verticalCenter: parent.verticalCenter
                                         checked: equalizerModel.crossfeedEnabled
                                         text: "Crossfeed"
                                         onToggled: function(checked) { equalizerModel.setCrossfeedEnabled(checked) }
@@ -1969,6 +1974,7 @@ FocusScope {
                                     spacing: 8
                                     DesktopSwitch {
                                         objectName: "equalizerLoudnessContourSwitch"
+                                        anchors.verticalCenter: parent.verticalCenter
                                         checked: equalizerModel.loudnessContourEnabled
                                         text: "Loudness contour"
                                         onToggled: function(checked) { equalizerModel.setLoudnessContourEnabled(checked) }

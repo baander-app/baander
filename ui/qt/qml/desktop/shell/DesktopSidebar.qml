@@ -447,7 +447,7 @@ Rectangle {
                         text: root.configError
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
+                        wrapMode: Text.Wrap
                         elide: Text.ElideNone
                     }
 

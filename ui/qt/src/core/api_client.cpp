@@ -24,14 +24,6 @@ QDateTime timeToQt(client::WallTime time)
     return QDateTime::fromMSecsSinceEpoch(time.time_since_epoch().count(), QTimeZone::UTC);
 }
 
-std::optional<TokenPair> tokenPair(client::TokenShape shape, const QJsonObject &json, const QDateTime &now, QString *error)
-{
-    const auto tokens = client::tokensFromAnswer(shape, jsonToCore(json), timeToCore(now));
-    if (tokens) return tokensToQt(*tokens);
-    if (error != nullptr) *error = toQt(tokens.error());
-    return std::nullopt;
-}
-
 client::ApiRequest requestToCore(const ApiRequest &request)
 {
     client::ApiRequest converted;
@@ -105,16 +97,6 @@ QString ApiResponse::oauthError() const
 QString ApiResponse::oauthErrorDescription() const
 {
     return json.object().value(QStringLiteral("error_description")).toString();
-}
-
-std::optional<TokenPair> tokenPairFromJson(const QJsonObject &json, const QDateTime &now, QString *error)
-{
-    return tokenPair(client::TokenShape::OAuth, json, now, error);
-}
-
-std::optional<TokenPair> tokenPairFromFirstPartyJson(const QJsonObject &json, const QDateTime &now, QString *error)
-{
-    return tokenPair(client::TokenShape::FirstParty, json, now, error);
 }
 
 ApiClient::ApiClient(QObject *parent)

@@ -9,13 +9,18 @@ DesktopButton {
     iconOnly: true
     text: accessibleName.length > 0 ? accessibleName : tooltip
 
+    /** Clicked since the pointer came: the label would lie on what the click has opened. */
+    property bool answered: false
+    onClicked: root.answered = true
+
     HoverHandler {
         id: hover
+        onHoveredChanged: root.answered = false
     }
 
     DesktopTooltip {
         target: root
-        shown: hover.hovered && root.tooltip.length > 0
+        shown: hover.hovered && !root.answered && root.tooltip.length > 0
         text: root.tooltip
     }
 }

@@ -290,6 +290,7 @@ FocusScope {
             DesktopButton {
                 id: closeButton
                 objectName: "partyRecapCloseButton"
+                anchors.right: parent.right
                 text: "Close"
                 size: "sm"
                 variant: "ghost"
