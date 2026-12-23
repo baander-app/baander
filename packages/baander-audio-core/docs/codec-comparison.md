@@ -589,8 +589,7 @@ process pinned to one core under the performance governor. The rest of
 the host used 0.82 CPUs on average during the run and 0.49 in the
 minute before it. Three things differ elsewhere.
 
-- A build with MSVC, which is how the Windows prebuild of the binding is
-  made, writes Rice codes with the loop every level shares and not with
+- A build with MSVC writes Rice codes with the loop every level shares and not with
   the AVX2 kernel, which GCC and Clang build. Its streams are the same;
   its encoding is slower than these figures say.
 - The NEON kernels were not run on this machine. The arm64 job of
@@ -675,8 +674,8 @@ the rate loop, is done: see the AAC-LC section and the
    than the source. Start with the noise-filling level.
 7. **The decoder's loudness default.** Normalising USAC streams to
    -24 LUFS by default follows FDK, but a music player may prefer
-   consistent album levels or its own ReplayGain. Decide the product
-   default in the binding. The codec already exposes the switch.
+   consistent album levels or its own ReplayGain. Decide the
+   default in each client. The codec already exposes the switch.
 8. **Test coverage of the comparison itself.** Add a speech item and
    44.1 kHz material, and run low-delay profiles and multichannel.
    Accept raw access units with an AudioSpecificConfig in `bac dec`,

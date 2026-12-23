@@ -1,4 +1,4 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const packagesDspDir = join(rootDir, 'packages', 'dsp');
-const publicDspDirs = [join(rootDir, 'public/dsp'), join(rootDir, 'ui/electron/public/dsp')];
+const publicDspDir = join(rootDir, 'public/dsp');
 const modules = ['fft2048', 'spectral_features', 'dynamics_meter', 'loudness_r128', 'partitioned_convolver'];
 
 async function main(): Promise<void> {
@@ -31,12 +31,12 @@ async function main(): Promise<void> {
       source: join(output, `${moduleName}.wasm`),
       destinations: [
         join(packagesDspDir, moduleName, `${moduleName}.wasm`),
-        ...publicDspDirs.map(directory => join(directory, `${moduleName}.wasm`)),
+        join(publicDspDir, `${moduleName}.wasm`),
       ],
     }));
     artifacts.push({
       source: join(packagesDspDir, 'dynamics_meter/dynamics_meter.js'),
-      destinations: publicDspDirs.map(directory => join(directory, 'dynamics_meter.js')),
+      destinations: [join(publicDspDir, 'dynamics_meter.js')],
     }, {
       source: join(packagesDspDir, 'fft2048/wasm-spectrum.js'),
       destinations: [join(rootDir, 'public/audio-worklets/wasm-spectrum.js')],

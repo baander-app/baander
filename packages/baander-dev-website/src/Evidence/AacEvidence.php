@@ -90,16 +90,16 @@ final class AacEvidence
             }
             $quality[$family][] = $selected[$config];
         }
-        return ['quality' => $quality, 'speed' => $this->speed($directory), 'lossless' => $this->lossless($directory), 'version' => $this->version($package . 'package.json')];
+        return ['quality' => $quality, 'speed' => $this->speed($directory), 'lossless' => $this->lossless($directory), 'version' => $this->version($package . 'CMakeLists.txt')];
     }
 
     private function version(string $path): string
     {
-        $version = $this->document($path)['version'] ?? null;
-        if (!is_string($version) || !preg_match('/^\d+\.\d+\.\d+$/', $version)) {
+        $project = is_file($path) ? (string) file_get_contents($path) : '';
+        if (preg_match('/^project\(baander-audio-core VERSION (\d+\.\d+\.\d+)[ )]/m', $project, $match) !== 1) {
             throw new \RuntimeException("Missing package version: $path");
         }
-        return $version;
+        return $match[1];
     }
 
     /** @return array<string, array<string, list<array<string, mixed>>>> */

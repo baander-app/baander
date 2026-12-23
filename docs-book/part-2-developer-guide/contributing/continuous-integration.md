@@ -23,7 +23,7 @@ store. The workflows select them at run time; nothing is edited per forge.
 | `postgres.yaml` | Build PostgreSQL Image | Pushes to `master` that touch `docker/postgres/**`, and dispatch | Publishes `baander-postgres` (amd64, with a multi-architecture index on GitHub) |
 | `nginx.yaml` | Build Nginx Image | Pushes to `master` that touch `docker/nginx/**`, and dispatch | Publishes `baander-nginx` |
 | `ffmpeg.yaml` | Build FFmpeg Image | Pushes to `master` that touch `packages/baander-audio-core/**`, `docker/ffmpeg/**` or the capability gate script, and dispatch | Publishes `ffmpeg-baander-static` (amd64, with a multi-architecture index on GitHub) |
-| `audio-core.yml` | Audio Core binding | Pushes to `master`, `audio-core-v*` tags and pull requests that touch `packages/baander-audio-core/**` or the desktop app's `package.json` and `yarn.lock`, and dispatch | GitHub only; builds the prebuilt binding and tests the codec, see below |
+| `audio-core.yml` | Audio Core | Pushes to `master` and pull requests that touch `packages/baander-audio-core/**`, and dispatch | GitHub only; tests the codec, see below |
 
 A workflow with path filters lists its own file among them, so editing the
 workflow runs it. The README's badges show GitHub's status for CI, Public website,
@@ -99,15 +99,13 @@ directory that exists among `.forgejo/workflows`, `.gitea/workflows` and
 `.github/workflows`, and never merges them. Do not create either of the first two:
 Forgejo would then run that directory and ignore every shared workflow.
 
-The Audio Core binding workflow is the one exception. It needs GitHub's hosted macOS
+The Audio Core workflow is the one exception. It needs GitHub's hosted macOS
 and Windows runners, so its jobs carry `if: github.server_url == 'https://github.com'`.
 On Forgejo the same jobs resolve `runs-on` to `docker-cli` and skip there. Forgejo
 evaluates a job's `if:` only after a matching runner picks the job up, so a macOS or
 Windows label would leave the skipped job queued.
 
-That workflow also tests the codec the binding carries. Every runner builds the
-binding and runs its smoke test under Node and under Electron, which covers the AAC
-and the FLAC classes. The Linux runner then builds the package with CMake and runs
+That workflow tests the codec. The Linux runner builds the package with CMake and runs
 every CTest suite with `BAC_REQUIRE_ORACLES` set. The lossless suites compare
 against three oracles: the reference `flac` 1.4.3, FFmpeg and the FLAC decoder
 testbench. With the variable set, a suite fails when its oracle is missing; without
@@ -131,9 +129,9 @@ names the kernel levels a runner has to exercise (`neon` on arm64, `sse2,avx2` o
 Linux, `sse2` on the Intel Mac): `test_flac_dsp` fails when a named level did not
 run or installed no kernel of its own. The step then checks the suite output for the
 line that says the level ran and how many of its kernels were compared with the
-scalar ones: on macOS in both suites, on Linux in `test_flac_dsp`. Windows has no such step. The CTest suites
-are POSIX programs, and the Windows build of the codec is tested through the
-binding.
+scalar ones: on macOS in both suites, on Linux in `test_flac_dsp`. The CTest suites
+are POSIX programs, so the Windows runner builds the library with Visual C++ and runs
+none of them.
 
 ### Forge detection
 
@@ -166,17 +164,6 @@ other run to `docker-cli`; the
 [next section](#trusted-runs-and-fork-pull-requests) explains why. The routing has to
 sit in `runs-on`: Forgejo evaluates a job's `if:` only after a runner has taken the
 job.
-
-### The desktop lockfile and the codec package
-
-The desktop app depends on `packages/baander-audio-core` through a `file:` dependency, and
-Yarn records a hash of that whole folder in `ui/electron/yarn.lock`. Any change under
-`packages/baander-audio-core`, a documentation edit included, moves the hash, and the
-immutable install in the desktop checks of CI's `frontend-quality` job then refuses
-the stale lockfile. Commit such a change together with the lockfile it produces: run
-`corepack yarn install --mode=update-lockfile` in `ui/electron`. CI runs on every push
-to `master` and every pull request, so a missed refresh fails on the commit that
-caused it.
 
 ### What differs per forge
 
@@ -214,7 +201,7 @@ in `ffmpeg.yaml` still deletes unconditionally.
 ### Checkout
 
 Every job in the shared workflows checks out with a shell script instead of
-`actions/checkout`; only the GitHub-only Audio Core binding workflow uses the action.
+`actions/checkout`; only the GitHub-only Audio Core workflow uses the action.
 The script first marks the workspace as a safe directory in the container's global
 Git configuration, as `actions/checkout` does. On GitHub the job container runs as
 root while the hosted runner's user owns the workspace, and Git refuses a repository
@@ -517,10 +504,6 @@ Both forges keep the same artifacts. Evidence stays for 14 days:
 | `public-website-<sha>` | `website.yaml` | After a successful build; the archive and its SHA-256 sum |
 | `registry-nightly-<run-id>-<attempt>` | `registry-nightly.yaml` | Always; the nightly evidence directory |
 
-The GitHub-only `audio-core.yml` workflow separately uploads `baander_audio_core-<target>`
-prebuilt binding artifacts (`linux-x64`, `win32-x64`, `darwin-x64`, `darwin-arm64`)
-with 30-day retention and attaches them to GitHub releases on `audio-core-v*` tags.
-
 GitHub uploads with `actions/upload-artifact` and downloads with
 `actions/download-artifact`. Forgejo uploads through the
 `.github/actions/forgejo-upload-artifact` composite action and downloads through
@@ -595,7 +578,7 @@ notice, provenance and embedded-dependency gaps to close before a release image 
 qualified.
 
 The runner workflow builds inside the public `docker:cli` image, pinned by digest. Every other job
-runs inside `baander-runner`, except the GitHub-only Audio Core binding jobs, which
+runs inside `baander-runner`, except the GitHub-only Audio Core jobs, which
 run directly on the hosted runners. The CI image build resolves `baander-postgres`,
 and the CI and production image builds copy from `ffmpeg-baander-static`, so all
 three images must exist in a forge's registry before that forge's first CI run.

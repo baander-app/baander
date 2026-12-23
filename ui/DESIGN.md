@@ -192,8 +192,7 @@ shell has no footer player to take it from.
 
 ## Typography
 
-The web app and the Electron desktop app, including its configuration window,
-share these rules. The public website uses the same families and tokens with the
+The web app follows these rules. The public website uses the same families and tokens with the
 font subset described in its own section.
 
 ### Families

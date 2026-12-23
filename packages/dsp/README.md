@@ -5,7 +5,7 @@ Run `php scripts/test.php run dsp-analysis` from the repository with Emscripten
 builds `fft2048`, `spectral_features`, `dynamics_meter`, `loudness_r128`, and
 `partitioned_convolver` twice in temporary directories, runs analytical reference
 vectors against each build, compares the binaries, and checks that the
-source-package, web-served, and Electron public WASM artifacts match. It also
+source-package and web-served WASM artifacts match. It also
 checks that the web-served FFT worklet and dynamics loader match their
 source-package copies. It leaves tracked files unchanged and fails on a missing
 compiler, different compiler version, failed vector, or stale artifact.
@@ -19,7 +19,7 @@ After an intentional source change, regenerate the five qualified DSP modules
 from the repository root, then run the gate:
 
 ```sh
-yarn --cwd ui/electron build:wasm
+node scripts/build-wasm.ts
 php scripts/test.php run dsp-analysis
 ```
 
@@ -29,21 +29,14 @@ command rejects a missing or different compiler before changing tracked artifact
 It forces fresh builds of `fft2048`, `spectral_features`, `dynamics_meter`,
 `loudness_r128`, and `partitioned_convolver` into temporary output paths. Once all
 builds succeed and their outputs are readable, it publishes identical WASM bytes
-to each source package, `public/dsp/`, and `ui/electron/public/dsp/`. It also synchronizes the dynamics
-loader into both public directories and the FFT worklet into
+to each source package and `public/dsp/`. It also synchronizes the dynamics
+loader into `public/dsp/` and the FFT worklet into
 `public/audio-worklets/`. Build, publication, and copied-byte verification errors
 fail the command. Rerun regeneration to repair an interrupted publication.
 
-Ordinary Electron development and packaging consume checked-in assets without a
-compiler. They require all six modules in `ui/electron/src/shared/wasm-modules.json`:
-`fft2048`, `spectral_features`, `dynamics_meter`, `loudness_r128`,
-`partitioned_convolver`, and `resampler_hq`. Each module requires its JavaScript
-loader except standalone `fft2048`. Missing required files fail with a diagnostic
-that names the file and directs developers to restoration or explicit regeneration.
 The regeneration command covers the five qualified DSP modules. Restore missing
 resampler artifacts and JavaScript loaders other than the synchronized dynamics
-loader from the repository. Packaging fails if a required DSP copy fails or its
-destination bytes differ from the source.
+loader from the repository.
 
 The reference suite can also inspect existing web-served artifacts directly:
 

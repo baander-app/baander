@@ -3,7 +3,7 @@
 $marks = $section['values']['marks'];
 $uses = [
     'logo.svg' => 'The application shows it in its sidebar, the admin sidebar and the sign-in page. This website shows it in the header, the footer and the social card that link previews display.',
-    'icon.svg' => 'The desktop application’s icon, <code>ui/electron/build/app-icons/icon.png</code>, is rendered from it, and electron-builder derives each platform’s icon format from that image.',
+    'icon.svg' => 'No current application uses it. The native desktop client has an icon of its own, <code>ui/qt/icons/app.baander.svg</code>.',
     'favicon.svg' => 'This website uses it as the site icon that browsers show in tabs and bookmarks.',
 ];
 $adapting = array_values(array_filter($marks, static fn(array $mark): bool => $mark['darkVersion']));

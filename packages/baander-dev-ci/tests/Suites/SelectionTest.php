@@ -185,7 +185,7 @@ final class SelectionTest extends TestCase
             '  registry-quality, registry-static-quality, registry-container-quality, registry-backup-quality, registry-thread-quality, registry-fuzz-quality: run, changed relay/a.py, relay/b.py, relay/c.py and 1 more (the registry and its qualification, built from relay)',
             $lines,
         );
-        self::assertContains('  frontend-quality: skip (the web, shared, desktop and token checks, with the repository files their tests read)', $lines);
+        self::assertContains('  frontend-quality: skip (the web, shared and token checks, with the repository files their tests read)', $lines);
     }
 
     public function testTheIgnoreListEqualsTheWorkflowsPathsIgnore(): void

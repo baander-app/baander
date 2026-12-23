@@ -101,7 +101,7 @@ final class Command
                     'template' => 'bac',
                     'url' => '/bac/',
                     'title' => 'Bånder Audio Core',
-                    'description' => 'Bånder’s AAC and lossless FLAC codec library: the server transcoder’s FFmpeg encoder, Electron integration, and recorded quality, size and speed comparisons.',
+                    'description' => 'Bånder’s AAC and lossless FLAC codec library: the server transcoder’s FFmpeg encoder, and recorded quality, size and speed comparisons.',
                     'stylesheet' => 'bac.css',
                     'script' => 'bac-charts.js',
                     'sources' => ['ui/site/templates/bac.php', 'packages/baander-audio-core/bench/results'],

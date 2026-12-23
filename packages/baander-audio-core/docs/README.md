@@ -1,10 +1,9 @@
 # Bånder Audio Core
 
 A self-contained AAC-LC and HE-AAC v1/v2 encoder and decoder in C++26
-with a C API, a command-line tool and a Node-API binding for the Electron
-app, over ADTS, LOAS/LATM and raw access units. Its
-[lossless mode](#lossless-mode) is an encoder and a decoder for native
-FLAC streams (RFC 9639) in the same library, tool and binding.
+with a C API and a command-line tool, over ADTS, LOAS/LATM and raw access
+units. Its [lossless mode](#lossless-mode) is an encoder and a decoder for
+native FLAC streams (RFC 9639) in the same library and tool.
 
 **Version:** 0.2.0
 **License:** Apache-2.0 for Baander-authored code; see [Provenance](#provenance).
@@ -220,13 +219,12 @@ curve agrees with libxaac's within 0.02 dB rms and with the FDK
 decoder's within 0.08 dB rms (0.02 dB without SBR), which is how far
 the two references differ from each other. `aac_decoder_set_loudness` (on by default,
 normalising to -24 LUFS), `aac_decoder_set_drc_effect` and the
-`aac_decoder_loudness` readback are the C API of that path; the binding
-options are listed under the Node-API binding. Concealment covers a lost
+`aac_decoder_loudness` readback are the C API of that path. Concealment covers a lost
 USAC frame (the FD spectrum fades, the LPD excitation repeats, and the
 arithmetic coder resets at the next independent frame); the limiter, the
 layouts and the output delay report are shared with the other object
 types, and `aac_decoder_set_drc` (MPEG-4 DRC) reports unsupported on a
-USAC stream. `bac` and the binding decode USAC through the streaming
+USAC stream. `bac` decodes USAC through the streaming
 API.
 
 The three orders of the stereo tools in a CPE, named by
@@ -282,8 +280,7 @@ into the QMF domain (or taken as the SBR's QMF output when the core has
 one), run through the spatial decoder and synthesised; the output is six
 channels in the canonical order, or the existing stereo downmix when two
 channels are requested, while `aac_decoder_stream_channels` keeps
-reporting the core's channels. `aac_decoder_has_surround` (`hasSurround`
-in the binding) says that the last frame carried a surround payload that
+reporting the core's channels. `aac_decoder_has_surround` says that the last frame carried a surround payload that
 was decoded, and `aac_decoder_delay` includes the surround decoder's
 delay: 1521 samples for AAC-LC plus surround (560 of input alignment,
 384 of hybrid delay and 577 of QMF synthesis), 960 behind an SBR core
@@ -971,44 +968,6 @@ do not pay for them. The tool links the C++ runtime dynamically, as the
 package's other builds do, and loading that runtime is most of what one
 start of `bac` costs.
 
-### Lossless classes
-
-The binding exports `FlacEncoder` and `FlacDecoder` beside the AAC
-classes. Samples are `Int32Array`, interleaved, at the stream's bit
-depth.
-
-```js
-import { FlacDecoder, FlacEncoder } from '@baander/audio-core';
-
-const encoder = new FlacEncoder({ sampleRate: 44100, channels: 2, bitsPerSample: 16, level: 5 });
-const stream = Buffer.concat([encoder.encode(pcm), encoder.finish()]);
-
-const decoder = new FlacDecoder({ md5: true });
-use(decoder.decode(stream)); // Int32Array
-while (decoder.pending) use(decoder.decode());
-use(decoder.finish()); // decoder.md5 is 'match' afterwards
-```
-
-The results of `encode()` and `finish()` joined are a complete stream;
-the first begins with the header, `headerBytes` long, and
-`finalHeader()` returns the header to write over it once the stream is
-finished. The encoder options are `sampleRate`, `channels`,
-`bitsPerSample`, `level`, `totalSamples`, `seekTable`, `padding`,
-`tags`, `vendor` and `pictures`; the encoder reports `lastFrame`,
-`streamInfo` and `blockSize`.
-
-What a decoder call returns is bounded, whatever the stream says: a FLAC
-frame of 50 bytes can stand for two megabytes of samples. One call
-returns at most `maxOutput` samples (1048576 by default) and holds the
-rest back; while `pending` is true the caller collects with `decode()`
-without an argument before it gives more bytes. The decoder options add
-`md5`, `streamInfo` (STREAMINFO supplied out of band) and `metadata`
-(`true`, or `{ maxBytes }`, to keep tags and pictures). The decoder
-reports `streamInfo`, `lastFrame`, `errors`, `md5`, `seekPoints`,
-`firstFrameOffset`, `tags`, `vendor`, `pictures`, `skippedMetadata`,
-`id3v2Bytes` and `id3v1`, and has `reset()` and `seekReset()`. `node/index.d.ts` states every
-field.
-
 ### Tests
 
 Eight CTest suites belong to the lossless mode, and `test_allocation`
@@ -1039,8 +998,7 @@ capped at the scalar kernels and, on x86, at the SSE2 ones.
   levels, and has to stay within the ceilings of its level. Fifteen
   streams, of five inputs made with integers alone at levels 0, 5 and
   8, are pinned by their SHA-256 digests: every compiler, C library and
-  processor the suite runs on has to write the same bytes. The binding's
-  smoke test pins all fifteen again, which covers the Windows build.
+  processor the suite runs on has to write the same bytes.
 - `test_flac_interop`: the encoder against decoders it shares no line
   with. `flac -t` tests each stream, `flac -d` and FFmpeg decode it, and
   the samples of both are compared with the input.
@@ -1073,7 +1031,7 @@ measurements against `flac`, FFmpeg and ALAC are linked as well.
   case. Both decoders accept an ID3v2 tag in front of the stream. An
   ID3v1 tag behind the last frame makes `flac` report lost sync; Bånder Audio Core
   decodes and verifies every sample before it, counts no error, and
-  reports the tag (`bac_flac_decoder_id3`, `id3v1` in the binding, a
+  reports the tag (`bac_flac_decoder_id3`, a
   line from `bac flac test`). The tags themselves are not read: their
   fields are not available through this library.
 - The encoder writes one fixed block size per stream and the streamable
@@ -1387,8 +1345,7 @@ cmake --build .
 ctest
 ```
 
-`build/` belongs to the Node-API binding (node-gyp); CMake builds live in
-`cmake-build/`. The build produces `libbac.a`, the `bac` tool and
+CMake builds live in `cmake-build/`. The build produces `libbac.a`, the `bac` tool and
 the tests. Options: `BAC_AAC_BUILD_ENCODER`, `BAC_AAC_BUILD_DECODER`,
 `BAC_AAC_BUILD_TESTS`, `BAC_AAC_BUILD_TOOLS`, `BAC_AAC_SHARED`.
 
@@ -1431,11 +1388,8 @@ is off so that a target with fused multiply-add rounds like one
 without; `-fno-math-errno` and `-fno-trapping-math` change no result. On
 32-bit x86 CMake adds `-mfpmath=sse` next to `-msse2`, since GCC
 otherwise evaluates float arithmetic on the x87 unit at extended
-precision (`FLT_EVAL_METHOD` 2, and 0 with the option). The Node
-binding sets its own flags in `binding.gyp`: `-O3 -ffp-contract=off`,
-`-msse2` on x86 and `-mfpmath=sse` on ia32; it never took the fast-math
-options. Other toolchains get none of these options, MSVC included
-(CMake adds none for it, and the binding builds with `/O2`), and the
+precision (`FLT_EVAL_METHOD` 2, and 0 with the option). Other toolchains get none of these options, MSVC included
+(CMake adds none for it), and the
 byte-for-byte reproducibility stated under [Testing](#testing) does not
 cover them.
 
@@ -1491,172 +1445,12 @@ Raw PCM is interleaved 32-bit float. With ffmpeg:
 ffmpeg -i song.flac -f f32le -ac 2 -ar 44100 - | bac enc - song.aac 44100 2 128000
 ```
 
-### Node-API binding (`@baander/audio-core`)
-
-The package root is this directory (`package.json`, `binding.gyp`); the
-entry is `node/index.js`, ESM only, for Node 26 and Electron. `npm install`
-or `yarn install` builds the binding with node-gyp from the same sources
-(SSE2 on x86, NEON on arm64). The Electron app depends on it as
-`file:../../packages/baander-audio-core` and rebuilds it for the Electron
-ABI with `yarn electron-rebuild`; electron-builder ships the entry, the
-types and the compiled binding only.
-
-```js
-import { AacDecoder, AacEncoder } from '@baander/audio-core';
-
-const encoder = new AacEncoder({ sampleRate: 44100, channels: 2, bitrate: 128000, mode: 'cbr' });
-const stream = Buffer.concat([encoder.encode(pcm), encoder.flush()]);
-
-const decoder = new AacDecoder({ sampleRate: 44100, channels: 2 });
-const samples = decoder.decode(stream); // Float32Array, interleaved
-```
-
-`FlacEncoder` and `FlacDecoder`, the classes of the lossless mode, are
-described under [Lossless classes](#lossless-classes). Both AAC classes
-accept input in arbitrary chunk sizes and keep partial frames
-between calls. The decoder options add `transport` (`detect`, `adts`,
-`loas`, `latm`, `latm-raw`, `raw`), `config` (AudioSpecificConfig bytes),
-`frameLength`, `concealment` (`off`, `noise`, `interpolate`) and
-`limiter` (`true` or `{ attackMs, releaseMs }`), and the decoder reports
-`concealedFrames`, `channelMode`, `delay` and `hasSurround` (the last
-frame carried MPEG Surround data that was decoded, so the stream plays as
-5.1, or as stereo for ELD v2). `decoder.flush()` returns the samples the
-decoder still holds at the end of the stream (`delay` per channel, an
-empty `Float32Array` when it holds none) and starts over;
-`decoder.clearHistory()` prepares a seek as `aac_decoder_clear_history`
-does; the encoder options add
-`transport`, `signaling`, `frameLength`, `crc`, `mpeg2`, `channelMode`
-(`7.1`, `7.1-front`, `7.1-top`, `7.1-rear`) and the tuning controls
-`peakBitrate`, `bandwidth` and `vbrMode`, and the encoder exposes
-`config` and the `unitSizes` of its last result, which a packetiser needs
-with the LATM and raw transports. For USAC streams (`objectType`
-`usac`) the decoder options add `loudness` (`false`, or
-`{ enabled, targetLufs }` with the target in LUFS, -31 to -10; on by
-default at -24), `drcEffect` (`off`, `none`, `night`, `noisy`, `limited`,
-`lowlevel`, `dialog`, `general`), `albumMode`, `drcBoost` and `drcCut`
-(percent), and `decoder.loudness()` reads back the declared program
-loudness in LUFS (`null` when the stream declares none) and the
-normalisation gain in dB after each decode call. The encoder's
-`profile: 'xhe'` writes xHE-AAC (LOAS by default, `raw` with `config` for
-MP4) and takes `usac: { noiseFilling, preroll, independentIntervalFrames,
-independentIntervalMs, independentIntervalSamples,
-independentMaxDistanceFrames, segmentMaxBytes, streamId, sbr, mps212,
-drc, drcTargetRangeLu }` (the tools `'on'`, `'off'` or `'auto'`, `drc` a
-boolean); `encoder.requestIndependentFrame()`
-asks for an independent frame and `encoder.lastFrame` reports the last
-frame produced (`{ frameIndex, independent, prerollBytes, bytes,
-samplePosition }`, `null` before the first),
-`loudnessInfo` (the figures the loudness info set carries;
-`integratedLkfs` and `samplePeakDbfs` at least) and `measureLoudness:
-true`, after which `encoder.loudness` holds the figures of the input
-encoded so far (`null` under 400 ms); the exported
-`measureLoudness(pcm, sampleRate, channels)` meters a whole signal for
-the two-pass flow and returns the object `loudnessInfo` accepts. `npm
-test` runs the binding's smoke test. In the Electron app the
-main-process `AacService` wraps the binding behind the
-`window.electron.aac` bridge (one-shot `decode`, `encode` and
-`measureLoudness`, and chunked decoder/encoder sessions with
-`flushDecoder` and `clearDecoderHistory` for a decoder session and
-`encoderLoudness` for an encoder session opened with
-`measureLoudness`); every
-decode result carries the `loudness` readback.
-
-### Building for Electron and prebuilds
-
-The binding is a Node-API module: its ABI is the Node-API version it
-declares (`NAPI_VERSION=8` in `binding.gyp`), not the Node or Electron
-release it was compiled against, so one binary per platform and
-architecture serves Node 26 and Electron 45 alike. `node/index.js`
-resolves it in this order and lists every path it tried when none loads:
-
-1. the file named in `BAANDER_AUDIO_CORE_BINDING`, when that is set (a
-   build elsewhere);
-2. `build/Release/baander_audio_core.node`, then `build/Debug/`, where node-gyp
-   and `@electron/rebuild` put a local build, so a build a developer
-   just made wins over a binary fetched earlier;
-3. `prebuilds/<process.platform>-<process.arch>/baander_audio_core.node`, the
-   prebuilt release asset (`linux-x64`, `win32-x64`, `darwin-x64`,
-   `darwin-arm64`).
-
-The package's `install` script (`node/scripts/fetch-prebuilds.mjs
---install`) runs on every `npm install` and `yarn install`, including the
-copy the Electron app makes of this `file:` dependency. It trusts a
-download only through `prebuilds.sha256`, a hash list committed in this
-package. First it looks up
-`audio-core-v<version>/baander_audio_core-<platform>-<arch>.node`, for the
-package's own version, in that list; without a line there it requests
-nothing. With one, it asks the GitHub API of the repository in
-`package.json` for the release `audio-core-v<version>`, downloads the
-asset, and writes it into `prebuilds/` only when its SHA-256 equals the
-committed one. The release's own checksums are not read, because whoever
-can replace an asset can replace them as well. The script then loads the
-file once in a child process, which must report the same version. When
-any of that fails (no committed line, a hash that differs, offline, a
-proxy, no release yet) it builds from source with `node-gyp rebuild`
-instead, so a machine with a toolchain never depends on the network and a
-machine without one needs only the release and its committed hashes. The
-script never fails the install: when neither route works it prints what
-to run later (`npm rebuild @baander/audio-core` or `yarn electron-rebuild`)
-and the loader reports the missing binding at first use. Run without
-`--install` (`npm run prebuild:download`), the script builds nothing and
-exits nonzero on the same failures. An existing prebuild is kept; `npm run prebuild:download
--- --force` replaces it, and `BAANDER_AUDIO_CORE_BUILD_FROM_SOURCE=1` (or
-npm's `--build-from-source`) skips the download. `GITHUB_TOKEN` is
-optional for a public repository; `BAANDER_AUDIO_CORE_PREBUILD_REPO`,
-`BAANDER_AUDIO_CORE_PREBUILD_TAG` and `BAANDER_AUDIO_CORE_PREBUILD_API` pin the
-repository, the release and the API host; a pinned tag is looked up in
-the hash list under that tag. Naming the script `install`
-(not `postinstall`) matters: npm and Yarn run an implicit `node-gyp
-rebuild` for a package with a `binding.gyp` only when it has no `install`
-script. Note that Yarn's lockfile hashes the packed contents of a `file:`
-dependency, `prebuilds/` included, so a prebuild downloaded into this
-source checkout changes `ui/electron/yarn.lock` on the next install;
-let the install script fetch it into `node_modules` instead.
-
-`prebuilds.sha256` holds one line per release asset in `sha256sum`
-format, with the release tag as the directory of the asset name:
-
-```text
-<64 lowercase hex>  audio-core-v<version>/baander_audio_core-<platform>-<arch>.node
-```
-
-Blank lines and lines that begin with `#` are skipped. Any other line of
-another shape, or one that repeats an asset, makes the script refuse the
-whole list, so a damaged list admits no binary. `npm test` runs the
-script's own test as well, against a stand-in GitHub API on the loopback
-interface.
-
-To produce a prebuild locally, build for the Electron the desktop app
-locks (`ui/electron/yarn.lock`) and copy the result into place; a plain
-`npx node-gyp rebuild` against the Node headers gives a binary that
-loads in Electron as well:
-
-```sh
-npx node-gyp rebuild --runtime=electron --target=45.4.1 --dist-url=https://electronjs.org/headers
-mkdir -p prebuilds/$(node -p 'process.platform + "-" + process.arch')
-cp build/Release/baander_audio_core.node prebuilds/$(node -p 'process.platform + "-" + process.arch')/
-```
-
-`.github/workflows/audio-core.yml` does the same on Linux x64, Windows
-x64, macOS x64 and macOS arm64 for every push to `master` and pull
-request that touches the package, the desktop app's Electron version or
-the workflow: it builds against the headers of the locked Electron, runs
-the smoke test under Node and under Electron (`ELECTRON_RUN_AS_NODE`,
-no display needed) with the binary in `prebuilds/`, runs the CTest
-suites on Linux with FFmpeg, the reference `flac` and the FLAC decoder
-testbench required, runs `test_dsp` and the lossless suites on the two
-macOS runners against the kernels of their processors, and keeps each
-binary as a workflow artifact. Pushing a tag `audio-core-v<version>` (the version in
-`package.json`; the workflow refuses a mismatch) attaches the four
-binaries to the GitHub release of that tag and prints their lines for
-`prebuilds.sha256`. The workflow commits nothing: a maintainer commits
-those lines in a follow-up commit, and until it lands, installs of that
-version build from source. The desktop app's
-`electron-builder.yml` bundles `prebuilds/<platform>-${arch}/*.node`
-per OS block next to the `build/Release` fallback and unpacks both from
-the asar archive, which `process.dlopen` cannot read.
-
 ## Testing
+
+`.github/workflows/audio-core.yml` runs the suites below on Linux with FFmpeg,
+the reference `flac` and the FLAC decoder testbench required, runs `test_dsp`
+and the lossless suites on the two macOS runners against the kernels of their
+processors, and builds the library with Visual C++ on Windows.
 
 `ctest` runs forty-nine suites at the highest DSP dispatch level the
 machine has, and eight of them again with the dispatch table capped
@@ -2010,8 +1804,6 @@ src/          tables, FFT/MDCT, QMF, bitstream, ASC, LATM, transport layer, deco
 tools/        bac command-line tool (with the benchmark and, in bac_flac with its PCM and picture files, the lossless commands), mps-enc test stream writer for MPEG Surround, fuzz/ harnesses with their seed generator and mutation driver
 tests/        CTest suites and the committed HE-AAC, ELD, USAC and MPEG Surround reference streams and decodes (tests/data), the FLAC fixtures (tests/data/flac), and the scripts that build the reference flac and fetch the FLAC decoder testbench
 bench/        the codec comparison harness (corpus, reference tools, quality, speed, compatibility, the lossless stage with its gates) and its results
-node/         Node-API binding (addon.cc and flac_addon.cc, ESM entry, types, smoke test, the prebuild fetch script)
-prebuilds/    prebuilt bindings per platform-arch, fetched from a release (not committed)
 docs/         this file, the reference comparison and the codec comparison
 ```
 

@@ -13,8 +13,7 @@ notices belonging to bundled or installed dependencies.
   (Huffman codebooks and scalefactor bands) were transcribed from FFmpeg's
   `libavcodec/aactab.c` (LGPL 2.1 or later) and verified against it; the
   encoder's allocation design follows the Fraunhofer FDK AAC encoder and
-  3GPP TS 26.403 as published references without copying their code. The
-  Node-API binding depends on `node-addon-api` (MIT) and `node-gyp` (MIT).
+  3GPP TS 26.403 as published references without copying their code.
 - `packages/baander-client-core` bundles nlohmann/json 3.12.0 (MIT) and Project Nayuki's
   QR code generator 1.8.0 (MIT,
   [notice](packages/baander-client-core/third_party/qrcodegen/NOTICE.md)), which are
@@ -73,10 +72,10 @@ notices belonging to bundled or installed dependencies.
 - The web movie player bundles HLS.js 1.7.3. Its upstream attribution is retained
   in [hls.js-LICENSE.txt](public/licenses/hls.js-LICENSE.txt), alongside the complete
   [Apache-2.0 license](public/licenses/Apache-2.0.txt), in the public assets.
-- The web app, the Electron app and the public website bundle the Geist and Geist
+- The web app and the public website bundle the Geist and Geist
   Mono fonts under the SIL Open Font License 1.1. Their copyright notices and the
   license text are in [Geist-OFL.txt](public/licenses/Geist-OFL.txt).
-- The web app and the Electron app bundle Noto Sans, Noto Sans Thai, Noto Sans
+- The web app bundles Noto Sans, Noto Sans Thai, Noto Sans
   Myanmar, Noto Sans SC, Noto Sans TC, Noto Sans JP, Noto Sans KR and Noto Sans
   Mono under the SIL Open Font License 1.1. Their copyright notices and the license
   text are in [Noto-OFL.txt](public/licenses/Noto-OFL.txt).

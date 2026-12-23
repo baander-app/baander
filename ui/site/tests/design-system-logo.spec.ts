@@ -96,14 +96,13 @@ test('the page says where each file is used, as the repository uses it', async (
     'favicon.svg': ['ui/site/templates/head.php'],
   };
   for (const [file, users] of Object.entries(uses)) for (const user of users) expect(repository(user), `${user} uses ${file}`).toContain(`${file}"`);
-  expect(repository('docs-book/part-2-developer-guide/development/frontend-development.md')).toMatch(/`ui\/electron\/build\/app-icons\/icon\.png`, rendered from the web app's\s+`icon\.svg`/);
-  expect(repository('ui/electron/electron-builder.yml')).toContain('icon: build/app-icons/icon.png');
+  expect(repository('ui/qt/icons/app.baander.svg')).toContain('Bånder cassette icon');
 
   await page.goto('/design-system/logo/');
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/assets/site/favicon.svg');
   const said = (file: string) => page.locator('.ds-logo-mark', { has: page.getByRole('heading', { level: 3, name: file, exact: true }) }).locator('p');
   await expect(said('logo.svg')).toHaveText(/its sidebar, the admin sidebar and the sign-in page\. This website shows it in the header, the footer and the social card/);
-  await expect(said('icon.svg')).toContainText('ui/electron/build/app-icons/icon.png, is rendered from it');
+  await expect(said('icon.svg')).toContainText('No current application uses it. The native desktop client has an icon of its own, ui/qt/icons/app.baander.svg');
   await expect(said('favicon.svg')).toContainText('site icon');
 });
 

@@ -241,14 +241,13 @@ Forgetting a device cascades into its downloads with no early locks. A writer th
 
 The `downloads` family captures the member-scoped rows of `offline_downloads` on `state`, `stage`, `reason`, `progress_percent` and `file_bytes`, and of `download_estimates` on `state`, `reason` and `progress_percent`. A lease renewal or another excluded column writes no hint, and the desktop downloads view refreshes from the family. `download_presets` stays excluded: only the member's own requests change it, and the download dialog reads the presets when it opens.
 
-## Desktop Apps
+## Desktop Client
 
-The two desktop apps fetch, check and play the files. Both keep their own list of transfers, separate from the server's downloads, resume a partial file with `Range` and `If-Range`, and rename it from `.part` only after its SHA-256 matches. Both store the positions watched offline and report them later through `POST /api/activity/videos/{publicId}/progress`.
+The native client fetches, checks and plays the files. It keeps its own list of transfers, separate from the server's downloads, resumes a partial file with `Range` and `If-Range`, and renames it from `.part` only after its SHA-256 matches. It stores the positions watched offline and reports them later through `POST /api/activity/videos/{publicId}/progress`.
 
-| App | Code |
-|-----|------|
-| Electron | `ui/electron/src/main/services/downloads/`: `DownloadService`, `TransferEngine` and `DownloadManifest`. The local player reads files through the `baander-media:` protocol in `ui/electron/src/main/protocols/baander-media.ts`. The pages are in `ui/web/src/features/downloads/`, which show nothing in a browser because the desktop bridge is missing there. |
-| Native client | The rules are in `packages/baander-client-core/src/downloads/`, where a later client can share them. `ui/qt/src/desktop/desktop_downloads.cpp` connects them to Qt, and the screens are in `ui/qt/qml/desktop/screens/downloads/`. |
+The rules are in `packages/baander-client-core/src/downloads/`, where a later client can share them. `ui/qt/src/desktop/desktop_downloads.cpp` connects them to Qt, and the screens are in `ui/qt/qml/desktop/screens/downloads/`.
+
+The web client has download pages too, in `ui/web/src/features/downloads/`. They show nothing in a browser, because they need functions that only a desktop shell around the page provides, and no current app is such a shell.
 
 ## Testing
 
@@ -260,7 +259,7 @@ The two desktop apps fetch, check and play the files. Both keep their own list o
 | Encode pipeline | `tests/Unit/Transcode/Infrastructure/FFmpeg/Download/`. The tests named `*MediaTest` run FFmpeg and check the files it writes. |
 | Encoder qualification | `tests/Unit/Transcode/Infrastructure/FFmpeg/DownloadEncoderQualificationMediaTest.php` |
 | Account deletion against a work child | `tests/Integration/DownloadAccountDeletionLockTest.php` |
-| Electron | `ui/electron/tests/downloads-*.test.ts`; the pages in `ui/web/src/features/downloads/__tests__/` |
+| Web download pages | `ui/web/src/features/downloads/__tests__/` |
 | Native client | `packages/baander-client-core/tests/downloads/`, `ui/qt/tests/downloads/` and `ui/qt/tests/desktop/tst_desktop_downloads.cpp` |
 
 [Backend runners](../testing/backend-runners.md) shows how to run one path. For example, in the CI test image:

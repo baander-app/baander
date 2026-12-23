@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-# Enforce out-of-source builds.  build/ belongs to node-gyp (the Node-API
-# binding), so CMake builds go to cmake-build/.
+# Enforce out-of-source builds.
 if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_CURRENT_BINARY_DIR)
     message(FATAL_ERROR
         "In-source builds are disabled. Use a cmake-build/ subdirectory:\n"
@@ -14,14 +13,14 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 26)
 if(MSVC)
     # CMake has no C++26 for this compiler yet and refuses to configure when
-    # it is required.  Without that it takes the newest mode, as binding.gyp does.
+    # it is required.  Without that it takes the newest mode.
     set(CMAKE_CXX_STANDARD_REQUIRED OFF)
 else()
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
 endif()
 
 if(WIN32)
-    # M_PI, and no min and max macros, as in binding.gyp.
+    # M_PI, and no min and max macros.
     add_compile_definitions(_USE_MATH_DEFINES NOMINMAX)
 endif()
 

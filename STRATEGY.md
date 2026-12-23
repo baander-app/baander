@@ -57,7 +57,6 @@ The music vertical is substantially complete end-to-end. This is not alpha-quali
 | **Watch parties and jams** | Party context: watch parties for movies and episodes, jams for songs, a shared party queue, invitations and party rooms, WebSocket sync on Swoole | Party rooms, queue, invitations and join requests (`features/party`) | Landed 2026-12-13; [open items](ROADMAP.md#watch-parties-and-jams) |
 | **Recommendations** | Recommendation context (domain services, background jobs) | Discover view, recommendation cards | Uses old positional-arg pattern (migration pending) |
 | **Playlists** | Playlist context (Playlist, SmartPlaylist, collaborator entities) | Add-to-playlist dialog, smart playlist editor | Functional but thin |
-| **Desktop app** | — | Electron wrapper — window management, tray, menus, deep links, keyring, single-instance lock, CSP hardening | Production-quality shell |
 | **Native client** | — | Qt client in `ui/qt`: a desktop mode with the web app's pages, downloads, parties and administration, and a TV mode for a remote. Its rules live in the C++ client core (`packages/baander-client-core`), which later native apps share | Runs on Linux; [open items](ROADMAP.md#native-qt-client) |
 | **Spotlight search** | — | Keyboard-driven global search overlay | |
 
@@ -120,7 +119,7 @@ Music and movies are the main browser workflows; other media categories have inc
 *A UX worth switching for has to reach every device, at home and away, with no vendor account between people and their server.*
 
 - **Contexts:** Auth, UserPreference, Session, Discovery, Shared, Notification, Command, Scheduler, QoL
-- **Beyond `src/`:** `relay/` (the registry relay; Baander hosts the official one), `ui/electron` (desktop app), `ui/qt` (native desktop and TV client), `packages/baander-client-core` (the rules native clients share), `ui/site` (the public website and feature pages), `docs-book` (operator and developer guides). An Apple TV app and native iOS and Android apps are planned.
+- **Beyond `src/`:** `relay/` (the registry relay; Baander hosts the official one), `ui/qt` (native desktop and TV client), `packages/baander-client-core` (the rules native clients share), `ui/site` (the public website and feature pages), `docs-book` (operator and developer guides). An Apple TV app and native iOS and Android apps are planned.
 - **Maturity:** Mature (Auth) / Partial (UserPreference, Session, Notification, Scheduler, registry relay) / Utility (Shared, Command)
 - **Focus:** Devices first: native iOS and Android apps, an Apple TV app beside the Qt client's TV mode, casting to TVs through AirPlay, Chromecast and DLNA, and the registry relay, which lets a client find a server by its public identity. They rest on a platform that is multi-user from day one: OAuth2, WebAuthn and DPoP sign-in and their security hardening, per-user preferences, session and device management, the API surface and generated client, real-time updates, scheduled tasks, and capacity bounded by transcode slots. The website and guides are how people find, judge and run Bånder: they present features truthfully, with every claim sourced from shipped code or maintained documentation, and keep up with the product.
 
@@ -151,7 +150,6 @@ Music and movies are the main browser workflows; other media categories have inc
 | Database | PostgreSQL 18 + PGroonga | Full-text search without external service |
 | Cache/PubSub | Redis | Tag-aware cache, Messenger transport, SSE pub/sub |
 | Frontend | React + TypeScript + Vite + Tailwind v4 | Fast DX, type-safe, design-system-ready |
-| Desktop | Electron wrapper | One codebase, desktop presence |
 | Native clients | Qt 6.12 on a C++ client core without Qt | libmpv playback and a TV mode; one set of client rules for Qt, SwiftUI and later apps |
 | Transcoding | FFmpeg via Swoole CPU process pool | Non-blocking, bounded concurrency |
 | API | REST + OpenAPI (Nelmio) → Orval codegen | Standard, documented, zero-drift typed client |
@@ -173,8 +171,7 @@ Music and movies are the main browser workflows; other media categories have inc
 
 - **Backend:** 22 bounded contexts under `src/`.
 - **Video:** Movies, TV episodes and DVD/Blu-ray disc backups play in the browser through copy or encode delivery; disc backups also offer their authored menus (since 2026-12-02).
-- **Desktop:** Electron wrapper is production-quality (menus, tray, deep links, keyring, security hardening).
-- **Native client:** The Qt client has the desktop app's features and a TV mode, and runs on Linux. Its macOS and Windows packages and the TV box have not run on real hardware.
+- **Native client:** The Qt client is the desktop app, with a TV mode beside it, and runs on Linux. Its macOS and Windows packages and the TV box have not run on real hardware.
 - **Mobile:** Native iOS and Android apps are planned. The React Native scaffold in `ui/rn` is out of scope.
 - **Status:** Internal daily use on the developer's own instance. Not yet released.
 

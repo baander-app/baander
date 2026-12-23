@@ -1072,12 +1072,11 @@ describes it.
 
 ### Download manifest
 
-The desktop app's main-process record of a member's downloads on one server, kept apart
-by server origin and user public ID. Each entry names the local file path and folder,
-the transfer state, received bytes, expected SHA-256 and ETag, and, once the file is
-ready, its labelled audio tracks, subtitle WebVTT cues and chapters. The desktop may
-change the downloads folder without moving existing entries, and the offline progress
-queue sits beside the manifest for replay through the account's API session.
+The desktop client's record of a member's downloads on one server, kept apart by server
+origin and user public ID. Each entry names the local folder and file, the transfer state,
+received bytes, expected SHA-256 and ETag, and the position where the person stopped
+watching. Changing the downloads folder does not move existing entries, and the offline
+progress queue sits beside the manifest for replay through the account's API session.
 
 ### Download preset
 
@@ -1815,13 +1814,6 @@ The distinct decoder operations for draining delayed output at the end of a stre
 *Avoid: reset alone, which also clears the configuration and the counters.*
 
 Flush emits the retained samples and then resets playback state. Seek reset drops buffered input and audio history while retaining configuration, allowing the next random access frame to decode as in a fresh decoder.
-
-### Prebuilt binding
-
-A distributed native Bånder Audio Core binding built for a target platform and architecture that can be installed without compiling from source.
-*Avoid: native module alone, which also names a build from source.*
-
-Its stable runtime interface allows a compatible binary to serve both Node and Electron; a local source build remains a separate installation path.
 
 ### ELD v2
 

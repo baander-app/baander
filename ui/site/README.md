@@ -119,7 +119,7 @@ It refuses an unknown, missing or repeated row and a figure that is not positive
 with a message that names the row. Only the refalac row may lack speed figures,
 because the harness does not time it. The run's date,
 processor, compiler and reference versions come from the same file, and the
-package version comes from `packages/baander-audio-core/package.json`. The build also
+package version comes from `packages/baander-audio-core/CMakeLists.txt`. The build also
 accepts the list of four references that `lossless.json` held before the harness
 measured Bånder Audio Core; that list has no Bånder Audio Core rows and no run record. The tooling tests
 read a made-up run in the harness's shape,

@@ -674,17 +674,6 @@ confidentiality of a password or token in transit rests on TLS alone.
 The web client has no push subscription code yet, so those server routes have no
 first-party caller.
 
-### Desktop client
-
-The desktop client runs the same DPoP and storage code in Electron's Chromium, so the
-rows above apply to it and its TLS is Chromium's.
-
-| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
-| --- | --- | --- | --- | --- |
-| Saved login | Handed to the operating system's keyring | A saved user name and password | Safe as it is: the operating system's protection | [`credential.service.ts`](../../../ui/electron/src/services/credential.service.ts) |
-| Module and download integrity | SHA-256 of each packaged WebAssembly module, and of the prebuilt audio binding against committed digests | The code a packaged build loads | Safe as it is | [`resource-protocol.ts`](../../../ui/electron/src/main/protocols/resource-protocol.ts), [`vite-plugin-copy-wasm-hashes.ts`](../../../ui/electron/config/vite-plugin-copy-wasm-hashes.ts), [`fetch-prebuilds.mjs`](../../../packages/baander-audio-core/node/scripts/fetch-prebuilds.mjs) |
-| Server address | A typed server URL may be `http` or `https`; a discovered server may be `http` only on the local network | Passwords and tokens in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`config.ipc.ts`](../../../ui/electron/src/ipc/modules/config.ipc.ts), [`discovery.service.ts`](../../../ui/electron/src/main/services/discovery.service.ts) |
-
 ### Native client
 
 The Qt client signs with keys of its own. The [client core](../development/client-core.md)

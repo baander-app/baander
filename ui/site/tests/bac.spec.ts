@@ -2,7 +2,8 @@ import { test as base, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { openMenuPanel } from './site-menu';
 
-const packageVersion = JSON.parse(readFileSync(new URL('../../../packages/baander-audio-core/package.json', import.meta.url), 'utf8')).version as string;
+const project = readFileSync(new URL('../../../packages/baander-audio-core/CMakeLists.txt', import.meta.url), 'utf8');
+const packageVersion = /^project\(baander-audio-core VERSION (\d+\.\d+\.\d+)[ )]/m.exec(project)?.[1] ?? 'missing from CMakeLists.txt';
 
 const test = base.extend<{ localRequests: void }>({
   localRequests: [async ({ context, baseURL }, use) => {

@@ -13,10 +13,10 @@ links.
 ```mermaid
 flowchart TB
     accTitle: Communication map of a Baander installation
-    accDescr: The browser application, the Electron app and the native Qt client call the HTTP API over HTTPS with DPoP proofs and open the WebSocket with a ticket issued over HTTP; the planned local casting companion is drawn with a dotted edge. The HTTP API dispatches on the message bus, which runs inline handlers against the aggregates in PostgreSQL or sends routed messages to the Redis async stream. Committed events enter the outbox, which the control unit relays to the async stream; capture triggers fill the change inbox, whose revisions reach the WebSocket as change hints. The control unit also relays scheduled occurrences to the scheduler stream. The execution unit consumes both streams, writes exhausted deliveries to the failed messages table and calls the external metadata, email, push and webhook services; the web application calls external services only for request-time work. Redis also holds DPoP nonces, WebSocket tickets and the worker heartbeat. The registry is reached by clients only.
+    accDescr: The browser application and the native Qt client call the HTTP API over HTTPS with DPoP proofs and open the WebSocket with a ticket issued over HTTP; the planned local casting companion is drawn with a dotted edge. The HTTP API dispatches on the message bus, which runs inline handlers against the aggregates in PostgreSQL or sends routed messages to the Redis async stream. Committed events enter the outbox, which the control unit relays to the async stream; capture triggers fill the change inbox, whose revisions reach the WebSocket as change hints. The control unit also relays scheduled occurrences to the scheduler stream. The execution unit consumes both streams, writes exhausted deliveries to the failed messages table and calls the external metadata, email, push and webhook services; the web application calls external services only for request-time work. Redis also holds DPoP nonces, WebSocket tickets and the worker heartbeat. The registry is reached by clients only.
     subgraph clients[Clients]
         browser[Browser app]
-        apps[Electron & Qt apps]
+        apps[Qt client]
         companion["Casting (planned)"]
         registry[Registry]
     end
@@ -87,11 +87,8 @@ workers both load.
 Every client is an HTTP client of the API first. The browser single-page
 application in `ui/web` is the reference client: it holds a DPoP key pair,
 sends a proof with every request, refreshes tokens, and opens one WebSocket for
-live updates. The Electron app in `ui/electron` loads that same application
-against a configured server URL, so it shares the generated API client and the
-DPoP package in `ui/shared/dpop`; what it adds is a native shell with its own
-codec and window services. [Frontend Development](../development/frontend-development.md)
-owns both.
+live updates. [Frontend Development](../development/frontend-development.md)
+covers it.
 
 The native client in `ui/qt` speaks the same protocol from C++: the client core builds
 the DPoP proofs, refreshes the tokens and reads the live updates, one WebSocket for each

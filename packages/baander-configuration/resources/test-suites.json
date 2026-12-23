@@ -609,18 +609,16 @@
                 "exclusions": ["ui/qt/**"]
             },
             {
-                "summary": "the web, shared, desktop and token checks, with the repository files their tests read",
+                "summary": "the web, shared and token checks, with the repository files their tests read",
                 "jobs": ["frontend-quality"],
                 "claims": [
                     "ui/web/**",
                     "ui/shared/**",
-                    "ui/electron/**",
                     "ui/design-tokens/**",
                     "ui/rn/**",
                     "openapi.json",
                     "public/**",
                     "packages/dsp/**",
-                    "packages/baander-audio-core/**",
                     "scripts/build-wasm.ts",
                     "scripts/ci-package-store.php",
                     "src/Party/Application/Exception/PartyRefusal.php",
@@ -640,8 +638,7 @@
                 "claims": [
                     "packages/dsp/**",
                     "public/dsp/**",
-                    "public/audio-worklets/**",
-                    "ui/electron/public/dsp/**"
+                    "public/audio-worklets/**"
                 ]
             },
             {

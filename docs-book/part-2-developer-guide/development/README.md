@@ -28,7 +28,7 @@ web frontend. They explain the conventions the walkthrough uses.
 
 | Guide | Scope |
 |-------|-------|
-| [Frontend Development](frontend-development.md) | React 19, TypeScript, Vite, styled-components, TanStack Query, Orval client generation, Zustand stores, Electron's native Bånder Audio Core binding, and UI primitives |
+| [Frontend Development](frontend-development.md) | React 19, TypeScript, Vite, styled-components, TanStack Query, Orval client generation, Zustand stores, and UI primitives |
 | [Video Playback Controls](video-playback-controls.md) | Seek commands, playback generations and client recovery |
 | [Native Client](native-client.md) | Qt 6 desktop and TV shells, shared playback engines, coalesced UI updates, artwork sizing and native packaging |
 | [Client Core](client-core.md) | The C++ library without Qt that holds the rules native clients share, its platform services, and how a rule moves there |

@@ -54,7 +54,7 @@ for module in "${modules[@]}"; do
         echo "Non-reproducible build: $module" >&2
         exit 1
     fi
-    for artifact in "packages/dsp/$module/$module.wasm" "public/dsp/$module.wasm" "ui/electron/public/dsp/$module.wasm"; do
+    for artifact in "packages/dsp/$module/$module.wasm" "public/dsp/$module.wasm"; do
         if ! cmp -s "$first" "$artifact"; then
             echo "Stale or missing artifact: $artifact; rebuild with Emscripten 6.0.3 and copy the result." >&2
             exit 1
@@ -62,12 +62,10 @@ for module in "${modules[@]}"; do
     done
 done
 
-for artifact in public/dsp/dynamics_meter.js ui/electron/public/dsp/dynamics_meter.js; do
-    if ! cmp -s packages/dsp/dynamics_meter/dynamics_meter.js "$artifact"; then
-        echo "Stale or missing wrapper: $artifact; copy packages/dsp/dynamics_meter/dynamics_meter.js." >&2
-        exit 1
-    fi
-done
+if ! cmp -s packages/dsp/dynamics_meter/dynamics_meter.js public/dsp/dynamics_meter.js; then
+    echo "Stale or missing wrapper: public/dsp/dynamics_meter.js; copy packages/dsp/dynamics_meter/dynamics_meter.js." >&2
+    exit 1
+fi
 
 if ! cmp -s packages/dsp/fft2048/wasm-spectrum.js public/audio-worklets/wasm-spectrum.js; then
     echo "Stale or missing worklet: public/audio-worklets/wasm-spectrum.js; copy packages/dsp/fft2048/wasm-spectrum.js." >&2

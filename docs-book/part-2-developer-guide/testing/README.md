@@ -165,7 +165,7 @@ files. `ci.yaml` does not use the selection yet: each of its runs still runs eve
 
 | Guide | Coverage |
 |-------|----------|
-| [Frontend, Browser, and Audio Testing](frontend-and-browser.md) | Choose web, Electron and Bånder Audio Core checks |
+| [Frontend, Browser, and Audio Testing](frontend-and-browser.md) | Choose web and Bånder Audio Core checks |
 | [Browser Harnesses](browser-harnesses.md) | Browser setup and dedicated UI verification |
 | [Web Audio Testing](web-audio-testing.md) | Audio graph, spectrum and EQ checks |
 | [Web Store Debugging](web-store-debugging.md) | Store isolation and debugging |

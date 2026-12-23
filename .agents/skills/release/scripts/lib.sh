@@ -14,7 +14,7 @@ DRY_RUN="${DRY_RUN:-0}"
 SHIP_LOG_DIR="${SHIP_LOG_DIR:-$REPO/var/ship/$(TZ=Europe/Copenhagen date +%Y%m%d-%H%M%S)}"
 
 # Paths whose change reaches the public website, from .github/workflows/website.yaml.
-SITE_PATHS_RE='^(docs-book/|STRATEGY\.md$|CONCEPTS\.md$|THIRD_PARTY\.md$|deploy/preset/|ui/site/|ui/design-tokens/|ui/web/public/[^/]*\.svg$|packages/baander-dev-website/|packages/baander-audio-core/bench/results/|packages/baander-audio-core/package\.json$|scripts/build-website\.php$|scripts/website-router\.php$)'
+SITE_PATHS_RE='^(docs-book/|STRATEGY\.md$|CONCEPTS\.md$|THIRD_PARTY\.md$|deploy/preset/|ui/site/|ui/design-tokens/|ui/web/public/[^/]*\.svg$|packages/baander-dev-website/|packages/baander-audio-core/bench/results/|packages/baander-audio-core/CMakeLists\.txt$|scripts/build-website\.php$|scripts/website-router\.php$)'
 
 now() { TZ=Europe/Copenhagen date '+%Y-%m-%d %H:%M %Z'; }
 say() { printf '[%s] %s\n' "$(TZ=Europe/Copenhagen date +%H:%M:%S)" "$*"; }

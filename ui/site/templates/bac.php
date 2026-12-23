@@ -31,7 +31,7 @@ $speed = static fn (?float $value): string => $value === null ? 'Not measured' :
     <p class="eyebrow">The codec library</p>
     <h1 id="bac-title">Bånder Audio Core</h1>
     <p class="bac-lead">AAC and lossless FLAC for Bånder.</p>
-    <p>Bånder Audio Core is a C++17 codec library with a C API, a command-line tool, a Node/Electron binding and an FFmpeg codec that Bånder's server transcoder uses by default. Its lossless mode writes and reads standard FLAC through the C API, the command-line tool and the binding. Explore what it implements and how its recorded measurements compare with other AAC, FLAC and ALAC encoders.</p>
+    <p>Bånder Audio Core is a C++26 codec library with a C API, a command-line tool and an FFmpeg codec that Bånder's server transcoder uses by default. Its lossless mode writes and reads standard FLAC through the C API and the command-line tool. Explore what it implements and how its recorded measurements compare with other AAC, FLAC and ALAC encoders.</p>
     <div class="actions">
       <a class="button" href="<?= $source('docs/README.md') ?>">Read the source guide <span class="arrow" aria-hidden="true">↗</span></a>
       <a class="text-action" href="#quality">Compare the measurements <span class="arrow" aria-hidden="true">↓</span></a>
@@ -44,7 +44,7 @@ $speed = static fn (?float $value): string => $value === null ? 'Not measured' :
   <section class="bac-section" id="integration" aria-labelledby="integration-title">
     <div class="bac-section-heading">
       <p class="eyebrow">What it does</p>
-      <h2 id="integration-title">A library, an FFmpeg codec and an Electron bridge.</h2>
+      <h2 id="integration-title">A library, a command-line tool and an FFmpeg codec.</h2>
     </div>
     <div class="bac-copy-grid">
       <div>
@@ -53,9 +53,8 @@ $speed = static fn (?float $value): string => $value === null ? 'Not measured' :
         <p>Implemented tools and checked interoperability differ. ER RVLC/HCR, LD-SBR and several USAC/spatial tools have approximations, unverified external streams or refused modes. Read the <a href="<?= $source('docs/README.md#what-it-does') ?>">capabilities and limitations</a> before choosing a profile.</p>
       </div>
       <div>
-        <h3>Electron integration</h3>
-        <p>Electron's main-process <code>AacService</code> exposes the native binding through registered IPC handlers and a preload bridge. The packaging configuration includes native files. This integration does not establish Bånder Audio Core as the default playback path in the web application.</p>
-        <p>Start with the <a href="<?= $source('docs/README.md#building') ?>">source-build guide</a>, <a href="<?= $source('docs/README.md#api') ?>">C API</a> and <a href="<?= $source('docs/README.md#node-api-binding-baanderaudio-core') ?>">Node-API binding</a>. Public package availability and release binaries are not established by these measurements.</p>
+        <h3>Building against the library</h3>
+        <p>Start with the <a href="<?= $source('docs/README.md#building') ?>">source-build guide</a> and the <a href="<?= $source('docs/README.md#api') ?>">C API</a>. Public package availability and release binaries are not established by these measurements.</p>
       </div>
     </div>
     <div class="bac-note">

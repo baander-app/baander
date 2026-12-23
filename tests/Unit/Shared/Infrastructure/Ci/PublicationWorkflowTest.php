@@ -1289,17 +1289,6 @@ SH;
         }
     }
 
-    public function testWebDependenciesAreInstalledBeforeTheDesktopTypecheck(): void
-    {
-        $steps = $this->workflow('ci.yaml')['jobs']['frontend-quality']['steps'];
-        $webInstall = array_find_key($steps, static fn(array $step): bool => ($step['working-directory'] ?? '') === 'ui/web'
-            && str_contains($step['run'] ?? '', 'yarn install --immutable'));
-        $desktop = array_find_key($steps, static fn(array $step): bool => ($step['name'] ?? '') === 'Desktop security checks');
-        self::assertIsInt($webInstall, 'frontend-quality installs the ui/web dependencies.');
-        self::assertIsInt($desktop);
-        self::assertLessThan($desktop, $webInstall, 'The desktop renderer typecheck reads ../web/src and ../web/node_modules.');
-    }
-
     public function testHostDiskCleanupRunsOnlyOnGitHubBeforeTheDiskHeavyJobs(): void
     {
         $workflow = $this->workflow('ci.yaml');
@@ -1368,12 +1357,6 @@ SH;
             $labels[] = self::interpolate($jobs['build']['runs-on'], self::context(self::GITHUB, matrix: $entry));
         }
         self::assertSame(['ubuntu-latest', 'windows-2022', 'macos-15-intel', 'macos-latest'], $labels);
-        self::assertSame('ubuntu-latest', self::interpolate($jobs['release']['runs-on'], self::context(self::GITHUB)));
-        $tag = self::context(self::GITHUB);
-        $tag['github']['ref'] = 'refs/tags/audio-core-v1.0.0';
-        self::assertTrue(self::condition($jobs['release']['if'], $tag));
-        $tag['github']['ref'] = 'refs/tags/aac-native-v1.0.0';
-        self::assertFalse(self::condition($jobs['release']['if'], $tag), 'the tag prefix from before the rename releases nothing');
         foreach ($jobs as $name => $job) {
             self::assertStringContainsString(self::FORGE, $job['if'], $name);
             self::assertSame('docker-cli', self::interpolate($job['runs-on'], self::context(self::FORGEJO, matrix: ['os' => 'macos-latest'])), $name);
@@ -1424,8 +1407,7 @@ SH;
             'embedded unit' => ['frontend-quality', 'Embedded player checks', 'corepack yarn test'],
             'design token build' => ['frontend-quality', 'Web design token checks', 'node build.mjs --check'],
             'design token unit' => ['frontend-quality', 'Web design token checks', 'node --test tests/*.test.mjs'],
-            'desktop typecheck' => ['frontend-quality', 'Desktop security checks', 'corepack yarn tsc'],
-            'desktop unit' => ['frontend-quality', 'Desktop security checks', 'corepack yarn test'],
+            'DSP regeneration' => ['frontend-quality', 'DSP regeneration script', 'node --test packages/dsp/tests/build-wasm.test.ts'],
             'typography' => ['frontend-quality', 'Typography in Chromium, Firefox and WebKit', 'yarn test:typography'],
             'DSP' => ['dsp-quality', 'Build and qualify analysis modules', 'php scripts/test.php run dsp-analysis'],
             'registry' => ['registry-quality', 'Build and qualify registry', 'php scripts/test.php run registry '],

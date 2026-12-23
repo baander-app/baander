@@ -106,10 +106,9 @@ php scripts/check-js-dependencies.php --advisories-only --format json
 
 Local mode is the default and makes no requests. The
 [JavaScript policy](../../../packages/baander-dev-dependencies/resources/javascript-dependencies.json)
-classifies ten manifests inside its `scopeDirectories` (`ui/web`, `ui/site`,
-`ui/shared`, `ui/design-tokens`, `ui/electron`, `packages/baander-audio-core`, and
-`tests/e2e`): web, player, site, shared and the desktop app own independent Yarn
-locks; `packages/baander-audio-core` and `tests/e2e` own npm locks. The DPoP and
+classifies eight manifests inside its `scopeDirectories` (`ui/web`, `ui/site`,
+`ui/shared`, `ui/design-tokens`, and `tests/e2e`): web, player, site and shared own
+independent Yarn locks; `tests/e2e` owns an npm lock. The DPoP and
 BlurHash library manifests have no independent installs, and design tokens use Node
 builtins. Discovery reports unclassified manifests within those source trees;
 `ui/rn/package.json` sits outside `scopeDirectories`. Local
@@ -157,7 +156,7 @@ project.
 A failed, empty or unrecognized audit response is incomplete evidence, so the mode
 exits `2` when the registry is unreachable. The same holds when the package manager
 cannot read the lock. A Yarn release refuses a lock in an older lockfile format: on
-2026-11-24, Yarn 4.17.1, which writes format version 10, answered the `ui/electron`
+2026-11-24, Yarn 4.17.1, which writes format version 10, answered a
 lock in version 9 with "This package doesn't seem to be present in your lockfile",
 and gave the same answer for a copy of the `ui/shared` lock once its version line
 read 9. Run each project with the Yarn release its `packageManager` field pins;

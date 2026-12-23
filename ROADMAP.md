@@ -18,7 +18,7 @@ In this order (2026-12-23):
    ([plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)): U20, the
    calibration and measurements, then U21, which ends the plan. The quality levels are set
    from three of the five calibration titles so far, and VVC keeps its documented default.
-   Open beside them: a run of the desktop apps against a real server for the subtitles,
+   Open beside them: a run of the desktop client against a real server for the subtitles,
    tags, covers and background fetching that converted downloads have gained, and
    burned-in subtitles on a VAAPI encoder in a test.
 2. U11 of the [test runner
@@ -156,7 +156,7 @@ Open:
   `AUTH_EXTRA_ORIGINS`. The bundle configurator needs a runtime origin policy; its
   compile-time expression still receives the unresolved `csv:` placeholder.
 - **Features.** No server-side LAN discovery responder exists, so the search in the
-  Electron and Qt desktop clients (`BAANDER_DISCOVER`, UDP port 41234) finds nothing. A
+  Qt desktop client (`BAANDER_DISCOVER`, UDP port 41234) finds nothing. A
   responder should answer within the clients' bounds and origin rules. Also separate work:
   binding personal-access pushes to an owner-held secret, and a web TOTP settings screen
   (TOTP setup and disable are API-only).
@@ -443,7 +443,7 @@ and `git show 7b91099f8:ROADMAP.md`.
   decoding, `DiscBackupObservation::reconcile()`, the disc console commands, the
   subtitle asset feature beyond burn-in, the web client's quality menu, whether
   WebSocket ticket issuance is limited by scope for delegated tokens, three share cases
-  an earlier code review left unproven, `ui/electron`, and the generated client and
+  an earlier code review left unproven, and the generated client and
   `openapi.json` beyond the route list.
 - **Platforms and kernel.** Kernels without Landlock ABI 6, container runtimes other
   than Docker with its built-in profile, and hosts without SELinux are untested. Not
@@ -606,6 +606,9 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - **Order of the queue.** Downloads are admitted strictly in order, so one that fits the
   storage limit but not the disk holds back the smaller ones behind it.
 - **Lists.** The member's and the administrator's download lists have no pages.
+- **Web download pages.** `ui/web/src/features/downloads/` still holds the pages and the
+  offline player that only the retired Electron app could show. They need a decision:
+  remove them, or give the browser downloads of its own.
 - **Transfer address.** The address of a file carries its token, and nginx writes the
   request line of a failed request to its error log. The access log leaves the query out.
 - **Memory.** `ChunkPlanner` holds a source's packet times in lists: 73 MiB for a million
@@ -818,7 +821,7 @@ stays open for its hardware checks. Open:
   still missing there. Songs that the server encodes arrive as Opus in Ogg, and whether
   `AVPlayer` plays those is not checked. The Kotlin and C# bindings of the core's C interface
   wait for an app that needs them.
-- Not met outside the tests, for the features that came with parity to the Electron app and
+- Not met outside the tests, for the features that came with the desktop mode and
   with the client core:
   - Between people and devices: a film party, requests to join, handing over the host role,
     removing a member, a new order of the party's queue, stepping out and back in; a send
@@ -831,7 +834,10 @@ stays open for its hardware checks. Open:
     connections, a server address that redirects, keys in the macOS Keychain and in the
     Windows store.
 - Passkeys: the client has no platform WebAuthn, so an account that has only a passkey needs
-  the web app, as with the Electron app.
+  the web app.
+- Bånder Audio Core: the client should use the codec library properly (owner, 2026-12-23).
+  Not started. A plan first has to record what the client takes from the library today and
+  what it should take over.
 - `baander://` links only raise the window. No client reads what a link names yet, so what
   one should open is undecided.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
@@ -1050,8 +1056,7 @@ stays open for its hardware checks. Open:
     and the second insert's unique violation answers 500; a sequential duplicate
     answers 409.
 - Open policy questions: playback snapshots expose UUIDs despite public-ID payloads;
-  Electron CI uses Node 24 while the pages say 26; the database-rotation
-  `pooler-credentials` procedure is source-derived and undrilled.
+  the database-rotation `pooler-credentials` procedure is source-derived and undrilled.
 - The operator manual's checks did not deploy, scan user media, rotate secrets,
   replace workers or restore data. Worker credentials cannot provision private Discogs
   tokens for queued enrichment. Coordinated app restoration, the registry backup's
@@ -1065,7 +1070,7 @@ stays open for its hardware checks. Open:
 ## Dependencies
 
 - The advisory run of 2026-12-22 (51052467985) fails on advisories for `twig/twig` and
-  `league/commonmark` (Composer) and `plist` (`ui/electron`), and on newer digests for
+  `league/commonmark` (Composer), and on newer digests for
   `buildpack-deps:trixie`, `debian:trixie-slim`, `php:8.5.14-zts-trixie`,
   `php:8.5.14-zts-alpine3.24` and `postgres:18-trixie`. The online full dependency check
   has not run since the update of 2026-12-17.
@@ -1105,12 +1110,10 @@ limits and follow-ups, not authorization to resume old work.
 - **bAAC lossless.** Damaged-frame search can spend its budget and skip the next
   frame. The harness selftests have no CI or numpy. Better compression needs its own
   plan and a fourth held-out set. Server lossless renditions and wrapper FLAC support
-  are separate plans. ARM and MSVC speed is unmeasured. Until `audio-core-v0.2.0`
-  publishes, installs build from source and `aac-native-v0.2.0` stays held.
-- **Release.** Tag `audio-core-v0.2.0` is pushed but has no GitHub release: its run
-  (43478502093) failed when the `darwin-arm64` job got no runner. Rerun it, commit the
-  SHA256SUMS lines to `prebuilds.sha256`, and qualify a clean desktop fetch.
-  Changed-cache-key CI is unqualified. No manual visual acceptance followed the rename.
+  are separate plans. ARM and MSVC speed is unmeasured. No test runs the lossless mode on
+  Windows: CI only compiles the library there, with Visual C++.
+- **Rename.** Changed-cache-key CI is unqualified, and no manual visual acceptance followed
+  the rename of the library.
 - **Decoding defaults** (owner, 2026-12-17: the [decision
   note](docs/verification/audio-decoding-defaults.md)'s recommended options). Open in
   the [plan](docs/plans/2026-12-17-1938-feat-audio-decoding-defaults-plan.md): Audio

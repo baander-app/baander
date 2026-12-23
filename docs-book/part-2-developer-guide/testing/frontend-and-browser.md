@@ -1,7 +1,7 @@
 # Frontend, Browser, and Audio Testing
 
 Use this page to run web unit tests and application browser checks against an
-isolated preview, and to test the Electron app and native Bånder Audio Core
+isolated preview, and to test the native Bånder Audio Core
 codec. Use the focused guides for other browser checks:
 
 - [Web audio testing](web-audio-testing.md): audio graph, spectrum and Equalizer calibration.
@@ -149,73 +149,11 @@ session's track or volume always arrives first. Preference writes stay real in b
 browsers: a write refused for its stale version is one way a "Settings conflict"
 dialog appears, and a stubbed write would hide it.
 
-The Electron app has its own Node test suite, run with Node 26:
-
-```bash
-cd ui/electron
-yarn test              # node --import tsx --experimental-test-module-mocks --test tests/*.test.ts
-```
-
-It covers the preload bridges, IPC validation and renderer trust, window
-options (every window sandboxed, DevTools opened only in an unpackaged build),
-the start flags (no `disable-gpu` switch, and acceleration off when the hardware
-acceleration setting is off), the renderer's startup (the server origin in the
-content policy, and an error view instead of the web client when no valid server
-is stored), the `baander-media:` scheme handler (byte ranges, and refusal of any
-URL that names no single download id and of any stored path outside its
-downloads folder), the discovery and deep-link services, DSP asset regeneration
-and the native AAC codec service (decoding, encoding in every profile including
-xHE-AAC with its loudness metadata, and the loudness meter). The codec tests use the compiled
-`@baander/audio-core` binding from `node_modules` or from a build in the codec
-directory, and skip the binding-dependent cases when neither exists. Without
-`tsx` the service test also runs under Node's own type stripping (`node
---experimental-strip-types --experimental-test-module-mocks --test
-tests/aac-service.test.ts`); the IPC test does not, since its sources import
-modules without extensions.
-
-The runtime smoke test starts a loopback API server and a loopback server for
-the renderer files, then launches the built app in real Electron under Xvfb
-twice: once loading the renderer from `file://`, once from that server in the
-development server's place. It removes `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE`
-from Electron's environment, because Chromium would otherwise open the windows on a
-Wayland desktop instead of Xvfb. Xvfb gives Chromium no GPU, so the test cannot
-check hardware decoding such as HEVC. It needs `Xvfb`, FFmpeg with libx264 to generate
-its media fixture, the Electron binary that the `electron` package's install
-script downloads, and Playwright and esbuild from `ui/web/node_modules`. CI does
-not run it yet, so run it locally after a change to the windows, the preload, the
-renderer startup, the command-line switches, the `baander-media:` scheme or the
-web client's DSP loader:
-
-```bash
-cd ui/electron
-yarn build
-yarn test:smoke        # node tests/runtime-smoke.mjs
-```
-
-It checks discovery rows and setup, that the main window runs sandboxed, that the
-content policy names the configured server, and that the web client's DSP
-loader, bundled with the base the renderer was built with, loads its
-WebAssembly modules and audio worklets from the renderer's directory without a
-file-access switch. It also checks API access, blocked navigation and popups,
-the title bar controls, and that a stored value that is not a server URL shows
-the startup error view, whose button reopens setup.
-
-For the video runtime it checks that no start flag turns the GPU off, and that
-the start after the hardware acceleration setting is turned off runs without
-acceleration. It then generates an MP4 with two AAC tracks, a 440 Hz tone in
-English and a 2 kHz tone in Danish. The test has no server to download it from,
-so it serves the fixture through the scheme's own handler: the main
-window plays it from `baander-media:`, the handler answers the media element's
-range request with 206, and the page sees both audio tracks. Web Audio receives
-media from another origin as silence, so the same bytes then play from a blob
-URL, where switching the audio track moves the loudest tone from 440 Hz to 2 kHz.
-
-The codec itself has CTest suites and a binding smoke test:
+The codec has CTest suites:
 
 ```bash
 cd packages/baander-audio-core
 mkdir -p cmake-build && cd cmake-build && cmake .. -DCMAKE_BUILD_TYPE=Release && make && ctest
-cd .. && npm install && npm test
 ```
 
 The CTest suites check the standard tables, the MDCT, bitstream coding,

@@ -7,9 +7,8 @@ import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const tsx = fileURLToPath(import.meta.resolve('tsx/cli'));
 const modules = ['fft2048', 'spectral_features', 'dynamics_meter', 'loudness_r128', 'partitioned_convolver'];
-const destinations = ['public/dsp', 'ui/electron/public/dsp'];
+const destinations = ['public/dsp'];
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'baander-dsp-regeneration-'));
@@ -50,8 +49,8 @@ if (name !== process.env.OMIT_MODULE) {
   fs.chmodSync(output, 0o755);
 }
 `, { mode: 0o755 });
-  const run = (extra: NodeJS.ProcessEnv = {}) => spawnSync(process.execPath, [tsx, join(root, 'scripts/build-wasm.ts')], {
-    cwd: join(root, 'ui/electron'), encoding: 'utf8',
+  const run = (extra: NodeJS.ProcessEnv = {}) => spawnSync(process.execPath, [join(root, 'scripts/build-wasm.ts')], {
+    cwd: root, encoding: 'utf8',
     env: { ...process.env, PATH: `${join(root, 'bin')}:/usr/bin:/bin`, EMCC: compiler, BUILD_LOG: join(root, 'build.log'), ...extra },
   });
   const builds = async () => (await readFile(join(root, 'build.log'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { name: string; args: string[] });
@@ -124,17 +123,10 @@ test('rejects a missing required generated output before publication', async t =
 
 test('reports required publication errors as failure', async t => {
   const f = await fixture(t);
-  const blocked = join(f.root, 'ui/electron/public/dsp/loudness_r128.wasm');
+  const blocked = join(f.root, 'public/dsp/loudness_r128.wasm');
   await rm(blocked);
   await mkdir(blocked);
   const result = f.run();
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /loudness_r128\.wasm/);
-});
-
-test('Electron regeneration command resolves the repository driver', async () => {
-  const pkg = JSON.parse(await readFile(join(repository, 'ui/electron/package.json'), 'utf8'));
-  const [runner, script] = pkg.scripts['build:wasm'].split(' ');
-  assert.equal(runner, 'tsx');
-  assert.equal(resolve(repository, 'ui/electron', script), join(repository, 'scripts/build-wasm.ts'));
 });

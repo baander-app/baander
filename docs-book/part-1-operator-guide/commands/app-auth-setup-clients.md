@@ -28,7 +28,7 @@ The command creates two OAuth2 clients, each with a **fixed, deterministic publi
 | Bånder SPA | `baander_dev_spa_00001` | First-party |
 | Bånder TV | `baander_tv_device_001` | Device |
 
-The web frontend and the Electron desktop app both log in through **Bånder SPA**. Its ID is already set in `.env.example` as `AUTH_SPA_CLIENT_ID`. Password and passkey login issue every token pair to the client named by `AUTH_SPA_CLIENT_ID`. If that client row is missing or revoked, login fails with a server error.
+The web frontend and the native client's desktop mode both log in through **Bånder SPA**. Its ID is already set in `.env.example` as `AUTH_SPA_CLIENT_ID`. Password and passkey login issue every token pair to the client named by `AUTH_SPA_CLIENT_ID`. If that client row is missing or revoked, login fails with a server error.
 
 A 10-foot box signs in through **Bånder TV** with the device authorization grant. The client is public and has no secret: the box sends only the client ID and requests the scopes `profile library playlist preferences live`. Each member approves the box on a phone or the web app, and the box gets a delegated token for that member. An administrator can revoke it like any device client; the command does not restore a revoked client.
 

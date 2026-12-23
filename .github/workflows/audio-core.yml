@@ -1,34 +1,22 @@
-name: Audio Core binding
+name: Audio Core
 
-# Builds the Node-API binding of packages/baander-audio-core for the Electron
-# version the desktop app locks, proves it loads under Node and under
-# Electron on each platform, runs the codec's CTest suites on Linux with
-# every oracle of the lossless mode required (the reference flac at its
-# pin, FFmpeg and the decoder testbench), runs the lossless suites on the
-# macOS runners against the kernels of their processors, keeps one
-# prebuild per platform as a workflow artifact and, on an
-# `audio-core-v<version>` tag, attaches them to a GitHub release, where the
-# package's install script fetches them.  The install script trusts only the
-# hashes in packages/baander-audio-core/prebuilds.sha256, so the release job
-# prints their lines for a maintainer to commit; it commits nothing itself.
+# Runs the CTest suites of packages/baander-audio-core on Linux with every
+# oracle of the lossless mode required (the reference flac at its pin, FFmpeg
+# and the decoder testbench), runs the kernel suites on the macOS runners
+# against the kernels of their processors, and builds the library with
+# Visual C++ on Windows.
 
 on:
     push:
         branches:
             - master
-        tags:
-            - 'audio-core-v*'
         paths:
             - 'packages/baander-audio-core/**'
-            - 'ui/electron/package.json'
-            - 'ui/electron/yarn.lock'
             - '.github/workflows/audio-core.yml'
     pull_request:
         types: [ opened, synchronize, reopened ]
         paths:
             - 'packages/baander-audio-core/**'
-            - 'ui/electron/package.json'
-            - 'ui/electron/yarn.lock'
             - '.github/workflows/audio-core.yml'
     workflow_dispatch:
 
@@ -64,78 +52,6 @@ jobs:
         steps:
             -   name: Checkout
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-            -   name: Set up Node
-                uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-                with:
-                    node-version-file: packages/baander-audio-core/package.json
-
-            -   name: Runner matches the target
-                run: |
-                    actual="$(node -p 'process.platform + "-" + process.arch')"
-                    test "$actual" = "${{ matrix.target }}" || { echo "runner is $actual, not ${{ matrix.target }}"; exit 1; }
-
-            -   name: Electron version from the desktop lockfile
-                working-directory: .
-                run: |
-                    version="$(node -e '
-                      const lock = require("node:fs").readFileSync("ui/electron/yarn.lock", "utf8");
-                      const entry = /^"electron@npm:[^"]*":\n  version: (\S+)/m.exec(lock);
-                      if (!entry) throw new Error("electron is not in ui/electron/yarn.lock");
-                      console.log(entry[1]);
-                    ')"
-                    echo "ELECTRON_VERSION=$version" >> "$GITHUB_ENV"
-                    echo "Electron $version"
-
-            -   name: Install package dependencies
-                # The install script would fetch an older prebuild; this job
-                # builds the binding itself.
-                run: npm ci --ignore-scripts --no-audit --no-fund
-
-            -   name: Build the binding against the Electron headers
-                # A Node-API binding is ABI-stable, so a binary built against
-                # Node's headers would load in Electron too; building against
-                # Electron's headers makes the artifact the same binary
-                # `yarn electron-rebuild` produces (on Windows that links the
-                # node.lib Electron ships), and the next steps prove it loads
-                # in both runtimes.
-                run: |
-                    npx node-gyp rebuild --runtime=electron --target="$ELECTRON_VERSION" \
-                      --dist-url=https://electronjs.org/headers
-                    ls -l build/Release/baander_audio_core.node
-
-            -   name: Stage the prebuild
-                # The loader prefers prebuilds/<platform>-<arch>/, so the rest
-                # of the job exercises the file the release will carry.
-                run: |
-                    mkdir -p "prebuilds/${{ matrix.target }}"
-                    cp build/Release/baander_audio_core.node "prebuilds/${{ matrix.target }}/"
-                    rm -rf build
-
-            -   name: Smoke test under Node
-                run: npm test
-
-            -   name: Install the Electron runtime
-                working-directory: ${{ runner.temp }}
-                run: |
-                    mkdir -p electron-runtime && cd electron-runtime
-                    npm install --no-save --no-package-lock --no-audit --no-fund "electron@$ELECTRON_VERSION"
-                    # The last line of the output is the path; npm may print notices before it.
-                    electron="$(node -p 'require("electron")' | tail -n 1 | tr -d '\r')"
-                    # Git Bash on Windows gets a POSIX path for the executable.
-                    if command -v cygpath > /dev/null; then electron="$(cygpath -u "$electron")"; fi
-                    test -n "$electron"
-                    printf 'ELECTRON_BIN=%s\n' "$electron" >> "$GITHUB_ENV"
-
-            -   name: Smoke test under Electron
-                # ELECTRON_RUN_AS_NODE runs Electron's Node without a window
-                # or a display; the loader and the binding see the runtime
-                # the desktop app ships.
-                env:
-                    ELECTRON_RUN_AS_NODE: '1'
-                run: |
-                    "$ELECTRON_BIN" -p 'process.versions.electron + " / node " + process.versions.node'
-                    "$ELECTRON_BIN" --test node/test/smoke.test.mjs
 
             # The oracles of the lossless mode, on Linux.  Each sits behind
             # a cache whose key is its pin, so a run builds the reference
@@ -248,10 +164,7 @@ jobs:
                 # names did not run or installed no kernel of its own, and
                 # the step reads both suites' own account of it.
                 # The build is for this runner's architecture alone, since
-                # the suites run where they are built.  Windows has no
-                # step of this kind: the suites are POSIX programs, and
-                # the codec the Windows prebuild carries is tested through
-                # the binding above.
+                # the suites run where they are built.
                 if: startsWith(matrix.target, 'darwin-')
                 env:
                     BAC_REQUIRE_KERNELS: ${{ matrix.target == 'darwin-arm64' && 'neon' || 'sse2' }}
@@ -272,65 +185,10 @@ jobs:
                         || { echo "$suite: the $BAC_REQUIRE_KERNELS kernels did not run"; exit 1; }
                     done
 
-            -   name: Keep the prebuild
-                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-                with:
-                    name: baander_audio_core-${{ matrix.target }}
-                    path: packages/baander-audio-core/prebuilds/${{ matrix.target }}/baander_audio_core.node
-                    if-no-files-found: error
-                    retention-days: 30
-
-    release:
-        name: Release assets
-        if: github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/audio-core-v')
-        needs: build
-        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        timeout-minutes: 15
-        permissions:
-            contents: write
-        steps:
-            -   name: Checkout
-                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-            -   name: Tag matches the package version
+            -   name: Library build with Visual C++
+                # The suites are POSIX programs, so Windows compiles the
+                # codec and runs none of them.
+                if: matrix.target == 'win32-x64'
                 run: |
-                    version="$(node -p 'require("./packages/baander-audio-core/package.json").version')"
-                    test "$GITHUB_REF_NAME" = "audio-core-v$version" \
-                      || { echo "tag $GITHUB_REF_NAME does not match package version $version"; exit 1; }
-                    echo "VERSION=$version" >> "$GITHUB_ENV"
-
-            -   name: Collect the prebuilds
-                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-                with:
-                    pattern: baander_audio_core-*
-                    path: prebuilds
-
-            -   name: Name the assets and write SHA256SUMS
-                # One asset per platform, named after the artifact
-                # (baander_audio_core-<platform>-<arch>.node), which is what the
-                # install script asks the release for.
-                run: |
-                    mkdir -p assets
-                    for dir in prebuilds/baander_audio_core-*; do
-                      cp "$dir/baander_audio_core.node" "assets/$(basename "$dir").node"
-                    done
-                    test "$(ls assets/*.node | wc -l)" -eq 4 || { echo "expected four prebuilds"; ls -l assets; exit 1; }
-                    (cd assets && sha256sum baander_audio_core-*.node > SHA256SUMS)
-                    cat assets/SHA256SUMS
-                    echo "Lines for packages/baander-audio-core/prebuilds.sha256:"
-                    (cd assets && sha256sum baander_audio_core-*.node) | sed "s|  |  $GITHUB_REF_NAME/|"
-
-            -   name: Attach the assets to the release
-                # Uploads without --clobber, so an asset the release already
-                # serves is never replaced and the hashes committed for it keep
-                # naming its bytes; uploading over one fails the step.
-                env:
-                    GH_TOKEN: ${{ github.token }}
-                run: |
-                    if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-                      gh release upload "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY"
-                    else
-                      gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag \
-                        --title "@baander/audio-core $VERSION" \
-                        --notes "Prebuilt Node-API binding of @baander/audio-core $VERSION for Electron $(node -p 'require("./ui/electron/package.json").devDependencies.electron'), one asset per platform; the package's install script fetches the one for the running platform once packages/baander-audio-core/prebuilds.sha256 lists its hash."
-                    fi
+                    cmake -S . -B cmake-build -DBAC_AAC_BUILD_TESTS=OFF -DBAC_AAC_BUILD_TOOLS=OFF
+                    cmake --build cmake-build --config Release --parallel

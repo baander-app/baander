@@ -9,7 +9,7 @@ When you change a domain rule, an HTTP controller, a database query, or a browse
 ```mermaid
 flowchart BT
     accTitle: Bånder testing pyramid and static gates
-    accDescr: Verification starts at the bottom with static analysis and AST censuses alongside unit, PHPStan rule, tooling, Vitest, Electron Node, and native CTest and WASM suites. Above that sit single-connection Symfony functional tests, then multi-connection and fault-injected backend integration tests, then Playwright loopback browser harnesses and isolated preview E2E suites, and finally production-mode live-update capacity qualification, PID-1 runtime drills, and manual hardware checks at the top.
+    accDescr: Verification starts at the bottom with static analysis and AST censuses alongside unit, PHPStan rule, tooling, Vitest, and native CTest and WASM suites. Above that sit single-connection Symfony functional tests, then multi-connection and fault-injected backend integration tests, then Playwright loopback browser harnesses and isolated preview E2E suites, and finally production-mode live-update capacity qualification, PID-1 runtime drills, and manual hardware checks at the top.
     static[Static gates]
     layer1[1. Unit & native]
     layer2[2. Functional]

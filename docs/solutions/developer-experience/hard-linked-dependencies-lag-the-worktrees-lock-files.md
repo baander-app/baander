@@ -13,7 +13,6 @@ applies_when:
   - A test fails in a linked worktree and also fails on a clean master worktree that borrows the same dependencies
   - A rebase brings in a commit that changes `composer.lock`, `scripts/composer.lock`, `relay/composer.lock` or a `yarn.lock`
   - Gate results from a linked worktree are about to be recorded as evidence for master
-  - A change in `packages/baander-audio-core` needs a new hash in `ui/electron/yarn.lock`
 tags: [worktree, hard-link, vendor, node-modules, composer-lock, yarn-lock, stale-dependencies, local-gates]
 ---
 
@@ -105,22 +104,6 @@ locks, not as the worktree's install.
 
 3. Run the gates again after the reinstall. Results from runs before it are evidence
    for a different dependency set.
-
-4. Write `ui/electron/yarn.lock` from an export of the commit, not in the worktree. Yarn
-   hashes the whole folder of a `file:` dependency, and a linked
-   `packages/baander-audio-core/node_modules` is in that folder. The hash that
-   `yarn install --mode=update-lockfile` computes beside it is refused in a clean
-   checkout with "The lockfile would have been modified by this install", as in CI run
-   51273229113.
-
-   ```bash
-   export_dir=$(mktemp -d)
-   git archive HEAD packages/baander-audio-core ui/electron | tar -x -C "$export_dir"
-   (cd "$export_dir/ui/electron" && corepack yarn install --mode=update-lockfile)
-   cp "$export_dir/ui/electron/yarn.lock" ui/electron/yarn.lock
-   ```
-
-   `git archive` reads the commit, so commit the audio library's change first.
 
 A guard would hold this better than a habit: the local runners could refuse to start
 when `vendor/composer/installed.json` differs from `composer.lock`, next to the

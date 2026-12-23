@@ -1,8 +1,8 @@
 # Offline downloads
 
-A member who wants to watch a film on a train opens its menu in a desktop app and chooses **Download…**. The server prepares one plain media file, and the app fetches the file into a folder on that computer, where it plays without a connection. This page explains what the server does in between, which settings bound that work, and how to read a download that waits, pauses or fails.
+A member who wants to watch a film on a train opens its menu in the native desktop client and chooses **Download…**. The server prepares one plain media file, and the app fetches the file into a folder on that computer, where it plays without a connection. This page explains what the server does in between, which settings bound that work, and how to read a download that waits, pauses or fails.
 
-Downloads are offered by the two desktop apps, the Electron app and the native client's desktop window. The web app in a browser has no download menu, but an administrator watches everyone's downloads there. Apps of other kinds can use the same [API](../../part-2-developer-guide/development/api-reference.md#offline-downloads).
+Downloads are offered by the native client's desktop window. The web app in a browser has no download menu, but an administrator watches everyone's downloads there. Apps of other kinds can use the same [API](../../part-2-developer-guide/development/api-reference.md#offline-downloads).
 
 ## What members can download
 

@@ -3159,7 +3159,6 @@ jobs:
                     path: ~/.yarn/berry/cache
                     key: yarn-cache-frontend-${{ github.sha }}
                     restore-keys: yarn-cache-frontend-
-            # The desktop renderer typecheck reads ../web/src and ../web/node_modules.
             -   name: Install web dependencies
                 working-directory: ui/web
                 run: yarn install --immutable
@@ -3174,17 +3173,8 @@ jobs:
                     yarn install --immutable
                     yarn typecheck
                     yarn test
-            # The desktop download tests mux an MP4 with chapters, subtitles and two audio tracks.
-            -   name: Install FFmpeg for the desktop tests
-                run: |
-                    apt-get update
-                    apt-get install -y --no-install-recommends ffmpeg
-            -   name: Desktop security checks
-                working-directory: ui/electron
-                run: |
-                    corepack yarn install --immutable
-                    corepack yarn tsc
-                    corepack yarn test
+            -   name: DSP regeneration script
+                run: node --test packages/dsp/tests/build-wasm.test.ts
             -   name: Embedded player checks
                 working-directory: ui/web/packages/baander-player
                 run: |

@@ -40,5 +40,5 @@ allocation costs.
 
 For shipped artifacts, follow the [DSP qualification workflow](../README.md).
 It rebuilds with Emscripten 6.0.3, compares two builds, tests the actual WASM and
-checks the web/Electron copies and worklet. A local demo is not calibration or
+checks the web copies and worklet. A local demo is not calibration or
 playback qualification.
