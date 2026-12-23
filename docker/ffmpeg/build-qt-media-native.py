@@ -59,9 +59,11 @@ def run(command: list[str], *, env: dict[str, str] | None = None, cwd: Path | No
         capture: bool = False, check: bool = True) -> subprocess.CompletedProcess[str]:
     printable = " ".join(str(part) for part in command)
     log(f"> {printable}")
+    # Windows looks in System32 before PATH, where `bash` is WSL's.
+    program = shutil.which(str(command[0]), path=(env or os.environ).get("PATH")) or str(command[0])
     try:
         result = subprocess.run(
-            [str(part) for part in command],
+            [program, *(str(part) for part in command[1:])],
             cwd=str(cwd) if cwd is not None else None,
             env=env,
             text=True,
