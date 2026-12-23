@@ -928,10 +928,6 @@ features the Electron desktop app has and the Qt client lacks. Open:
 
 ## Web app and website
 
-- **Movie Favorites pages.** When the address names a page past the last one, as after
-  removing the only favorite on the last page, `MemberMoviesPage` shows its empty-list
-  text instead of moving to the last page; it also passes a fractional `?page=` to the
-  API unrounded. Music Favorites handles both.
 - **TV sidebar defaults.** The server's default TV sidebar (`SidebarConfigAdapter`)
   links `/tv/networks`, `/tv/genres`, `/tv/watchlists` and `/tv/recommended`, which
   have no route in the web app.
@@ -975,10 +971,10 @@ features the Electron desktop app has and the Qt client lacks. Open:
   despite the S and R keys, and no crossfade control. Playlists: no remove or reorder,
   an album add takes only its first track, numbering starts at zero, creation does not
   refresh the page, collaborators show public IDs, and the share switch thumb overhangs.
-  Library: five of fifteen sample albums list tracks out of order, Recently Added sorts
-  by title, and album double-click fails with the side panel closed. Destination rename
-  does not change the registered browser name. Admin: a clipped AAC select, seven cells
-  in six columns, overprecise job durations, and library types offered without scanners.
+  Library: five of fifteen sample albums list tracks out of order, and album
+  double-click fails with the side panel closed. Destination rename does not change the
+  registered browser name. Admin: a clipped AAC select, seven cells in six columns,
+  overprecise job durations, and library types offered without scanners.
 - **Website.** SVG marks inside `<img>` are unchecked in Firefox and Safari. The package
   inventory page waits for a per-package snapshot refreshed with the shipped images and
   a rule for Debian copyright-text license declarations. Hero text, search description

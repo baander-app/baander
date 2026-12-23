@@ -64,6 +64,17 @@ describe('movie destinations', () => {
     await waitFor(() => expect(get).toHaveBeenCalledWith('/api/user/movies/loved', expect.objectContaining({ params: { page: 2, limit: 24 } })))
   })
 
+  it('moves to the last page when the address names one past it', async () => {
+    get.mockImplementation(async (_path: string, { params }: { params: { page: number } }) => ({
+      data: { data: params.page === 1 ? movies : [], meta: { current_page: params.page, last_page: 1, total: 2, per_page: 24 } },
+    }))
+
+    show(<MovieFavoritesPage />, '/movies/favorites?page=2.7')
+
+    expect(await screen.findByText('First Movie')).toBeInTheDocument()
+    expect(get.mock.calls.map(([, options]) => options.params.page)).toEqual([2, 1])
+  })
+
   it('opens All Movies from Home and retains discovery without artwork', async () => {
     get.mockImplementation(async (path: string) => ({
       data: path === '/api/movies/discovery'
