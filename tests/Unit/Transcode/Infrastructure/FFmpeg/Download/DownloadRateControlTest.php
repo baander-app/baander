@@ -22,6 +22,7 @@ use App\Transcode\Infrastructure\FFmpeg\Download\QualityLevels;
 use App\Transcode\Infrastructure\FFmpeg\Download\SourcePicture;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DownloadRateControlTest extends TestCase
@@ -166,11 +167,24 @@ final class DownloadRateControlTest extends TestCase
         $control->retryRate(ChunkRate::average(DownloadRateMode::Size, 300_000), 4_500_000, 36_000_000, 0);
     }
 
-    public function testTheBitrateModeMeasuresTheWholeFileAndHasNoCapToRetryFor(): void
+    /** @return iterable<string, array{int, int, int, ?int}> the last chunk's rate, the file's bytes, the retries made and the new rate */
+    public static function bitrateFiles(): iterable
+    {
+        yield 'within five percent' => [300_000, 31_000_000, 0, null];
+        yield 'under: the last chunk takes the 1.4 MB up to the target less the margin' => [300_000, 28_300_000, 0, 393_333];
+        yield 'over: the last chunk sheds 2.1 MB' => [300_000, 31_800_000, 0, 160_000];
+        yield 'far under: the ceiling bounds the rate' => [300_000, 20_000_000, 0, 800_000];
+        yield 'far under with the last chunk at the ceiling' => [800_000, 20_000_000, 1, null];
+        yield 'over by more than the last chunk holds' => [300_000, 36_000_000, 0, null];
+        yield 'still under after two retries' => [393_333, 28_300_000, 2, null];
+    }
+
+    #[DataProvider('bitrateFiles')]
+    public function testABitrateFileMoreThanFivePercentOffItsAverageEncodesItsLastChunkAgain(int $previous, int $fileBytes, int $retries, ?int $expected): void
     {
         $control = self::control(DownloadRateMode::Bitrate, 400_000);
 
-        self::assertNull($control->retryRate(ChunkRate::average(DownloadRateMode::Bitrate, 300_000), 4_500_000, 31_000_000, 0));
+        self::assertSame($expected, $control->retryRate(ChunkRate::average(DownloadRateMode::Bitrate, $previous), 4_500_000, $fileBytes, $retries)?->bitrate);
     }
 
     public function testTheQualityModeHasNoBudget(): void

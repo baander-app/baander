@@ -20,13 +20,18 @@ use InvalidArgumentException;
  * pinned for.
  *
  * A file in the size mode that ends more than SIZE_TOLERANCE over its target encodes its last chunk
- * again, lower, up to RETRIES times, then fails with `target_exceeded`.
+ * again, lower, up to RETRIES times, then fails with `target_exceeded`. A file in the bitrate mode that
+ * ends more than BITRATE_TOLERANCE off its target encodes its last chunk again too, higher or lower, and
+ * stands after that: an encoder that gives a passage fewer bits than it was asked for leaves no later
+ * chunk to spend them when the passage ends the title.
  */
 final readonly class DownloadRateControl
 {
     public const float MARGIN = 0.01;
 
     public const float SIZE_TOLERANCE = 0.02;
+
+    public const float BITRATE_TOLERANCE = 0.05;
 
     public const int RETRIES = 2;
 
@@ -127,17 +132,15 @@ final readonly class DownloadRateControl
         }
         $weights = array_sum(array_map($this->weight(...), $remaining));
         $bytes = ($this->videoBudget - $spentBytes) * $this->weight($chunk) / $weights;
-        $rate = (int) round($bytes * 8 / $chunk->seconds());
-        $rate = max($rate, $this->floor);
 
-        return ChunkRate::average($this->mode, min($rate, $this->ceiling));
+        return ChunkRate::average($this->mode, $this->bounded((int) round($bytes * 8 / $chunk->seconds())));
     }
 
     /**
      * The rate the last chunk encodes at again when the joined file ends more than SIZE_TOLERANCE over
-     * its target in the size mode, or null when the file stands. The new rate scales the last one by
-     * the share of its bytes the chunk keeps when it sheds the file's excess over the target less
-     * the margin.
+     * its target in the size mode or more than BITRATE_TOLERANCE off it in the bitrate mode, or null
+     * when the file stands. The new rate scales the last one by the bytes the chunk needs, for a file
+     * of the target less the margin, relative to the bytes it has.
      *
      * @param ChunkRate $previous the rate the last chunk was encoded at
      * @param int $previousBytes the bytes that encode gave the last chunk
@@ -146,7 +149,11 @@ final readonly class DownloadRateControl
      */
     public function retryRate(ChunkRate $previous, int $previousBytes, int $fileBytes, int $retries): ?ChunkRate
     {
-        if ($this->mode === DownloadRateMode::Bitrate || $fileBytes <= $this->targetBytes * (1 + self::SIZE_TOLERANCE)) {
+        $needed = $previousBytes - ($fileBytes - $this->targetBytes * (1 - self::MARGIN));
+        if ($this->mode === DownloadRateMode::Bitrate) {
+            return $this->bitrateRetry($previous, $needed / $previousBytes, $fileBytes, $retries);
+        }
+        if ($fileBytes <= $this->targetBytes * (1 + self::SIZE_TOLERANCE)) {
             return null;
         }
         if ($retries >= self::RETRIES) {
@@ -158,8 +165,7 @@ final readonly class DownloadRateControl
                 $this->targetBytes,
             ));
         }
-        $kept = $previousBytes - ($fileBytes - $this->targetBytes * (1 - self::MARGIN));
-        if ($kept < 1) {
+        if ($needed < 1) {
             throw new DownloadJoinFailure(DownloadJoinError::TargetExceeded, sprintf(
                 'the file holds %d bytes, over its target of %d bytes by more than its last chunk\'s %d',
                 $fileBytes,
@@ -168,7 +174,28 @@ final readonly class DownloadRateControl
             ));
         }
 
-        return ChunkRate::average($this->mode, max(1, (int) round(($previous->bitrate ?? 0) * $kept / $previousBytes)));
+        return ChunkRate::average($this->mode, max(1, (int) round(($previous->bitrate ?? 0) * $needed / $previousBytes)));
+    }
+
+    /**
+     * No rate when the file stands, its retries are spent, the last chunk alone cannot shed the excess, or
+     * the floor or the ceiling already holds the last chunk's rate.
+     *
+     * @param float $share the bytes the last chunk needs, relative to the bytes it has
+     */
+    private function bitrateRetry(ChunkRate $previous, float $share, int $fileBytes, int $retries): ?ChunkRate
+    {
+        if ($retries >= self::RETRIES || $share <= 0.0 || abs($fileBytes - $this->targetBytes) <= $this->targetBytes * self::BITRATE_TOLERANCE) {
+            return null;
+        }
+        $rate = $this->bounded((int) round(($previous->bitrate ?? 0) * $share));
+
+        return $rate === $previous->bitrate ? null : ChunkRate::average($this->mode, $rate);
+    }
+
+    private function bounded(int $rate): int
+    {
+        return min(max($rate, $this->floor), $this->ceiling);
     }
 
     private function weight(Chunk $chunk): float

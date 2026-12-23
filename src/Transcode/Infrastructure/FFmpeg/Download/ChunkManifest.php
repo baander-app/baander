@@ -11,7 +11,7 @@ use Symfony\Component\Filesystem\Filesystem;
  * The chunk plan of a download and a record of each closed chunk, kept in its work directory: the
  * chunk's start, the frames it holds and its bytes, the encoder parameter hash it was encoded under,
  * its global header's hash and the average rate it was encoded at, if any; and how many times the
- * last chunk was encoded again to bring the file under its target size. A resume reads which chunks
+ * last chunk was encoded again to bring the file to its target. A resume reads which chunks
  * remain, the bytes already spent and the retries already made from it alone.
  *
  * A chunk is encoded to a temporary name and renamed when it closes, so a chunk whose encode was
@@ -117,7 +117,7 @@ final class ChunkManifest
         return $this->closed[$index]['bitrate'] ?? null;
     }
 
-    /** How many times the last chunk was encoded again to bring the file under its target size. */
+    /** How many times the last chunk was encoded again to bring the file to its target. */
     public function retries(): int
     {
         return $this->retries;
@@ -135,7 +135,7 @@ final class ChunkManifest
      *
      * @param array{frames: int, extradata: string} $header what the temporary file's global header and index hold
      * @param ?int $bitrate the average rate the chunk was encoded at, in bits per second
-     * @param bool $retry whether the chunk replaces the closed last chunk to bring the file under its target size
+     * @param bool $retry whether the chunk replaces the closed last chunk to bring the file to its target
      */
     public function close(Chunk $chunk, string $encoderHash, array $header, ?int $bitrate = null, bool $retry = false): void
     {
