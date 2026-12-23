@@ -10002,23 +10002,12 @@ export type PostTranscodeSessionCreateBody = {
   party?: string | null;
 };
 
-export type GetTranscodeSessionIndex200DataItem = {
-  publicId?: string;
-  status?: string;
-};
-
 export type GetTranscodeSessionIndex200 = {
-  data?: GetTranscodeSessionIndex200DataItem[];
-};
-
-export type GetTranscodeSessionShow200Data = {
-  publicId?: string;
-  status?: string;
-  qualityTier?: string;
+  data?: TranscodeSessionResource[];
 };
 
 export type GetTranscodeSessionShow200 = {
-  data?: GetTranscodeSessionShow200Data;
+  data?: TranscodeSessionResource;
 };
 
 export type DeleteTranscodeSessionCancel200Data = {
@@ -10076,6 +10065,10 @@ export type PatchTranscodeSessionResume200Data = {
 
 export type PatchTranscodeSessionResume200 = {
   data: PatchTranscodeSessionResume200Data;
+};
+
+export type GetTranscodeSessionList200 = {
+  data?: TranscodeSessionResource[];
 };
 
 export type PostTranscodeSessionPositionBodyAction = typeof PostTranscodeSessionPositionBodyAction[keyof typeof PostTranscodeSessionPositionBodyAction];
@@ -11123,29 +11116,6 @@ export type GetAlbumShow200 = {
   data?: GetAlbumShow200Data;
 };
 
-export type PatchAlbumUpdateBody = {
-  /** @nullable */
-  title?: string | null;
-  /** @nullable */
-  type?: string | null;
-  /** @nullable */
-  year?: number | null;
-  /** @nullable */
-  label?: string | null;
-  /** @nullable */
-  catalogNumber?: string | null;
-  /** @nullable */
-  barcode?: string | null;
-  /** @nullable */
-  country?: string | null;
-  /** @nullable */
-  language?: string | null;
-  /** @nullable */
-  disambiguation?: string | null;
-  /** @nullable */
-  annotation?: string | null;
-};
-
 export type PatchAlbumUpdate200 = {
   data?: AlbumResource;
 };
@@ -11261,23 +11231,6 @@ export const GetArtistIndexOrder = {
 
 export type GetArtistShow200 = {
   data?: ArtistResource;
-};
-
-export type PatchArtistUpdateBody = {
-  /** @nullable */
-  name?: string | null;
-  /** @nullable */
-  country?: string | null;
-  /** @nullable */
-  gender?: string | null;
-  /** @nullable */
-  type?: string | null;
-  /** @nullable */
-  disambiguation?: string | null;
-  /** @nullable */
-  sortName?: string | null;
-  /** @nullable */
-  biography?: string | null;
 };
 
 export type PatchArtistUpdate200 = {
@@ -11941,23 +11894,6 @@ export const GetSongIndexOrder = {
 
 export type GetSongShow200 = {
   data?: SongResource;
-};
-
-export type PatchSongUpdateBody = {
-  /** @nullable */
-  title?: string | null;
-  /** @nullable */
-  track?: number | null;
-  /** @nullable */
-  disc?: number | null;
-  /** @nullable */
-  year?: number | null;
-  /** @nullable */
-  comment?: string | null;
-  /** @nullable */
-  lyrics?: string | null;
-  /** @nullable */
-  explicit?: boolean | null;
 };
 
 export type PatchSongUpdate200 = {
@@ -13866,6 +13802,8 @@ export type GetRadioCountries200DataItem = {
   /** ISO 3166-1 alpha-2 country code */
   code?: string;
   name?: string;
+  /** Stations of the country at IPRD */
+  station_count?: number;
 };
 
 export type GetRadioCountries200 = {
@@ -19966,9 +19904,9 @@ export const getGetTranscodeSessionListUrl = () => {
 /**
  * @summary List all transcode sessions for the authenticated user
  */
-export const getTranscodeSessionList = async ( options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+export const getTranscodeSessionList = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetTranscodeSessionList200> => {
 
-  return customInstance<void>(getGetTranscodeSessionListUrl(),
+  return customInstance<GetTranscodeSessionList200>(getGetTranscodeSessionListUrl(),
   {
     ...options,
     method: 'GET'
@@ -27248,14 +27186,14 @@ export const getPatchAlbumUpdateUrl = (publicId: string,) => {
  * @summary Update an album
  */
 export const patchAlbumUpdate = async (publicId: string,
-    patchAlbumUpdateBody: PatchAlbumUpdateBody, options?: Parameters<typeof customInstance>[1]): Promise<PatchAlbumUpdate200> => {
+    updateAlbumRequest: UpdateAlbumRequest, options?: Parameters<typeof customInstance>[1]): Promise<PatchAlbumUpdate200> => {
 
   return customInstance<PatchAlbumUpdate200>(getPatchAlbumUpdateUrl(publicId),
   {
     ...options,
     method: 'PATCH',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(patchAlbumUpdateBody)
+    body: JSON.stringify(updateAlbumRequest)
   }
 );}
 
@@ -27293,9 +27231,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type PatchAlbumUpdateMutationResult = NonNullable<Awaited<ReturnType<typeof patchAlbumUpdate>>>
-    export type PatchAlbumUpdateMutationBody = BodyType<PatchAlbumUpdateBody>
+    export type PatchAlbumUpdateMutationBody = BodyType<UpdateAlbumRequest>
     export type PatchAlbumUpdateMutationError = ErrorType<ApiError | ValidationError>
-    export type PatchAlbumUpdateMutationVariables = {publicId: string;data: BodyType<PatchAlbumUpdateBody>}
+    export type PatchAlbumUpdateMutationVariables = {publicId: string;data: BodyType<UpdateAlbumRequest>}
 
     /** @summary Update an album */
 export const usePatchAlbumUpdate = <TError = ErrorType<ApiError | ValidationError>,
@@ -28218,14 +28156,14 @@ export const getPatchArtistUpdateUrl = (publicId: string,) => {
  * @summary Update an artist
  */
 export const patchArtistUpdate = async (publicId: string,
-    patchArtistUpdateBody: PatchArtistUpdateBody, options?: Parameters<typeof customInstance>[1]): Promise<PatchArtistUpdate200> => {
+    updateArtistRequest: UpdateArtistRequest, options?: Parameters<typeof customInstance>[1]): Promise<PatchArtistUpdate200> => {
 
   return customInstance<PatchArtistUpdate200>(getPatchArtistUpdateUrl(publicId),
   {
     ...options,
     method: 'PATCH',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(patchArtistUpdateBody)
+    body: JSON.stringify(updateArtistRequest)
   }
 );}
 
@@ -28263,9 +28201,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type PatchArtistUpdateMutationResult = NonNullable<Awaited<ReturnType<typeof patchArtistUpdate>>>
-    export type PatchArtistUpdateMutationBody = BodyType<PatchArtistUpdateBody>
+    export type PatchArtistUpdateMutationBody = BodyType<UpdateArtistRequest>
     export type PatchArtistUpdateMutationError = ErrorType<ApiError | ValidationError>
-    export type PatchArtistUpdateMutationVariables = {publicId: string;data: BodyType<PatchArtistUpdateBody>}
+    export type PatchArtistUpdateMutationVariables = {publicId: string;data: BodyType<UpdateArtistRequest>}
 
     /** @summary Update an artist */
 export const usePatchArtistUpdate = <TError = ErrorType<ApiError | ValidationError>,
@@ -32458,14 +32396,14 @@ export const getPatchSongUpdateUrl = (publicId: string,) => {
  * @summary Update a song
  */
 export const patchSongUpdate = async (publicId: string,
-    patchSongUpdateBody: PatchSongUpdateBody, options?: Parameters<typeof customInstance>[1]): Promise<PatchSongUpdate200> => {
+    updateSongRequest: UpdateSongRequest, options?: Parameters<typeof customInstance>[1]): Promise<PatchSongUpdate200> => {
 
   return customInstance<PatchSongUpdate200>(getPatchSongUpdateUrl(publicId),
   {
     ...options,
     method: 'PATCH',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(patchSongUpdateBody)
+    body: JSON.stringify(updateSongRequest)
   }
 );}
 
@@ -32503,9 +32441,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type PatchSongUpdateMutationResult = NonNullable<Awaited<ReturnType<typeof patchSongUpdate>>>
-    export type PatchSongUpdateMutationBody = BodyType<PatchSongUpdateBody>
+    export type PatchSongUpdateMutationBody = BodyType<UpdateSongRequest>
     export type PatchSongUpdateMutationError = ErrorType<ApiError | ValidationError>
-    export type PatchSongUpdateMutationVariables = {publicId: string;data: BodyType<PatchSongUpdateBody>}
+    export type PatchSongUpdateMutationVariables = {publicId: string;data: BodyType<UpdateSongRequest>}
 
     /** @summary Update a song */
 export const usePatchSongUpdate = <TError = ErrorType<ApiError | ValidationError>,

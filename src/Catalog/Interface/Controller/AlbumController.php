@@ -509,21 +509,7 @@ final class AlbumController
         ],
         requestBody: new OA\RequestBody(
             content: new OA\MediaType\Json(
-                schema: new OA\Schema(
-                    type: 'object',
-                    properties: [
-                        'title' => new OA\Schema(type: 'string', nullable: true),
-                        'type' => new OA\Schema(type: 'string', nullable: true),
-                        'year' => new OA\Schema(type: 'integer', nullable: true),
-                        'label' => new OA\Schema(type: 'string', nullable: true),
-                        'catalogNumber' => new OA\Schema(type: 'string', nullable: true),
-                        'barcode' => new OA\Schema(type: 'string', nullable: true),
-                        'country' => new OA\Schema(type: 'string', nullable: true),
-                        'language' => new OA\Schema(type: 'string', nullable: true),
-                        'disambiguation' => new OA\Schema(type: 'string', nullable: true),
-                        'annotation' => new OA\Schema(type: 'string', nullable: true),
-                    ],
-                ),
+                schema: new OA\Schema(ref: UpdateAlbumRequest::class),
             ),
         ),
         responses: [

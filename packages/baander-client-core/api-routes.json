@@ -523,7 +523,8 @@
         "country",
         "language",
         "disambiguation",
-        "annotation"
+        "annotation",
+        "lockedFields"
       ],
       "responses": {
         "200": [
@@ -642,7 +643,8 @@
         "type",
         "disambiguation",
         "sortName",
-        "biography"
+        "biography",
+        "lockedFields"
       ],
       "responses": {
         "200": [
@@ -804,7 +806,8 @@
         "year",
         "comment",
         "lyrics",
-        "explicit"
+        "explicit",
+        "lockedFields"
       ],
       "responses": {
         "200": [
@@ -4941,7 +4944,12 @@
       "responses": {
         "200": [
           "data.publicId",
-          "data.status"
+          "data.state",
+          "data.priority",
+          "data.videoId",
+          "data.currentSegmentIndex",
+          "data.createdAt",
+          "data.updatedAt"
         ]
       }
     },
@@ -5802,7 +5810,8 @@
       "responses": {
         "200": [
           "data.code",
-          "data.name"
+          "data.name",
+          "data.station_count"
         ]
       }
     },

@@ -55,6 +55,7 @@ final class RadioStationController
                                     properties: [
                                         'code' => new OA\Schema(description: 'ISO 3166-1 alpha-2 country code', type: 'string'),
                                         'name' => new OA\Schema(type: 'string'),
+                                        'station_count' => new OA\Schema(description: 'Stations of the country at IPRD', type: 'integer'),
                                     ],
                                 ),
                             ),

@@ -318,18 +318,7 @@ final class ArtistController
         ],
         requestBody: new OA\RequestBody(
             content: new OA\MediaType\Json(
-                schema: new OA\Schema(
-                    type: 'object',
-                    properties: [
-                        'name' => new OA\Schema(type: 'string', nullable: true),
-                        'country' => new OA\Schema(type: 'string', nullable: true),
-                        'gender' => new OA\Schema(type: 'string', nullable: true),
-                        'type' => new OA\Schema(type: 'string', nullable: true),
-                        'disambiguation' => new OA\Schema(type: 'string', nullable: true),
-                        'sortName' => new OA\Schema(type: 'string', nullable: true),
-                        'biography' => new OA\Schema(type: 'string', nullable: true),
-                    ],
-                ),
+                schema: new OA\Schema(ref: UpdateArtistRequest::class),
             ),
         ),
         responses: [

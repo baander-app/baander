@@ -2205,15 +2205,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "publicId": {
-                                                        "type": "string"
-                                                    },
-                                                    "status": {
-                                                        "type": "string"
-                                                    }
-                                                }
+                                                "$ref": "#/components/schemas/TranscodeSessionResource"
                                             }
                                         }
                                     }
@@ -2264,18 +2256,7 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "publicId": {
-                                                    "type": "string"
-                                                },
-                                                "status": {
-                                                    "type": "string"
-                                                },
-                                                "qualityTier": {
-                                                    "type": "string"
-                                                }
-                                            }
+                                            "$ref": "#/components/schemas/TranscodeSessionResource"
                                         }
                                     }
                                 }
@@ -2572,7 +2553,22 @@
                 "operationId": "get_transcode_session_list",
                 "responses": {
                     "200": {
-                        "description": "Success"
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/TranscodeSessionResource"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Not authenticated",
@@ -9356,49 +9352,7 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "title": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "type": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "year": {
-                                        "type": "integer",
-                                        "nullable": true
-                                    },
-                                    "label": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "catalogNumber": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "barcode": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "country": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "language": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "disambiguation": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "annotation": {
-                                        "type": "string",
-                                        "nullable": true
-                                    }
-                                }
+                                "$ref": "#/components/schemas/UpdateAlbumRequest"
                             }
                         }
                     },
@@ -10194,37 +10148,7 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "name": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "country": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "gender": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "type": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "disambiguation": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "sortName": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "biography": {
-                                        "type": "string",
-                                        "nullable": true
-                                    }
-                                }
+                                "$ref": "#/components/schemas/UpdateArtistRequest"
                             }
                         }
                     },
@@ -14040,37 +13964,7 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "title": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "track": {
-                                        "type": "integer",
-                                        "nullable": true
-                                    },
-                                    "disc": {
-                                        "type": "integer",
-                                        "nullable": true
-                                    },
-                                    "year": {
-                                        "type": "integer",
-                                        "nullable": true
-                                    },
-                                    "comment": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "lyrics": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "explicit": {
-                                        "type": "boolean",
-                                        "nullable": true
-                                    }
-                                }
+                                "$ref": "#/components/schemas/UpdateSongRequest"
                             }
                         }
                     },
@@ -27337,6 +27231,10 @@
                                                     },
                                                     "name": {
                                                         "type": "string"
+                                                    },
+                                                    "station_count": {
+                                                        "type": "integer",
+                                                        "description": "Stations of the country at IPRD"
                                                     }
                                                 }
                                             }

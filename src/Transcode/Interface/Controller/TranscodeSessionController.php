@@ -211,13 +211,7 @@ final class TranscodeSessionController
                         properties: [
                             'data' => new OA\Schema(
                                 type: 'array',
-                                items: new OA\Schema(
-                                    type: 'object',
-                                    properties: [
-                                        'publicId' => new OA\Schema(type: 'string'),
-                                        'status' => new OA\Schema(type: 'string'),
-                                    ],
-                                ),
+                                items: new OA\Schema(ref: TranscodeSessionResource::class),
                             ),
                         ],
                     ),
@@ -274,14 +268,7 @@ final class TranscodeSessionController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'data' => new OA\Schema(
-                                type: 'object',
-                                properties: [
-                                    'publicId' => new OA\Schema(type: 'string'),
-                                    'status' => new OA\Schema(type: 'string'),
-                                    'qualityTier' => new OA\Schema(type: 'string'),
-                                ],
-                            ),
+                            'data' => new OA\Schema(ref: TranscodeSessionResource::class),
                         ],
                     ),
                 ),
@@ -566,7 +553,21 @@ final class TranscodeSessionController
         path: '/api/transcode/sessions/list',
         summary: 'List all transcode sessions for the authenticated user',
         responses: [
-            new OA\Response(response: '200', description: 'Success'),
+            new OA\Response(
+                response: '200',
+                description: 'Success',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(
+                                type: 'array',
+                                items: new OA\Schema(ref: TranscodeSessionResource::class),
+                            ),
+                        ],
+                    ),
+                ),
+            ),
             new OA\Response(
                 response: '401',
                 description: 'Not authenticated',

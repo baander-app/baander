@@ -276,18 +276,7 @@ final class SongController
         ],
         requestBody: new OA\RequestBody(
             content: new OA\MediaType\Json(
-                schema: new OA\Schema(
-                    type: 'object',
-                    properties: [
-                        'title' => new OA\Schema(type: 'string', nullable: true),
-                        'track' => new OA\Schema(type: 'integer', nullable: true),
-                        'disc' => new OA\Schema(type: 'integer', nullable: true),
-                        'year' => new OA\Schema(type: 'integer', nullable: true),
-                        'comment' => new OA\Schema(type: 'string', nullable: true),
-                        'lyrics' => new OA\Schema(type: 'string', nullable: true),
-                        'explicit' => new OA\Schema(type: 'boolean', nullable: true),
-                    ],
-                ),
+                schema: new OA\Schema(ref: UpdateSongRequest::class),
             ),
         ),
         responses: [
