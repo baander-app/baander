@@ -304,7 +304,7 @@ for text in \
     "SHA256SUMS.txt" \
     "--prerelease" \
     "gh release" \
-    "qt-media-ffmpeg-\${{ hashFiles('docker/ffmpeg/**', '!docker/ffmpeg/build-qt-media-native.py', 'packages/baander-audio-core/**') }}" \
+    "qt-media-ffmpeg-\${{ hashFiles(" \
     "qt-media-macos-arm64-" \
     "qt-media-windows-x86_64-" \
     "build-rpm.sh" \
@@ -313,6 +313,14 @@ for text in \
     "docker/ffmpeg/qt-media-check.sh" \
     "check-api-routes.mjs"; do
     require_text "$workflow" "$text"
+done
+
+# ffmpeg.yaml saves the Linux media prefix under the key that ci.yaml and qt-release.yaml restore.
+workflows=$(dirname "$workflow")
+media_keys=$(grep -ho "qt-media-ffmpeg-\${{ hashFiles([^}]*}}" "$workflows/ffmpeg.yaml" "$workflows/ci.yaml" "$workflow" | sort -u)
+[ "$(wc -l <<< "$media_keys")" -eq 1 ] || fail "the workflows name different keys for the media prefix: $media_keys"
+for name in ffmpeg.yaml ci.yaml; do
+    require_text "$workflows/$name" "$media_keys"
 done
 
 echo "packaging check passed"

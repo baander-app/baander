@@ -1470,8 +1470,8 @@ The `app` target carries platform packaging metadata: on macOS it builds a `baan
 
 The `qt-client-quality` job in `.github/workflows/ci.yaml` runs in an openSUSE Tumbleweed container, the distribution
 the TV box runs. It installs the build packages and the runtime libraries FFmpeg and libmpv load, restores the
-exported media prefix from the `qt-media-ffmpeg` cache keyed by `docker/ffmpeg/**` and
-`packages/baander-audio-core/**`, checks the prefix's FFmpeg and libmpv features with
+exported media prefix from the `qt-media-ffmpeg` cache keyed by `docker/ffmpeg/**` without
+`build-qt-media-native.py` and by the build files and sources of `packages/baander-audio-core/`, checks the prefix's FFmpeg and libmpv features with
 `docker/ffmpeg/qt-media-check.sh`, checks the route manifest, builds the client against the prefix and runs `ctest`.
 The `ffmpeg.yaml` workflow builds the `qt-media-dist` stage and publishes the prefix to the Forgejo generic package
 and GitHub cache on `master`; run it (or push a change under `docker/ffmpeg/` or `packages/baander-audio-core/`)
