@@ -104,7 +104,7 @@ final class DownloadCommandBuilderTest extends TestCase
             return array_slice($command, $start, (int) array_search('-map_metadata', $command, true) - $start);
         };
 
-        self::assertSame(['-c:v', 'libsvtav1', '-svtav1-params', 'level=40:lp=1', '-dolbyvision', '0', '-crf', '30'], $options('libsvtav1', 'av1', 'crf'), 'SVT-AV1 names seq_level_idx 8 as level 4.0.');
+        self::assertSame(['-c:v', 'libsvtav1', '-svtav1-params', 'level=40:undershoot-pct=0:overshoot-pct=5:lp=1', '-dolbyvision', '0', '-crf', '30'], $options('libsvtav1', 'av1', 'crf'), 'SVT-AV1 names seq_level_idx 8 as level 4.0.');
         self::assertSame(
             ['-c:v', 'libvvenc', '-pix_fmt', 'yuv420p10le', '-preset', 'faster', '-vvenc-params', 'POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0', '-threads', '1', '-tag:v', 'vvc1', '-qp', '30'],
             $options('libvvenc', 'vvc', 'qp'),
@@ -139,7 +139,7 @@ final class DownloadCommandBuilderTest extends TestCase
             ...self::CLOSING,
         ], $chunk(self::encoder('libx264', 'h264')));
         self::assertStringEndsWith(':pools=3', $value($chunk(self::encoder('libx265', 'hevc')), '-x265-params'));
-        self::assertSame('level=40:lp=3', $value($chunk(self::encoder('libsvtav1', 'av1')), '-svtav1-params'));
+        self::assertSame('level=40:undershoot-pct=0:overshoot-pct=5:lp=3', $value($chunk(self::encoder('libsvtav1', 'av1')), '-svtav1-params'));
 
         $vaapi = $chunk(new DownloadEncoder('h264_vaapi', 'h264', HardwareAccelerator::Vaapi, '/dev/dri/renderD128', [8 => ['quality' => 'icq']]));
         self::assertSame(['-filter_threads', '3'], array_slice($vaapi, 7, 2));

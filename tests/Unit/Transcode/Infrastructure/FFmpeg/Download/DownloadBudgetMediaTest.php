@@ -81,6 +81,27 @@ final class DownloadBudgetMediaTest extends TestCase
         self::assertLessThanOrEqual(1.02, $size, sprintf('%s filled %.4f of its target size.', $encoder, $size));
     }
 
+    /** At its default tolerance SVT-AV1 gives this blurred pattern 87% of the rate. */
+    public function testAnEasyPassageGetsTheRateItIsAskedForFromSvtAv1(): void
+    {
+        $source = $this->work . '/easy.mkv';
+        self::ffmpeg([
+            '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30:d=20,gblur=sigma=3',
+            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', '-g', '60', '-pix_fmt', 'yuv420p', $source,
+        ]);
+        $input = VideoSourceInput::file($source);
+        $probe = self::libraryProbe($source);
+        $plan = new ChunkPlanner()->plan($input, $probe->sourceTimestampOrigin, $this->work, frameRate: $probe->framerate);
+        self::assertCount(1, $plan->chunks);
+        $output = $this->work . '/easy.mp4';
+
+        $command = new DownloadCommandBuilder()->chunk($this->video($source, 'libsvtav1'), $plan->chunks[0], ChunkRate::average(DownloadRateMode::Bitrate, 200_000), $output, 2);
+        $result = ProcessExecutor::exec($command, 300);
+
+        self::assertSame(0, $result['code'], $result['error']);
+        self::assertEqualsWithDelta(1.0, self::bytes($output) * 8 / $plan->duration() / 200_000, DownloadRateControl::BITRATE_TOLERANCE);
+    }
+
     /** @return iterable<string, array{string}> */
     public static function encoders(): iterable
     {

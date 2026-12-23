@@ -35,6 +35,12 @@ final readonly class DownloadCommandBuilder
     /** Keeps one frame per interlaced frame. */
     public const string DEINTERLACE = 'bwdif=mode=send_frame';
 
+    /**
+     * How far, in percent, SVT-AV1's VBR may leave its target rate. Its own tolerance accepts half the
+     * rate, and a passage whose quantizer it does not lower then stays 20% to 30% short of it.
+     */
+    private const string SVT_AV1_TOLERANCE = 'undershoot-pct=0:overshoot-pct=5';
+
     /** Every chunk opens with an IDR frame and closes its GOPs, and carries no HRD, so that chunks join. */
     public const string VVENC_PARAMETERS = 'POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0';
 
@@ -255,7 +261,7 @@ final readonly class DownloadCommandBuilder
                 '-x265-params', sprintf('log-level=error:info=0:open-gop=0:level-idc=%.1f:high-tier=0', $level / 30) . ($threads === null ? '' : ':pools=' . $threads),
                 '-dolbyvision', '0',
             ],
-            'libsvtav1' => ['-c:v', 'libsvtav1', '-svtav1-params', sprintf('level=%d', self::av1LevelNumber($level)) . ($threads === null ? '' : ':lp=' . $threads), '-dolbyvision', '0'],
+            'libsvtav1' => ['-c:v', 'libsvtav1', '-svtav1-params', sprintf('level=%d:%s', self::av1LevelNumber($level), self::SVT_AV1_TOLERANCE) . ($threads === null ? '' : ':lp=' . $threads), '-dolbyvision', '0'],
             'libvvenc' => [
                 '-c:v', 'libvvenc', '-pix_fmt', 'yuv420p10le', '-preset', 'faster',
                 '-vvenc-params', self::VVENC_PARAMETERS,
