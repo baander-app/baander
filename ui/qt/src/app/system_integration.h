@@ -4,6 +4,7 @@
 #include "platform/application_menu.h"
 #include "platform/sleep_inhibitor.h"
 #include "platform/tray_controller.h"
+#include "platform/wake_monitor.h"
 
 #include <QMenuBar>
 #include <QObject>
@@ -22,8 +23,8 @@ class UiModeStore;
 
 /**
  * Connects the client to the operating system: the media panel and media keys, the tray icon of the
- * desktop shell, the macOS menu bar, the display's sleep and later starts of the application. It
- * needs a QApplication, which the tray's menu is a widget of.
+ * desktop shell, the macOS menu bar, the display's and the computer's sleep and later starts of the
+ * application. It needs a QApplication, which the tray's menu is a widget of.
  */
 class SystemIntegration : public QObject
 {
@@ -46,6 +47,7 @@ private:
     platform::ApplicationMenu menu_{&player_};
     platform::TrayController tray_{&menu_};
     platform::SleepInhibitor sleepInhibitor_;
+    platform::WakeMonitor wakeMonitor_;
     std::unique_ptr<platform::MediaControls> mediaControls_;
 #ifdef Q_OS_MACOS
     std::unique_ptr<QMenuBar> menuBar_ = menu_.createMenuBar();

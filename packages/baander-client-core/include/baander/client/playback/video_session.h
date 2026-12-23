@@ -92,6 +92,8 @@ public:
      */
     bool jumpWithinDiscTitle(const VideoRequest &request);
     void startOver();
+    /** Stops the video, also one that only waits for the server's answers. */
+    void close();
 
     /** False when there is no such track. */
     bool selectAudio(const std::string &key);

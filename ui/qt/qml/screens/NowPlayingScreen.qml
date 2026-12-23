@@ -4,7 +4,7 @@ import Baander.Components
 
 /**
  * The now-playing screen: artwork, track details, progress, lyrics and a focusable queue.
- * The MusicEngine supplies position, pause state and the bit-perfect/processed output mode;
+ * The MusicEngine supplies the position, the volume and the bit-perfect/processed output mode;
  * LyricsModel supplies synced LRC lines or plain lyrics. Play/pause keys toggle wherever focus
  * is, OK on a queue entry plays it, and Back leaves the music running.
  */
@@ -15,46 +15,16 @@ FocusScope {
     property var playbackQueue: null
     property var engine: null
     property var lyricsModel: null
-    property string artworkUrl: ""
+    /** The members of the client core's PlayingItem, which every part of the app shows. */
+    property var nowPlaying: ({})
 
     property int queueFocusIndex: 0
     property string requestedLyricsSongId: ""
 
-    readonly property var currentTrack: {
-        if (root.engine && root.engine.currentTrack
-                && root.engine.currentTrack.title !== undefined
-                && root.engine.currentTrack.title !== null
-                && String(root.engine.currentTrack.title).length > 0) {
-            return root.engine.currentTrack;
-        }
-        if (root.playbackQueue && root.playbackQueue.currentTrack) return root.playbackQueue.currentTrack;
-        return {};
-    }
-    readonly property string currentSongId: {
-        const track = root.currentTrack;
-        return track && track.publicId ? String(track.publicId) : "";
-    }
-    readonly property string title: {
-        const track = root.currentTrack;
-        if (track && track.title !== undefined && track.title !== null && String(track.title).length > 0) {
-            return String(track.title);
-        }
-        return root.playbackQueue && root.playbackQueue.currentTitle
-            ? root.playbackQueue.currentTitle : "Nothing playing";
-    }
-    readonly property string artist: {
-        const track = root.currentTrack;
-        if (track && track.artistName) return String(track.artistName);
-        if (track && track.artist) return String(track.artist);
-        return root.playbackQueue && root.playbackQueue.currentSubtitle
-            ? root.playbackQueue.currentSubtitle : "";
-    }
-    readonly property string album: {
-        const track = root.currentTrack;
-        if (track && track.albumName) return String(track.albumName);
-        if (track && track.album) return String(track.album);
-        return "";
-    }
+    readonly property string currentSongId: root.nowPlaying.kind === "song" ? root.nowPlaying.id : ""
+    readonly property string title: root.nowPlaying.title || "Nothing playing"
+    readonly property string artist: root.nowPlaying.subtitle || ""
+    readonly property string album: root.nowPlaying.album || ""
     readonly property string sourceTitle: root.playbackQueue && root.playbackQueue.sourceTitle
         ? root.playbackQueue.sourceTitle : ""
     readonly property var queueTracks: root.playbackQueue && root.playbackQueue.queue
@@ -67,17 +37,7 @@ FocusScope {
         return root.playbackQueue && typeof root.playbackQueue.currentIndex === "number"
             ? root.playbackQueue.currentIndex : 0;
     }
-    readonly property string resolvedArtworkSource: {
-        if (root.artworkUrl.length > 0) return root.artworkUrl;
-        const track = root.currentTrack;
-        if (!track) return "";
-        if (track.artworkUrl) return String(track.artworkUrl);
-        if (track.artworkSource) return String(track.artworkSource);
-        if (track.coverUrl) return String(track.coverUrl);
-        if (track.coverImage && track.coverImage.url) return String(track.coverImage.url);
-        if (track.albumCoverUrl) return String(track.albumCoverUrl);
-        return "";
-    }
+    readonly property string resolvedArtworkSource: root.nowPlaying.artworkUrl || ""
 
     readonly property real screenPosition: root.engine && typeof root.engine.position === "number"
         ? root.engine.position : 0
@@ -90,22 +50,8 @@ FocusScope {
         return root.fallbackVolume;
     }
     readonly property string volumeText: "Volume " + Math.round(root.engineVolume * 100) + "%"
-    readonly property real screenDuration: {
-        if (root.engine && typeof root.engine.duration === "number" && root.engine.duration > 0) {
-            return root.engine.duration;
-        }
-        const track = root.currentTrack;
-        if (track && typeof track.length === "number" && track.length > 0) return track.length;
-        return 0;
-    }
-    readonly property bool playing: {
-        if (root.engine) {
-            if (typeof root.engine.paused === "boolean") return !root.engine.paused;
-            if (root.playbackQueue) return root.playbackQueue.playing === true;
-            return false;
-        }
-        return root.playbackQueue ? root.playbackQueue.playing === true : false;
-    }
+    readonly property real screenDuration: root.nowPlaying.duration || 0
+    readonly property bool playing: root.nowPlaying.playing === true
     readonly property bool paused: !root.playing
     readonly property real progressFraction: {
         if (!isFinite(root.screenPosition) || !isFinite(root.screenDuration) || root.screenDuration <= 0) return 0;

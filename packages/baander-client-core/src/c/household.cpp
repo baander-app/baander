@@ -4,15 +4,11 @@
 
 namespace baander::client::c {
 
-std::optional<Household> copyOf(const baander_household *table)
+std::optional<Household> householdWith(const baander_pin_hasher *table)
 {
-    if (table == nullptr || table->size < sizeof(baander_household)) return std::nullopt;
-    Household household{.deviceName = std::string(textOf(table->device_name)), .pinHasher = {}};
-    if (table->pin_hasher != nullptr) {
-        if (table->pin_hasher->size < sizeof(baander_pin_hasher) || !table->pin_hasher->argon2id) return std::nullopt;
-        household.pinHasher = *table->pin_hasher;
-    }
-    return household;
+    if (table == nullptr) return Household{};
+    if (table->size < sizeof(baander_pin_hasher) || !table->argon2id) return std::nullopt;
+    return Household{.pinHasher = *table};
 }
 
 std::expected<std::string, std::string> PlatformPinHasher::argon2id(std::string_view pin, std::string_view salt, const Argon2Cost &cost,

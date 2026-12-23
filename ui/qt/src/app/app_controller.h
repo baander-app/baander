@@ -7,6 +7,7 @@
 #include "core/catalog_home_model.h"
 #include "core/catalog_search_model.h"
 #include "core/box_config.h"
+#include "core/bridge/qt_loop_host.h"
 #include "core/device_flow.h"
 #include "core/file_key_store.h"
 #include "core/key_storage.h"
@@ -25,8 +26,6 @@
 #include "core/send_arbitrator.h"
 #include "core/song_lookup.h"
 #include "core/tpm_key_store.h"
-#include "core/viewing_client.h"
-#include "core/viewing_model.h"
 #include "core/watch_together.h"
 #include "core/watch_together_access.h"
 #include "core/watch_together_reporter.h"
@@ -38,7 +37,12 @@
 #include "playback/video_playback_engine.h"
 #include "playback/video_player_session.h"
 
-#include <QHash>
+#include "baander/client/library/title_pages.h"
+#include "baander/client/playback/device_party_player.h"
+#include "baander/client/playback/now_playing.h"
+#include "baander/client/playback/playback_commands.h"
+#include "baander/client/playback/playback_coordinator.h"
+
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -55,14 +59,7 @@ namespace baander::core {
 class MemberLiveSession;
 }
 
-namespace baander::playback {
-struct VideoPlaybackRequest;
-}
-
 namespace baander::app {
-
-class EnginePartyPlayer;
-class EnginePlaybackAdapter;
 
 /** Construction options for the client shell; production uses the box configuration and defaults. */
 struct AppOptions
@@ -102,7 +99,7 @@ class AppController : public QObject
     Q_OBJECT
 
     Q_PROPERTY(QString route READ route NOTIFY routeChanged)
-    Q_PROPERTY(QString serverBaseUrl READ serverBaseUrl NOTIFY routeChanged)
+    Q_PROPERTY(QString serverBaseUrl READ serverBaseUrl NOTIFY serverSetupChanged)
     Q_PROPERTY(QString serverSetupErrorMessage READ serverSetupErrorMessage NOTIFY serverSetupChanged)
     Q_PROPERTY(QString signInState READ signInState NOTIFY signInChanged)
     Q_PROPERTY(QString userCode READ userCode NOTIFY signInChanged)
@@ -181,6 +178,7 @@ class AppController : public QObject
     Q_PROPERTY(QVariantList creditExcludedMembers READ creditExcludedMembers NOTIFY creditWarningChanged)
     Q_PROPERTY(QString creditWarning READ creditWarning NOTIFY creditWarningChanged)
 
+    Q_PROPERTY(QVariantMap nowPlaying READ nowPlaying NOTIFY nowPlayingChanged)
     Q_PROPERTY(bool playerOpen READ playerOpen NOTIFY playerOpenChanged)
     Q_PROPERTY(QString playerTitle READ playerTitle NOTIFY playerOpenChanged)
     Q_PROPERTY(QString videoError READ videoError NOTIFY videoErrorChanged)
@@ -247,37 +245,40 @@ public:
     QVariantList movieContinueWatching() const { return movieContinueWatching_; }
     QVariantList tvContinueWatching() const { return tvContinueWatching_; }
     QVariantList upNext() const { return upNext_; }
-    bool moviesLoading() const { return moviesLoading_; }
-    bool moviesUnreachable() const { return moviesUnreachable_; }
-    QString moviesError() const { return moviesError_; }
-    bool tvLoading() const { return tvLoading_; }
-    bool tvUnreachable() const { return tvUnreachable_; }
-    QString tvError() const { return tvError_; }
+    bool moviesLoading() const { return titlePages_.moviesHome().load.loading; }
+    bool moviesUnreachable() const { return titlePages_.moviesHome().load.unreachable; }
+    QString moviesError() const { return core::toQt(titlePages_.moviesHome().load.error); }
+    bool tvLoading() const { return titlePages_.seriesHome().load.loading; }
+    bool tvUnreachable() const { return titlePages_.seriesHome().load.unreachable; }
+    QString tvError() const { return core::toQt(titlePages_.seriesHome().load.error); }
     QVariantList movies() const { return movies_; }
-    bool moviesGridLoading() const { return moviesGridLoading_; }
-    bool moviesGridUnreachable() const { return moviesGridUnreachable_; }
-    QString moviesGridError() const { return moviesGridError_; }
+    bool moviesGridLoading() const { return titlePages_.movies().load.loading; }
+    bool moviesGridUnreachable() const { return titlePages_.movies().load.unreachable; }
+    QString moviesGridError() const { return core::toQt(titlePages_.movies().load.error); }
     QVariantList series() const { return series_; }
-    bool seriesGridLoading() const { return seriesGridLoading_; }
-    bool seriesGridUnreachable() const { return seriesGridUnreachable_; }
-    QString seriesGridError() const { return seriesGridError_; }
+    bool seriesGridLoading() const { return titlePages_.series().load.loading; }
+    bool seriesGridUnreachable() const { return titlePages_.series().load.unreachable; }
+    QString seriesGridError() const { return core::toQt(titlePages_.series().load.error); }
     QVariantMap movieDetail() const { return movieDetail_; }
     QVariantList movieCredits() const { return movieCredits_; }
-    bool movieDetailLoading() const { return movieDetailLoading_; }
-    bool movieDetailUnreachable() const { return movieDetailUnreachable_; }
-    QString movieDetailError() const { return movieDetailError_; }
+    bool movieDetailLoading() const { return titlePages_.openMovie().load.loading; }
+    bool movieDetailUnreachable() const { return titlePages_.openMovie().load.unreachable; }
+    QString movieDetailError() const { return core::toQt(titlePages_.openMovie().load.error); }
     QVariantMap seriesDetail() const { return seriesDetail_; }
     QVariantList seriesEpisodes() const { return seriesEpisodes_; }
     QVariantList seriesCredits() const { return seriesCredits_; }
-    bool seriesDetailLoading() const { return seriesDetailLoading_; }
-    bool seriesDetailUnreachable() const { return seriesDetailUnreachable_; }
-    QString seriesDetailError() const { return seriesDetailError_; }
+    bool seriesDetailLoading() const { return titlePages_.openSeries().load.loading; }
+    bool seriesDetailUnreachable() const { return titlePages_.openSeries().load.unreachable; }
+    QString seriesDetailError() const { return core::toQt(titlePages_.openSeries().load.error); }
     QVariantList creditExcludedMembers() const { return creditExcludedMembers_; }
     QString creditWarning() const { return creditWarning_; }
 
-    bool playerOpen() const { return playerOpen_; }
-    QString playerTitle() const { return playerTitle_; }
-    QString videoError() const { return videoError_; }
+    /** The members of the client core's PlayingItem. */
+    QVariantMap nowPlaying() const;
+    client::NowPlaying &nowPlayingCore() { return *nowPlaying_; }
+    bool playerOpen() const { return coordinator_->isVideoOpen(); }
+    QString playerTitle() const { return core::toQt(coordinator_->videoTitle()); }
+    QString videoError() const { return core::toQt(coordinator_->videoError()); }
     QString playbackCreditWarning() const { return playbackCreditWarning_; }
     bool railPinPromptOpen() const { return railPinPromptOpen_; }
     QString railPinMemberName() const { return railPinMemberName_; }
@@ -350,6 +351,8 @@ public:
      */
     void setDesktopMode(bool desktop);
     bool desktopMode() const { return desktopMode_; }
+    /** The API client of that account, whose media this app shows and plays. */
+    core::ApiClient *mediaApi() const;
 
     Q_INVOKABLE void shutdown();
 
@@ -376,7 +379,6 @@ public:
     playback::VideoPlaybackEngine &videoEngine() { return videoEngine_; }
     playback::VideoPlayerSession &videoSession() { return playerSession_; }
     playback::DiscMenuClient &discMenu() { return discMenu_; }
-    EnginePlaybackAdapter &playbackAdapter() { return *adapter_; }
     core::PlaybackAuthority &playbackAuthority() { return authority_; }
     core::PlaybackSessionClient &playbackSession() { return *playbackSession_; }
     playback::PartyPlayback &party() { return *party_; }
@@ -402,6 +404,7 @@ signals:
     void musicPlayingChanged();
     void viewingChanged();
     void creditWarningChanged();
+    void nowPlayingChanged();
     void playerOpenChanged();
     void videoErrorChanged();
     void railPinChanged();
@@ -419,37 +422,28 @@ private:
     void beginNewMemberSignIn();
     void onActiveMemberChanged();
     void attachLiveSession(const QString &memberId);
-    void bindActiveMemberClient(const QString &memberId);
+    void bindActiveMemberClient();
+    client::ApiClient *mediaCoreApi() const;
+    /** Has the players play for that account from now on. */
+    void playForAccount();
     void sendViewingProgress(const QString &videoId, const QJsonObject &body,
                              std::function<void(bool ok, const QString &error)> done);
-    void resetPlaybackForMemberSwitch();
-    void refreshViewingAll();
-    void clearViewingData();
-    void clearViewingDetail();
+    void showPages(client::TitlePages::Part part);
     void updateMusicPlaying();
     void updateWatchTogetherPlaybackActive();
     void ensureAccess(const QString &titleKind, const QString &titleId,
                       std::function<void(const QVariantList &excludedMembers, const QStringList &excludedIds,
-                                         const QString &warning)> callback);
+                                         const QString &warning)> callback = {});
     void clearCreditWarning();
     void applyAccessResult(const core::WatchTogetherAccess::Result &result, const QString &key,
                            const QStringList &memberIds);
-    void startVideoPlayback(playback::VideoPlaybackRequest request, bool discMenu = false);
-    void startAfterAccessCheck(const playback::VideoPlaybackRequest &request, bool discMenu = false);
-    void finishLeavePlayer();
-    playback::VideoPlaybackRequest buildVideoRequest(const QString &videoId, const QString &titleKind,
-                                                     const QString &titleId, const QString &title,
-                                                     double startSeconds) const;
-    std::optional<playback::VideoPlaybackRequest> viewingItemRequest(const QVariantMap &item) const;
-    bool videoHasDiscMenu(const QString &videoId) const;
-    void setPlayerOpen(bool open);
-    void setVideoError(const QString &message);
+    /** Starts what plays this title once the people who watch together may see it. */
+    void startAfterAccessCheck(const client::VideoRequest &title, std::function<void()> start);
+    void startVideo(const client::VideoRequest &request);
+    void showRailPin();
+    std::optional<client::VideoRequest> viewingItemRequest(const QVariantMap &item) const;
     void setCreditWarning(const QVariantList &excluded, const QString &warning);
-    void connectPlaybackSession();
-    void connectParty();
-    /** Starts what the listener asked for before another device let playback go. */
-    void playIntent(const core::PlaybackIntent &intent);
-    void onDiscMenuTitle(const playback::VideoPlaybackRequest &request);
+    void connectPlayback();
     core::ApiClient *apiForMember(const QString &memberId) const;
 
     AppOptions options_;
@@ -484,13 +478,18 @@ private:
     playback::DiscMenuClient discMenu_;
     core::PlaybackAuthority authority_;
     core::SongLookup songLookup_;
-    std::unique_ptr<EnginePlaybackAdapter> adapter_;
-    std::unique_ptr<core::GatedPlaybackAdapter> tvAdapter_;
+    const client::DevicePlayers players_;
+    client::PlaybackCommands playbackCommands_;
+    client::GatedPlaybackAdapter tvPlayer_;
     std::unique_ptr<core::PlaybackSessionClient> playbackSession_;
     core::PartyClient partyClient_;
-    std::unique_ptr<EnginePartyPlayer> partyPlayer_;
+    std::unique_ptr<client::DevicePartyPlayer> partyPlayer_;
     std::unique_ptr<playback::PartyPlayback> party_;
-    std::unique_ptr<core::ViewingClient> viewingClient_;
+    std::unique_ptr<client::PlaybackCoordinator> coordinator_;
+    std::unique_ptr<client::NowPlaying> nowPlaying_;
+    /** Receives the end of the API client and the socket that the coordinator uses. */
+    std::unique_ptr<QObject> accountGuard_;
+    client::TitlePages titlePages_{core::appLoop()};
     std::unique_ptr<input::InputManager> input_;
 
     QPointer<core::ApiClient> activeApi_;
@@ -514,41 +513,17 @@ private:
     bool shutdownComplete_ = false;
     QString lastDeviceFlowState_;
 
+    // The rows and titles of `titlePages_` as QML has them.
     QVariantList movieContinueWatching_;
     QVariantList tvContinueWatching_;
     QVariantList upNext_;
-    bool moviesLoading_ = false;
-    bool moviesUnreachable_ = false;
-    QString moviesError_;
-    bool tvLoading_ = false;
-    bool tvUnreachable_ = false;
-    QString tvError_;
     QVariantList movies_;
-    QList<core::Movie> movieItems_;
-    bool moviesGridLoading_ = false;
-    bool moviesGridUnreachable_ = false;
-    QString moviesGridError_;
     QVariantList series_;
-    QList<core::Series> seriesItems_;
-    bool seriesGridLoading_ = false;
-    bool seriesGridUnreachable_ = false;
-    QString seriesGridError_;
     QVariantMap movieDetail_;
     QVariantList movieCredits_;
-    bool movieDetailLoading_ = false;
-    bool movieDetailUnreachable_ = false;
-    QString movieDetailError_;
-    QString currentMovieId_;
-    QString currentMovieTitle_;
     QVariantMap seriesDetail_;
     QVariantList seriesEpisodes_;
     QVariantList seriesCredits_;
-    bool seriesDetailLoading_ = false;
-    bool seriesDetailUnreachable_ = false;
-    QString seriesDetailError_;
-    QString currentSeriesId_;
-    QString currentSeriesName_;
-    QList<core::Episode> currentEpisodes_;
     QVariantList creditExcludedMembers_;
     QString creditWarning_;
     QString playbackCreditWarning_;
@@ -558,24 +533,15 @@ private:
     QVariantList accessExcludedMembers_;
     QString accessWarning_;
     QStringList accessExcludedIds_;
-    quint64 movieDetailGeneration_ = 0;
-    quint64 seriesDetailGeneration_ = 0;
-    quint64 moviesHomeGeneration_ = 0;
-    quint64 tvHomeGeneration_ = 0;
-    quint64 moviesGridGeneration_ = 0;
-    quint64 seriesGridGeneration_ = 0;
     quint64 accessGeneration_ = 0;
 
-    bool playerOpen_ = false;
-    QString playerTitle_;
+    /** The error that videoErrorChanged() was emitted for. */
     QString videoError_;
-    // The film a disc menu was opened for, and the titles of its disc that are extras.
-    std::optional<playback::VideoPlaybackRequest> discFeature_;
-    QHash<QString, QString> discExtras_;
     bool railPinPromptOpen_ = false;
     QString railPinMemberName_;
     QString railPinErrorMessage_;
     int railPinLockedForSeconds_ = 0;
+    client::Scope scope_;
 };
 
 } // namespace baander::app

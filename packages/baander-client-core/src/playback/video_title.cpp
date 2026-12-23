@@ -1,5 +1,9 @@
 #include "baander/client/playback/video_title.h"
 
+#include "baander/client/api/fetch.h"
+
+#include <utility>
+
 namespace baander::client {
 
 namespace {
@@ -31,6 +35,15 @@ VideoTitle videoTitleFrom(const Json &media, const Json &answer)
         if (video["publicId"] == media["publicId"]) title.duration = video["duration"].number();
     }
     return title;
+}
+
+void readVideoTitle(Loop &loop, ApiClient *api, const Json &media, std::function<void(const VideoTitle &)> done)
+{
+    const std::string path = videoTitlePath(media);
+    if (api == nullptr || path.empty()) return loop.post([done = std::move(done)] { done({}); });
+    api->send(getRequest(path), [media, done = std::move(done)](const ApiAnswer &answer) {
+        done(answer.ok() ? videoTitleFrom(media, answer.json()) : VideoTitle());
+    });
 }
 
 } // namespace baander::client

@@ -68,9 +68,14 @@ class PlaybackSessionClient : public QObject
 
 public:
     /** Everything but the timings has to outlive the client. The directory holds the desktop's private entries. */
+    PlaybackSessionClient(PlaybackAuthority *authority, client::PlaybackAdapter &player, SongLookup *songs,
+                          const QString &directory, const PlaybackSessionTimings &timings = {},
+                          QObject *parent = nullptr);
     PlaybackSessionClient(PlaybackAuthority *authority, PlaybackAdapter *player, SongLookup *songs,
                           const QString &directory, const PlaybackSessionTimings &timings = {},
                           QObject *parent = nullptr);
+
+    client::PlaybackSessionClient &coreSession() { return session_; }
 
     /**
      * Joins the account's session on its API client and live socket, until one of the two is destroyed.
@@ -132,10 +137,15 @@ signals:
     void playRequested(const baander::core::PlaybackIntent &intent);
 
 private:
+    PlaybackSessionClient(std::unique_ptr<CorePlaybackAdapter> own, client::PlaybackAdapter *player,
+                          PlaybackAuthority *authority, SongLookup *songs, const QString &directory,
+                          const PlaybackSessionTimings &timings, QObject *parent);
+
+    /** A player with Qt's types. */
+    const std::unique_ptr<CorePlaybackAdapter> player_;
     QtPrivateStorage storage_;
     QtLog log_;
     QtInstallationLock lock_;
-    CorePlaybackAdapter player_;
     const QString deviceId_;
     client::RecoveryStore store_;
     client::PlaybackSessionClient session_;

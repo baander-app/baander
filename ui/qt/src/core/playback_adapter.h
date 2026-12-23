@@ -82,36 +82,11 @@ public:
     virtual void silenceLostPlayback();
 };
 
-/**
- * Lets an endpoint reach a player only while `open` holds. A closed gate refuses media as busy and
- * answers everything that silences or observes as already stopped, so an endpoint that no longer
- * owns the player cannot stop what it plays for somebody else.
- */
-class GatedPlaybackAdapter : public PlaybackAdapter
-{
-public:
-    GatedPlaybackAdapter(PlaybackAdapter *player, std::function<bool()> open);
-
-    void prepare(const PlaybackCommand &command, PlaybackAdapterCallback done) override;
-    void quiesce(PlaybackAdapterCallback done) override;
-    void execute(const PlaybackCommand &command, PlaybackAdapterCallback done) override;
-    void stop(PlaybackAdapterCallback done) override;
-    PlaybackObservation observe() override;
-    void dropPreparation() override;
-    void silenceLostPlayback() override;
-
-private:
-    PlaybackAdapter *player_;
-    std::function<bool()> open_;
-};
-
 /** A player with Qt's types as the client core uses it. The player has to outlive it. */
 class CorePlaybackAdapter final : public client::PlaybackAdapter
 {
 public:
     explicit CorePlaybackAdapter(core::PlaybackAdapter *player) : player_(player) {}
-
-    core::PlaybackAdapter *player() const { return player_; }
 
     void prepare(const client::PlaybackCommand &command, Done done) override;
     void quiesce(Done done) override;

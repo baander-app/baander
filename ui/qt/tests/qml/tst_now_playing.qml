@@ -3,6 +3,7 @@ import QtTest
 import Baander.Theme
 import Baander.Components
 import Baander.Screens
+import "fake_now_playing.js" as FakeNowPlaying
 
 TestCase {
     id: testCase
@@ -231,6 +232,7 @@ TestCase {
         NowPlayingScreen {
             width: 1600
             height: 900
+            nowPlaying: FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: engine })
         }
     }
 
@@ -240,6 +242,7 @@ TestCase {
         LibraryRoot {
             width: 1728
             height: 972
+            nowPlaying: FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: engine })
         }
     }
 

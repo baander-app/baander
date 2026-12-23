@@ -2,6 +2,7 @@
 
 #include "baander/client/api/api_client.h"
 #include "baander/client/api/failure.h"
+#include "baander/client/base/json.h"
 
 #include <expected>
 #include <functional>
@@ -28,6 +29,9 @@ struct DestinationCapabilities
     bool supportsHdr = false;
     bool selectsTracksInFile = false;
 };
+
+/** From an object with these members, each of which may be missing. */
+DestinationCapabilities destinationCapabilitiesOf(const Json &described);
 
 struct DeliveryRequest
 {

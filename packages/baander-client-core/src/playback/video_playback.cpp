@@ -37,6 +37,17 @@ double secondsOf(int offsetMs)
 
 } // namespace
 
+VideoRequest videoOf(std::string videoId, std::string titleKind, std::string titleId, std::string title, double start)
+{
+    VideoRequest request;
+    request.videoId = std::move(videoId);
+    request.titleKind = titleKind.empty() ? "movie" : std::move(titleKind);
+    request.titleId = titleId.empty() ? request.videoId : std::move(titleId);
+    request.title = title.empty() ? request.titleId : std::move(title);
+    request.startPosition = std::max(0.0, start);
+    return request;
+}
+
 std::string_view videoStateName(VideoState state)
 {
     switch (state) {
@@ -490,8 +501,7 @@ void VideoPlayback::load(const std::string &url, std::optional<WallTime> expires
     }
     applyTiming();
     if (!delivery_ || !abilities_.subtitles || delivery_->subtitleDelivery == kDrawnIn || delivery_->subtitleDelivery == kNoSubtitle) return;
-    const std::string &key = delivery_->selectedSubtitleKey.empty() ? request_.subtitle.key : delivery_->selectedSubtitleKey;
-    if (isSidecarSubtitleKey(key)) loadSubtitle(key, !request_.subtitle.revision.empty());
+    if (comesAsFile()) loadSubtitle(request_.subtitle.key, !request_.subtitle.revision.empty());
 }
 
 void VideoPlayback::renew()
@@ -508,13 +518,19 @@ bool VideoPlayback::drawsSubtitle() const
     return !abilities_.subtitles || (delivery_ && delivery_->subtitleDelivery == kDrawnIn);
 }
 
+bool VideoPlayback::comesAsFile() const
+{
+    const VideoSubtitle &subtitle = request_.subtitle;
+    return isSidecarSubtitleKey(subtitle.key) || (!subtitle.key.empty() && subtitle.isText && !playsFileTracks());
+}
+
 VideoWait::Changed VideoPlayback::outdated() const
 {
     using enum VideoWait::Changed;
     if (!delivery_) return Nothing;
     if (!abilities_.trackSelection && asked_.audio != request_.audioStreamIndex) return Audio;
     if (!abilities_.audioDelay && asked_.audioOffsetMs != request_.audioOffsetMs) return Audio;
-    if (!drawsSubtitle()) return Nothing;
+    if (!drawsSubtitle() && !needsDrawing()) return Nothing;
     const std::string &key = request_.subtitle.key;
     if (asked_.subtitleKey != key) return Subtitles;
     return !key.empty() && asked_.subtitleOffsetMs != request_.subtitleOffsetMs ? Subtitles : Nothing;
@@ -710,26 +726,25 @@ bool VideoPlayback::selectSubtitle(VideoSubtitle subtitle)
 {
     if (presentation_ || (!abilities_.subtitles && playsLocalFile())) return false;
     const Update update(*this);
-    const bool isFile = isSidecarSubtitleKey(subtitle.key);
     const bool drawn = drawsSubtitle();
     request_.subtitle = std::move(subtitle);
     request_.subtitle.revision.clear();
-    if (request_.subtitle.key.empty() || isFile) request_.subtitle.stream = -1;
-    if (drawn) {
+    if (request_.subtitle.key.empty() || isSidecarSubtitleKey(request_.subtitle.key)) request_.subtitle.stream = -1;
+    if (drawn || needsDrawing()) {
         renewOutdated();
         return true;
     }
     if (delivery_) {
         delivery_->selectedSubtitleKey = request_.subtitle.key;
         if (request_.subtitle.key.empty()) delivery_->subtitleDelivery = kNoSubtitle;
-        else if (!isFile) delivery_->subtitleDelivery = "independent";
+        else if (!isSidecarSubtitleKey(request_.subtitle.key)) delivery_->subtitleDelivery = "independent";
     }
     change_.delivery = true;
     clearSubtitle();
-    const int stream = request_.subtitle.stream.value_or(-1);
+    const int stream = comesAsFile() ? -1 : request_.subtitle.stream.value_or(-1);
     if (stream >= 0) return player_.selectTrack(item_, TrackKind::Subtitle, stream);
     player_.selectTrack(item_, TrackKind::Subtitle, {});
-    if (isFile) loadSubtitle(request_.subtitle.key, false);
+    if (comesAsFile()) loadSubtitle(request_.subtitle.key, false);
     return true;
 }
 
@@ -794,10 +809,9 @@ void VideoPlayback::selectTracks()
     }
     if (abilities_.subtitles) {
         const std::string how = delivery_ ? delivery_->subtitleDelivery : std::string();
-        const std::string &key = delivery_ && !delivery_->selectedSubtitleKey.empty() ? delivery_->selectedSubtitleKey : request_.subtitle.key;
         const std::optional<int> stream = request_.subtitle.stream;
         // A subtitle file selects itself once it is there. Until then the file's own subtitles stay off.
-        if (how == kDrawnIn || how == kNoSubtitle || isSidecarSubtitleKey(key)) player_.selectTrack(item_, TrackKind::Subtitle, {});
+        if (how == kDrawnIn || how == kNoSubtitle || comesAsFile()) player_.selectTrack(item_, TrackKind::Subtitle, {});
         else if (stream && *stream < 0) player_.selectTrack(item_, TrackKind::Subtitle, {});
         else if (stream) select(TrackKind::Subtitle, stream);
     }

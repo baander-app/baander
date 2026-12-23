@@ -30,16 +30,30 @@ client::PlaybackDevice thisDevice(const QString &deviceId)
 
 } // namespace
 
+PlaybackSessionClient::PlaybackSessionClient(PlaybackAuthority *authority, client::PlaybackAdapter &player, SongLookup *songs,
+                                             const QString &directory, const PlaybackSessionTimings &timings,
+                                             QObject *parent)
+    : PlaybackSessionClient(nullptr, &player, authority, songs, directory, timings, parent)
+{
+}
+
 PlaybackSessionClient::PlaybackSessionClient(PlaybackAuthority *authority, PlaybackAdapter *player, SongLookup *songs,
                                              const QString &directory, const PlaybackSessionTimings &timings,
                                              QObject *parent)
+    : PlaybackSessionClient(std::make_unique<CorePlaybackAdapter>(player), nullptr, authority, songs, directory, timings, parent)
+{
+}
+
+PlaybackSessionClient::PlaybackSessionClient(std::unique_ptr<CorePlaybackAdapter> own, client::PlaybackAdapter *player,
+                                             PlaybackAuthority *authority, SongLookup *songs, const QString &directory,
+                                             const PlaybackSessionTimings &timings, QObject *parent)
     : QObject(parent)
+    , player_(std::move(own))
     , storage_(directory)
     , lock_(QDir(directory).filePath(QStringLiteral("playback-recovery/instance.lock")))
-    , player_(player)
     , deviceId_(DeviceIdentity(directory).id())
     , store_(appLoop(), storage_, log_, lock_, toCore(deviceId_))
-    , session_(appLoop(), log_, authority->coreAuthority(), player_, songs->coreLookup(), store_, thisDevice(deviceId_), timings)
+    , session_(appLoop(), log_, authority->coreAuthority(), player_ != nullptr ? *player_ : *player, songs->coreLookup(), store_, thisDevice(deviceId_), timings)
 {
     scope_.connect(session_.changed, [this] { emit changed(); });
     scope_.connect(session_.positionChanged, [this] { emit positionChanged(); });

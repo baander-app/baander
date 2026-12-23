@@ -25,6 +25,7 @@ public:
     explicit RadioPlayer(client::MusicPlayback &playback, QObject *parent = nullptr);
 
     void setApiClient(client::ApiClient *api) { player_.setApiClient(api); }
+    client::RadioPlayer &corePlayer() { return player_; }
 
     QVariant station() const;
     QString state() const { return core::toQt(client::nameOf(player_.state())); }

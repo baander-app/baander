@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Components
 import Baander.Desktop.Shell
+import "fake_now_playing.js" as FakeNowPlaying
 
 TestCase {
     id: testCase
@@ -100,6 +101,7 @@ TestCase {
                 property real position: -1
                 function setPosition(seconds) { position = seconds }
             }
+            readonly property var nowPlaying: FakeNowPlaying.of({ playbackSession: playbackSession, party: party, playbackQueue: playbackQueue, musicEngine: musicEngine })
             property bool playerOpen: false
         }
     }

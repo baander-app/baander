@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace baander::client {
@@ -90,6 +91,30 @@ public:
     virtual void dropPreparation() = 0;
     /** Silences media that still plays after the session stopped naming this device. */
     virtual void silenceLostPlayback() = 0;
+};
+
+/**
+ * Lets an endpoint reach a player only while `isOpen` holds. A closed gate refuses media as busy and
+ * answers what silences or observes as already stopped, so an endpoint that no longer owns the player
+ * cannot stop what it plays for somebody else.
+ */
+class GatedPlaybackAdapter final : public PlaybackAdapter
+{
+public:
+    GatedPlaybackAdapter(PlaybackAdapter &player, std::function<bool()> isOpen) : player_(player), isOpen_(std::move(isOpen)) {}
+
+    void prepare(const PlaybackCommand &command, Done done) override;
+    void quiesce(Done done) override;
+    void execute(const PlaybackCommand &command, Done done) override;
+    void stop(Done done) override;
+    PlaybackObservation observe() override;
+    PlaybackContent content() override;
+    void dropPreparation() override;
+    void silenceLostPlayback() override;
+
+private:
+    PlaybackAdapter &player_;
+    const std::function<bool()> isOpen_;
 };
 
 } // namespace baander::client

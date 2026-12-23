@@ -5,6 +5,7 @@
 #include "baander/client/library/music.h"
 #include "baander/client/library/named_routes.h"
 
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <utility>
@@ -21,8 +22,9 @@ void addFavoriteNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &
     }, {.follow = [favorites](const Json &parameters, Resource &resource, Scope &scope) {
         favorites->follow(parameters["kind"].string(), parameters["publicId"].string(), resource, scope);
     }});
-    for (const auto &[kind, describe] : {std::pair("song", &describeSong), std::pair("album", &describeAlbum), std::pair("artist", &describeArtist),
-                                         std::pair("movie", &describeMovie)}) {
+    const std::initializer_list<std::pair<const char *, void (*)(Json &)>> kinds{
+        {"song", describeSong}, {"album", describeAlbum}, {"artist", describeArtist}, {"movie", describeMovie}};
+    for (const auto &[kind, describe] : kinds) {
         ResourceRequest request = Favorites::all(kind);
         request.describeRow = describe;
         routes.read("favorites." + std::string(kind) + 's', request, {.follow = [favorites, kind = std::string(kind)](const Json &, Resource &resource, Scope &scope) {

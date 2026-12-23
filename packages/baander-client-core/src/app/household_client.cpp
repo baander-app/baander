@@ -28,10 +28,10 @@ public:
 };
 
 /** The hasher of the platform, or one that accepts no PIN where there is none. */
-PinHasher &hasherOf(const HouseholdDevice &device)
+PinHasher &hasherOr(PinHasher *hasher)
 {
     static NoPinHasher none;
-    return device.pinHasher == nullptr ? none : *device.pinHasher;
+    return hasher == nullptr ? none : *hasher;
 }
 
 class MemberAccount final : public SignedInAccount
@@ -116,14 +116,14 @@ private:
     Scope scope_;
 };
 
-HouseholdClient::HouseholdClient(const ClientServices &services, const HouseholdDevice &device, Registry &names)
+HouseholdClient::HouseholdClient(const ClientServices &services, PinHasher *pinHasher, Registry &names)
     : loop_(services.loop)
     , keys_(services.keyStores)
     , server_(services.storage)
     , members_(services.storage, services.log)
-    , pins_(services.storage, hasherOf(device), services.loop)
+    , pins_(services.storage, hasherOr(pinHasher), services.loop)
     , signIns_(services.loop, services.http)
-    , flow_(services.loop, signIns_, keys_, members_, {.id = kDeviceClient, .scopes = kDeviceScopes, .deviceName = device.name})
+    , flow_(services.loop, signIns_, keys_, members_, {.id = kDeviceClient, .scopes = kDeviceScopes, .deviceName = services.device.name})
     , pinService_(services.loop, pins_, flow_)
     , sessions_(MemberAccess{services.loop, services.http, members_, keys_, services.log, kDeviceClient}, services.webSocket, PlaybackDevice{})
     , active_(services.loop, members_, &sessions_)
@@ -145,7 +145,7 @@ HouseholdClient::HouseholdClient(const ClientServices &services, const Household
     addMemberNames(names, {
         .loop = loop_, .signIns = signIns_, .sessions = sessions_, .active = active_, .pins = pins_, .picker = picker_,
         .flow = flow_, .pinService = pinService_, .manager = manager_, .serverChanged = serverChanged_,
-        .hasPins = device.pinHasher != nullptr,
+        .hasPins = pinHasher != nullptr,
     });
 
     keys_.probe();

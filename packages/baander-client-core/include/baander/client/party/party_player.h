@@ -26,6 +26,8 @@ struct PartyPlayerState
     Load load = Load::None;
     /** The server's code when it refused to let the media play, such as `party_no_stream_free`. */
     std::string refusal;
+    /** Why the media could not be loaded, as a sentence for the listener; may be empty. */
+    std::string error;
     bool paused = true;
     /** The media has played to its end, which is where `position` stands. */
     bool ended = false;

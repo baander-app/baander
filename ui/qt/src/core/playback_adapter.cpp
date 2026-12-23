@@ -100,52 +100,6 @@ void PlaybackAdapter::silenceLostPlayback()
 {
 }
 
-GatedPlaybackAdapter::GatedPlaybackAdapter(PlaybackAdapter *player, std::function<bool()> open)
-    : player_(player)
-    , open_(std::move(open))
-{
-}
-
-void GatedPlaybackAdapter::prepare(const PlaybackCommand &command, PlaybackAdapterCallback done)
-{
-    if (open_()) player_->prepare(command, std::move(done));
-    else done(busyResult());
-}
-
-void GatedPlaybackAdapter::quiesce(PlaybackAdapterCallback done)
-{
-    if (open_()) player_->quiesce(std::move(done));
-    else done({});
-}
-
-void GatedPlaybackAdapter::execute(const PlaybackCommand &command, PlaybackAdapterCallback done)
-{
-    if (open_()) player_->execute(command, std::move(done));
-    else if (command.type == QStringLiteral("stop") || command.type == QStringLiteral("observe")) done({});
-    else done(busyResult());
-}
-
-void GatedPlaybackAdapter::stop(PlaybackAdapterCallback done)
-{
-    if (open_()) player_->stop(std::move(done));
-    else done({});
-}
-
-PlaybackObservation GatedPlaybackAdapter::observe()
-{
-    return open_() ? player_->observe() : PlaybackObservation{};
-}
-
-void GatedPlaybackAdapter::dropPreparation()
-{
-    if (open_()) player_->dropPreparation();
-}
-
-void GatedPlaybackAdapter::silenceLostPlayback()
-{
-    if (open_()) player_->silenceLostPlayback();
-}
-
 void CorePlaybackAdapter::prepare(const client::PlaybackCommand &command, Done done)
 {
     player_->prepare(commandToQt(command), callbackToQt(std::move(done)));

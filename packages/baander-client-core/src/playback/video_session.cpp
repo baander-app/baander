@@ -31,6 +31,7 @@ VideoSubtitle subtitleOf(const SubtitleTrack &track)
         .title = track.title.empty() ? subtitleTrackLabel(track) : track.title,
         .language = track.language,
         .fontKeys = track.fontKeys,
+        .isText = track.isText,
     };
 }
 
@@ -221,6 +222,18 @@ void VideoSession::startOver()
     const Update update(*this);
     video_.seek(0);
     setResumedAt(0);
+}
+
+void VideoSession::close()
+{
+    const Update update(*this);
+    if (state_ == State::Loading) {
+        title_.restart();
+        unanswered_ = 0;
+        state_ = State::Idle;
+        change_.state = true;
+    }
+    video_.stop();
 }
 
 // What there is to choose from.

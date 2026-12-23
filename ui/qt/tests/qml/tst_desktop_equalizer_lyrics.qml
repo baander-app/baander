@@ -3,6 +3,7 @@ import QtTest
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
 import Baander.Test
+import "fake_now_playing.js" as FakeNowPlaying
 
 TestCase {
     id: testCase
@@ -73,6 +74,7 @@ TestCase {
                 function lineIndexForPosition(value) { return lineIndex }
                 function reload() { reloadCount += 1 }
             }
+            readonly property var nowPlaying: FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: musicEngine })
             property bool playerOpen: false
         }
     }

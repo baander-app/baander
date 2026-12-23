@@ -5,6 +5,7 @@ qt_add_library(platform STATIC
     tray_controller.cpp tray_controller.h
     single_instance.cpp single_instance.h
     sleep_inhibitor.cpp sleep_inhibitor.h
+    wake_monitor.cpp wake_monitor.h
 )
 target_include_directories(platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(platform PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Widgets PRIVATE core)

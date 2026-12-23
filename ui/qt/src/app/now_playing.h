@@ -2,23 +2,16 @@
 
 #include "platform/media_player.h"
 
-#include <QElapsedTimer>
-#include <QTemporaryDir>
-#include <QTimer>
+#include "baander/client/base/scope.h"
+#include "baander/client/playback/now_playing.h"
 
-namespace baander::core {
-class ApiClient;
-}
+#include <QTemporaryDir>
 
 namespace baander::app {
 
 class AppController;
 
-/**
- * What the now-playing bar shows and controls, for the operating system: another device while it
- * holds the account's playback, then the video in the player, then music and radio. Requests go
- * through the engines, which hand them to a remote destination or a party.
- */
+/** The client core's NowPlaying for the operating system, with the picture in a file that its panels can show. */
 class NowPlaying : public platform::MediaPlayer
 {
     Q_OBJECT
@@ -27,43 +20,30 @@ public:
     explicit NowPlaying(AppController *controller, QObject *parent = nullptr);
 
     const platform::MediaState &state() const override { return state_; }
-    double position() const override;
+    double position() const override { return playing_.position(); }
 
-    void play() override;
-    void pause() override;
-    void togglePause() override;
-    void next() override;
-    void previous() override;
-    void seek(double seconds) override;
-    void setVolume(double volume) override;
+    void play() override { playing_.play(); }
+    void pause() override { playing_.pause(); }
+    void togglePause() override { playing_.togglePause(); }
+    void next() override { playing_.next(); }
+    void previous() override { playing_.previous(); }
+    void seek(double seconds) override { playing_.seek(seconds); }
+    void setVolume(double volume) override { playing_.setVolume(volume); }
 
 private:
-    /** The player on this device shows a video, and nothing plays on another device. */
-    bool showsVideo() const;
-    platform::MediaState read() const;
     void refresh();
-    void followPosition();
-    /** Where the picture of what plays is; empty until that is known, and without one. */
-    QString artworkSource();
-    core::ApiClient *artworkApi() const;
     void readArtwork(const QString &source);
     void storeArtwork(const QByteArray &bytes);
 
     AppController *controller_;
+    client::NowPlaying &playing_;
     platform::MediaState state_;
-    /** Engines report one change through several signals; this gathers them. */
-    QTimer refreshTimer_;
-
-    double lastPosition_ = 0;
-    QElapsedTimer sinceLastPosition_;
 
     QTemporaryDir artworkDirectory_;
     int artworkCount_ = 0;
     QString artwork_;
     QString artworkSource_;
-    /** The local video whose poster or still has been asked for, and the answer. */
-    QString artworkVideoId_;
-    QString videoArtworkUrl_;
+    client::Scope scope_;
 };
 
 } // namespace baander::app

@@ -17,10 +17,12 @@ QtObject {
     readonly property var lyricsModel: controller && controller.lyricsModel !== undefined ? controller.lyricsModel : null
 
     readonly property var session: root.controller && root.controller.playbackSession ? root.controller.playbackSession : null
+    /** The members of the client core's PlayingItem, which every part of the app shows. */
+    readonly property var item: root.controller && root.controller.nowPlaying ? root.controller.nowPlaying : ({})
     /** A radio station, which this device plays itself and which has no lyrics. */
-    readonly property bool radio: root.musicEngine !== null && root.musicEngine.radioActive === true
+    readonly property bool radio: root.item.kind === "station"
     /** Another device plays: the state is that device's, and the engine hands it the controls. */
-    readonly property bool remote: !root.radio && root.session !== null && root.session.remote === true
+    readonly property bool remote: root.item.remote === true
 
     readonly property var queueTrack: playbackQueue && playbackQueue.currentTrack ? playbackQueue.currentTrack : ({})
     readonly property var track: {
@@ -39,43 +41,13 @@ QtObject {
         if (item.songId) return String(item.songId);
         return "";
     }
-    readonly property string title: {
-        const item = root.track;
-        if (item && item.title !== undefined && item.title !== null && String(item.title).length > 0) return String(item.title);
-        if (root.playbackQueue && root.playbackQueue.currentTitle) return String(root.playbackQueue.currentTitle);
-        return "";
-    }
-    readonly property string artist: {
-        const item = root.track;
-        if (item && item.artistName) return String(item.artistName);
-        if (item && item.artist) return String(item.artist);
-        if (item && item.subtitle) return String(item.subtitle);
-        if (root.playbackQueue && root.playbackQueue.currentSubtitle) return String(root.playbackQueue.currentSubtitle);
-        return "";
-    }
-    readonly property string album: {
-        const item = root.track;
-        if (item && item.albumName) return String(item.albumName);
-        if (item && item.album) return String(item.album);
-        return "";
-    }
-    readonly property string artworkSource: {
-        const item = root.track;
-        if (!item) return "";
-        if (item.artworkUrl) return String(item.artworkUrl);
-        if (item.artworkSource) return String(item.artworkSource);
-        if (item.coverUrl) return String(item.coverUrl);
-        if (item.albumCoverUrl) return String(item.albumCoverUrl);
-        return "";
-    }
+    readonly property string title: root.item.title || ""
+    readonly property string artist: root.item.subtitle || ""
+    readonly property string album: root.item.album || ""
+    readonly property string artworkSource: root.item.artworkUrl || ""
     readonly property int queueCount: playbackQueue && playbackQueue.queue ? playbackQueue.queue.length : 0
     readonly property bool hasTrack: root.title.length > 0 || root.queueCount > 0
-    readonly property bool playing: {
-        if (!root.hasTrack) return false;
-        if (root.remote) return root.session.playing === true;
-        if (root.musicEngine && root.musicEngine.state !== undefined) return root.state === "playing" || root.state === "loading";
-        return root.playbackQueue ? root.playbackQueue.playing === true : false;
-    }
+    readonly property bool playing: root.item.playing === true
     readonly property string state: root.musicEngine && root.musicEngine.state !== undefined ? String(root.musicEngine.state) : "idle"
     readonly property real position: {
         if (root.remote) return Math.max(0, Number(root.session.position) || 0);
@@ -84,15 +56,7 @@ QtObject {
         }
         return 0;
     }
-    readonly property real duration: {
-        if (root.remote) return Math.max(0, Number(root.session.duration) || 0);
-        if (root.musicEngine && root.musicEngine.duration !== undefined && isFinite(Number(root.musicEngine.duration))
-                && Number(root.musicEngine.duration) > 0) return Number(root.musicEngine.duration);
-        const item = root.track;
-        if (item && isFinite(Number(item.length)) && Number(item.length) > 0) return Number(item.length);
-        if (item && isFinite(Number(item.duration)) && Number(item.duration) > 0) return Number(item.duration);
-        return 0;
-    }
+    readonly property real duration: root.item.duration || 0
     readonly property real volume: {
         if (root.remote) return root.session.volume >= 0 ? root.session.volume : 1;
         if (root.musicEngine && typeof root.musicEngine.volume === "number" && isFinite(root.musicEngine.volume)) {

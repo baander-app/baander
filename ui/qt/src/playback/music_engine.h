@@ -69,6 +69,7 @@ public:
     explicit MusicEngine(QObject *parent = nullptr);
     ~MusicEngine() override;
 
+    client::MusicPlayback &coreMusic() { return playback_; }
     void setApiClient(core::ApiClient *api);
     core::ApiClient *apiClient() const { return api_; }
     void setQueue(core::PlaybackQueue *queue);

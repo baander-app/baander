@@ -168,6 +168,7 @@ private slots:
                 height: 900
                 playbackQueue: testQueue
                 engine: testEngine
+                nowPlaying: ({ kind: "song", id: testEngine.currentTrack.publicId, title: testEngine.currentTrack.title, playing: !testEngine.paused })
                 lyricsModel: testLyrics
             }
         )", QUrl(QStringLiteral("qrc:/test/NowPlayingScreenTest.qml")));

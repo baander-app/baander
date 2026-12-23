@@ -4,6 +4,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Shell
 import Baander.Test
+import "fake_now_playing.js" as FakeNowPlaying
 
 /** The shell's shortcuts, quick search, queue, lyrics, details, panel size and recent items. */
 TestCase {
@@ -85,6 +86,7 @@ TestCase {
                 function load(id) { songId = id; }
                 function setPosition(value) {}
             }
+            readonly property var nowPlaying: FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: musicEngine })
             property bool playerOpen: false
         }
     }

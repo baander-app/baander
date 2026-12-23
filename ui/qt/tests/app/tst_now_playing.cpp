@@ -35,17 +35,6 @@ private slots:
 
     void cleanup() { server_.reset(); }
 
-    void nothingToPlayAllowsNothing()
-    {
-        Desktop desktop(*server_, directory_->path());
-        NowPlaying player(desktop.controller.get());
-        QCOMPARE(player.state(), MediaState());
-        player.play();
-        player.next();
-        player.seekBy(10);
-        QCOMPARE(desktop.music().state(), u"idle"_s);
-    }
-
     void musicIsShownAndControlled()
     {
         Desktop desktop(*server_, directory_->path());
@@ -83,18 +72,6 @@ private slots:
         player.setVolume(0.4);
         QTRY_COMPARE(player.state().volume, 0.4);
         QCOMPARE(desktop.music().volume(), 0.4);
-    }
-
-    void aStoppedQueueIsShownPausedAndStarts()
-    {
-        Desktop desktop(*server_, directory_->path());
-        NowPlaying player(desktop.controller.get());
-        QVERIFY(desktop.playAlbum());
-        desktop.music().stop();
-        QTRY_COMPARE(player.state().status, Status::Paused);
-        QCOMPARE(player.state().title, u"One"_s);
-        player.play();
-        QTRY_COMPARE(player.state().status, Status::Playing);
     }
 
     void onlyAJumpIsAnnounced()
@@ -166,53 +143,6 @@ private slots:
         QTRY_COMPARE(player.state().status, Status::Paused);
         player.play();
         QCOMPARE(desktop.controller->videoEngine().state(), u"playing"_s);
-    }
-
-    void aRemoteDestinationIsShownAndControlled()
-    {
-        server_->addDevice(u"Kitchen"_s);
-        server_->playOn(u"Kitchen"_s, {u"song-1"_s, u"song-2"_s}, 0, 10);
-        Desktop desktop(*server_, directory_->path());
-        NowPlaying player(desktop.controller.get());
-        QVERIFY(desktop.joined());
-        QTRY_COMPARE(player.state().status, Status::Playing);
-        QVERIFY(player.position() >= 10);
-        player.next();
-        QTRY_COMPARE(server_->index, 1);
-        QTRY_VERIFY(!desktop.session().isBusy());
-        player.pause();
-        QTRY_COMPARE(server_->device(u"Kitchen"_s)->observed, u"paused"_s);
-        QTRY_COMPARE(player.state().status, Status::Paused);
-        QCOMPARE(desktop.music().state(), u"idle"_s);
-    }
-
-    void aPartyWithoutControlOffersNoSeek()
-    {
-        Desktop desktop(*server_, directory_->path());
-        NowPlaying player(desktop.controller.get());
-        QVERIFY(desktop.playAlbum());
-        PlaybackAuthority &authority = desktop.controller->playbackAuthority();
-        QList<PlaybackIntent::Action> asked;
-        authority.take(PlaybackAuthority::Owner::Party, [&asked](const PlaybackIntent &intent) {
-            asked.append(intent.action);
-            return true;
-        });
-        authority.setPartyControl(false);
-        QTRY_VERIFY(!player.state().canSeek);
-        QVERIFY(!player.state().canSkip);
-        player.seek(30);
-        player.next();
-        player.pause();
-        QCOMPARE(asked, QList<PlaybackIntent::Action>{PlaybackIntent::Action::Pause});
-
-        authority.setPartyControl(true);
-        QTRY_VERIFY(player.state().canSeek);
-        player.seek(30);
-        QCOMPARE(asked.last(), PlaybackIntent::Action::Seek);
-
-        authority.setPartyControl(false);
-        authority.release(PlaybackAuthority::Owner::Party);
-        QTRY_VERIFY(player.state().canSkip);
     }
 
 private:

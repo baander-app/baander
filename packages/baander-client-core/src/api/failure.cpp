@@ -116,6 +116,11 @@ Failure failure(std::string code, std::string message)
     return failure;
 }
 
+bool isUnreachable(const Failure &failure)
+{
+    return failure.status == 503 || failure.code == "server_unreachable" || failure.code == "server_timeout" || failure.code == "connection_lost";
+}
+
 std::string sentence(const Failure &failure)
 {
     const auto wait = failure.retryAfter.count();

@@ -121,3 +121,19 @@ TEST_CASE("a sentence names the time to wait")
     failure.retryAfter = 30s;
     CHECK(sentence(failure) == "Too many attempts. Try again in 30 seconds.");
 }
+
+TEST_CASE("a server that is away or starts is unreachable, whatever its words")
+{
+    const auto lost = [](HttpError error) {
+        ApiAnswer answer;
+        answer.error = error;
+        return isUnreachable(failureOf(answer, kNow));
+    };
+    CHECK(lost(HttpError::Unreachable));
+    CHECK(lost(HttpError::TimedOut));
+    CHECK(lost(HttpError::Interrupted));
+    CHECK_FALSE(lost(HttpError::TooLarge));
+    CHECK(isUnreachable(failureOf(answered(503), kNow)));
+    CHECK_FALSE(isUnreachable(failureOf(answered(500), kNow)));
+    CHECK_FALSE(isUnreachable(failure("not_allowed", "The host of this network cannot be reached by guests.")));
+}

@@ -95,6 +95,13 @@ std::unique_ptr<Platform> copyOf(const baander_platform *table)
         if (!t.http_receive || !isComplete(*t.player)) return nullptr;
         platform->player = *t.player;
     }
+    if (t.device.size > 0) {
+        const auto described = Json::parse(textOf(t.device));
+        if (!described || !described->isObject()) return nullptr;
+        platform->device = appDeviceOf(*described);
+    }
+    // The bytes are the app's again after this.
+    platform->table.device = {};
     return platform;
 }
 

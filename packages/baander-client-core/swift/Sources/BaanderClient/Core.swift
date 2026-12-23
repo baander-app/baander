@@ -27,7 +27,10 @@ final class Core {
         var platform = callbacks()
         platform.context = Unmanaged.passRetained(self).toOpaque()
         platform.key_store_count = Int32(services.keyStores.count)
-        client = if let household { create(&platform, for: household) } else { baander_client_create(&platform) }
+        client = encoded(services.device).withBytes { device in
+            platform.device = device
+            return if let household { create(&platform, for: household) } else { baander_client_create(&platform) }
+        }
         precondition(client != nil, "A client needs at least one key store.")
     }
 
@@ -113,16 +116,9 @@ final class Core {
 }
 
 private func create(_ platform: inout baander_platform, for household: Household) -> OpaquePointer? {
+    guard household.pins != nil else { return baander_client_create_for_household(&platform, nil) }
     var hasher = pinHasher()
-    return Data(household.deviceName.utf8).withBytes { name in
-        withUnsafePointer(to: &hasher) { hasher in
-            var table = baander_household()
-            table.size = MemoryLayout<baander_household>.size
-            table.device_name = name
-            table.pin_hasher = household.pins == nil ? nil : hasher
-            return baander_client_create_for_household(&platform, &table)
-        }
-    }
+    return baander_client_create_for_household(&platform, &hasher)
 }
 
 private func milliseconds(_ duration: Duration) -> Int64 {

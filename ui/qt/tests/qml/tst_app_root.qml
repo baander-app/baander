@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Components
 import Baander.Screens
+import "fake_now_playing.js" as FakeNowPlaying
 
 TestCase {
     id: testCase
@@ -227,6 +228,7 @@ TestCase {
             property var creditExcludedMembers: []
             property string creditWarning: ""
 
+            readonly property var nowPlaying: FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: musicEngine })
             property bool playerOpen: false
             property string playerTitle: ""
             property string videoError: ""

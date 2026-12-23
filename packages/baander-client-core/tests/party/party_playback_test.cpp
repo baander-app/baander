@@ -36,6 +36,8 @@ public:
     Strings calls;
     double speed = 1;
     double volume = 1;
+    /** Where the file ends; a seek goes no further. */
+    double fileEnd = 1000;
     /** Seeks stay under way until the test ends them. */
     bool slowSeeks = false;
 
@@ -68,7 +70,7 @@ public:
     {
         calls.push_back("seek " + Json(position).dump());
         settle();
-        now_.position = position;
+        now_.position = std::min(position, fileEnd);
         now_.ended = false;
         now_.settling = slowSeeks;
         changed();
@@ -103,10 +105,11 @@ public:
         changed();
     }
 
-    void failLoad(const std::string &refusal = {})
+    void failLoad(const std::string &refusal = {}, const std::string &error = {})
     {
         now_.load = Load::Failed;
         now_.refusal = refusal;
+        now_.error = error;
         changed();
     }
 
@@ -394,6 +397,35 @@ TEST_CASE("media that plays past the end of the item is paused there")
     m.clock.advance(5s);
     CHECK(m.player.did("pause"));
     CHECK_FALSE(m.player.did("play"));
+}
+
+TEST_CASE("an item whose file is shorter than the party says rests at the end of the file")
+{
+    Member m;
+    m.party.play(190);
+    REQUIRE(m.follow());
+    m.player.fileEnd = 195;
+    m.party.pause(200);
+    m.clock.advance(5s);
+    CHECK(m.player.takeCalls() == Strings{"pause", "seek 200"});
+    CHECK(m.report()["drift"].number() == -5);
+    // The party comes back to the same place.
+    m.party.play(100);
+    m.clock.advance(1s);
+    m.player.calls.clear();
+    m.party.pause(200);
+    m.clock.advance(1s);
+    CHECK(m.player.takeCalls() == Strings{"pause", "seek 200"});
+}
+
+TEST_CASE("the party stays at the end of an item that the server has not left yet")
+{
+    Member m;
+    m.party.play(199);
+    REQUIRE(m.follow());
+    m.clock.advance(5s);
+    CHECK(m.player.takeCalls() == Strings{"pause"});
+    CHECK(std::abs(m.report()["drift"].number()) < 0.2);
 }
 
 TEST_CASE("an item that ends here a little early is not started again")
@@ -860,6 +892,59 @@ TEST_CASE("a failed load is repeated and told once")
     m.player.finishLoad();
     m.clock.settle();
     CHECK(m.report()["health"].string() == "in_sync");
+}
+
+TEST_CASE("a load that fails tells the player's reason")
+{
+    Member m;
+    REQUIRE(m.join());
+    CHECK(m.playback->playHere());
+    m.clock.settle();
+    m.player.failLoad({}, "This stream did not start.");
+    m.clock.settle();
+    CHECK(m.messages == Strings{"error: This stream did not start."});
+}
+
+TEST_CASE("a step out without a connection reaches the server with the next one")
+{
+    Member m;
+    m.party.play(10);
+    REQUIRE(m.follow());
+    m.party.goOffline();
+    REQUIRE(m.clock.advanceUntil([&] { return !m.client->isConnected(); }));
+    m.playback->stepOut();
+    CHECK(m.playback->mode() == PartyMode::SteppedOut);
+    SUBCASE("which then knows that the member plays alone")
+    {
+        m.party.goOnline();
+        CHECK(m.clock.advanceUntil([&] { return m.party.memberState == "stepped_out"; }));
+        m.clock.settle();
+        CHECK(m.party.heard("party.step").size() == 1);
+        CHECK(m.playback->mode() == PartyMode::SteppedOut);
+        // The server's word counts again.
+        m.party.memberState = "following";
+        m.party.push();
+        m.clock.settle();
+        CHECK(m.playback->mode() == PartyMode::Following);
+    }
+    SUBCASE("unless the member came back before")
+    {
+        m.playback->backToParty();
+        m.party.goOnline();
+        REQUIRE(m.clock.advanceUntil([&] { return m.party.heard("party.return").size() == 1; }));
+        CHECK(m.party.heard("party.step").empty());
+        CHECK(m.playback->mode() == PartyMode::Following);
+    }
+    SUBCASE("unless another device plays for the member by then")
+    {
+        m.party.followDevice = "phone-1";
+        m.party.goOnline();
+        ++m.party.revision;
+        REQUIRE(m.clock.advanceUntil([&] { return m.playback->mode() == PartyMode::Elsewhere; }));
+        m.clock.advance(3s);
+        CHECK(m.party.heard("party.step").empty());
+        CHECK(m.party.memberState == "following");
+    }
 }
 
 TEST_CASE("signing out gives the players back")

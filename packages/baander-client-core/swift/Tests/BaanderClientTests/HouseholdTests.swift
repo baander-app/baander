@@ -58,7 +58,7 @@ struct HouseholdTests {
     }
 
     @Test func aHouseholdTakesTurns() async throws {
-        let client = BaanderClient(services: services, household: Household(deviceName: "Living room", pins: pins))
+        let client = BaanderClient(services: services, household: Household(pins: pins))
         try await client.perform("server.set", Server())
         var failure = await #expect(throws: ClientFailure.self) { try await client.perform("library.albums") }
         #expect(failure?.code == "no_active_member")
@@ -101,7 +101,7 @@ struct HouseholdTests {
     }
 
     @Test func anAppWithoutArgon2HasNoPINs() async throws {
-        let client = BaanderClient(services: services, household: Household(deviceName: "Hall"))
+        let client = BaanderClient(services: services, household: Household())
         let members: Members = try await client.call("members")
         #expect(!members.pins)
         #expect(members.members.isEmpty)

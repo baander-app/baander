@@ -75,6 +75,11 @@ sidebar, the layout and the theme, so those names fail there with its answer.
 | `members.pair` | The sign-in of a member by code, which goes on while it is watched and shown. With `member` that member approves the device again, and with `forgetPin` loses their PIN by it. See below |
 | `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
 | `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
+| `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `canSkip` and `canSeek` |
+| `playback.position` | `position` in seconds |
+| `playback.devices` | The `devices` that playback can move to, each with `id`, `name`, `kind`, `local`, `active` and `compatible`; whether this one is `connected` to the account's session, `activeName`, and what became of a move: `transfer` (`preparing`, `quiescing`, `starting`, `uncertain` or empty), `targetGone`, `unconfirmed`, `overridable`, `resumable`, `busy` and `message`. `recovery` and `recoveryRetryable` are about playback that a crash left behind |
+| `queue` | The music that plays and follows: `tracks`, `index`, `sourceId` and `name` of the album or list they are from, `shuffled`, `repeat` (`off`, `all` or `one`) |
+| `video` | The video player: `open`, `title`, `error`, `state` (`idle`, `negotiating`, `loading`, `playing`, `paused`, `ended` or `error`), `waiting`, `audioTracks` and `subtitleTracks` with `key`, `label` and `language`, `audioTrack`, `subtitleTrack`, `quality`, `canSkipIntro`, `notice`, and `nextEpisode` with `title` and the `seconds` until it begins, or null |
 | `library.albums` | A list, with the parameters of the server's: `q`, `sort`, `order`, `genre`, `artistId`. A row also has `artistName` and `artworkUrl` |
 | `library.artists` | A list, with `q`, `sort`, `order`, `genre`. A row also has `artworkUrl` |
 | `library.genres` | A list without parts: the genres that have no parent, or all of them with `flat` |
@@ -156,9 +161,11 @@ sidebar, the layout and the theme, so those names fail there with its answer.
 | `sidebar.sections` | `sections` of the sidebar for `mediaType`, the default ones while the server has none |
 | `equalizer.profiles`, `equalizer.outputs` | Lists of the sound profiles, and of the outputs that use one |
 | `party.session` | The party `publicId`: what the server says, and for this account `kindLabel`, `hostName`, `isHost`, `hasControl`, `me`, `steppedOut`, `current`, `waiting`, `canStart`, `canCancelCountdown` and `readyCheck` (`ready`, `of`, `everyoneReady`, `starting` and `text`, or null). Each of `members` has `isSelf`, `stateLabel`, `mayBecomeHost` and `mayBeRemoved`, and each item of the queue `mark` and `addedByLine` |
+| `party.playback` | How the party that the account follows plays here: `mode` (`idle`, `standby`, `following`, `stepped-out` or `elsewhere`), `playsHere`, and `heldStart` with `title`, `kind` and `addable`: a start that waits for `party.resolveStart`, or null |
 | `party.countdown` | The countdown of the party `publicId` to its next item, or null: `title`, `seconds` and `text`, by the server's clock |
 | `party.current` | The party the account takes part in, or null: `publicId`, `kind`, `roomId`, the number of `members` and of `requests` to join it, and both as a `label` |
 | `party.news` | What happens in that party: `kind`, `publicId` and `text`. An `event` is a small change, for a screen reader for example, a `request` waits for the host, a `notice` concerns everybody, after a `farewell` the account has no part in the party any more, and a party that has `ended`, which can be `byAdministrator`, has a recap. It reports nothing before the first one |
+| `party.messages` | `text` to show once, and whether it is an `error`. It reports nothing before the first one |
 | `party.preview` | The party `publicId` as its link shows it, with `status`, `kindLabel`, `hostLine`, `message` and `hint` |
 | `party.invitations` | A list of the account's invitations, with `kindLabel` and `hostLine` |
 | `party.joinRequests`, `party.sentInvitations` | Lists of who asked to join the party `publicId`, and of who was invited to it |
@@ -286,6 +293,20 @@ again after a failure.
 | `session.decideAccess` | `clientId`, `requestUri`, `approve` | `message` |
 | `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
 | `live.pause`, `live.resume` | | nothing |
+| `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous` | | nothing: the states show what follows, as for all names of `playback`, `queue`, `radio.play` and `video` |
+| `playback.seek`, `playback.setVolume` | `position` in seconds; `volume` from 0 to 1 | nothing |
+| `playback.moveTo`, `playback.checkDevice` | `device`, an `id` of `playback.devices`; nothing for asking an uncertain device to stop | nothing |
+| `playback.playHere`, `playback.playHereAnyway`, `playback.retryRecovery` | | nothing. The second one ends the hold of a device that is gone |
+| `queue.start` | what `music.tracks` answers | nothing |
+| `queue.playAt`, `queue.remove`, `queue.move` | `index`; `from` and `to` | nothing |
+| `queue.add` | `tracks`, and `next` for right after the one that plays | nothing |
+| `queue.clear`, `queue.toggleShuffle`, `queue.toggleRepeat` | | nothing |
+| `radio.play`, `radio.stop` | `station`, a row of `radio.stations` | nothing |
+| `video.open` | `videoId`, `titleKind` (`movie` or `episode`), `titleId`, `title`, and the `position` to begin at | nothing |
+| `video.close`, `video.retry`, `video.skipIntro`, `video.cancelCountdown` | | nothing |
+| `video.selectAudio`, `video.selectSubtitle`, `video.selectQuality` | `key` of a track, an empty one for no subtitles; `quality` | nothing |
+| `party.playHere` | | nothing. This device plays for the member from now on |
+| `party.resolveStart` | `choice`: `leave` the party for it, `add` it to the party, or `cancel` | nothing |
 | `library.image` | `address` from a row of the server | bytes with their media type |
 | `music.tracks` | What to play: `kind` (`song`, `album` or `artist`) with the `item` as a state has it, or `songs` with the list, its `name`, its `sourceId` and `from`, the names its songs lack. `index` or `songId` is the song to begin with, `shuffle` mixes them, and `queue` says that they join the queue | `sourceId`, `name`, `tracks`, `index` of the first one to play, and `notice`, a sentence to show or an empty one |
 | `favorites.set` | `kind`, `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
@@ -416,6 +437,11 @@ again after a failure.
 | `originalAvailable`, `originalNote`, `hdrAvailable`, `hdrNote` | whether the choice can be made, and what to say of it |
 | `selection`, `problem` | what `downloads.create` and `downloads.estimate` take, or null and what is missing |
 | `presetChoices` | what a preset would save, or null |
+
+An app without a player is a remote control. It has the states `playback`, `playback.position`,
+`playback.devices` and `queue`, and of the operations `playback.play`, `pause`, `toggle`, `next`, `previous`,
+`seek`, `setVolume`, `moveTo` and `checkDevice`, and `queue.playAt`. The other names of playing are unknown to it. An
+operation that cannot be carried out now fails with `not_possible`.
 
 The app adds the `downloads` names with `addDownloadNames`, because they need its `LocalDownloads`:
 the files, their transfers and the folder. The C interface does not have them.

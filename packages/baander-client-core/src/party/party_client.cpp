@@ -77,6 +77,7 @@ bool PartyClient::forget()
     state_ = {};
     room_.clear();
     leaveOnceConnected_.clear();
+    stepOnceConnected_.reset();
     return true;
 }
 
@@ -142,7 +143,12 @@ void PartyClient::readState()
     api_->send(getRequest(pathOf(sessionId_)), reading_.callback([this](const ApiAnswer &answer) {
         if (!answer.ok()) return readFailed();
         retryDelay_ = kFirstRetry;
+        auto catchUp = reading_.callback([this] {
+            const auto held = std::exchange(stepOnceConnected_, {});
+            if (held && ownMember()["followDevice"] == held->device) step(held->type);
+        });
         applyState(answer.json()["data"]);
+        catchUp();
     }));
 }
 
@@ -163,6 +169,7 @@ void PartyClient::setFollowed(std::string session)
     if (sessionId_ == session) return;
     sessionId_ = std::move(session);
     state_ = {};
+    stepOnceConnected_.reset();
     if (sessionId_.empty()) {
         stopReading();
         clock_.stop();
@@ -243,12 +250,20 @@ bool PartyClient::command(std::string_view action, std::optional<double> positio
 
 bool PartyClient::stepOut()
 {
-    return request("party.step");
+    return step("party.step");
 }
 
 bool PartyClient::returnToParty()
 {
-    return request("party.return");
+    return step("party.return");
+}
+
+bool PartyClient::step(std::string_view type)
+{
+    const bool sent = request(type);
+    stepOnceConnected_.reset();
+    if (!sent && !sessionId_.empty()) stepOnceConnected_ = {.type = type, .device = ownMember()["followDevice"]};
+    return sent;
 }
 
 bool PartyClient::report(Json report)

@@ -19,8 +19,15 @@ struct BaanderClientTests {
         let loading: Bool
     }
 
-    /// A server with one account and one album. It leaves everything else open.
-    private func serve() {
+    struct Playing: Decodable, Sendable, Equatable {
+        let kind: String
+        let title: String
+        let playing: Bool
+        let remote: Bool
+    }
+
+    /// A server with one account and one album. It leaves everything else open, also the live connection without `live`.
+    private func serve(live: Bool = false) {
         services.network.respond = { request in
             let json = switch URL(string: request.url)?.path {
             case "/api/auth/login":
@@ -29,18 +36,31 @@ struct BaanderClientTests {
             case "/api/albums", "/api/albums/": 
                 request.url.contains("page=2")
                     ? #"{"data":[{"title":"Silver"}],"meta":{"last_page":2,"total":2}}"# : #"{"data":[{"title":"Gold"}],"meta":{"last_page":2,"total":2}}"#
+            case "/api/devices": #"{"data":{}}"#
+            case "/api/songs", "/api/songs/":
+                #"{"data":[{"publicId":"song-1","title":"Tiger","length":200,"available":true},"#
+                    + #"{"publicId":"song-2","title":"Fernando","length":250,"available":true}]}"#
+            case "/api/ws/tickets" where live:
+                #"{"data":{"ticket":"\#(String(repeating: "a", count: 64))","expiresAt":"2099-01-01T00:00:00+00:00"}}"#
             default: ""
             }
             return json.isEmpty ? nil : (200, [HTTPHeader("Content-Type", "application/json")], Data(json.utf8))
         }
     }
 
-    private func signedIn() async throws -> BaanderClient {
-        serve()
+    private func signedIn(live: Bool = false) async throws -> BaanderClient {
+        serve(live: live)
         let client = BaanderClient(services: services)
         try await client.perform("server.set", Server())
         try await client.perform("session.login", Login())
         return client
+    }
+
+    /// Lets the core work until this is so, for five seconds at most.
+    private func until(_ what: Comment, _ holds: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(5)
+        while !holds() && .now < end { await Task.yield() }
+        try #require(holds(), what)
     }
 
     @Test func anUnknownNameFails() async {
@@ -81,6 +101,44 @@ struct BaanderClientTests {
         watch.more()
         while last?.rows.count == 1 { last = try await albums.next() }
         #expect(last?.rows.map(\.title) == ["Gold", "Silver"])
+    }
+
+    /// The account's playback session as the server tells this device about it. The kitchen plays.
+    private func snapshot(revision: Int, track: Int, state: String, endpoint: String = "") -> String {
+        let kitchen = #"{"destinationId":"device-1","name":"Kitchen","kind":"tv","capabilities":["song","volume"],"incarnationId":"kitchen","#
+            + #""epoch":1,"observedState":"\#(state)","position":12,"available":true}"#
+        return #"{"type":"session.snapshot","data":{"schemaVersion":1,"publicId":"session","revision":\#(revision),"#
+            + #""media":{"kind":"song","publicId":"song-\#(track + 1)"},"queue":["song-1","song-2"],"currentTrackIndex":\#(track),"position":12,"#
+            + #""desiredState":"\#(state)","observedState":"\#(state)","activeIncarnationId":"kitchen","transfer":null,"#
+            + #""destinations":[\#(kitchen)],"commands":[]\#(endpoint)}}"#
+    }
+
+    @Test func aRemoteControlFollowsPlaybackThroughItsStates() async throws {
+        let client = try await signedIn(live: true)
+        try await until("a connection") { services.network.socket != nil }
+        let socket = try #require(services.network.socket)
+        socket.events.opened()
+        try await until("the registration") { services.network.sent.contains { $0.contains("session.endpoint") } }
+        #expect(services.network.sent.contains { $0.contains("Living room") && $0.contains(#""capabilities":[]"#) })
+
+        var states = client.watch("playback", as: Playing.self).makeAsyncIterator()
+        #expect(try await states.next() == Playing(kind: "", title: "", playing: false, remote: false))
+        let endpoint = #","endpoint":{"destinationId":"device-2","incarnationId":"living-room","epoch":1,"capability":"secret"}"#
+        socket.events.received(snapshot(revision: 1, track: 0, state: "playing", endpoint: endpoint))
+        var last = try await states.next()
+        while last?.title != "Tiger" { last = try await states.next() }
+        #expect(last == Playing(kind: "song", title: "Tiger", playing: true, remote: true))
+
+        try await client.perform("playback.pause")
+        try await until("the pause") { services.network.isAsked("/api/session/control") }
+        socket.events.received(snapshot(revision: 2, track: 0, state: "paused"))
+        while last?.playing != false { last = try await states.next() }
+        #expect(last?.title == "Tiger")
+        socket.events.received(snapshot(revision: 3, track: 1, state: "playing"))
+        while last?.title != "Fernando" || last?.playing != true { last = try await states.next() }
+
+        let failure = await #expect(throws: ClientFailure.self) { try await client.perform("queue.start") }
+        #expect(failure?.code == "unknown_name")
     }
 
     @Test func aCancelledCallEndsItsRequest() async throws {

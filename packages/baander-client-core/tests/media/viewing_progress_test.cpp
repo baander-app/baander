@@ -5,6 +5,8 @@
 #include <doctest/doctest.h>
 
 #include <memory>
+#include <optional>
+#include <utility>
 
 using namespace baander::client;
 using namespace std::chrono_literals;
@@ -189,6 +191,28 @@ TEST_CASE("a report is posted to the video's activity")
     CHECK(f.target(0) == "/api/activity/videos/a%2Fb/progress");
     CHECK(f.http.last().request.method == "POST");
     CHECK(f.http.last().json() == Json::object({{"action", "pause"}}));
+}
+
+TEST_CASE("a report the server refuses is settled, and one it could not take is not")
+{
+    const ProgressReport report{.videoId = "arrival", .body = Json::object({{"action", "pause"}})};
+    test::ApiFixture f;
+    std::optional<bool> taken;
+    sendProgress(nullptr, report, [&taken](bool answer) { taken = answer; });
+    CHECK(taken == false);
+    for (const auto &[status, settled] : {std::pair(200, true), {404, true}, {422, true}, {408, false}, {429, false}, {500, false}, {503, false}}) {
+        CAPTURE(status);
+        taken.reset();
+        sendProgress(&f.api, report, [&taken](bool answer) { taken = answer; });
+        f.http.last().answer(status, Json::object());
+        f.clock.settle();
+        CHECK(taken == settled);
+    }
+    taken.reset();
+    sendProgress(&f.api, report, [&taken](bool answer) { taken = answer; });
+    f.http.last().fail(HttpError::Unreachable);
+    f.clock.settle();
+    CHECK(taken == false);
 }
 
 TEST_CASE("a listener of a report may end the reporting")

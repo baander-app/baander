@@ -18,9 +18,6 @@ struct CatalogPage
     std::optional<Failure> failure{};
 };
 
-/** Whether the server does not answer or is not ready. */
-inline bool isUnreachable(const Failure &failure) { return failure.status == 0 || failure.status == 503; }
-
 /**
  * Reads the catalog as tiles and tracks: objects with a `kind`, a `publicId`, a `title` and a `subtitle`. A
  * track also has the members a play queue takes. A row of tiles has an `id`, a `title` and its `items`; rows

@@ -44,6 +44,19 @@ Json listOf(const std::vector<std::string> &values)
     return Json::Array(values.begin(), values.end());
 }
 
+std::vector<std::string> textsOf(const Json &list)
+{
+    std::vector<std::string> texts;
+    for (const Json &text : list.items()) texts.push_back(text.string());
+    return texts;
+}
+
+std::optional<int> limitOf(const Json &number)
+{
+    if (!number.isNumber()) return std::nullopt;
+    return static_cast<int>(number.integer());
+}
+
 Json requestBody(const DeliveryRequest &request, const DestinationCapabilities &capabilities)
 {
     Json body = Json::object({
@@ -110,6 +123,24 @@ std::optional<Delivery> readDelivery(const Json &answer, const std::string &requ
 }
 
 } // namespace
+
+DestinationCapabilities destinationCapabilitiesOf(const Json &described)
+{
+    return {
+        .containers = textsOf(described["containers"]),
+        .videoCodecs = textsOf(described["videoCodecs"]),
+        .audioCodecs = textsOf(described["audioCodecs"]),
+        .passthroughAudioCodecs = textsOf(described["passthroughAudioCodecs"]),
+        .transports = textsOf(described["transports"]),
+        .pixelFormats = textsOf(described["pixelFormats"]),
+        .maxWidth = limitOf(described["maxWidth"]),
+        .maxHeight = limitOf(described["maxHeight"]),
+        .maxAudioChannels = limitOf(described["maxAudioChannels"]),
+        .maxBitDepth = static_cast<int>(described["maxBitDepth"].integer(8)),
+        .supportsHdr = described["supportsHdr"].boolean(),
+        .selectsTracksInFile = described["selectsTracksInFile"].boolean(),
+    };
+}
 
 ApiClient::RequestId negotiateDelivery(Loop &loop, ApiClient &api, const DeliveryRequest &request,
                                        const DestinationCapabilities &capabilities,

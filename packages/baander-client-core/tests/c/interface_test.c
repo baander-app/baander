@@ -69,6 +69,10 @@ struct app
     int64_t called_in_event;
     int destroy_in_event;
     int hashes;
+    /* The item that the player was given last, and whether it is paused. */
+    int64_t item;
+    char item_url[512];
+    int item_paused;
 };
 
 static int failures = 0;
@@ -341,6 +345,22 @@ static void player_switch(void *context, int32_t on)
     (void)on;
 }
 
+static int32_t player_plays(void *context, const baander_player_item *item, int32_t paused, baander_output *output)
+{
+    struct app *app = context;
+    (void)output;
+    app->item = item->id;
+    app->item_paused = paused;
+    copy(app->item_url, sizeof(app->item_url), item->url);
+    return BAANDER_DONE;
+}
+
+static void player_set_paused(void *context, int64_t id, int32_t paused)
+{
+    struct app *app = context;
+    if (app->item == id) app->item_paused = paused;
+}
+
 /* What a player with no abilities needs. */
 static baander_player smallest_player(void)
 {
@@ -381,8 +401,8 @@ static int32_t argon2id(void *context, const baander_pin *pin, baander_output *o
     return BAANDER_DONE;
 }
 
-/* The app of one person, or with the name of its device that of a household. */
-static struct app *started_with(const baander_player *player, const char *device, const struct app *before)
+/* The app of one person or of a household. */
+static struct app *started_with(const baander_player *player, int shared, const struct app *before)
 {
     baander_platform platform;
     struct app *app = calloc(1, sizeof(struct app));
@@ -414,6 +434,7 @@ static struct app *started_with(const baander_player *player, const char *device
     platform.key_remove = key_remove;
     platform.http_receive = http_receive;
     platform.player = player;
+    platform.device = bytes("{\"name\":\"Kitchen\",\"music\":{\"audioCodecs\":[\"flac\"],\"transports\":[\"file\"]}}");
     app->now = 1000;
     if (before != NULL) {
         app->now = before->now;
@@ -421,17 +442,12 @@ static struct app *started_with(const baander_player *player, const char *device
         memcpy(app->entries, before->entries, sizeof(app->entries));
     }
     app->wake = BAANDER_NEVER;
-    if (device != NULL) {
+    if (shared) {
         baander_pin_hasher hasher;
-        baander_household household;
         memset(&hasher, 0, sizeof(hasher));
         hasher.size = sizeof(hasher);
         hasher.argon2id = argon2id;
-        memset(&household, 0, sizeof(household));
-        household.size = sizeof(household);
-        household.device_name = bytes(device);
-        household.pin_hasher = &hasher;
-        app->client = baander_client_create_for_household(&platform, &household);
+        app->client = baander_client_create_for_household(&platform, &hasher);
     } else {
         app->client = baander_client_create(&platform);
     }
@@ -441,7 +457,7 @@ static struct app *started_with(const baander_player *player, const char *device
 
 static struct app *started(void)
 {
-    return started_with(NULL, NULL, NULL);
+    return started_with(NULL, 0, NULL);
 }
 
 static void run(struct app *app)
@@ -652,7 +668,7 @@ static void an_event_ends_the_client(void)
 static void an_app_has_a_player(void)
 {
     const baander_player player = smallest_player();
-    struct app *app = started_with(&player, NULL, NULL);
+    struct app *app = started_with(&player, 0, NULL);
     baander_audio_output output;
     output.name = bytes("hdmi");
     output.label = bytes("Television");
@@ -736,7 +752,7 @@ static const char *authorization(const struct app *app, const char *path)
 
 static void a_household_takes_turns(void)
 {
-    struct app *app = started_with(NULL, "Living room", NULL);
+    struct app *app = started_with(NULL, 1, NULL);
     struct app *next;
     char anna[64];
     char ben[64];
@@ -776,7 +792,7 @@ static void a_household_takes_turns(void)
     CHECK(failed_with(app, id, "\"pin_locked\"") && contains(event_of(app, id)->json, "\"retryAfterSeconds\":60"));
 
     /* The next start knows the members, the lock and the PIN. */
-    next = started_with(NULL, "Living room", app);
+    next = started_with(NULL, 1, app);
     finish(app);
     pass(next, 30000);
     id = for_member(next, "members.unlock", anna, "2468");
@@ -793,6 +809,67 @@ static void a_household_takes_turns(void)
     finish(next);
 }
 
+/* The server lets the original of the song play, and the player begins with it. */
+static void song_starts(struct app *app, const char *address)
+{
+    char body[256];
+    snprintf(body, sizeof(body), "{\"kind\":\"original\",\"url\":\"%s\"}", address);
+    reply(app, "/api/stream/delivery", 200, body);
+    CHECK(strcmp(app->item_url, address) == 0);
+    CHECK(!app->item_paused);
+    CHECK(baander_client_player_event(app->client, BAANDER_ITEM_STARTED, app->item, 0) == BAANDER_DONE);
+    run(app);
+}
+
+static void a_person_plays_a_queue(void)
+{
+    baander_player player = smallest_player();
+    struct app *app;
+    int64_t playing;
+    int64_t queue;
+    int64_t position;
+    int64_t id;
+    player.open = player_plays;
+    player.set_paused = player_set_paused;
+    app = started_with(&player, 0, NULL);
+    sign_in(app);
+    playing = baander_client_watch(app->client, bytes("playback"), bytes(""));
+    queue = baander_client_watch(app->client, bytes("queue"), bytes(""));
+    position = baander_client_watch(app->client, bytes("playback.position"), bytes(""));
+    run(app);
+    CHECK(contains(event_of(app, playing)->json, "\"kind\":\"\""));
+
+    id = call(app, "queue.start",
+              "{\"sourceId\":\"album-1\",\"name\":\"Arrival\",\"tracks\":["
+              "{\"publicId\":\"song-1\",\"title\":\"Tiger\",\"artistName\":\"ABBA\",\"length\":200},"
+              "{\"publicId\":\"song-2\",\"title\":\"Fernando\",\"artistName\":\"ABBA\",\"length\":250}]}");
+    CHECK(events_of(app, id) == 1 && !event_of(app, id)->failed);
+    CHECK(contains(event_of(app, queue)->json, "\"index\":0"));
+    song_starts(app, "https://media.baander.app/song-1");
+    CHECK(contains(event_of(app, playing)->json, "\"title\":\"Tiger\""));
+    CHECK(contains(event_of(app, playing)->json, "\"playing\":true"));
+    CHECK(baander_client_player_event(app->client, BAANDER_ITEM_POSITION, app->item, 12) == BAANDER_DONE);
+    run(app);
+    CHECK(contains(event_of(app, position)->json, "12"));
+
+    call(app, "playback.next", "");
+    CHECK(contains(event_of(app, queue)->json, "\"index\":1"));
+    song_starts(app, "https://media.baander.app/song-2");
+    CHECK(contains(event_of(app, playing)->json, "\"title\":\"Fernando\""));
+    call(app, "playback.pause", "");
+    CHECK(app->item_paused);
+    CHECK(contains(event_of(app, playing)->json, "\"playing\":false"));
+
+    id = call(app, "queue.remove", "{\"index\":7}");
+    CHECK(event_of(app, id)->failed && contains(event_of(app, id)->json, "\"not_possible\""));
+    finish(app);
+
+    app = started();
+    id = call(app, "queue.start", "");
+    CHECK(event_of(app, id)->failed && contains(event_of(app, id)->json, "\"unknown_name\""));
+    finish(app);
+}
+
 int main(void)
 {
     CHECK(baander_client_interface() == BAANDER_CLIENT_INTERFACE);
@@ -802,6 +879,7 @@ int main(void)
     an_event_ends_the_client();
     an_app_has_a_player();
     a_household_takes_turns();
+    a_person_plays_a_queue();
     if (failures > 0) printf("%d checks failed\n", failures);
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

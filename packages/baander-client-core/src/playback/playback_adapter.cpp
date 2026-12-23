@@ -56,4 +56,58 @@ std::string normalizedRejectionReason(std::string_view reason)
     return std::string(std::ranges::contains(kReasons, reason) ? reason : "unknown");
 }
 
+namespace {
+
+std::unexpected<std::string> busy()
+{
+    return std::unexpected(std::string("destination_busy"));
+}
+
+} // namespace
+
+void GatedPlaybackAdapter::prepare(const PlaybackCommand &command, Done done)
+{
+    if (isOpen_()) player_.prepare(command, std::move(done));
+    else done(busy());
+}
+
+void GatedPlaybackAdapter::quiesce(Done done)
+{
+    if (isOpen_()) player_.quiesce(std::move(done));
+    else done(PlaybackObservation());
+}
+
+void GatedPlaybackAdapter::execute(const PlaybackCommand &command, Done done)
+{
+    if (isOpen_()) player_.execute(command, std::move(done));
+    else if (command.type == "stop" || command.type == "observe") done(PlaybackObservation());
+    else done(busy());
+}
+
+void GatedPlaybackAdapter::stop(Done done)
+{
+    if (isOpen_()) player_.stop(std::move(done));
+    else done(PlaybackObservation());
+}
+
+PlaybackObservation GatedPlaybackAdapter::observe()
+{
+    return isOpen_() ? player_.observe() : PlaybackObservation();
+}
+
+PlaybackContent GatedPlaybackAdapter::content()
+{
+    return isOpen_() ? player_.content() : PlaybackContent();
+}
+
+void GatedPlaybackAdapter::dropPreparation()
+{
+    if (isOpen_()) player_.dropPreparation();
+}
+
+void GatedPlaybackAdapter::silenceLostPlayback()
+{
+    if (isOpen_()) player_.silenceLostPlayback();
+}
+
 } // namespace baander::client

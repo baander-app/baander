@@ -17,6 +17,9 @@
 using namespace Qt::StringLiterals;
 using namespace baander::core;
 using namespace baander::playback;
+using baander::client::PartyMedia;
+using baander::client::PartyMediaKind;
+using baander::client::PartyPlayerState;
 
 namespace {
 
@@ -26,7 +29,7 @@ using Owner = PlaybackAuthority::Owner;
 const QString kDevice = u"desktop-1"_s;
 
 /** Players that obey at once, except that a load waits for the test. */
-class Player : public PartyPlayer
+class Player : public baander::client::PartyPlayer
 {
 public:
     PartyPlayerState now;
@@ -39,7 +42,7 @@ public:
     void load(const PartyMedia &next, double position) override
     {
         media = next;
-        calls.append(u"load %1 at %2"_s.arg(next.mediaId).arg(position));
+        calls.append(u"load %1 at %2"_s.arg(toQt(next.mediaId)).arg(position));
         now = {};
         now.load = PartyPlayerState::Load::Loading;
         now.position = position;
@@ -48,14 +51,14 @@ public:
     void finishLoad()
     {
         now.load = PartyPlayerState::Load::Loaded;
-        emit changed();
+        changed();
     }
 
-    void failLoad(const QString &refusal)
+    void failLoad(const char *refusal)
     {
         now.load = PartyPlayerState::Load::Failed;
         now.refusal = refusal;
-        emit changed();
+        changed();
     }
 
     void play() override
@@ -102,7 +105,7 @@ struct Member
     PlaybackAuthority authority;
     PartyClient client;
     Player player;
-    PartyPlayback playback{&client, &player, &authority, kDevice};
+    PartyPlayback playback{&client, player, &authority, kDevice};
 
     explicit Member(const QString &kind = u"jam"_s)
         : party(server, kind)
@@ -174,10 +177,10 @@ private slots:
         QCOMPARE(member.playback.artworkPath(), u"/api/party/sessions/%1/items/item-1/artwork"_s.arg(member.party.id));
         QCOMPARE(member.authority.owner(), Owner::Party);
         QCOMPARE(member.player.takeCalls(), (QStringList{u"silence"_s, u"load media-1 at 54"_s}));
-        QCOMPARE(member.player.media.party, member.party.id);
+        QCOMPARE(toQt(member.player.media.party), member.party.id);
         QCOMPARE(member.player.media.kind, PartyMediaKind::Video);
-        QCOMPARE(member.player.media.title, u"Waterloo"_s);
-        QCOMPARE(member.player.media.subtitle, u"ABBA"_s);
+        QCOMPARE(toQt(member.player.media.title), u"Waterloo"_s);
+        QCOMPARE(toQt(member.player.media.subtitle), u"ABBA"_s);
         QCOMPARE(member.player.media.duration, 200.0);
 
         QTRY_VERIFY(!member.party.heard(u"party.time"_s).isEmpty());
@@ -244,7 +247,7 @@ private slots:
         Member member;
         QVERIFY(member.follow());
         QSignalSpy messages(&member.playback, &PartyPlayback::message);
-        member.player.failLoad(u"party_no_stream_free"_s);
+        member.player.failLoad("party_no_stream_free");
         QTRY_COMPARE(messages.size(), 1);
         QCOMPARE(messages.first(), (QVariantList{
             u"No stream is free for this party. Try again when another member stops playing."_s, u"error"_s}));

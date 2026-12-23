@@ -52,7 +52,6 @@ public:
 
 signals:
     void stateChanged();
-    void serverBaseUrlChanged();
     void codeChanged();
     void errorChanged();
     void noticeChanged();

@@ -22,11 +22,19 @@ QString MemberLiveSession::deviceId() const { return toQt(device_.id); }
 QString MemberLiveSession::deviceName() const { return toQt(device_.name); }
 QString MemberLiveSession::pageId() const { return toQt(device_.pageId); }
 
+void MemberLiveSession::setPlayer(client::PlaybackAdapter *player)
+{
+    player_ = player;
+    session_->setPlayer(player);
+    adapter_.reset();
+}
+
 void MemberLiveSession::setAdapter(PlaybackAdapter *adapter)
 {
-    session_->setPlayer(nullptr);
-    player_.reset();
-    if (adapter != nullptr) session_->setPlayer(&player_.emplace(adapter));
+    setPlayer(nullptr);
+    if (adapter == nullptr) return;
+    player_ = &adapter_.emplace(adapter);
+    session_->setPlayer(player_);
 }
 
 void MemberLiveSession::queueReport(const QString &path, const QJsonObject &body)

@@ -41,10 +41,10 @@ std::unique_ptr<AppClient> baander_client::makeClient()
     for (const auto &store : keyStores_) stores.push_back(store.get());
     const ClientServices services{
         .loop = loop_, .http = http_, .webSocket = webSocket_, .storage = storage_, .keyStores = std::move(stores), .log = log_,
+        .player = player(), .device = platform_->device,
     };
     if (!household_) return std::make_unique<PersonalClient>(services, registry_);
-    const HouseholdDevice device{.name = household_->deviceName, .pinHasher = pinHasher_ ? &*pinHasher_ : nullptr};
-    return std::make_unique<HouseholdClient>(services, device, registry_);
+    return std::make_unique<HouseholdClient>(services, pinHasher_ ? &*pinHasher_ : nullptr, registry_);
 }
 
 baander_client::Use::~Use()

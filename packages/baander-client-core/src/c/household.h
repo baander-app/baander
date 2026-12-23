@@ -12,15 +12,14 @@
 
 namespace baander::client::c {
 
-/** The shared device of a household, as its app describes it. */
+/** What the app of a household does beside what every app does. */
 struct Household
 {
-    std::string deviceName;
     std::optional<baander_pin_hasher> pinHasher;
 };
 
-/** Nothing when a function is missing or a table is smaller than the core's. */
-std::optional<Household> copyOf(const baander_household *table);
+/** Without a table nobody has a PIN. Nothing when its function is missing or it is smaller than the core's. */
+std::optional<Household> householdWith(const baander_pin_hasher *table);
 
 class PlatformPinHasher final : public PinHasher
 {

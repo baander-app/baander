@@ -1,0 +1,277 @@
+#include "baander/client/app/personal_client.h"
+
+#include "support/fake_keys.h"
+#include "support/fake_media.h"
+#include "support/fake_party_server.h"
+#include "support/fake_playback_server.h"
+#include "support/fake_player.h"
+#include "support/fake_storage.h"
+#include "support/manual_host.h"
+#include "support/print.h"
+
+#include <doctest/doctest.h>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+using namespace baander::client;
+using namespace baander::client::test;
+
+namespace {
+
+/** An app in another language, which knows names and JSON only, beside a server. */
+struct App : FakeMedia
+{
+    /** What one watch reported last. */
+    struct Watched
+    {
+        Json value;
+        int reports = 0;
+        Connection connection;
+    };
+
+    explicit App(bool withPlayer = true, std::string partyKind = "jam")
+        : party(clock.loop, server, std::move(partyKind))
+    {
+        party.takesPart = false;
+        server.other = [this](const FakePlaybackServer::Request &request) -> std::optional<FakePlaybackServer::Reply> {
+            if (request.path == "/api/auth/login") return FakePlaybackServer::Reply{.status = 200, .body = signedIn()};
+            return answer(clock.loop.wallNow(), request);
+        };
+        REQUIRE(StoredServerAddress(storage).save("https://music.baander.app"));
+        client = std::make_unique<PersonalClient>(
+            ClientServices{.loop = clock.loop, .http = server, .webSocket = server, .storage = storage, .keyStores = {&keys},
+                           .log = log, .player = withPlayer ? &player : nullptr,
+                           .device = appDeviceOf(*Json::parse(R"({"name":"Living room","kind":"tv","music":{"audioCodecs":["flac"]}})"))},
+            names);
+        call("session.login", Json::object({{"email", "bo@baander.app"}, {"password", "secret123"}}));
+        REQUIRE(clock.advanceUntil([this] { return get("playback.devices")["connected"].boolean(); }));
+    }
+    ~App() { names = {}; }
+
+    static Json signedIn()
+    {
+        return Json::object({{"data", Json::object({
+            {"user", Json::object({{"publicId", FakePartyServer::kUser}, {"name", "Bo"}, {"email", "bo@baander.app"}, {"emailVerifiedAt", "2026-01-02T03:04:05Z"}})},
+            {"accessToken", "access"}, {"refreshToken", "refresh"}, {"expiresIn", 86400},
+        })}});
+    }
+
+    /** The failure of a call, empty for one that was done or goes on. */
+    std::string call(std::string_view name, Json parameters = Json::object())
+    {
+        std::string failure;
+        calls.push_back(names.call(name, {.parameters = std::move(parameters)}, [&failure, during = std::weak_ptr(alive = std::make_shared<bool>())](const NamedOutcome &outcome) {
+            if (!during.expired() && !outcome) failure = outcome.error().code;
+        }));
+        alive.reset();
+        clock.settle();
+        return failure;
+    }
+    Json get(std::string_view name)
+    {
+        Json value;
+        const Connection asked = names.call(name, {}, [&value](const NamedOutcome &outcome) {
+            if (outcome) value = outcome->value;
+        });
+        return value;
+    }
+    std::shared_ptr<Watched> watch(std::string_view name)
+    {
+        auto watched = std::make_shared<Watched>();
+        watched->connection = names.watch(name, {}, [to = watched.get()](const NamedOutcome &outcome) {
+            REQUIRE(outcome);
+            to->value = outcome->value;
+            ++to->reports;
+        });
+        return watched;
+    }
+
+    /** Waits until the state has this member. */
+    bool reaches(std::string_view name, std::string_view member, const Json &wanted)
+    {
+        return clock.advanceUntil([&] { return get(name)[member] == wanted; });
+    }
+    bool plays(std::string_view title)
+    {
+        return clock.advanceUntil([&] {
+            const Json item = get("playback");
+            return item["title"].string() == title && item["playing"].boolean();
+        });
+    }
+
+    static Json album(std::initializer_list<const char *> ids)
+    {
+        Json tracks = Json::array();
+        for (const char *id : ids) tracks.append(Json::object({{"publicId", id}, {"title", std::string("The ") + id}, {"artistName", "ABBA"}, {"length", 200}}));
+        return Json::object({{"sourceId", "album-1"}, {"name", "Arrival"}, {"tracks", std::move(tracks)}});
+    }
+    static Json film()
+    {
+        return Json::object({{"videoId", "video-1"}, {"titleKind", "movie"}, {"titleId", "movie-1"}, {"title", "Heat"}});
+    }
+
+    ManualLoop clock;
+    FakePlaybackServer server{clock.loop};
+    FakePartyServer party;
+    FakeStorage storage;
+    FakeKeyStore keys{"file"};
+    FakeLog log;
+    FakePlayer player{clock.loop};
+    std::unique_ptr<PersonalClient> client;
+    Registry names;
+    std::vector<Connection> calls;
+    std::shared_ptr<bool> alive;
+};
+
+Json at(int index)
+{
+    return Json::object({{"index", index}});
+}
+
+} // namespace
+
+TEST_CASE("an app starts a queue, skips in it and hears of each step")
+{
+    App app;
+    const auto playing = app.watch("playback");
+    const auto queue = app.watch("queue");
+    CHECK(playing->value["kind"] == Json(""));
+    CHECK(app.call("queue.start") == "not_possible");
+    CHECK(app.call("queue.start", app.album({"song-1", "song-2", "song-3"})).empty());
+    REQUIRE(app.plays("The song-1"));
+    CHECK(playing->value["kind"] == Json("song"));
+    CHECK(playing->value["subtitle"] == Json("ABBA"));
+    CHECK(app.deliveries.front()["audioCodecs"] == Json::array({"flac"}));
+    CHECK(queue->value["name"] == Json("Arrival"));
+    CHECK(queue->value["index"] == Json(0));
+
+    app.call("playback.next");
+    REQUIRE(app.plays("The song-2"));
+    CHECK(queue->value["index"] == Json(1));
+    app.call("playback.pause");
+    REQUIRE(app.reaches("playback", "playing", false));
+    app.call("playback.seek", Json::object({{"position", 12}}));
+    CHECK(app.reaches("playback.position", "position", 12.0));
+    app.call("playback.toggle");
+    REQUIRE(app.plays("The song-2"));
+
+    CHECK(app.call("queue.remove", at(2)).empty());
+    CHECK(app.call("queue.remove", at(7)) == "not_possible");
+    CHECK(app.call("queue.add", app.album({"song-4"})).empty());
+    CHECK(app.get("queue")["tracks"].items().size() == 3);
+    app.call("queue.playAt", at(2));
+    REQUIRE(app.plays("The song-4"));
+    CHECK(app.call("playback.setVolume", Json::object({{"volume", 4}})) == "not_possible");
+    CHECK(app.call("playback.setVolume", Json::object({{"volume", 0.4}})).empty());
+    CHECK(app.player.volume == doctest::Approx(0.4));
+    CHECK(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.client()->name == "Living room"; }));
+}
+
+TEST_CASE("a film ends the music and keeps its queue")
+{
+    App app;
+    const auto video = app.watch("video");
+    app.information["video-1"] = Json::object({{"audioTracks", Json::array({
+        Json::object({{"key", "audio-1"}, {"index", 1}, {"language", "eng"}, {"codec", "aac"}, {"channels", 2}}),
+    })}});
+    app.call("queue.start", app.album({"song-1", "song-2"}));
+    REQUIRE(app.plays("The song-1"));
+    CHECK(app.call("video.open") == "not_possible");
+    CHECK(app.call("video.open", app.film()).empty());
+    REQUIRE(app.plays("Heat"));
+    CHECK(app.player.items.size() == 1);
+    CHECK(video->value["open"] == Json(true));
+    CHECK(video->value["state"] == Json("playing"));
+    CHECK(video->value["audioTracks"].items().size() == 1);
+    CHECK(app.call("video.selectAudio", Json::object({{"key", "audio-9"}})) == "not_possible");
+    CHECK(app.get("queue")["tracks"].items().size() == 2);
+
+    app.call("video.close");
+    CHECK(video->value["open"] == Json(false));
+    app.call("playback.play");
+    CHECK(app.plays("The song-1"));
+}
+
+TEST_CASE("an app without a player has the names of a remote control")
+{
+    App app(false);
+    CHECK(app.server.client()->capabilities == Json::array());
+    for (const char *name : {"queue.start", "queue.add", "radio.play", "video.open", "playback.playHere", "party.playHere"}) {
+        CHECK_MESSAGE(app.call(name, app.film()) == "unknown_name", name);
+    }
+    app.server.addDevice("Kitchen");
+    app.server.playOn("Kitchen", {"song-1", "song-2"}, 0, 30);
+    REQUIRE(app.reaches("playback", "remote", true));
+    CHECK(app.get("playback")["playing"] == Json(true));
+    CHECK(app.get("playback.devices")["activeName"] == Json("Kitchen"));
+    app.call("playback.pause");
+    REQUIRE(app.reaches("playback", "playing", false));
+    CHECK(app.server.actions() == std::vector<std::string>{"pause"});
+    app.call("playback.next");
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.index == 1; }));
+    CHECK(app.reaches("queue", "index", 1));
+}
+
+TEST_CASE("playback moves to another device and back")
+{
+    App app;
+    app.server.addDevice("Kitchen");
+    app.call("queue.start", app.album({"song-1", "song-2"}));
+    REQUIRE(app.plays("The song-1"));
+    std::string kitchen;
+    REQUIRE(app.clock.advanceUntil([&] {
+        const Json devices = app.get("playback.devices")["devices"];
+        for (const Json &device : devices.items()) {
+            if (device["name"].string() == "Kitchen" && device["compatible"].boolean()) kitchen = device["id"].string();
+        }
+        return !kitchen.empty() && app.server.clientIsActive();
+    }));
+    app.call("playback.moveTo", Json::object({{"device", kitchen}}));
+    REQUIRE(app.reaches("playback", "remote", true));
+    CHECK(app.server.active == app.server.device("Kitchen").incarnationId);
+    app.call("playback.playHere");
+    REQUIRE(app.reaches("playback", "remote", false));
+    CHECK(app.plays("The song-1"));
+}
+
+TEST_CASE("a radio station asks first while a party plays here")
+{
+    App app;
+    app.party.setItem({.id = "item-1", .mediaId = "song-9", .title = "Waterloo", .duration = 180});
+    app.party.takesPart = true;
+    const auto messages = app.watch("party.messages");
+    app.server.dropSockets();
+    REQUIRE(app.clock.advanceUntil([&] { return app.call("party.playHere").empty(); }));
+    REQUIRE(app.reaches("party.playback", "mode", "following"));
+    REQUIRE(app.clock.advanceUntil([&] { return !app.player.items.empty(); }));
+
+    const Json station = Json::object({{"station", Json::object({
+        {"publicId", "station-1"}, {"name", "Radio Eins"}, {"streams", Json::array({Json::object({{"url", "https://radio.baander.app/1"}})})}})}});
+    CHECK(app.call("radio.play", station).empty());
+    CHECK(app.get("party.playback")["heldStart"]["title"] == Json("Radio Eins"));
+    CHECK(app.get("playback")["kind"] != Json("station"));
+    CHECK(app.call("party.resolveStart", Json::object({{"choice", "maybe"}})) == "not_possible");
+    CHECK(app.call("party.resolveStart", Json::object({{"choice", "leave"}})).empty());
+    CHECK(app.plays("Radio Eins"));
+    CHECK(app.get("party.playback")["heldStart"].isNull());
+}
+
+TEST_CASE("signing out ends what plays before the session goes")
+{
+    App app;
+    app.call("queue.start", app.album({"song-1"}));
+    REQUIRE(app.plays("The song-1"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive(); }));
+    app.call("session.logout");
+    REQUIRE(app.reaches("session", "signedIn", false));
+    // The request still goes out under the session, whose tokens are revoked next.
+    CHECK(app.server.bodies("/api/session/close").size() == 1);
+    CHECK(app.player.items.empty());
+    CHECK(app.get("playback")["kind"] == Json(""));
+    CHECK(app.get("queue")["tracks"].items().empty());
+}

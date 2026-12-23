@@ -28,6 +28,7 @@ add_library(baander-client STATIC
     src/api/failure.cpp
     src/api/query.cpp
     src/api/tokens.cpp
+    src/app/app_client.cpp
     src/app/admin_library_names.cpp
     src/app/admin_operations_names.cpp
     src/app/admin_people_names.cpp
@@ -44,6 +45,8 @@ add_library(baander-client STATIC
     src/app/notification_names.cpp
     src/app/party_names.cpp
     src/app/personal_client.cpp
+    src/app/personal_player.cpp
+    src/app/playback_names.cpp
     src/app/playlist_names.cpp
     src/app/radio_names.cpp
     src/app/registry.cpp
@@ -114,6 +117,7 @@ add_library(baander-client STATIC
     src/library/resource.cpp
     src/library/search.cpp
     src/library/series.cpp
+    src/library/title_pages.cpp
     src/library/versioned_document.cpp
     src/library/video_match.cpp
     src/library/viewing.cpp
@@ -168,17 +172,22 @@ add_library(baander-client STATIC
     src/party/reasons.cpp
     src/party/recap.cpp
     src/party/standing.cpp
+    src/playback/device_party_player.cpp
     src/playback/disc_menu.cpp
     src/playback/encoded_session.cpp
     src/playback/endpoint_client.cpp
     src/playback/music_playback.cpp
     src/playback/music_queue_store.cpp
+    src/playback/now_playing.cpp
     src/playback/playback_adapter.cpp
     src/playback/playback_authority.cpp
+    src/playback/playback_commands.cpp
+    src/playback/playback_coordinator.cpp
     src/playback/playback_queue.cpp
     src/playback/radio_player.cpp
     src/playback/recovery_store.cpp
     src/playback/session_client.cpp
+    src/playback/shared_player.cpp
     src/playback/song_lookup.cpp
     src/playback/track_sources.cpp
     src/playback/video_playback.cpp

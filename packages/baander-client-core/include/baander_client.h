@@ -371,9 +371,21 @@ typedef struct baander_platform
 
     /** Null for an app that plays nothing. Its functions get the same context. */
     const baander_player *player;
+    /**
+     * A JSON object about the device, each member of which may be missing: the `name` that the account's
+     * other devices and its list of sign-ins show, its `kind`, `tv` or `browser`, and what the player plays of `music` and of `video`.
+     * Those two are objects with the lists `containers`, `videoCodecs`, `audioCodecs`, `passthroughAudioCodecs`,
+     * `transports` and `pixelFormats`, in FFmpeg's names, and with `maxWidth`, `maxHeight`, `maxAudioChannels`,
+     * `maxBitDepth`, `supportsHdr` and `selectsTracksInFile`. The server picks a version of the media by them,
+     * so a player without them plays nothing.
+     */
+    baander_bytes device;
 } baander_platform;
 
-/** Creates the client of one person on their own device. Copies the tables. Null when one is incomplete. */
+/**
+ * Creates the client of one person on their own device. Copies the tables and the description of the device.
+ * Null when a table is incomplete or the description is no JSON object.
+ */
 baander_client *baander_client_create(const baander_platform *platform);
 
 /** A PIN to hash with Argon2id, version 1.3 of RFC 9106. */
@@ -397,16 +409,6 @@ typedef struct baander_pin_hasher
     int32_t (*argon2id)(void *context, const baander_pin *pin, baander_output *output);
 } baander_pin_hasher;
 
-typedef struct baander_household
-{
-    /** sizeof(baander_household) */
-    size_t size;
-    /** Servers list the sign-ins of this device under it. */
-    baander_bytes device_name;
-    /** Null for an app without Argon2id. Nobody can have a PIN then, and `pins` in the state `members` is false. */
-    const baander_pin_hasher *pin_hasher;
-} baander_household;
-
 /**
  * Creates the client of a device that several people share, such as a television. All other functions of
  * this header are the same for it. It has names that begin with `members` for who shares the device and
@@ -417,8 +419,11 @@ typedef struct baander_household
  * when they are signed out. All their calls and watches fail with `member_changed` then, and no event of
  * theirs follows. A watch does not start over for the next member, because its parameters name what the
  * earlier one had.
+ *
+ * Nobody can have a PIN without a `pin_hasher`, and `pins` in the state `members` is false then. This client
+ * has none of the names for playback: it leaves the player alone.
  */
-baander_client *baander_client_create_for_household(const baander_platform *platform, const baander_household *household);
+baander_client *baander_client_create_for_household(const baander_platform *platform, const baander_pin_hasher *pin_hasher);
 
 /**
  * Ends the client: cancels its requests, closes its connections and keys, and releases the context. What

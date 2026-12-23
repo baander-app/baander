@@ -17,7 +17,9 @@ struct Fixture : ClientFixture
     {
         close();
         names.emplace();
-        client = std::make_unique<HouseholdClient>(services(), HouseholdDevice{.name = "Living room", .pinHasher = hasPins ? &hasher : nullptr}, *names);
+        ClientServices given = services();
+        given.device.name = "Living room";
+        client = std::make_unique<HouseholdClient>(given, hasPins ? &hasher : nullptr, *names);
     }
 
     void giveCode(const std::string &userCode = "BCDF-GHJK")

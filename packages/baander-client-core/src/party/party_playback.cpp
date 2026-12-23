@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace baander::client {
@@ -285,9 +286,14 @@ void PartyPlayback::step()
     if (!isPlaying(party) || atEnd) {
         player_.setSpeed(1);
         if (!player.paused) player_.pause();
-        if ((seeks || std::abs(drift) > kTolerance) && !(player.ended && atEnd)) player_.seek(*target);
+        // The file can end before the target, and another seek would leave the player there too.
+        const bool moves = std::abs(drift) > kTolerance && taken_->restsAt != target;
+        if ((!seeks && !moves) || (player.ended && atEnd)) return;
+        taken_->restsAt = target;
+        player_.seek(*target);
         return;
     }
+    taken_->restsAt.reset();
     const std::optional<double> speed = seeks ? std::nullopt : partySpeed(taken_->kind, drift);
     player_.setSpeed(speed.value_or(1));
     if (!speed) catchUp(*target, duration);
@@ -333,7 +339,9 @@ void PartyPlayback::loadFailed(const std::string &item, const PartyPlayerState &
     if (taken_->noStream != noStream) taken_->reportedAt.reset();
     taken_->noStream = noStream;
     taken_->failedItem = item;
-    if (!told) message(noStream ? std::string(partySentence(kNoStreamFree)) : kNotLoaded, PartyMessageKind::Error);
+    if (told) return;
+    if (noStream) message(std::string(partySentence(kNoStreamFree)), PartyMessageKind::Error);
+    else message(player.error.empty() ? kNotLoaded : player.error, PartyMessageKind::Error);
 }
 
 void PartyPlayback::retry()
@@ -351,8 +359,10 @@ std::optional<double> PartyPlayback::targetPosition() const
     const auto now = client_.serverNow();
     const auto since = parseIsoTime(party["anchorAt"].string(party["serverTime"].string()));
     if (!now || !since) return std::nullopt;
-    // An estimate a few milliseconds before the anchor would put the start of an item below 0.
-    return std::max(0.0, anchor + secondsOf(*now - *since));
+    // An estimate a few milliseconds before the anchor would put the start of an item below 0, and the party
+    // stays at the end of an item until the server goes on to the next one.
+    const double end = party["currentItem"]["duration"].number(std::numeric_limits<double>::infinity());
+    return std::clamp(anchor + secondsOf(*now - *since), 0.0, std::max(0.0, end));
 }
 
 void PartyPlayback::reportDue()

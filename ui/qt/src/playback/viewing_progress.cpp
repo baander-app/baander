@@ -41,10 +41,8 @@ void ViewingProgressReporter::send(const client::ProgressReport &report, std::fu
 {
     if (sender_) {
         sender_(core::toQt(report.videoId), core::objectToQt(report.body), [done = std::move(done)](bool ok, const QString &) { done(ok); });
-    } else if (api_ != nullptr) {
-        api_->coreClient().send(client::progressRequest(report), [done = std::move(done)](const client::ApiAnswer &answer) { done(answer.ok()); });
     } else {
-        done(false);
+        client::sendProgress(api_ == nullptr ? nullptr : &api_->coreClient(), report, std::move(done));
     }
 }
 

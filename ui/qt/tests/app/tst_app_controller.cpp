@@ -247,10 +247,14 @@ private slots:
         FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
         QStringList deliveryTokens;
         QStringList progressTokens;
+        QString lastAction;
         server.extraHandler = [&](const LocalHttpServer::Request &request) {
             const QString token = QString::fromUtf8(request.headers.value("authorization")).section(u' ', 1);
             if (request.path == "/api/stream/delivery") deliveryTokens.append(token);
-            if (request.path == "/api/activity/videos/video-movie-arrival/progress") progressTokens.append(token);
+            if (request.path == "/api/activity/videos/video-movie-arrival/progress") {
+                progressTokens.append(token);
+                lastAction = QJsonDocument::fromJson(request.body).object().value(u"action"_s).toString();
+            }
             return mediaFixtureHandler(request);
         };
         AppController controller(fixtureOptions(directory.path(), server));
@@ -272,15 +276,17 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
         };
         playAndLeave();
-        QTRY_VERIFY_WITH_TIMEOUT(!progressTokens.isEmpty(), 5000);
+        // The seek and the pause are two requests. A pause that is still on its way counts for the member.
+        QTRY_COMPARE_WITH_TIMEOUT(lastAction, u"pause"_s, 5000);
         QCOMPARE(QSet<QString>(deliveryTokens.cbegin(), deliveryTokens.cend()), QSet<QString>{u"access-a"_s});
         QCOMPARE(QSet<QString>(progressTokens.cbegin(), progressTokens.cend()), QSet<QString>{u"access-a"_s});
 
         controller.setDesktopMode(true);
         deliveryTokens.clear();
         progressTokens.clear();
+        lastAction.clear();
         playAndLeave();
-        QTRY_VERIFY_WITH_TIMEOUT(!progressTokens.isEmpty(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(lastAction, u"pause"_s, 5000);
         QCOMPARE(QSet<QString>(deliveryTokens.cbegin(), deliveryTokens.cend()), QSet<QString>{u"access-desktop"_s});
         QCOMPARE(QSet<QString>(progressTokens.cbegin(), progressTokens.cend()), QSet<QString>{u"access-desktop"_s});
     }
@@ -711,6 +717,48 @@ private slots:
         QCOMPARE(withCredentials, 0);
     }
 
+    void anotherMemberSeesNothingOfTheMemberBefore()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        seedMember(directory.path(), {u"member-b"_s, u"access-b"_s, u"Bob"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}, {u"member-b"_s, u"access-b"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            if (request.headers.value("authorization").endsWith("access-b")) return LocalHttpServer::Response{500, {}, "{}"};
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieContinueWatching().isEmpty(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movies().isEmpty(), 5000);
+        controller.activateMember(u"member-b"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.activeMemberId(), u"member-b"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.moviesLoading(), 5000);
+        QCOMPARE(controller.movieContinueWatching(), QVariantList());
+        QCOMPARE(controller.movies(), QVariantList());
+    }
+
+    void theServerAddressIsAnnouncedWhereTheRouteStays()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        FakeSessionServer first({});
+        FakeSessionServer second({});
+        for (FakeSessionServer *server : {&first, &second}) {
+            server->extraHandler = [](const LocalHttpServer::Request &request) { return mediaFixtureHandler(request); };
+        }
+        AppOptions options = fixtureOptions(directory.path(), first);
+        AppController controller(options);
+        QCOMPARE(controller.route(), u"signIn"_s);
+        const QMetaObject *type = controller.metaObject();
+        QSignalSpy announced(&controller, type->property(type->indexOfProperty("serverBaseUrl")).notifySignal());
+        QVERIFY(controller.saveServerUrl(second.baseUrl().toString()));
+        QCOMPARE(controller.route(), u"signIn"_s);
+        QCOMPARE(controller.serverBaseUrl(), second.baseUrl().toString());
+        QVERIFY(!announced.isEmpty());
+    }
+
     void unconfiguredBoxEntersServerUrlWithSetupAndStartsSignIn()
     {
         QTemporaryDir directory;
@@ -722,8 +770,10 @@ private slots:
         file.close();
 
         FakeSessionServer server({});
-        server.extraHandler = [](const LocalHttpServer::Request &request) {
-            return mediaFixtureHandler(request);
+        // Nobody approves the box, or its sign-in would be over before the test looks at it.
+        bool approved = false;
+        server.extraHandler = [&approved](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request, &approved);
         };
         AppOptions options = fixtureOptions(directory.path(), server);
         options.serverBaseUrl = QUrl();

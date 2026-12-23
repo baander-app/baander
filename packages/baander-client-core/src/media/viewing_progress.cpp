@@ -31,6 +31,15 @@ ApiRequest progressRequest(const ProgressReport &report)
     return jsonRequest("POST", progressPath(report.videoId), report.body);
 }
 
+void sendProgress(ApiClient *api, const ProgressReport &report, std::function<void(bool taken)> done)
+{
+    if (api == nullptr) return done(false);
+    api->send(progressRequest(report), [done = std::move(done)](const ApiAnswer &answer) {
+        const int status = answer.status;
+        done(status >= 200 && status < 500 && status != 401 && status != 408 && status != 429);
+    });
+}
+
 void ViewingProgress::watch(WatchedTitle title)
 {
     title_ = std::move(title);

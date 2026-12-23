@@ -34,6 +34,8 @@ struct VideoSubtitle
     std::string title;
     std::string language;
     std::vector<std::string> fontKeys;
+    /** False for one that consists of pictures, which no file beside the stream can hold. */
+    bool isText = true;
 
     friend bool operator==(const VideoSubtitle &, const VideoSubtitle &) = default;
 };
@@ -82,6 +84,9 @@ struct VideoRequest
     std::string localFile;
     std::string downloadId;
 };
+
+/** The video of a title. Without a kind the title is a movie, without an id it is the video, and without a name its id. */
+VideoRequest videoOf(std::string videoId, std::string titleKind, std::string titleId, std::string title, double start = 0);
 
 enum class VideoState { Idle, Negotiating, Loading, Playing, Paused, Ended, Error };
 
@@ -324,6 +329,12 @@ private:
     bool isRenewing() const { return renewing_ || asking_; }
     /** The subtitle is part of the picture. */
     bool drawsSubtitle() const;
+    /** The player can choose among the tracks of the video's file, which a stream of the server leaves out. */
+    bool playsFileTracks() const { return abilities_.trackSelection && !isEncoded(); }
+    /** The subtitle is read beside the stream: a file of its own, or a text that the stream leaves out. */
+    bool comesAsFile() const;
+    /** The subtitle can only be shown in the picture. */
+    bool needsDrawing() const { return !request_.subtitle.isText && !playsFileTracks(); }
     /** What the stream has in it that is no longer the viewer's choice, and that this player cannot change. */
     VideoWait::Changed outdated() const;
     void renewOutdated();

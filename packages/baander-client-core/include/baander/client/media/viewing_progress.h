@@ -38,6 +38,11 @@ ProgressReport progressReport(const WatchedTitle &title, std::string_view action
 std::string progressPath(std::string_view videoId);
 /** The request that sends a report for its member. */
 ApiRequest progressRequest(const ProgressReport &report);
+/**
+ * Sends a report for the member of this client. `done` hears whether it is settled: one that the server
+ * refuses is, as it would never succeed later and would hold back every report after it.
+ */
+void sendProgress(ApiClient *api, const ProgressReport &report, std::function<void(bool taken)> done);
 
 /**
  * Reports how far a member watched: after every 30 seconds of played time and on a pause, a seek and

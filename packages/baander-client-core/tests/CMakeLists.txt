@@ -31,6 +31,7 @@ add_executable(baander_client_tests
     app/notification_names_test.cpp
     app/party_names_test.cpp
     app/personal_client_test.cpp
+    app/playback_names_test.cpp
     app/playlist_names_test.cpp
     app/radio_names_test.cpp
     app/registry_test.cpp
@@ -83,6 +84,7 @@ add_executable(baander_client_tests
     library/resource_test.cpp
     library/search_test.cpp
     library/series_test.cpp
+    library/title_pages_test.cpp
     library/versioned_document_test.cpp
     library/video_match_test.cpp
     live/families_test.cpp
@@ -128,6 +130,7 @@ add_executable(baander_client_tests
     party/reasons_test.cpp
     party/standing_test.cpp
     platform/player_test.cpp
+    playback/device_party_player_test.cpp
     playback/disc_menu_test.cpp
     playback/encoded_session_test.cpp
     playback/endpoint_client_test.cpp
@@ -135,11 +138,16 @@ add_executable(baander_client_tests
     playback/music_playback_test.cpp
     playback/music_queue_store_test.cpp
     playback/music_sound_test.cpp
+    playback/now_playing_test.cpp
+    playback/playback_adapter_test.cpp
     playback/playback_authority_test.cpp
+    playback/playback_commands_test.cpp
+    playback/playback_coordinator_test.cpp
     playback/playback_queue_test.cpp
     playback/radio_player_test.cpp
     playback/recovery_store_test.cpp
     playback/session_client_test.cpp
+    playback/shared_player_test.cpp
     playback/song_lookup_test.cpp
     playback/track_sources_test.cpp
     playback/video_playback_test.cpp

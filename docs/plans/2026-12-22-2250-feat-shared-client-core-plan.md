@@ -183,7 +183,7 @@ Phases run in the owner's order: sign-in, API and live updates; playback, queue 
 
 - Phase 1: U1 → U2 → U3, U5 in parallel → U4 → U6.
 - Phase 2: U7, and U8 after U3 and U5 → U9, U10 → U11 → U12 → U13 → U14. Then the windowed film player.
-- U26 follows U14 and U16.
+- U26 follows U14 and U16, and U27 follows U26 and the rest of U14.
 - Phase 3: U15.
 - Phase 4: U16 → U17 and U25 in parallel → U18, U19, U20, U21 in parallel. The party dialogs follow U25.
 - Phase 5: U22, U23 → U24.
@@ -258,6 +258,7 @@ ui/qt/src/core/bridge/         conversions and the Qt implementations of the pla
 | U24 | Close-out | `ui/qt`, docs | all |
 | U25 | Party rooms | `src/party` | U9, U16 |
 | U26 | A household's client for other languages | `src/app`, `src/c`, `swift` | U14, U16 |
+| U27 | A household that plays | `src/app`, `src/members`, `src/c`, `swift` | U13, U14, U26 |
 
 ### Phase 1: sign-in, API client, live updates
 
@@ -522,6 +523,24 @@ ui/qt/src/core/bridge/         conversions and the Qt implementations of the pla
   - Swift: pair, choose, read albums, switch.
 - **Verification:** the C program and the Swift tests cover the scenarios on Linux and macOS, and the package compiles for tvOS.
 
+### U27. A household that plays
+
+- **Goal:** the Apple TV app plays what a member starts on it and what is sent to it, by the same rules as the Qt client's TV mode.
+- **Requirements:** R2, R3, R5, R7; KTD4, KTD6, KTD9.
+- **Dependencies:** U13, U14, U26.
+- **Files:** extend `src/app/household_client.cpp` and `src/app/playback_names.*`; `src/members/send_arbitrator.*` and `watch_together_access.*` from U14; tests in `tests/app` and `tests/c`; `swift/Tests`; `client-core.md`.
+- **Approach:**
+  1. `HouseholdClient` gives the app's player to the players of U13, with the active member as their account. Each member's live session announces the device as a destination only when the app plays.
+  2. What is sent to a member who is not on the screen follows the send arbitrator, which also asks for that member's PIN. The state of the waiting send has a name of its own.
+  3. A member switch ends what plays, as in the Qt client, and the last position is still reported for the member who watched.
+  4. An app that gives no player stays a household client without playback names, as now.
+- **Test scenarios:**
+  - A film starts from a member's page and its progress is reported for that member, also after a switch.
+  - A send for the other member starts after the current title is left; a send for a member with a PIN waits for the PIN.
+  - The device is offline: progress is kept and reported later for the right member.
+  - The C program receives a send and answers it with a fake player.
+- **Verification:** the scenarios pass in the core's suite with both compilers and in the Swift package.
+
 ### Phase 3: downloads
 
 ### U15. Downloads
@@ -661,7 +680,7 @@ ui/qt/src/core/bridge/         conversions and the Qt implementations of the pla
 
 - **Goal:** no domain rule is left in the Qt app, and the documents describe the result.
 - **Requirements:** R3, R8, R9; KTD12.
-- **Dependencies:** all others, U25 and U26 included.
+- **Dependencies:** all others, U25 to U27 included.
 - **Files:** `ui/qt/scripts/check-domain-routes.mjs` (the list is gone), unused adapters and QML helpers, `docs-book/part-2-developer-guide/development/client-core.md`, `native-client.md`, `ui/qt/README.md`, `STRATEGY.md`, `ROADMAP.md`, `.agents/rules/client-core.md`, `AGENTS.md`.
 - **Approach:** the rule of R9 and the way to add a named operation are in the developer guide and the agent rules since U1, U6 and U16, and are checked here against the result.
 - **Test expectation:** none, because this unit removes unused code and changes documents. The existing suites cover it.

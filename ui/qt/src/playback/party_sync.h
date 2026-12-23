@@ -11,60 +11,7 @@
 #include <QString>
 #include <QVariantMap>
 
-#include <memory>
-
 namespace baander::playback {
-
-using PartyMediaKind = client::PartyMediaKind;
-
-/** The client core's PartyMedia in Qt's types. */
-struct PartyMedia
-{
-    QString party;
-    PartyMediaKind kind = PartyMediaKind::Song;
-    QString mediaId;
-    QString title;
-    QString subtitle;
-    double duration = 0;
-};
-
-/** The client core's PartyPlayerState in Qt's types. */
-struct PartyPlayerState
-{
-    using Load = client::PartyPlayerState::Load;
-
-    Load load = Load::None;
-    /** Why the load failed: the server's message and its refusal code. */
-    QString error;
-    QString refusal;
-    bool paused = true;
-    bool ended = false;
-    bool settling = false;
-    bool buffering = false;
-    double position = 0;
-};
-
-/** The players of this device while they play for a party, which client::PartyPlayer describes. */
-class PartyPlayer : public QObject
-{
-    Q_OBJECT
-
-public:
-    using QObject::QObject;
-
-    virtual void silence() = 0;
-    virtual void load(const PartyMedia &media, double position) = 0;
-    virtual void play() = 0;
-    virtual void pause() = 0;
-    virtual void seek(double position) = 0;
-    virtual void setSpeed(double speed) = 0;
-    virtual void setVolume(double volume) = 0;
-    virtual void release() = 0;
-    virtual PartyPlayerState state() const = 0;
-
-signals:
-    void changed();
-};
 
 /** The client core's PartyPlayback, and the party it follows, for QML and the app. */
 class PartyPlayback : public QObject
@@ -95,8 +42,10 @@ public:
     using Mode = client::PartyMode;
 
     /** `deviceId` names this device to the party, as it does to the playback session. The others have to outlive this. */
-    PartyPlayback(core::PartyClient *client, PartyPlayer *player, core::PlaybackAuthority *authority,
+    PartyPlayback(core::PartyClient *client, client::PartyPlayer &player, core::PlaybackAuthority *authority,
                   const QString &deviceId, QObject *parent = nullptr);
+
+    client::PartyPlayback &corePlayback() { return playback_; }
 
     bool isConnected() const { return client_.isConnected(); }
     QString sessionId() const { return core::toQt(client_.sessionId()); }
@@ -141,7 +90,6 @@ signals:
 
 private:
     client::PartyClient &client_;
-    std::unique_ptr<client::PartyPlayer> player_;
     client::PartyPlayback playback_;
     QVariantMap party_;
     client::Scope scope_;

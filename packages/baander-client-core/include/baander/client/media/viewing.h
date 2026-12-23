@@ -148,4 +148,11 @@ std::optional<Series> readSeries(const Json &json);
 std::optional<Episode> readEpisode(const Json &json);
 std::optional<Credit> readCredit(const Json &json);
 
+/** The members that the server has for them, null where nothing is known. */
+Json toJson(const ViewingItem &item);
+Json toJson(const Movie &movie);
+Json toJson(const Series &series);
+Json toJson(const Episode &episode);
+Json toJson(const Credit &credit);
+
 } // namespace baander::client

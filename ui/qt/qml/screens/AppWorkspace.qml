@@ -130,6 +130,7 @@ FocusScope {
         searchModel: workspace.controller ? workspace.controller.searchModel : null
         playbackQueue: workspace.controller ? workspace.controller.playbackQueue : null
         engine: workspace.controller ? workspace.controller.musicEngine : null
+        nowPlaying: workspace.controller && workspace.controller.nowPlaying ? workspace.controller.nowPlaying : ({})
         lyricsModel: workspace.controller ? workspace.controller.lyricsModel : null
         onDetailRequested: function(kind, publicId, item) {
             if (kind === "movie") workspace.openMovieDetail(publicId, true);

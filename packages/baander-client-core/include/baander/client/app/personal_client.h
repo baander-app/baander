@@ -1,6 +1,7 @@
 #pragma once
 
 #include "baander/client/app/app_client.h"
+#include "baander/client/app/personal_player.h"
 #include "baander/client/app/registry.h"
 #include "baander/client/auth/account_session.h"
 #include "baander/client/auth/key_storage.h"
@@ -11,7 +12,7 @@
 
 namespace baander::client {
 
-/** The client of one person on one device: their session, what they read and what they hear of changes. */
+/** The client of one person on one device: their session, what they read, what they hear of changes and what plays. */
 class PersonalClient final : public AppClient
 {
 public:
@@ -25,6 +26,7 @@ private:
     LiveSocket socket_;
     LiveUpdates updates_;
     AccountLive live_;
+    PersonalPlayer player_;
 };
 
 } // namespace baander::client

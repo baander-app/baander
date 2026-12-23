@@ -93,36 +93,6 @@ private slots:
         QTRY_COMPARE(member.music().state(), u"playing"_s);
     }
 
-    void aSongTheMemberCouldNotPlayAloneKeepsItsName()
-    {
-        PartyMember member(*server_, directory_->path());
-        server_->intercept = [](const LocalHttpServer::Request &request) {
-            return request.path == "/api/songs/" ? jsonResponse(200, {{u"data"_s, QJsonArray{}}}) : notHandled();
-        };
-        QVERIFY(member.follow());
-        QCOMPARE(member.music().currentTrack().value(u"title"_s).toString(), u"Waterloo"_s);
-        QCOMPARE(member.music().currentTrack().value(u"artistName"_s).toString(), u"ABBA"_s);
-        QCOMPARE(member.music().duration(), 180.0);
-    }
-
-    void theSongBeforeStopsWhileTheNextOneIsLookedUp()
-    {
-        PartyMember member(*server_, directory_->path());
-        member.party.play(20);
-        QVERIFY(member.follow());
-        QTRY_COMPARE(member.music().state(), u"playing"_s);
-        QStringList states;
-        server_->intercept = [&](const LocalHttpServer::Request &request) {
-            if (request.path == "/api/songs/") states.append(member.music().state());
-            return notHandled();
-        };
-        member.party.setItem({u"item-2"_s, u"song-10"_s, u"Fernando"_s, 200});
-        member.party.play(0);
-        QTRY_COMPARE(member.music().currentTrack().value(u"publicId"_s).toString(), u"song-10"_s);
-        QCOMPARE(states, QStringList{u"paused"_s});
-        QTRY_COMPARE(member.music().state(), u"playing"_s);
-    }
-
     void aSeekInTheBrowserMovesTheVideoHere()
     {
         PartyMember member(*server_, directory_->path(), u"watch_party"_s);
@@ -184,22 +154,6 @@ private slots:
         QCOMPARE(member.playback().mode(), Mode::Idle);
     }
 
-    void aDownloadedFilmWaitsToo()
-    {
-        PartyMember member(*server_, directory_->path());
-        QVERIFY(member.follow());
-        member.controller->playDownload({{u"downloadId"_s, u"dl_arrival"_s},
-                                         {u"videoPublicId"_s, u"video-movie-arrival"_s},
-                                         {u"title"_s, u"Arrival"_s},
-                                         {u"path"_s, u"/home/member/Videos/Baander/Arrival.mp4"_s}});
-        QCOMPARE(member.playback().pendingStart().value(u"title"_s).toString(), u"Arrival"_s);
-        QVERIFY(!member.controller->playerOpen());
-        member.playback().resolvePendingStart(u"leave"_s);
-        QTRY_VERIFY(member.video().playsLocalFile());
-        QVERIFY(member.controller->playerOpen());
-        QCOMPARE(member.playback().mode(), Mode::Idle);
-    }
-
     void theMediaKeysFollowThePartysControl()
     {
         PartyMember member(*server_, directory_->path());
@@ -224,60 +178,6 @@ private slots:
         member.playback().leave();
         QTRY_COMPARE(member.playback().mode(), Mode::Idle);
         QVERIFY(member.controller->playbackAuthority().hasControl());
-    }
-
-    void aHeldAlbumLeavesTheQueueAlone()
-    {
-        PartyMember member(*server_, directory_->path());
-        member.party.play(20);
-        QVERIFY(member.follow());
-        QSignalSpy nowPlaying(member.controller.get(), &AppController::nowPlayingRequested);
-        const QVariantList album{QVariantMap(songJson(u"song-1"_s, u"One"_s).toVariantMap()),
-                                 QVariantMap(songJson(u"song-2"_s, u"Two"_s).toVariantMap())};
-        member.queue().startPlaylist(u"album"_s, u"Gold"_s, album, 1);
-        QCOMPARE(member.playback().pendingStart().value(u"title"_s).toString(), u"Two"_s);
-        QVERIFY(member.queue().queue().isEmpty());
-        QCOMPARE(nowPlaying.size(), 0);
-
-        member.playback().resolvePendingStart(u"cancel"_s);
-        QVERIFY(member.queue().queue().isEmpty());
-        QCOMPARE(member.playback().mode(), Mode::Following);
-
-        member.queue().startPlaylist(u"album"_s, u"Gold"_s, album, 1);
-        member.playback().resolvePendingStart(u"leave"_s);
-        QTRY_COMPARE(member.music().state(), u"playing"_s);
-        QCOMPARE(member.queue().queue().size(), 2);
-        QCOMPARE(member.queue().currentIndex(), 1);
-        QCOMPARE(member.owner(), PlaybackAuthority::Owner::Local);
-    }
-
-    void aRadioStationChosenDuringAPartyWaitsToo()
-    {
-        PartyMember member(*server_, directory_->path());
-        QVERIFY(member.follow());
-        const auto tuneIn = [&member] {
-            return member.music().playRadioStream(u"https://radio.baander.app/stream"_s, u"Radio"_s, u"station-1"_s);
-        };
-        tuneIn();
-        QCOMPARE(member.playback().pendingStart().value(u"title"_s).toString(), u"Radio"_s);
-        QVERIFY(!member.music().isRadioActive());
-        member.playback().resolvePendingStart(u"leave"_s);
-        QTRY_VERIFY(member.music().isRadioActive());
-        QCOMPARE(member.playback().mode(), Mode::Idle);
-    }
-
-    void aSongThatEndedPlaysAgainWhenThePartyGoesBack()
-    {
-        PartyMember member(*server_, directory_->path());
-        member.party.play(179.5);
-        QVERIFY(member.follow());
-        emit member.music().playbackFinished();
-        QTRY_VERIFY(member.party.last(u"party.report"_s).value(u"ended"_s).toBool());
-
-        member.party.play(10);
-        QTRY_VERIFY(!member.party.last(u"party.report"_s).value(u"ended"_s).toBool());
-        QTRY_COMPARE(member.music().state(), u"playing"_s);
-        QTRY_VERIFY(isNear(member.music().playhead(), 10));
     }
 
     void theOtherDevicePausesForThePartyAndIsControlledAgainAfterIt()

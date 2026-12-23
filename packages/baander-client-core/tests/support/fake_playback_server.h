@@ -96,6 +96,8 @@ public:
     std::vector<std::string> log;
     /** Answers a request instead of the session. */
     std::function<std::optional<Reply>(const Request &)> intercept;
+    /** Answers what the session has no part in. */
+    std::function<std::optional<Reply>(const Request &)> other = [](const Request &) { return std::nullopt; };
     /** Gets each message of a client too, with a function that answers on its socket. */
     std::function<void(const Json &message, const std::function<void(const Json &)> &reply)> heard;
     /** Holds the answers to controls back, so that the snapshots they cause arrive first. */
@@ -591,6 +593,7 @@ private:
         if (intercept) {
             if (auto reply = intercept(requests.back())) return *std::move(reply);
         }
+        if (auto reply = other(requests.back())) return *std::move(reply);
         if (path == "/api/ws/tickets") {
             return data(Json::object({{"ticket", ticket}, {"expiresAt", isoTime(loop_.wallNow() + seconds(30))}}));
         }

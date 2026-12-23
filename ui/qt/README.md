@@ -226,10 +226,11 @@ the box has no configured server address it routes to `ServerSetupScreen` and wa
 the API clients and starts `DeviceFlow`. With no signed-in member it starts `DeviceFlow` and shows the sign-in screen; a
 signed-in box without an active member shows the picker, and picking a member (with PIN entry or member settings when
 needed) switches the active member and lands on the shell. The controller starts `MemberLiveSessions` for every signed-in member, gates their transfer prepares through
-`SendArbitrator` and `WatchTogether` with the TV prompt and failure overlays, and binds the active member's catalog,
-viewing and lyrics models to that member's client. `EnginePlaybackAdapter` maps playback endpoint commands onto `MusicEngine` and
-`VideoPlayerSession`/`VideoPlaybackEngine`, so local screens and remote sends share the same player. In desktop mode
-the members' endpoints answer a send as busy and only the desktop account's endpoint reaches the engines. `main.cpp`
+`SendArbitrator` and `WatchTogether` with the TV prompt and failure overlays, and binds the active member's catalog and
+lyrics models to that member's client. The client core decides about playback: `PlaybackCoordinator` which engine
+plays and for whom, `PlaybackCommands` what a playback endpoint's commands do, `NowPlaying` what the player bar, the
+now-playing screen and the system's media controls show, and `TitlePages` what the TV mode's movie and series pages have.
+In desktop mode the members' endpoints answer a send as busy and only the desktop account's endpoint reaches the engines. `main.cpp`
 creates `DesktopAuthController` and `DesktopClient`, exposes them as `desktopAuth` and `desktopClient`, and `Main.qml`
 passes `DesktopAuthRoot` as the desktop window's auth component. `Main.qml` owns the
 TV and desktop windows, binding `appController`, `uiModeController`, `playbackOverlay` and the desktop auth bridge
@@ -1072,8 +1073,8 @@ that ends without a release, because the player closed or moved to the other win
 
 The movie, TV and people pages read through `ClientRead` and write through `ClientActions`, by the names in the
 [client core's README](../../packages/baander-client-core/README.md). The rows carry the words a page shows, such as a
-length, an episode number or the label of a version, so a page of the television mode, which describes its rows in
-`src/app/viewing_bridge.cpp`, says the same. `DesktopVideoMenu` marks titles as watched and as favorites; the core puts
+length, an episode number or the label of a version, so a page of the television mode, which
+has its titles from the core's `TitlePages`, says the same. `DesktopVideoMenu` marks titles as watched and as favorites; the core puts
 the change into every read that shows the title. A page that shows positions calls `playerClosed()` on its read when the
 player closes, which reads again only without a live session.
 

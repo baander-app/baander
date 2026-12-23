@@ -18,7 +18,8 @@ let package = Package(
                 .headerSearchPath("src"), .headerSearchPath("third_party"),
                 // The equalizer has the same coefficients on every processor.
                 .unsafeFlags(["-ffp-contract=off"]),
-                // Past dispatch_main() Linux runs the main actor on changing threads, which the loop's debug check refuses.
+                // Where the test runner's main thread waits in dispatchMain(), libdispatch on Linux runs the main queue on
+                // the threads of its pool, one after another. The loop's check for one thread would end the program.
                 .define("NDEBUG", .when(platforms: [.linux])),
             ]
         ),

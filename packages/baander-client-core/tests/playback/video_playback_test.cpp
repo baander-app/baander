@@ -923,6 +923,46 @@ TEST_CASE("another subtitle than the one in the picture needs a new picture")
     CHECK(f.signs.back()["position"].number() == 75);
 }
 
+TEST_CASE("a subtitle of pictures chosen in an encoded stream needs a new picture")
+{
+    VideoFixture f;
+    f.kind = "encoded";
+    f.delivery = Json::object({{"subtitleDelivery", "off"}});
+    f.play(f.film());
+    f.player.playTo(75);
+    VideoSubtitle pictures{.key = "s4", .revision = {}, .stream = 4, .title = {}, .language = {}, .fontKeys = {}};
+    pictures.isText = false;
+    CHECK(f.video->selectSubtitle(pictures));
+    CHECK(f.waiting() == "change");
+    f.delivery = Json::object({{"selectedSubtitleKey", "s4"}, {"subtitleDelivery", "burn-in"}});
+    f.run();
+    REQUIRE(f.deliveries.size() == 2);
+    CHECK(f.deliveries[1]["selectedSubtitleKey"].string() == "s4");
+    CHECK(f.signs.back()["selectedSubtitleKey"].string() == "s4");
+    CHECK(f.signs.back()["position"].number() == 75);
+    CHECK(f.state() == "playing");
+    CHECK(f.waiting().empty());
+}
+
+TEST_CASE("an encoded stream leaves out the texts of the video's file, so they are loaded beside it")
+{
+    VideoFixture f;
+    f.kind = "encoded";
+    f.subtitles = {{"s3", {"ass", "[Script Info]"}}, {"s4", {"vtt", "WEBVTT"}}};
+    f.delivery = Json::object({{"selectedSubtitleKey", "s3"}, {"subtitleDelivery", "independent"}});
+    VideoRequest request = f.film();
+    request.subtitle.key = "s3";
+    request.subtitle.stream = 3;
+    f.play(request);
+    REQUIRE(f.item().subtitleFile);
+    CHECK(f.item().subtitleFile->bytes == "[Script Info]");
+    CHECK(f.video->selectSubtitle({.key = "s4", .revision = {}, .stream = 4, .title = {}, .language = {}, .fontKeys = {}}));
+    f.run();
+    REQUIRE(f.item().subtitleFile);
+    CHECK(f.item().subtitleFile->bytes == "WEBVTT");
+    CHECK(f.deliveries.size() == 1);
+}
+
 TEST_CASE("a player without subtitles gets them in the picture")
 {
     PlayerAbilities abilities = test::FakePlayer::allAbilities();

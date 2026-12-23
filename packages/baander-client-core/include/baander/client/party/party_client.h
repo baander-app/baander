@@ -71,6 +71,10 @@ public:
     // Each is false when nothing was sent. The server answers with a new state or with refused().
     /** `play`, `pause`, `skip`, or `seek` to a position in seconds. */
     bool command(std::string_view action, std::optional<double> position = {});
+    /**
+     * Without a connection, the last step out or back goes to the server with the next one, unless
+     * another device plays for the member by then.
+     */
     bool stepOut();
     bool returnToParty();
     /** What this device plays of the party, as the `party.report` message has it. */
@@ -111,6 +115,7 @@ private:
     bool send(std::string_view type, Json message = Json::object());
     /** With an id, by which the server knows a request that it gets twice. */
     bool request(std::string_view type, Json message = Json::object());
+    bool step(std::string_view type);
 
     Loop &loop_;
     ApiClient *api_ = nullptr;
@@ -126,6 +131,13 @@ private:
     std::string room_;
     /** The party that was left without a connection. */
     std::string leaveOnceConnected_;
+    /** A step out or back that was asked for without a connection, for the device that played then. */
+    struct Step
+    {
+        std::string_view type;
+        Json device;
+    };
+    std::optional<Step> stepOnceConnected_;
     /** One reading of the party. */
     Scope reading_;
     /** The time of one account. */

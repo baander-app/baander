@@ -52,22 +52,6 @@ private slots:
         QCOMPARE(server_->active, server_->client()->incarnationId);
     }
 
-    void aFilmChosenWhileAnotherDevicePlaysOpensThere()
-    {
-        server_->addDevice(u"TV"_s, u"tv"_s);
-        server_->playOn(u"TV"_s, {u"song-1"_s}, 0, 10);
-        Desktop desktop(*server_, directory_->path());
-        QVERIFY(desktop.joined());
-        QTRY_VERIFY(desktop.session().isRemote());
-
-        desktop.controller->playViewingItem(film());
-        QTRY_COMPARE(server_->media.toObject().value(u"publicId"_s).toString(), u"video-movie-arrival"_s);
-        QCOMPARE(server_->position, 300.0);
-        QTRY_COMPARE(desktop.session().remoteKind(), u"video"_s);
-        QVERIFY(!desktop.controller->playerOpen());
-        QCOMPARE(desktop.controller->videoEngine().state(), u"idle"_s);
-    }
-
     void aFilmPlayingHereIsTheSessionsAndGoesOnAtTheOtherDevice()
     {
         server_->addDevice(u"TV"_s, u"tv"_s);

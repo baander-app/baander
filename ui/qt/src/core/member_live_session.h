@@ -37,8 +37,9 @@ public:
     LiveSocket *socket() { return &socket_; }
     PlaybackEndpointClient *endpoint() { return &endpoint_; }
 
+    void setPlayer(client::PlaybackAdapter *player);
     void setAdapter(PlaybackAdapter *adapter);
-    PlaybackAdapter *adapter() const { return player_ ? player_->player() : nullptr; }
+    client::PlaybackAdapter *player() const { return player_; }
     void setPrepareGate(PlaybackEndpointClient::PrepareGate gate) { endpoint_.setPrepareGate(std::move(gate)); }
 
     void stop() { session_->end(); }
@@ -53,7 +54,9 @@ private:
     ApiClient api_;
     LiveSocket socket_;
     PlaybackEndpointClient endpoint_;
-    std::optional<CorePlaybackAdapter> player_;
+    client::PlaybackAdapter *player_ = nullptr;
+    /** A player with Qt's types. */
+    std::optional<CorePlaybackAdapter> adapter_;
     client::Scope scope_;
 };
 

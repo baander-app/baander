@@ -7,63 +7,12 @@ namespace baander::playback {
 using core::toCore;
 using core::toQt;
 
-namespace {
-
-/** A party's player with Qt's types as the client core uses it. */
-class CorePartyPlayer final : public client::PartyPlayer
-{
-public:
-    explicit CorePartyPlayer(playback::PartyPlayer *player) : player_(player) {}
-
-    void silence() override { player_->silence(); }
-
-    void load(const client::PartyMedia &media, double position) override
-    {
-        player_->load({
-            .party = toQt(media.party),
-            .kind = media.kind,
-            .mediaId = toQt(media.mediaId),
-            .title = toQt(media.title),
-            .subtitle = toQt(media.subtitle),
-            .duration = media.duration,
-        }, position);
-    }
-
-    void play() override { player_->play(); }
-    void pause() override { player_->pause(); }
-    void seek(double position) override { player_->seek(position); }
-    void setSpeed(double speed) override { player_->setSpeed(speed); }
-    void setVolume(double volume) override { player_->setVolume(volume); }
-    void release() override { player_->release(); }
-
-    client::PartyPlayerState state() const override
-    {
-        const PartyPlayerState state = player_->state();
-        return {
-            .load = state.load,
-            .refusal = toCore(state.refusal),
-            .paused = state.paused,
-            .ended = state.ended,
-            .settling = state.settling,
-            .buffering = state.buffering,
-            .position = state.position,
-        };
-    }
-
-private:
-    playback::PartyPlayer *player_;
-};
-
-} // namespace
-
-PartyPlayback::PartyPlayback(core::PartyClient *client, PartyPlayer *player, core::PlaybackAuthority *authority,
+PartyPlayback::PartyPlayback(core::PartyClient *client, client::PartyPlayer &player, core::PlaybackAuthority *authority,
                              const QString &deviceId, QObject *parent)
     : QObject(parent)
     , client_(client->coreClient())
-    , player_(std::make_unique<CorePartyPlayer>(player))
-    , playback_(core::appLoop(), client_, *player_, authority->coreAuthority(), toCore(deviceId))
+    , playback_(core::appLoop(), client_, player, authority->coreAuthority(), toCore(deviceId))
 {
-    connect(player, &PartyPlayer::changed, this, [this] { player_->changed(); });
     scope_.connect(playback_.changed, [this] {
         party_ = core::objectToQt(client_.state()).toVariantMap();
         emit changed();

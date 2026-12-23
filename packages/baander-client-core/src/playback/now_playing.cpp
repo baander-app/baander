@@ -1,0 +1,278 @@
+#include "baander/client/playback/now_playing.h"
+
+#include "baander/client/library/music.h"
+#include "baander/client/playback/playback_commands.h"
+#include "baander/client/playback/video_title.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <utility>
+
+namespace baander::client {
+
+namespace {
+
+/** Positions of a running player arrive late by up to about a second. */
+constexpr double kJumpSeconds = 1.5;
+
+bool isActive(MusicState state)
+{
+    return state == MusicState::Playing || state == MusicState::Loading;
+}
+
+bool isActive(VideoState state)
+{
+    return state == VideoState::Playing || state == VideoState::Loading || state == VideoState::Negotiating;
+}
+
+} // namespace
+
+std::string_view nameOf(PlayingItem::Kind kind)
+{
+    switch (kind) {
+    case PlayingItem::Kind::None: break;
+    case PlayingItem::Kind::Song: return "song";
+    case PlayingItem::Kind::Station: return "station";
+    case PlayingItem::Kind::Video: return "video";
+    }
+    return {};
+}
+
+Json toJson(const PlayingItem &item)
+{
+    return Json::object({
+        {"kind", nameOf(item.kind)},
+        {"id", item.id},
+        {"title", item.title},
+        {"subtitle", item.subtitle},
+        {"album", item.album},
+        {"artworkUrl", item.artworkUrl},
+        {"remote", item.remote},
+        {"live", item.live},
+        {"playing", item.playing},
+        {"duration", item.duration},
+        {"volume", item.volume},
+        {"canSkip", item.canSkip},
+        {"canSeek", item.canSeek},
+    });
+}
+
+NowPlaying::NowPlaying(Loop &loop, const DevicePlayers &players, const PlaybackCoordinator::Parts &parts, PlaybackCoordinator &coordinator)
+    : loop_(loop)
+    , players_(players)
+    , parts_(parts)
+    , coordinator_(coordinator)
+    , lastPositionAt_(loop.now())
+{
+    const auto soon = [this] { refreshSoon(); };
+    scope_.connect(players_.music.changed, [this](const MusicChange &change) {
+        if (change.position) followPosition();
+        if (change.state || change.track || change.duration || change.volume || change.paused) refreshSoon();
+    });
+    scope_.connect(players_.queue.changed, [this](const QueueChange &) { refreshSoon(); });
+    scope_.connect(players_.radio.changed, soon);
+    scope_.connect(players_.video.changed, [this](const VideoChange &change) {
+        if (change.position) followPosition();
+        if (change.state || change.duration || change.volume || change.paused) refreshSoon();
+    });
+    scope_.connect(players_.videoSession.changed, [this](const VideoSessionChange &) { refreshSoon(); });
+    scope_.connect(players_.authority.ownerChanged, soon);
+    scope_.connect(players_.authority.partyControlChanged, soon);
+    scope_.connect(parts_.session.changed, soon);
+    scope_.connect(parts_.session.positionChanged, [this] { followPosition(); });
+    scope_.connect(parts_.party.changed, soon);
+    scope_.connect(coordinator_.changed, soon);
+    refresh();
+}
+
+bool NowPlaying::isRemote() const
+{
+    return parts_.session.isRemote() && !parts_.party.playsHere() && !players_.music.radio();
+}
+
+bool NowPlaying::isVideoHere() const
+{
+    return coordinator_.isVideoOpen() && !isRemote();
+}
+
+double NowPlaying::position() const
+{
+    if (isRemote()) return std::max(0.0, parts_.session.position());
+    return std::max(0.0, isVideoHere() ? players_.video.position() : players_.music.position());
+}
+
+PlayingItem NowPlaying::read() const
+{
+    PlayingItem item;
+    if (isRemote()) readRemote(item);
+    else if (isVideoHere()) readVideo(item);
+    else if (players_.music.radio()) readStation(item);
+    else readSong(item);
+    if (item.kind == PlayingItem::Kind::None) return {};
+
+    const bool hasControl = players_.authority.hasControl();
+    item.canSkip = item.kind == PlayingItem::Kind::Song && hasControl;
+    // The menu of a disc loops through scenes that have no place to seek to.
+    const bool isMenu = item.kind == PlayingItem::Kind::Video && !item.remote && players_.video.isPresentation();
+    item.canSeek = hasControl && item.duration > 0 && !isMenu;
+    if (std::string artwork = parts_.party.artworkPath(); !artwork.empty()) item.artworkUrl = std::move(artwork);
+    return item;
+}
+
+void NowPlaying::readSong(PlayingItem &item) const
+{
+    // Nothing is loaded after a start or a stop, but the queue still has its place.
+    const Json loaded = players_.music.currentTrack();
+    const Json &track = loaded.empty() ? players_.queue.currentTrack() : loaded;
+    if (track.empty()) return;
+    item.kind = PlayingItem::Kind::Song;
+    item.id = track["publicId"].string();
+    item.title = track["title"].string();
+    item.subtitle = track["artistName"].string();
+    item.album = track["albumName"].string();
+    item.artworkUrl = artworkOf(track);
+    item.playing = isActive(players_.music.state());
+    item.duration = players_.music.duration() > 0 ? players_.music.duration() : track["length"].number();
+    item.volume = players_.music.volume();
+}
+
+void NowPlaying::readStation(PlayingItem &item) const
+{
+    const RadioStream &stream = *players_.music.radio();
+    const Json &station = players_.radio.station();
+    item.kind = PlayingItem::Kind::Station;
+    item.id = "radio:" + stream.stationId;
+    item.title = stream.title;
+    if (station["publicId"].string() == stream.stationId) item.subtitle = station["placeText"].string();
+    if (item.subtitle.empty()) item.subtitle = "Radio";
+    item.album = "Live radio";
+    item.artworkUrl = stream.artworkUrl;
+    item.live = true;
+    item.playing = isActive(players_.music.state());
+    item.volume = players_.music.volume();
+}
+
+void NowPlaying::readVideo(PlayingItem &item) const
+{
+    const VideoPlayback &video = players_.video;
+    item.kind = PlayingItem::Kind::Video;
+    item.id = "video:" + video.request().videoId;
+    item.title = coordinator_.videoTitle().empty() ? "Video" : coordinator_.videoTitle();
+    item.subtitle = "Video";
+    item.artworkUrl = videoArtwork_;
+    item.playing = isActive(video.state());
+    item.duration = video.duration();
+    item.volume = video.volume();
+}
+
+void NowPlaying::readRemote(PlayingItem &item) const
+{
+    const PlaybackSessionClient &session = parts_.session;
+    if (session.remoteKind() == "video") {
+        item.kind = PlayingItem::Kind::Video;
+        item.id = "video:" + session.videoTitle();
+        item.title = session.videoTitle().empty() ? "Video" : session.videoTitle();
+        item.subtitle = "Video";
+        item.artworkUrl = session.videoArtworkUrl();
+    } else {
+        readSong(item);
+    }
+    item.remote = true;
+    item.playing = session.isPlaying();
+    item.duration = session.duration();
+    item.volume = session.volume().value_or(1);
+}
+
+void NowPlaying::refreshSoon()
+{
+    if (std::exchange(refreshing_, true)) return;
+    scope_.post(loop_, [this] { refresh(); });
+}
+
+void NowPlaying::refresh()
+{
+    refreshing_ = false;
+    askArtwork();
+    PlayingItem item = read();
+    const bool isNew = item != item_;
+    item_ = std::move(item);
+    auto tell = scope_.callback([this] { changed(); });
+    followPosition();
+    if (isNew) tell();
+}
+
+void NowPlaying::askArtwork()
+{
+    const VideoRequest &request = players_.videoSession.request();
+    if (!isVideoHere() || coordinator_.showsParty() || request.videoId == artworkVideo_) return;
+    artworkVideo_ = request.videoId;
+    videoArtwork_.clear();
+    artworkAnswer_.restart();
+    readVideoTitle(loop_, coordinator_.account().api, videoMedia(request.videoId, request.titleKind, request.titleId),
+                   artworkAnswer_.callback([this](const VideoTitle &title) {
+                       videoArtwork_ = title.artworkUrl;
+                       refreshSoon();
+                   }));
+}
+
+void NowPlaying::followPosition()
+{
+    const MonotonicTime now = loop_.now();
+    const double elapsed = item_.playing ? std::chrono::duration<double>(now - lastPositionAt_).count() : 0;
+    const double expected = lastPosition_ + elapsed;
+    lastPosition_ = position();
+    lastPositionAt_ = now;
+    const bool isJump = std::abs(lastPosition_ - expected) > kJumpSeconds;
+    auto tell = scope_.callback([this] { positionChanged(); });
+    if (isJump) jumped();
+    tell();
+}
+
+void NowPlaying::play()
+{
+    if (isVideoHere()) players_.video.resume();
+    else if (players_.radio.state() == RadioPlayer::State::Failed) togglePause();
+    else players_.music.play();
+}
+
+void NowPlaying::pause()
+{
+    if (isVideoHere()) players_.video.pause();
+    else players_.music.pause();
+}
+
+void NowPlaying::togglePause()
+{
+    if (isVideoHere()) return players_.video.togglePause();
+    // A station whose streams have all failed has nothing to resume.
+    if (players_.radio.state() != RadioPlayer::State::Failed) return players_.music.togglePause();
+    // The station was playable before, and a new failure shows in the radio's state.
+    [[maybe_unused]] const auto started = players_.radio.play(players_.radio.station());
+}
+
+void NowPlaying::next()
+{
+    if (item_.canSkip) players_.music.next();
+}
+
+void NowPlaying::previous()
+{
+    if (item_.canSkip) players_.music.previous();
+}
+
+void NowPlaying::seek(double seconds)
+{
+    if (!item_.canSeek || !std::isfinite(seconds)) return;
+    const double target = std::clamp(seconds, 0.0, item_.duration);
+    if (isVideoHere()) players_.video.seek(target);
+    else players_.music.seek(target);
+}
+
+void NowPlaying::setVolume(double volume)
+{
+    if (isVideoHere()) players_.video.setVolume(volume);
+    else players_.music.setVolume(volume);
+}
+
+} // namespace baander::client

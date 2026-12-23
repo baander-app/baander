@@ -127,11 +127,11 @@ baander_client *baander_client_create(const baander_platform *platform)
     return created([&] { return makeClient(platform, std::nullopt); });
 }
 
-baander_client *baander_client_create_for_household(const baander_platform *platform, const baander_household *household)
+baander_client *baander_client_create_for_household(const baander_platform *platform, const baander_pin_hasher *pin_hasher)
 {
     return created([&]() -> std::unique_ptr<baander_client> {
-        auto copy = copyOf(household);
-        return copy ? makeClient(platform, std::move(copy)) : nullptr;
+        auto household = householdWith(pin_hasher);
+        return household ? makeClient(platform, std::move(household)) : nullptr;
     });
 }
 

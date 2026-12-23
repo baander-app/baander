@@ -80,3 +80,22 @@ TEST_CASE("a series and its episodes need an id")
     CHECK(episode->videos.at(0).positionSeconds == 1200);
     CHECK_FALSE(readEpisode(Json::object({{"name", "Without an id"}})));
 }
+
+TEST_CASE("what was read is written with the server's members")
+{
+    const ViewingItem item{.titleKind = "episode", .titleId = "e", .videoId = "v", .title = "Pilot", .seasonNumber = 2, .positionSeconds = 42.4,
+                           .lastPlayedAt = parseIsoTime("2026-12-18T20:00:00Z")};
+    CHECK(readViewingItem(toJson(item)) == item);
+    CHECK(toJson(item)["lastPlayedAt"].string() == "2026-12-18T20:00:00.000Z");
+    CHECK(toJson(item)["seriesTitle"].isNull());
+
+    const VideoFile disc{.publicId = "v", .duration = 6900, .sourceKind = "disc", .discFormat = "bluray", .hasDiscMenu = true, .playable = false, .unavailableReason = "encrypted"};
+    const Movie movie{.publicId = "arrival", .title = "Arrival", .year = 2016, .rating = 7.6, .watched = true, .genres = {{.slug = "sci-fi", .name = "Science Fiction"}}, .videos = {disc}};
+    CHECK(readMovie(toJson(movie)) == movie);
+    const Series series{.publicId = "severance", .name = "Severance", .unseasonedCount = 2, .seasons = {{.publicId = "one", .number = 1, .ownedCount = 9}}};
+    CHECK(readSeries(toJson(series)) == series);
+    const Episode episode{.publicId = "e", .name = "Pilot", .absoluteNumber = 14, .seasonPublicId = "one", .progress = 0.5, .videos = {disc}};
+    CHECK(readEpisode(toJson(episode)) == episode);
+    const Credit credit{.publicId = "c", .name = "Amy Adams", .role = "Actor", .characterName = "Louise Banks"};
+    CHECK(readCredit(toJson(credit)) == credit);
+}

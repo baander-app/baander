@@ -4,9 +4,11 @@
 #include "app/ui_mode_store.h"
 #include "platform/single_instance.h"
 #include "platform/sleep_inhibitor.h"
+#include "platform/wake_monitor.h"
 
 #include <QApplication>
 #include <QDBusConnection>
+#include <QDBusMessage>
 #include <QFileOpenEvent>
 #include <QIcon>
 #include <QPixmap>
@@ -14,6 +16,7 @@
 using baander::platform::ApplicationMenu;
 using baander::platform::SingleInstance;
 using baander::platform::SleepInhibitor;
+using baander::platform::WakeMonitor;
 
 /** Stands in for the desktop's screen saver on the private session bus that CTest starts. */
 class FakeScreenSaver : public QObject
@@ -45,6 +48,7 @@ private slots:
         QVERIFY2(bus_.isConnected(), "CTest runs this under dbus-run-session.");
         QVERIFY(bus_.registerObject(u"/org/freedesktop/ScreenSaver"_s, &screenSaver_, QDBusConnection::ExportAllSlots));
         QVERIFY(bus_.registerService(u"org.freedesktop.ScreenSaver"_s));
+        QVERIFY(bus_.registerService(u"org.freedesktop.login1"_s));
         QPixmap icon(16, 16);
         icon.fill(Qt::red);
         QApplication::setWindowIcon(icon);
@@ -112,6 +116,21 @@ private slots:
         QTRY_VERIFY(screenSaver_.holds.isEmpty());
     }
 
+    void theEndOfASleepIsTold()
+    {
+        WakeMonitor monitor;
+        QSignalSpy woke(&monitor, &WakeMonitor::woke);
+        const auto prepareForSleep = [this](bool starting) {
+            return bus_.send(QDBusMessage::createSignal(u"/org/freedesktop/login1"_s, u"org.freedesktop.login1.Manager"_s, u"PrepareForSleep"_s)
+                             << starting);
+        };
+        QVERIFY(prepareForSleep(true));
+        QVERIFY(prepareForSleep(false));
+        QTRY_COMPARE(woke.size(), 1);
+        QTest::qWait(50);
+        QCOMPARE(woke.size(), 1);
+    }
+
     void aLaterStartAndALinkShowTheWindow()
     {
         QSignalSpy shows(system_->menu(), &ApplicationMenu::showRequested);
@@ -132,6 +151,8 @@ private slots:
     }
 
 private:
+    /** The private bus is the system's as well, with this test as its logind. libdbus reads the address with its first connection. */
+    const bool systemBus_ = qputenv("DBUS_SYSTEM_BUS_ADDRESS", qgetenv("DBUS_SESSION_BUS_ADDRESS"));
     QDBusConnection bus_ = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"screen-saver"_s);
     FakeScreenSaver screenSaver_;
     std::unique_ptr<QTemporaryDir> directory_;

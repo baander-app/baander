@@ -92,6 +92,7 @@ TEST_CASE("a client needs the whole table")
     SUBCASE("with a player that can select what it says it can") { app.player.select_track = nullptr; }
     SUBCASE("with a player that can show the subtitles it says it can") { app.player.show_subtitle_file = nullptr; }
     SUBCASE("with a place for the bytes of a player's buffer") { app.platform.http_receive = nullptr; }
+    SUBCASE("with a device in JSON") { app.platform.device = bytes("tv"); }
     CHECK(app.create() == nullptr);
     CHECK(app.releases == 0);
     CHECK(baander_client_interface() == BAANDER_CLIENT_INTERFACE);
@@ -646,27 +647,24 @@ TEST_CASE_FIXTURE(Fixture, "a request fills a buffer of the player")
     CHECK(app.cancelled.empty());
 }
 
-TEST_CASE("the client of a household needs its whole table too")
+TEST_CASE("the client of a household needs a hasher that is whole, or none")
 {
     FakeApp app;
     baander_pin_hasher hasher{.size = sizeof(hasher), .argon2id = [](void *, const baander_pin *, baander_output *) { return std::int32_t(BAANDER_DONE); }};
-    baander_household household{.size = sizeof(household), .device_name = bytes("Hall"), .pin_hasher = &hasher};
-    CHECK(baander_client_create_for_household(&app.platform, nullptr) == nullptr);
-    CHECK(baander_client_create_for_household(nullptr, &household) == nullptr);
-    SUBCASE("a smaller household")
+    CHECK(baander_client_create_for_household(nullptr, &hasher) == nullptr);
+    SUBCASE("a smaller table")
     {
-        household.size -= 1;
-        CHECK(baander_client_create_for_household(&app.platform, &household) == nullptr);
+        hasher.size -= 1;
+        CHECK(baander_client_create_for_household(&app.platform, &hasher) == nullptr);
     }
     SUBCASE("a hasher that cannot hash")
     {
         hasher.argon2id = nullptr;
-        CHECK(baander_client_create_for_household(&app.platform, &household) == nullptr);
+        CHECK(baander_client_create_for_household(&app.platform, &hasher) == nullptr);
     }
     SUBCASE("a hasher is not needed")
     {
-        household.pin_hasher = nullptr;
-        app.client = baander_client_create_for_household(&app.platform, &household);
+        app.client = baander_client_create_for_household(&app.platform, nullptr);
         REQUIRE(app.client != nullptr);
         const std::int64_t members = app.call("members");
         app.run();

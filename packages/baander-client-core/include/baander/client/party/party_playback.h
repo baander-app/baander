@@ -123,6 +123,8 @@ private:
         /** Other members hold all of the party's streams. */
         bool noStream = false;
         std::optional<MonotonicTime> seekStartedAt;
+        /** The position that the paused media was last sent to. */
+        std::optional<double> restsAt;
         std::optional<MonotonicTime> reportedAt;
         std::string reportedItem;
     };

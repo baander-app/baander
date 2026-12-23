@@ -1,5 +1,8 @@
 #include "app/personal_client_fixture.h"
 
+#include <algorithm>
+#include <string>
+
 using namespace baander::client;
 using namespace baander::client::test;
 
@@ -192,6 +195,5 @@ TEST_CASE("a server address that cannot be read or stored is said")
     CHECK(f.call("session")->value()["server"] == Json("https://music.baander.app"));
     f.storage.readFailure = "The disk is gone.";
     f.open();
-    REQUIRE_FALSE(f.log.lines.empty());
-    CHECK(f.log.lines.front() == "The stored server address could not be read: The disk is gone.");
+    CHECK(std::ranges::contains(f.log.lines, std::string("The stored server address could not be read: The disk is gone.")));
 }

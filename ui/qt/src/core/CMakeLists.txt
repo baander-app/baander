@@ -53,8 +53,6 @@ qt_add_library(core STATIC
     catalog_detail_model.cpp catalog_detail_model.h
     catalog_search_model.cpp catalog_search_model.h
     lyrics_model.cpp lyrics_model.h
-    viewing_model.cpp viewing_model.h
-    viewing_client.cpp viewing_client.h
 )
 target_include_directories(core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(core PUBLIC baander::client Qt6::Core Qt6::Network Qt6::WebSockets PRIVATE OpenSSL::Crypto)

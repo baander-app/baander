@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Components
 import Baander.Desktop.Shell
+import "fake_now_playing.js" as FakeNowPlaying
 
 /** What the shell shows of the engine's radio player, whose rules are those of the client core. */
 TestCase {
@@ -24,6 +25,7 @@ TestCase {
     Component {
         id: controllerComponent
         QtObject {
+            readonly property var nowPlaying: FakeNowPlaying.of({ playbackSession: playbackSession, playbackQueue: playbackQueue, musicEngine: musicEngine })
             property var playbackSession: null
             property QtObject playbackQueue: QtObject {
                 property var queue: [{ title: "Track One", artistName: "ABBA", publicId: "song-1", length: 200 }]

@@ -41,11 +41,7 @@ double lengthOf(const Json &song)
     return song["length"].isNull() ? song["duration"].number() : song["length"].number();
 }
 
-/**
- * The address of a song's cover. Most answers name only the album, whose cover has an address of its own;
- * one that has a `coverImage` of null says that there is none.
- */
-std::string songArtwork(const Json &song, const std::string &albumId)
+std::string coverOf(const Json &song, const std::string &albumId)
 {
     if (song.contains("coverImage")) return firstOf(song["coverImage"], {"url"});
     return albumId.empty() ? std::string() : "/api/albums/" + percentEncoded(albumId) + "/cover?preset=small";
@@ -119,15 +115,21 @@ Json trackFromSong(const Json &song, const Json &from)
     });
     if (std::string artistId = either("artistId"); !artistId.empty()) track.set("artistId", std::move(artistId));
     std::string artwork = from["artworkUrl"].string();
-    if (artwork.empty()) artwork = song.contains("artworkUrl") ? song["artworkUrl"].string() : songArtwork(song, albumId);
+    if (artwork.empty()) artwork = song.contains("artworkUrl") ? song["artworkUrl"].string() : coverOf(song, albumId);
     if (!artwork.empty()) track.set("artworkUrl", std::move(artwork));
     return track;
+}
+
+std::string artworkOf(const Json &track)
+{
+    const auto artwork = track["artworkUrl"].maybeString();
+    return artwork ? *artwork : coverOf(track, firstOf(track, {"albumId", "albumPublicId"}));
 }
 
 void describeSong(Json &song)
 {
     const std::int64_t kilobits = std::llround(song["bitrate"].number() / 1000);
-    song.set("artworkUrl", songArtwork(song, firstOf(song, {"albumId", "albumPublicId"})));
+    song.set("artworkUrl", coverOf(song, firstOf(song, {"albumId", "albumPublicId"})));
     song.set("lengthText", knownLength(lengthOf(song)));
     song.set("bitrateText", kilobits > 0 ? std::to_string(kilobits) + " kbps" : "");
 }

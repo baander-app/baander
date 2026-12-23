@@ -221,7 +221,7 @@ public:
     Q_INVOKABLE void seekRelative(double deltaSeconds);
     Q_INVOKABLE void stop();
     /** For the moment after a sleep, in which no timer ran. */
-    Q_INVOKABLE void checkDeliveryExpiry();
+    void checkDeliveryExpiry();
     Q_INVOKABLE void retry();
     /** Switches the manual quality tier at the current position, preserving pause; empty or auto clears it. */
     Q_INVOKABLE bool selectQualityTier(const QString &qualityTier);

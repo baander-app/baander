@@ -61,6 +61,7 @@ class VideoPlayerSession : public QObject
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 
 public:
+    client::VideoSession &coreSession() { return session_; }
     /** The engine outlives the session. */
     explicit VideoPlayerSession(VideoPlaybackEngine *engine, QObject *parent = nullptr);
 

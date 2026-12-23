@@ -2,6 +2,7 @@
 
 #include "baander_client.h"
 
+#include "baander/client/app/personal_player.h"
 #include "baander/client/base/loop.h"
 #include "baander/client/platform/http.h"
 #include "baander/client/platform/keys.h"
@@ -40,6 +41,7 @@ struct Platform
 {
     baander_platform table{};
     std::optional<baander_player> player;
+    AppDevice device;
     bool ended = false;
     std::int64_t lastId = 0;
     std::set<std::int64_t> openKeys;
@@ -48,7 +50,7 @@ struct Platform
     void closeKeys();
 };
 
-/** Nothing when a function is missing or a table is smaller than the core's. */
+/** Nothing when a function is missing, a table is smaller than the core's or the device is not described in JSON. */
 std::unique_ptr<Platform> copyOf(const baander_platform *table);
 
 class PlatformHost final : public LoopHost

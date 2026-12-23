@@ -4,6 +4,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Shell
 import Baander.Test
+import "fake_now_playing.js" as FakeNowPlaying
 
 TestCase {
     id: testCase
@@ -106,6 +107,7 @@ TestCase {
                 function lineIndexForPosition(value) { return currentLine; }
                 function reload() { reloadCount += 1; }
             }
+            readonly property var nowPlaying: FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: musicEngine, videoEngine: videoEngine, playerOpen: playerOpen })
             property bool playerOpen: false
             property string noticeMessage: ""
         }

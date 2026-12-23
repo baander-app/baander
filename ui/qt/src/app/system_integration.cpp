@@ -25,12 +25,14 @@ SystemIntegration::SystemIntegration(AppController *controller, UiModeStore *uiM
     connect(uiMode, &UiModeStore::modeChanged, this, showTray);
     showTray();
 
-    const playback::VideoPlaybackEngine *video = &controller->videoEngine();
+    playback::VideoPlaybackEngine *video = &controller->videoEngine();
     connect(video, &playback::VideoPlaybackEngine::stateChanged, this, [this, video] {
         // While a playing video waits for more data the display must not sleep either.
         const QString state = video->state();
         sleepInhibitor_.setActive(state == QStringLiteral("playing") || state == QStringLiteral("loading"));
     });
+
+    connect(&wakeMonitor_, &platform::WakeMonitor::woke, video, &playback::VideoPlaybackEngine::checkDeliveryExpiry);
 
     connect(instance, &platform::SingleInstance::showRequested, this, [this](const QByteArray &activationToken) {
         // Qt's Wayland platform hands this variable to the compositor with the next activation.

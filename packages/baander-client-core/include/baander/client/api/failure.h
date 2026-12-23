@@ -33,6 +33,9 @@ inline constexpr const char *kNoClient = "No authenticated API client is availab
 /** A failure of the client's own. */
 Failure failure(std::string code, std::string message);
 
+/** Whether the server is away or starting, so that the same request may succeed once it is back. */
+bool isUnreachable(const Failure &failure);
+
 /** The message, and how long to wait before another try when the server asked for that. */
 std::string sentence(const Failure &failure);
 

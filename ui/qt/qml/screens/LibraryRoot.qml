@@ -18,6 +18,7 @@ FocusScope {
     property var searchModel: null
     property var playbackQueue: null
     property var engine: null
+    property var nowPlaying: ({})
     property var lyricsModel: null
     property bool autoOpenMusic: true
 
@@ -143,6 +144,7 @@ FocusScope {
         NowPlayingScreen {
             playbackQueue: root.playbackQueue
             engine: root.engine
+            nowPlaying: root.nowPlaying
             lyricsModel: root.lyricsModel
             onBackRequested: root.pop()
         }

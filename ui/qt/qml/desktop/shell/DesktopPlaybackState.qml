@@ -2,13 +2,9 @@ import QtQuick
 import Baander.Desktop.Components
 
 /**
- * Read/write projection of the shared AppController playback objects (PlaybackQueue,
- * MusicEngine, VideoPlaybackEngine and LyricsModel) for the desktop shell panels and bar.
- *
- * While another device plays the account's session, the state comes from `playbackSession`. The
- * controls still call the music engine, which hands them to that device; the queue is its queue.
- * A party that plays on this device comes first: its song or video is in the engines, and they hand
- * the controls to the party.
+ * What the player bar and its panels show and control. `controller.nowPlaying` says what plays and where; its
+ * volume, its place in the queue and its sound are those of the player it names. The controls call this
+ * device's players, which hand them to the other device or to the party that plays here.
  */
 QtObject {
     id: root
@@ -23,20 +19,12 @@ QtObject {
 
     readonly property var session: controller && controller.playbackSession ? controller.playbackSession : null
     readonly property var party: controller && controller.party ? controller.party : null
-    readonly property bool remote: root.session !== null && root.session.remote === true
-        && !(root.party !== null && root.party.playsHere === true)
-        // A radio stream always plays here, and the engine keeps its controls.
-        && !(root.musicEngine !== null && root.musicEngine.radioActive === true)
+    /** The members of the client core's PlayingItem, which every part of the app shows. */
+    readonly property var item: controller && controller.nowPlaying ? controller.nowPlaying : ({})
+    readonly property bool remote: root.item.remote === true
     /** Another device plays a video, which has no previous or next track. */
-    readonly property bool remoteVideo: root.remote && root.session.remoteKind === "video"
-
-    readonly property bool videoActive: {
-        if (root.remote) return false;
-        if (!controller || controller.playerOpen !== true || !videoEngine) return false;
-        if (videoEngine.title !== undefined && String(videoEngine.title).length > 0) return true;
-        return videoEngine.state === "playing" || videoEngine.state === "paused"
-            || videoEngine.state === "loading" || videoEngine.state === "negotiating";
-    }
+    readonly property bool remoteVideo: root.remote && root.item.kind === "video"
+    readonly property bool videoActive: !root.remote && root.item.kind === "video"
 
     readonly property var queueTrack: playbackQueue && playbackQueue.currentTrack ? playbackQueue.currentTrack : ({})
     readonly property var track: {
@@ -49,56 +37,17 @@ QtObject {
         return queueTrack;
     }
     /** `track` is a radio station, which has no position, neighbours or lyrics. */
-    readonly property bool radio: !root.videoActive && root.track.isRadio === true
+    readonly property bool radio: root.item.kind === "station"
     /** The station with its logo, country and genres, which `track` leaves out. */
     readonly property var station: root.radio && DesktopRadio.stationId === root.track.stationId ? DesktopRadio.station : null
     readonly property string trackId: {
         const item = root.track;
         return item && item.publicId ? String(item.publicId) : (item && item.songId ? String(item.songId) : "")
     }
-    readonly property string title: {
-        if (root.remoteVideo) return String(root.session.videoTitle);
-        if (root.videoActive) return String(videoEngine.title !== undefined ? videoEngine.title : "");
-        const item = root.track;
-        if (item && item.title !== undefined && item.title !== null && String(item.title).length > 0) return String(item.title);
-        if (root.playbackQueue && root.playbackQueue.currentTitle) return String(root.playbackQueue.currentTitle);
-        return "";
-    }
-    readonly property string artist: {
-        if (root.remoteVideo) return "Video";
-        if (root.videoActive) return "Video";
-        if (root.station) return String(root.station.placeText || "");
-        const item = root.track;
-        if (item && item.artistName) return String(item.artistName);
-        if (item && item.artist) return String(item.artist);
-        if (item && item.subtitle) return String(item.subtitle);
-        if (root.playbackQueue && root.playbackQueue.currentSubtitle) return String(root.playbackQueue.currentSubtitle);
-        return "";
-    }
-    readonly property string album: {
-        if (root.remoteVideo) return "";
-        if (root.videoActive) return root.describeVideoState();
-        const item = root.track;
-        if (item && item.albumName) return String(item.albumName);
-        if (item && item.album) return String(item.album);
-        return "";
-    }
-    readonly property string artworkSource: {
-        if (root.remoteVideo) return "";
-        if (root.videoActive) {
-            if (videoEngine && videoEngine.posterUrl) return String(videoEngine.posterUrl);
-        }
-        const item = root.track;
-        if (!item) return "";
-        if (item.artworkUrl) return String(item.artworkUrl);
-        if (item.artworkSource) return String(item.artworkSource);
-        if (item.coverUrl) return String(item.coverUrl);
-        if (item.albumCoverUrl) return String(item.albumCoverUrl);
-        if (item.coverImage && item.coverImage.url) return String(item.coverImage.url);
-        if (item.posterUrl) return String(item.posterUrl);
-        if (root.station && root.station.logo) return String(root.station.logo);
-        return "";
-    }
+    readonly property string title: root.item.title || ""
+    readonly property string artist: root.item.subtitle || ""
+    readonly property string album: root.videoActive ? root.describeVideoState() : (root.item.album || "")
+    readonly property string artworkSource: root.item.artworkUrl || ""
     readonly property string artworkIcon: root.radio ? "radio" : (root.videoActive || root.remoteVideo ? "movies" : "music")
     readonly property string sourceTitle: !root.radio && playbackQueue && playbackQueue.sourceTitle ? String(playbackQueue.sourceTitle) : ""
     readonly property var queueTracks: playbackQueue && playbackQueue.queue ? playbackQueue.queue : []
@@ -110,31 +59,14 @@ QtObject {
         return 0;
     }
     readonly property bool hasTrack: root.title.length > 0 || root.queueCount > 0
-    readonly property bool playing: {
-        if (!root.hasTrack) return false;
-        if (root.remote) return root.session.playing === true;
-        if (root.videoActive) {
-            if (videoEngine && typeof videoEngine.paused === "boolean") return !videoEngine.paused;
-            return videoEngine && (videoEngine.state === "playing" || videoEngine.state === "negotiating" || videoEngine.state === "loading");
-        }
-        if (musicEngine && musicEngine.state !== undefined) return musicEngine.state === "playing" || musicEngine.state === "loading";
-        return playbackQueue ? playbackQueue.playing === true : false;
-    }
+    readonly property bool playing: root.item.playing === true
     readonly property real position: {
         if (root.remote) return Math.max(0, Number(root.session.position) || 0);
         if (root.videoActive) return videoEngine && isFinite(Number(videoEngine.position)) ? Math.max(0, Number(videoEngine.position)) : 0;
         if (musicEngine && musicEngine.position !== undefined && isFinite(Number(musicEngine.position))) return Math.max(0, Number(musicEngine.position));
         return 0;
     }
-    readonly property real duration: {
-        if (root.remote) return Math.max(0, Number(root.session.duration) || 0);
-        if (root.videoActive) return videoEngine && isFinite(Number(videoEngine.duration)) ? Math.max(0, Number(videoEngine.duration)) : 0;
-        if (musicEngine && isFinite(Number(musicEngine.duration)) && Number(musicEngine.duration) > 0) return Number(musicEngine.duration);
-        const item = root.track;
-        if (item && isFinite(Number(item.length)) && Number(item.length) > 0) return Number(item.length);
-        if (item && isFinite(Number(item.duration)) && Number(item.duration) > 0) return Number(item.duration);
-        return 0;
-    }
+    readonly property real duration: root.item.duration || 0
     readonly property real volume: {
         if (root.remote) return root.session.volume >= 0 ? root.session.volume : 1;
         const engine = root.videoActive ? root.videoEngine : root.musicEngine;
@@ -167,7 +99,6 @@ QtObject {
     readonly property string lyricsState: lyricsModel && lyricsModel.state !== undefined ? String(lyricsModel.state) : (lyricsModel ? "ready" : "idle")
     readonly property string lyricsError: lyricsModel && lyricsModel.errorMessage ? String(lyricsModel.errorMessage) : ""
     readonly property string plainLyrics: lyricsModel && lyricsModel.plainLyrics !== undefined ? String(lyricsModel.plainLyrics) : ""
-    readonly property string syncedLyrics: lyricsModel && lyricsModel.syncedLyrics !== undefined ? String(lyricsModel.syncedLyrics) : ""
     readonly property var lyricLines: {
         if (lyricsModel && lyricsModel.lines && lyricsModel.lines.length > 0) return lyricsModel.lines;
         return [];

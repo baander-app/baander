@@ -7,20 +7,34 @@ public protocol ClientServices: AnyObject {
     var storage: any PrivateStorage { get }
     /// The places where the app can keep private keys, the preferred one first. At least one.
     var keyStores: [any KeyStore] { get }
+    var device: DeviceDescription { get }
     /// One line, which never holds a token or a key.
     func log(_ line: String)
+}
+
+/// What the account's other devices and its list of sign-ins show of this one.
+public struct DeviceDescription: Sendable, Encodable {
+    public enum Kind: String, Sendable, Encodable {
+        case television = "tv"
+        case other = "browser"
+    }
+
+    public var name: String
+    public var kind: Kind
+
+    public init(name: String, kind: Kind) {
+        self.name = name
+        self.kind = kind
+    }
 }
 
 /// A device that several people share, such as a television. Its members sign in with a code that they
 /// approve on their phone.
 public struct Household {
-    /// Servers list the sign-ins of this device under it.
-    public let deviceName: String
     /// Nobody can have a PIN without it.
     public let pins: (any PINHashing)?
 
-    public init(deviceName: String, pins: (any PINHashing)? = nil) {
-        self.deviceName = deviceName
+    public init(pins: (any PINHashing)? = nil) {
         self.pins = pins
     }
 }

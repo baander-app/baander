@@ -87,6 +87,33 @@ and gives `titleRequest()` to `VideoSession` when `changed` says that the disc s
 `WatchTogether` in `src/members` is the group of members who watch on a shared device.
 `WatchTogetherReporter` sends the progress of the member who started to the others.
 
+## Which player plays
+
+Music, a radio station, a film, a disc's menu, a party and a player on another device compete for
+one listener. `DevicePlayers` names the players of this device, and four classes in `src/playback`
+decide between them:
+
+- `PlaybackCoordinator` starts what the listener chooses. Music that starts closes the film, and a
+  film stops the music and keeps its queue. While the device follows a party, a start waits until the
+  listener has chosen to leave the party, to add the song to it, or to cancel. The coordinator also
+  knows whose playback it is: `setAccount()` ends what the account before was playing and reports it
+  to that account.
+- `PlaybackCommands` carries out what the account's playback session asks of this device, and refuses
+  what this device cannot play before anything stops.
+- `DevicePartyPlayer` plays the item of a party beside the listener's own queue.
+- `NowPlaying` describes what plays, here or on another device: its kind, title, subtitle, cover and
+  times, and whether it can be skipped or moved in. The player bar, the full-screen page and the
+  system's media controls all read this description, so they show the same.
+
+An app with one `Player` for everything gives it to `PersonalClient`. `SharedPlayer` presents it to
+the core as one player for music and one for video, and `PersonalPlayer` keeps the four classes and
+the session of the signed-in account together. An app without a player is a remote control: it
+follows and controls the account's other devices, and the names that would play on this one do not exist.
+
+`TitlePages` in `src/library` has the pages of films and series that a television shows, and knows
+which video belongs to the title that is open. A change of the member empties the pages and reads
+them for the new one.
+
 ## Requests
 
 `ApiClient` sends every request to the server. It signs with a fresh DPoP proof, keeps the
@@ -265,6 +292,9 @@ int64_t session = baander_client_watch(client, name("session"), json(""));
 Each value or failure arrives as an event with the id that the call returned. An event can
 carry bytes beside its JSON, such as a cover.
 
+The table's `device` says in JSON how the account's other devices name this one, and what its
+player can play.
+
 - The core works inside `baander_client_run()` only. Every other function takes a note and
   asks for a wake-up, so an app may call it from inside a callback.
 - An app reports what became of a request with the id the core gave it. A report for a
@@ -295,11 +325,11 @@ let albums = client.watch("library.albums", ["sort": "title"], as: AlbumList.sel
 albums.more()       // when the end of the list comes into view
 ```
 
-A television passes a `Household` with its name. For PINs it also passes a `PINHashing`: the
-systems of Apple have no Argon2id, so the app brings a library for it.
+A television passes a `Household`. For PINs it has a `PINHashing`: the systems of Apple have
+no Argon2id, so the app brings a library for it.
 
 ```swift
-let client = BaanderClient(services: services, household: Household(deviceName: "Living room", pins: hasher))
+let client = BaanderClient(services: services, household: Household(pins: hasher))
 for try await pairing in client.watch("members.pair", as: Pairing.self) { show(pairing.code) }
 ```
 

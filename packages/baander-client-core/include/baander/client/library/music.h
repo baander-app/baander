@@ -15,6 +15,11 @@ namespace baander::client {
  * that does not say them itself. Its cover goes before the one a song is described with.
  */
 Json trackFromSong(const Json &song, const Json &from = {});
+/**
+ * The address of the cover of a song or of a track in a queue. Most answers name only the album, whose cover
+ * has an address of its own; one that has a `coverImage` of null says that there is none.
+ */
+std::string artworkOf(const Json &track);
 
 /**
  * These add to what the server says of an item. A row of a list gets what a row shows, and the one item

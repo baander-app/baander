@@ -24,15 +24,6 @@
 
 namespace baander::client {
 
-/** What a household's device is beside the services every client has. */
-struct HouseholdDevice
-{
-    /** Servers list the members' sign-ins under it. */
-    std::string name;
-    /** Null where the platform has none: the members have no PIN then. It has to outlive the client. */
-    PinHasher *pinHasher = nullptr;
-};
-
 /**
  * The client of a device that several people share, such as a television. Its members sign in by approving
  * a code on another device and take turns at it.
@@ -48,7 +39,8 @@ struct HouseholdDevice
 class HouseholdClient final : public AppClient
 {
 public:
-    HouseholdClient(const ClientServices &services, const HouseholdDevice &device, Registry &names);
+    /** The members have no PIN without a hasher, which has to outlive the client. */
+    HouseholdClient(const ClientServices &services, PinHasher *pinHasher, Registry &names);
     ~HouseholdClient() override;
 
 private:

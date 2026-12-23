@@ -2,9 +2,6 @@ qt_add_library(appsupport STATIC
     app_controller.cpp app_controller.h
     display_identifier.cpp display_identifier.h
     ui_mode_store.cpp ui_mode_store.h
-    party_player.cpp party_player.h
-    playback_adapter.cpp playback_adapter.h
-    viewing_bridge.cpp viewing_bridge.h
     now_playing.cpp now_playing.h
     system_integration.cpp system_integration.h
     termination_signals.cpp termination_signals.h)

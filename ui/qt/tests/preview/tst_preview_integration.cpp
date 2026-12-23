@@ -3,6 +3,7 @@
 
 #include "core/active_member.h"
 #include "core/bridge/convert.h"
+#include "core/bridge/qt_loop_host.h"
 #include "core/catalog_detail_model.h"
 #include "core/catalog_grid_model.h"
 #include "core/catalog_home_model.h"
@@ -14,8 +15,9 @@
 #include "core/member_live_sessions.h"
 #include "core/playback_adapter.h"
 #include "core/send_arbitrator.h"
-#include "core/viewing_client.h"
 #include "core/watch_together.h"
+
+#include "baander/client/media/viewing_client.h"
 
 #include <QElapsedTimer>
 #include <QDir>
@@ -41,6 +43,7 @@
 using namespace Qt::StringLiterals;
 using namespace baander::core;
 using namespace preview_test;
+namespace client = baander::client;
 
 namespace {
 
@@ -1415,36 +1418,26 @@ void PreviewIntegrationTest::musicCatalogMatchesPreviewLibrary()
         QVERIFY(playlistDeleted);
     }
 
-    ViewingClient viewing(api);
-    bool continueDone = false;
-    bool continueOk = false;
-    QList<ViewingItem> continueItems;
-    QString continueError;
-    viewing.fetchContinueWatching(u"movie"_s, [&](bool ok, const QList<ViewingItem> &items, const QString &message) {
-        continueDone = true;
-        continueOk = ok;
-        continueItems = items;
-        continueError = message;
-    });
-    QVERIFY2(PreviewServerFixture::waitUntil([&] { return continueDone; }, 10000),
+    client::ViewingClient viewing(appLoop(), api->coreClient());
+    using Rows = std::expected<std::vector<client::ViewingItem>, client::Failure>;
+    std::optional<Rows> continued;
+    viewing.fetchContinueWatching("movie", [&](const Rows &answer) { continued = answer; });
+    QVERIFY2(PreviewServerFixture::waitUntil([&] { return continued.has_value(); }, 10000),
              "Continue Watching request did not finish");
-    QVERIFY2(continueOk, qPrintable(continueError));
-    QVERIFY(continueItems.isEmpty());
+    QVERIFY2(continued->has_value(), continued->has_value() ? "" : continued->error().message.c_str());
+    // Another run may have left a film half watched.
+    for (const client::ViewingItem &film : continued->value()) {
+        QCOMPARE(film.titleKind, std::string("movie"));
+        QVERIFY(!film.titleId.empty() && !film.videoId.empty() && !film.title.empty());
+        QVERIFY(film.positionSeconds > 0);
+    }
 
-    bool upNextDone = false;
-    bool upNextOk = false;
-    QList<ViewingItem> upNextItems;
-    QString upNextError;
-    viewing.fetchUpNext([&](bool ok, const QList<ViewingItem> &items, const QString &message) {
-        upNextDone = true;
-        upNextOk = ok;
-        upNextItems = items;
-        upNextError = message;
-    });
-    QVERIFY2(PreviewServerFixture::waitUntil([&] { return upNextDone; }, 10000),
+    std::optional<Rows> upNext;
+    viewing.fetchUpNext([&](const Rows &answer) { upNext = answer; });
+    QVERIFY2(PreviewServerFixture::waitUntil([&] { return upNext.has_value(); }, 10000),
              "Up Next request did not finish");
-    QVERIFY2(upNextOk, qPrintable(upNextError));
-    QVERIFY(upNextItems.isEmpty());
+    QVERIFY2(upNext->has_value(), upNext->has_value() ? "" : upNext->error().message.c_str());
+    QVERIFY(upNext->value().empty());
 }
 
 void PreviewIntegrationTest::anotherMemberSendDeclinesAndRefusesBusyOnPreview()

@@ -12,6 +12,7 @@ final class FakeServices: ClientServices {
     var networking: any Networking { network }
     var storage: any PrivateStorage { entries }
     var keyStores: [any KeyStore] { [keys] }
+    let device = DeviceDescription(name: "Living room", kind: .television)
     func log(_ line: String) { lines.append(line) }
 }
 
