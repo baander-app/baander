@@ -6,7 +6,7 @@
 
 namespace baander::client {
 
-PersonalClient::PersonalClient(const Services &services, Registry &names)
+PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
     : keys_(services.keyStores)
     , server_(services.storage)
     , session_(services.loop, services.http, services.http, services.storage, keys_, services.log)
@@ -15,7 +15,8 @@ PersonalClient::PersonalClient(const Services &services, Registry &names)
     , live_(session_, updates_)
 {
     addSessionNames(names, services.loop, session_, server_);
-    addLiveNames(names, services.loop, live_);
+    addLiveStates(names, services.loop, updates_);
+    addPauseNames(names, [this] { live_.pause(); }, [this] { live_.resume(); });
     addServerNames(names, services.loop, session_, updates_);
 
     keys_.probe();

@@ -195,6 +195,30 @@ TEST_CASE_FIXTURE(Fixture, "A change of rights is read before anything is announ
     CHECK(webSocket.count() == 1);
 }
 
+TEST_CASE_FIXTURE(Fixture, "A device that may not read its rights gets them with a new subscription")
+{
+    families = {"playlists", "catalog"};
+    becomeCurrent();
+    families = {"playlists"};
+    fingerprint = "cccccccccccccccc";
+    tell("live.reset", {"playlists", "catalog"}, 2);
+    http.last().answer(403);
+    CHECK(webSocket.last().gone);
+    CHECK(status() == "degraded");
+    CHECK(changes.empty());
+    // Without a connection it asks over HTTP too. A refusal there does not begin a third connection.
+    REQUIRE(recoveries() == 2);
+    http.at(http.count() - 2).answer(403);
+    CHECK(ticketsAsked() == 2);
+    giveTicket().open();
+    subscription = std::string(32, 'c');
+    tell("live.ready", families);
+    CHECK(status() == "current");
+    CHECK(changes == std::vector<Names>{{"catalog", "activity", "playlists", "libraries", "lyrics", "recommendations"}});
+    clock.advance(14s);
+    CHECK(webSocket.count() == 2);
+}
+
 TEST_CASE_FIXTURE(Fixture, "Other rights after a loss also name the families they took away")
 {
     families = {"playlists", "admin-jobs"};

@@ -11,6 +11,33 @@ public protocol ClientServices: AnyObject {
     func log(_ line: String)
 }
 
+/// A device that several people share, such as a television. Its members sign in with a code that they
+/// approve on their phone.
+public struct Household {
+    /// Servers list the sign-ins of this device under it.
+    public let deviceName: String
+    /// Nobody can have a PIN without it.
+    public let pins: (any PINHashing)?
+
+    public init(deviceName: String, pins: (any PINHashing)? = nil) {
+        self.deviceName = deviceName
+        self.pins = pins
+    }
+}
+
+public struct Argon2Cost: Sendable, Equatable {
+    public let memoryKiB: Int
+    public let iterations: Int
+    public let lanes: Int
+}
+
+/// Argon2id of version 1.3 (RFC 9106), from a library of the app's choice: the systems have none.
+@MainActor
+public protocol PINHashing: AnyObject {
+    /// This many bytes of the hash. The core waits for them.
+    func argon2id(_ pin: Data, salt: Data, cost: Argon2Cost, count: Int) throws(ServiceError) -> Data
+}
+
 // MARK: - Networking
 
 public typealias RequestID = Int64

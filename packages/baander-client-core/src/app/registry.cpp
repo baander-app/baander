@@ -23,6 +23,16 @@ void Registry::addState(std::string name, Start follow)
     entries_.insert_or_assign(std::move(name), Entry{.start = std::move(follow), .isState = true});
 }
 
+void Registry::addNamesOf(const Registry &other, std::function<Connection(const std::string &name, const NamedCall &, Report)> start)
+{
+    for (const auto &[name, entry] : other.entries_) {
+        entries_.insert_or_assign(name, Entry{
+            .start = [name, start](const NamedCall &call, Report report) { return start(name, call, std::move(report)); },
+            .isState = entry.isState,
+        });
+    }
+}
+
 void Registry::Follower::look()
 {
     if (std::exchange(looking, true)) return;

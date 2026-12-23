@@ -7,7 +7,7 @@
 
 namespace baander::client {
 
-Parties::Parties(AccountSession &session, PartyClient *followed)
+Parties::Parties(SignedInAccount &session, PartyClient *followed)
     : session_(session)
     , followed_(followed)
 {

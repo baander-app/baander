@@ -3,6 +3,8 @@
 #include "c/client.h"
 
 #include <exception>
+#include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +28,26 @@ Result entered(baander_client *client, Result fallback, Function function) noexc
         client->fault(0, "unknown exception");
     }
     return fallback;
+}
+
+std::unique_ptr<baander_client> makeClient(const baander_platform *platform, std::optional<Household> household)
+{
+    auto copy = copyOf(platform);
+    if (!copy) return nullptr;
+    auto client = std::make_unique<baander_client>(std::move(copy), std::move(household));
+    client->setUp();
+    return client;
+}
+
+/** Null after an exception, like after an incomplete table. */
+template<class Function>
+baander_client *created(Function make) noexcept
+{
+    try {
+        return make().release();
+    } catch (...) {
+        return nullptr;
+    }
 }
 
 std::int32_t taken(bool known)
@@ -102,15 +124,15 @@ void baander_output_write(baander_output *output, baander_bytes bytes)
 
 baander_client *baander_client_create(const baander_platform *platform)
 {
-    try {
-        auto copy = copyOf(platform);
-        if (!copy) return nullptr;
-        auto client = std::make_unique<baander_client>(std::move(copy));
-        client->setUp();
-        return client.release();
-    } catch (...) {
-        return nullptr;
-    }
+    return created([&] { return makeClient(platform, std::nullopt); });
+}
+
+baander_client *baander_client_create_for_household(const baander_platform *platform, const baander_household *household)
+{
+    return created([&]() -> std::unique_ptr<baander_client> {
+        auto copy = copyOf(household);
+        return copy ? makeClient(platform, std::move(copy)) : nullptr;
+    });
 }
 
 void baander_client_destroy(baander_client *client)

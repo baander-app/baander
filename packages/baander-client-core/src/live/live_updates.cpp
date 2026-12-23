@@ -149,6 +149,8 @@ void LiveUpdates::recovered(const ApiAnswer &answer)
     const auto authority = answer.ok() ? parseLiveRecovery(answer.json()) : std::nullopt;
     if (authority) return accept(*authority);
     session_.degraded = true;
+    // The route is closed to the token of an approved device. A new subscription tells the same.
+    if (answer.status == 403 && socket_.isConnected()) return socket_.reconnectNow();
     // Up to twice the delay, so that the clients of a restarted server do not return at once.
     retry_.start(std::min<milliseconds>(kLongestRetry, session_.retryDelay + loop_.randomBelow(session_.retryDelay)));
     session_.retryDelay = std::min<milliseconds>(kLongestRetry, session_.retryDelay * 2);

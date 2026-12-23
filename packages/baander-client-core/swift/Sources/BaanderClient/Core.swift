@@ -13,6 +13,7 @@ final class Core {
     }
 
     let services: any ClientServices
+    let pins: (any PINHashing)?
     /// Nil once the client has ended.
     private(set) var client: OpaquePointer?
     private var receivers: [Int64: Receiver] = [:]
@@ -20,12 +21,13 @@ final class Core {
     private var wakeUp: Task<Void, Never>?
     private let start = ContinuousClock.now
 
-    init(services: any ClientServices) {
+    init(services: any ClientServices, household: Household?) {
         self.services = services
+        pins = household?.pins
         var platform = callbacks()
         platform.context = Unmanaged.passRetained(self).toOpaque()
         platform.key_store_count = Int32(services.keyStores.count)
-        client = baander_client_create(&platform)
+        client = if let household { create(&platform, for: household) } else { baander_client_create(&platform) }
         precondition(client != nil, "A client needs at least one key store.")
     }
 
@@ -108,6 +110,19 @@ final class Core {
 
     func key(_ id: Int64) -> (any PrivateKey)? { keys[id] }
     func closeKey(_ id: Int64) { keys[id] = nil }
+}
+
+private func create(_ platform: inout baander_platform, for household: Household) -> OpaquePointer? {
+    var hasher = pinHasher()
+    return Data(household.deviceName.utf8).withBytes { name in
+        withUnsafePointer(to: &hasher) { hasher in
+            var table = baander_household()
+            table.size = MemoryLayout<baander_household>.size
+            table.device_name = name
+            table.pin_hasher = household.pins == nil ? nil : hasher
+            return baander_client_create_for_household(&platform, &table)
+        }
+    }
 }
 
 private func milliseconds(_ duration: Duration) -> Int64 {

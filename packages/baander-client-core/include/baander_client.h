@@ -373,8 +373,52 @@ typedef struct baander_platform
     const baander_player *player;
 } baander_platform;
 
-/** Copies the tables. Null when one is incomplete. */
+/** Creates the client of one person on their own device. Copies the tables. Null when one is incomplete. */
 baander_client *baander_client_create(const baander_platform *platform);
+
+/** A PIN to hash with Argon2id, version 1.3 of RFC 9106. */
+typedef struct baander_pin
+{
+    size_t size;
+    baander_bytes digits;
+    baander_bytes salt;
+    int32_t memory_kib;
+    int32_t iterations;
+    int32_t lanes;
+    /** The bytes of the hash. */
+    size_t hash_size;
+} baander_pin;
+
+typedef struct baander_pin_hasher
+{
+    /** sizeof(baander_pin_hasher) */
+    size_t size;
+    /** Gets the context of the platform and writes the hash, which the core waits for. */
+    int32_t (*argon2id)(void *context, const baander_pin *pin, baander_output *output);
+} baander_pin_hasher;
+
+typedef struct baander_household
+{
+    /** sizeof(baander_household) */
+    size_t size;
+    /** Servers list the sign-ins of this device under it. */
+    baander_bytes device_name;
+    /** Null for an app without Argon2id. Nobody can have a PIN then, and `pins` in the state `members` is false. */
+    const baander_pin_hasher *pin_hasher;
+} baander_household;
+
+/**
+ * Creates the client of a device that several people share, such as a television. All other functions of
+ * this header are the same for it. It has names that begin with `members` for who shares the device and
+ * who uses it, and none of the names for signing one person in.
+ *
+ * The names of the server's data belong to the member who uses the device. While nobody does, each of them
+ * fails with the code `no_active_member`. Their turn ends when somebody else takes over, when they leave and
+ * when they are signed out. All their calls and watches fail with `member_changed` then, and no event of
+ * theirs follows. A watch does not start over for the next member, because its parameters name what the
+ * earlier one had.
+ */
+baander_client *baander_client_create_for_household(const baander_platform *platform, const baander_household *household);
 
 /**
  * Ends the client: cancels its requests, closes its connections and keys, and releases the context. What

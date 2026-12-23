@@ -1,9 +1,10 @@
 #pragma once
 
+#include "c/household.h"
 #include "c/platform_player.h"
 #include "c/platform_services.h"
 
-#include "baander/client/app/personal_client.h"
+#include "baander/client/app/app_client.h"
 #include "baander/client/app/registry.h"
 
 #include <cstdint>
@@ -19,7 +20,8 @@
 struct baander_client
 {
 public:
-    explicit baander_client(std::unique_ptr<baander::client::c::Platform> platform);
+    /** Without a household it is the client of one person. */
+    baander_client(std::unique_ptr<baander::client::c::Platform> platform, std::optional<baander::client::c::Household> household);
     ~baander_client();
     baander_client(const baander_client &) = delete;
     baander_client &operator=(const baander_client &) = delete;
@@ -57,6 +59,7 @@ public:
     };
 
 private:
+    std::unique_ptr<baander::client::AppClient> makeClient();
     void dispatch(std::int64_t id, const std::string &name, const std::string &parameters, baander::client::NamedCall call, bool watch);
     void report(std::int64_t id, bool last, const baander::client::NamedOutcome &outcome);
     void emit(std::int64_t id, bool failed, const baander::client::Json &json, std::string_view body = {}, std::string_view bodyType = {});
@@ -71,8 +74,10 @@ private:
     baander::client::c::PlatformStorage storage_;
     std::optional<baander::client::c::PlatformPlayer> player_;
     std::vector<std::unique_ptr<baander::client::c::PlatformKeyStore>> keyStores_;
+    std::optional<baander::client::c::Household> household_;
+    std::optional<baander::client::c::PlatformPinHasher> pinHasher_;
     /** Made by the first run. It goes after the names, which refer to it. */
-    std::optional<baander::client::PersonalClient> person_;
+    std::unique_ptr<baander::client::AppClient> app_;
     baander::client::Registry registry_;
     /** A call or a watch that has more to report. */
     struct Running

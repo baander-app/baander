@@ -40,6 +40,11 @@ std::expected<Url, std::string> serverAddress(std::string_view text)
     return url->withPath("");
 }
 
+std::string savedSentence(const Url &address)
+{
+    return address.origin().empty() ? "Server address cleared." : "Server address saved.";
+}
+
 std::expected<Url, std::string> StoredServerAddress::load()
 {
     const auto bytes = storage_.read(kEntry);

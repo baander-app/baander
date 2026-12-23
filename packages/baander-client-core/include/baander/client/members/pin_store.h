@@ -65,6 +65,8 @@ public:
 
     /** The id of a member whose PIN was set, changed or erased. */
     Signal<const std::string &> changed;
+    /** The id of a member who may try no PIN for a while. Nothing announces the end of that. */
+    Signal<const std::string &> locked;
 
 private:
     struct Record

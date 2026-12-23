@@ -15,6 +15,9 @@ namespace baander::client {
  */
 std::expected<Url, std::string> serverAddress(std::string_view text);
 
+/** What to tell a person who has saved this address, or none. */
+std::string savedSentence(const Url &address);
+
 /** The server this device uses, for an app without settings of its own for it. */
 class StoredServerAddress
 {

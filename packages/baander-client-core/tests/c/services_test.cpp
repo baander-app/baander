@@ -646,6 +646,65 @@ TEST_CASE_FIXTURE(Fixture, "a request fills a buffer of the player")
     CHECK(app.cancelled.empty());
 }
 
+TEST_CASE("the client of a household needs its whole table too")
+{
+    FakeApp app;
+    baander_pin_hasher hasher{.size = sizeof(hasher), .argon2id = [](void *, const baander_pin *, baander_output *) { return std::int32_t(BAANDER_DONE); }};
+    baander_household household{.size = sizeof(household), .device_name = bytes("Hall"), .pin_hasher = &hasher};
+    CHECK(baander_client_create_for_household(&app.platform, nullptr) == nullptr);
+    CHECK(baander_client_create_for_household(nullptr, &household) == nullptr);
+    SUBCASE("a smaller household")
+    {
+        household.size -= 1;
+        CHECK(baander_client_create_for_household(&app.platform, &household) == nullptr);
+    }
+    SUBCASE("a hasher that cannot hash")
+    {
+        hasher.argon2id = nullptr;
+        CHECK(baander_client_create_for_household(&app.platform, &household) == nullptr);
+    }
+    SUBCASE("a hasher is not needed")
+    {
+        household.pin_hasher = nullptr;
+        app.client = baander_client_create_for_household(&app.platform, &household);
+        REQUIRE(app.client != nullptr);
+        const std::int64_t members = app.call("members");
+        app.run();
+        CHECK(app.eventsOf(members).at(0).value["pins"] == Json(false));
+        baander_client_destroy(app.client);
+        CHECK(app.releases == 1);
+    }
+}
+
+TEST_CASE("the app hashes a PIN with the parameters it is given")
+{
+    struct Hashing
+    {
+        std::string asked;
+        std::string answer;
+        std::int32_t status = BAANDER_DONE;
+    } hashing{.asked = {}, .answer = "12345678"};
+    c::Platform platform;
+    platform.table.context = &hashing;
+    c::PlatformPinHasher hasher(platform, {.size = sizeof(baander_pin_hasher), .argon2id = [](void *context, const baander_pin *pin, baander_output *output) {
+        Hashing &app = *static_cast<Hashing *>(context);
+        app.asked = test::text(pin->digits) + " " + test::text(pin->salt) + " " + std::to_string(pin->memory_kib) + " " + std::to_string(pin->iterations)
+            + " " + std::to_string(pin->lanes) + " " + std::to_string(pin->hash_size);
+        baander_output_write(output, bytes(app.answer));
+        return app.status;
+    }});
+    CHECK(hasher.argon2id("2468", "salt", {.memoryKiB = 64, .iterations = 3, .lanes = 2}, 8) == "12345678");
+    CHECK(hashing.asked == "2468 salt 64 3 2 8");
+    CHECK(hasher.argon2id("2468", "salt", {}, 32).error() == "The hash of the PIN has the wrong size.");
+    hashing.status = BAANDER_FAILED;
+    hashing.answer = "There is no memory.";
+    CHECK(hasher.argon2id("2468", "salt", {}, 32).error() == "There is no memory.");
+    hashing.asked.clear();
+    platform.ended = true;
+    CHECK_FALSE(hasher.argon2id("2468", "salt", {}, 32));
+    CHECK(hashing.asked.empty());
+}
+
 TEST_CASE("the end of a client")
 {
     Fixture fixture;

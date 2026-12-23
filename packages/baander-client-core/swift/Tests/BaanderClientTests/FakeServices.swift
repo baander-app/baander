@@ -81,3 +81,15 @@ final class FakeKey: PrivateKey {
     let publicKey = PublicKey(x: Data(repeating: 0xfb, count: 32), y: Data(repeating: 2, count: 32))
     func signature(for data: Data) throws(ServiceError) -> Data { Data(repeating: 3, count: 64) }
 }
+
+/// Stands in for Argon2id: the PIN and the salt again and again.
+@MainActor
+final class FakePINHashing: PINHashing {
+    private(set) var costs: [Argon2Cost] = []
+
+    func argon2id(_ pin: Data, salt: Data, cost: Argon2Cost, count: Int) throws(ServiceError) -> Data {
+        costs.append(cost)
+        let source = Array(pin + salt)
+        return Data((0..<count).map { source[$0 % source.count] })
+    }
+}

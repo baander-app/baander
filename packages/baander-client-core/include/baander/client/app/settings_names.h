@@ -1,7 +1,7 @@
 #pragma once
 
 #include "baander/client/app/registry.h"
-#include "baander/client/auth/account_session.h"
+#include "baander/client/auth/signed_in_account.h"
 #include "baander/client/base/loop.h"
 #include "baander/client/live/live_updates.h"
 
@@ -14,6 +14,6 @@ namespace baander::client {
  * `settings.audio`, `settings.player` and `settings.layout` are documents, which forget everything when
  * another account signs in. A save that meets a newer version waits in `conflict` for the person's choice.
  */
-void addSettingsNames(Registry &names, Loop &loop, AccountSession &session, LiveUpdates &live);
+void addSettingsNames(Registry &names, Loop &loop, SignedInAccount &session, LiveUpdates &live);
 
 } // namespace baander::client

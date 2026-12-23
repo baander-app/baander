@@ -220,11 +220,24 @@ Several members can be signed in on a television at the same time, and one of th
 
 `ActiveMember::switchTo()` releases the member before. Their session stops what it plays on
 the device, reports that registration as closed and registers the device again. The next
-member becomes active after that. A second switch is refused while one runs.
+member becomes active after that. A second switch is refused while one runs. `leave()`
+releases the member and leaves the device to nobody. A device without capabilities plays
+nothing, so it is not registered and a release has nothing to stop.
 
 The sessions follow `MemberStore`. A session ends when its member is removed, has to approve
 the device again, signs in with a new key, or belongs to another server than the current one.
 An answer that arrives afterwards changes nothing.
+
+`HouseholdClient` puts these classes together for a client in another language. It makes the
+names of the server's data for a member when their turn begins, on the API client of their
+session, because only one client may refresh a member's tokens. When the turn ends, every call
+and watch fails with `member_changed`. A watch does not start over for the next member: its
+parameters can name an album or a playlist that only the earlier one may see.
+
+The token of a member comes from the device sign-in, and the server refuses it some routes that a
+person's own session may use. One is `/api/live/recovery`, which tells a client after a change of
+rights what it may follow. `LiveUpdates` opens a new connection when it is refused there, since a
+new subscription tells the same.
 
 ## One thread and one loop
 
@@ -261,8 +274,13 @@ carry bytes beside its JSON, such as a cover.
 - No C++ exception leaves the library. A fault of the core is an event with the code
   `internal_error`.
 
+`baander_client_create()` makes the client of one person. A television that a household shares
+calls `baander_client_create_for_household()`, which also takes the name of the device and a table
+that hashes a PIN with Argon2id. The table is optional; without it the members have no PIN. All
+other functions are the same for both clients.
+
 `PersonalClient` puts together what one signed-in person needs and adds its names to a
-`Registry`. The
+`Registry`, and `HouseholdClient` does so for a shared device. The
 [README of the package](../../../packages/baander-client-core/README.md#names) lists the names.
 Those for the server's data come from `addServerNames`, which the Qt client's `DesktopClient`
 calls too. The Qt client does not use the C interface.
@@ -275,6 +293,14 @@ for try await session in client.watch("session", as: Session.self) { show(sessio
 
 let albums = client.watch("library.albums", ["sort": "title"], as: AlbumList.self)
 albums.more()       // when the end of the list comes into view
+```
+
+A television passes a `Household` with its name. For PINs it also passes a `PINHashing`: the
+systems of Apple have no Argon2id, so the app brings a library for it.
+
+```swift
+let client = BaanderClient(services: services, household: Household(deviceName: "Living room", pins: hasher))
+for try await pairing in client.watch("members.pair", as: Pairing.self) { show(pairing.code) }
 ```
 
 The Swift layer holds no rule. `swift test` runs its tests on macOS, and also on Linux with

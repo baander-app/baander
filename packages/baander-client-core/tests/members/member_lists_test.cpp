@@ -54,6 +54,19 @@ TEST_CASE_FIXTURE(Fixture, "the choice shows who is active, who has a PIN and ho
     CHECK(picker.entries().size() == 1);
 }
 
+TEST_CASE_FIXTURE(Fixture, "the choice hears that a PIN is locked")
+{
+    int changes = 0;
+    const Connection connection = picker.changed.connect([&] { ++changes; });
+    for (int i = 0; i < 4; ++i) CHECK_FALSE(pins.check("a", "1111").ok());
+    CHECK(changes == 0);
+    CHECK_FALSE(pins.check("a", "1111").ok());
+    CHECK(changes == 1);
+    // Another try while it is locked makes it no longer.
+    CHECK_FALSE(pins.check("a", "1111").ok());
+    CHECK(changes == 1);
+}
+
 TEST_CASE_FIXTURE(Fixture, "choosing a member asks for the approval before the PIN")
 {
     CHECK(picker.actionFor("a") == PickAction::AskPin);

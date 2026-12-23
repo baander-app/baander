@@ -122,6 +122,23 @@ nonisolated func callbacks() -> baander_platform {
     return platform
 }
 
+nonisolated func pinHasher() -> baander_pin_hasher {
+    var hasher = baander_pin_hasher()
+    hasher.size = MemoryLayout<baander_pin_hasher>.size
+    hasher.argon2id = { context, pin, output in
+        guard let pin = pin?.pointee else { return Int32(BAANDER_FAILED) }
+        let digits = Data(pin.digits), salt = Data(pin.salt), count = pin.hash_size
+        let cost = Argon2Cost(memoryKiB: Int(pin.memory_kib), iterations: Int(pin.iterations), lanes: Int(pin.lanes))
+        return answer(output) { () throws(ServiceError) in
+            try on(context) { core throws(ServiceError) in
+                guard let pins = core.pins else { throw ServiceError("This app has no PINs.") }
+                return try pins.argon2id(digits, salt: salt, cost: cost, count: count)
+            }
+        }
+    }
+    return hasher
+}
+
 private func on<Answer: Sendable, Failure: Error>(
     _ context: UnsafeMutableRawPointer?, _ body: @MainActor (Core) throws(Failure) -> Answer
 ) throws(Failure) -> Answer {

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "baander/client/api/failure.h"
-#include "baander/client/auth/account_session.h"
+#include "baander/client/auth/signed_in_account.h"
 #include "baander/client/base/json.h"
 #include "baander/client/base/scope.h"
 #include "baander/client/base/signal.h"
@@ -24,7 +24,7 @@ class Parties
 {
 public:
     /** `followed` keeps to the party the account takes part in; null for a client that follows none. Both have to outlive this. */
-    Parties(AccountSession &session, PartyClient *followed);
+    Parties(SignedInAccount &session, PartyClient *followed);
     Parties(const Parties &) = delete;
     Parties &operator=(const Parties &) = delete;
 
@@ -60,7 +60,7 @@ public:
 private:
     Json described(std::string_view party) const;
 
-    AccountSession &session_;
+    SignedInAccount &session_;
     PartyClient *followed_;
     std::map<std::string, Json, std::less<>> states_;
     Scope scope_;

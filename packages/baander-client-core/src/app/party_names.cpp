@@ -104,7 +104,7 @@ void nameItem(Json &parameters)
     parameters.set("item", std::move(item));
 }
 
-void addReads(Services &services, AccountSession &session)
+void addReads(Services &services, SignedInAccount &session)
 {
     const auto labelKind = [](Json &party) { party.set("kindLabel", partyKindLabel(party["kind"].string())); };
     services.read("party.invitations", {
@@ -462,7 +462,7 @@ void addRoomOperations(Services &services)
 
 } // namespace
 
-void addPartyNames(Registry &names, Loop &loop, AccountSession &session, LiveUpdates &live, PartyClient *followed)
+void addPartyNames(Registry &names, Loop &loop, SignedInAccount &session, LiveUpdates &live, PartyClient *followed)
 {
     ApiClient &api = session.api();
     Services services{names, loop, api, live, NamedRoutes(names, loop, api, live), std::make_shared<Parties>(session, followed), followed};

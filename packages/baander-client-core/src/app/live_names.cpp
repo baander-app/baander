@@ -27,21 +27,24 @@ Json toJson(const LiveState &state)
 
 } // namespace
 
-void addLiveNames(Registry &names, Loop &loop, AccountLive &live)
+void addLiveStates(Registry &names, Loop &loop, LiveUpdates &updates)
 {
-    LiveUpdates &updates = live.updates();
     names.addState("live", loop, [&updates] { return toJson(updates.state()); }, updates.stateChanged);
     names.addState("live.changes", [&updates](const NamedCall &, Registry::Report report) {
         return updates.changed.connect([report = std::move(report)](const std::vector<std::string> &families) {
             report(NamedReply{.value = Json::object({{"families", listOf(families)}})});
         });
     });
-    names.addAction("live.pause", [&live](const NamedCall &) {
-        live.pause();
+}
+
+void addPauseNames(Registry &names, std::function<void()> pause, std::function<void()> resume)
+{
+    names.addAction("live.pause", [pause = std::move(pause)](const NamedCall &) {
+        pause();
         return NamedReply{};
     });
-    names.addAction("live.resume", [&live](const NamedCall &) {
-        live.resume();
+    names.addAction("live.resume", [resume = std::move(resume)](const NamedCall &) {
+        resume();
         return NamedReply{};
     });
 }

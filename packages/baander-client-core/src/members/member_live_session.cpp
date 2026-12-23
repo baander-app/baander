@@ -12,10 +12,13 @@ MemberLiveSession::MemberLiveSession(Loop &loop, WebSocket &webSocket, std::uniq
     , socket_(loop, api_->client(), webSocket)
     , endpoint_(loop)
     , reports_(api_->client(), [this] { return phase_ == Phase::Live && endpoint_.isRegistered(); })
+    , plays_(!device.capabilities.empty())
     , deadline_(loop, [this] { phase_ == Phase::Stopping ? release() : registerAgain(); })
 {
-    endpoint_.configure(std::move(device), loop.uuid());
-    endpoint_.attach(api_->client(), socket_);
+    if (plays_) {
+        endpoint_.configure(std::move(device), loop.uuid());
+        endpoint_.attach(api_->client(), socket_);
+    }
     scope_.connect(endpoint_.registered, [this] { endpointRegistered(); });
     scope_.connect(endpoint_.snapshotChanged, [this] { followStop(); });
     scope_.connect(endpoint_.failed, [this](const std::string &message) { failed(message); });
@@ -30,6 +33,11 @@ void MemberLiveSession::setPlayer(PlaybackAdapter *player)
 {
     player_ = player;
     endpoint_.setAdapter(player);
+}
+
+void MemberLiveSession::start()
+{
+    if (plays_) socket_.start();
 }
 
 void MemberLiveSession::endpointRegistered()
@@ -53,8 +61,15 @@ void MemberLiveSession::leave(MemberDone done)
     if (phase_ != Phase::Live) {
         return answerLater(loop_, scope_, std::move(done), failure("member_leaving", "The member is already being released."));
     }
-    phase_ = Phase::Stopping;
     done_ = std::move(done);
+    if (!plays_) {
+        phase_ = Phase::Closing;
+        return steps_.post(loop_, [this] {
+            phase_ = Phase::Live;
+            finish();
+        });
+    }
+    phase_ = Phase::Stopping;
     stopRevision_ = -1;
     stopRequest_ = endpoint_.sendControlStop();
     if (stopRequest_.empty()) release();

@@ -1,12 +1,15 @@
 #include "c/client.h"
 
+#include "baander/client/app/household_client.h"
+#include "baander/client/app/personal_client.h"
+
 #include <exception>
 #include <utility>
 
 using namespace baander::client;
 using namespace baander::client::c;
 
-baander_client::baander_client(std::unique_ptr<Platform> platform)
+baander_client::baander_client(std::unique_ptr<Platform> platform, std::optional<Household> household)
     : platform_(std::move(platform))
     , host_(*platform_)
     , loop_(host_)
@@ -14,8 +17,10 @@ baander_client::baander_client(std::unique_ptr<Platform> platform)
     , http_(*platform_, loop_)
     , webSocket_(*platform_, loop_)
     , storage_(*platform_)
+    , household_(std::move(household))
 {
     if (platform_->player) player_.emplace(*platform_, loop_);
+    if (household_ && household_->pinHasher) pinHasher_.emplace(*platform_, *household_->pinHasher);
 }
 
 baander_client::~baander_client() = default;
@@ -26,13 +31,20 @@ void baander_client::setUp()
         for (std::int32_t store = 0; store < platform_->table.key_store_count; ++store) {
             keyStores_.push_back(std::make_unique<PlatformKeyStore>(*platform_, store));
         }
-        std::vector<KeyStore *> stores;
-        for (const auto &store : keyStores_) stores.push_back(store.get());
-        const PersonalClient::Services services{
-            .loop = loop_, .http = http_, .webSocket = webSocket_, .storage = storage_, .keyStores = std::move(stores), .log = log_,
-        };
-        person_.emplace(services, registry_);
+        app_ = makeClient();
     });
+}
+
+std::unique_ptr<AppClient> baander_client::makeClient()
+{
+    std::vector<KeyStore *> stores;
+    for (const auto &store : keyStores_) stores.push_back(store.get());
+    const ClientServices services{
+        .loop = loop_, .http = http_, .webSocket = webSocket_, .storage = storage_, .keyStores = std::move(stores), .log = log_,
+    };
+    if (!household_) return std::make_unique<PersonalClient>(services, registry_);
+    const HouseholdDevice device{.name = household_->deviceName, .pinHasher = pinHasher_ ? &*pinHasher_ : nullptr};
+    return std::make_unique<HouseholdClient>(services, device, registry_);
 }
 
 baander_client::Use::~Use()

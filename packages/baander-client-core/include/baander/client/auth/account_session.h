@@ -5,6 +5,7 @@
 #include "baander/client/auth/key_storage.h"
 #include "baander/client/auth/pending_logouts.h"
 #include "baander/client/auth/session_store.h"
+#include "baander/client/auth/signed_in_account.h"
 #include "baander/client/base/json.h"
 #include "baander/client/base/loop.h"
 #include "baander/client/base/scope.h"
@@ -22,32 +23,6 @@
 #include <vector>
 
 namespace baander::client {
-
-/** An account as its server describes it to itself. */
-struct Account
-{
-    /** The public id. */
-    std::string id;
-    std::string name;
-    std::string email;
-    std::vector<std::string> roles;
-    bool guest = false;
-    bool hasPassword = false;
-    bool totpEnabled = false;
-    /** Empty until the email address is verified. */
-    std::string emailVerifiedAt;
-    /** The server refuses the account everything but its own profile until the address is verified. */
-    bool awaitsVerification = false;
-    /** The address that replaces the email once it is verified. */
-    std::string pendingEmail;
-    std::string guestExpiresAt;
-
-    bool hasRole(std::string_view role) const;
-    bool isSuperAdmin() const { return hasRole("ROLE_SUPER_ADMIN"); }
-    bool isAdmin() const { return hasRole("ROLE_ADMIN") || isSuperAdmin(); }
-
-    friend bool operator==(const Account &, const Account &) = default;
-};
 
 /** Whether the server takes new accounts. It counts as open until it says otherwise. */
 struct Registration
@@ -175,24 +150,23 @@ enum class AuthorizationDecision { Approve, Deny };
  * One operation that reports `loading` runs at a time, and a command that would start a second one does
  * nothing. A listener of these signals must not destroy the session.
  */
-class AccountSession
+class AccountSession final : public SignedInAccount
 {
 public:
     /** Logouts have an HTTP client of their own, so that they share no connection with the session. */
     AccountSession(Loop &loop, Http &http, Http &logoutHttp, Storage &storage, KeyStorage &keys, Log &log);
-    ~AccountSession();
+    ~AccountSession() override;
 
     /** Restores the session of this server, if one is stored, and sends the logouts that wait. */
     void start(Url server);
 
-    /** Sends as the signed-in account. */
-    ApiClient &api() { return api_; }
+    ApiClient &api() override { return api_; }
 
-    bool isAuthenticated() const { return key_.has_value(); }
+    bool isAuthenticated() const override { return key_.has_value(); }
     /** A restored session reads its profile for the first time. */
     bool isInitializing() const { return initializing_; }
     bool isLoading() const { return loading_; }
-    const Account &account() const { return account_; }
+    const Account &account() const override { return account_; }
     /** The account as the server sent it, null without one. */
     const Json &profile() const { return profile_; }
     /** The server wants the code of the second factor with the next login. */
@@ -218,7 +192,7 @@ public:
     void guestSetupInspect(std::string_view token);
     void guestSetupPassword(std::string_view token, const std::string &email, const std::string &password);
     void logout();
-    void refreshProfile();
+    void refreshProfile() override;
     /** Without `loading`, a failure or `finished`. The answer is whether the profile was read. */
     void refreshProfileSilently(std::function<void(bool ok)> done);
     /** Repeats the operation that failed last, or else reads the profile again. */
@@ -235,12 +209,8 @@ public:
     void decideAuthorization(const std::string &clientId, const std::string &requestUri, AuthorizationDecision decision);
     void resetAuthorization();
 
-    /** Also when another account takes the place of the one that is signed in. */
-    Signal<> authenticatedChanged;
     Signal<> initializingChanged;
     Signal<> loadingChanged;
-    /** Comes before `authenticatedChanged` when an account signs in. */
-    Signal<> profileChanged;
     /** The account or its tokens. */
     Signal<> sessionChanged;
     Signal<> serverChanged;

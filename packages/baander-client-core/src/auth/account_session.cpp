@@ -1,6 +1,7 @@
 #include "baander/client/auth/account_session.h"
 
 #include "baander/client/auth/pending_key.h"
+#include "baander/client/auth/server_address.h"
 #include "baander/client/base/text.h"
 
 #include <algorithm>
@@ -578,7 +579,7 @@ void AccountSession::setServer(std::expected<Url, std::string> server)
         setClient({});
     }
     clearError();
-    const std::string notice = api_.server().origin().empty() ? "Server address cleared." : "Server address saved.";
+    const std::string notice = savedSentence(api_.server());
     change(notice_, notice, noticeChanged);
     if (moved) restore();
     report(SetServer, true, notice);

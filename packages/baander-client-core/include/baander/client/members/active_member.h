@@ -29,12 +29,16 @@ public:
     std::optional<Failure> refusal(const std::string &memberId) const;
     /** When nobody has to be released the member changes during this call, but `done` still follows later. */
     void switchTo(const std::string &memberId, MemberDone done);
+    /** Releases the member, and nobody uses the device then. */
+    void leave(MemberDone done);
     /** The member before is being released. */
     bool isSwitching() const { return switching_; }
 
     Signal<> changed;
 
 private:
+    /** An empty id is for nobody. */
+    void follow(const std::string &memberId, MemberDone done);
     void released(const std::string &memberId, const std::optional<Failure> &failure, const MemberDone &done);
 
     Loop &loop_;

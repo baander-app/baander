@@ -109,6 +109,24 @@ TEST_CASE_FIXTURE(Fixture, "a member who goes is no longer active, and the one w
     CHECK(active->id() == "b");
 }
 
+TEST_CASE_FIXTURE(Fixture, "the member may leave the device to nobody")
+{
+    const auto leave = [this] { active->leave([this](const std::optional<Failure> &failure) { answers.push_back(failure ? failure->code : "left"); }); };
+    leave();
+    clock.settle();
+    switchTo("a");
+    clock.settle();
+    player.listenerPlays({"song-1"}, 0, 20);
+    leave();
+    CHECK(active->isSwitching());
+    CHECK(active->id() == "a");
+    leave();
+    clock.settle();
+    CHECK(answers == std::vector<std::string>{"left", "a", "member_leaving", "left"});
+    CHECK(active->id().empty());
+    CHECK(player.state.state == "stopped");
+}
+
 TEST_CASE_FIXTURE(Fixture, "a release that ends late reaches nobody who is gone")
 {
     switchTo("a");

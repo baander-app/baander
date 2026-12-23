@@ -18,7 +18,7 @@
 
 namespace baander::client {
 
-void addServerNames(Registry &names, Loop &loop, AccountSession &session, LiveUpdates &live, PartyClient *party)
+void addServerNames(Registry &names, Loop &loop, SignedInAccount &session, LiveUpdates &live, PartyClient *party)
 {
     ApiClient &api = session.api();
     addLibraryNames(names, loop, api, live);

@@ -796,7 +796,7 @@ features the Electron desktop app has and the Qt client lacks. Open:
   of who may watch together are still written against Qt, and 3 files of the Qt client
   name 6 server routes (`node ui/qt/scripts/check-domain-routes.mjs`). The [client core
   plan](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md) moves them, area by
-  area (U13, U14, U24 and U26).
+  area (U13, U14 and U24).
 - Apple TV app: planned in Swift and SwiftUI on the client core, with its own adapters
   for networking, Keychain and `AVPlayer`. It is for a household, like the Qt client's TV
   mode: a member picker, pairing by code and optional PINs (owner, 2026-12-23). It has no

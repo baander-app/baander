@@ -34,7 +34,8 @@ void MemberLiveSessions::reconcile()
 {
     if (!running_) return;
     std::vector<Member> members;
-    if (access_.members.serves(server_)) members = access_.members.members();
+    // A session keeps the server it began with, so there is none before the server is known.
+    if (!server_.origin().empty() && access_.members.serves(server_)) members = access_.members.members();
     std::vector<std::string> gone;
     for (const auto &[id, session] : sessions_) {
         const auto member = std::ranges::find(members, id, &Member::id);

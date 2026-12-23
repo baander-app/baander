@@ -8,8 +8,13 @@ import Foundation
 public final class BaanderClient {
     private let core: Core
 
-    public init(services: any ClientServices) {
-        core = Core(services: services)
+    /// The client of one person on their own device, or with a household the one of a device that several
+    /// people share.
+    ///
+    /// The names of a server's data belong to the member who uses the shared device. They fail with
+    /// `no_active_member` while nobody does, and with `member_changed` when that member's turn ends.
+    public init(services: any ClientServices, household: Household? = nil) {
+        core = Core(services: services, household: household)
     }
 
     deinit {

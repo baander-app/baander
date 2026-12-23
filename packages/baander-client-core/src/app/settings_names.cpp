@@ -38,7 +38,7 @@ std::function<Refusal(Json &)> named(const char *missing)
 }
 
 /** Another account begins with nothing. A document that is shown is read for it at once. */
-void resetWithAccount(AccountSession &session, Registry &names, std::initializer_list<std::shared_ptr<VersionedDocument>> documents)
+void resetWithAccount(SignedInAccount &session, Registry &names, std::initializer_list<std::shared_ptr<VersionedDocument>> documents)
 {
     names.keep(session.authenticatedChanged.connect([&session, documents = std::vector(documents)] {
         for (const auto &document : documents) {
@@ -58,7 +58,7 @@ Refusal checkedSetting(Json &parameters)
 }
 
 /** Gives the document of the audio settings, which the equalizer saves too. */
-std::shared_ptr<VersionedDocument> addPreferenceNames(Registry &names, NamedRoutes &routes, AccountSession &session)
+std::shared_ptr<VersionedDocument> addPreferenceNames(Registry &names, NamedRoutes &routes, SignedInAccount &session)
 {
     const std::vector<std::string> families{"preferences"};
     routes.read("settings.list", {.path = "/api/user/settings", .families = families, .failure = "Unable to load your settings."});
@@ -84,7 +84,7 @@ std::shared_ptr<VersionedDocument> addPreferenceNames(Registry &names, NamedRout
 }
 
 /** What the server says for a person, and the account is read again because the operation changed it. */
-std::function<void(Json &, const Json &)> accountChanged(AccountSession &session, const char *message)
+std::function<void(Json &, const Json &)> accountChanged(SignedInAccount &session, const char *message)
 {
     return [&session, message](Json &value, const Json &) {
         value = Json::object({{"message", value["message"].string(message)}});
@@ -92,7 +92,7 @@ std::function<void(Json &, const Json &)> accountChanged(AccountSession &session
     };
 }
 
-void addAccountNames(NamedRoutes &routes, AccountSession &session)
+void addAccountNames(NamedRoutes &routes, SignedInAccount &session)
 {
     routes.write("account.rename", "PUT", "/api/auth/me", {
         .prepare = named("Enter your name."),
@@ -343,7 +343,7 @@ void addEqualizerNames(Registry &names, NamedRoutes &routes, const std::shared_p
 
 } // namespace
 
-void addSettingsNames(Registry &names, Loop &loop, AccountSession &session, LiveUpdates &live)
+void addSettingsNames(Registry &names, Loop &loop, SignedInAccount &session, LiveUpdates &live)
 {
     NamedRoutes routes(names, loop, session.api(), live);
     const auto audio = addPreferenceNames(names, routes, session);

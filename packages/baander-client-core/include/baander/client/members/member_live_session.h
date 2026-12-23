@@ -19,7 +19,8 @@ namespace baander::client {
 
 /**
  * One member's live connection on a shared device, and the device as a place where this member can play.
- * Every member has one while they are signed in, whoever uses the device.
+ * Every member has one while they are signed in, whoever uses the device. A device without capabilities
+ * plays nothing: no member can send playback to it, and only who listens to the socket opens it.
  *
  * Releasing the member stops what the session plays here and reports the registration as closed. The
  * device then registers again, so that the member can still send playback to it. That starts as a
@@ -44,7 +45,7 @@ public:
     /** The player has to outlive its time here. Without one the device refuses media. */
     void setPlayer(PlaybackAdapter *player);
 
-    void start() { socket_.start(); }
+    void start();
     /** Releases the member. `done` follows when the device is registered again, which waits for a connection. */
     void leave(MemberDone done);
     /** Reports that the app ends. `done` follows the answer. */
@@ -80,6 +81,7 @@ private:
     PlaybackEndpointClient endpoint_;
     OfflineReportQueue reports_;
     PlaybackAdapter *player_ = nullptr;
+    const bool plays_;
 
     Phase phase_ = Phase::Live;
     /** Set while somebody may wait for a release or the end. */

@@ -6,6 +6,7 @@ MemberPicker::MemberPicker(MemberStore &members, PinStore &pins, ActiveMember &a
 {
     scope_.connect(members_.changed, [this] { changed(); });
     scope_.connect(pins_.changed, [this](const std::string &) { changed(); });
+    scope_.connect(pins_.locked, [this](const std::string &) { changed(); });
     scope_.connect(active_.changed, [this] { changed(); });
 }
 

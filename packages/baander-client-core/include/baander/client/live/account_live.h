@@ -12,8 +12,6 @@ class AccountLive
 public:
     AccountLive(AccountSession &session, LiveUpdates &updates);
 
-    LiveUpdates &updates() { return updates_; }
-
     /** For an app that is about to be suspended. After resume() every family counts as changed. */
     void pause();
     void resume();

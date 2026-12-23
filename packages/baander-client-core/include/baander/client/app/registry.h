@@ -91,6 +91,12 @@ public:
         });
     }
 
+    /**
+     * Adds the names of another registry, whose calls and watches `start` gets. A call has no `commands`
+     * then. The other registry is not used after this.
+     */
+    void addNamesOf(const Registry &other, std::function<Connection(const std::string &name, const NamedCall &, Report)> start);
+
     /** Ends the connection with the names, for something that several of them share. */
     void keep(Connection connection) { kept_.push_back(std::move(connection)); }
 

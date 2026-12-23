@@ -1,5 +1,6 @@
 #pragma once
 
+#include "baander/client/app/app_client.h"
 #include "baander/client/app/registry.h"
 #include "baander/client/auth/account_session.h"
 #include "baander/client/auth/key_storage.h"
@@ -8,27 +9,14 @@
 #include "baander/client/live/live_socket.h"
 #include "baander/client/live/live_updates.h"
 
-#include <vector>
-
 namespace baander::client {
 
 /** The client of one person on one device: their session, what they read and what they hear of changes. */
-class PersonalClient
+class PersonalClient final : public AppClient
 {
 public:
-    struct Services
-    {
-        Loop &loop;
-        Http &http;
-        WebSocket &webSocket;
-        Storage &storage;
-        /** In the order they are preferred. */
-        std::vector<KeyStore *> keyStores;
-        Log &log;
-    };
-
     /** Restores the stored session of the stored server and adds the names of all it can do. */
-    PersonalClient(const Services &services, Registry &names);
+    PersonalClient(const ClientServices &services, Registry &names);
 
 private:
     KeyStorage keys_;

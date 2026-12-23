@@ -914,6 +914,10 @@ A client reaches the network, its keys, its files and its player only through it
 
 What a native client supplies to the **client core**: HTTP, WebSocket, DPoP keys, storage, clocks, the player and, where files last, a place for downloads. A client whose platform lacks a service or an ability of the player goes without the features that need it.
 
+### Household
+
+The people who share one device, such as a television. Each is a member who signs in with their own account; one of them at a time is the **active member**, whose libraries, history and settings the device shows. A member's sign-in, PIN and stored data on the device are kept apart from the others'.
+
 ### 10-foot mode
 
 The TV mode of the native Linux client in the [10-foot mode plan](docs/plans/2026-12-17-1919-feat-qt-client-10-foot-mode-plan.md): full screen, driven by a TV remote, a media remote, a gamepad or a keyboard and mouse, with couch-first navigation of homes made of rows and A–Z library grids.

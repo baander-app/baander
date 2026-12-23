@@ -40,7 +40,7 @@ the Swift package and runs its tests.
 | `include/baander/client/party` | The party the account takes part in: its state and requests, the server's clock, and playback that keeps to the party's position; what a party, a room and a recap show an account and let it do, and the sentence for each refusal |
 | `include/baander/client/downloads` | Downloads: names, the stored list, transfers, progress made offline, and what one account sees; what the server prepares, joined with the files of this computer, the choices and presets for it, and the estimate of its size |
 | `include/baander/client/settings` | What the settings pages and the equalizer's editor may change and send: checks, defaults, sidebars, profile files |
-| `include/baander/client/app` | The client of one person, and the operations and states by name |
+| `include/baander/client/app` | The client of one person and the one of a household, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |
 | `include/baander/client/admin` | The administration of the server: its logs, spans, settings, jobs, scheduler, diagnostics and figures, media, parties and radio stations |
 | `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version; the edits of an album, artist, song or movie, matches with MusicBrainz and video providers, and duplicate albums |
@@ -56,10 +56,23 @@ A client in another language calls an operation or watches a state by its name. 
 and values are JSON objects. Every operation can fail with `message`, a sentence to show, and
 `code`; `status`, `reason` and `retryAfterSeconds` are there when they are known.
 
+An app creates either the client of one person or the client of a device that a household shares.
+`session` and the operations that begin with `session.` belong to the first, and the names that
+begin with `members` to the second. Both have all others.
+
+On a shared device those names, except `server.set`, `live.pause` and `live.resume`, belong to the
+member who uses it. They fail with `no_active_member` while nobody does. When that member's turn
+ends, their calls and watches fail with `member_changed`, and nothing follows; the app watches
+again for the next member. The server refuses the sign-in of a shared device the administration,
+the account's own data, notifications, parties, movie collections, the search for movies, the
+sidebar, the layout and the theme, so those names fail there with its answer.
+
 ### States
 
 | Name | Value |
 |---|---|
+| `members` | `server`, `pins`, whether the device can keep any, and `members` with `id`, `account`, `name`, `avatar`, `active`, `hasPin`, `lockedForSeconds` and `asks`: `nothing`, `pin` or `approval`, what comes before the member can use the device. It reports again when a PIN locks and when that ends |
+| `members.pair` | The sign-in of a member by code, which goes on while it is watched and shown. With `member` that member approves the device again, and with `forgetPin` loses their PIN by it. See below |
 | `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
 | `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
 | `library.albums` | A list, with the parameters of the server's: `q`, `sort`, `order`, `genre`, `artistId`. A row also has `artistName` and `artworkUrl` |
@@ -224,7 +237,20 @@ another account signs in.
 | `conflict` | the version another device saved in the meantime, or null |
 | `failure` | why the last read or save that was asked for did not succeed |
 
-`account` is null or has `id`, `name`, `email`, `admin`, `superAdmin`, `guest`, `hasPassword`,
+`members.pair` has these members. A watch joins the sign-in that is under way, or begins one. A code
+that expires is replaced. The end of the last watch ends the sign-in, and a watch with other
+parameters takes the place of those before, which fail with `abandoned`. The command `retry` begins
+again after a failure.
+
+| Member | Value |
+|---|---|
+| `state` | `requesting`, `waiting`, `unreachable` (the server is asked again by itself), `otherAccount`, `failed`, `completed`, or `idle` for a call while nobody watches |
+| `code` | null or `userCode`, `address`, `addressWithCode` and `qr`, the QR code of that address as rows of modules: true is dark, and the light border is part of it |
+| `member` | the id of the member who has signed in |
+| `otherAccount` | the name of the account that approved in place of the expected one |
+| `error`, `notice` | why there is no sign-in, and that a request was denied |
+
+`account` in `session` is null or has `id`, `name`, `email`, `admin`, `superAdmin`, `guest`, `hasPassword`,
 `totpEnabled`, `awaitsVerification`, `pendingEmail` and `guestExpiresAt`. The other members of
 `session` that hold a step of their own:
 
@@ -240,6 +266,11 @@ another account signs in.
 | Name | Parameters | Value |
 |---|---|---|
 | `server.set` | `address`, or an empty one for no server | `message` |
+| `members.choose` | `member` | nothing. It fails with `pin_needed` for a member with a PIN |
+| `members.unlock` | `member`, `pin` | nothing. The member uses the device as after `members.choose`. A wrong PIN fails with `pin_wrong`; the fifth one in a row and all others for a minute fail with `pin_locked` |
+| `members.leave` | | nothing. Nobody uses the device then |
+| `members.setPin` | `pin`, and `current` when there is one | nothing. It is the PIN of the member who uses the device |
+| `members.signOut` | `member` | nothing. The member's sign-in ends at the server, and what is stored of them goes |
 | `session.login` | `email`, `password`, and `secondFactor` once `secondFactorRequired` is true | `message` |
 | `session.logout`, `session.refresh` | | `message` |
 | `session.register` | `name`, `email`, `password` | `message` |

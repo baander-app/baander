@@ -35,7 +35,7 @@ PinResult wrong(std::string message, int left)
     return {.status = Status::Wrong, .attemptsLeft = left, .message = std::move(message)};
 }
 
-PinResult locked(seconds left)
+PinResult lockedResult(seconds left)
 {
     return {.status = Status::Locked, .lockedFor = left, .message = "Locked for " + std::to_string(left.count()) + " seconds."};
 }
@@ -131,7 +131,7 @@ PinResult PinStore::check(std::string_view memberId, Record record, std::string_
 {
     if (record.lockedUntil > loop_.wallNow() + kLock) return lock(memberId, record);
     if (const seconds left = lockLeft(record); left > seconds(0)) {
-        return locked(left);
+        return lockedResult(left);
     }
     const bool wasLocked = record.lockedUntil != WallTime();
     if (wasLocked) record.failedAttempts = 0;
@@ -154,7 +154,8 @@ PinResult PinStore::lock(std::string_view memberId, Record &record)
 {
     record.lockedUntil = loop_.wallNow() + kLock;
     if (auto saved = save(memberId, record); !saved) return failed(std::move(saved.error()));
-    return locked(kLock);
+    locked(std::string(memberId));
+    return lockedResult(kLock);
 }
 
 PinResult PinStore::change(std::string_view memberId, std::string_view current, std::string_view next)

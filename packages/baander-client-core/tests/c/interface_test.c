@@ -1,4 +1,4 @@
-/* A whole client as an app in C has it: it signs in, reads albums and a cover, and hears of a change. */
+/* Whole clients as an app in C has them: one person signs in, reads albums and a cover and hears of a change, and a household takes turns. */
 
 #include "baander_client.h"
 
@@ -19,7 +19,8 @@
     "\"authorizationGeneration\":\"1\",\"authorizationFingerprint\":\"bbbbbbbbbbbbbbbb\",\"families\":" families "," \
     "\"health\":{\"state\":\"current\",\"oldestPendingAgeMs\":0}}"
 
-enum { MAXIMUM = 64, LENGTH = 4096 };
+/* The rows of a QR code are the longest text. */
+enum { MAXIMUM = 64, LENGTH = 16384 };
 
 struct entry
 {
@@ -32,6 +33,7 @@ struct request
     int64_t id;
     char method[8];
     char url[512];
+    char authorization[64];
     int open;
 };
 
@@ -66,6 +68,7 @@ struct app
     const char *call_in_event;
     int64_t called_in_event;
     int destroy_in_event;
+    int hashes;
 };
 
 static int failures = 0;
@@ -83,6 +86,11 @@ static void copy(char *to, size_t size, baander_bytes from)
     const size_t count = from.size < size - 1 ? from.size : size - 1;
     if (count > 0) memcpy(to, from.data, count);
     to[count] = '\0';
+}
+
+static int text_is(baander_bytes text, const char *expected)
+{
+    return text.size == strlen(expected) && memcmp(text.data, expected, text.size) == 0;
 }
 
 static int contains(const char *text, const char *part)
@@ -140,7 +148,12 @@ static void http_start(void *context, int64_t id, const baander_http_request *de
 {
     struct app *app = context;
     struct request *request = &app->requests[app->request_count++ % MAXIMUM];
+    size_t i;
     request->id = id;
+    request->authorization[0] = '\0';
+    for (i = 0; i < details->header_count; ++i) {
+        if (text_is(details->headers[i].name, "Authorization")) copy(request->authorization, sizeof(request->authorization), details->headers[i].value);
+    }
     copy(request->method, sizeof(request->method), details->method);
     copy(request->url, sizeof(request->url), details->url);
     request->open = 1;
@@ -348,7 +361,28 @@ static baander_player smallest_player(void)
     return player;
 }
 
-static struct app *started_with(const baander_player *player)
+/* Stands in for Argon2id: the digits and the salt again and again. */
+static int32_t argon2id(void *context, const baander_pin *pin, baander_output *output)
+{
+    size_t i;
+    CHECK(pin->size == sizeof(baander_pin));
+    CHECK(pin->memory_kib == 19456 && pin->iterations == 2 && pin->lanes == 1);
+    CHECK(pin->salt.size == 16 && pin->digits.size > 0);
+    for (i = 0; i < pin->hash_size; ++i) {
+        const char *digits = pin->digits.data;
+        const char *salt = pin->salt.data;
+        const char byte = (char)(digits[i % pin->digits.size] ^ salt[i % pin->salt.size]);
+        baander_bytes one;
+        one.data = &byte;
+        one.size = 1;
+        baander_output_write(output, one);
+    }
+    ((struct app *)context)->hashes++;
+    return BAANDER_DONE;
+}
+
+/* The app of one person, or with the name of its device that of a household. */
+static struct app *started_with(const baander_player *player, const char *device, const struct app *before)
 {
     baander_platform platform;
     struct app *app = calloc(1, sizeof(struct app));
@@ -381,15 +415,33 @@ static struct app *started_with(const baander_player *player)
     platform.http_receive = http_receive;
     platform.player = player;
     app->now = 1000;
+    if (before != NULL) {
+        app->now = before->now;
+        app->random = before->random;
+        memcpy(app->entries, before->entries, sizeof(app->entries));
+    }
     app->wake = BAANDER_NEVER;
-    app->client = baander_client_create(&platform);
+    if (device != NULL) {
+        baander_pin_hasher hasher;
+        baander_household household;
+        memset(&hasher, 0, sizeof(hasher));
+        hasher.size = sizeof(hasher);
+        hasher.argon2id = argon2id;
+        memset(&household, 0, sizeof(household));
+        household.size = sizeof(household);
+        household.device_name = bytes(device);
+        household.pin_hasher = &hasher;
+        app->client = baander_client_create_for_household(&platform, &household);
+    } else {
+        app->client = baander_client_create(&platform);
+    }
     if (app->client == NULL) abort();
     return app;
 }
 
 static struct app *started(void)
 {
-    return started_with(NULL);
+    return started_with(NULL, NULL, NULL);
 }
 
 static void run(struct app *app)
@@ -600,7 +652,7 @@ static void an_event_ends_the_client(void)
 static void an_app_has_a_player(void)
 {
     const baander_player player = smallest_player();
-    struct app *app = started_with(&player);
+    struct app *app = started_with(&player, NULL, NULL);
     baander_audio_output output;
     output.name = bytes("hdmi");
     output.label = bytes("Television");
@@ -617,6 +669,130 @@ static void an_app_has_a_player(void)
     finish(app);
 }
 
+/* The value of a text in the JSON, which has no escapes. */
+static void text_of(char *to, size_t size, const char *json, const char *key)
+{
+    const char *at = strstr(json, key);
+    size_t length = 0;
+    to[0] = '\0';
+    CHECK(at != NULL);
+    if (at == NULL) return;
+    at += strlen(key);
+    while (at[length] != '"' && at[length] != '\0' && length < size - 1) ++length;
+    memcpy(to, at, length);
+    to[length] = '\0';
+}
+
+static void pass(struct app *app, int64_t time)
+{
+    app->now += time;
+    run(app);
+}
+
+/* Somebody approves the code of the device on their phone. */
+static void pair(struct app *app, const char *name, char *member, size_t size)
+{
+    const int64_t pairing = baander_client_watch(app->client, bytes("members.pair"), bytes(""));
+    char json[1024];
+    run(app);
+    reply(app, "/api/oauth/device/authorize", 200,
+          "{\"device_code\":\"device\",\"user_code\":\"BCDF-GHJK\",\"verification_uri\":\"https://music.baander.app/device\","
+          "\"verification_uri_complete\":\"https://music.baander.app/device?user_code=BCDF-GHJK\",\"expires_in\":900,\"interval\":5}");
+    CHECK(contains(event_of(app, pairing)->json, "\"userCode\":\"BCDF-GHJK\""));
+    CHECK(contains(event_of(app, pairing)->json, "\"qr\":[[false,false"));
+    pass(app, 5000);
+    snprintf(json, sizeof(json),
+             "{\"access_token\":\"access-%s\",\"refresh_token\":\"refresh-%s\",\"expires_in\":2592000,\"token_type\":\"DPoP\"}", name, name);
+    reply(app, "/api/oauth/token", 200, json);
+    snprintf(json, sizeof(json), "{\"data\":{\"publicId\":\"user_%s\",\"name\":\"%s\"}}", name, name);
+    reply(app, "/api/auth/me", 200, json);
+    CHECK(contains(event_of(app, pairing)->json, "\"state\":\"completed\""));
+    text_of(member, size, event_of(app, pairing)->json, "\"member\":\"");
+    baander_client_cancel(app->client, pairing);
+    run(app);
+}
+
+static int64_t for_member(struct app *app, const char *name, const char *member, const char *pin)
+{
+    char json[256];
+    snprintf(json, sizeof(json), "{\"member\":\"%s\",\"pin\":\"%s\"}", member, pin);
+    return call(app, name, json);
+}
+
+static int failed_with(const struct app *app, int64_t id, const char *code)
+{
+    return events_of(app, id) == 1 && event_of(app, id)->failed && contains(event_of(app, id)->json, code);
+}
+
+static const char *authorization(const struct app *app, const char *path)
+{
+    const int64_t id = asked(app, path);
+    int i;
+    for (i = 0; i < MAXIMUM; ++i) {
+        if (app->requests[i].id == id) return app->requests[i].authorization;
+    }
+    return "";
+}
+
+static void a_household_takes_turns(void)
+{
+    struct app *app = started_with(NULL, "Living room", NULL);
+    struct app *next;
+    char anna[64];
+    char ben[64];
+    int64_t albums;
+    int64_t late;
+    int64_t id;
+    int i;
+
+    call(app, "server.set", "{\"address\":\"https://music.baander.app\"}");
+    CHECK(failed_with(app, call(app, "session.login", ""), "\"unknown_name\""));
+    CHECK(failed_with(app, call(app, "library.albums", ""), "\"no_active_member\""));
+    pair(app, "anna", anna, sizeof(anna));
+    pair(app, "ben", ben, sizeof(ben));
+
+    for_member(app, "members.choose", anna, "");
+    call(app, "members.setPin", "{\"pin\":\"2468\"}");
+    CHECK(app->hashes == 1);
+    albums = baander_client_watch(app->client, bytes("library.albums"), bytes(""));
+    run(app);
+    CHECK(strcmp(authorization(app, "/api/albums/"), "DPoP access-anna") == 0);
+    late = asked(app, "/api/albums/");
+    for_member(app, "members.choose", ben, "");
+    CHECK(event_of(app, albums)->failed && contains(event_of(app, albums)->json, "\"member_changed\""));
+    i = events_of(app, albums);
+    CHECK(baander_client_http_done(app->client, late, BAANDER_HTTP_COMPLETE, bytes("")) == BAANDER_MISSING);
+    run(app);
+    CHECK(events_of(app, albums) == i);
+
+    id = call(app, "library.albums", "");
+    CHECK(strcmp(authorization(app, "/api/albums/"), "DPoP access-ben") == 0);
+    reply(app, "/api/albums/", 200, "{\"data\":[{\"title\":\"Gold\"}]}");
+    CHECK(contains(event_of(app, id)->json, "\"title\":\"Gold\""));
+
+    CHECK(failed_with(app, for_member(app, "members.choose", anna, ""), "\"pin_needed\""));
+    for (i = 0; i < 4; ++i) CHECK(failed_with(app, for_member(app, "members.unlock", anna, "1111"), "\"pin_wrong\""));
+    id = for_member(app, "members.unlock", anna, "1111");
+    CHECK(failed_with(app, id, "\"pin_locked\"") && contains(event_of(app, id)->json, "\"retryAfterSeconds\":60"));
+
+    /* The next start knows the members, the lock and the PIN. */
+    next = started_with(NULL, "Living room", app);
+    finish(app);
+    pass(next, 30000);
+    id = for_member(next, "members.unlock", anna, "2468");
+    CHECK(failed_with(next, id, "\"pin_locked\"") && contains(event_of(next, id)->json, "\"retryAfterSeconds\":30"));
+    pass(next, 30000);
+    CHECK(!event_of(next, for_member(next, "members.unlock", anna, "2468"))->failed);
+
+    id = for_member(next, "members.signOut", anna, "");
+    reply(next, "/api/oauth/revoke", 200, "{}");
+    CHECK(events_of(next, id) == 1 && !event_of(next, id)->failed);
+    id = call(next, "members", "");
+    CHECK(!contains(event_of(next, id)->json, anna));
+    CHECK(contains(event_of(next, id)->json, ben) && contains(event_of(next, id)->json, "\"active\":false"));
+    finish(next);
+}
+
 int main(void)
 {
     CHECK(baander_client_interface() == BAANDER_CLIENT_INTERFACE);
@@ -625,6 +801,7 @@ int main(void)
     the_app_answers_when_it_likes();
     an_event_ends_the_client();
     an_app_has_a_player();
+    a_household_takes_turns();
     if (failures > 0) printf("%d checks failed\n", failures);
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

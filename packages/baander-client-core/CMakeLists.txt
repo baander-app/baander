@@ -33,9 +33,11 @@ add_library(baander-client STATIC
     src/app/admin_people_names.cpp
     src/app/download_names.cpp
     src/app/favorite_names.cpp
+    src/app/household_client.cpp
     src/app/library_names.cpp
     src/app/live_names.cpp
     src/app/lyrics_names.cpp
+    src/app/member_names.cpp
     src/app/metadata_names.cpp
     src/app/music_names.cpp
     src/app/named_changes.cpp
@@ -73,6 +75,7 @@ add_library(baander-client STATIC
     src/base/url.cpp
     src/base/uuid.cpp
     src/c/client.cpp
+    src/c/household.cpp
     src/c/interface.cpp
     src/c/platform_player.cpp
     src/c/platform_services.cpp

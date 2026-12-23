@@ -21,8 +21,8 @@ void addFavoriteNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &
     }, {.follow = [favorites](const Json &parameters, Resource &resource, Scope &scope) {
         favorites->follow(parameters["kind"].string(), parameters["publicId"].string(), resource, scope);
     }});
-    for (const auto &[kind, describe] : {std::pair("song", describeSong), std::pair("album", describeAlbum), std::pair("artist", describeArtist),
-                                         std::pair("movie", describeMovie)}) {
+    for (const auto &[kind, describe] : {std::pair("song", &describeSong), std::pair("album", &describeAlbum), std::pair("artist", &describeArtist),
+                                         std::pair("movie", &describeMovie)}) {
         ResourceRequest request = Favorites::all(kind);
         request.describeRow = describe;
         routes.read("favorites." + std::string(kind) + 's', request, {.follow = [favorites, kind = std::string(kind)](const Json &, Resource &resource, Scope &scope) {

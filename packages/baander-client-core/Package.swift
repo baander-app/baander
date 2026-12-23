@@ -14,8 +14,13 @@ let package = Package(
             exclude: ["CMakeLists.txt", "README.md", "scripts", "swift", "tests"],
             sources: ["src", "third_party/qrcodegen/qrcodegen.cpp"],
             publicHeadersPath: "include",
-            // The equalizer has the same coefficients on every processor.
-            cxxSettings: [.headerSearchPath("src"), .headerSearchPath("third_party"), .unsafeFlags(["-ffp-contract=off"])]
+            cxxSettings: [
+                .headerSearchPath("src"), .headerSearchPath("third_party"),
+                // The equalizer has the same coefficients on every processor.
+                .unsafeFlags(["-ffp-contract=off"]),
+                // Past dispatch_main() Linux runs the main actor on changing threads, which the loop's debug check refuses.
+                .define("NDEBUG", .when(platforms: [.linux])),
+            ]
         ),
         .target(name: "BaanderClient", dependencies: ["BaanderClientCore"], path: "swift/Sources/BaanderClient"),
         .testTarget(name: "BaanderClientTests", dependencies: ["BaanderClient"], path: "swift/Tests/BaanderClientTests"),

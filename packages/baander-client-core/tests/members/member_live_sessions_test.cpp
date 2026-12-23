@@ -142,6 +142,39 @@ TEST_CASE_FIXTURE(Fixture, "no member's token goes to another server")
     CHECK(isLive("b"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "there is no session before the server is known")
+{
+    sessions->setServer(Url());
+    members.setServer(Url());
+    start();
+    CHECK(members.members().size() == 2);
+    CHECK(sessions->all().empty());
+    sessions->setServer(address);
+    CHECK(sessions->find("a")->api().server() == address);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a device that plays nothing is no destination, and its members leave at once")
+{
+    sessions.emplace(access(servers), servers, PlaybackDevice{});
+    sessions->setServer(address);
+    start();
+    REQUIRE(sessions->find("a") != nullptr);
+    CHECK(servers.origins.empty());
+    std::vector<std::string> left;
+    const auto leave = [&] { sessions->leave("a", [&](const std::optional<Failure> &failure) { left.push_back(failure ? failure->code : "left"); }); };
+    leave();
+    leave();
+    CHECK(left.empty());
+    clock.settle();
+    CHECK(left == std::vector<std::string>{"left", "member_leaving"});
+    // Nobody waits for ever for one who goes meanwhile.
+    leave();
+    REQUIRE(members.remove("a"));
+    clock.settle();
+    CHECK(left.size() == 3);
+    CHECK(servers.origins.empty());
+}
+
 TEST_CASE_FIXTURE(Fixture, "a member whose key is gone is named, and the others play on")
 {
     files.keys.erase("key-a");

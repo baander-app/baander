@@ -1,5 +1,6 @@
 #include "baander/client/app/party_names.h"
 
+#include "baander/client/auth/account_session.h"
 #include "baander/client/auth/session_store.h"
 #include "baander/client/live/live_socket.h"
 
