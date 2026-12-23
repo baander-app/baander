@@ -4428,6 +4428,7 @@ export const LiveFamily = {
   account: 'account',
   preferences: 'preferences',
   devices: 'devices',
+  downloads: 'downloads',
   sessions: 'sessions',
   radio: 'radio',
   lyrics: 'lyrics',
