@@ -1,0 +1,285 @@
+#include "baander/client/library/resource.h"
+
+#include "baander/client/api/query.h"
+
+#include <algorithm>
+#include <iterator>
+#include <limits>
+#include <utility>
+
+namespace baander::client {
+
+namespace {
+
+/** For one part. A screen that waits for an answer reads nothing else. */
+constexpr seconds kPatience{30};
+
+/** Whether asking again can bring another answer. */
+bool mayPass(const Failure &failure)
+{
+    return failure.status < 400 || failure.status >= 500 || failure.status == 408 || failure.status == 429;
+}
+
+/** The cursor of the next part. The server names it in `meta`, in the data or beside it, in one of two spellings. */
+Json cursorAfter(const Json &body)
+{
+    for (const Json *holder : {&body["meta"], &body["data"], &body}) {
+        for (const auto &[cursor, follows] : {std::pair("next_cursor", "has_next_page"), std::pair("nextCursor", "hasNextPage")}) {
+            if (holder->contains(cursor)) return (*holder)[follows].boolean(true) ? Json((*holder)[cursor].maybeString()) : Json();
+        }
+    }
+    return {};
+}
+
+/** Null after the last part, which began at `place` and has `count` rows. */
+Json placeAfter(Parts parts, const Json &place, std::size_t count, const Json &body)
+{
+    const Json &meta = body["meta"];
+    Json next;
+    switch (parts) {
+    case Parts::None: break;
+    case Parts::Page:
+        if (place.integer() < meta["last_page"].integer()) next = place.integer() + 1;
+        break;
+    case Parts::Offset:
+        next = place.integer() + static_cast<std::int64_t>(count);
+        if (next.integer() >= meta["total"].integer()) next = {};
+        break;
+    case Parts::Cursor: next = cursorAfter(body); break;
+    }
+    // A server that stands still would be asked for ever.
+    return next == place ? Json() : next;
+}
+
+} // namespace
+
+Json toJson(const ResourceState &state)
+{
+    const auto failure = [](const std::optional<Failure> &of) { return of ? toJson(*of) : Json(); };
+    return Json::object({
+        {"loading", state.loading},
+        {"loadingMore", state.loadingMore},
+        {"value", state.value},
+        {"rows", state.rows},
+        {"total", state.total},
+        {"page", state.page},
+        {"pages", state.pages},
+        {"complete", state.complete},
+        {"failure", failure(state.failure)},
+        {"moreFailure", failure(state.moreFailure)},
+        {"outdated", state.outdated},
+        {"newerHeld", state.newerHeld},
+    });
+}
+
+Resource::Resource(Loop &loop, ApiClient &api, LiveUpdates &live)
+    : loop_(loop)
+    , api_(api)
+    , schedule_(loop, live, [this] { refresh(); })
+{
+    scope_.connect(schedule_.newerHeldChanged, [this] {
+        set(state_.newerHeld, schedule_.isNewerHeld());
+        tell();
+    });
+}
+
+Resource::~Resource()
+{
+    api_.cancel(asked_);
+}
+
+void Resource::open(ResourceRequest request, int page)
+{
+    request_ = std::move(request);
+    page_ = page;
+    schedule_.follow(request_.families);
+    schedule_.sampleEvery(request_.sampleEvery);
+    retry();
+}
+
+void Resource::retry()
+{
+    set(state_.loading, true);
+    set(state_.loadingMore, false);
+    set(state_.failure, std::optional<Failure>());
+    set(state_.moreFailure, std::optional<Failure>());
+    if (request_.path.empty()) {
+        drop();
+        clear();
+    } else {
+        readAgain(1);
+    }
+    tell();
+}
+
+void Resource::refresh()
+{
+    if (request_.path.empty()) return;
+    readAgain(state_.loading ? 1 : std::max(1, shownParts_ + (state_.loadingMore ? 1 : 0)));
+}
+
+void Resource::more()
+{
+    if (state_.complete || state_.loading || state_.loadingMore) return;
+    set(state_.loadingMore, true);
+    set(state_.moreFailure, std::optional<Failure>());
+    if (run_) {
+        ++run_->wanted;
+    } else if (schedule_.isExpired() && !schedule_.isHeld()) {
+        refresh();
+    } else {
+        run_ = {.wanted = shownParts_ + 1, .parts = shownParts_, .place = nextPlace_, .value = state_.value, .rows = state_.rows};
+        readPart();
+        schedule_.started(false);
+    }
+    tell();
+}
+
+void Resource::setHeld(bool held)
+{
+    if (held && run_ && !state_.loading) drop();
+    schedule_.setHeld(held);
+    tell();
+}
+
+void Resource::merge(const Json &item)
+{
+    Json::Array rows = state_.rows;
+    for (Json &row : rows) {
+        if (row["publicId"] != item["publicId"]) continue;
+        for (const auto &[name, value] : item.members()) row.set(name, value);
+        if (request_.describeRow) request_.describeRow(row);
+    }
+    set(state_.rows, std::move(rows));
+    tell();
+}
+
+void Resource::readAgain(int parts)
+{
+    Json place;
+    if (request_.parts == Parts::Page) place = page_;
+    if (request_.parts == Parts::Offset) place = (page_ - 1) * request_.size;
+    run_ = {.wanted = request_.whole ? std::numeric_limits<int>::max() : parts, .place = std::move(place)};
+    readPart();
+    schedule_.started();
+}
+
+void Resource::readPart()
+{
+    Json parameters = request_.parameters;
+    if (request_.parts != Parts::None) parameters.set("limit", request_.size);
+    switch (request_.parts) {
+    case Parts::None: break;
+    case Parts::Page: parameters.set("page", run_->place); break;
+    case Parts::Offset: parameters.set("offset", run_->place); break;
+    case Parts::Cursor: parameters.setPresent("cursor", run_->place); break;
+    }
+    ApiRequest request;
+    request.path = withQuery(request_.path, parameters);
+    request.inactivityTimeout = kPatience;
+    api_.cancel(asked_);
+    asked_ = api_.send(std::move(request), [this](const ApiAnswer &answer) { answered(answer); });
+}
+
+void Resource::answered(const ApiAnswer &answer)
+{
+    asked_ = 0;
+    if (!answer.ok()) return fail(answer);
+    const Json &body = answer.json();
+    Json data = body.contains("data") ? body["data"] : body;
+    const Json &meta = body["meta"];
+    Json &list = request_.rowsIn.empty() ? data : data.member(request_.rowsIn);
+    Json::Array rows;
+    if (list.isArray()) rows.swap(list.mutableItems());
+    if (request_.describeRow) std::ranges::for_each(rows, request_.describeRow);
+    Json next = placeAfter(request_.parts, run_->place, rows.size(), body);
+    if (run_->parts++ == 0) {
+        if (data.isArray()) data = meta;
+        else data.remove(request_.rowsIn);
+        if (request_.describeValue) request_.describeValue(data);
+        run_->value = std::move(data);
+    }
+    run_->rows.insert(run_->rows.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+    if (!next.isNull() && run_->parts < run_->wanted) {
+        run_->place = std::move(next);
+        return readPart();
+    }
+    show(meta, std::move(next));
+}
+
+void Resource::show(const Json &meta, Json next)
+{
+    const std::int64_t total = meta["total"].integer(static_cast<std::int64_t>(run_->rows.size()));
+    std::int64_t pages = 1;
+    if (request_.parts == Parts::Page) pages = std::max<std::int64_t>(1, meta["last_page"].integer(1));
+    if (request_.parts == Parts::Offset) pages = std::max<std::int64_t>(1, (total + request_.size - 1) / request_.size);
+    if (run_->rows.empty() && page_ > pages) {
+        // The last row of the shown page is gone, and with it the page.
+        page_ = static_cast<int>(pages);
+        return readAgain(1);
+    }
+    shownParts_ = run_->parts;
+    nextPlace_ = std::move(next);
+    set(state_.value, std::move(run_->value));
+    set(state_.rows, std::move(run_->rows));
+    set(state_.total, total);
+    set(state_.page, page_);
+    set(state_.pages, static_cast<int>(pages));
+    set(state_.complete, nextPlace_.isNull());
+    set(state_.failure, std::optional<Failure>());
+    set(state_.moreFailure, std::optional<Failure>());
+    set(state_.outdated, false);
+    set(state_.loading, false);
+    set(state_.loadingMore, false);
+    run_.reset();
+    schedule_.ended(true);
+    tell();
+}
+
+void Resource::fail(const ApiAnswer &answer)
+{
+    Failure failure = failureOf(answer, loop_.wallNow());
+    const bool refused = failure.status == 403 || failure.status == 404;
+    const bool settled = !mayPass(failure);
+    const seconds wait = failure.retryAfter;
+    if (!failure.explained) failure.message = state_.loadingMore ? request_.moreFailure : request_.failure;
+    if (state_.loading || refused) {
+        clear();
+        set(state_.failure, std::optional(std::move(failure)));
+    } else {
+        if (state_.loadingMore) set(state_.moreFailure, std::optional(std::move(failure)));
+        set(state_.outdated, true);
+        set(state_.loadingMore, false);
+    }
+    run_.reset();
+    schedule_.ended(settled, wait);
+    tell();
+}
+
+void Resource::clear()
+{
+    shownParts_ = 0;
+    nextPlace_ = {};
+    set(state_.value, Json());
+    set(state_.rows, Json::Array());
+    set<std::int64_t>(state_.total, 0);
+    set(state_.complete, true);
+    set(state_.outdated, false);
+    set(state_.loading, false);
+    set(state_.loadingMore, false);
+}
+
+void Resource::drop()
+{
+    api_.cancel(std::exchange(asked_, 0));
+    run_.reset();
+    set(state_.loadingMore, false);
+    schedule_.dropped();
+}
+
+void Resource::tell()
+{
+    if (std::exchange(touched_, false)) changed();
+}
+
+} // namespace baander::client

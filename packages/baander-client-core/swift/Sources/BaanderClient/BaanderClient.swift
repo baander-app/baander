@@ -46,8 +46,9 @@ public final class BaanderClient {
     /// Follows a state: its present value, then every change, until the failure that ends it.
     public func watch<Value: Decodable & Sendable>(
         _ name: String, _ parameters: some Encodable = NoParameters(), as type: Value.Type = Value.self
-    ) -> AsyncThrowingStream<Value, any Error> {
-        AsyncThrowingStream(bufferingPolicy: .unbounded) { continuation in
+    ) -> Watch<Value> {
+        let watch = WatchedState()
+        let values = AsyncThrowingStream<Value, any Error>(bufferingPolicy: .unbounded) { continuation in
             do {
                 let id = core.start(name, try JSONEncoder().encode(parameters), watch: true) { result in
                     do {
@@ -56,6 +57,7 @@ public final class BaanderClient {
                         continuation.finish(throwing: error)
                     }
                 }
+                watch.tell = { [weak core] in core?.tell(id, $0) }
                 continuation.onTermination = { [weak core] _ in
                     Task { @MainActor in core?.cancel(id) }
                 }
@@ -63,6 +65,7 @@ public final class BaanderClient {
                 continuation.finish(throwing: error)
             }
         }
+        return Watch(values: values, state: watch)
     }
 
     private func answer(_ name: String, _ parameters: some Encodable) async throws -> Core.Value {

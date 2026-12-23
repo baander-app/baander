@@ -3,6 +3,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -272,6 +273,15 @@ TestCase {
         return api;
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** The client core over the same routes. */
+    function createClient(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        return client;
+    }
+
     function createController() {
         return createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
     }
@@ -386,21 +396,29 @@ TestCase {
         });
         const router = createRouter();
         const page = createTemporaryObject(albumsComponent, testCase.Window.window.contentItem, {
-            api: api, router: router, controller: createController(), auth: createAuth()
+            client: createClient(api), api: api, router: router, controller: createController(), auth: createAuth()
         });
-        compare(page.rows.length, 1);
+        tryVerify(() => page.rows.length === 1 && page.genreOptions.length === 3);
         compare(page.genreOptions.map(option => option.value), ["", "jazz", "rock"]);
         compare(page.pageLabel.text, "1 / 2");
         verify(page.nextButton.enabled);
 
         page.queryField.text = "abba";
         page.searchButton.activate();
-        const query = () => api.lastRequest("GET", "/api/albums/").query;
-        compare(query().q, "abba");
-        compare(query().page, 1);
+        /** The query of the read that begins with the next turn of the event loop. */
+        let reads = 1;
+        const query = function() {
+            tryVerify(() => api.requestsFor("GET", "/api/albums/").length === reads + 1);
+            ++reads;
+            tryCompare(page.read, "loading", false);
+            return api.lastRequest("GET", "/api/albums/").query;
+        };
+        let asked = query();
+        compare([asked.q, asked.page], ["abba", 1]);
 
         page.sortCombo.selectIndex(4);
-        compare([query().sort, query().order], ["year", "asc"]);
+        asked = query();
+        compare([asked.sort, asked.order], ["year", "asc"]);
 
         page.genreCombo.selectIndex(2);
         compare(query().genre, "rock");
@@ -430,11 +448,12 @@ TestCase {
             const router = createRouter();
             router.query = query;
             return createTemporaryObject(albumsComponent, testCase.Window.window.contentItem, {
-                api: createApi(routes), router: router, controller: createController(), auth: createAuth({ publicId: account })
+                client: createClient(createApi(routes)), router: router, controller: createController(), auth: createAuth({ publicId: account })
             });
         };
         const page = open({ genre: "jazz", sort: "year_desc", page: "3" }, "viewer1");
-        const query = page.api.lastRequest("GET", "/api/albums/").query;
+        tryVerify(() => page.rows.length === 1);
+        const query = page.client.server.lastRequest("GET", "/api/albums/").query;
         compare([query.genre, query.sort, query.order, query.page], ["jazz", "year", "desc", 3]);
         compare(page.genreCombo.value, "jazz");
         compare(page.viewMode, "grid");
@@ -448,15 +467,15 @@ TestCase {
         const album = { publicId: "album1", title: "First", artists: [{ name: "Artist" }] };
         const controller = createController();
         const router = createRouter();
+        const api = createApi({
+            "GET /api/genres/": ok(envelope([])),
+            "GET /api/albums/": ok(envelope([album], { current_page: 1, last_page: 1, per_page: 24, total: 1 })),
+            "GET /api/albums/album1": ok(envelope(Object.assign({
+                songs: [{ publicId: "song1", title: "One", available: true }, { publicId: "song2", title: "Two", available: true }]
+            }, album)))
+        });
         const page = createTemporaryObject(albumsComponent, testCase.Window.window.contentItem, {
-            api: createApi({
-                "GET /api/genres/": ok(envelope([])),
-                "GET /api/albums/": ok(envelope([album], { current_page: 1, last_page: 1, per_page: 24, total: 1 })),
-                "GET /api/albums/album1": ok(envelope(Object.assign({
-                    songs: [{ publicId: "song1", title: "One", available: true }, { publicId: "song2", title: "Two", available: true }]
-                }, album)))
-            }),
-            router: router, controller: controller, auth: createAuth()
+            client: createClient(api), api: api, router: router, controller: controller, auth: createAuth()
         });
         const card = named(page, "musicAlbumsCard-0");
         const calls = controller.playbackQueue.calls;
@@ -581,16 +600,18 @@ TestCase {
         });
         const router = createRouter();
         const artistsPage = createTemporaryObject(artistsComponent, testCase.Window.window.contentItem, {
-            api: api, router: router, controller: createController(), auth: createAuth()
+            client: createClient(api), api: api, router: router, controller: createController(), auth: createAuth()
         });
-        compare(artistsPage.rows.length, 1);
+        tryVerify(() => artistsPage.rows.length === 1 && artistsPage.genreOptions.length === 2);
+        const asked = () => api.lastRequest("GET", "/api/artists/").query;
         artistsPage.queryField.text = "miles";
         artistsPage.applySearch();
-        compare(api.lastRequest("GET", "/api/artists/").query.q, "miles");
+        tryVerify(() => asked().q === "miles");
         artistsPage.sortCombo.selectIndex(1);
-        compare(api.lastRequest("GET", "/api/artists/").query.order, "desc");
+        tryVerify(() => asked().order === "desc");
         artistsPage.genreCombo.selectIndex(1);
-        compare(api.lastRequest("GET", "/api/artists/").query.genre, "jazz");
+        tryVerify(() => asked().genre === "jazz");
+        tryCompare(artistsPage.read, "loading", false);
         mouseClick(named(artistsPage, "musicArtistsCard-0").titleText);
         compare(router.navigations[router.navigations.length - 1], "/music/artists/artist1");
         artistsPage.destroy();

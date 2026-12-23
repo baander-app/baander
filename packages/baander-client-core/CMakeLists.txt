@@ -15,6 +15,7 @@ add_library(baander-client STATIC
     src/app/live_names.cpp
     src/app/personal_client.cpp
     src/app/registry.cpp
+    src/app/server_names.cpp
     src/app/session_names.cpp
     src/auth/account_session.cpp
     src/auth/device_flow.cpp
@@ -46,6 +47,10 @@ add_library(baander-client STATIC
     src/downloads/offline_progress.cpp
     src/downloads/paths.cpp
     src/downloads/transfers.cpp
+    src/library/named_routes.cpp
+    src/library/reload_schedule.cpp
+    src/library/resource.cpp
+    src/library/versioned_document.cpp
     src/live/account_live.cpp
     src/live/families.cpp
     src/live/live_message.cpp

@@ -23,6 +23,8 @@ struct Failure
     seconds retryAfter{0};
     /** Whether the message says more than the status, so that a screen's own sentence is no better. */
     bool explained = false;
+
+    friend bool operator==(const Failure &, const Failure &) = default;
 };
 
 /** A failure of the client's own. */

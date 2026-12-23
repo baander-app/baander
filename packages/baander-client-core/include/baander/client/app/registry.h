@@ -17,12 +17,30 @@
 
 namespace baander::client {
 
+/** What a screen tells a state that it watches. One that does not grow or go out of date ignores it. */
+enum class WatchCommand {
+    /** The screen is shown, as at the beginning. */
+    Show,
+    /** It is hidden, and what it watches is not read again before it is shown. */
+    Hide,
+    /** The person edits or the screen writes, so nothing may change under it. */
+    Hold,
+    Release,
+    Refresh,
+    /** Reads the next part of a list too. */
+    More,
+    /** Reads again after a failure and says so. */
+    Retry,
+};
+
 /** What an operation is given. The bytes are a picture to upload for example. */
 struct NamedCall
 {
     Json parameters = {};
     std::string body = {};
     std::string bodyType = {};
+    /** Null in a call that is no watch of a state. */
+    std::shared_ptr<Signal<WatchCommand>> commands = {};
 };
 
 struct NamedReply
@@ -70,7 +88,7 @@ public:
     /** One outcome follows, also for a name that does not exist. A state answers with its present value. */
     [[nodiscard]] Connection call(std::string_view name, const NamedCall &call, Report report) const;
     /** Every value of a state follows, until a failure, which is the last. */
-    [[nodiscard]] Connection watch(std::string_view name, const Json &parameters, Report report) const;
+    [[nodiscard]] Connection watch(std::string_view name, const NamedCall &call, Report report) const;
 
 private:
     struct Entry

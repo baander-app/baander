@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -113,9 +114,13 @@ TestCase {
     /** The live session and the client, which pages find under these names. */
     property var desktopLive: null
     property var desktopApi: null
+    property var desktopClient: null
+
+    Component { id: clientComponent; ScriptedClient {} }
 
     function cleanup() {
         testCase.desktopLive = null
+        testCase.desktopClient = null
         testCase.desktopApi = null
     }
 
@@ -155,6 +160,9 @@ TestCase {
         const live = makeLive()
         live.families = Object.keys(data.families)
         testCase.desktopLive = live
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
+        testCase.desktopClient = client
         const page = createTemporaryObject(data.page, testCase.host, {
             auth: { publicId: "viewer1", isAdmin: true }, router: { query: data.query || {} }, params: { publicId: "item1" }
         })
@@ -164,6 +172,7 @@ TestCase {
         for (const family of live.families) {
             const before = data.families[family].map(path => api.count("GET " + path))
             live.changed([family])
+            client.change([family])
             data.families[family].forEach((path, i) => tryVerify(() => api.count("GET " + path) > before[i], 1500, family + " " + path))
         }
     }

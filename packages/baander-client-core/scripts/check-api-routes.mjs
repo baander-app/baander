@@ -1,12 +1,18 @@
 /**
- * Fails when a route, method, response status or field that ui/qt/api-routes.json names is missing
- * from openapi.json. A field is a dotted path from the request body or response schema; each step
- * resolves component references, merges allOf, oneOf and anyOf parts, and walks into array items.
+ * Fails when a route, method, response status or field that api-routes.json names is missing from
+ * openapi.json, and when a source of the client core asks for a route that api-routes.json does not
+ * name. A field is a dotted path from the request body or response schema; each step resolves component
+ * references, merges allOf, oneOf and anyOf parts, and walks into array items.
  *
- * Usage: node ui/qt/scripts/check-api-routes.mjs [api-routes.json [openapi.json]]
+ * Usage: node packages/baander-client-core/scripts/check-api-routes.mjs [api-routes.json [openapi.json]]
+ * With another list the sources are left out.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/** The socket and the addresses of media, which openapi.json does not describe. */
+const NOT_DESCRIBED = ['/api/ws', '/api/transcode/'];
 
 function resolve(schema, spec) {
   if (schema?.$ref === undefined) return schema ?? {};
@@ -57,11 +63,33 @@ export function missing(manifest, spec) {
   });
 }
 
+/**
+ * A literal that ends with a slash may be the beginning of a route, to which the code adds an id.
+ *
+ * @param {string} source C++ code
+ * @returns {string[]} each route that the code asks for and the manifest does not name, with its method where it stands before the route
+ */
+export function unlisted(manifest, source) {
+  const shape = path => path.replace(/\{[^}]*\}/g, '{}');
+  const routes = manifest.routes.map(({ method, path }) => ({ method: method.toUpperCase(), path: shape(path) }));
+  return [...source.matchAll(/(?:"(GET|POST|PUT|PATCH|DELETE)",\s*)?"(\/api\/[^"?]*)[^"]*"/g)].flatMap(([, method, path]) => {
+    const asked = shape(path);
+    const known = NOT_DESCRIBED.includes(path) || routes.some(route => (method === undefined || route.method === method)
+      && (route.path === asked || (asked.endsWith('/') && route.path.startsWith(`${asked}{}`))));
+    return known ? [] : [method === undefined ? path : `${method} ${path}`];
+  });
+}
+
 if (import.meta.main) {
   const [manifestPath = fileURLToPath(new URL('../api-routes.json', import.meta.url)),
     specPath = fileURLToPath(new URL('../../../openapi.json', import.meta.url))] = process.argv.slice(2);
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  const problems = missing(manifest, JSON.parse(readFileSync(specPath, 'utf8')));
+  const sources = fileURLToPath(new URL('../src', import.meta.url));
+  const problems = [
+    ...missing(manifest, JSON.parse(readFileSync(specPath, 'utf8'))),
+    ...(process.argv.length > 2 ? [] : readdirSync(sources, { recursive: true })).filter(file => /\.(?:cpp|h)$/.test(file))
+      .flatMap(file => unlisted(manifest, readFileSync(join(sources, file), 'utf8')).map(route => `src/${file}: ${route} is not in api-routes.json`)),
+  ];
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exitCode = 1;
   else console.log(`The ${manifest.routes.length} routes in api-routes.json match openapi.json.`);

@@ -105,6 +105,12 @@ int64_t baander_client_watch(baander_client *client, baander_bytes name, baander
     return entered(client, int64_t(0), [&] { return client->start(copied(name), copied(parameters), {}, true); });
 }
 
+void baander_client_watch_tell(baander_client *client, int64_t id, int32_t command)
+{
+    if (command < BAANDER_SHOW || command > BAANDER_RETRY) return;
+    entered(client, 0, [&] { return client->tell(id, static_cast<WatchCommand>(command)), 0; });
+}
+
 void baander_client_cancel(baander_client *client, int64_t id)
 {
     entered(client, 0, [&] { return client->cancel(id), 0; });

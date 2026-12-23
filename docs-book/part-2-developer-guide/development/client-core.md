@@ -71,6 +71,54 @@ address, because a redirect would carry the token or the password there.
 gave one, else a sentence about what happened, with a code such as `server_unreachable`.
 Every client shows that message.
 
+## The server's data by name
+
+A screen names what it shows, such as `library.albums`, and gets rows, states and failures. It
+knows no route. `NamedRoutes` in `src/library` connects a name with a route of the server, and a
+line in a file of `src/app` is enough for most of them:
+
+```cpp
+routes.read("library.albums", {.path = "/api/albums/", .parts = Parts::Page, .families = {"catalog"}});
+routes.write("playlists.rename", "PATCH", "/api/playlists/{playlistId}");
+routes.upload("albums.setCover", "/api/albums/{albumId}/cover", "cover");
+```
+
+- `read` adds a state. A `Resource` reads the value, or the rows of a list in numbered, offset or
+  cursor parts. A change in one of its data families reads it again, but only while the screen is
+  shown. The changes of 100 ms become one read, reads keep 500 ms between them, and a failed one
+  is repeated after 1 second and then after ever longer waits, up to 30 seconds. What is shown
+  stays until the whole answer is there. Only the newest read counts.
+- `write` adds an operation. A parameter in braces goes into the path, the others into the body.
+- `upload` adds an operation that sends a picture as a form.
+- `document` adds preferences that clients save over each other with a version. One save runs at a
+  time. When another client saved first, `conflict` in the state has the server's version, and the
+  operations `<name>.keep` and `<name>.adopt` settle it for one side.
+
+Write a class of its own when an operation needs a rule: when it depends on an answer, changes
+several things or has states between. Add it to the `Registry` with `addOperation` or `addState`.
+
+`api-routes.json` in the package lists each route the clients call, with the fields they send and
+read. A new name for a new route needs its entry there:
+
+```sh
+node packages/baander-client-core/scripts/check-api-routes.mjs
+```
+
+In QML, `ClientRead` shows a state of this kind and `ClientActions` calls operations. Declare a
+`ClientRead` as a direct child of its page, because it tells the core whether the page is shown:
+
+```qml
+ClientRead { id: albums; client: root.client; name: "library.albums"; parameters: ({ sort: "title" }) }
+ClientActions { id: actions; client: root.client }
+```
+
+Set `held` during unsaved edits and during the page's own writes; nothing changes under them then.
+`ui/qt/scripts/domain-routes.json` counts the routes that QML and Qt classes still name.
+`check-domain-routes.mjs` beside it fails when a file names more of them than the list allows.
+
+A page test puts a `ScriptedClient` between the page and its fake server, so it covers the name,
+the route and how the answer is read.
+
 ## Signing in
 
 `AccountSession` is the account of a client that one person uses, such as the desktop app. It
@@ -145,16 +193,19 @@ carry bytes beside its JSON, such as a cover.
   `internal_error`.
 
 `PersonalClient` puts together what one signed-in person needs and adds its names to a
-`Registry`; a new name goes into one of the files of `src/app` that it calls. The Qt client
-does not use the C interface, but it can use the same names. The
-[README of the package](../../../packages/baander-client-core/README.md#names) lists them.
+`Registry`. The
+[README of the package](../../../packages/baander-client-core/README.md#names) lists the names.
+Those for the server's data come from `addServerNames`, which the Qt client's `DesktopClient`
+calls too. The Qt client does not use the C interface.
 
 `Package.swift` builds the library and a Swift layer over the C interface for macOS, iOS and
 tvOS. The app implements `ClientServices` and uses `BaanderClient` on the main actor:
 
 ```swift
-let page: AlbumPage = try await client.call("library.albums", ["page": 1])
 for try await session in client.watch("session", as: Session.self) { show(session) }
+
+let albums = client.watch("library.albums", ["sort": "title"], as: AlbumList.self)
+albums.more()       // when the end of the list comes into view
 ```
 
 The Swift layer holds no rule. `swift test` runs its tests on macOS, and also on Linux with

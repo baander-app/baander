@@ -338,6 +338,23 @@ int64_t baander_client_call_with_body(baander_client *client, baander_bytes name
                                       baander_bytes body, baander_bytes body_type);
 /** Follows the state with this name. An event follows with its value and one with every change of it. */
 int64_t baander_client_watch(baander_client *client, baander_bytes name, baander_bytes parameters);
+/** What a screen tells a state that it watches. One that is no list and does not go out of date ignores it. */
+enum
+{
+    /** The screen is shown, as at the beginning. */
+    BAANDER_SHOW = 0,
+    /** It is hidden, and what it watches is not read again before it is shown. */
+    BAANDER_HIDE = 1,
+    /** The person edits or the screen writes, so nothing may change under it. */
+    BAANDER_HOLD = 2,
+    BAANDER_RELEASE = 3,
+    BAANDER_REFRESH = 4,
+    /** Reads the next part of a list too. */
+    BAANDER_MORE = 5,
+    /** Reads again after a failure and says so. */
+    BAANDER_RETRY = 6
+};
+void baander_client_watch_tell(baander_client *client, int64_t id, int32_t command);
 /**
  * Ends a call or a watch: no event with this id follows. What an operation has already asked of the
  * server may still happen.

@@ -67,6 +67,10 @@ final class Core {
         return id
     }
 
+    func tell(_ id: Int64, _ command: Int) {
+        if let client { baander_client_watch_tell(client, id, Int32(command)) }
+    }
+
     func cancel(_ id: Int64) {
         receivers[id] = nil
         if let client { baander_client_cancel(client, id) }

@@ -47,7 +47,8 @@ std::int64_t baander_client::start(std::string name, std::string parameters, Nam
 {
     if (platform_->ended) return 0;
     const std::int64_t id = ++platform_->lastId;
-    running_.emplace(id, Connection());
+    if (watch) call.commands = std::make_shared<Signal<WatchCommand>>();
+    running_.emplace(id, Running{.connection = {}, .commands = call.commands});
     loop_.post([this, id, name = std::move(name), parameters = std::move(parameters), call = std::move(call), watch]() mutable {
         if (running_.contains(id)) dispatch(id, name, parameters, std::move(call), watch);
     });
@@ -63,13 +64,22 @@ void baander_client::dispatch(std::int64_t id, const std::string &name, const st
         }
         call.parameters = *parsed;
         auto receive = [this, id, watch](const NamedOutcome &outcome) { report(id, !watch || !outcome, outcome); };
-        Connection connection = watch ? registry_.watch(name, call.parameters, std::move(receive))
+        Connection connection = watch ? registry_.watch(name, call, std::move(receive))
                                       : registry_.call(name, call, std::move(receive));
-        if (const auto running = running_.find(id); running != running_.end()) running->second = std::move(connection);
+        if (const auto running = running_.find(id); running != running_.end()) running->second.connection = std::move(connection);
     } catch (const std::exception &exception) {
         running_.erase(id);
         fault(id, exception.what());
     }
+}
+
+void baander_client::tell(std::int64_t id, WatchCommand command)
+{
+    const auto running = running_.find(id);
+    if (platform_->ended || running == running_.end() || !running->second.commands) return;
+    loop_.post([commands = std::weak_ptr(running->second.commands), command] {
+        if (const auto alive = commands.lock()) (*alive)(command);
+    });
 }
 
 void baander_client::cancel(std::int64_t id)
@@ -77,7 +87,7 @@ void baander_client::cancel(std::int64_t id)
     // Ending an operation cancels requests, which is work for the app.
     if (platform_->ended) return;
     if (auto running = running_.extract(id)) {
-        loop_.post([connection = std::make_shared<Connection>(std::move(running.mapped()))] { connection->disconnect(); });
+        loop_.post([connection = std::make_shared<Connection>(std::move(running.mapped().connection))] { connection->disconnect(); });
     }
 }
 

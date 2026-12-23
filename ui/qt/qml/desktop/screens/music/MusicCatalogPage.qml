@@ -13,6 +13,7 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: ""
@@ -82,10 +83,9 @@ FocusScope {
 
     function readItems() {
         const sort = page.sortOptions.find(option => option.value === page.sortKey);
-        itemsRead.query = Object.assign({ sort: sort.sort, order: sort.order },
+        itemsRead.parameters = Object.assign({ limit: 24, sort: sort.sort, order: sort.order },
             page.searchText.length > 0 ? { q: page.searchText } : {},
             page.selectedGenre.length > 0 ? { genre: page.selectedGenre } : {});
-        itemsRead.load();
     }
 
     /** Shows page `number` of the current choices and puts them into the route. */
@@ -125,10 +125,7 @@ FocusScope {
         views.remember(page.plural + "View", page.viewMode);
     }
 
-    Component.onCompleted: {
-        genresRead.load();
-        page.load();
-    }
+    Component.onCompleted: page.load()
 
     Connections {
         target: page.router
@@ -138,7 +135,7 @@ FocusScope {
 
     Connections {
         target: DesktopSelection
-        function onSaved(kind, item) { if (kind === page.kind) itemsRead.merge(item); }
+        function onSaved(kind) { if (kind === page.kind) itemsRead.refresh(); }
     }
 
     DesktopViewMemory {
@@ -146,20 +143,16 @@ FocusScope {
         auth: page.auth
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: genresRead
-        api: page.api
-        path: "/api/genres/"
-        families: ["catalog"]
+        client: page.client
+        name: "library.genres"
     }
 
-    DesktopLiveRead {
+    ClientRead {
         id: itemsRead
-        api: page.api
-        path: "/api/" + page.plural + "/"
-        limit: 24
-        families: ["catalog"]
-        failure: "Could not load " + page.plural + "."
+        client: page.client
+        name: "library." + page.plural
     }
 
     Rectangle {
@@ -299,7 +292,7 @@ FocusScope {
                 }
 
                 Row {
-                    visible: itemsRead.lastPage > 1
+                    visible: itemsRead.pages > 1
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 8
 
@@ -310,14 +303,14 @@ FocusScope {
                         iconName: "chevron-left"
                         size: "sm"
                         variant: "ghost"
-                        enabled: itemsRead.currentPage > 1
-                        onClicked: page.show(itemsRead.currentPage - 1)
+                        enabled: itemsRead.page > 1
+                        onClicked: page.show(itemsRead.page - 1)
                     }
 
                     DesktopText {
                         id: pageLabel
                         anchors.verticalCenter: parent.verticalCenter
-                        text: itemsRead.currentPage + " / " + itemsRead.lastPage
+                        text: itemsRead.page + " / " + itemsRead.pages
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
                     }
@@ -329,8 +322,8 @@ FocusScope {
                         iconName: "chevron-right"
                         size: "sm"
                         variant: "ghost"
-                        enabled: itemsRead.currentPage < itemsRead.lastPage
-                        onClicked: page.show(itemsRead.currentPage + 1)
+                        enabled: itemsRead.page < itemsRead.pages
+                        onClicked: page.show(itemsRead.page + 1)
                     }
                 }
             }

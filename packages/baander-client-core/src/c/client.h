@@ -27,6 +27,7 @@ public:
     /** The first work of a client: it asks the app for its key stores and the stored session. */
     void setUp();
     std::int64_t start(std::string name, std::string parameters, baander::client::NamedCall call, bool watch);
+    void tell(std::int64_t id, baander::client::WatchCommand command);
     void cancel(std::int64_t id);
     void run();
     /** Ends everything the app does for the client. Nothing is called after it but the release. */
@@ -73,6 +74,12 @@ private:
     /** Made by the first run. It goes after the names, which refer to it. */
     std::optional<baander::client::PersonalClient> person_;
     baander::client::Registry registry_;
-    /** The calls and watches that have more to report. */
-    std::map<std::int64_t, baander::client::Connection> running_;
+    /** A call or a watch that has more to report. */
+    struct Running
+    {
+        baander::client::Connection connection;
+        /** Null for a call. */
+        std::shared_ptr<baander::client::Signal<baander::client::WatchCommand>> commands;
+    };
+    std::map<std::int64_t, Running> running_;
 };

@@ -37,6 +37,7 @@ public:
     bool isReady() const { return updates_.state().ready; }
     QStringList families() const;
     core::LiveSocket *socket() { return &socket_; }
+    client::LiveUpdates &updates() { return updates_; }
 
     /** Whether the protocol has a family of this name. */
     Q_INVOKABLE bool isFamily(const QString &name) const;

@@ -1345,16 +1345,14 @@ calls `noteMemberPicked()` after each verified pick and also emits `memberPickCo
 
 ## API routes
 
-`api-routes.json` lists each route the client calls, with its method, the request fields it sends and the response
-fields it reads per status. A dotted field such as `data.artist.name` walks into nested objects and array items.
-Add a route or field to the manifest along with the code that uses it.
+The client core owns the routes. Its [guide](../../docs-book/part-2-developer-guide/development/client-core.md#the-servers-data-by-name)
+says how a screen reads data by name and where a route is listed. The routes that QML and Qt classes still name are
+counted in `scripts/domain-routes.json`, and the check fails when a file names more of them:
 
 ```sh
-node ui/qt/scripts/check-api-routes.mjs
-node --test ui/qt/scripts/check-api-routes.test.mjs
+node packages/baander-client-core/scripts/check-api-routes.mjs
+node ui/qt/scripts/check-domain-routes.mjs
 ```
-
-The check fails and names each route, method, response status or field that `openapi.json` lacks.
 
 ## TV box session and RPM package
 

@@ -687,7 +687,7 @@ Paths below are relative to `ui/qt` unless they start with another top-level dir
 | Check | When |
 |---|---|
 | Build with `-DBAANDER_QT_REQUIRE_MPV=ON` and full `ctest`, `QT_QPA_PLATFORM=offscreen`, in the Tumbleweed check image | each unit |
-| `node ui/qt/scripts/check-api-routes.mjs` and its test | each unit that adds a route |
+| `node packages/baander-client-core/scripts/check-api-routes.mjs` and its test | each unit that adds a route |
 | QML lint targets that the build runs | each QML unit |
 | Screenshot of changed pages at wide and narrow widths | each visible change |
 | A run against this checkout's preview server | U5, U6, U8, U9, U10 |

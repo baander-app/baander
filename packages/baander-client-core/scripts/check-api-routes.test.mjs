@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { missing } from './check-api-routes.mjs';
+import { missing, unlisted } from './check-api-routes.mjs';
 
 const script = fileURLToPath(new URL('check-api-routes.mjs', import.meta.url));
 const openapi = JSON.parse(readFileSync(fileURLToPath(new URL('../../../openapi.json', import.meta.url)), 'utf8'));
@@ -72,4 +72,18 @@ test('a dotted field walks into nested objects, arrays and allOf parts', () => {
   const manifest = fields => ({ routes: [{ method: 'get', path: '/api/albums', request: [], responses: { 200: fields } }] });
   assert.deepEqual(missing(manifest(['total', 'data.artist.name']), spec), []);
   assert.deepEqual(missing(manifest(['data.artist.id']), spec), ['GET /api/albums: 200 response field data.artist.id is not in openapi.json']);
+});
+
+test('a route that the core asks for and the manifest lacks is named', () => {
+  const manifest = { routes: [{ method: 'patch', path: '/api/playlists/{publicId}' }, { method: 'get', path: '/api/movies/' }] };
+  assert.deepEqual(unlisted(manifest, `
+    routes.write("playlists.rename", "PATCH", "/api/playlists/{playlistId}");
+    request.path = "/api/playlists/" + percentEncoded(id);
+    request.path = "/api/movies/?limit=100&sort=title_asc";
+  `), []);
+  assert.deepEqual(unlisted(manifest, `
+    routes.write("playlists.remove", "DELETE", "/api/playlists/{playlistId}");
+    request.path = "/api/movies/" + percentEncoded(id) + "/credits";
+    request.path = "/api/series";
+  `), ['DELETE /api/playlists/{playlistId}', '/api/series']);
 });

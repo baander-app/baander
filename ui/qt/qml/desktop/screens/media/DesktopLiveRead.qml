@@ -56,6 +56,8 @@ Item {
         root.fetch(null);
     }
 
+    function retry() { root.load(); }
+
     function refresh() { root.fetch(null); }
 
     /** Takes over an answer, also that of the page's own write. */

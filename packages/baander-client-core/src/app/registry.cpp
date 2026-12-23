@@ -45,16 +45,22 @@ void Registry::Follower::tell()
 Connection Registry::call(std::string_view name, const NamedCall &call, Report report) const
 {
     const auto entry = entries_.find(name);
-    if (entry != entries_.end()) return run(entry->second.start, call, std::move(report), true);
+    if (entry != entries_.end()) {
+        NamedCall once = call;
+        once.commands = nullptr;
+        return run(entry->second.start, once, std::move(report), true);
+    }
     report(std::unexpected(failure("unknown_name", "The client core has no operation " + std::string(name) + ".")));
     return {};
 }
 
-Connection Registry::watch(std::string_view name, const Json &parameters, Report report) const
+Connection Registry::watch(std::string_view name, const NamedCall &call, Report report) const
 {
     const auto entry = entries_.find(name);
     if (entry != entries_.end() && entry->second.isState) {
-        return run(entry->second.start, {.parameters = parameters}, std::move(report), false);
+        NamedCall watched = call;
+        if (!watched.commands) watched.commands = std::make_shared<Signal<WatchCommand>>();
+        return run(entry->second.start, watched, std::move(report), false);
     }
     report(std::unexpected(failure("unknown_name", "The client core has no state " + std::string(name) + ".")));
     return {};

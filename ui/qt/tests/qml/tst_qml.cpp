@@ -1,5 +1,6 @@
 #include "desktop/desktop_files.h"
 #include "playback/audio_settings.h"
+#include "scripted_client.h"
 #include "typography/fonts.h"
 
 #include <QQmlEngineExtensionPlugin>
@@ -29,6 +30,7 @@ public slots:
         // Pages get these from context properties; tests put the real ones into their fakes.
         qmlRegisterType<baander::playback::AudioSettings>("Baander.Test", 1, 0, "AudioSettings");
         qmlRegisterType<baander::desktop::DesktopFiles>("Baander.Test", 1, 0, "DesktopFiles");
+        qmlRegisterType<baander::desktop::test::ScriptedClient>("Baander.Test", 1, 0, "ScriptedClient");
     }
 };
 

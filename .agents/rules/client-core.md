@@ -8,6 +8,10 @@ explains the design.
   the server, how its answer is read, states and their changes, permissions, and the facts
   and sentences a screen shows. Drawing, navigation, input, windows and operating system
   services stay in the app.
+- A screen reads and changes the server's data by a name of the core. Never add a route to QML
+  or to a Qt class; `node ui/qt/scripts/check-domain-routes.mjs` counts the ones that are left.
+  When a file lost routes, run it with `--write`. A route the core calls has its entry in
+  `packages/baander-client-core/api-routes.json`.
 - The core includes the standard library and its own headers only, and in
   `src/media/loudness.cpp` the loudness meter of `packages/baander-audio-core`. `node
   packages/baander-client-core/scripts/check-includes.mjs` checks this. A rule that needs

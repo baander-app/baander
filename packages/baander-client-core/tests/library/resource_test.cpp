@@ -1,0 +1,350 @@
+#include "baander/client/library/resource.h"
+
+#include "library/live_data_fixture.h"
+#include "support/print.h"
+
+#include <memory>
+
+using namespace baander::client;
+using namespace std::chrono_literals;
+
+namespace {
+
+/** Rows whose ids are these letters. */
+Json rows(std::string_view ids)
+{
+    Json list = Json::array();
+    for (const char id : ids) list.append(Json::object({{"publicId", std::string(1, id)}}));
+    return list;
+}
+
+Json page(std::string_view ids, int lastPage, int total)
+{
+    return Json::object({{"data", rows(ids)}, {"meta", Json::object({{"last_page", lastPage}, {"total", total}})}});
+}
+
+Json part(std::string_view ids, Json next)
+{
+    const bool follows = !next.isNull();
+    return Json::object({{"data", Json::object({{"items", rows(ids)}, {"nextCursor", std::move(next)}, {"hasNextPage", follows}, {"newest", "a"}})}});
+}
+
+struct Fixture : test::LiveDataFixture
+{
+    Fixture()
+    {
+        goLive();
+        resource->setShown(true);
+        listener.connect(resource->changed, [this] { ++changes; });
+        first = http.count();
+    }
+
+    /** The path and the query of the last request, and how many there were. */
+    std::string asked()
+    {
+        clock.settle();
+        const std::string text = http.last().target();
+        return std::to_string(http.count() - first) + ' ' + text.substr(std::string_view("https://music.baander.app").size());
+    }
+    void answer(const Json &body, int status = 200) { http.last().answer(status, body); }
+    void refuse(int status, const char *message = "")
+    {
+        answer(Json::object({{"error", Json::object({{"message", message}})}}), status);
+    }
+
+    std::string shown() const
+    {
+        std::string ids;
+        for (const Json &row : resource->state().rows) ids += row["publicId"].string();
+        return ids;
+    }
+    const ResourceState &state() const { return resource->state(); }
+
+    std::unique_ptr<Resource> resource = std::make_unique<Resource>(clock.loop, api, live);
+    std::size_t first = 0;
+    int changes = 0;
+    Scope listener;
+};
+
+const ResourceRequest kSong{.path = "/api/songs/s", .families = {"playlists"}, .failure = "Could not load this song. Try again."};
+const ResourceRequest kPages{.path = "/api/albums/", .parameters = Json::object({{"sort", "title"}, {"genre", nullptr}}), .parts = Parts::Page,
+                             .size = 2, .families = {"playlists"}};
+const ResourceRequest kParts{.path = "/api/monitor/jobs", .parts = Parts::Cursor, .size = 2, .rowsIn = "items", .families = {"playlists"}};
+
+} // namespace
+
+TEST_CASE_FIXTURE(Fixture, "one answer is shown and read again after a change")
+{
+    resource->open(kSong);
+    CHECK(state().loading);
+    CHECK(asked() == "1 /api/songs/s");
+    answer(Json::object({{"data", Json::object({{"title", "One"}})}}));
+    CHECK_FALSE(state().loading);
+    CHECK(state().value == Json::object({{"title", "One"}}));
+    CHECK(changes == 2);
+
+    change("playlists");
+    pass(500ms);
+    CHECK(asked() == "2 /api/songs/s");
+    CHECK_FALSE(state().loading);
+    answer(Json::object({{"data", Json::object({{"title", "One"}})}}));
+    // The same answer changes nothing on the screen.
+    CHECK(changes == 2);
+
+    resource->refresh();
+    answer(Json::object({{"title", "Two"}}));
+    CHECK(state().value["title"] == Json("Two"));
+    CHECK(changes == 3);
+}
+
+TEST_CASE_FIXTURE(Fixture, "only the newest read is answered")
+{
+    resource->open(kSong);
+    auto &old = http.last();
+    ResourceRequest other = kSong;
+    other.path = "/api/songs/t";
+    resource->open(other);
+    CHECK(old.cancelled);
+    CHECK(asked() == "2 /api/songs/t");
+    answer(Json::object({{"data", Json::object({{"title", "T"}})}}));
+
+    // What is shown stays until there is an answer about the next one.
+    resource->open(kSong);
+    CHECK(state().loading);
+    CHECK(state().value["title"] == Json("T"));
+    other.path = {};
+    auto &last = http.last();
+    resource->open(other);
+    CHECK(last.cancelled);
+    CHECK(state().value.isNull());
+    CHECK_FALSE(state().loading);
+    pass(1min);
+    CHECK(asked() == "3 /api/songs/s");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a list grows by parts and stays in one step when it is read again")
+{
+    resource->open(kParts);
+    CHECK(asked() == "1 /api/monitor/jobs?limit=2");
+    answer(part("ab", "2"));
+    CHECK_FALSE(state().complete);
+    CHECK(state().value["newest"] == Json("a"));
+    CHECK_FALSE(state().value.contains("items"));
+    resource->more();
+    resource->more();
+    CHECK(state().loadingMore);
+    CHECK(asked() == "2 /api/monitor/jobs?cursor=2&limit=2");
+    answer(part("cd", "3"));
+    resource->more();
+    CHECK(asked() == "3 /api/monitor/jobs?cursor=3&limit=2");
+    answer(part("e", nullptr));
+    CHECK(shown() == "abcde");
+    CHECK(state().complete);
+    resource->more();
+    CHECK_FALSE(state().loadingMore);
+
+    changes = 0;
+    change("playlists");
+    pass(500ms);
+    CHECK(asked() == "4 /api/monitor/jobs?limit=2");
+    answer(part("xa", "2"));
+    answer(part("bc", "3"));
+    CHECK(shown() == "abcde");
+    CHECK(changes == 0);
+    CHECK(asked() == "6 /api/monitor/jobs?cursor=3&limit=2");
+    answer(part("de", "4"));
+    CHECK(shown() == "xabcde");
+    CHECK_FALSE(state().complete);
+    CHECK(changes == 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "the next part joins a read that is under way")
+{
+    resource->open(kParts);
+    answer(part("ab", "2"));
+    resource->refresh();
+    resource->more();
+    CHECK(asked() == "2 /api/monitor/jobs?limit=2");
+    answer(part("ab", "2"));
+    CHECK(asked() == "3 /api/monitor/jobs?cursor=2&limit=2");
+    answer(part("cd", nullptr));
+    CHECK(shown() == "abcd");
+
+    // Rows that are out of date are read again with the next part.
+    resource->open(kParts);
+    answer(part("ab", "2"));
+    resource->setShown(false);
+    change("playlists");
+    resource->more();
+    CHECK(asked() == "5 /api/monitor/jobs?limit=2");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a list can be shown page by page and moves to its last page")
+{
+    resource->open(kPages, 3);
+    CHECK(asked() == "1 /api/albums/?limit=2&page=3&sort=title");
+    answer(page("e", 3, 5));
+    CHECK(shown() == "e");
+    CHECK(state().page == 3);
+    CHECK(state().pages == 3);
+    CHECK(state().total == 5);
+    CHECK(state().complete);
+
+    resource->refresh();
+    answer(page("", 2, 4));
+    CHECK(shown() == "e");
+    CHECK(asked() == "3 /api/albums/?limit=2&page=2&sort=title");
+    answer(page("cd", 2, 4));
+    CHECK(shown() == "cd");
+    CHECK(state().page == 2);
+
+    ResourceRequest offsets = kPages;
+    offsets.parts = Parts::Offset;
+    offsets.parameters = {};
+    resource->open(offsets, 2);
+    CHECK(asked() == "4 /api/albums/?limit=2&offset=2");
+    answer(page("cd", 0, 5));
+    CHECK(state().pages == 3);
+    resource->more();
+    CHECK(asked() == "5 /api/albums/?limit=2&offset=4");
+    answer(page("e", 0, 5));
+    CHECK(shown() == "cde");
+    CHECK(state().complete);
+
+    resource->open(offsets, 2);
+    answer(page("", 0, 0));
+    CHECK(asked() == "7 /api/albums/?limit=2&offset=0");
+    answer(page("", 0, 0));
+    CHECK_FALSE(state().loading);
+    CHECK(state().rows.empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a whole list is shown once all of it is there")
+{
+    ResourceRequest whole = kPages;
+    whole.whole = true;
+    resource->open(whole);
+    answer(page("ab", 3, 5));
+    answer(page("cd", 3, 5));
+    CHECK(state().loading);
+    CHECK(shown().empty());
+    answer(page("e", 3, 5));
+    CHECK(asked() == "3 /api/albums/?limit=2&page=3&sort=title");
+    CHECK(shown() == "abcde");
+    CHECK(state().complete);
+
+    // A server that names the same place again is not asked for ever.
+    ResourceRequest cursor = kParts;
+    cursor.whole = true;
+    resource->open(cursor);
+    answer(part("ab", "2"));
+    answer(part("cd", "2"));
+    CHECK(shown() == "abcd");
+    CHECK(state().complete);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a view that cannot be loaded says why and tries again")
+{
+    resource->open(kSong);
+    refuse(500);
+    REQUIRE(state().failure);
+    CHECK(state().failure->message == "Could not load this song. Try again.");
+    CHECK_FALSE(state().loading);
+    pass(1s);
+    CHECK(asked() == "2 /api/songs/s");
+    CHECK(state().failure);
+    answer(Json::object({{"data", Json::object({{"title", "One"}})}}));
+    CHECK_FALSE(state().failure);
+
+    resource->open(kSong);
+    refuse(422, "This id is not valid.");
+    CHECK(state().failure->message == "This id is not valid.");
+    pass(1min);
+    CHECK(asked() == "3 /api/songs/s");
+    resource->retry();
+    CHECK(state().loading);
+    CHECK_FALSE(state().failure);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a failed read again keeps what is shown and a refusal removes it")
+{
+    resource->open(kParts);
+    answer(part("ab", "2"));
+    resource->refresh();
+    http.last().fail(HttpError::Unreachable);
+    CHECK(shown() == "ab");
+    CHECK(state().outdated);
+    CHECK_FALSE(state().failure);
+
+    resource->more();
+    answer(part("ab", "2"));
+    http.last().fail(HttpError::Interrupted);
+    CHECK(shown() == "ab");
+    CHECK_FALSE(state().loadingMore);
+    REQUIRE(state().moreFailure);
+    CHECK(state().moreFailure->code == "connection_lost");
+    resource->more();
+    CHECK_FALSE(state().moreFailure);
+    answer(part("ab", "2"));
+    answer(part("cd", nullptr));
+    CHECK(shown() == "abcd");
+    CHECK_FALSE(state().outdated);
+
+    change("playlists");
+    pass(500ms);
+    refuse(403, "Access denied.");
+    CHECK(shown().empty());
+    CHECK(state().failure->status == 403);
+    const auto count = http.count();
+    pass(1min);
+    CHECK(http.count() == count);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a screen's own write drops the read before it and shows what it saved")
+{
+    resource->open(kPages);
+    answer(page("ab", 1, 2));
+    resource->refresh();
+    auto &before = http.last();
+    resource->setHeld(true);
+    CHECK(before.cancelled);
+    resource->merge(Json::object({{"publicId", "b"}, {"title", "B"}}));
+    CHECK(state().rows.at(1) == Json::object({{"publicId", "b"}, {"title", "B"}}));
+    CHECK(state().rows.at(0) == Json::object({{"publicId", "a"}}));
+    pass(1min);
+    CHECK(asked() == "2 /api/albums/?limit=2&page=1&sort=title");
+    CHECK(state().newerHeld);
+    resource->setHeld(false);
+    pass(500ms);
+    CHECK_FALSE(state().newerHeld);
+    CHECK(asked() == "3 /api/albums/?limit=2&page=1&sort=title");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a listener may end the read")
+{
+    for (int turn = 0; turn < 3; ++turn) {
+        resource = std::make_unique<Resource>(clock.loop, api, live);
+        int left = turn;
+        Scope ending;
+        ending.connect(resource->changed, [&] { if (left-- == 0) resource.reset(); });
+        resource->open(kParts);
+        if (turn > 0) answer(part("ab", "2"));
+        if (turn > 1) resource->more();
+        CHECK(resource == nullptr);
+        CHECK_FALSE(http.last().isOpen());
+        pass(1min);
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "the core describes rows and values, also a saved one")
+{
+    const auto describe = [](Json &row) { row.set("label", "Song " + row["publicId"].string()); };
+    resource->open({.path = "/api/songs/", .parts = Parts::Page, .size = 2, .describeRow = describe,
+                    .describeValue = [](Json &value) { value.set("many", value["total"].integer() > 2); }});
+    clock.settle();
+    answer(page("ab", 2, 3));
+    CHECK(resource->state().rows[1]["label"] == Json("Song b"));
+    CHECK(resource->state().value["many"] == Json(true));
+    resource->merge(Json::object({{"publicId", "a"}, {"label", "old"}}));
+    CHECK(resource->state().rows[0]["label"] == Json("Song a"));
+}

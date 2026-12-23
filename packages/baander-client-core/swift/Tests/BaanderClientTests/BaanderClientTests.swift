@@ -15,7 +15,8 @@ struct BaanderClientTests {
     }
     struct Albums: Decodable {
         struct Album: Decodable { let title: String }
-        let data: [Album]
+        let rows: [Album]
+        let loading: Bool
     }
 
     /// A server with one account and one album. It leaves everything else open.
@@ -25,7 +26,9 @@ struct BaanderClientTests {
             case "/api/auth/login":
                 #"{"data":{"user":{"publicId":"user_anna","name":"Anna","email":"anna@baander.app","roles":["ROLE_USER"],"#
                     + #""emailVerifiedAt":"2026-01-02T03:04:05Z"},"accessToken":"access","refreshToken":"refresh","expiresIn":900}}"#
-            case "/api/albums", "/api/albums/": #"{"data":[{"title":"Gold"}]}"#
+            case "/api/albums", "/api/albums/": 
+                request.url.contains("page=2")
+                    ? #"{"data":[{"title":"Silver"}],"meta":{"last_page":2,"total":2}}"# : #"{"data":[{"title":"Gold"}],"meta":{"last_page":2,"total":2}}"#
             default: ""
             }
             return json.isEmpty ? nil : (200, [HTTPHeader("Content-Type", "application/json")], Data(json.utf8))
@@ -50,7 +53,7 @@ struct BaanderClientTests {
     @Test func aPersonSignsInAndReads() async throws {
         let client = try await signedIn()
         let albums: Albums = try await client.call("library.albums")
-        #expect(albums.data.map(\.title) == ["Gold"])
+        #expect(albums.rows.map(\.title) == ["Gold"])
         #expect(services.network.requests.last { $0.url.contains("/api/albums") }?.headers.contains { $0.name == "DPoP" } == true)
         #expect(services.keys.keys.count == 1)
     }
@@ -65,6 +68,19 @@ struct BaanderClientTests {
         var last = try await sessions.next()
         while last?.signedIn == false { last = try await sessions.next() }
         #expect(last?.account?.name == "Anna")
+    }
+
+    @Test func aWatchedListGrowsByItsNextPart() async throws {
+        let client = try await signedIn()
+        let watch = client.watch("library.albums", as: Albums.self)
+        var albums = watch.makeAsyncIterator()
+        var last = try await albums.next()
+        #expect(last?.loading == true)
+        while last?.loading == true { last = try await albums.next() }
+        #expect(last?.rows.map(\.title) == ["Gold"])
+        watch.more()
+        while last?.rows.count == 1 { last = try await albums.next() }
+        #expect(last?.rows.map(\.title) == ["Gold", "Silver"])
     }
 
     @Test func aCancelledCallEndsItsRequest() async throws {

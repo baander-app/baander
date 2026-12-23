@@ -220,6 +220,45 @@
       }
     },
     {
+      "method": "patch",
+      "path": "/api/movies/{publicId}",
+      "request": [
+        "title",
+        "year",
+        "summary",
+        "overview",
+        "tagline",
+        "runtime",
+        "rating",
+        "originalLanguage",
+        "releaseDate",
+        "clearFields"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/movies/{publicId}/artwork/{kind}",
+      "request": [
+        "image"
+      ],
+      "responses": {
+        "200": [
+          "url"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/movies/{publicId}/artwork/{kind}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
       "method": "get",
       "path": "/api/movies/{publicId}/credits",
       "request": [],
@@ -843,6 +882,17 @@
           "selection.audioStreamIndex"
         ],
         "409": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/stream/track",
+      "responses": {
+        "200": [],
+        "206": [],
+        "403": [
           "error.message"
         ]
       }
@@ -5658,6 +5708,14 @@
           "data.requestedAt",
           "data.expiresAt"
         ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/requests/",
+      "request": [],
+      "responses": {
+        "200": []
       }
     },
     {

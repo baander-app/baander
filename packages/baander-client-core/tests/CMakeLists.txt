@@ -27,6 +27,10 @@ add_executable(baander_client_tests
     downloads/offline_progress_test.cpp
     downloads/paths_test.cpp
     downloads/transfers_test.cpp
+    library/named_routes_test.cpp
+    library/reload_schedule_test.cpp
+    library/resource_test.cpp
+    library/versioned_document_test.cpp
     live/families_test.cpp
     live/live_message_test.cpp
     live/live_socket_test.cpp

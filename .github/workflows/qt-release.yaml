@@ -115,8 +115,10 @@ jobs:
 
             -   name: Route manifest against openapi.json
                 run: |
-                    node ui/qt/scripts/check-api-routes.mjs
-                    node --test ui/qt/scripts/check-api-routes.test.mjs
+                    node packages/baander-client-core/scripts/check-api-routes.mjs
+                    node --test packages/baander-client-core/scripts/check-api-routes.test.mjs
+                    node ui/qt/scripts/check-domain-routes.mjs
+                    node --test ui/qt/scripts/check-domain-routes.test.mjs
 
             -   name: Build the Qt client
                 run: |
@@ -217,8 +219,10 @@ jobs:
 
             -   name: Route manifest and packaging checks
                 run: |
-                    node ui/qt/scripts/check-api-routes.mjs
-                    node --test ui/qt/scripts/check-api-routes.test.mjs
+                    node packages/baander-client-core/scripts/check-api-routes.mjs
+                    node --test packages/baander-client-core/scripts/check-api-routes.test.mjs
+                    node ui/qt/scripts/check-domain-routes.mjs
+                    node --test ui/qt/scripts/check-domain-routes.test.mjs
                     bash ui/qt/packaging/tests/check-packaging.sh
 
             -   name: Build the Qt client

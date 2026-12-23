@@ -3,6 +3,7 @@ import QtTest
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
+import Baander.Test
 
 /** Editing an album, artist or song in the Details tab: autosave, conflicts, locks, artwork and MusicBrainz. */
 TestCase {
@@ -79,6 +80,7 @@ TestCase {
     Component { id: authComponent; QtObject { property bool authenticated: true; property bool isAdmin: true } }
     Component { id: hostComponent; Item { width: 1440; height: 900 } }
     Component { id: shellComponent; DesktopShell {} }
+    Component { id: clientComponent; ScriptedClient {} }
     Component { id: menuComponent; DesktopItemContextMenu { width: 100; height: 100 } }
 
     function ok(data) { return { ok: true, status: 200, data: data, error: "", errorCode: "" }; }
@@ -139,7 +141,9 @@ TestCase {
         tryVerify(() => shell.routeView.currentScreen !== null);
         // The new screen takes the focus from the event loop.
         wait(0);
-        return { host: host, items: items, api: api, live: live, auth: auth, shell: shell, panel: shell.contextPanel };
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        return { host: host, items: items, api: api, client: client, live: live, auth: auth, shell: shell, panel: shell.contextPanel };
     }
 
     /** Pages read the application's client and account, which a test does not have. */
@@ -150,6 +154,7 @@ TestCase {
         const page = f.shell.routeView.currentScreen;
         page.auth = f.auth;
         page.api = f.api;
+        if (page.client !== undefined) page.client = f.client;
         return page;
     }
 
@@ -216,8 +221,7 @@ TestCase {
     function test_lists_and_track_rows_show_the_saved_item() {
         const f = createShell();
         const page = openPage(f, "/music/albums", "music.albums");
-        page.load();
-        compare(page.rows[0].title, "Arrival");
+        tryVerify(() => page.rows.length === 1 && page.rows[0].title === "Arrival");
         DesktopSelection.edit("album", "album-9");
         tryVerify(() => findChild(f.panel, "metadataEditor") !== null);
         type(f, "title", "Arrivals");

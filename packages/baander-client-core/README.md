@@ -17,6 +17,7 @@ cmake -S packages/baander-client-core -B packages/baander-client-core/cmake-buil
 cmake --build packages/baander-client-core/cmake-build
 ctest --test-dir packages/baander-client-core/cmake-build --output-on-failure
 node packages/baander-client-core/scripts/check-includes.mjs
+node packages/baander-client-core/scripts/check-api-routes.mjs
 ```
 
 `-DBAANDER_CLIENT_SANITIZE=ON` adds the address and undefined-behaviour sanitizers.
@@ -38,6 +39,8 @@ the Swift package and runs its tests.
 | `include/baander/client/downloads` | Downloads: names, the stored list, transfers, progress made offline, and what one account sees |
 | `include/baander/client/app` | The client of one person, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |
+| `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version |
+| `api-routes.json` | Each route the clients call, its method, the request fields they send and the response fields they read per status. A dotted field such as `data.artist.name` walks into nested objects and array items |
 | `src` | The implementation, in the same areas |
 | `Package.swift`, `swift` | The Swift package over the C interface, and its tests |
 | `tests` | doctest suites in the same areas; `tests/support` has the services in memory, `tests/stored` entries that an earlier client wrote |
@@ -55,7 +58,24 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 |---|---|
 | `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
 | `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
+| `library.albums` | A list, with the parameters of the server's: `q`, `sort`, `order`, `genre`, `artistId` |
+| `library.artists` | A list, with `q`, `sort`, `order`, `genre` |
+| `library.genres` | A list without parts: the genres that have no parent, or all of them with `flat` |
 | `live.changes` | `families` of data to read again. It reports nothing before the first change |
+
+A list or another state read from the server has these members. It reads again when the server
+tells of a change, while its screen is shown and does not hold it.
+
+| Member | Value |
+|---|---|
+| `loading`, `loadingMore` | whether the first answer or the next part of a list is on its way |
+| `rows`, `value` | the rows of the parts that are shown, and what the answer says besides them |
+| `total`, `page`, `pages`, `complete` | the rows on the server, the first part that is shown, how many parts there are, and whether nothing follows |
+| `failure`, `moreFailure` | why there is nothing to show, and why the next part did not come |
+| `outdated`, `newerHeld` | whether the last read again failed, and whether the server has newer data that a hold keeps back |
+
+The parameters of a list are `limit`, the size of a part, `page`, the part to begin with, and
+those of the server's list. A call instead of a watch gives the first answer.
 
 `account` is null or has `id`, `name`, `email`, `admin`, `superAdmin`, `guest`, `hasPassword`,
 `totpEnabled`, `awaitsVerification`, `pendingEmail` and `guestExpiresAt`. The other members of
@@ -88,7 +108,6 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 | `session.decideAccess` | `clientId`, `requestUri`, `approve` | `message` |
 | `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
 | `live.pause`, `live.resume` | | nothing |
-| `library.albums` | those of the server's list: `page`, `limit`, `q`, `sort`, `order`, `genre`, `artistId` | the server's page |
 | `library.image` | `address` from a row of the server | bytes with their media type |
 
 An operation of `session` fails with `busy` while another one keeps `loading` true, and with

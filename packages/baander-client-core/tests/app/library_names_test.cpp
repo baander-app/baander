@@ -2,6 +2,7 @@
 
 #include "support/fake_http.h"
 #include "support/fake_keys.h"
+#include "support/fake_web_socket.h"
 #include "support/manual_host.h"
 #include "support/print.h"
 
@@ -18,7 +19,7 @@ struct Fixture
         api.setServer(*Url::parse("https://music.baander.app"));
         api.setKey(std::make_shared<test::FakeKey>());
         api.setTokens({.accessToken = "access", .refreshToken = {}, .expiresAt = {}, .scope = {}});
-        addLibraryNames(names, clock.loop, api);
+        addLibraryNames(names, clock.loop, api, live);
     }
 
     void call(std::string_view name, Json parameters)
@@ -28,38 +29,16 @@ struct Fixture
 
     test::ManualLoop clock;
     test::FakeHttp http;
+    test::FakeWebSocket webSocket;
     ApiClient api{clock.loop, http};
+    LiveSocket socket{clock.loop, api, webSocket};
+    LiveUpdates live{clock.loop, api, socket};
     Registry names;
     std::vector<NamedOutcome> outcomes;
     Connection connection;
 };
 
 } // namespace
-
-TEST_CASE_FIXTURE(Fixture, "a page of albums")
-{
-    call("library.albums", Json::object({{"page", 2}, {"genre", "Dansk pop"}}));
-    CHECK(http.last().target() == "https://music.baander.app/api/albums/?genre=Dansk%20pop&page=2");
-
-    SUBCASE("is what the server answers")
-    {
-        const Json page = Json::object({{"data", Json::array({Json::object({{"title", "Gold"}})})}});
-        http.last().answer(200, page);
-        REQUIRE(outcomes.size() == 1);
-        CHECK(outcomes[0]->value == page);
-    }
-    SUBCASE("or its failure")
-    {
-        http.last().fail(HttpError::Unreachable);
-        REQUIRE(outcomes.size() == 1);
-        CHECK(outcomes[0].error().code == "server_unreachable");
-    }
-    SUBCASE("or nothing when nobody waits for it")
-    {
-        connection.disconnect();
-        CHECK(http.last().cancelled);
-    }
-}
 
 TEST_CASE_FIXTURE(Fixture, "a picture of the server is read with the session")
 {

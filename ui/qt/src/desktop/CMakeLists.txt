@@ -7,6 +7,9 @@ qt_add_library(desktop STATIC
     desktop_api.cpp desktop_api.h
     desktop_downloads.cpp desktop_downloads.h
     desktop_live.cpp desktop_live.h
+    desktop_client.cpp desktop_client.h
+    client_names.h
+    client_script.cpp client_script.h
     desktop_image_source.cpp desktop_image_source.h
     file_manager.cpp file_manager.h
     desktop_files.cpp desktop_files.h

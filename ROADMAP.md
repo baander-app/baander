@@ -811,10 +811,11 @@ stays open for its hardware checks, and the
 [desktop parity plan](docs/plans/2026-12-22-1725-feat-qt-desktop-parity-plan.md) for the
 features the Electron desktop app has and the Qt client lacks. Open:
 
-- Client core: every client rule is still written against Qt, in 45,000 lines of C++ and
-  in 118 QML files that name server routes. The
+- Client core: parties, films, disc menus and the coordination of playback are still
+  written against Qt, and 138 files of the Qt client name 464 server routes
+  (`node ui/qt/scripts/check-domain-routes.mjs`). The
   [client core plan](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md) moves
-  them, area by area (U1 to U26).
+  them, area by area (U9, U11 to U14 and U17 to U26).
 - Apple TV app: planned in Swift and SwiftUI on the client core, with its own adapters
   for networking, Keychain and `AVPlayer`. It is for a household, like the Qt client's TV
   mode: a member picker, pairing by code and optional PINs (owner, 2026-12-23). It has no

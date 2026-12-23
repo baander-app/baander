@@ -484,6 +484,7 @@ static void a_person_uses_the_client(void)
     struct app *app = started();
     const int64_t session = baander_client_watch(app->client, bytes("session"), bytes(""));
     const int64_t changes = baander_client_watch(app->client, bytes("live.changes"), bytes(""));
+    int64_t albums;
     int64_t id;
 
     run(app);
@@ -493,7 +494,7 @@ static void a_person_uses_the_client(void)
     CHECK(contains(event_of(app, session)->json, "\"name\":\"Anna\""));
 
     id = call(app, "library.albums", "{\"limit\":2}");
-    reply(app, "/api/albums/?limit=2", 200, "{\"data\":[{\"title\":\"Gold\",\"coverUrl\":\"/api/images/gold\"}]}");
+    reply(app, "/api/albums/?limit=2&page=1", 200, "{\"data\":[{\"title\":\"Gold\",\"coverUrl\":\"/api/images/gold\"}]}");
     CHECK(contains(event_of(app, id)->json, "\"title\":\"Gold\""));
 
     id = call(app, "library.image", "{\"address\":\"/api/images/gold\"}");
@@ -514,6 +515,20 @@ static void a_person_uses_the_client(void)
     run(app);
     CHECK(events_of(app, changes) == 2);
     CHECK(contains(event_of(app, changes)->json, "\"playlists\""));
+
+    albums = baander_client_watch(app->client, bytes("library.albums"), bytes("{\"limit\":1}"));
+    run(app);
+    CHECK(contains(event_of(app, albums)->json, "\"loading\":true"));
+    reply(app, "/api/albums/?limit=1&page=1", 200, "{\"data\":[{\"title\":\"Gold\"}],\"meta\":{\"last_page\":2,\"total\":2}}");
+    CHECK(contains(event_of(app, albums)->json, "\"complete\":false"));
+    baander_client_watch_tell(app->client, albums, BAANDER_MORE);
+    baander_client_watch_tell(app->client, albums, 99);
+    baander_client_watch_tell(app->client, 12345, BAANDER_MORE);
+    run(app);
+    reply(app, "/api/albums/?limit=1&page=2", 200, "{\"data\":[{\"title\":\"Silver\"}],\"meta\":{\"last_page\":2,\"total\":2}}");
+    CHECK(contains(event_of(app, albums)->json, "Gold"));
+    CHECK(contains(event_of(app, albums)->json, "Silver"));
+    baander_client_cancel(app->client, albums);
 
     baander_client_cancel(app->client, changes);
     baander_client_socket_received(app->client, app->socket, bytes(LIVE("changed", "[\"playlists\"]")));

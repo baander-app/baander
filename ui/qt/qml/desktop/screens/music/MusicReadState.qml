@@ -1,6 +1,6 @@
 import QtQuick
 
-/** The loading, failure or empty state of a `DesktopPagedRead` or `DesktopLiveRead`; hidden once there is content. */
+/** The loading, failure or empty state of a `ClientRead`, `DesktopPagedRead` or `DesktopLiveRead`; hidden once there is content. */
 MusicStatePanel {
     id: root
     required property var read
@@ -14,5 +14,5 @@ MusicStatePanel {
         return root.empty ? "empty" : "ready";
     }
     errorMessage: root.read.errorMessage
-    onRetryRequested: root.read.load()
+    onRetryRequested: root.read.retry()
 }

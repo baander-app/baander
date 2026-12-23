@@ -1,7 +1,7 @@
 #include "baander/client/app/personal_client.h"
 
-#include "baander/client/app/library_names.h"
 #include "baander/client/app/live_names.h"
+#include "baander/client/app/server_names.h"
 #include "baander/client/app/session_names.h"
 
 namespace baander::client {
@@ -16,7 +16,7 @@ PersonalClient::PersonalClient(const Services &services, Registry &names)
 {
     addSessionNames(names, services.loop, session_, server_);
     addLiveNames(names, services.loop, live_);
-    addLibraryNames(names, services.loop, session_.api());
+    addServerNames(names, services.loop, session_.api(), updates_);
 
     keys_.probe();
     const auto server = server_.load();

@@ -3388,8 +3388,10 @@ jobs:
                     bash docker/ffmpeg/qt-media-check.sh --prefix "$PWD/$QT_MEDIA_CACHE_PREFIX"
             -   name: Route manifest against openapi.json
                 run: |
-                    node ui/qt/scripts/check-api-routes.mjs
-                    node --test ui/qt/scripts/check-api-routes.test.mjs
+                    node packages/baander-client-core/scripts/check-api-routes.mjs
+                    node --test packages/baander-client-core/scripts/check-api-routes.test.mjs
+                    node ui/qt/scripts/check-domain-routes.mjs
+                    node --test ui/qt/scripts/check-domain-routes.test.mjs
             -   name: Build the Qt client
                 run: |
                     cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \

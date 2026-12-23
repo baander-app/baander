@@ -48,6 +48,8 @@ Item {
         root.fetch(null);
     }
 
+    function retry() { root.load(); }
+
     function refresh() { root.fetch(null); }
 
     function more() {

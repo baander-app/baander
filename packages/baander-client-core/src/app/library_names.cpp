@@ -1,6 +1,6 @@
 #include "baander/client/app/library_names.h"
 
-#include "baander/client/api/query.h"
+#include "baander/client/library/named_routes.h"
 
 #include <utility>
 
@@ -23,14 +23,12 @@ Connection send(Loop &loop, ApiClient &api, ApiRequest request, Registry::Report
 
 } // namespace
 
-void addLibraryNames(Registry &names, Loop &loop, ApiClient &api)
+void addLibraryNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &live)
 {
-    names.addOperation("library.albums", [&loop, &api](const NamedCall &call, Registry::Report report) {
-        ApiRequest request;
-        request.path = withQuery("/api/albums/", call.parameters);
-        return send(loop, api, std::move(request), std::move(report),
-                    [](const ApiAnswer &answer) { return NamedReply{.value = answer.json()}; });
-    });
+    NamedRoutes routes(names, loop, api, live);
+    routes.read("library.albums", {.path = "/api/albums/", .parts = Parts::Page, .families = {"catalog"}, .failure = "Could not load albums."});
+    routes.read("library.artists", {.path = "/api/artists/", .parts = Parts::Page, .families = {"catalog"}, .failure = "Could not load artists."});
+    routes.read("library.genres", {.path = "/api/genres/", .families = {"catalog"}, .failure = "Could not load genres."});
     names.addOperation("library.image", [&loop, &api](const NamedCall &call, Registry::Report report) {
         const auto address = Url::parse(call.parameters["address"].string());
         const Url &server = api.server();
