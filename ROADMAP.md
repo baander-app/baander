@@ -20,8 +20,7 @@ In this order (2026-12-23):
    set. The finished files of the software encoders, the start and yield times and the
    Dolby Vision conversion are still to be measured.
    Open beside them: a run of the desktop client against a real server for the subtitles,
-   tags, covers and background fetching that converted downloads have gained, and
-   burned-in subtitles on a VAAPI encoder in a test.
+   tags, covers and background fetching that converted downloads have gained.
 2. U11 of the [test runner
    consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
    job selection in `ci.yaml`. It waits for a passing scheduled full run and for a third
@@ -103,6 +102,9 @@ Seen before and not reproduced:
 
 - `SegmentEncoderSparseMediaTest`, the H.264 paced publication case, in run 50554944593.
   It passed in two local runs.
+- A segmentation fault (exit 139) of the PHP process that ran `AccessTokenSigningTest`
+  with Xdebug coverage, in `backend-shard (4)` of run 51449460768. The file passed once
+  locally with the same seed and coverage.
 - A timeout (exit 124) in `worker-chromium` (run 49336102320) and in
   `browser-playback` (run 49337546368).
 - The media ownership drill's "Timed out waiting for native pause to commit" in

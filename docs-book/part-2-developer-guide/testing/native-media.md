@@ -68,6 +68,29 @@ output NV12, so a chain that ends in NV12 directly leaves the conversion of the
 tone-mapped RGB picture to an auto-inserted swscale, which clips values above 1.0
 that zscale keeps. Such a chain fails the test.
 
+### Burned-in subtitles on VAAPI
+
+`VaapiBurnInTest` makes whole downloads with a subtitle drawn into the picture on
+`h264_vaapi` and `av1_vaapi`, the VAAPI encoders that downloads use, in quality mode.
+Drawing happens in software, so the finished picture has to be uploaded after it: a
+script is drawn in the filter chain, an image stream in a filter graph that takes the
+subtitles as a second input. Each file must show the subtitle at its times, at its
+place and at its brightness. One AV1 case keeps a PQ picture's 10 bits.
+
+This test has no suite either, for the same reason as the VAAPI tone map. Run it by
+hand in the worker image, which has the FFmpeg that downloads use:
+
+```sh
+php scripts/build-application.php --target worker --tag baander-worker:local
+docker run --rm --device /dev/dri/renderD128 --group-add "$(stat -c %g /dev/dri/renderD128)" \
+  -v "$PWD:/app:ro" -w /app --entrypoint php baander-worker:local \
+  vendor/bin/phpunit --cache-directory /tmp/phpunit tests/Fixtures/Download/VaapiBurnInTest.php
+```
+
+A case skips when the render node is missing or the user cannot open it, and when the
+node's driver has no such encoder. The upload after libplacebo is not covered: downloads
+run libplacebo in software until a GPU driver has been measured for it.
+
 ### Movie stream selection
 
 `SegmentEncoderSourceSelectionMediaTest` generates a moving movie with distinct
