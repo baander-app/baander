@@ -53,17 +53,4 @@ QtObject {
         const started = queue.startPlaylist(music.sourceId, music.name, music.tracks, music.index);
         return started === false ? "Playback could not be started." : "";
     }
-
-    /** `1:05` or `1:02:05`, for a time that no row of the core brings as text. */
-    function formatDuration(seconds) {
-        const value = Number(seconds);
-        if (!isFinite(value) || value <= 0) return "";
-        const total = Math.round(value);
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        const secs = total % 60;
-        const pad = function(n) { return n < 10 ? "0" + n : String(n); };
-        if (hours > 0) return hours + ":" + pad(minutes) + ":" + pad(secs);
-        return minutes + ":" + pad(secs);
-    }
 }

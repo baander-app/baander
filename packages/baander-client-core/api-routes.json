@@ -717,7 +717,13 @@
           "data.publicId",
           "data.name",
           "data.description",
-          "data.songCount"
+          "data.songCount",
+          "data.ownerPublicId",
+          "data.collaboratorPublicIds",
+          "data.isCollaborative",
+          "data.isPublic",
+          "data.isSmart",
+          "meta.total"
         ]
       }
     },
@@ -737,7 +743,20 @@
           "data.songs.title",
           "data.songs.artistName",
           "data.songs.albumName",
-          "data.songs.length"
+          "data.songs.length",
+          "data.ownerPublicId",
+          "data.collaboratorPublicIds",
+          "data.isCollaborative",
+          "data.isPublic",
+          "data.isSmart",
+          "data.revision",
+          "data.songs.position"
+        ],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
         ]
       }
     },
@@ -1851,7 +1870,13 @@
       "path": "/api/playlists/",
       "request": [
         "name",
-        "description"
+        "description",
+        "isPublic",
+        "isCollaborative",
+        "isSmart",
+        "smartRules.field",
+        "smartRules.operator",
+        "smartRules.value"
       ],
       "responses": {
         "201": [
@@ -1859,6 +1884,12 @@
           "name",
           "description",
           "songCount"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
         ]
       }
     },
@@ -1872,6 +1903,18 @@
         "201": [
           "songId",
           "position"
+        ],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
         ]
       }
     },
@@ -3688,13 +3731,34 @@
         "isCollaborative"
       ],
       "responses": {
-        "200": []
+        "200": [],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
       }
     },
     {
       "method": "delete",
       "path": "/api/playlists/{publicId}/songs/{songId}",
-      "request": []
+      "request": [],
+      "responses": {
+        "204": [],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ]
+      }
     },
     {
       "method": "post",
@@ -3706,18 +3770,54 @@
       "responses": {
         "200": [
           "data.revision"
+        ],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
         ]
       }
     },
     {
       "method": "put",
       "path": "/api/playlists/{publicId}/collaborators/{userPublicId}",
-      "request": []
+      "request": [],
+      "responses": {
+        "204": [],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
     },
     {
       "method": "delete",
       "path": "/api/playlists/{publicId}/collaborators/{userPublicId}",
-      "request": []
+      "request": [],
+      "responses": {
+        "204": [],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ]
+      }
     },
     {
       "method": "get",
@@ -4040,7 +4140,11 @@
           "data.eventType",
           "data.party",
           "data.isRead",
-          "nextCursor"
+          "nextCursor",
+          "data.publicId",
+          "data.title",
+          "data.body",
+          "data.createdAt"
         ]
       }
     },
@@ -5661,7 +5765,11 @@
           "data.updatedAt",
           "meta.total",
           "meta.limit",
-          "meta.offset"
+          "meta.offset",
+          "data.streams.url",
+          "data.streams.format",
+          "data.streams.bitrate",
+          "data.streams.reliability"
         ]
       }
     },

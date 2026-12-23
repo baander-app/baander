@@ -41,12 +41,6 @@ double lengthOf(const Json &song)
     return song["length"].isNull() ? song["duration"].number() : song["length"].number();
 }
 
-/** The server has 0 for a length that it does not know. */
-std::string knownLength(double seconds)
-{
-    return seconds > 0 ? lengthText(seconds) : std::string();
-}
-
 /**
  * The address of a song's cover. Most answers name only the album, whose cover has an address of its own;
  * one that has a `coverImage` of null says that there is none.
@@ -201,11 +195,6 @@ void describeArtistPage(Json &artist)
     facts.add("type", "Type", artist["type"]);
     facts.add("country", "Country", artist["country"]);
     artist.set("facts", facts.take());
-}
-
-void describePlaylist(Json &playlist)
-{
-    playlist.set("songsText", countText(playlist["songCount"].integer(), "song", "songs"));
 }
 
 Json::Array duplicatesOf(const std::string &albumId, const Json::Array &groups)

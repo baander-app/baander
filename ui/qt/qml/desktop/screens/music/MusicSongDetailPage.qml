@@ -90,7 +90,8 @@ FocusScope {
 
     MusicAddToPlaylistDialog {
         id: addDialog
-        api: page.api
+        client: page.client
+        auth: page.auth
         onAdded: (playlistPublicId, playlistName) => DesktopToasts.success("Added to " + playlistName + ".")
     }
 

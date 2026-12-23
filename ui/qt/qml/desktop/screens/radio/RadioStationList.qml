@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-/** Scrolling list of a `RadioStations` read, which reads on near its end. */
+/** Scrolling list of the stations of a `ClientRead`, which reads on near its end. */
 ListView {
     id: root
     property var source: null

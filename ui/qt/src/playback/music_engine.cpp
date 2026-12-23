@@ -26,8 +26,12 @@ void MusicEngine::setApiClient(core::ApiClient *api)
     if (api_ == api) return;
     api_ = api;
     disconnect(apiDestroyed_);
-    playback_.setApiClient(api == nullptr ? nullptr : &api->coreClient());
-    if (api != nullptr) apiDestroyed_ = connect(api, &QObject::destroyed, this, [this] { playback_.setApiClient(nullptr); });
+    const auto use = [this](client::ApiClient *client) {
+        playback_.setApiClient(client);
+        radio_.setApiClient(client);
+    };
+    use(api == nullptr ? nullptr : &api->coreClient());
+    if (api != nullptr) apiDestroyed_ = connect(api, &QObject::destroyed, this, [use] { use(nullptr); });
 }
 
 void MusicEngine::setQueue(core::PlaybackQueue *queue)

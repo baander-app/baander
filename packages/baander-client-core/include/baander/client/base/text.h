@@ -12,7 +12,7 @@ namespace baander::client {
 /** The text with every byte sequence that is not UTF-8 replaced by U+FFFD. */
 std::string validUtf8(std::string_view text);
 
-/** Characters of UTF-8 text, not bytes. */
+/** Characters, as the server counts them, and not bytes of UTF-8. */
 std::size_t characterCount(std::string_view text);
 
 /** Without ASCII white space at either end. */

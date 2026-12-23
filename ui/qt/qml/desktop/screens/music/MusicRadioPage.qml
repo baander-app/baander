@@ -14,7 +14,7 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string routeName: "music.radio"
 
     property string activeTab: "countries"
@@ -23,25 +23,28 @@ FocusScope {
         { key: "stations", label: "Stations", icon: "radio" },
         { key: "starred", label: "Starred", icon: "star" }
     ]
-    /** The starred stations are read once their tab is opened, and stay after that. */
+    /** The stations of a tab are read once it is opened, and stay after that. */
+    property bool stationsOpened: false
     property bool starredOpened: false
 
     property string countryFilter: ""
     property string stationQuery: ""
     property string stationCountry: ""
+    /** The country whose stations are being updated. */
+    property string updatingCountry: ""
 
-    property string pendingCountry: ""
-    property string refreshingCountry: ""
-    property string pendingStation: ""
-
-    readonly property var visibleCountries: root.sortedCountries(countriesRead.rows, root.countryFilter)
-    readonly property var subscribedCodes: subscriptionsRead.rows
-        .map(subscription => String(subscription.countryCode || "").toUpperCase())
-        .filter((code, index, codes) => code.length > 0 && codes.indexOf(code) === index)
+    readonly property var visibleCountries: {
+        const wanted = root.countryFilter.trim().toLowerCase();
+        return countriesRead.rows.filter(country => [country.name, country.code].some(text => String(text || "").toLowerCase().includes(wanted)));
+    }
+    /** `subscribed`, `subscriptionsKnown` and `subscriptionsFailure`. */
+    readonly property var subscriptions: countriesRead.value || ({ subscribed: [], subscriptionsKnown: false, subscriptionsFailure: "" })
+    readonly property var subscribedCodes: root.subscriptions.subscribed
+    readonly property var starredIds: starredRead.rows.map(row => row.stationId)
+    readonly property alias subscribing: subscriptionActions.busy
 
     readonly property alias tabStrip: tabStrip
     readonly property alias countriesRead: countriesRead
-    readonly property alias subscriptionsRead: subscriptionsRead
     readonly property alias starredRead: starredRead
     readonly property alias stations: stations
     readonly property alias starredStations: starredStations
@@ -64,148 +67,78 @@ FocusScope {
 
     function selectTab(tab) {
         root.activeTab = tab;
-        if (tab === "stations" && stations.filter === null) root.applyStationFilter();
+        if (tab === "stations") root.stationsOpened = true;
         if (tab === "starred") root.starredOpened = true;
     }
 
-    function load() {
-        countriesRead.load();
-        subscriptionsRead.load();
-        starredRead.load();
-    }
-
     function refresh() {
-        countriesRead.refresh();
-        subscriptionsRead.refresh();
-        starredRead.refresh();
-        if (stations.filter !== null) stations.fetch(null);
-        if (root.starredOpened) starredStations.fetch(null);
+        for (const read of [countriesRead, starredRead, stations, starredStations]) read.refresh();
     }
-
-    /** Subscribed countries first, then those with the most stations. */
-    function sortedCountries(countries, filter) {
-        const wanted = filter.trim().toLowerCase();
-        return countries
-            .filter(country => String(country.name || "").toLowerCase().includes(wanted)
-                || String(country.code || "").toLowerCase().includes(wanted))
-            .sort((a, b) => Number(root.isSubscribed(b.code)) - Number(root.isSubscribed(a.code))
-                || Number(b.station_count || 0) - Number(a.station_count || 0)
-                || String(a.name || "").localeCompare(String(b.name || "")));
-    }
-
-    function subscriptionFor(code) {
-        const wanted = String(code || "").toUpperCase();
-        return subscriptionsRead.rows.find(row => String(row.countryCode || "").toUpperCase() === wanted) || null;
-    }
-
-    function isSubscribed(code) { return root.subscriptionFor(code) !== null; }
 
     function toggleSubscription(country) {
-        if (root.pendingCountry.length > 0) return;
-        const code = String(country.code).toUpperCase();
-        const subscription = root.subscriptionFor(code);
-        root.pendingCountry = code;
-        const finish = function(response) {
-            root.pendingCountry = "";
-            if (!helper.ok(response)) {
-                DesktopToasts.failure(response, "The subscription could not be changed.");
-                return;
-            }
-            subscriptionsRead.refresh();
-        };
-        const path = "/api/radio/subscriptions";
-        if (subscription) {
-            helper.invoke("DELETE", path + "/" + encodeURIComponent(code), { sourceId: subscription.sourceId }, {}, finish);
-        } else {
-            helper.post(path, { countryCode: code }, finish);
-        }
-    }
-
-    function refreshCountry(country) {
-        if (root.refreshingCountry.length > 0) return;
-        const code = String(country.code).toUpperCase();
-        root.refreshingCountry = code;
-        helper.post("/api/radio/subscriptions/" + encodeURIComponent(code) + "/refresh", {}, function(response) {
-            root.refreshingCountry = "";
-            if (helper.ok(response)) DesktopToasts.success("The stations of " + country.name + " are being updated.");
-            else DesktopToasts.failure(response, "The stations could not be updated.");
+        if (subscriptionActions.busy) return;
+        subscriptionActions.call(country.subscribed ? "radio.unsubscribe" : "radio.subscribe",
+            { countryCode: country.code, sourceId: country.sourceId }, answer => {
+            if (!answer.ok) DesktopToasts.error(answer.error);
         });
     }
 
-    function isStarred(stationId) {
-        return starredRead.rows.some(row => row.stationId === stationId);
+    function updateStations(country) {
+        if (root.updatingCountry.length > 0) return;
+        root.updatingCountry = country.code;
+        updateActions.call("radio.updateStations", { countryCode: country.code, name: country.name }, answer => {
+            root.updatingCountry = "";
+            if (answer.ok) DesktopToasts.success(answer.value.message);
+            else DesktopToasts.error(answer.error);
+        });
     }
 
     function toggleStar(stationId) {
-        if (root.pendingStation.length > 0) return;
-        const starred = root.isStarred(stationId);
-        root.pendingStation = stationId;
-        const finish = function(response) {
-            root.pendingStation = "";
-            if (!helper.ok(response)) {
-                DesktopToasts.failure(response, "The starred stations could not be changed.");
-                return;
-            }
-            const others = starredRead.rows.filter(row => row.stationId !== stationId);
-            starredRead.show(starred ? others : others.concat([{ stationId: stationId }]), starredRead.meta);
-        };
-        if (starred) helper.remove("/api/radio/starred/" + encodeURIComponent(stationId), finish);
-        else helper.post("/api/radio/starred", { stationId: stationId }, finish);
+        if (starActions.busy) return;
+        starActions.call(root.starredIds.includes(stationId) ? "radio.unstar" : "radio.star", { stationId: stationId }, answer => {
+            if (!answer.ok) DesktopToasts.error(answer.error);
+        });
     }
 
     function applyStationFilter() {
         stationDebounce.stop();
-        const filter = {};
-        if (root.stationCountry.length > 0) filter.country = root.stationCountry;
-        if (root.stationQuery.trim().length > 0) filter.q = root.stationQuery.trim();
-        if (JSON.stringify(filter) !== JSON.stringify(stations.filter)) stations.filter = filter;
+        const filter = root.stationCountry.length > 0 ? { country: root.stationCountry } : {};
+        const query = root.stationQuery.trim();
+        stations.parameters = query.length > 0 ? Object.assign({ q: query }, filter) : filter;
     }
 
     onStationQueryChanged: stationDebounce.restart()
     onStationCountryChanged: root.applyStationFilter()
-    Component.onCompleted: root.load()
 
-    MusicApi {
-        id: helper
-        api: root.api
-    }
-
-    DesktopLiveRead {
+    ClientRead {
         id: countriesRead
-        api: root.api
-        path: "/api/radio/countries"
-        families: ["radio"]
-        failure: "The countries could not be loaded."
+        client: root.client
+        name: "radio.countries"
     }
 
-    DesktopLiveRead {
-        id: subscriptionsRead
-        api: root.api
-        path: "/api/radio/subscriptions"
-        families: ["radio"]
-        held: root.pendingCountry.length > 0
-        failure: "Your subscriptions could not be loaded."
-    }
-
-    DesktopLiveRead {
+    ClientRead {
         id: starredRead
-        api: root.api
-        path: "/api/radio/starred"
-        families: ["radio"]
-        held: root.pendingStation.length > 0
-        failure: "Your starred stations could not be loaded."
+        client: root.client
+        name: "radio.starred"
     }
 
-    RadioStations {
+    ClientRead {
         id: stations
-        api: root.api
+        client: root.client
+        name: "radio.stations"
+        active: root.stationsOpened
     }
 
-    RadioStations {
+    ClientRead {
         id: starredStations
-        api: root.api
-        ids: root.starredOpened && starredRead.value !== null ? starredRead.rows.map(row => String(row.stationId)) : null
+        client: root.client
+        name: "radio.starredStations"
+        active: root.starredOpened
     }
+
+    ClientActions { id: subscriptionActions; client: root.client }
+    ClientActions { id: updateActions; client: root.client }
+    ClientActions { id: starActions; client: root.client }
 
     Timer {
         id: stationDebounce
@@ -264,14 +197,14 @@ FocusScope {
         Row {
             id: subscriptionsNotice
             objectName: "radioSubscriptionsError"
-            visible: subscriptionsRead.errorMessage.length > 0 && root.activeTab !== "starred"
+            visible: root.subscriptions.subscriptionsFailure.length > 0 && root.activeTab !== "starred"
             width: parent.width
             spacing: 12
 
             DesktopText {
                 width: Math.min(implicitWidth, parent.width - subscriptionsRetry.width - parent.spacing)
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Your subscribed countries are missing: " + subscriptionsRead.errorMessage
+                text: "Your subscribed countries are missing: " + root.subscriptions.subscriptionsFailure
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.destructive
             }
@@ -282,7 +215,7 @@ FocusScope {
                 text: "Retry"
                 size: "sm"
                 variant: "ghost"
-                onClicked: subscriptionsRead.load()
+                onClicked: countriesRead.retry()
             }
         }
     }
@@ -311,7 +244,7 @@ FocusScope {
 
             DesktopSpinner {
                 anchors.centerIn: parent
-                visible: countriesRead.loading || subscriptionsRead.loading
+                visible: countriesRead.loading
                 running: visible
             }
 
@@ -322,14 +255,14 @@ FocusScope {
                 visible: countriesRead.errorMessage.length > 0
                 title: "Could not load radio countries"
                 message: countriesRead.errorMessage
-                onRetryRequested: countriesRead.load()
+                onRetryRequested: countriesRead.retry()
             }
 
             DesktopEmptyState {
                 id: countriesEmptyState
                 anchors.centerIn: parent
                 width: Math.min(420, parent.width)
-                visible: !countriesScroll.visible && !countriesRead.loading && !subscriptionsRead.loading
+                visible: !countriesScroll.visible && !countriesRead.loading
                     && countriesRead.errorMessage.length === 0
                 title: root.countryFilter.length > 0 ? "No countries match your filter." : "No countries available."
             }
@@ -338,7 +271,7 @@ FocusScope {
                 id: countriesScroll
                 anchors.fill: parent
                 anchors.topMargin: countryFilterInput.height + 16
-                visible: !countriesRead.loading && !subscriptionsRead.loading && root.visibleCountries.length > 0
+                visible: !countriesRead.loading && root.visibleCountries.length > 0
 
                 Flow {
                     objectName: "radioCountriesList"
@@ -352,8 +285,8 @@ FocusScope {
                         delegate: Rectangle {
                             id: countryCard
                             readonly property var country: JSON.parse(model.json)
-                            readonly property string code: String(country.code || "").toUpperCase()
-                            readonly property bool subscribed: root.isSubscribed(code)
+                            readonly property string code: country.code
+                            readonly property bool subscribed: country.subscribed
                             width: 280
                             height: 112
                             radius: DesktopTheme.radius.lg
@@ -389,8 +322,7 @@ FocusScope {
 
                                 DesktopText {
                                     width: parent.width
-                                    readonly property int count: Number(countryCard.country.station_count || 0)
-                                    text: count + (count === 1 ? " station" : " stations")
+                                    text: countryCard.country.stationsText
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                 }
@@ -404,18 +336,18 @@ FocusScope {
                                         size: "sm"
                                         variant: countryCard.subscribed ? "secondary" : "primary"
                                         // Without the subscriptions it is not known which of the two applies.
-                                        enabled: root.pendingCountry.length === 0 && subscriptionsRead.value !== null
+                                        enabled: !root.subscribing && root.subscriptions.subscriptionsKnown
                                         onClicked: root.toggleSubscription(countryCard.country)
                                     }
 
                                     DesktopButton {
                                         objectName: "radioCountryRefresh-" + countryCard.code
-                                        text: root.refreshingCountry === countryCard.code ? "Updating…" : "Update stations"
+                                        text: root.updatingCountry === countryCard.code ? "Updating…" : "Update stations"
                                         size: "sm"
                                         variant: "ghost"
                                         visible: countryCard.subscribed
-                                        enabled: root.refreshingCountry.length === 0
-                                        onClicked: root.refreshCountry(countryCard.country)
+                                        enabled: root.updatingCountry.length === 0
+                                        onClicked: root.updateStations(countryCard.country)
                                     }
                                 }
                             }
@@ -475,7 +407,7 @@ FocusScope {
                 visible: stations.errorMessage.length > 0
                 title: "Could not load radio stations"
                 message: stations.errorMessage
-                onRetryRequested: stations.load()
+                onRetryRequested: stations.retry()
             }
 
             DesktopEmptyState {
@@ -493,7 +425,7 @@ FocusScope {
                 anchors.topMargin: stationFilters.height + 16
                 visible: !stations.loading && stations.errorMessage.length === 0
                 source: stations
-                starredIds: starredRead.rows.map(row => row.stationId)
+                starredIds: root.starredIds
                 onStarToggleRequested: function(stationId) { root.toggleStar(stationId); }
             }
         }
@@ -504,7 +436,7 @@ FocusScope {
 
             DesktopSpinner {
                 anchors.centerIn: parent
-                visible: starredRead.loading || starredStations.loading
+                visible: starredStations.loading
                 running: visible
             }
 
@@ -512,20 +444,17 @@ FocusScope {
                 id: starredErrorState
                 anchors.centerIn: parent
                 width: Math.min(420, parent.width)
-                visible: starredRead.errorMessage.length > 0 || starredStations.errorMessage.length > 0
+                visible: starredStations.errorMessage.length > 0
                 title: "Could not load starred stations"
-                message: starredRead.errorMessage || starredStations.errorMessage
-                onRetryRequested: {
-                    if (starredRead.errorMessage.length > 0) starredRead.load();
-                    else starredStations.load();
-                }
+                message: starredStations.errorMessage
+                onRetryRequested: starredStations.retry()
             }
 
             DesktopEmptyState {
                 id: starredEmptyState
                 anchors.centerIn: parent
                 width: Math.min(420, parent.width)
-                visible: !starredRead.loading && !starredStations.loading && !starredErrorState.visible
+                visible: !starredStations.loading && !starredErrorState.visible
                     && starredStations.rows.length === 0
                 title: "No starred stations yet."
                 description: "Star stations while browsing to see them here."
@@ -535,9 +464,9 @@ FocusScope {
                 id: starredList
                 objectName: "radioStarredList"
                 anchors.fill: parent
-                visible: !starredRead.loading && !starredStations.loading && !starredErrorState.visible
+                visible: !starredStations.loading && !starredErrorState.visible
                 source: starredStations
-                starredIds: starredRead.rows.map(row => row.stationId)
+                starredIds: root.starredIds
                 onStarToggleRequested: function(stationId) { root.toggleStar(stationId); }
             }
         }

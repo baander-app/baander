@@ -349,6 +349,7 @@ private:
     /** Asks for the source again: an encode, unless only the address had expired. */
     void retrySource(double position);
     void updateStall();
+    void stalled();
     void progressed(const std::string &track);
 
     bool fades() const { return playerPreferences_.crossfadeEnabled && abilities_.secondItem; }
@@ -441,7 +442,7 @@ private:
     Timer fadeTimer_;
 
     MusicRecovery recovery_;
-    /** Runs while the track should play, gives no sound, and no recovery is at work. */
+    /** Runs while the track should play, gives no sound, and no recovery is at work, and until a radio stream starts. */
     Timer stall_;
     /** Where a new source was last asked for, so that the same failure does not ask for ever. */
     std::optional<double> retriedAt_;

@@ -22,19 +22,6 @@ Rectangle {
     border.width: 1
     border.color: root.active ? DesktopTheme.color.primary : DesktopTheme.color.border
 
-    function formatBitrate(bitrate) {
-        const value = Number(bitrate);
-        if (!isFinite(value) || value <= 0) return "";
-        return value >= 1000 ? (value / 1000).toFixed(1) + " Mbps" : Math.round(value) + " kbps";
-    }
-
-    function metaText() {
-        const stream = root.station.streams && root.station.streams.length > 0 ? root.station.streams[0] : {};
-        const genres = root.station.genres ? root.station.genres.slice(0, 3).join(", ") : "";
-        return [root.station.language, String(stream.format || "").toUpperCase(), root.formatBitrate(stream.bitrate), genres]
-            .filter(part => part).join(" · ");
-    }
-
     DesktopArtwork {
         id: logo
         x: 12
@@ -76,7 +63,7 @@ Rectangle {
 
         DesktopText {
             width: parent.width
-            text: root.metaText()
+            text: String(root.station.streamText || "")
             visible: text.length > 0
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground

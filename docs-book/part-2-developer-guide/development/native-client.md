@@ -37,8 +37,8 @@ filters, dynamics, stereo width, crossfeed, loudness contour and normalisation.
 subtitle and restores the previous refresh rate when playback ends. On macOS,
 Windows and Linux without LayerShellQt it renders through `MpvVideoSurface` using a
 libmpv OpenGL render context; on the Linux TV box the overlay uses LayerShellQt and
-mpv's native output window. `LyricsModel` parses LRC lines and tracks the active line
-for the current playback position. The Qt music engine exposes no audio samples,
+mpv's native output window. `LyricsModel` shows the lyrics that the client core reads and
+parses, and the active line for the current playback position. The Qt music engine exposes no audio samples,
 FFT bins or RMS levels to the visualizer; `DesktopVisualizer` draws the configured
 equalizer response and playback state and labels live analysis modes unavailable.
 

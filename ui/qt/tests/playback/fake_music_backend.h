@@ -174,6 +174,17 @@ public:
         if (current >= 0) emit endFile(reason, playlist.at(std::exchange(current, -1)).id);
     }
 
+    /** The address of the current entry turns out to be a playlist of these. */
+    void emitRedirect(const QStringList &urls)
+    {
+        const Entry replaced = playlist.takeAt(current);
+        for (qsizetype i = 0; i < urls.size(); ++i) playlist.insert(current + i, Entry{++lastEntryId_, urls.at(i)});
+        emit entryReplaced(replaced.id, lastEntryId_ - urls.size() + 1, static_cast<int>(urls.size()));
+        emit endFile(QStringLiteral("redirect"), replaced.id);
+        if (current < playlist.size()) begin(current);
+        else current = -1;
+    }
+
     void setAudioFormat(const QString &format, int sampleRate = 48000, int channels = 2,
                         const QString &outputFormat = QString(), int outputRate = 0, int outputChannels = 0)
     {

@@ -32,12 +32,11 @@ Item {
     property bool favoriteBusy: false
     property bool favoriteError: false
     property int favoriteGeneration: 0
+    /** Those that take songs. */
     property var playlists: []
-    property bool playlistsLoaded: false
     property bool playlistsLoading: false
     property string playlistsError: ""
     property int playlistsGeneration: 0
-    property bool addBusy: false
 
     property var menuModel: []
 
@@ -150,11 +149,6 @@ Item {
         root.favoriteBusy = false;
         root.favoriteError = false;
         root.favoriteGeneration += 1;
-        root.playlists = [];
-        root.playlistsLoaded = false;
-        root.playlistsLoading = false;
-        root.playlistsError = "";
-        root.playlistsGeneration += 1;
         const partyType = root.kind === "song" || root.kind === "album" ? root.kind : "";
         partyHelper.prepare(partyType, partyType.length > 0 ? root.itemId : "", partyType === "song" && !root.available);
         if (root.kind.length === 0 || root.itemId.length === 0) return;
@@ -191,41 +185,17 @@ Item {
     }
 
     function loadPlaylists() {
-        if (!root.api) {
-            root.playlistsError = "Playlists are not available.";
-            root.refreshModel();
-            return;
-        }
         const generation = ++root.playlistsGeneration;
         root.playlistsLoading = true;
-        root.playlistsLoaded = false;
         root.playlists = [];
         root.playlistsError = "";
         root.refreshModel();
-        root.fetchPlaylistPage(generation, 0, []);
-    }
-
-    function fetchPlaylistPage(generation, offset, rows) {
-        helper.get("/api/playlists/", { limit: 100, offset: offset }, function(response) {
+        const viewer = root.auth ? root.stringValue(root.auth.publicId) : "";
+        actions.call("library.playlists", { viewer: viewer, all: true }, answer => {
             if (generation !== root.playlistsGeneration) return;
-            if (!helper.ok(response)) {
-                root.playlistsLoading = false;
-                root.playlistsError = helper.errorMessage(response, "Could not load playlists.");
-                root.refreshModel();
-                return;
-            }
-            const page = helper.arrayOf(helper.payload(response));
-            const combined = rows.concat(page);
-            const meta = helper.meta(response);
-            const total = meta.total !== undefined ? Number(meta.total) : combined.length;
-            if (page.length >= 100 && combined.length < total) {
-                root.fetchPlaylistPage(generation, combined.length, combined);
-                return;
-            }
-            root.playlists = combined;
             root.playlistsLoading = false;
-            root.playlistsLoaded = true;
-            root.playlistsError = "";
+            root.playlistsError = answer.error;
+            root.playlists = answer.ok ? answer.value.rows.filter(playlist => playlist.takesSongs) : [];
             root.refreshModel();
         });
     }
@@ -245,66 +215,29 @@ Item {
         player.queue({ kind: root.kind, item: root.contextItem }, afterCurrent);
     }
 
-    /** Calls back with the album's songs. A failed read or an empty album shows a toast instead. */
+    /** Calls back with the public IDs of the album's songs. A failed read or an empty album shows a toast instead. */
     function fetchAlbumSongs(callback) {
-        const known = helper.arrayOf(root.contextItem.songs);
+        const known = root.contextItem.songs || [];
         if (known.length > 0) {
-            callback(known);
+            callback(known.map(song => song.publicId));
             return;
         }
         actions.call("library.album", { publicId: root.itemId }, answer => {
             const songs = answer.ok ? answer.value.value.songs : [];
-            if (songs.length > 0) callback(songs);
+            if (songs.length > 0) callback(songs.map(song => song.publicId));
             else DesktopToasts.error(answer.ok ? "This album has no songs." : answer.error);
         });
     }
 
-    function addAlbumToPlaylist(playlistId) {
-        root.fetchAlbumSongs(function(songs) {
-            root.postSongsToPlaylist(playlistId, root.publicIdsOf(songs), 0);
-        });
-    }
-
-    function publicIdsOf(songs) {
-        return songs.filter(function(song) { return song && song.publicId; })
-            .map(function(song) { return String(song.publicId); });
-    }
-
-    function postSongsToPlaylist(playlistId, ids, index) {
-        if (index >= ids.length) {
-            root.addBusy = false;
-            return;
-        }
-        if (!root.api) {
-            root.addBusy = false;
-            return;
-        }
-        root.addBusy = true;
-        helper.post("/api/playlists/" + encodeURIComponent(playlistId) + "/songs",
-                    { songId: ids[index] }, function(response) {
-            if (!helper.ok(response)) {
-                root.addBusy = false;
-                DesktopToasts.failure(response, "Failed to add song to playlist.");
-                return;
-            }
-            if (index + 1 >= ids.length) root.addBusy = false;
-            root.postSongsToPlaylist(playlistId, ids, index + 1);
-        });
-    }
-
-    function addSongToPlaylist(playlistId) {
-        if (!root.api || root.itemId.length === 0) return;
-        root.addBusy = true;
-        helper.post("/api/playlists/" + encodeURIComponent(playlistId) + "/songs",
-                    { songId: root.itemId }, function(response) {
-            root.addBusy = false;
-            if (!helper.ok(response)) DesktopToasts.failure(response, "Failed to add song to playlist.");
+    function addToPlaylist(playlistId, songIds) {
+        actions.call("playlists.addSongs", { publicId: playlistId, songIds: songIds }, answer => {
+            if (!answer.ok) DesktopToasts.error(answer.error);
         });
     }
 
     function choosePlaylist() {
         const name = root.itemName;
-        if (root.kind === "album") root.fetchAlbumSongs(songs => addDialog.openFor(root.publicIdsOf(songs), name));
+        if (root.kind === "album") root.fetchAlbumSongs(songIds => addDialog.openFor(songIds, name));
         else if (root.itemId.length > 0) addDialog.openFor(root.itemId, name);
     }
 
@@ -329,14 +262,9 @@ Item {
         else if (id.indexOf("party") === 0) partyHelper.trigger(id);
         else if (id.indexOf("playlist:") === 0) {
             const playlistId = id.slice("playlist:".length);
-            if (root.kind === "album") root.addAlbumToPlaylist(playlistId);
-            else root.addSongToPlaylist(playlistId);
+            if (root.kind === "album") root.fetchAlbumSongs(songIds => root.addToPlaylist(playlistId, songIds));
+            else root.addToPlaylist(playlistId, [root.itemId]);
         }
-    }
-
-    MusicApi {
-        id: helper
-        api: root.api
     }
 
     ClientActions {
@@ -373,13 +301,14 @@ Item {
     MusicAddToPlaylistDialog {
         id: addDialog
         objectName: "itemContextAddPlaylistDialog"
-        api: root.api
+        client: root.client
+        auth: root.auth
     }
 
     MusicLyricsDialog {
         id: lyricsDialog
         objectName: "itemContextLyricsDialog"
-        api: root.api
+        client: root.client
         auth: root.auth
         controller: root.controller
     }

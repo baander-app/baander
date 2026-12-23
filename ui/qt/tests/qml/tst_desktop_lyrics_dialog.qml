@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 /** The lyrics dialog of a library song: reading, the LRCLIB actions of an administrator and timestamps. */
 TestCase {
@@ -36,6 +37,7 @@ TestCase {
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
     Component { id: authComponent; QtObject { property bool isAdmin: true } }
     Component {
         id: controllerComponent
@@ -59,6 +61,7 @@ TestCase {
         id: rowComponent
         Item {
             id: row
+            property var client: null
             property var api: null
             property var auth: null
             property var controller: null
@@ -68,7 +71,7 @@ TestCase {
             y: 500
             width: 300
             height: 40
-            DesktopItemContextMenu { id: menu; api: row.api; auth: row.auth; controller: row.controller }
+            DesktopItemContextMenu { id: menu; client: row.client; api: row.api; auth: row.auth; controller: row.controller }
         }
     }
 
@@ -102,14 +105,27 @@ TestCase {
         }, routes || {});
         DesktopToasts.host = f.toasts;
         const row = createTemporaryObject(rowComponent, parent, {
-            api: f.api, controller: f.controller, auth: createTemporaryObject(authComponent, testCase, { isAdmin: isAdmin !== false })
+            client: createTemporaryObject(clientComponent, testCase, { server: f.api }), api: f.api, controller: f.controller, auth: createTemporaryObject(authComponent, testCase, { isAdmin: isAdmin !== false })
         });
         f.row = row;
         f.dialog = row.lyrics;
         f.dialog.openFor({ publicId: "song-1", title: "Dancing Queen", artistName: "ABBA" });
         tryCompare(f.dialog, "opened", true);
+        tryVerify(() => f.dialog.state !== "loading");
         f.item = name => findChild(f.dialog.contentItem, name);
         return f;
+    }
+
+    /** Presses “Auto” and waits for what the search finds. */
+    function searchAutomatically(f) {
+        f.item("musicLyricsAuto").activate();
+        tryVerify(() => f.item("musicLyricsResult-0") !== null);
+    }
+
+    /** Waits for that many toasts. */
+    function toasted(f, count) {
+        tryVerify(() => f.toasts.shown.length === count);
+        return f.toasts.shown;
     }
 
     function openSearch(routes) {
@@ -139,7 +155,7 @@ TestCase {
         const pane = f.item("musicLyricsSearch");
         verify(pane.visible);
         compare(f.item("musicLyricsSearchHint").text, "Press “Auto” to search for “Dancing Queen ABBA”.");
-        f.item("musicLyricsAuto").activate();
+        searchAutomatically(f);
         compare(f.api.sent(search)[0].query, { q: "Dancing Queen ABBA" });
         const row = f.item("musicLyricsResult-0");
         compare(row.title, "Dancing Queen");
@@ -147,10 +163,10 @@ TestCase {
         compare(row.detail, "You can dance You can jive");
 
         row.activate();
+        compare(toasted(f, 1), [["success", "Lyrics applied"]]);
         compare(f.api.sent(apply).map(request => request.body), [{ songPublicId: "song-1" }]);
-        compare(f.toasts.shown, [["success", "Lyrics applied"]]);
         verify(!pane.visible);
-        compare(f.dialog.state, "ready");
+        tryCompare(f.dialog, "state", "ready");
         compare(f.dialog.lines[0].content, "You can dance");
         // The song is the playing one, whose lyrics the panel and the full-screen view show.
         compare(f.controller.lyricsModel.reloads, 1);
@@ -159,8 +175,9 @@ TestCase {
     function test_the_playing_song_keeps_its_lyrics_when_another_song_changes() {
         const f = openSearch();
         f.controller.lyricsModel.songId = "song-2";
-        f.item("musicLyricsAuto").activate();
+        searchAutomatically(f);
         f.item("musicLyricsResult-0").activate();
+        toasted(f, 1);
         compare(f.controller.lyricsModel.reloads, 0);
     }
 
@@ -173,8 +190,8 @@ TestCase {
         field.text = " Waterloo ";
         button.activate();
         button.activate();
+        tryCompare(f.item("musicLyricsSearchHint"), "text", "No results found for “Waterloo”.");
         compare(f.api.sent(search).map(request => request.query.q), ["Waterloo", "Waterloo"]);
-        compare(f.item("musicLyricsSearchHint").text, "No results found for “Waterloo”.");
     }
 
     function test_an_earlier_search_that_answers_late_is_dropped() {
@@ -185,8 +202,11 @@ TestCase {
         f.item("musicLyricsSearchButton").activate();
         field.text = "Second";
         f.item("musicLyricsSearchButton").activate();
+        tryVerify(() => f.api.held.length === 2);
         f.api.held[1]();
         f.api.held[0]();
+        tryVerify(() => f.item("musicLyricsResult-0") !== null);
+        wait(50);
         compare(f.item("musicLyricsResult-0").title, "Second");
     }
 
@@ -204,32 +224,32 @@ TestCase {
     function test_refusals_name_their_reason(data) {
         const refused = failure(data.status, "Administrators only.", data.reason);
         const f = openSearch({ [apply]: refused, [fetch]: refused });
-        f.item("musicLyricsAuto").activate();
+        searchAutomatically(f);
         f.item("musicLyricsResult-0").activate();
-        compare(f.toasts.shown, [["error", data.text]]);
+        compare(toasted(f, 1), [["error", data.text]]);
         verify(f.item("musicLyricsSearch").visible);
         verify(f.item("musicLyricsResult-0").enabled);
 
         f.item("musicLyricsTabs").select("lyrics");
         f.item("musicLyricsFetch").activate();
-        compare(f.toasts.shown[1], ["error", data.text]);
+        compare(toasted(f, 2)[1], ["error", data.text]);
         compare(f.dialog.state, "empty");
     }
 
     function test_a_failed_search_says_so() {
         const f = openSearch({ [search]: failure(500, "") });
         f.item("musicLyricsAuto").activate();
-        compare(f.item("musicLyricsSearchHint").text, "The search failed. Try again.");
+        tryCompare(f.item("musicLyricsSearchHint"), "text", "The search failed. Try again.");
     }
 
     function test_fetching_reports_what_it_found() {
         const f = openDialog({ [fetch]: ok([]) });
         f.item("musicLyricsFetch").activate();
-        compare(f.toasts.shown, [["info", "No lyrics found on LRCLIB"]]);
+        compare(toasted(f, 1), [["info", "No lyrics found on LRCLIB"]]);
         f.api.routes = Object.assign({}, f.api.routes, { [fetch]: () => ok(f.stored = { plainLyrics: "Found", source: "lrclib" }) });
         f.item("musicLyricsFetch").activate();
-        compare(f.toasts.shown[1], ["success", "Lyrics fetched"]);
-        compare(f.dialog.plainText.text, "Found");
+        compare(toasted(f, 2)[1], ["success", "Lyrics fetched"]);
+        tryCompare(f.dialog.plainText, "text", "Found");
         compare(f.controller.lyricsModel.reloads, 1);
     }
 

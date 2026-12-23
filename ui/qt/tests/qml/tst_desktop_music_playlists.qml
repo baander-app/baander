@@ -36,9 +36,11 @@ TestCase {
 
     Component { id: clientComponent; ScriptedClient {} }
 
-    /** Lets the page play over the client core. */
-    function usePlayer(page) {
-        page.player.client = createTemporaryObject(clientComponent, testCase, { server: page.api });
+    /** The client core over the routes of the test. */
+    function createClient(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        return client;
     }
 
     Component {
@@ -204,21 +206,20 @@ TestCase {
 
         const api = createApi(routes);
         const page = createTemporaryObject(playlistsComponent, testCase.Window.window.contentItem, {
-            api: api, router: createRouter(), controller: createController(), auth: createAuth("viewer1")
+            client: createClient(api), router: createRouter(), controller: createController(), auth: createAuth("viewer1")
         });
-        wait(0);
-        compare(page.state, "ready");
+        tryCompare(page, "state", "ready");
         compare(page.playlists.length, 2);
-        verify(page.isOwner(playlists[0]));
-        verify(!page.isOwner(playlists[1]));
-        verify(page.isShared(playlists[1]));
+        verify(page.playlists[0].isOwned);
+        verify(!page.playlists[1].isOwned);
+        verify(page.playlists[1].isShared);
 
         page.openCreateForm();
         wait(0);
         compare(page.showCreate, true);
         verify(page.createPanel.visible);
         page.createPlaylist();
-        compare(page.createError, "Playlist name is required.");
+        tryCompare(page, "createError", "Playlist name is required.");
         page.newName = "New List";
         page.newDescription = "Desc";
         page.isSmart = true;
@@ -237,7 +238,7 @@ TestCase {
         compare(page.smartRules[0].operator, "greater_than");
         compare(page.smartRules[0].value, "2000");
         page.createSubmitButton.activate();
-        wait(0);
+        tryCompare(page, "statusMessage", "Smart playlist created.");
         const createRequest = api.lastRequest("POST", "/api/playlists/");
         compare(createRequest.body.name, "New List");
         compare(createRequest.body.description, "Desc");
@@ -248,16 +249,14 @@ TestCase {
         compare(createRequest.body.smartRules[0].field, "year");
         compare(createRequest.body.smartRules[0].operator, "greater_than");
         compare(createRequest.body.smartRules[0].value, "2000");
-        compare(page.statusMessage, "Smart playlist created.");
         compare(page.showCreate, false);
-        compare(page.playlists.length, 3);
+        tryVerify(() => page.playlists.length === 3);
 
         createFailure = true;
         page.openCreateForm();
         page.newName = "Blocked";
         page.createPlaylist();
-        wait(0);
-        compare(page.createError, "Playlist limit reached");
+        tryCompare(page, "createError", "Playlist limit reached");
         compare(page.showCreate, true);
         page.closeCreateForm();
         createFailure = false;
@@ -270,22 +269,43 @@ TestCase {
         page.editDialog.isPublic = true;
         page.editDialog.errorMessage = "";
         page.editDialog.save();
-        wait(0);
+        tryCompare(page, "statusMessage", "Playlist updated.");
         const patchRequest = api.lastRequest("PATCH", "/api/playlists/pl1");
         compare(patchRequest.body.name, "Renamed Trip");
         compare(patchRequest.body.description, "New description");
         compare(patchRequest.body.isPublic, true);
-        compare(page.statusMessage, "Playlist updated.");
-        compare(page.playlists[0].name, "Renamed Trip");
+        tryVerify(() => page.playlists[0].name === "Renamed Trip");
 
         page.requestDelete(page.playlists[0]);
         wait(0);
         verify(page.deleteDialog.opened);
         page.deleteDialog.confirmButton.activate();
-        wait(0);
+        tryCompare(page, "statusMessage", "Playlist deleted.");
         verify(api.lastRequest("DELETE", "/api/playlists/pl1") !== null);
-        compare(page.statusMessage, "Playlist deleted.");
-        compare(page.playlists.length, 2);
+        tryVerify(() => page.playlists.length === 2);
+    }
+
+    function test_the_rule_editor_offers_the_rules_of_the_core_and_stops_at_the_most() {
+        const page = createTemporaryObject(playlistsComponent, testCase.Window.window.contentItem, {
+            client: createClient(createApi({ "GET /api/playlists/": ok(envelope([], { total: 0 })) })), auth: createAuth("viewer1")
+        });
+        tryCompare(page, "state", "empty");
+        page.openCreateForm();
+        page.smartCheck.toggle();
+        const editor = page.smartEditor;
+        tryVerify(() => editor.choices.fields.length > 0);
+        compare(editor.choices.operators.map(choice => choice.label).includes("Is empty"), true);
+        editor.addRule();
+        editor.updateValue(0, "Disco");
+        editor.updateOperator(0, "is_empty");
+        compare(page.smartRules[0].value, "");
+        page.smartRules = Array.from({ length: 49 }, () => ({ field: "genre", operator: "equals", value: "Pop" }));
+        verify(editor.addButton.enabled);
+        editor.addRule();
+        compare(page.smartRules.length, 50);
+        verify(!editor.addButton.enabled);
+        editor.addRule();
+        compare(page.smartRules.length, 50);
     }
 
     function test_playlist_detail_playback_edit_share_add_remove_reorder_and_smart() {
@@ -371,11 +391,11 @@ TestCase {
         const controller = createController();
         const router = createRouter();
         const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, router: router, auth: createAuth("viewer1"),
+            client: createClient(api), controller: controller, router: router, auth: createAuth("viewer1"),
             params: { publicId: "pl1" }
         });
-        wait(0);
-        compare(page.state, "ready");
+        tryCompare(page, "state", "ready");
+        compare(page.header.subtitle, "Drive · 3 songs · 8:20");
         compare(page.playlistName, "Road Trip");
         compare(page.songs.length, 3);
         compare(page.revision, "rev0000000000001");
@@ -385,14 +405,13 @@ TestCase {
         verify(page.shareButton.visible);
         verify(!page.leaveButton.visible);
 
-        usePlayer(page);
         page.playButton.activate();
-        compare(controller.playbackQueue.calls.length, 1);
+        tryVerify(() => controller.playbackQueue.calls.length === 1);
         compare(controller.playbackQueue.calls[0].id, "pl1");
         compare(controller.playbackQueue.calls[0].name, "Road Trip");
         compare(controller.playbackQueue.calls[0].tracks.length, 3);
         page.playFrom(1);
-        compare(controller.playbackQueue.calls.length, 2);
+        tryVerify(() => controller.playbackQueue.calls.length === 2);
         compare(controller.playbackQueue.calls[1].fn, "startPlaylist");
         compare(controller.playbackQueue.calls[1].index, 1);
         compare(controller.playbackQueue.calls[1].tracks.length, 3);
@@ -403,8 +422,7 @@ TestCase {
         page.editDialog.name = "Road Trip 2";
         page.editDialog.description = "Driving";
         page.editDialog.save();
-        wait(0);
-        compare(page.playlistName, "Road Trip 2");
+        tryCompare(page, "playlistName", "Road Trip 2");
         compare(page.statusMessage, "Playlist updated.");
 
         page.openShare();
@@ -414,7 +432,7 @@ TestCase {
         compare(page.shareDialog.collaboratorIds.length, 1);
         verify(!page.shareDialog.collaborativeSwitch.checked);
         page.shareDialog.collaborativeSwitch.toggle();
-        wait(0);
+        tryVerify(() => page.playlist.isCollaborative === true);
         const sharePatch = api.lastRequest("PATCH", "/api/playlists/pl1");
         compare(sharePatch.body.isCollaborative, true);
         compare(page.playlist.isCollaborative, true);
@@ -422,27 +440,24 @@ TestCase {
 
         page.shareDialog.newCollaborator = "";
         page.shareDialog.addCollaborator();
-        compare(page.shareDialog.errorMessage, "Enter a collaborator public id.");
+        tryCompare(page.shareDialog, "errorMessage", "Enter a collaborator public id.");
         page.shareDialog.newCollaborator = "user3";
         page.shareDialog.addCollaborator();
-        wait(0);
+        tryVerify(() => page.shareDialog.collaboratorIds.length === 2);
         verify(api.lastRequest("PUT", "/api/playlists/pl1/collaborators/user3") !== null);
-        compare(page.shareDialog.collaboratorIds.length, 2);
         page.shareDialog.removeCollaborator("user2");
-        wait(0);
+        tryVerify(() => page.shareDialog.collaboratorIds.length === 1);
         verify(api.lastRequest("DELETE", "/api/playlists/pl1/collaborators/user2") !== null);
-        compare(page.shareDialog.collaboratorIds.length, 1);
         failCollaborator = true;
         page.shareDialog.newCollaborator = "user4";
         page.shareDialog.addCollaborator();
-        wait(0);
-        compare(page.shareDialog.errorMessage, "Only the owner may manage the collaborators of this playlist.");
+        tryCompare(page.shareDialog, "errorMessage", "Only the owner may manage the collaborators of this playlist.");
         failCollaborator = false;
         page.shareDialog.errorMessage = "";
         page.shareDialog.close();
 
         page.reorderSong(0, 1);
-        wait(0);
+        tryCompare(page, "statusMessage", "Songs reordered.");
         const reorderRequest = api.lastRequest("POST", "/api/playlists/pl1/reorder");
         compare(reorderRequest.body.expectedRevision, "rev0000000000001");
         compare(reorderRequest.body.songIds[0], "s2");
@@ -450,18 +465,15 @@ TestCase {
         compare(reorderRequest.body.songIds[2], "s3");
         compare(page.revision, "rev0000000000002");
         compare(page.songs[0].publicId, "s2");
-        compare(page.statusMessage, "Songs reordered.");
         failReorder = true;
         page.reorderSong(0, 1);
-        wait(0);
-        verify(page.actionError.length > 0);
+        tryVerify(() => page.actionError.length > 0);
         verify(page.actionErrorText.visible);
         failReorder = false;
 
         page.removeSong(1);
-        wait(0);
+        tryVerify(() => page.songs.length === 2);
         verify(api.lastRequest("DELETE", "/api/playlists/pl1/songs/s1") !== null);
-        compare(page.songs.length, 2);
         compare(page.statusMessage, "Song removed.");
         compare(page.revision, "rev0000000000003");
 
@@ -470,23 +482,39 @@ TestCase {
         verify(page.addSongDialog.opened);
         page.addSongDialog.query = "fresh";
         page.addSongDialog.search();
-        wait(0);
-        compare(page.addSongDialog.songs.length, 1);
+        tryVerify(() => page.addSongDialog.songs.length === 1);
         page.addSongDialog.addSong(page.addSongDialog.songs[0]);
-        wait(0);
+        tryVerify(() => page.songs.length === 3);
         const addRequest = api.lastRequest("POST", "/api/playlists/pl1/songs");
         compare(addRequest.body.songId, "s4");
-        compare(page.songs.length, 3);
         compare(page.statusMessage, "Song added.");
 
         playlist.isSmart = true;
-        page.load();
-        wait(0);
-        compare(page.isSmart, true);
+        page.read.refresh();
+        tryCompare(page, "isSmart", true);
         verify(!page.canEditSongs);
         verify(!page.addSongButton.visible);
         page.playButton.activate();
-        compare(controller.playbackQueue.calls.length, 3);
+        tryVerify(() => controller.playbackQueue.calls.length === 3);
+    }
+
+    function test_a_refused_change_of_collaboration_leaves_the_switch_as_the_playlist_is() {
+        const api = createApi({
+            "GET /api/playlists/pl1": ok(envelope({ publicId: "pl1", name: "Trip", ownerPublicId: "viewer1", isCollaborative: false, songs: [] })),
+            "PATCH /api/playlists/pl1": failure(503, "Busy")
+        });
+        const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
+            client: createClient(api), auth: createAuth("viewer1"), params: { publicId: "pl1" }
+        });
+        tryCompare(page, "state", "ready");
+        page.openShare();
+        const dialog = page.shareDialog;
+        tryCompare(dialog, "opened", true);
+        dialog.collaborativeSwitch.toggle();
+        verify(dialog.collaborativeSwitch.checked);
+        tryCompare(dialog, "errorMessage", "Busy");
+        verify(!dialog.collaborativeSwitch.checked);
+        dialog.close();
     }
 
     Component {
@@ -501,11 +529,10 @@ TestCase {
         const songs = [1, 2, 3].map(n => ({ publicId: "s" + n, title: "Song " + n, available: n !== 2, length: 100 }));
         const controller = createController();
         const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
-            api: createApi({ "GET /api/playlists/pl1": ok(envelope({ publicId: "pl1", name: "Trip", ownerPublicId: "viewer2", songs: songs })) }),
+            client: createClient(createApi({ "GET /api/playlists/pl1": ok(envelope({ publicId: "pl1", name: "Trip", ownerPublicId: "viewer2", songs: songs })) })),
             controller: controller, router: createRouter(), auth: createAuth("viewer1"), params: { publicId: "pl1" }
         });
         tryCompare(page, "state", "ready");
-        usePlayer(page);
         const host = createTemporaryObject(selectionHostComponent, testCase);
         DesktopSelection.host = host;
         const click = function(index) {
@@ -518,8 +545,8 @@ TestCase {
         click(1);
         DesktopSelection.host = null;
         compare(host.opened, ["song s3", "song s2"]);
+        tryVerify(() => controller.playbackQueue.calls.length === 1);
         const calls = controller.playbackQueue.calls;
-        compare(calls.length, 1);
         compare(calls[0].tracks.map(track => track.publicId), ["s1", "s3"]);
         compare(calls[0].index, 1);
         compare(page.actionError, "This song is unavailable.");
@@ -544,11 +571,10 @@ TestCase {
         const api = createApi(routes);
         const router = createRouter();
         const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
-            api: api, router: router, controller: createController(), auth: createAuth("viewer1"),
+            client: createClient(api), router: router, controller: createController(), auth: createAuth("viewer1"),
             params: { publicId: "pl2" }
         });
-        wait(0);
-        compare(page.state, "ready");
+        tryCompare(page, "state", "ready");
         verify(!page.isOwner);
         verify(page.isCollaborator);
         verify(page.canEditSongs);
@@ -558,24 +584,21 @@ TestCase {
 
         leaveFailure = true;
         page.leavePlaylist();
-        wait(0);
-        compare(page.actionError, "You cannot leave this playlist.");
+        tryCompare(page, "actionError", "You cannot leave this playlist.");
         verify(page.actionErrorText.visible);
         leaveFailure = false;
         page.leavePlaylist();
-        wait(0);
+        tryVerify(() => router.navigations.length > 0);
         compare(router.navigations[router.navigations.length - 1], "/music/playlists");
 
         routes.failGet = true;
-        page.load();
-        wait(0);
-        compare(page.state, "error");
+        page.read.refresh();
+        tryCompare(page, "state", "error");
         compare(page.errorMessage, "Playlist not found");
         verify(page.stateView.errorState.visible);
         routes.failGet = false;
         page.stateView.errorState.retryButton.activate();
-        wait(0);
-        compare(page.state, "ready");
+        tryCompare(page, "state", "ready");
     }
 
     function test_add_to_playlist_dialog_search_add_create_and_error() {
@@ -602,11 +625,11 @@ TestCase {
             return ok({ songId: body.songId, position: 0 }, 201);
         };
         const api = createApi(routes);
-        const dialog = createTemporaryObject(addDialogComponent, testCase.Window.window.contentItem, { api: api });
+        const dialog = createTemporaryObject(addDialogComponent, testCase.Window.window.contentItem, { client: createClient(api) });
         const added = [];
         dialog.added.connect(function(id, name) { added.push({ id: id, name: name }); });
         dialog.openFor("song1", "Song One");
-        wait(0);
+        tryCompare(dialog, "state", "ready");
         verify(dialog.opened);
         compare(dialog.playlists.length, 2);
         compare(dialog.filteredPlaylists.length, 1);
@@ -621,14 +644,12 @@ TestCase {
 
         failAdd = true;
         dialog.addToPlaylist("pl1", "Road Trip");
-        wait(0);
-        compare(dialog.errorMessage, "The playlist already holds the most songs a playlist may hold.");
+        tryCompare(dialog, "errorMessage", "The playlist already holds the most songs a playlist may hold.");
         verify(dialog.errorText.visible);
         failAdd = false;
         dialog.addToPlaylist("pl1", "Road Trip");
-        wait(0);
+        tryVerify(() => added.length === 1);
         compare(api.lastRequest("POST", "/api/playlists/pl1/songs").body.songId, "song1");
-        compare(added.length, 1);
         compare(added[0].id, "pl1");
         verify(!dialog.opened);
 
@@ -636,10 +657,10 @@ TestCase {
         wait(0);
         dialog.newName = "   ";
         dialog.createAndAdd();
-        compare(dialog.errorMessage, "Playlist name is required.");
+        tryCompare(dialog, "errorMessage", "Playlist name is required.");
         dialog.newName = "New Playlist";
         dialog.createAndAdd();
-        wait(0);
+        tryVerify(() => added.length === 2);
         const createRequest = api.lastRequest("POST", "/api/playlists/");
         compare(createRequest.body.name, "New Playlist");
         compare(createRequest.body.isSmart, false);
@@ -647,8 +668,17 @@ TestCase {
         compare(createRequest.body.isCollaborative, false);
         const addRequest = api.lastRequest("POST", "/api/playlists/plnew/songs");
         compare(addRequest.body.songId, "song2");
-        compare(added.length, 2);
         compare(added[1].id, "plnew");
         verify(!dialog.opened);
+
+        // The playlist is there, and the song is not in it.
+        routes["POST /api/playlists/plnew/songs"] = failure(503, "Busy");
+        dialog.openFor("song3", "Song Three");
+        dialog.newName = "Another";
+        dialog.createAndAdd();
+        tryCompare(dialog, "errorMessage", "Busy");
+        verify(dialog.opened);
+        compare(added.length, 2);
+        dialog.close();
     }
 }

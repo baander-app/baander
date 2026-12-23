@@ -126,6 +126,33 @@ private slots:
         QCOMPARE(f.take(), QStringList());
     }
 
+    void anItemWhoseAddressIsAPlaylistPlaysItsEntries()
+    {
+        Fixture f;
+        f.main->outcome = u"silent"_s;
+        QVERIFY(f.player.open(item(1), false));
+        QVERIFY(f.player.append(item(2)));
+        f.main->outcome = u"loaded"_s;
+        f.main->emitRedirect({u"https://radio.baander.app/a"_s, u"https://radio.baander.app/b"_s});
+        QCOMPARE(f.take(), QStringList({u"started 1"_s, u"settled 1"_s}));
+        f.main->emitPosition(4);
+        QCOMPARE(f.take(), QStringList{u"position 1 4"_s});
+        // The item ends with the last of them.
+        f.main->emitAdvance();
+        QCOMPARE(f.take(), QStringList{u"started 1"_s});
+        f.main->emitAdvance();
+        QCOMPARE(f.take(), QStringList({u"ended 1 0"_s, u"started 2"_s}));
+    }
+
+    void anItemWhosePlaylistIsEmptyFails()
+    {
+        Fixture f;
+        f.main->outcome = u"silent"_s;
+        QVERIFY(f.player.open(item(1), false));
+        f.main->emitRedirect({});
+        QCOMPARE(f.take(), QStringList{u"ended 1 1"_s});
+    }
+
     void onlyAPauseThatNobodyCommandedIsReported()
     {
         Fixture f;

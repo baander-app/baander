@@ -24,7 +24,7 @@ void describeTranscode(Json &session, WallTime now);
 void describeParty(Json &party);
 
 /** Adds `countryText`, `genreText`, `bitrateText` and `streamCount`. */
-void describeStation(Json &station);
+void describeStationReport(Json &station);
 /** Adds `label`, as in `Denmark (DK)`. */
 void describeCountry(Json &country);
 

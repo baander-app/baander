@@ -54,6 +54,11 @@ std::string lengthText(std::optional<double> seconds)
     return std::to_string(total / 3600) + ':' + twoDigits(total / 60 % 60) + end;
 }
 
+std::string knownLength(double seconds)
+{
+    return seconds > 0 ? lengthText(seconds) : std::string();
+}
+
 std::string runtimeText(int minutes)
 {
     return minutes > 0 ? std::to_string(minutes / 60) + "h " + std::to_string(minutes % 60) + 'm' : std::string();

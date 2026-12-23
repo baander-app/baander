@@ -233,7 +233,7 @@ void addPartiesAndRadio(NamedRoutes &routes)
     routes.write("adminParties.end", "DELETE", "/api/admin/parties/{publicId}");
     routes.write("adminParties.removeMember", "DELETE", "/api/admin/parties/{publicId}/members/{userPublicId}");
     routes.write("adminParties.deleteRoom", "DELETE", "/api/admin/party-rooms/{publicId}");
-    routes.read("adminRadio.stations", {.path = "/api/radio/stations", .parts = Parts::Offset, .size = 500, .families = {"radio"}, .describeRow = describeStation});
+    routes.read("adminRadio.stations", {.path = "/api/radio/stations", .parts = Parts::Offset, .size = 500, .families = {"radio"}, .describeRow = describeStationReport});
     routes.read("adminRadio.countries", {.path = "/api/radio/countries", .families = {"radio"}, .describeRow = describeCountry});
 }
 

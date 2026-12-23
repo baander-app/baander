@@ -76,25 +76,15 @@ FocusScope {
         id: router
     }
 
-    DesktopRadioController {
-        id: radioController
-        api: root.api
-        controller: root.controller
+    Binding {
+        target: DesktopRadio
+        property: "host"
+        value: root.controller && root.controller.musicEngine ? root.controller.musicEngine.radio || null : null
     }
 
     DesktopNotificationCenter {
         id: notificationCenter
-        api: root.api
-        controller: root.controller
-    }
-
-    DesktopLiveReload {
-        id: notificationsReload
-        live: root.live
-        families: ["notifications"]
-        // A live read would drop the page the user has just asked for.
-        held: notificationCenter.loadingMore
-        reload: done => notificationCenter.follow(done)
+        client: root.client
     }
 
     DesktopLiveOutage {
@@ -102,7 +92,8 @@ FocusScope {
         readonly property string notice:
             "Live updates unavailable. What you see may be out of date until the connection recovers."
         live: root.live
-        shown: notificationsReload.shown
+        shown: root.visible && root.Window.window !== null && root.Window.window.visible
+            && root.Window.window.visibility !== Window.Minimized
         onNoticeDue: root.notify(liveOutage.notice, "warning")
         onEntryDue: since => notificationCenter.outage = { since: since, isRead: false }
         onEnded: {
@@ -152,14 +143,12 @@ FocusScope {
         DesktopTooltipLayer.host = tooltipHost
         DesktopToasts.host = root
         DesktopSelection.host = root
-        DesktopRadio.host = radioController
         root.ready = true
     }
     Component.onDestruction: {
         if (DesktopTooltipLayer.host === tooltipHost) DesktopTooltipLayer.host = null
         if (DesktopToasts.host === root) DesktopToasts.host = null
         if (DesktopSelection.host === root) DesktopSelection.host = null
-        if (DesktopRadio.host === radioController) DesktopRadio.host = null
     }
 
     /** Drops what the shell shows of the account before, and reads it for the one admitted now. */

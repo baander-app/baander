@@ -10,29 +10,23 @@ import Baander.Desktop.Components
 Popup {
     id: root
     objectName: "musicAddToPlaylistDialog"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
+    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var songIds: []
     property string songTitle: ""
-    property var playlists: []
     property string searchText: ""
     property string newName: ""
-    property string state: "loading"
-    property string errorMessage: ""
-    property bool busy: false
-    property int generation: 0
+    /** Why the songs were not added. */
+    property string actionError: ""
+
+    readonly property alias busy: actions.busy
+    readonly property alias playlists: playlistsRead.rows
+    readonly property string errorMessage: root.actionError || playlistsRead.errorMessage
+    readonly property string state: playlistsRead.loading ? "loading" : (playlistsRead.errorMessage.length > 0 ? "error" : "ready")
 
     readonly property var filteredPlaylists: {
-        const list = Array.isArray(root.playlists) ? root.playlists : [];
         const term = root.searchText.trim().toLowerCase();
-        const out = [];
-        for (let i = 0; i < list.length; ++i) {
-            const playlist = list[i] || {};
-            if (playlist.isSmart === true) continue;
-            const name = String(playlist.name || "");
-            if (term.length > 0 && name.toLowerCase().indexOf(term) < 0) continue;
-            out.push(playlist);
-        }
-        return out;
+        return root.playlists.filter(playlist => playlist.takesSongs && String(playlist.name || "").toLowerCase().includes(term));
     }
 
     readonly property alias searchField: searchField
@@ -64,121 +58,49 @@ Popup {
     function openFor(ids, title) {
         root.songIds = Array.isArray(ids) ? ids : [String(ids || "")];
         root.songTitle = String(title || "");
-        root.errorMessage = "";
+        root.actionError = "";
         root.searchText = "";
         root.newName = "";
-        root.busy = false;
-        root.playlists = [];
-        root.loadPlaylists();
         root.open();
     }
 
-    function loadPlaylists() {
-        const generation = ++root.generation;
-        root.state = "loading";
-        root.errorMessage = "";
-        root.playlists = [];
-        root.fetchPage(generation, 0, []);
-    }
-
-    function fetchPage(generation, offset, rows) {
-        helper.get("/api/playlists/", { limit: 100, offset: offset }, function(response) {
-            if (generation !== root.generation) return;
-            if (!helper.ok(response)) {
-                root.state = "error";
-                root.errorMessage = helper.errorMessage(response, "Could not load playlists.");
-                return;
-            }
-            const page = helper.arrayOf(helper.payload(response));
-            const combined = rows.concat(page);
-            const meta = helper.meta(response);
-            const total = meta.total !== undefined ? Number(meta.total) : combined.length;
-            if (page.length >= 100 && combined.length < total) {
-                root.fetchPage(generation, combined.length, combined);
-                return;
-            }
-            root.playlists = combined;
-            root.state = "ready";
-        });
-    }
-
-    /** Adds the songs in order, stops at the first refusal and calls back with the last answer. */
-    function postSongs(playlistPublicId, index, done) {
-        helper.post("/api/playlists/" + encodeURIComponent(playlistPublicId) + "/songs",
-                    { songId: root.songIds[index] }, function(response) {
-            if (helper.ok(response) && index + 1 < root.songIds.length) {
-                root.postSongs(playlistPublicId, index + 1, done);
-            } else {
-                done(response);
-            }
-        });
-    }
-
     function addToPlaylist(playlistPublicId, playlistName) {
-        if (root.busy || String(playlistPublicId).length === 0) return;
-        root.busy = true;
-        root.errorMessage = "";
-        root.postSongs(String(playlistPublicId), 0, function(response) {
-            root.busy = false;
-            if (!helper.ok(response)) {
-                root.errorMessage = helper.errorMessage(response, "Failed to add song to playlist.");
-                return;
-            }
-            root.added(String(playlistPublicId), String(playlistName || ""));
-            root.close();
+        if (actions.busy) return;
+        root.actionError = "";
+        actions.call("playlists.addSongs", { publicId: playlistPublicId, songIds: root.songIds }, answer => {
+            if (answer.ok) root.finish(playlistPublicId, playlistName);
+            else root.actionError = answer.error;
         });
     }
 
     function createAndAdd() {
-        const name = root.newName.trim();
-        if (name.length === 0) {
-            root.errorMessage = "Playlist name is required.";
-            return;
-        }
-        if (root.busy) return;
-        root.busy = true;
-        root.errorMessage = "";
-        helper.post("/api/playlists/", {
-            name: name,
-            isPublic: false,
-            isCollaborative: false,
-            isSmart: false,
-            smartRules: []
-        }, function(response) {
-            if (!helper.ok(response)) {
-                root.busy = false;
-                root.errorMessage = helper.errorMessage(response, "Failed to create playlist.");
-                return;
-            }
-            const raw = response.data;
-            const created = raw && typeof raw === "object" && raw.data !== undefined ? raw.data : raw;
-            const id = created && created.publicId ? String(created.publicId) : "";
-            if (id.length === 0) {
-                root.busy = false;
-                root.errorMessage = "The created playlist has no public id.";
-                return;
-            }
-            root.postSongs(id, 0, function(addResponse) {
-                root.busy = false;
-                if (!helper.ok(addResponse)) {
-                    root.errorMessage = helper.errorMessage(addResponse, "Playlist created, but the song could not be added.");
-                    root.added(id, name);
-                    return;
-                }
-                root.added(id, name);
-                root.close();
-            });
+        if (actions.busy) return;
+        root.actionError = "";
+        actions.call("playlists.create", { name: root.newName, songIds: root.songIds }, answer => {
+            // The notice says that the playlist is there and the songs are not in it.
+            if (!answer.ok || answer.value.notice) root.actionError = answer.error || answer.value.notice;
+            else root.finish(String(answer.value.playlist.publicId), String(answer.value.playlist.name));
         });
     }
 
-    MusicApi {
-        id: helper
-        api: root.api
+    function finish(playlistPublicId, playlistName) {
+        root.added(playlistPublicId, playlistName);
+        root.close();
     }
+
+    ClientActions { id: actions; client: root.client }
 
     contentItem: Column {
         width: 496
         spacing: 10
+
+        ClientRead {
+            id: playlistsRead
+            client: root.client
+            active: root.visible
+            name: "library.playlists"
+            parameters: ({ viewer: root.auth ? String(root.auth.publicId || "") : "", all: true })
+        }
 
         DesktopText {
             width: parent.width
@@ -227,7 +149,7 @@ Popup {
                 DesktopText {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(400, parent.width)
-                    text: root.errorMessage
+                    text: playlistsRead.errorMessage
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.destructive
                     wrapMode: Text.WordWrap
@@ -240,7 +162,7 @@ Popup {
                     text: "Retry"
                     size: "sm"
                     variant: "ghost"
-                    onClicked: root.loadPlaylists()
+                    onClicked: playlistsRead.retry()
                 }
             }
 
@@ -283,7 +205,7 @@ Popup {
                         anchors.right: parent.right
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        text: playlistName + (modelData.songCount !== undefined ? "  ·  " + String(modelData.songCount) + " songs" : "")
+                        text: playlistName + "  ·  " + modelData.songsText
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.foreground
                         elide: Text.ElideRight
@@ -293,7 +215,7 @@ Popup {
                         id: rowMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        enabled: !root.busy
+                        enabled: !actions.busy
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.addToPlaylist(playlistId, playlistName)
                     }
@@ -329,7 +251,7 @@ Popup {
                 iconName: "plus"
                 size: "sm"
                 variant: "primary"
-                enabled: !root.busy && root.newName.trim().length > 0
+                enabled: !actions.busy && root.newName.trim().length > 0
                 onClicked: root.createAndAdd()
             }
         }
@@ -338,8 +260,8 @@ Popup {
             id: errorText
             objectName: "musicAddToPlaylistError"
             width: parent.width
-            visible: root.errorMessage.length > 0 && root.state !== "error"
-            text: root.errorMessage
+            visible: root.actionError.length > 0
+            text: root.actionError
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.destructive
             wrapMode: Text.WordWrap

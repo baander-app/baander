@@ -58,6 +58,15 @@ TestCase {
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** The client core over the routes of the test. */
+    function createClient(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
+        return client
+    }
+
     Component {
         id: centerComponent
         DesktopNotificationCenter {}
@@ -125,7 +134,6 @@ TestCase {
         }
     }
 
-    Component { id: clientComponent; ScriptedClient {} }
 
     Component {
         id: shellComponent
@@ -196,36 +204,34 @@ TestCase {
         }
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
         api.routes = routes
-        const center = createTemporaryObject(centerComponent, testCase.Window.window.contentItem, { api: api })
-        wait(0)
-        compare(center.unreadCount, 2)
+        const center = createTemporaryObject(centerComponent, testCase.Window.window.contentItem, { client: createClient(api) })
+        tryCompare(center, "unreadCount", 2)
         compare(callsFor(api, "GET", "/api/notifications/unread-count").length, 1)
 
         center.openPanel()
-        wait(0)
         compare(center.panelOpen, true)
+        tryVerify(() => center.notifications.length === 3)
         compare(callsFor(api, "GET", "/api/notifications/").length, 1)
-        compare(center.notifications.length, 3)
         compare(center.unreadCount, 2)
 
         center.markRead("n1")
-        wait(0)
+        tryCompare(center, "unreadCount", 1)
         const patches = callsFor(api, "PATCH", "/api/notifications/n1/read")
         compare(patches.length, 1)
-        compare(center.notifications[0].isRead, true)
-        compare(center.unreadCount, 1)
+        tryVerify(() => center.notifications[0].isRead === true)
 
         center.deleteNotification("n2")
-        wait(0)
+        tryVerify(() => center.notifications.length === 2)
         compare(callsFor(api, "DELETE", "/api/notifications/n2").length, 1)
-        compare(center.notifications.length, 2)
-        compare(center.unreadCount, 0)
+        tryCompare(center, "unreadCount", 0)
 
         unread = 1
         items = [notification("n1", "New sign-in", false), notification("n3", "Already read", true)]
+        const numbers = callsFor(api, "GET", "/api/notifications/unread-count").length
         center.markAllRead()
-        wait(0)
+        tryVerify(() => callsFor(api, "GET", "/api/notifications/unread-count").length > numbers)
         compare(callsFor(api, "PATCH", "/api/notifications/read-all").length, 1)
+        wait(50)
         compare(center.unreadCount, 0)
         for (let i = 0; i < center.notifications.length; ++i) compare(center.notifications[i].isRead, true)
     }
@@ -247,18 +253,15 @@ TestCase {
         }
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
         api.routes = routes
-        const center = createTemporaryObject(centerComponent, testCase.Window.window.contentItem, { api: api })
-        wait(0)
-        compare(center.unreadCount, 3) // supports both data.count and count roots
+        const center = createTemporaryObject(centerComponent, testCase.Window.window.contentItem, { client: createClient(api) })
+        tryCompare(center, "unreadCount", 3) // supports both data.count and count roots
 
         center.openPanel()
-        wait(0)
-        compare(center.notifications.length, 1)
-        compare(center.nextCursor, "cursor-1")
-        center.loadMore()
-        wait(0)
-        compare(center.notifications.length, 2)
-        compare(center.nextCursor, "")
+        tryVerify(() => center.notifications.length === 1)
+        verify(!center.read.complete)
+        center.read.more()
+        tryVerify(() => center.notifications.length === 2)
+        verify(center.read.complete)
         const listCalls = callsFor(api, "GET", "/api/notifications/")
         compare(listCalls.length, 2)
         compare(listCalls[1].query.cursor, "cursor-1")
@@ -267,14 +270,20 @@ TestCase {
             "GET /api/notifications/unread-count": ok({ count: 0 }),
             "GET /api/notifications/": fail(500, "Notifications unavailable")
         }
-        const before = callsFor(api, "GET", "/api/notifications/").length
+        // A list that is there stays.
         center.panelOpen = false
         center.openPanel()
-        wait(0)
-        verify(center.errorMessage.length > 0)
-        center.refresh()
-        wait(0)
-        compare(callsFor(api, "GET", "/api/notifications/").length, before + 2)
+        tryCompare(center.read, "outdated", true)
+        compare(center.notifications.length, 2)
+
+        const other = createTemporaryObject(centerComponent, testCase.Window.window.contentItem, { client: createClient(api) })
+        center.destroy()
+        const before = callsFor(api, "GET", "/api/notifications/").length
+        other.openPanel()
+        tryVerify(() => other.errorMessage.length > 0)
+        compare(other.errorMessage, "Notifications unavailable")
+        other.refresh()
+        tryVerify(() => callsFor(api, "GET", "/api/notifications/").length === before + 2)
     }
 
     function test_shell_sidebar_bell_opens_notifications_panel_and_marks_all_read() {
@@ -296,9 +305,8 @@ TestCase {
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
             api: api, client: client, controller: controller, auth: ({ authenticated: true })
         })
-        wait(0)
         verify(shell !== null)
-        compare(shell.sidebar.unreadCount, 2)
+        tryCompare(shell.sidebar, "unreadCount", 2)
         verify(shell.sidebar.unreadBadge.visible)
         verify(shell.sidebar.notificationsButton !== null)
         verify(shell.notificationsPanel !== null)
@@ -308,12 +316,12 @@ TestCase {
         wait(0)
         compare(shell.notificationCenter.panelOpen, true)
         verify(shell.notificationsPanel.visible)
-        compare(shell.notificationsPanel.notificationsRepeater.count, 2)
+        tryCompare(shell.notificationsPanel.notificationsRepeater, "count", 2)
         compare(callsFor(api, "GET", "/api/notifications/").length, 1)
 
         verify(shell.notificationsPanel.markAllButton.visible)
         shell.notificationsPanel.markAllButton.activate()
-        wait(0)
+        tryVerify(() => callsFor(api, "PATCH", "/api/notifications/read-all").length === 1)
         compare(callsFor(api, "PATCH", "/api/notifications/read-all").length, 1)
 
         shell.notificationsPanel.closeButton.activate()

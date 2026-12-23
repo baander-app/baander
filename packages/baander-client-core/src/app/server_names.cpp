@@ -5,9 +5,13 @@
 #include "baander/client/app/admin_people_names.h"
 #include "baander/client/app/favorite_names.h"
 #include "baander/client/app/library_names.h"
+#include "baander/client/app/lyrics_names.h"
 #include "baander/client/app/metadata_names.h"
 #include "baander/client/app/music_names.h"
+#include "baander/client/app/notification_names.h"
 #include "baander/client/app/party_names.h"
+#include "baander/client/app/playlist_names.h"
+#include "baander/client/app/radio_names.h"
 #include "baander/client/app/search_names.h"
 #include "baander/client/app/settings_names.h"
 #include "baander/client/app/video_names.h"
@@ -19,7 +23,11 @@ void addServerNames(Registry &names, Loop &loop, AccountSession &session, LiveUp
     ApiClient &api = session.api();
     addLibraryNames(names, loop, api, live);
     addFavoriteNames(names, loop, api, live);
+    addLyricsNames(names, loop, api, live);
     addMusicNames(names, loop, api, live);
+    addNotificationNames(names, loop, api, live);
+    addPlaylistNames(names, loop, api, live);
+    addRadioNames(names, loop, api, live);
     addSearchNames(names, loop, api, live);
     addAdminPeopleNames(names, loop, api, live);
     addSettingsNames(names, loop, session, live);

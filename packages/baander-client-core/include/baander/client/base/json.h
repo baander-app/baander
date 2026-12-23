@@ -92,6 +92,8 @@ public:
     /** Sets the member unless the value is null. */
     Json &setPresent(std::string name, Json value);
     void remove(std::string_view name);
+    /** Removes the member and returns it, null when there is none. */
+    Json take(std::string_view name);
     /** Turns any other value into an array first. */
     Json &append(Json value);
     Array &mutableItems();

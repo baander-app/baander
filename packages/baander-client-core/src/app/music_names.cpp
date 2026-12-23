@@ -50,9 +50,6 @@ void addReads(NamedRoutes &routes, Loop &loop)
     routes.read("library.timeline", {.path = "/api/albums/", .parameters = Json::object({{"sort", "year"}, {"order", "asc"}}), .parts = Parts::Page,
                                      .whole = true, .families = {"catalog"}, .describeRow = describeAlbum, .arrange = decadesOf,
                                      .failure = "Could not load albums."});
-    routes.read("library.playlists", {.path = "/api/playlists/", .parts = Parts::Offset, .families = {"playlists"}, .describeRow = describePlaylist,
-                                      .failure = "Playlists could not be loaded."});
-    routes.read("radio.starred", {.path = "/api/radio/starred", .families = {"radio"}, .failure = "Your starred stations could not be loaded."});
 
     routes.read("recommendations.forYou", [](Json &) -> ResourceRequest {
         return {
@@ -72,8 +69,7 @@ void addReads(NamedRoutes &routes, Loop &loop)
 
     routes.read("activity.history", history(musicPlays));
     routes.read("activity.periods", [&loop](Json &parameters) {
-        const std::chrono::minutes utcOffset(parameters["utcOffset"].integer());
-        parameters.remove("utcOffset");
+        const std::chrono::minutes utcOffset(parameters.take("utcOffset").integer());
         return history([&loop, utcOffset](const Json::Array &entries) { return playsByPeriod(entries, loop.wallNow(), utcOffset); });
     });
     routes.read("activity.recent", [](Json &parameters) -> ResourceRequest {

@@ -470,6 +470,31 @@ private slots:
         }
     }
 
+    void aStationWhoseAddressIsAPlaylistFilePlaysInMpv()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        MediaHttpServer sound(constantWav(1000, 48000 * 20));
+        const QByteArray address = sound.url(u"/live.wav"_s).toUtf8();
+        const auto stationAt = [](const QString &url) {
+            return QVariantMap{{u"publicId"_s, u"st-1"_s}, {u"name"_s, u"Radio One"_s}, {u"streams"_s, QVariantList{QVariantMap{{u"url"_s, url}}}}};
+        };
+        MusicFixture fixture;
+        fixture.engine.setBackend(std::make_unique<MpvPlayer>());
+        RadioPlayer &radio = *fixture.engine.radio();
+        for (const auto &[path, playlist] : {std::pair{u"/listen.m3u"_s, QByteArray("#EXTM3U\n#EXTINF:-1,Radio One\n" + address + '\n')},
+                                             {u"/listen.pls"_s, QByteArray("[playlist]\nNumberOfEntries=1\nFile1=" + address + '\n')}}) {
+            MediaHttpServer list(playlist);
+            QCOMPARE(radio.play(stationAt(list.url(path))), QString());
+            QTRY_COMPARE_WITH_TIMEOUT(radio.state(), u"playing"_s, 8000);
+            radio.stop();
+            QCOMPARE(radio.state(), QString());
+        }
+        MediaHttpServer empty(QByteArray("#EXTM3U\n"));
+        QCOMPARE(radio.play(stationAt(empty.url(u"/listen.m3u"_s))), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(radio.state(), u"failed"_s, 8000);
+        fixture.engine.setBackend(std::make_unique<FakeMusicBackend>());
+    }
+
     void bitPerfectIndicatorAndProcessedSwitchWithNullOutput()
     {
         if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);

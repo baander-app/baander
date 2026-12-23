@@ -149,6 +149,12 @@ private slots:
         row("library.playlists", u"publicId name songsText"_s);
         row("library.libraries", u"name"_s);
         row("radio.starred");
+        row("radio.countries", u"code name stationsText"_s);
+        row("radio.starredStations", u"id name"_s);
+        one("playlists.rules", u"fields operators"_s);
+        one("lyrics.song", u"hasText lines"_s, text(R"({"publicId": "<song>"})"));
+        row("notifications.list", u"publicId isRead"_s);
+        one("notifications.unreadCount", u"count"_s);
         row("recommendations.forYou", u"song"_s, text(R"({"limit": 12})"));
         row("recommendations.bySource", u"key title items"_s);
         row("activity.history", u"title playedAt"_s);
@@ -476,6 +482,44 @@ private slots:
                 QCOMPARE(std::ranges::contains(list->value["rows"].items(), id, [](const Json &row) { return row["publicId"]; }), favorite);
             }
         }
+    }
+
+    void aMemberKeepsAPlaylist()
+    {
+        const auto songs = member_->call("library.songs", json(text(R"({"limit": 3})")));
+        VERIFY_CALL(songs);
+        const Json first = songs->value["rows"].at(0)["publicId"];
+        const Json second = songs->value["rows"].at(1)["publicId"];
+        const auto created = member_->call("playlists.create", Json::object({{"name", unique().toStdString()}, {"songIds", Json::array({first})}}));
+        VERIFY_CALL(created);
+        const Json id = created->value["playlist"]["publicId"];
+        const auto added = member_->call("playlists.addSongs", Json::object({{"publicId", id}, {"songIds", Json::array({second})}}));
+        VERIFY_CALL(added);
+        const auto shown = [&] {
+            const auto playlist = member_->call("library.playlist", Json::object({{"publicId", id}}));
+            return playlist ? playlist->value["value"] : Json();
+        };
+        const Json before = shown();
+        QVERIFY2(before["detailText"].string().starts_with("2 songs"), before.dump().substr(0, 2000).c_str());
+
+        Json order = Json::object({{"publicId", id}, {"songIds", Json::array({second, first})}, {"expectedRevision", before["revision"]}});
+        const auto moved = member_->call("playlists.reorder", order);
+        VERIFY_CALL(moved);
+        QCOMPARE(shown()["songs"].at(0)["publicId"].string(), second.string());
+        const auto late = member_->call("playlists.reorder", order);
+        QVERIFY(!late);
+        QCOMPARE(late.error().status, 409);
+
+        const std::string name = unique().toStdString();
+        const auto renamed = member_->call("playlists.update", Json::object({{"publicId", id}, {"name", name}}));
+        VERIFY_CALL(renamed);
+        const auto removed = member_->call("playlists.removeSong", Json::object({{"publicId", id}, {"songId", first}}));
+        VERIFY_CALL(removed);
+        const Json after = shown();
+        QCOMPARE(after["name"].string(), name);
+        QCOMPARE(after["songs"].size(), std::size_t(1));
+        const auto deleted = member_->call("playlists.delete", Json::object({{"publicId", id}}));
+        VERIFY_CALL(deleted);
     }
 
     void aMemberMarksWhatTheyWatched()

@@ -74,7 +74,7 @@ private:
     {
         std::unique_ptr<MediaBackend> backend;
         bool initialized = false;
-        /** The items by the number mpv gave their playlist entry. */
+        /** The items by the number mpv gave their playlist entry. An item whose address is a playlist has several. */
         QHash<qint64, client::ItemId> items;
         /** The item that was opened last or that mpv has moved on to; 0 without one. */
         client::ItemId current = 0;
@@ -109,6 +109,7 @@ private:
     Handle &handleOf(const MediaBackend *backend) { return backend == main_.backend.get() ? main_ : second_; }
     void fileLoaded(Handle &handle, qint64 entry);
     void fileEnded(Handle &handle, const QString &reason, qint64 entry);
+    void entryReplaced(Handle &handle, qint64 entry, qint64 first, int count);
     void pauseChanged(Handle &handle);
     void propertyChanged(Handle &handle, const QString &name, const QVariant &value);
     /** `devices` is mpv's `audio-device-list`. */

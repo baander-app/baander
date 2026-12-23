@@ -39,15 +39,9 @@ FocusScope {
     function focusInitial() { page.forceActiveFocus(); }
 
     ClientRead {
-        id: starredRead
+        id: stationsRead
         client: page.client
-        name: "radio.starred"
-    }
-
-    RadioStations {
-        id: stations
-        api: page.api
-        ids: starredRead.loading || starredRead.errorMessage.length > 0 ? null : starredRead.rows.map(row => String(row.stationId))
+        name: "radio.starredStations"
     }
 
     ClientRead {
@@ -135,13 +129,10 @@ FocusScope {
                 title: "Radio Stations"
                 route: "/music/radio"
                 router: page.router
-                items: stations.rows
-                loading: starredRead.loading || stations.loading
-                errorMessage: starredRead.errorMessage || stations.errorMessage
-                onRetryRequested: {
-                    if (starredRead.errorMessage.length > 0) starredRead.retry();
-                    else stations.load();
-                }
+                items: stationsRead.rows
+                loading: stationsRead.loading
+                errorMessage: stationsRead.errorMessage
+                onRetryRequested: stationsRead.retry()
                 delegate: MusicCoverCard {
                     readonly property var station: JSON.parse(model.json)
                     readonly property string positionKey: "radio-" + station.publicId
@@ -149,7 +140,7 @@ FocusScope {
                     width: 164
                     height: implicitHeight
                     title: String(station.name || "Unknown station")
-                    subtitle: DesktopRadio.describe(station)
+                    subtitle: station.placeText
                     artworkSource: String(station.logo || "")
                     iconName: "radio"
                     marked: DesktopRadio.stationId === station.publicId

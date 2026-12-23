@@ -66,7 +66,7 @@ FocusScope {
             root.openRequested(root.subjectPath(notification))
         }
         if (notification.isRead) open()
-        else root.center.markRead(notification.publicId, ok => { if (ok) open() })
+        else root.center.markRead(notification.publicId, open)
     }
 
     SettingsDates { id: dates }
@@ -202,7 +202,7 @@ FocusScope {
 
                     RowLayout {
                         width: parent.width
-                        visible: root.center ? (root.center.errorMessage.length > 0 && root.center.notifications.length === 0) : false
+                        visible: root.center ? (root.center.errorMessage.length > 0) : false
                         spacing: 8
 
                         DesktopText {
@@ -351,16 +351,26 @@ FocusScope {
                         }
                     }
 
+                    DesktopText {
+                        width: parent.width
+                        visible: text.length > 0
+                        text: root.center ? root.center.read.moreError : ""
+                        typeRole: DesktopTheme.text.caption
+                        color: DesktopTheme.color.destructive
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
+                    }
+
                     DesktopButton {
                         id: loadMoreButton
                         objectName: "desktopNotificationsLoadMore"
-                        visible: root.center ? root.center.nextCursor.length > 0 : false
+                        visible: root.center ? !root.center.read.complete : false
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: root.center && root.center.loadingMore ? "Loading…" : "Load more"
+                        text: root.center && root.center.read.loadingMore ? "Loading…" : "Load more"
                         variant: "ghost"
                         size: "sm"
-                        enabled: root.center ? !root.center.loadingMore : false
-                        onClicked: if (root.center) root.center.loadMore()
+                        enabled: root.center ? !root.center.read.loadingMore : false
+                        onClicked: root.center.read.more()
                     }
                 }
             }

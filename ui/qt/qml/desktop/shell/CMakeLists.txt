@@ -10,7 +10,6 @@ qt_add_qml_module(desktop_shell
         DesktopNowPlayingBar.qml
         DesktopPlaybackState.qml
         DesktopQueueView.qml
-        DesktopRadioController.qml
         DesktopRecentItems.qml
         DesktopResizeHandles.qml
         DesktopRoot.qml

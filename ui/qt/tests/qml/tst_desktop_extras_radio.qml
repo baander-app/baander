@@ -2,7 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
-import Baander.Desktop.Shell
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -28,6 +28,7 @@ TestCase {
                 const rows = path.endsWith("/stations") ? answer.slice(input.offset, input.offset + input.limit) : answer;
                 callback({ ok: true, status: 200, data: { data: rows, meta: { total: answer.length } } });
             }
+            function get(path, callback) { invoke("GET", path, {}, callback); }
             function getWithQuery(path, query, callback) { invoke("GET", path, query, callback); }
             function post(path, body, callback) { invoke("POST", path, body, callback); }
             function remove(path, body, callback) { invoke("DELETE", path, body, callback); }
@@ -35,31 +36,33 @@ TestCase {
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** Plays a station at once. */
     Component {
-        id: controllerComponent
+        id: radioComponent
         QtObject {
-            property QtObject musicEngine: QtObject {
-                property bool radioActive: false
-                property var currentTrack: ({})
-                property string state: "idle"
-                property var streams: []
-                function playRadioStream(url, title, stationId) {
-                    streams = streams.concat([url]);
-                    radioActive = true;
-                    currentTrack = { publicId: "radio:" + stationId, title: title, isRadio: true, stationId: stationId };
-                    state = "playing";
-                    return true;
-                }
-                function stopRadioStream() {
-                    radioActive = false;
-                    currentTrack = {};
-                    state = "idle";
-                }
+            property var station: null
+            property string state: ""
+            property string statusText: ""
+            function play(wanted) {
+                station = wanted;
+                state = "playing";
+                statusText = "LIVE";
+                return "";
+            }
+            function stop() {
+                station = null;
+                state = "";
+                statusText = "";
+            }
+            function toggle(wanted) {
+                if (!station || station.publicId !== wanted.publicId) return play(wanted);
+                stop();
+                return "";
             }
         }
     }
-
-    Component { id: radioComponent; DesktopRadioController {} }
     Component {
         id: toastsComponent
         QtObject {
@@ -68,16 +71,6 @@ TestCase {
         }
     }
     Component { id: pageComponent; MusicRadioPage {} }
-
-    Component {
-        id: liveComponent
-        QtObject {
-            property bool ready: true
-            property var families: ["radio"]
-            signal changed(var families)
-            function isFamily(family) { return families.indexOf(family) >= 0; }
-        }
-    }
 
     function station(id, name, country) {
         return {
@@ -105,20 +98,20 @@ TestCase {
             "POST /api/radio/subscriptions/DK/refresh": [],
             "GET /api/radio/starred": () => state.starred,
             "POST /api/radio/starred": body => { state.starred = state.starred.concat([{ stationId: body.stationId }]); return []; },
-            "DELETE /api/radio/starred/st-1": () => { state.starred = []; return []; },
+            "DELETE /api/radio/starred/st-1": () => { state.starred = state.starred.filter(star => star.stationId !== "st-1"); return []; },
             "GET /api/radio/stations": query => query.publicIds
                 ? everyStation.filter(row => query.publicIds.split(",").indexOf(row.publicId) >= 0)
                 : everyStation.filter(row => (!query.country || row.country === query.country)
-                    && (!query.q || row.name.indexOf(query.q) >= 0)),
-            "POST /api/radio/session/start": [],
-            "POST /api/radio/session/stop": []
+                    && (!query.q || row.name.indexOf(query.q) >= 0))
         }, routes || {});
-        const controller = createTemporaryObject(controllerComponent, testCase);
-        DesktopRadio.host = createTemporaryObject(radioComponent, testCase, { api: api, controller: controller });
+        DesktopRadio.host = createTemporaryObject(radioComponent, testCase);
         const toasts = createTemporaryObject(toastsComponent, testCase);
         DesktopToasts.host = toasts;
-        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, { api: api, controller: controller });
-        return { api: api, engine: controller.musicEngine, page: page, toasts: toasts, state: state };
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
+        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, { client: client });
+        tryCompare(page.countriesRead, "loading", false);
+        return { api: api, client: client, page: page, toasts: toasts, state: state };
     }
 
     function cleanup() {
@@ -140,14 +133,17 @@ TestCase {
     function test_subscribe_unsubscribe_and_update_the_stations() {
         const f = createPage();
         findChild(f.page, "radioCountrySubscribe-SE").activate();
+        tryVerify(() => f.page.subscribedCodes.length === 2);
         compare(f.api.made("POST", "/api/radio/subscriptions")[0].input, { countryCode: "SE" });
         compare(f.page.subscribedCodes, ["DK", "SE"]);
+        tryCompare(f.page, "subscribing", false);
 
         findChild(f.page, "radioCountryRefresh-DK").activate();
+        tryCompare(f.toasts, "text", "The stations of Denmark are being updated.");
         compare(f.api.made("POST", "/api/radio/subscriptions/DK/refresh").length, 1);
-        compare(f.toasts.text, "The stations of Denmark are being updated.");
 
         findChild(f.page, "radioCountrySubscribe-DK").activate();
+        tryVerify(() => f.page.subscribedCodes.length === 0);
         compare(f.api.made("DELETE", "/api/radio/subscriptions/DK")[0].input, { sourceId: "src-1" });
         compare(f.page.subscribedCodes, []);
     }
@@ -155,8 +151,8 @@ TestCase {
     function test_a_refused_subscription_says_so() {
         const f = createPage({ "POST /api/radio/subscriptions": 500 });
         findChild(f.page, "radioCountrySubscribe-SE").activate();
-        verify(f.toasts.text.indexOf("The service is away.") >= 0, f.toasts.text);
-        compare(f.page.pendingCountry, "");
+        tryVerify(() => f.toasts.text.indexOf("The service is away.") >= 0, 5000, f.toasts.text);
+        compare(f.page.subscribing, false);
         compare(f.page.subscribedCodes, ["DK"]);
     }
 
@@ -169,7 +165,7 @@ TestCase {
 
         f.api.routes = Object.assign({}, f.api.routes, { "GET /api/radio/subscriptions": f.state.subscriptions });
         findChild(f.page, "radioSubscriptionsRetry").activate();
-        verify(!f.page.subscriptionsNotice.visible);
+        tryVerify(() => !f.page.subscriptionsNotice.visible && !f.page.countriesRead.loading);
         compare(f.page.subscribedCodes, ["DK"]);
         verify(findChild(f.page, "radioCountrySubscribe-DK").enabled);
     }
@@ -180,7 +176,7 @@ TestCase {
         compare(f.page.countriesErrorState.message, "The service is away.");
         f.api.routes = Object.assign({}, f.api.routes, { "GET /api/radio/countries": [] });
         f.page.countriesErrorState.retryRequested();
-        verify(f.page.countriesEmptyState.visible);
+        tryVerify(() => f.page.countriesEmptyState.visible);
         compare(f.page.countriesEmptyState.title, "No countries available.");
     }
 
@@ -222,15 +218,15 @@ TestCase {
         const second = f.page.stationsList.itemAtIndex(1);
         compare(second.starButton.text, "Star station");
         second.starButton.activate();
+        tryCompare(second.starButton, "text", "Unstar station");
         compare(f.api.made("POST", "/api/radio/starred")[0].input, { stationId: "st-2" });
-        compare(second.starButton.text, "Unstar station");
         f.page.selectTab("starred");
         tryCompare(f.page.starredList, "count", 2);
         tryVerify(() => f.page.starredList.itemAtIndex(0) !== null);
 
         f.page.starredList.itemAtIndex(0).starButton.activate();
-        compare(f.api.made("DELETE", "/api/radio/starred/st-1").length, 1);
         tryCompare(f.page.starredList, "count", 1);
+        compare(f.api.made("DELETE", "/api/radio/starred/st-1").length, 1);
     }
 
     function test_no_starred_stations() {
@@ -244,32 +240,30 @@ TestCase {
         const f = createPage();
         f.page.selectTab("stations");
         tryCompare(f.page.stationsList, "count", 3);
+        tryVerify(() => f.page.stationsList.itemAtIndex(1) !== null);
         const first = f.page.stationsList.itemAtIndex(0);
         const second = f.page.stationsList.itemAtIndex(1);
         compare(first.playButton.text, "Play");
         first.playButton.activate();
-        compare(f.engine.streams, ["https://stream.baander.app/st-1"]);
+        compare(DesktopRadio.stationId, "st-1");
         compare(first.playButton.text, "Stop");
         compare(findChild(first, "radioStationStatus").text, "LIVE");
         verify(!second.active);
         second.playButton.activate();
         verify(!first.active);
         second.playButton.activate();
-        compare(f.engine.radioActive, false);
+        compare(DesktopRadio.station, null);
         compare(second.playButton.text, "Play");
     }
 
     function test_a_change_on_the_server_keeps_the_rows() {
         const f = createPage();
-        const live = createTemporaryObject(liveComponent, testCase);
         f.page.selectTab("stations");
         tryCompare(f.page.stationsList, "count", 3);
+        tryVerify(() => f.page.stationsList.itemAtIndex(2) !== null);
         const first = f.page.stationsList.itemAtIndex(0);
-        for (const part of [f.page.starredRead, f.page.stations]) {
-            Array.from(part.children).filter(child => child.live !== undefined).forEach(child => child.live = live);
-        }
         f.state.starred = [{ stationId: "st-3" }];
-        live.changed(["radio"]);
+        f.client.change(["radio"]);
         tryVerify(() => f.page.stationsList.itemAtIndex(2).starred);
         verify(!first.starred);
         verify(f.page.stationsList.itemAtIndex(0) === first);

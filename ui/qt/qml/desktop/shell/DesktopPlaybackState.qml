@@ -67,7 +67,7 @@ QtObject {
     readonly property string artist: {
         if (root.remoteVideo) return "Video";
         if (root.videoActive) return "Video";
-        if (root.station) return DesktopRadio.describe(root.station);
+        if (root.station) return String(root.station.placeText || "");
         const item = root.track;
         if (item && item.artistName) return String(item.artistName);
         if (item && item.artist) return String(item.artist);

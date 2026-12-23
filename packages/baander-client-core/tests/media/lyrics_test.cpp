@@ -25,7 +25,8 @@ double offsetOf(std::string value)
 TEST_CASE("a song's lines, sorted by the time they are sung")
 {
     CHECK(parseLrc("\n[ti:Waterloo]\r\n[offset:500]\n[00:20.00]Second line\r[00:10.50][00:30.25]Repeated line\n[ar:ABBA]\nmalformed line\n[00:40]")
-          == std::vector<LyricLine>{{11, "Repeated line"}, {20.5, "Second line"}, {30.75, "Repeated line"}, {40.5, ""}});
+          == std::vector<LyricLine>{
+              {11, "Repeated line", "00:10"}, {20.5, "Second line", "00:20"}, {30.75, "Repeated line", "00:30"}, {40.5, "", "00:40"}});
     CHECK(parseLrc("").empty());
 }
 
@@ -51,6 +52,15 @@ TEST_CASE("the forms of a time")
         CAPTURE(broken);
         CHECK(timeOf(broken) == -1);
     }
+}
+
+TEST_CASE("a line says its time as the text has it")
+{
+    const auto timeText = [](const char *text) { return parseLrc(text).at(0).timeText; };
+    CHECK(timeText("[offset:5000]\n[01:02.99]x") == "01:02");
+    CHECK(timeText("[00:00.00]x") == "00:00");
+    CHECK(timeText("[123:45]x") == "123:45");
+    CHECK(timeText("[1:75]x") == "02:15");
 }
 
 TEST_CASE("the forms of an offset")

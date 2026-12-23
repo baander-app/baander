@@ -341,14 +341,14 @@ TestCase {
         tryVerify(() => row() !== null);
         refuse = true;
         mouseClick(row(), row().width / 2, 12);
+        tryVerify(() => f.shell.notificationCenter.actionError.length > 0);
         compare(f.shell.router.path, "/music");
         verify(f.shell.notificationCenter.panelOpen);
-        verify(f.shell.notificationCenter.actionError.length > 0);
 
         refuse = false;
         mouseClick(row(), row().width / 2, 12);
+        tryCompare(f.shell.router, "path", "/admin/security");
         compare(f.api.bodies("PATCH", "/api/notifications/n1/read").length, 2);
-        compare(f.shell.router.path, "/admin/security");
         compare(f.shell.router.query.tab, "users");
         verify(!f.shell.notificationCenter.panelOpen);
         compare(notification.isRead, true);

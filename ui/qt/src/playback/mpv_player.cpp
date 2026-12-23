@@ -625,6 +625,9 @@ void MpvPlayer::processEvents()
         case MPV_EVENT_END_FILE: {
             const auto *end = static_cast<mpv_event_end_file *>(event->data);
             flushPendingPosition();
+            if (end->reason == MPV_END_FILE_REASON_REDIRECT) {
+                emit entryReplaced(end->playlist_entry_id, end->playlist_insert_id, end->playlist_insert_num_entries);
+            }
             emit endFile(endFileReason(*end), end->playlist_entry_id);
             break;
         }

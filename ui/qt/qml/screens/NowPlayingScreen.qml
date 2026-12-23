@@ -19,7 +19,6 @@ FocusScope {
 
     property int queueFocusIndex: 0
     property string requestedLyricsSongId: ""
-    readonly property string defaultLyricsOffsetSeconds: "-0.15"
 
     readonly property var currentTrack: {
         if (root.engine && root.engine.currentTrack
@@ -131,20 +130,11 @@ FocusScope {
         ? root.lyricsModel.state : (root.lyricsModel ? "ready" : "idle")
     readonly property string lyricsErrorMessage: root.lyricsModel && root.lyricsModel.errorMessage
         ? root.lyricsModel.errorMessage : ""
-    readonly property var suppliedLyricLines: root.lyricsModel && root.lyricsModel.lines
-        ? root.lyricsModel.lines : []
-    readonly property string syncedLyricsText: root.lyricsModel && typeof root.lyricsModel.syncedLyrics === "string"
-        ? root.lyricsModel.syncedLyrics : ""
+    readonly property var lyricLines: root.lyricsModel && root.lyricsModel.lines ? root.lyricsModel.lines : []
     readonly property string plainLyricsText: root.lyricsModel && typeof root.lyricsModel.plainLyrics === "string"
         ? root.lyricsModel.plainLyrics : ""
     readonly property bool instrumental: root.lyricsModel && root.lyricsModel.instrumental === true
-    readonly property var resolvedLyricLines: {
-        const supplied = root.suppliedLyricLines;
-        if (supplied && supplied.length > 0) return supplied;
-        if (root.syncedLyricsText.length > 0) return root.parseLrc(root.syncedLyricsText);
-        return [];
-    }
-    readonly property bool hasSyncedLyrics: root.resolvedLyricLines.length > 0
+    readonly property bool hasSyncedLyrics: root.lyricLines.length > 0
     readonly property bool hasPlainLyrics: !root.hasSyncedLyrics && root.plainLyricsText.trim().length > 0
     readonly property string lyricsStatusText: {
         if (root.lyricsState === "loading") return "Loading lyrics…";
@@ -152,24 +142,7 @@ FocusScope {
         if (root.instrumental) return "Instrumental";
         return "No lyrics";
     }
-    readonly property int activeLyricIndex: {
-        const lines = root.resolvedLyricLines;
-        if (!lines || lines.length === 0) return -1;
-        const position = root.screenPosition;
-        if (root.suppliedLyricLines && root.suppliedLyricLines.length > 0
-                && root.lyricsModel && typeof root.lyricsModel.lineIndexForPosition === "function") {
-            const fromModel = root.lyricsModel.lineIndexForPosition(position);
-            if (typeof fromModel === "number") return fromModel;
-        }
-        let found = -1;
-        for (let i = 0; i < lines.length; ++i) {
-            const timestamp = root.lineTimestamp(lines[i]);
-            if (typeof timestamp !== "number") continue;
-            if (timestamp <= position) found = i;
-            else break;
-        }
-        return found;
-    }
+    readonly property int activeLyricIndex: root.lyricLines.length > 0 ? root.lyricsModel.lineIndexForPosition(root.screenPosition) : -1
 
     property alias backButton: backControl
     property alias titleText: titleLabel
@@ -217,58 +190,6 @@ FocusScope {
             node = node.parent;
         }
         return false;
-    }
-
-    function lineTimestamp(line) {
-        if (!line) return NaN;
-        if (typeof line.timestamp === "number") return line.timestamp;
-        if (typeof line.time === "number") return line.time;
-        if (typeof line.start === "number") return line.start;
-        return NaN;
-    }
-
-    function lineContent(line) {
-        if (line === null || line === undefined) return "";
-        if (typeof line === "string") return line;
-        if (line.content !== undefined && line.content !== null) return String(line.content);
-        if (line.text !== undefined && line.text !== null) return String(line.text);
-        return "";
-    }
-
-    function parseLrc(text) {
-        const lines = [];
-        let offset = parseFloat(root.defaultLyricsOffsetSeconds);
-        const rawLines = String(text).split(/\r\n|\n|\r/);
-        for (let i = 0; i < rawLines.length; ++i) {
-            const line = rawLines[i].trim();
-            if (line.length === 0) continue;
-            const leading = /^((?:\[[^\]]*\])+)(.*)$/.exec(line);
-            if (!leading) continue;
-            const tagsText = leading[1];
-            const content = leading[2].trim();
-            const tags = tagsText.match(/\[([^\]]*)\]/g) || [];
-            const timestamps = [];
-            for (let t = 0; t < tags.length; ++t) {
-                const tag = tags[t].slice(1, -1).trim();
-                const time = /^(\d+)\s*:\s*(\d+(?:\s*[.:]\s*\d+)?)\s*$/.exec(tag);
-                if (time) {
-                    const minutes = parseFloat(time[1]);
-                    const seconds = parseFloat(time[2].replace(/\s+/g, "").replace(":", "."));
-                    if (isFinite(minutes) && isFinite(seconds)) timestamps.push(minutes * 60 + seconds);
-                    continue;
-                }
-                const info = /^\s*offset\s*:(.*)$/i.exec(tag);
-                if (info) {
-                    const parsed = parseFloat(info[1].trim());
-                    if (isFinite(parsed)) offset = parsed / 1000;
-                }
-            }
-            for (let s = 0; s < timestamps.length; ++s) {
-                lines.push({ timestamp: Math.max(0, timestamps[s] + offset), content: content });
-            }
-        }
-        lines.sort(function(a, b) { return a.timestamp - b.timestamp; });
-        return lines;
     }
 
     function syncLyrics() {
@@ -794,7 +715,7 @@ FocusScope {
 
                     Repeater {
                         id: lyricRepeater
-                        model: root.resolvedLyricLines
+                        model: root.lyricLines
 
                         delegate: Item {
                             id: lyricLineItem
@@ -804,7 +725,7 @@ FocusScope {
                             readonly property int lineIndex: index
                             readonly property bool active: index === root.activeLyricIndex
                             readonly property bool highlighted: active
-                            readonly property string lineContent: root.lineContent(modelData)
+                            readonly property string lineContent: String(modelData.content)
 
                             Rectangle {
                                 anchors.fill: parent

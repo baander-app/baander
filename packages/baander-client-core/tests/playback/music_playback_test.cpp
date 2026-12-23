@@ -592,6 +592,32 @@ TEST_CASE("a radio stream plays and leaves the queue where it is")
     CHECK(f.playback->errorMessage() == "The radio station has no stream URL.");
 }
 
+TEST_CASE("a radio stream that never starts fails")
+{
+    Fixture f;
+    f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+    const RadioStream stream{.url = "https://radio.baander.app/live", .title = "Radio", .stationId = "one", .artworkUrl = {}};
+    CHECK(f.playback->playRadio(stream));
+    f.advance(29s);
+    CHECK(f.playback->state() == MusicState::Loading);
+    // The same one again has its whole time again.
+    CHECK(f.playback->playRadio(stream));
+    f.advance(29s);
+    CHECK(f.playback->state() == MusicState::Loading);
+    f.advance(2s);
+    CHECK(f.playback->state() == MusicState::Error);
+    CHECK(f.playback->errorMessage() == "The radio stream could not be played.");
+    CHECK(f.player.items.empty());
+
+    // One that plays may wait for its data as long as it likes.
+    f.player.opening = test::FakePlayer::Opening::Works;
+    CHECK(f.playback->playRadio(stream));
+    f.run();
+    f.player.handlers().waitingChanged(f.player.currentId(), true);
+    f.advance(60s);
+    CHECK(f.playback->state() == MusicState::Playing);
+}
+
 TEST_CASE("a radio stream that is held can start later")
 {
     Fixture f;

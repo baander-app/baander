@@ -79,7 +79,6 @@ Account accountOf(const Json &profile)
     };
 }
 
-/** Counts characters as the server does, not bytes. */
 bool isPasswordLength(std::string_view password)
 {
     const std::size_t count = characterCount(password);

@@ -191,7 +191,6 @@ TestCase {
             property string songId: ""
             property string state: "idle"
             property string plainLyrics: ""
-            property string syncedLyrics: ""
             property var lines: []
             property bool instrumental: false
             property string source: ""
@@ -258,8 +257,7 @@ TestCase {
                 { timestamp: 10, content: "First line" },
                 { timestamp: 20, content: "Second line" },
                 { timestamp: 30, content: "Chorus line" }
-            ],
-            syncedLyrics: "[00:10.00]First line\n[00:20.00]Second line\n[00:30.00]Chorus line"
+            ]
         });
         const screen = create(nowPlayingComponent, {
             playbackQueue: queue,
@@ -304,7 +302,7 @@ TestCase {
         verify(screen.lyricsRepeater.itemAt(2).active);
     }
 
-    function test_plain_lyrics_fallback_and_lrc_text_parsing() {
+    function test_plain_lyrics_give_way_to_synced_lines() {
         const queue = create(fakeQueueComponent);
         queue.startPlaylist("album-1", "Gold", sampleTracks());
         const engine = create(fakeEngineComponent, { queue: queue, position: 8 });
@@ -326,7 +324,7 @@ TestCase {
         verify(!screen.lyricsStatusView.visible);
 
         lyrics.plainLyrics = "";
-        lyrics.syncedLyrics = "[00:05.00]First from text\n[00:10.00]Second from text";
+        lyrics.lines = [{ timestamp: 5, content: "First from text" }, { timestamp: 10, content: "Second from text" }];
         lyrics.state = "ready";
         wait(0);
         compare(screen.lyricsRepeater.count, 2);
@@ -336,7 +334,7 @@ TestCase {
         verify(screen.lyricsRepeater.itemAt(0).active);
         verify(!screen.lyricsRepeater.itemAt(1).active);
 
-        lyrics.syncedLyrics = "";
+        lyrics.lines = [];
         lyrics.state = "empty";
         wait(0);
         verify(screen.lyricsStatusView.visible);

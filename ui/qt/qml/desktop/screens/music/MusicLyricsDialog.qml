@@ -10,27 +10,30 @@ import Baander.Desktop.Components
 Popup {
     id: root
     objectName: "musicLyricsDialog"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var controller: null
     property string songId: ""
     property string songTitle: ""
     property string artistName: ""
-    property string state: "idle"
-    property string errorMessage: ""
-    property string plainLyrics: ""
-    property string source: ""
-    property bool instrumental: false
-    property var lines: []
     /** The running request: `fetch`, `apply` or empty. */
     property string writing: ""
-    property int generation: 0
     /** `lyrics` or `search`. */
     property string pane: "lyrics"
     property bool timestampsShown: true
 
+    readonly property var lyrics: lyricsRead.value || ({})
+    readonly property var lines: root.lyrics.lines || []
+    readonly property string source: String(root.lyrics.source || "")
+    readonly property bool hasLyrics: root.lyrics.hasText === true
+    readonly property bool instrumental: root.lyrics.isInstrumental === true
+    readonly property string errorMessage: lyricsRead.notFound ? "" : lyricsRead.errorMessage
+    readonly property string state: {
+        if (lyricsRead.loading) return "loading";
+        if (root.errorMessage.length > 0) return "error";
+        return root.hasLyrics || root.instrumental ? "ready" : "empty";
+    }
     readonly property bool isAdmin: root.auth !== null && root.auth !== undefined && root.auth.isAdmin === true
-    readonly property bool hasLyrics: root.lines.length > 0 || root.plainLyrics.trim().length > 0
 
     readonly property alias titleText: titleText
     readonly property alias contentColumn: contentColumn
@@ -41,12 +44,6 @@ Popup {
     readonly property alias closeButton: closeButton
 
     readonly property int paneHeight: Math.max(120, Math.min(320, (root.parent ? root.parent.height : 600) - 240))
-    readonly property var refusals: ({
-        song_has_lyrics: "This song already has lyrics. They were left unchanged.",
-        song_has_no_artist: "This song has no artist, which LRCLIB needs to look up its lyrics.",
-        song_has_no_length: "This song has no length, which LRCLIB needs to look up its lyrics.",
-        lrclib_rejected: "LRCLIB rejected the request."
-    })
 
     // The menu that owns the dialog fills one row or card of a page.
     parent: Overlay.overlay
@@ -69,150 +66,53 @@ Popup {
         root.songId = String(data.publicId || "");
         root.songTitle = String(data.title || "Unknown");
         root.artistName = String(data.artistName || "");
-        root.errorMessage = "";
-        root.state = "loading";
-        root.lines = [];
-        root.plainLyrics = "";
-        root.source = "";
-        root.instrumental = false;
         root.writing = "";
         root.pane = "lyrics";
         searchPane.reset((root.songTitle + " " + root.artistName).trim());
-        root.load();
         root.open();
     }
 
-    function parseLrc(text) {
-        const result = [];
-        let offset = -0.15;
-        const raw = String(text || "").split(/\r\n|\n|\r/);
-        for (let i = 0; i < raw.length; ++i) {
-            const line = raw[i].trim();
-            if (line.length === 0) continue;
-            const match = /^((?:\[[^\]]*\])+)(.*)$/.exec(line);
-            if (!match) continue;
-            const content = match[2].trim();
-            const tags = match[1].match(/\[[^\]]*\]/g) || [];
-            const stamps = [];
-            for (let t = 0; t < tags.length; ++t) {
-                const tag = tags[t].slice(1, -1).trim();
-                const info = /^\s*offset\s*:(.*)$/i.exec(tag);
-                if (info) {
-                    const ms = parseFloat(info[1]);
-                    if (isFinite(ms)) offset = ms / 1000;
-                    continue;
-                }
-                const time = /^(\d+)\s*:\s*(\d+(?:\s*[.:]\s*\d+)?)\s*$/.exec(tag);
-                if (time) {
-                    const minutes = parseFloat(time[1]);
-                    const seconds = parseFloat(time[2].replace(/\s+/g, "").replace(":", "."));
-                    if (isFinite(minutes) && isFinite(seconds)) stamps.push(minutes * 60 + seconds);
-                }
-            }
-            for (let s = 0; s < stamps.length; ++s) {
-                result.push({ timestamp: Math.max(0, stamps[s] + offset), label: root.clock(stamps[s]), content: content });
-            }
-        }
-        result.sort(function(a, b) { return a.timestamp - b.timestamp; });
-        return result;
-    }
-
-    function clock(seconds) {
-        return [seconds / 60, seconds % 60].map(part => String(Math.floor(part)).padStart(2, "0")).join(":");
-    }
-
-    function load() {
-        root.state = "loading";
-        root.errorMessage = "";
-        if (!root.api || root.songId.length === 0) {
-            ++root.generation;
-            root.state = "error";
-            root.errorMessage = "Lyrics are not available.";
-            return;
-        }
-        root.read(null);
-    }
-
-    /** With `done`, the read keeps what is shown when it fails. */
-    function read(done) {
-        const generation = ++root.generation;
-        root.api.get("/api/songs/" + encodeURIComponent(root.songId) + "/lyrics", function(response) {
-            if (generation !== root.generation) {
-                if (done) done(false);
-                return;
-            }
-            const missing = response && response.status === 404;
-            const failed = !missing && !helper.ok(response);
-            if (failed && root.state !== "loading") {
-                if (done) done(false);
-                return;
-            }
-            const data = helper.ok(response) ? helper.payload(response) || {} : {};
-            root.plainLyrics = String(data.plainLyrics || "");
-            root.source = String(data.source || "");
-            root.instrumental = data.isInstrumental === true;
-            const lines = root.parseLrc(String(data.syncedLyrics || ""));
-            if (liveReload.differs(root.lines, lines)) root.lines = lines;
-            root.errorMessage = failed ? helper.errorMessage(response, "Could not load lyrics.") : "";
-            root.state = failed ? "error" : (root.hasLyrics || root.instrumental ? "ready" : "empty");
-            if (done) done(!failed);
-        });
-    }
-
     function fetchFromLrclib() {
-        root.write("fetch", "/api/songs/" + encodeURIComponent(root.songId) + "/lyrics/fetch", {}, "Failed to fetch lyrics.");
+        root.write("fetch", "lyrics.fetch", { publicId: root.songId });
     }
 
     function applyResult(resultId) {
-        root.write("apply", "/api/lyrics/search/" + encodeURIComponent(resultId) + "/apply", { songPublicId: root.songId },
-                   "Failed to apply lyrics.");
+        root.write("apply", "lyrics.apply", { resultId: resultId, songPublicId: root.songId });
     }
 
-    function write(action, path, body, fallback) {
+    function write(action, name, parameters) {
         if (root.writing.length > 0 || !root.isAdmin) return;
         const songId = root.songId;
         root.writing = action;
-        helper.post(path, body, response => {
+        writes.call(name, parameters, answer => {
             // The dialog may show another song by now, with a write of its own.
             const open = songId === root.songId;
             if (open) root.writing = "";
-            if (!helper.ok(response)) {
-                DesktopToasts.failure(Object.assign({}, response, { error: root.refusal(response) }), fallback);
+            if (!answer.ok) {
+                DesktopToasts.error(answer.error);
                 return;
             }
-            const lyrics = helper.payload(response);
-            if (Array.isArray(lyrics) && lyrics.length === 0) {
-                DesktopToasts.show("No lyrics found on LRCLIB", "info");
-                return;
-            }
-            DesktopToasts.success(action === "fetch" ? "Lyrics fetched" : "Lyrics applied");
-            if (open) {
-                root.pane = "lyrics";
-                root.load();
-            }
+            DesktopToasts.show(answer.value.message, answer.value.found ? "success" : "info");
+            if (!answer.value.found) return;
+            if (open) root.pane = "lyrics";
             const playing = root.controller ? root.controller.lyricsModel : null;
             if (playing && playing.songId === songId) playing.reload();
         });
     }
 
-    function refusal(response) {
-        if (response.status === 503) return "LRCLIB is unavailable. Try again later.";
-        if (response.status !== 409) return response.error;
-        return root.refusals[response.errorReason] || "The lyrics request could not be completed.";
-    }
-
-    MusicApi { id: helper; api: root.api }
+    ClientActions { id: writes; client: root.client }
 
     contentItem: Column {
         id: contentColumn
         spacing: 10
         width: root.width - root.leftPadding - root.rightPadding
 
-        DesktopLiveReload {
-            id: liveReload
-            families: ["lyrics"]
-            held: root.writing.length > 0 || root.songId.length === 0
-            reload: done => root.read(done)
+        ClientRead {
+            id: lyricsRead
+            client: root.client
+            active: root.visible
+            name: root.songId.length > 0 ? "lyrics.song" : ""
+            parameters: ({ publicId: root.songId })
         }
 
         Row {
@@ -268,7 +168,7 @@ Popup {
             width: parent.width
             height: root.paneHeight
             visible: root.pane === "search"
-            api: root.api
+            client: root.client
             applying: root.writing === "apply"
             onPicked: resultId => root.applyResult(resultId)
         }
@@ -329,7 +229,7 @@ Popup {
                             model: root.lines
                             delegate: DesktopText {
                                 width: lyricsColumn.width
-                                text: (root.timestampsShown ? modelData.label + "  " : "") + modelData.content
+                                text: (root.timestampsShown ? modelData.timeText + "  " : "") + modelData.content
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                                 horizontalAlignment: Text.AlignHCenter
@@ -343,7 +243,7 @@ Popup {
                         id: plainText
                         width: parent.width
                         visible: root.lines.length === 0
-                        text: root.plainLyrics
+                        text: String(root.lyrics.plainLyrics || "")
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.foreground
                         horizontalAlignment: Text.AlignHCenter

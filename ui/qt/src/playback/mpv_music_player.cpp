@@ -417,6 +417,8 @@ void MpvMusicPlayer::listen(MediaBackend *backend)
     connect(backend, &MediaBackend::fileLoaded, this, [this, backend](qint64 entry) { fileLoaded(handleOf(backend), entry); });
     connect(backend, &MediaBackend::endFile, this,
             [this, backend](const QString &reason, qint64 entry) { fileEnded(handleOf(backend), reason, entry); });
+    connect(backend, &MediaBackend::entryReplaced, this,
+            [this, backend](qint64 entry, qint64 first, int count) { entryReplaced(handleOf(backend), entry, first, count); });
     connect(backend, &MediaBackend::propertyChanged, this,
             [this, backend](const QString &name, const QVariant &value) { propertyChanged(handleOf(backend), name, value); });
 }
@@ -444,11 +446,24 @@ void MpvMusicPlayer::fileEnded(Handle &handle, const QString &reason, qint64 ent
         {QStringLiteral("error"), client::PlayerEnd::Failed},
         {QStringLiteral("no-output"), client::PlayerEnd::NoOutput},
     };
-    const client::ItemId id = handle.items.value(entry);
+    const client::ItemId id = handle.items.take(entry);
     // Until mpv opens the next one, its position may already be that one's.
     if (id == handle.current) handle.opened = false;
     // Any other reason answers a command.
-    if (const auto end = ends.constFind(reason); id != 0 && end != ends.cend()) tell(handlers_.ended, id, *end);
+    const auto end = ends.constFind(reason);
+    if (id == 0 || end == ends.cend()) return;
+    // mpv goes on to the next entry of the item's playlist.
+    if (*end != client::PlayerEnd::NoOutput && std::ranges::contains(handle.items, id)) return;
+    tell(handlers_.ended, id, *end);
+}
+
+void MpvMusicPlayer::entryReplaced(Handle &handle, qint64 entry, qint64 first, int count)
+{
+    const client::ItemId id = handle.items.take(entry);
+    if (id == 0) return;
+    for (int i = 0; i < count; ++i) handle.items.insert(first + i, id);
+    if (id == handle.current) handle.opened = false;
+    if (count == 0) tell(handlers_.ended, id, client::PlayerEnd::Failed);
 }
 
 void MpvMusicPlayer::pauseChanged(Handle &handle)

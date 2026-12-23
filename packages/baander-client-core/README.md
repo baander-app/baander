@@ -70,8 +70,16 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 | `library.artistPerson` | The person behind the artist `publicId`; the failure has the status 404 when there is none |
 | `library.albumDuplicates` | Albums that look like `publicId`, with that one first |
 | `library.timeline` | Every album: rows with a decade as `label` and its `years`, each with `label` and `albums` |
-| `library.playlists` | A list. A row also has `songsText` |
+| `library.playlists` | A list, whole with `all`. A row also has `songsText` and `detailText`, and `isOwned`, `isShared` and `takesSongs` as they are for the member `viewer` |
+| `library.playlist` | The playlist `publicId`, with `detailText`, `playable`, and `isOwned`, `isCollaborator`, `mayEditSongs` and `mayLeave` for `viewer`. Its songs are those of a list, with `numberText` and `creditText` |
+| `playlists.rules` | What a rule of a smart playlist can be made of: `fields` and `operators`, each with `value` and `label`; an operator also with `needsValue`. `most` rules fit into a playlist, which `full` says, and `longest` characters into a value |
+| `lyrics.song` | The lyrics of the song `publicId`: `plainLyrics`, `source`, `isInstrumental`, `hasText`, and `lines` with `timestamp` in seconds, `timeText` and `content` |
+| `radio.countries` | The countries with stations, subscribed ones first: `code`, `name`, `stationsText`, `subscribed`, `sourceId`. The value has the `subscribed` codes, and `subscriptionsKnown` and `subscriptionsFailure` for when only those could not be read |
+| `radio.stations` | A list, with `country` and `q`. A row also has `streamText` and `placeText` |
 | `radio.starred` | The starred stations, each with its `stationId` |
+| `radio.starredStations` | The same as rows of `radio.stations` |
+| `notifications.list` | A list, the newest first |
+| `notifications.unreadCount` | `count` |
 | `recommendations.forYou` | Suggested songs, at most `limit`: `song`, `explanation` |
 | `recommendations.bySource` | Rows with `key`, `title` and `items`; an item has the `target` it recommends and its `target_type` |
 | `activity.history` | A list of the music that was played: `title`, `song`, `album`, `playedAt`, `playsText` |
@@ -247,6 +255,23 @@ another account signs in.
 | `library.image` | `address` from a row of the server | bytes with their media type |
 | `music.tracks` | What to play: `kind` (`song`, `album` or `artist`) with the `item` as a state has it, or `songs` with the list, its `name`, its `sourceId` and `from`, the names its songs lack. `index` or `songId` is the song to begin with, `shuffle` mixes them, and `queue` says that they join the queue | `sourceId`, `name`, `tracks`, `index` of the first one to play, and `notice`, a sentence to show or an empty one |
 | `favorites.set` | `kind`, `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
+| `playlists.create` | `name`, `description`, `songIds`, and `isSmart` with its `smartRules`, each with `field`, `operator` and `value` | `message`, the `playlist`, and a `notice` when it is there and its songs could not be added |
+| `playlists.update` | `publicId`, and what changes of `name`, `description`, `isPublic` and `isCollaborative` | `message` |
+| `playlists.delete` | `publicId` | `message` |
+| `playlists.addSongs` | `publicId`, `songIds` | `message` |
+| `playlists.removeSong` | `publicId`, `songId` | `message` |
+| `playlists.reorder` | `publicId`, `songIds` with every song in the new order, and the `expectedRevision` that order was made from | `message`. When the playlist is a newer one, the call fails and the states show that one |
+| `playlists.addCollaborator`, `playlists.removeCollaborator` | `publicId`, `userPublicId` | `message` |
+| `playlists.leave` | `publicId`, `viewer` | `message` |
+| `lyrics.search` | `q`, at least two characters | `rows`, each also with `detailText` and `excerpt` |
+| `lyrics.fetch` | `publicId` of the song | `found` and `message` |
+| `lyrics.apply` | `resultId` from a search, `songPublicId` | `found` and `message` |
+| `radio.subscribe` | `countryCode` | nothing |
+| `radio.unsubscribe` | `countryCode`, `sourceId` | nothing |
+| `radio.updateStations` | `countryCode`, `name` | `message` |
+| `radio.star`, `radio.unstar` | `stationId` | nothing |
+| `notifications.markRead`, `notifications.delete` | `publicId` | nothing |
+| `notifications.markAllRead` | | nothing |
 | `genres.create` | `name`, `slug`, `parentId`, `mbid` | the genre |
 | `genres.update` | `genre` (its present slug), and what `genres.create` takes | the genre |
 | `genres.delete` | `slug` | the server's |

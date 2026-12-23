@@ -2,6 +2,7 @@
 
 #include "baander/client/admin/figures.h"
 #include "baander/client/base/text.h"
+#include "baander/client/library/media_facts.h"
 
 #include <algorithm>
 #include <array>
@@ -55,12 +56,6 @@ constexpr auto kMemberStates = std::to_array<Label>({{"following", "Following"},
 bool isOneOf(const auto &names, std::string_view name) { return std::ranges::find(names, name) != names.end(); }
 
 /** The parts that have a text, with a dot between them. */
-std::string dotted(std::vector<std::string> parts)
-{
-    std::erase(parts, std::string());
-    return join(parts, " · ");
-}
-
 std::string elapsedText(const Json &start, WallTime now)
 {
     const auto started = parseIsoTime(start.string());
@@ -130,7 +125,7 @@ void describeParty(Json &party)
     party.set("membersText", std::to_string(party["members"].size()) + " / " + figureText(party["maxMembers"]));
 }
 
-void describeStation(Json &station)
+void describeStationReport(Json &station)
 {
     std::vector<std::string> genres;
     for (const Json &genre : station["genres"].items()) {

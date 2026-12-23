@@ -8,16 +8,16 @@ import Baander.Typography
 Popup {
     id: root
     objectName: "musicShareDialog"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var playlist: ({})
-    property bool busy: false
     property string errorMessage: ""
     property string newCollaborator: ""
     property string copyStatus: ""
 
+    readonly property alias busy: actions.busy
     readonly property string playlistPublicId: String(root.playlist.publicId || "")
     readonly property string ownerPublicId: String(root.playlist.ownerPublicId || "")
-    readonly property var collaboratorIds: Array.isArray(root.playlist.collaboratorPublicIds) ? root.playlist.collaboratorPublicIds : []
+    readonly property var collaboratorIds: root.playlist.collaboratorPublicIds || []
 
     readonly property alias collaborativeSwitch: collaborativeSwitch
     readonly property alias collaboratorField: collaboratorField
@@ -25,7 +25,7 @@ Popup {
     readonly property alias errorText: errorText
     readonly property alias collaboratorRepeater: collaboratorRepeater
 
-    signal updated()
+    signal updated(string message)
 
     width: parent && parent.width > 0 ? Math.min(540, parent.width - 48) : 540
     x: parent ? Math.round((parent.width - width) / 2) : 0
@@ -43,75 +43,44 @@ Popup {
     }
 
     onOpened: {
-        root.busy = false;
         root.errorMessage = "";
         root.newCollaborator = "";
         root.copyStatus = "";
     }
-    onPlaylistChanged: {
-        if (collaborativeSwitch) collaborativeSwitch.checked = root.playlist.isCollaborative === true;
-    }
-
-    function openFor(playlist) {
-        root.playlist = playlist || ({});
-        root.open();
-    }
+    onPlaylistChanged: root.showCollaborative()
 
     function updateCollaborative(checked) {
-        if (root.busy || root.playlistPublicId.length === 0) return;
-        root.busy = true;
-        root.errorMessage = "";
-        helper.patch("/api/playlists/" + encodeURIComponent(root.playlistPublicId),
-                     { isCollaborative: checked }, function(response) {
-            root.busy = false;
-            if (!helper.ok(response)) {
-                root.errorMessage = helper.errorMessage(response, "The playlist could not be updated.");
-                return;
-            }
-            root.updated();
-        });
+        root.change("playlists.update", { isCollaborative: checked });
     }
 
     function addCollaborator() {
-        const candidate = root.newCollaborator.trim();
-        if (candidate.length === 0) {
-            root.errorMessage = "Enter a collaborator public id.";
-            return;
-        }
-        if (root.busy) return;
-        root.busy = true;
-        root.errorMessage = "";
-        helper.put("/api/playlists/" + encodeURIComponent(root.playlistPublicId) +
-                   "/collaborators/" + encodeURIComponent(candidate), {}, function(response) {
-            root.busy = false;
-            if (!helper.ok(response)) {
-                root.errorMessage = helper.errorMessage(response, "The collaborator could not be added.");
-                return;
-            }
-            root.newCollaborator = "";
-            root.updated();
-        });
+        root.change("playlists.addCollaborator", { userPublicId: root.newCollaborator }, () => root.newCollaborator = "");
     }
 
     function removeCollaborator(userPublicId) {
-        if (root.busy) return;
-        root.busy = true;
+        root.change("playlists.removeCollaborator", { userPublicId: userPublicId });
+    }
+
+    function change(name, values, done) {
+        if (actions.busy) return;
         root.errorMessage = "";
-        helper.remove("/api/playlists/" + encodeURIComponent(root.playlistPublicId) +
-                      "/collaborators/" + encodeURIComponent(String(userPublicId)), function(response) {
-            root.busy = false;
-            if (!helper.ok(response)) {
-                root.errorMessage = helper.errorMessage(response, "The collaborator could not be removed.");
+        actions.call(name, Object.assign({ publicId: root.playlistPublicId }, values), answer => {
+            if (!answer.ok) {
+                root.errorMessage = answer.error;
+                root.showCollaborative();
                 return;
             }
-            root.updated();
+            if (done) done();
+            root.updated(answer.value.message);
         });
     }
 
-    MusicApi {
-        id: helper
-        api: root.api
+    /** A click on the switch ends its binding. The switch does not exist before the dialog first opens. */
+    function showCollaborative() {
+        if (collaborativeSwitch) collaborativeSwitch.checked = root.playlist.isCollaborative === true;
     }
+
+    ClientActions { id: actions; client: root.client }
 
     contentItem: Column {
         width: 500

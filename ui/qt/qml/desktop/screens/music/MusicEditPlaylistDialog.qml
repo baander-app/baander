@@ -11,7 +11,7 @@ import Baander.Desktop.Components
 Popup {
     id: root
     objectName: "musicEditPlaylistDialog"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     /** The version the form's edits are based on. */
     property var playlist: ({})
     /** The page's latest version of the playlist; empty while the page has none. */
@@ -36,7 +36,7 @@ Popup {
     readonly property alias keepEditsButton: keepEditsButton
     readonly property alias useServerButton: useServerButton
 
-    signal updated()
+    signal updated(string message)
 
     onCurrentChanged: root.receive()
 
@@ -89,42 +89,24 @@ Popup {
     }
 
     function save() {
-        const trimmedName = root.name.trim();
-        if (trimmedName.length === 0) {
-            root.errorMessage = "Playlist name cannot be empty.";
-            return;
-        }
-        if (trimmedName.length > 255) {
-            root.errorMessage = "Playlist name must be 255 characters or fewer.";
-            return;
-        }
-        if (root.description.length > 2000) {
-            root.errorMessage = "Description must be 2000 characters or fewer.";
-            return;
-        }
         if (root.busy || root.conflict) return;
         root.busy = true;
         root.errorMessage = "";
-        helper.patch("/api/playlists/" + encodeURIComponent(root.playlistPublicId), {
-            name: trimmedName,
-            description: root.description.trim().length > 0 ? root.description.trim() : null,
-            isPublic: root.isPublic
-        }, function(response) {
+        actions.call("playlists.update", {
+            publicId: root.playlistPublicId, name: root.name, description: root.description, isPublic: root.isPublic
+        }, answer => {
             root.busy = false;
-            if (!helper.ok(response)) {
-                root.errorMessage = helper.errorMessage(response, "The playlist could not be updated.");
+            if (!answer.ok) {
+                root.errorMessage = answer.error;
                 root.receive();
                 return;
             }
-            root.updated();
+            root.updated(answer.value.message);
             root.close();
         });
     }
 
-    MusicApi {
-        id: helper
-        api: root.api
-    }
+    ClientActions { id: actions; client: root.client }
 
     contentItem: Column {
         width: 480

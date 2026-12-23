@@ -159,7 +159,8 @@ FocusScope {
 
     MusicAddToPlaylistDialog {
         id: addDialog
-        api: page.api
+        client: page.client
+        auth: page.auth
         onAdded: function(playlistPublicId, playlistName) {
             page.statusMessage = "Added to " + playlistName + ".";
         }

@@ -30,8 +30,6 @@ void describeAlbumPage(Json &album);
 /** `artworkUrl`. */
 void describeArtist(Json &artist);
 void describeArtistPage(Json &artist);
-/** `songsText`, how many songs it has. */
-void describePlaylist(Json &playlist);
 
 /** Every album of `groups` of similar ones once, the one with this id first. */
 Json::Array duplicatesOf(const std::string &albumId, const Json::Array &groups);

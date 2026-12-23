@@ -8,7 +8,6 @@ qt_add_qml_module(desktop_screens
         DesktopItemContextMenu.qml
         DesktopPartyActions.qml
         music/MusicAddToPlaylistDialog.qml
-        music/MusicApi.qml
         music/MusicLyricsDialog.qml
         music/MusicLyricsSearch.qml
         music/MusicMergeAlbumsDialog.qml
@@ -46,7 +45,6 @@ qt_add_qml_module(desktop_screens
         common/ExtrasRecentHomePage.qml
         media/MediaStateView.qml
         media/DesktopPageScrollArea.qml
-        media/DesktopLiveRead.qml
         media/DesktopRowModel.qml
         media/DesktopViewMemory.qml
         media/DesktopTile.qml
@@ -98,7 +96,6 @@ qt_add_qml_module(desktop_screens
         music/MusicTrackRow.qml
         radio/RadioStationList.qml
         radio/RadioStationRow.qml
-        radio/RadioStations.qml
         movies/MoviesHomePage.qml
         movies/MoviesBrowsePage.qml
         movies/MoviesGenresPage.qml
@@ -175,7 +172,6 @@ qt_add_qml_module(desktop_screens
         admin/ops/OpsRangePresets.qml
         admin/ops/OpsBar.qml
         admin/ops/OpsCronField.qml
-        admin/ops/OpsCursorRead.qml
         admin/ops/OpsCheckMenu.qml
         admin/ops/PartyMemberList.qml
         admin/ops/AdminDashboardTab.qml

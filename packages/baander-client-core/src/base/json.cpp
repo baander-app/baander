@@ -288,6 +288,13 @@ Json &Json::setPresent(std::string name, Json value)
     return value.isNull() ? *this : set(std::move(name), std::move(value));
 }
 
+Json Json::take(std::string_view name)
+{
+    Json taken = (*this)[name];
+    remove(name);
+    return taken;
+}
+
 void Json::remove(std::string_view name)
 {
     auto *object = std::get_if<Object>(&value_);

@@ -8,41 +8,34 @@ import Baander.Desktop.Components
  */
 Column {
     id: root
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var rules: []
     property bool disabled: false
 
     readonly property alias addButton: addButton
     readonly property alias rulesRepeater: rulesRepeater
 
-    readonly property var fieldOptions: [
-        { value: "genre", label: "Genre" },
-        { value: "year", label: "Year" },
-        { value: "artist", label: "Artist" },
-        { value: "album", label: "Album" },
-        { value: "play_count", label: "Play Count" },
-        { value: "date_added", label: "Date Added" },
-        { value: "duration", label: "Duration" }
-    ]
-    readonly property var operatorOptions: [
-        { value: "equals", label: "Equals" },
-        { value: "not_equals", label: "Does not equal" },
-        { value: "contains", label: "Contains" },
-        { value: "greater_than", label: "Greater than" },
-        { value: "less_than", label: "Less than" },
-        { value: "is_empty", label: "Is empty" },
-        { value: "is_not_empty", label: "Is not empty" }
-    ]
+    /** The fields, the comparisons and the limits of a rule. */
+    readonly property var choices: choicesRead.value || ({ fields: [], operators: [] })
+    readonly property bool full: root.currentRules().length >= root.choices.most
 
     signal rulesEdited(var rules)
 
     spacing: 8
+
+    ClientRead {
+        id: choicesRead
+        client: root.client
+        name: "playlists.rules"
+    }
 
     function currentRules() {
         return Array.isArray(root.rules) ? root.rules : [];
     }
 
     function operatorNeedsValue(operator) {
-        return operator !== "is_empty" && operator !== "is_not_empty";
+        const known = root.choices.operators.find(choice => choice.value === operator);
+        return !known || known.needsValue;
     }
 
     function emitEdited(list) {
@@ -50,9 +43,8 @@ Column {
     }
 
     function addRule() {
-        const list = root.currentRules();
-        if (list.length >= 50) return;
-        const next = list.slice();
+        if (root.full) return;
+        const next = root.currentRules().slice();
         next.push({ field: "genre", operator: "equals", value: "" });
         root.emitEdited(next);
     }
@@ -83,7 +75,7 @@ Column {
         if (index < 0 || index >= list.length) return;
         const next = list.slice();
         const rule = Object.assign({}, next[index]);
-        rule.value = String(value).slice(0, 255);
+        rule.value = String(value).slice(0, root.choices.longest);
         next[index] = rule;
         root.emitEdited(next);
     }
@@ -103,8 +95,8 @@ Column {
         DesktopText {
             width: Math.max(0, parent.width - addButton.width - 8)
             anchors.verticalCenter: parent.verticalCenter
-            text: root.currentRules().length >= 50
-                ? "A smart playlist holds at most 50 rules."
+            text: root.full
+                ? root.choices.full
                 : "Rules are combined with AND logic. Songs must match all rules."
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground
@@ -119,7 +111,7 @@ Column {
             iconName: "plus"
             size: "sm"
             variant: "ghost"
-            enabled: !root.disabled && root.currentRules().length < 50
+            enabled: !root.disabled && !root.full
             onClicked: root.addRule()
         }
     }
@@ -162,7 +154,7 @@ Column {
                     DesktopComboBox {
                         objectName: "musicSmartField-" + ruleIndex
                         width: 122
-                        options: root.fieldOptions
+                        options: root.choices.fields
                         value: String(rule.field || "genre")
                         enabled: !root.disabled
                         onOptionSelected: function(value) { root.updateField(ruleIndex, value); }
@@ -171,7 +163,7 @@ Column {
                     DesktopComboBox {
                         objectName: "musicSmartOperator-" + ruleIndex
                         width: 142
-                        options: root.operatorOptions
+                        options: root.choices.operators
                         value: String(rule.operator || "equals")
                         enabled: !root.disabled
                         onOptionSelected: function(value) { root.updateOperator(ruleIndex, value); }
@@ -182,7 +174,7 @@ Column {
                         objectName: "musicSmartValue-" + ruleIndex
                         visible: needsValue
                         width: Math.max(100, parent.width - 122 - 142 - 30 - 6)
-                        maximumLength: 255
+                        maximumLength: root.choices.longest || 32767
                         placeholderText: "Value..."
                         text: String(rule.value || "")
                         readOnly: root.disabled
@@ -201,7 +193,7 @@ Column {
                     DesktopBadge {
                         visible: !needsValue
                         anchors.verticalCenter: parent.verticalCenter
-                        text: rule.operator === "is_empty" ? "Is empty" : "Is not empty"
+                        text: (root.choices.operators.find(choice => choice.value === rule.operator) || ({})).label || ""
                         variant: "outline"
                     }
 

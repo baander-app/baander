@@ -10,7 +10,9 @@ struct LyricLine
 {
     /** Seconds from the start of the song. */
     double timestamp = 0;
-    std::string text;
+    std::string text{};
+    /** The time as the text has it, without an offset: `mm:ss`. */
+    std::string timeText{};
 
     friend bool operator==(const LyricLine &, const LyricLine &) = default;
 };

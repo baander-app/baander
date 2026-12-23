@@ -132,7 +132,7 @@ bit-perfect path because mpv scales samples in its software mixer.
 
 `DiscMenuClient` opens a disc title's menu session, follows its overlay revisions and presentation videos over the member's live socket with HTTP reads as fallback, serializes remote keys to the menu input route, hands a chosen title to the playback session, and releases the session on close. Downloaded presentation MP4s play through `VideoPlaybackEngine` in mpv; loop presentations set `loop-file=inf`, and mpv's end state reports completion so `DiscMenuClient` can advance, skip to the last ready presentation, or hand off between menu videos and disc titles. `DiscMenuOverlay` draws the current overlay image above the player and routes arrows and OK to the menu while it is shown, using a transparent backdrop while a presentation or a title behind a pop-up is drawn by mpv. Back from a disc title calls the disc root menu at the current position; Back or Close while the menu is shown closes the session and leaves the player.
 
-`NowPlayingScreen` shows the current track's artwork, title, artist, album and progress, a focusable queue, and lyrics from `core::LyricsModel`. The model fetches `GET /api/songs/{publicId}/lyrics` through the member's `ApiClient`, parses synced LRC lines with the web synchronizer's default offset and highlights the line for the engine's position; a song without synced lines shows its plain lyrics. The screen reads the bit-perfect or processed indicator from `MusicEngine::outputMode`. OK on a queue entry plays it, Space or the media play/pause keys toggle playback wherever focus is, the volume buttons and volume keys step the engine volume, and Back leaves playback running. `LibraryRoot` passes the same queue, engine and lyrics model to each `NowPlayingScreen` and exposes `handleRailEntry()` for the rail's Now playing entry, so reopening the screen keeps the queue and lyrics intact. The player screen's chrome carries the same volume steps for video. The QML tests cover these scenarios with fakes, and `tst_now_playing_integration` drives the screen with the real `MusicEngine` and `LyricsModel`.
+`NowPlayingScreen` shows the current track's artwork, title, artist, album and progress, a focusable queue, and lyrics from `core::LyricsModel`. The model shows what the client core reads from `GET /api/songs/{publicId}/lyrics` for the member: the core parses synced LRC lines with the web synchronizer's default offset, and the screen highlights the line for the engine's position; a song without synced lines shows its plain lyrics. The screen reads the bit-perfect or processed indicator from `MusicEngine::outputMode`. OK on a queue entry plays it, Space or the media play/pause keys toggle playback wherever focus is, the volume buttons and volume keys step the engine volume, and Back leaves playback running. `LibraryRoot` passes the same queue, engine and lyrics model to each `NowPlayingScreen` and exposes `handleRailEntry()` for the rail's Now playing entry, so reopening the screen keeps the queue and lyrics intact. The player screen's chrome carries the same volume steps for video. The QML tests cover these scenarios with fakes, and `tst_now_playing_integration` drives the screen with the real `MusicEngine` and `LyricsModel`.
 
 The playback endpoint's `queue` command replaces the queue and cursor without restarting the current track: append,
 insert, remove, reorder and clear update `PlaybackQueue`, remap the active index and rebuild `MusicEngine`'s prefetched
@@ -1085,9 +1085,10 @@ requests one.
 ### Radio, party, media homes and downloads
 
 `MusicRadioPage` lists countries and subscriptions, stations with search/country filters, starring and a starred
-tab. `DesktopRadioController` in the shell plays the chosen station, so it goes on while other pages are open. It
-takes the most reliable stream first and the next one when a stream fails, and starts and stops the server's radio
-session. Pages and the player bar reach it through `DesktopRadio`. Podcasts, Concerts and
+tab. The client core's `RadioPlayer`, `MusicEngine::radio` in QML, plays the chosen station, so it goes on while
+other pages are open. It takes the most reliable stream first and the next one when a stream fails or has not started
+after 30 seconds, and starts and stops the server's radio session. Pages and the player bar reach it through
+`DesktopRadio`. Podcasts, Concerts and
 Ebooks have recent-item home pages on `activity.recent` because the server has no richer media endpoints.
 Party invitations, rooms and session pages cover previews, joining, requests, host controls, queue skip/move/remove,
 step out/return, leave and recap playlist saving; the pages refresh by polling and manual reload, and host
@@ -1147,7 +1148,7 @@ signal `changed(families)`. C++ clients of the same account share its socket thr
 tells them that a session stopped, which the socket itself does not report. The disc menu follows its revisions on
 that socket, and the music engine reads its preferences again when the `preferences` family changes.
 
-A page declares one `DesktopLiveReload` as a direct child:
+A page that reads something by itself declares one `DesktopLiveReload` as a direct child:
 
 ```qml
 DesktopLiveReload {
@@ -1166,29 +1167,10 @@ server has newer data. `sampleInterval` also reads at an interval while the page
 the server does not announce. `refused(response)` tells whether the account lost access, in which case the page must
 drop its content, and `differs(shown, answer)` whether an answer changes anything on screen.
 
-The radio page and the administration pages declare one `DesktopLiveRead` per server read, which holds the
-`DesktopLiveReload` and the answer:
-
-```qml
-DesktopLiveRead {
-    id: starredRead
-    api: root.api
-    path: "/api/radio/starred"
-    families: ["radio"]
-    held: root.pendingStation.length > 0
-    failure: "Your starred stations could not be loaded."
-}
-```
-
-`load()` shows the loading state; `refresh()` and live changes keep the content until the answer arrives. `value`,
-`rows`, `meta`, `loading`, `errorMessage` and `notFound` hold the result, and `show(value, meta)` takes over the
-answer of the page's own write. When the shown page no longer exists, the read goes to the last one. A `Repeater` over
-such a list takes a `DesktopRowModel`, which keeps the delegate of every item the new list still holds, with its focus,
-open menu and artwork. A delegate takes its item from `JSON.parse(model.json)`. `denied` tells a refusal (403) from
-other errors.
-
-The administration pages that do not read through `ClientRead` yet use the same reads. `OpsCursorRead` reads cursor
-pages: `loadMore()` appends one, and a live change reads as many pages again as are shown.
+The account settings use it for the profile, which the session reads. Every other page names a state of the client core
+with `ClientRead`, and the core reads it again by the same rules. A `Repeater` over such a list takes a
+`DesktopRowModel`, which keeps the delegate of every item the new list still holds, with its focus, open menu and
+artwork. A delegate takes its item from `JSON.parse(model.json)`.
 
 `DesktopLiveOutage` in the shell counts the time the session stays degraded while the window is on screen. After
 15 seconds the shell shows a notice, and after two minutes the notifications panel lists the outage; both go away

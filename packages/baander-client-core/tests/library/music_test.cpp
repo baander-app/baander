@@ -109,8 +109,6 @@ TEST_CASE("a page tells what is known of an item")
     CHECK(described(R"({"bitrate": 0})", describeSongPage)["bitrateText"] == Json(""));
 
     CHECK(all(described(R"({"type": "group", "country": "SE"})", describeArtistPage)["facts"], "value") == "group SE");
-    CHECK(described(R"({"songCount": 1})", describePlaylist)["songsText"] == Json("1 song"));
-    CHECK(described("{}", describePlaylist)["songsText"] == Json("0 songs"));
 }
 
 TEST_CASE("similar albums are there once, after the one they are compared with")

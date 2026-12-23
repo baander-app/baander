@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
 #include <optional>
 
 namespace baander::client {
@@ -79,6 +81,17 @@ std::optional<double> timeOf(std::string_view tag)
     return *wholeMinutes * 60 + *rest;
 }
 
+/** `mm:ss`, with more digits for the minutes of a time that has them. */
+std::string clockText(double seconds)
+{
+    const auto padded = [](double number) {
+        const std::string text = std::to_string(static_cast<std::int64_t>(std::clamp(number, 0.0, 1e15)));
+        return text.size() < 2 ? '0' + text : text;
+    };
+    const double minutes = std::floor(seconds / 60);
+    return padded(minutes) + ':' + padded(seconds - minutes * 60);
+}
+
 } // namespace
 
 std::vector<std::string_view> textLines(std::string_view text)
@@ -110,7 +123,7 @@ std::vector<LyricLine> parseLrc(std::string_view text)
                 if (const auto milliseconds = decimal(withoutSpace(tag.substr(colon + 1)))) offset = *milliseconds / 1000;
             }
         }
-        for (const double time : times) lines.push_back({.timestamp = time, .text = std::string(withoutSpace(rest))});
+        for (const double time : times) lines.push_back({.timestamp = time, .text = std::string(withoutSpace(rest)), .timeText = clockText(time)});
     }
     for (LyricLine &line : lines) line.timestamp = std::max(0.0, line.timestamp + offset);
     std::ranges::stable_sort(lines, {}, &LyricLine::timestamp);

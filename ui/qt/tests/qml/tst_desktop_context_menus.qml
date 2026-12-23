@@ -127,6 +127,7 @@ TestCase {
     Component {
         id: fakeAuthComponent
         QtObject {
+            property string publicId: ""
             property bool isAdmin: false
             property bool guest: false
         }
@@ -348,6 +349,7 @@ TestCase {
         wait(0);
         compare(menuRoot.menu.opened, true);
         tryCompare(menuRoot, "favoriteKnown", true);
+        tryCompare(menuRoot, "playlistsLoading", false);
         compare(menuRoot.favorite, false);
         verify(entryIndex(menuRoot, "play") >= 0);
         verify(entryIndex(menuRoot, "goToAlbum") >= 0);
@@ -385,7 +387,7 @@ TestCase {
         compare(submenu[0].id, "playlist:pl1");
         compare(submenu[0].label, "Chill");
         menuRoot.menu.triggerSubmenuIndex(0);
-        wait(0);
+        tryVerify(() => api.requestsFor("POST", "/api/playlists/pl1/songs").length === 1);
         const addRequest = api.requestsFor("POST", "/api/playlists/pl1/songs")[0];
         verify(addRequest !== undefined);
         compare(addRequest.body.songId, "song1");
@@ -415,7 +417,7 @@ TestCase {
         triggerMenuId(menuRoot, "lyrics");
         wait(0);
         compare(menuRoot.lyricsDialog.opened, true);
-        compare(menuRoot.lyricsDialog.state, "ready");
+        tryCompare(menuRoot.lyricsDialog, "state", "ready");
         compare(menuRoot.lyricsDialog.plainText.text, "Hello\nWorld");
         menuRoot.lyricsDialog.close();
 
@@ -631,6 +633,18 @@ TestCase {
         compare(setup.menuRoot.favoriteBusy, false);
     }
 
+    function test_only_playlists_that_take_songs_are_offered() {
+        const setup = openMenu("song", sampleSong(), songRoutes({ "GET /api/playlists/": ok(envelope([
+            { publicId: "pl1", name: "Chill", ownerPublicId: "viewer1" },
+            { publicId: "pl2", name: "Newest", ownerPublicId: "viewer1", isSmart: true },
+            { publicId: "pl3", name: "Theirs", ownerPublicId: "viewer2", collaboratorPublicIds: ["viewer1"] },
+            { publicId: "pl4", name: "Ours", ownerPublicId: "viewer2", collaboratorPublicIds: ["viewer1"], isCollaborative: true }
+        ], { total: 4 })) }), { publicId: "viewer1" });
+        tryCompare(setup.menuRoot, "playlistsLoading", false);
+        const submenu = setup.menuRoot.menuModel[entryIndex(setup.menuRoot, "addToPlaylist")].submenu;
+        compare(submenu.filter(entry => entry.label).map(entry => entry.label), ["Chill", "Ours", "Choose Playlist…"]);
+    }
+
     function test_choosing_a_playlist_for_an_album_adds_all_its_songs() {
         const setup = openMenu("album", { publicId: "album1", title: "Album One" }, songRoutes({
             "GET /api/user/albums/loved/state": ok(envelope({ album1: false })),
@@ -644,9 +658,9 @@ TestCase {
         tryCompare(dialog, "opened", true);
         compare(dialog.songTitle, "Album One");
         dialog.addToPlaylist("pl1", "Chill");
+        tryCompare(dialog, "opened", false);
         const added = setup.api.requestsFor("POST", "/api/playlists/pl1/songs");
         compare(added.map(function(request) { return request.body.songId; }), ["song1", "song2", "song3"]);
-        compare(dialog.opened, false);
     }
 
     function test_empty_album_shows_one_toast_data() {

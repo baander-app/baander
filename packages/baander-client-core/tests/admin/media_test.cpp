@@ -68,12 +68,12 @@ TEST_CASE("a party, a station and a country are described")
     CHECK(party["members"].at(0)["text"] == Json("Host · Stepped out"));
 
     Json station = Json::object({{"country", "DK"}, {"genres", Json::array({"pop", "rock", "jazz"})}, {"streams", Json::array({Json::object({{"bitrate", 128}})})}});
-    describeStation(station);
+    describeStationReport(station);
     CHECK(station["genreText"] == Json("pop, rock"));
     CHECK(station["bitrateText"] == Json("128k"));
     CHECK(station["streamCount"] == Json(1));
     station = Json::object();
-    describeStation(station);
+    describeStationReport(station);
     CHECK(station["countryText"] == Json("—"));
     CHECK(station["genreText"] == Json("—"));
     CHECK(station["bitrateText"] == Json("—"));

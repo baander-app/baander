@@ -85,14 +85,18 @@ TestCase {
         return api
     }
 
-    function makePage(component, api, live, properties) {
+    function makeClient(api) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
+        return client
+    }
+
+    function makePage(component, client, properties) {
         const page = createTemporaryObject(component, testCase.host, Object.assign({
-            api: api, auth: { publicId: "viewer1" }
+            client: client, auth: { publicId: "viewer1" }
         }, properties || {}))
         verify(page !== null)
-        page.liveReload.live = live
-        compare(page.state, "ready")
-        tryCompare(page.liveReload, "shown", true)
+        tryCompare(page, "state", "ready")
         return page
     }
 
@@ -181,30 +185,30 @@ TestCase {
         const path = "GET /api/playlists/"
         let rows = [playlist("pl1", "Road Trip")]
         const api = makeApi({ [path]: () => ok({ data: rows, meta: { total: rows.length } }) })
-        const live = makeLive()
-        const page = makePage(playlistsComponent, api, live)
+        const client = makeClient(api)
+        const page = makePage(playlistsComponent, client)
         page.openCreateForm()
         page.newName = "Half typed"
         compare(api.count(path), 1)
 
         const shown = page.playlistsColumn.children[0]
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryVerify(() => api.count(path) === 2)
         verify(page.playlistsColumn.children[0] === shown, "equal data must keep the rows")
 
         rows = [playlist("pl1", "Road Trip"), playlist("pl2", "Added elsewhere")]
         api.hold = true
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryVerify(() => api.held.length === 1)
         compare(page.state, "ready")
         api.hold = false
         api.release()
-        compare(page.playlists.length, 2)
+        tryVerify(() => page.playlists.length === 2)
         compare(page.newName, "Half typed")
         verify(page.showCreate)
 
         api.routes = { [path]: failure(503, "Busy") }
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryVerify(() => api.count(path) === 4)
         compare(page.state, "ready")
         compare(page.playlists.length, 2)
@@ -212,14 +216,14 @@ TestCase {
         tryCompare(page, "state", "empty")
 
         page.visible = false
-        live.changed(["playlists"])
+        client.change(["playlists"])
         wait(250)
         compare(api.count(path), 5)
         page.visible = true
         tryVerify(() => api.count(path) === 6)
 
         api.routes = { [path]: failure(403, "Not allowed") }
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryCompare(page, "state", "error")
         compare(page.playlists.length, 0)
     }
@@ -229,15 +233,15 @@ TestCase {
         const data = Object.assign(playlist("pl1", "Road Trip"), { revision: "r1", songs: [] })
         for (let i = 0; i < 60; ++i) data.songs.push(song("s" + i))
         const api = makeApi({ [path]: () => ok({ data: data }) })
-        const live = makeLive()
-        const page = makePage(playlistComponent, api, live, { params: { publicId: "pl1" } })
+        const client = makeClient(api)
+        const page = makePage(playlistComponent, client, { params: { publicId: "pl1" } })
         tryVerify(() => page.contentScroll.flickableItem.contentHeight > page.contentScroll.height)
         page.contentScroll.flickableItem.contentY = 200
 
         data.name = "Renamed"
         data.revision = "r2"
         data.songs = data.songs.slice(1)
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryCompare(page, "playlistName", "Renamed")
         compare(page.state, "ready")
         compare(page.songs.length, 59)
@@ -246,7 +250,7 @@ TestCase {
         compare(page.contentScroll.flickableItem.contentY, 200)
 
         api.routes = { [path]: failure(404, "Playlist not found") }
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryCompare(page, "state", "error")
         compare(page.songs.length, 0)
     }
@@ -262,24 +266,26 @@ TestCase {
                 return ok({ data: { revision: "r2" } })
             }
         })
-        const live = makeLive()
-        const page = makePage(playlistComponent, api, live, { params: { publicId: "pl1" } })
+        const client = makeClient(api)
+        const page = makePage(playlistComponent, client, { params: { publicId: "pl1" } })
         api.hold = true
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryVerify(() => api.held.length === 1)
         const early = api.held.shift()
         page.reorderSong(0, 1)
-        live.changed(["playlists"])
+        client.change(["playlists"])
         wait(700)
         compare(api.held.length, 1)
         api.release()
-        compare(page.songs[0].publicId, "b")
+        tryVerify(() => page.songs[0].publicId === "b")
         compare(page.revision, "r2")
         early()
+        wait(50)
         compare(page.songs[0].publicId, "b")
         compare(page.revision, "r2")
         tryVerify(() => api.held.length === 1)
         api.release()
+        wait(50)
         compare(page.songs[0].publicId, "b")
         compare(page.revision, "r2")
     }
@@ -292,21 +298,21 @@ TestCase {
             [path]: () => ok({ data: data }),
             "PATCH /api/playlists/pl1": body => { saved.push(body); return ok({ data: data }) }
         })
-        const live = makeLive()
-        const page = makePage(playlistComponent, api, live, { params: { publicId: "pl1" } })
+        const client = makeClient(api)
+        const page = makePage(playlistComponent, client, { params: { publicId: "pl1" } })
         const dialog = page.editDialog
         page.openEdit()
         tryCompare(dialog, "opened", true)
 
         // An untouched form follows the server.
         data.name = "Renamed once"
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryCompare(dialog, "name", "Renamed once")
         verify(!dialog.conflict)
 
         type(dialog.nameField, "mine")
         data.description = "From elsewhere"
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryCompare(dialog, "conflict", true)
         verify(dialog.conflictNotice.visible)
         compare(dialog.name, "mine")
@@ -319,14 +325,14 @@ TestCase {
         verify(dialog.saveButton.enabled)
 
         data.name = "Renamed twice"
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryCompare(dialog, "conflict", true)
         dialog.useServerButton.activate()
         verify(!dialog.conflict)
         compare(dialog.nameField.text, "Renamed twice")
         compare(dialog.descriptionField.text, "From elsewhere")
         dialog.save()
-        compare(saved.length, 1)
+        tryVerify(() => saved.length === 1)
         compare(saved[0].name, "Renamed twice")
         compare(saved[0].description, "From elsewhere")
     }
@@ -335,13 +341,13 @@ TestCase {
         const path = "GET /api/playlists/"
         let rows = [playlist("pl0", "Other"), playlist("pl1", "Road Trip")]
         const api = makeApi({ [path]: () => ok({ data: rows, meta: { total: rows.length } }) })
-        const live = makeLive()
-        const page = makePage(playlistsComponent, api, live)
+        const client = makeClient(api)
+        const page = makePage(playlistsComponent, client)
         page.openEdit(page.playlists[1])
         tryCompare(page.editDialog, "opened", true)
         type(page.editDialog.nameField, "mine")
         rows = [playlist("pl1", "Renamed")]
-        live.changed(["playlists"])
+        client.change(["playlists"])
         tryCompare(page.editDialog, "conflict", true)
         compare(page.editDialog.name, "mine")
         page.editDialog.close()
@@ -413,9 +419,9 @@ TestCase {
         return { publicId: id, title: "Title " + id, body: null, isRead: false, createdAt: "2026-12-19T08:00:00+00:00" }
     }
 
-    function makeShell(api, live) {
+    function makeShell(api, live, client) {
         const shell = createTemporaryObject(shellComponent, testCase.host, {
-            api: api, live: live, auth: { authenticated: true }
+            api: api, live: live, client: client, auth: { authenticated: true }
         })
         verify(shell !== null)
         return shell
@@ -424,25 +430,26 @@ TestCase {
     function test_the_bell_and_its_open_panel_follow_notifications() {
         const server = { pageSize: 50, rows: [notification("n1")] }
         const api = makeApi(shellRoutes(server))
+        const client = makeClient(api)
         const live = makeLive()
-        const shell = makeShell(api, live)
+        const shell = makeShell(api, live, client)
         tryCompare(shell.sidebar, "unreadCount", 1)
         const list = "GET /api/notifications/"
 
         server.rows = [notification("n2"), notification("n1")]
-        live.changed(["notifications", "admin-alerts"])
+        client.change(["notifications", "admin-alerts"])
         tryCompare(shell.sidebar, "unreadCount", 2)
         compare(api.count(list), 0)
 
         shell.notificationCenter.openPanel()
-        compare(shell.notificationsPanel.notificationsRepeater.count, 2)
+        tryCompare(shell.notificationsPanel.notificationsRepeater, "count", 2)
         server.rows = [notification("n3"), notification("n2"), notification("n1")]
-        live.changed(["notifications"])
+        client.change(["notifications"])
         tryCompare(shell.notificationsPanel.notificationsRepeater, "count", 3)
-        compare(shell.sidebar.unreadCount, 3)
+        tryCompare(shell.sidebar, "unreadCount", 3)
         const row = shell.notificationsPanel.notificationsRepeater.itemAt(0)
         const reads = api.count(list)
-        live.changed(["notifications"])
+        client.change(["notifications"])
         tryVerify(() => api.count(list) === reads + 1)
         verify(shell.notificationsPanel.notificationsRepeater.itemAt(0) === row, "equal data must keep the rows")
     }
@@ -450,34 +457,41 @@ TestCase {
     function test_a_live_read_keeps_the_loaded_notification_pages() {
         const server = { pageSize: 2, rows: ["n5", "n4", "n3", "n2", "n1"].map(notification) }
         const api = makeApi(shellRoutes(server))
+        const client = makeClient(api)
         const live = makeLive()
-        const shell = makeShell(api, live)
+        const shell = makeShell(api, live, client)
         const center = shell.notificationCenter
         center.openPanel()
-        center.loadMore()
-        compare(center.notifications.length, 4)
+        tryVerify(() => center.notifications.length === 2)
+        center.read.more()
+        tryVerify(() => center.notifications.length === 4)
         server.rows = [notification("n6")].concat(server.rows)
-        live.changed(["notifications"])
+        client.change(["notifications"])
         tryVerify(() => center.notifications[0].publicId === "n6")
         compare(center.notifications.map(row => row.publicId).join(" "), "n6 n5 n4 n3")
-        compare(center.nextCursor, "4")
+        verify(!center.read.complete)
 
         // A page the user asks for is not lost to a change that arrives meanwhile.
+        const list = "GET /api/notifications/"
+        const reads = api.count(list)
         api.hold = true
-        center.loadMore()
-        live.changed(["notifications"])
+        center.read.more()
+        tryVerify(() => api.held.length === 1)
+        client.change(["notifications"])
         wait(250)
-        compare(api.held.length, 1)
+        compare(api.count(list), reads + 1)
         api.release()
         api.hold = false
-        compare(center.notifications.length, 6)
+        tryVerify(() => center.notifications.length === 6)
+        verify(center.read.complete)
     }
 
     function test_a_long_outage_is_reported_and_cleared_on_recovery() {
         const server = { pageSize: 50, rows: [notification("n1")] }
         const api = makeApi(shellRoutes(server))
+        const client = makeClient(api)
         const live = makeLive()
-        const shell = makeShell(api, live)
+        const shell = makeShell(api, live, client)
         tryCompare(shell.sidebar, "unreadCount", 1)
         compare(shell.liveOutage.noticeAfter, 15000)
         compare(shell.liveOutage.entryAfter, 120000)
@@ -534,7 +548,7 @@ TestCase {
     function test_mark_all_read_covers_the_outage_entry() {
         const server = { pageSize: 50, rows: [] }
         const api = makeApi(shellRoutes(server))
-        const shell = makeShell(api, makeLive())
+        const shell = makeShell(api, makeLive(), makeClient(api))
         const center = shell.notificationCenter
         center.outage = { since: Date.now(), isRead: false }
         center.openPanel()

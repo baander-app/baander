@@ -137,6 +137,43 @@ private slots:
         QCOMPARE(fixture.mainBackend->loads.last().start, 20.0);
     }
 
+    void aStationReachesTheScreensAndTheServer()
+    {
+        MusicFixture fixture;
+        RadioPlayer &radio = *fixture.engine.radio();
+        QSignalSpy changed(&radio, &RadioPlayer::changed);
+        QVERIFY(radio.station().value<std::nullptr_t>() == nullptr);
+        QCOMPARE(radio.play({{u"name"_s, u"Silent"_s}}), u"Silent has no streams."_s);
+        QVERIFY(changed.isEmpty());
+
+        const auto stream = [](const QString &name, double reliability) {
+            return QVariantMap{{u"url"_s, QString(u"https://radio.baander.app/"_s + name)}, {u"reliability"_s, reliability}};
+        };
+        const QVariantMap station{{u"publicId"_s, u"st-1"_s}, {u"name"_s, u"Radio One"_s}, {u"country"_s, u"DK"_s},
+                                  {u"streams"_s, QVariantList{stream(u"spare"_s, 0), stream(u"best"_s, 1)}}};
+        fixture.mainBackend->outcome = u"error"_s;
+        QCOMPARE(radio.play(station), QString());
+        QCOMPARE(radio.state(), u"connecting"_s);
+        QCOMPARE(fixture.mainBackend->loadedUrl, u"https://radio.baander.app/best"_s);
+        fixture.mainBackend->outcome = u"loaded"_s;
+        fixture.mainBackend->emitFinished(u"error"_s);
+        QTRY_COMPARE(radio.state(), u"playing"_s);
+        QCOMPARE(fixture.mainBackend->loadedUrl, u"https://radio.baander.app/spare"_s);
+        QCOMPARE(radio.statusText(), u"LIVE"_s);
+        QCOMPARE(radio.station().toMap().value(u"placeText"_s).toString(), u"DK"_s);
+        QVERIFY(!changed.isEmpty());
+
+        const auto told = [&fixture](const char *path) {
+            const auto requests = fixture.server.http.requests();
+            return std::ranges::count(requests, QByteArray(path), &LocalHttpServer::Request::path);
+        };
+        QTRY_COMPARE(told("/api/radio/session/start"), 1);
+        QCOMPARE(radio.toggle(station), QString());
+        QCOMPARE(radio.state(), QString());
+        QTRY_COMPARE(told("/api/radio/session/stop"), 1);
+        QCOMPARE(told("/api/radio/session/start"), 1);
+    }
+
     void theEngineOutlivesWhatItIsGiven()
     {
         MusicEngine engine;

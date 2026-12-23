@@ -7,21 +7,26 @@ import Baander.Desktop.Components
 Popup {
     id: root
     objectName: "musicPlaylistAddSongDialog"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string playlistPublicId: ""
     property string query: ""
-    property var songs: []
-    property string state: "ready"
-    property string errorMessage: ""
-    property bool busy: false
-    property int generation: 0
+    /** What was searched for, or empty before the first search. */
+    property string searched: ""
+    /** Why the song was not added. */
+    property string actionError: ""
+
+    readonly property alias songs: songsRead.rows
+    readonly property alias busy: actions.busy
+    readonly property string errorMessage: root.actionError || songsRead.errorMessage
+    readonly property string state: songsRead.loading ? "loading"
+        : (songsRead.errorMessage.length > 0 ? "error" : (root.songs.length === 0 ? "empty" : "ready"))
 
     readonly property alias searchField: searchField
     readonly property alias songsList: songsList
     readonly property alias errorText: errorText
     readonly property alias spinner: spinner
 
-    signal songAdded(string songPublicId)
+    signal added(string message)
 
     width: parent && parent.width > 0 ? Math.min(600, parent.width - 48) : 600
     x: parent ? Math.round((parent.width - width) / 2) : 0
@@ -41,61 +46,43 @@ Popup {
     function openFor(playlistPublicId) {
         root.playlistPublicId = String(playlistPublicId || "");
         root.query = "";
-        root.songs = [];
-        root.errorMessage = "";
-        root.state = "ready";
-        root.busy = false;
+        root.searched = "";
+        root.actionError = "";
         root.open();
     }
 
     function search() {
-        const generation = ++root.generation;
+        root.actionError = "";
         const term = root.query.trim();
-        if (term.length === 0) {
-            root.songs = [];
-            root.state = "empty";
-            root.errorMessage = "";
-            return;
-        }
-        root.state = "loading";
-        root.errorMessage = "";
-        root.songs = [];
-        helper.get("/api/songs/", { q: term, limit: 25, sort: "title", order: "asc" }, function(response) {
-            if (generation !== root.generation) return;
-            if (!helper.ok(response)) {
-                root.state = "error";
-                root.errorMessage = helper.errorMessage(response, "Could not search songs.");
-                return;
-            }
-            root.songs = helper.arrayOf(helper.payload(response));
-            root.state = root.songs.length === 0 ? "empty" : "ready";
-        });
+        if (term.length > 0 && term === root.searched) songsRead.retry();
+        root.searched = term;
     }
 
     function addSong(song) {
-        if (root.busy || !song || !song.publicId) return;
-        root.busy = true;
-        root.errorMessage = "";
-        helper.post("/api/playlists/" + encodeURIComponent(root.playlistPublicId) + "/songs",
-                    { songId: String(song.publicId) }, function(response) {
-            root.busy = false;
-            if (!helper.ok(response)) {
-                root.errorMessage = helper.errorMessage(response, "The song could not be added.");
+        if (actions.busy || !song.publicId) return;
+        root.actionError = "";
+        actions.call("playlists.addSongs", { publicId: root.playlistPublicId, songIds: [song.publicId] }, answer => {
+            if (!answer.ok) {
+                root.actionError = answer.error;
                 return;
             }
-            root.songAdded(String(song.publicId));
+            root.added(answer.value.message);
             root.close();
         });
     }
 
-    MusicApi {
-        id: helper
-        api: root.api
-    }
+    ClientActions { id: actions; client: root.client }
 
     contentItem: Column {
         width: 560
         spacing: 10
+
+        ClientRead {
+            id: songsRead
+            client: root.client
+            name: root.searched.length > 0 ? "library.songs" : ""
+            parameters: ({ q: root.searched, limit: 25, sort: "title", order: "asc" })
+        }
 
         DesktopText {
             width: parent.width
@@ -149,7 +136,7 @@ Popup {
                 DesktopText {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(420, parent.width)
-                    text: root.errorMessage
+                    text: songsRead.errorMessage
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.destructive
                     wrapMode: Text.WordWrap
@@ -169,7 +156,7 @@ Popup {
             DesktopText {
                 anchors.centerIn: parent
                 visible: root.state === "empty"
-                text: root.query.trim().length === 0 ? "Search for a song to add." : "No songs found."
+                text: root.searched.length === 0 ? "Search for a song to add." : "No songs found."
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.mutedForeground
             }
@@ -215,7 +202,7 @@ Popup {
                         id: rowMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        enabled: !root.busy
+                        enabled: !actions.busy
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             rowMouseFocus.forceActiveFocus();
@@ -236,8 +223,8 @@ Popup {
             id: errorText
             objectName: "musicPlaylistAddSongError"
             width: parent.width
-            visible: root.errorMessage.length > 0 && root.state !== "error"
-            text: root.errorMessage
+            visible: root.actionError.length > 0
+            text: root.actionError
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.destructive
             wrapMode: Text.WordWrap

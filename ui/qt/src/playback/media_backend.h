@@ -118,6 +118,11 @@ signals:
     void playbackRestarted();
     /** `reason` is `eof`, `stop`, `error`, or `no-output` when no sound output could be opened for a file of sound. */
     void endFile(const QString &reason, qint64 entryId = -1);
+    /**
+     * The address of the entry was that of a playlist, whose `count` entries, numbered from `firstId` on, play in
+     * its place. None come when the playlist is empty. The end of the entry follows, for the reason `redirect`.
+     */
+    void entryReplaced(qint64 entryId, qint64 firstId, int count);
     void tracksChanged(const QVariantList &tracks);
     void propertyChanged(const QString &name, const QVariant &value);
     void clientMessage(const QString &name, const QStringList &args);

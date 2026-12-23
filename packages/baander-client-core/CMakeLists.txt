@@ -35,10 +35,15 @@ add_library(baander-client STATIC
     src/app/favorite_names.cpp
     src/app/library_names.cpp
     src/app/live_names.cpp
+    src/app/lyrics_names.cpp
     src/app/metadata_names.cpp
     src/app/music_names.cpp
+    src/app/named_changes.cpp
+    src/app/notification_names.cpp
     src/app/party_names.cpp
     src/app/personal_client.cpp
+    src/app/playlist_names.cpp
+    src/app/radio_names.cpp
     src/app/registry.cpp
     src/app/search_names.cpp
     src/app/server_names.cpp
@@ -87,6 +92,7 @@ add_library(baander-client STATIC
     src/library/duplicates.cpp
     src/library/favorites.cpp
     src/library/images.cpp
+    src/library/lyrics.cpp
     src/library/media_facts.cpp
     src/library/metadata_draft.cpp
     src/library/metadata_form.cpp
@@ -97,7 +103,10 @@ add_library(baander-client STATIC
     src/library/music_match.cpp
     src/library/music_tracks.cpp
     src/library/named_routes.cpp
+    src/library/own_changes.cpp
     src/library/people.cpp
+    src/library/playlists.cpp
+    src/library/radio.cpp
     src/library/reload_schedule.cpp
     src/library/resource.cpp
     src/library/search.cpp
@@ -149,6 +158,7 @@ add_library(baander-client STATIC
     src/playback/playback_adapter.cpp
     src/playback/playback_authority.cpp
     src/playback/playback_queue.cpp
+    src/playback/radio_player.cpp
     src/playback/recovery_store.cpp
     src/playback/session_client.cpp
     src/playback/song_lookup.cpp

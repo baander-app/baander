@@ -12,40 +12,29 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string routeName: "music.playlists"
     property string title: "Playlists"
     property string subtitle: "Your playlists and playlists shared with you."
 
-    property string state: "loading"
-    property string errorMessage: ""
     property string actionError: ""
     property string statusMessage: ""
-    property var playlists: []
-    property int generation: 0
     property bool showCreate: false
     property string newName: ""
     property string newDescription: ""
     property bool isSmart: false
     property var smartRules: []
     property string createError: ""
-    property bool createBusy: false
     property string deleteTargetId: ""
     property string deleteTargetName: ""
-    property bool deleteBusy: false
 
-    readonly property string viewerPublicId: {
-        const value = page.auth;
-        if (!value) return "";
-        if (value.publicId) return String(value.publicId);
-        if (value.profile && value.profile.publicId) return String(value.profile.publicId);
-        if (value.user && value.user.publicId) return String(value.user.publicId);
-        return "";
-    }
+    readonly property string state: stateView.state
+    readonly property alias errorMessage: playlistsRead.errorMessage
+    readonly property alias playlists: playlistsRead.rows
+    readonly property alias createBusy: creating.busy
 
-    readonly property alias apiHelper: helper
-    readonly property alias liveReload: liveReload
+    readonly property alias read: playlistsRead
     readonly property alias createButton: createButton
     readonly property alias createPanel: createPanel
     readonly property alias nameField: nameField
@@ -61,11 +50,6 @@ FocusScope {
     readonly property alias deleteDialog: deleteDialog
     readonly property alias editDialog: editDialog
 
-    function param(name) {
-        if (!page.params || page.params[name] === undefined) return "";
-        return String(page.params[name]);
-    }
-
     function focusInitial() {
         if (page.state === "ready") page.forceActiveFocus();
         else stateView.focusInitial();
@@ -75,73 +59,10 @@ FocusScope {
         if (page.router && typeof page.router.navigate === "function") page.router.navigate(path);
     }
 
-    function isOwner(playlist) {
-        return page.viewerPublicId.length > 0 && playlist &&
-            String(playlist.ownerPublicId || "") === page.viewerPublicId;
-    }
-
-    function isShared(playlist) {
-        return page.viewerPublicId.length > 0 && playlist &&
-            String(playlist.ownerPublicId || "") !== page.viewerPublicId;
-    }
-
-    function playlistMeta(playlist) {
-        const description = playlist && playlist.description ? String(playlist.description) : "";
-        const count = playlist && playlist.songCount !== undefined ? Number(playlist.songCount) : 0;
-        const parts = [];
-        if (description.length > 0) parts.push(description);
-        parts.push(count === 1 ? "1 song" : count + " songs");
-        return parts.join(" · ");
-    }
-
-    function load() {
-        page.state = "loading";
-        page.errorMessage = "";
-        page.actionError = "";
-        page.playlists = [];
-        page.fetchPage(++page.generation, 0, [], null);
-    }
-
-    /** With `done`, the read replaces what is shown only once it answers and keeps it when it fails. */
-    function fetchPage(generation, offset, rows, done) {
-        helper.get("/api/playlists/", { limit: 100, offset: offset }, function(response) {
-            if (generation !== page.generation) {
-                if (done) done(false);
-                return;
-            }
-            if (!helper.ok(response)) {
-                const refused = liveReload.refused(response);
-                if (!done || refused || page.state === "loading") {
-                    page.playlists = [];
-                    page.state = "error";
-                    page.errorMessage = helper.errorMessage(response, "Could not load playlists.");
-                }
-                if (done) done(refused);
-                return;
-            }
-            const raw = helper.arrayOf(helper.payload(response));
-            const merged = rows.concat(raw);
-            const meta = helper.meta(response);
-            const total = meta.total !== undefined ? Number(meta.total) : merged.length;
-            if (raw.length >= 100 && merged.length < total) {
-                page.fetchPage(generation, merged.length, merged, done);
-                return;
-            }
-            if (liveReload.differs(page.playlists, merged)) page.playlists = merged;
-            page.state = merged.length === 0 ? "empty" : "ready";
-            if (done) done(true);
-        });
-    }
-
     function openCreateForm() {
+        page.closeCreateForm();
         page.showCreate = true;
-        page.createError = "";
-        page.newName = "";
-        page.newDescription = "";
-        page.isSmart = false;
-        page.smartRules = [];
-        if (smartCheck) smartCheck.checked = false;
-        Qt.callLater(function() { if (nameField) nameField.focusInput(); });
+        Qt.callLater(() => nameField.focusInput());
     }
 
     function closeCreateForm() {
@@ -151,121 +72,59 @@ FocusScope {
         page.newDescription = "";
         page.isSmart = false;
         page.smartRules = [];
-        if (smartCheck) smartCheck.checked = false;
+        smartCheck.checked = false;
     }
 
     function createPlaylist() {
-        const name = page.newName.trim();
-        const description = page.newDescription.trim();
-        if (name.length === 0) {
-            page.createError = "Playlist name is required.";
-            return;
-        }
-        if (name.length > 255) {
-            page.createError = "Playlist name must be 255 characters or fewer.";
-            return;
-        }
-        if (description.length > 2000) {
-            page.createError = "Description must be 2000 characters or fewer.";
-            return;
-        }
-        if (page.createBusy) return;
-        const rules = [];
-        if (page.isSmart) {
-            const source = Array.isArray(page.smartRules) ? page.smartRules : [];
-            if (source.length > 50) {
-                page.createError = "A smart playlist holds at most 50 rules.";
-                return;
-            }
-            for (let i = 0; i < source.length; ++i) {
-                const rule = source[i] || {};
-                const value = String(rule.value || "");
-                if (value.length > 255) {
-                    page.createError = "A smart rule value must be 255 characters or fewer.";
-                    return;
-                }
-                rules.push({
-                    field: String(rule.field || "genre"),
-                    operator: String(rule.operator || "equals"),
-                    value: value
-                });
-            }
-        }
-        page.createBusy = true;
+        if (creating.busy) return;
         page.createError = "";
         page.actionError = "";
         page.statusMessage = "";
-        helper.post("/api/playlists/", {
-            name: name,
-            description: description.length > 0 ? description : null,
-            isPublic: false,
-            isCollaborative: false,
-            isSmart: page.isSmart,
-            smartRules: page.isSmart ? rules : []
-        }, function(response) {
-            page.createBusy = false;
-            if (!helper.ok(response)) {
-                page.createError = helper.errorMessage(response, "Failed to create playlist.");
+        creating.call("playlists.create", {
+            name: page.newName, description: page.newDescription, isSmart: page.isSmart, smartRules: page.smartRules
+        }, answer => {
+            if (!answer.ok) {
+                page.createError = answer.error;
                 return;
             }
-            page.statusMessage = page.isSmart ? "Smart playlist created." : "Playlist created.";
+            page.statusMessage = answer.value.message;
             page.closeCreateForm();
-            page.load();
         });
     }
 
     function requestDelete(playlist) {
-        if (!playlist) return;
         page.deleteTargetId = String(playlist.publicId || "");
         page.deleteTargetName = String(playlist.name || "");
-        page.deleteBusy = false;
         deleteDialog.open();
     }
 
     function confirmDelete() {
-        if (page.deleteBusy || page.deleteTargetId.length === 0) return;
-        page.deleteBusy = true;
+        if (deleting.busy) return;
         page.actionError = "";
         page.statusMessage = "";
-        const generation = ++page.generation;
-        const targetId = page.deleteTargetId;
-        helper.remove("/api/playlists/" + encodeURIComponent(targetId), function(response) {
-            page.deleteBusy = false;
-            deleteDialog.reject();
-            if (!helper.ok(response)) {
-                page.actionError = helper.errorMessage(response, "Failed to delete playlist.");
-                return;
-            }
-            page.statusMessage = "Playlist deleted.";
-            page.deleteTargetId = "";
-            page.load();
+        deleting.call("playlists.delete", { publicId: page.deleteTargetId }, answer => {
+            if (answer.ok) page.statusMessage = answer.value.message;
+            else page.actionError = answer.error;
         });
     }
 
     function openPlaylist(playlist) {
-        if (!playlist || !playlist.publicId) return;
-        page.navigate("/music/playlists/" + encodeURIComponent(String(playlist.publicId)));
+        if (playlist.publicId) page.navigate("/music/playlists/" + encodeURIComponent(String(playlist.publicId)));
     }
 
     function openEdit(playlist) {
-        if (!playlist) return;
         editDialog.openFor(playlist);
     }
 
-    function reloadAfterEdit() {
-        page.statusMessage = "Playlist updated.";
-        page.load();
+    ClientRead {
+        id: playlistsRead
+        client: page.client
+        name: "library.playlists"
+        parameters: ({ viewer: page.auth ? String(page.auth.publicId || "") : "", all: true })
     }
 
-    Component.onCompleted: page.load()
-
-    MusicApi { id: helper; api: page.api }
-
-    DesktopLiveReload {
-        id: liveReload
-        families: ["playlists"]
-        reload: done => page.fetchPage(++page.generation, 0, [], done)
-    }
+    ClientActions { id: creating; client: page.client }
+    ClientActions { id: deleting; client: page.client }
 
     Rectangle {
         anchors.fill: parent
@@ -350,7 +209,7 @@ FocusScope {
                     maximumLength: 255
                     placeholderText: "Playlist name"
                     text: page.newName
-                    readOnly: page.createBusy
+                    readOnly: creating.busy
                     onTextChanged: page.newName = text
                 }
 
@@ -361,7 +220,7 @@ FocusScope {
                     label: "Description"
                     placeholderText: "Description (optional)"
                     text: page.newDescription
-                    readOnly: page.createBusy
+                    readOnly: creating.busy
                     onTextChanged: page.newDescription = text
                 }
 
@@ -370,7 +229,7 @@ FocusScope {
                     objectName: "musicPlaylistSmartCheck"
                     text: "Smart playlist"
                     checked: page.isSmart
-                    enabled: !page.createBusy
+                    enabled: !creating.busy
                     onToggled: function(checked) { page.isSmart = checked; }
                 }
 
@@ -381,7 +240,8 @@ FocusScope {
                     width: parent.width
                     height: visible ? implicitHeight : 0
                     rules: page.smartRules
-                    disabled: page.createBusy
+                    client: page.client
+                    disabled: creating.busy
                     onRulesEdited: function(rules) { page.smartRules = rules; }
                 }
 
@@ -401,10 +261,10 @@ FocusScope {
                     DesktopButton {
                         id: createSubmitButton
                         objectName: "musicPlaylistCreateSubmit"
-                        text: page.createBusy ? "Creating..." : "Create"
+                        text: creating.busy ? "Creating..." : "Create"
                         variant: "primary"
                         size: "sm"
-                        enabled: !page.createBusy
+                        enabled: !creating.busy
                         onClicked: page.createPlaylist()
                     }
 
@@ -414,7 +274,7 @@ FocusScope {
                         text: "Cancel"
                         variant: "ghost"
                         size: "sm"
-                        enabled: !page.createBusy
+                        enabled: !creating.busy
                         onClicked: page.closeCreateForm()
                     }
                 }
@@ -425,16 +285,13 @@ FocusScope {
             width: parent.width
             height: Math.max(120, parent.height - 120)
 
-            MusicStatePanel {
+            MusicReadState {
                 id: stateView
                 anchors.fill: parent
-                visible: page.state !== "ready"
-                state: page.state === "empty" ? "empty" : (page.state === "error" ? "error" : "loading")
-                errorMessage: page.errorMessage
+                read: playlistsRead
                 loadingText: "Loading playlists..."
                 emptyTitle: "No playlists yet"
                 emptyDescription: "Create a playlist to collect songs."
-                onRetryRequested: page.load()
             }
 
             DesktopPageScrollArea {
@@ -453,11 +310,8 @@ FocusScope {
                         model: DesktopRowModel { items: page.playlists }
 
                         delegate: FocusScope {
-                            id: playlistRow
                             readonly property var playlist: JSON.parse(model.json)
                             readonly property string positionKey: String(playlist.publicId || "")
-                            readonly property bool owner: page.isOwner(playlist)
-                            readonly property bool shared: page.isShared(playlist)
                             objectName: "musicPlaylistRow-" + index
                             width: playlistsColumn.width
                             height: 56
@@ -513,7 +367,7 @@ FocusScope {
                                             spacing: 6
 
                                             DesktopBadge {
-                                                visible: playlistRow.shared
+                                                visible: playlist.isShared
                                                 text: "Shared with you"
                                                 variant: "info"
                                             }
@@ -528,7 +382,7 @@ FocusScope {
 
                                     DesktopText {
                                         width: parent.width
-                                        text: page.playlistMeta(playlist)
+                                        text: playlist.detailText
                                         typeRole: DesktopTheme.text.caption
                                         color: DesktopTheme.color.mutedForeground
                                         elide: Text.ElideRight
@@ -551,7 +405,7 @@ FocusScope {
 
                                 DesktopIconButton {
                                     objectName: "musicPlaylistEdit-" + index
-                                    visible: parent.parent.owner
+                                    visible: playlist.isOwned
                                     iconName: "edit"
                                     tooltip: "Edit playlist"
                                     size: "iconXs"
@@ -561,7 +415,7 @@ FocusScope {
 
                                 DesktopIconButton {
                                     objectName: "musicPlaylistDelete-" + index
-                                    visible: parent.parent.owner
+                                    visible: playlist.isOwned
                                     iconName: "trash"
                                     tooltip: "Delete playlist"
                                     size: "iconXs"
@@ -581,7 +435,7 @@ FocusScope {
         objectName: "musicPlaylistDeleteDialog"
         title: "Delete playlist"
         message: "Delete \"" + page.deleteTargetName + "\"? This cannot be undone."
-        confirmText: page.deleteBusy ? "Deleting..." : "Delete"
+        confirmText: "Delete"
         cancelText: "Cancel"
         danger: true
         showCancel: true
@@ -590,8 +444,8 @@ FocusScope {
 
     MusicEditPlaylistDialog {
         id: editDialog
-        api: page.api
+        client: page.client
         current: page.playlists.find(playlist => String(playlist.publicId || "") === editDialog.playlistPublicId) || ({})
-        onUpdated: page.reloadAfterEdit()
+        onUpdated: message => page.statusMessage = message
     }
 }

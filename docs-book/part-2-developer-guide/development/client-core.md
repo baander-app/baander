@@ -107,6 +107,12 @@ between two reads.
 Write a class of its own when an operation needs a rule: when it depends on an answer, changes
 several things or has states between. Add it to the `Registry` with `addOperation` or `addState`.
 
+When a screen shows data that it also changes, send the changes through an `OwnChanges` and pass its
+`follow` to `read`. The states that follow it take no answer while a change is being saved, since the
+server may have given that answer before the change. They have the new data before the operation reports.
+Such a screen neither sets `held` during its writes nor reads again after them. `addChange` makes an
+operation of a change.
+
 `api-routes.json` in the package lists each route the clients call, with the fields they send and
 read. A new name for a new route needs its entry there:
 
@@ -122,7 +128,8 @@ ClientRead { id: albums; client: root.client; name: "library.albums"; parameters
 ClientActions { id: actions; client: root.client }
 ```
 
-Set `held` during unsaved edits and during the page's own writes; nothing changes under them then.
+Set `held` during unsaved edits, and during the page's own writes unless the core holds its states
+meanwhile; nothing changes under them then.
 `ui/qt/scripts/domain-routes.json` counts the routes that QML and Qt classes still name.
 `check-domain-routes.mjs` beside it fails when a file names more of them than the list allows.
 

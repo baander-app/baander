@@ -25,6 +25,8 @@ constexpr int kDefaultSampleRate = 48'000;
 constexpr const char *kLoudnessEntry = "loudness-cache.json";
 constexpr const char *kCannotPlay = "The track could not be played.";
 constexpr const char *kRadioCannotPlay = "The radio stream could not be played.";
+/** A server that takes the connection and sends nothing keeps the player waiting without an end. */
+constexpr seconds kRadioStartsWithin{30};
 
 std::string idOf(const Json &track)
 {
@@ -88,7 +90,7 @@ MusicPlayback::MusicPlayback(Loop &loop, Player &player, Storage &storage, Log &
         if (api_ == nullptr) return done(false);
         api_->checkLive(std::move(done));
     })
-    , stall_(loop, [this] { const Update update(*this); interrupted(MusicRecovery::Cause::Stall, position_); })
+    , stall_(loop, [this] { stalled(); })
     , sources_(loop, player, client_.capabilities)
     , queueStore_(loop, storage, log)
 {
@@ -1013,6 +1015,7 @@ bool MusicPlayback::playRadio(const RadioStream &stream)
     errorMessage_.clear();
     errorReason_.clear();
     setState(MusicState::Loading);
+    stall_.stop();
     updateStall();
     change_.track = change_.position = change_.duration = change_.paused = true;
     showPlaying(false);
@@ -1230,10 +1233,18 @@ void MusicPlayback::retrySource(double position)
 
 void MusicPlayback::updateStall()
 {
-    const bool waits = local_ && !radio_ && !paused_ && !recovery_.isActive()
-        && (state_ == MusicState::Loading || (state_ == MusicState::Playing && waiting_));
+    const bool waits = radio_ ? state_ == MusicState::Loading
+                              : local_ && !paused_ && !recovery_.isActive()
+                                    && (state_ == MusicState::Loading || (state_ == MusicState::Playing && waiting_));
     if (!waits) stall_.stop();
-    else if (!stall_.isActive()) stall_.start(MusicRecovery::kStep);
+    else if (!stall_.isActive()) stall_.start(radio_ ? kRadioStartsWithin : MusicRecovery::kStep);
+}
+
+void MusicPlayback::stalled()
+{
+    const Update update(*this);
+    if (radio_) fail(kRadioCannotPlay);
+    else interrupted(MusicRecovery::Cause::Stall, position_);
 }
 
 void MusicPlayback::progressed(const std::string &track)

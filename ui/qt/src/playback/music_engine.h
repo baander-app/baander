@@ -13,6 +13,7 @@
 #include "playback/mpv_music_player.h"
 #include "playback/music_preferences.h"
 #include "playback/music_storage.h"
+#include "playback/radio_player.h"
 
 #include "baander/client/playback/music_playback.h"
 
@@ -62,6 +63,7 @@ class MusicEngine : public QObject
     Q_PROPERTY(baander::playback::AudioSettings *audioSettings READ audioSettings CONSTANT)
     Q_PROPERTY(baander::playback::AudioAnalysis *audioAnalysis READ audioAnalysis CONSTANT)
     Q_PROPERTY(baander::playback::AudioOutputs *audioOutputs READ audioOutputs CONSTANT)
+    Q_PROPERTY(baander::playback::RadioPlayer *radio READ radio CONSTANT)
 
 public:
     explicit MusicEngine(QObject *parent = nullptr);
@@ -101,6 +103,7 @@ public:
     AudioSettings *audioSettings() { return &audioSettings_; }
     AudioAnalysis *audioAnalysis() { return &player_.analysis(); }
     AudioOutputs *audioOutputs() { return &audioOutputs_; }
+    RadioPlayer *radio() { return &radio_; }
     Q_INVOKABLE void followAudioOutputs() { playback_.followOutputs(); }
 
     void setAudioPreferences(const MusicAudioPreferences &preferences) { playback_.setAudioPreferences(preferences.toCore()); }
@@ -197,6 +200,7 @@ private:
     MpvMusicPlayer player_;
     std::unique_ptr<BackgroundLoudnessMeter> meter_;
     client::MusicPlayback playback_;
+    RadioPlayer radio_{playback_};
 
     QString filterGraph_;
     QElapsedTimer positionAge_;
