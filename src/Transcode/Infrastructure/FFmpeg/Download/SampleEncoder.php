@@ -17,12 +17,14 @@ use Symfony\Component\Filesystem\Filesystem;
  * Measures a download's size and picture quality from sample encodes spread across the title.
  *
  * The title takes one sample per SECONDS_PER_SAMPLE of video, between FEWEST_SAMPLES and
- * MOST_SAMPLES, each about SAMPLE_SECONDS long and none overlapping: evenly spaced, offset within
- * their spacing by the source's content hash, so a repeat measures the same frames. A sample starts
- * at a keyframe, or at a DVD title's chapter or entry point start, and holds whole groups of
- * pictures. Each sample is encoded as a chunk of the download with its settings and scored with
- * VMAF against its source frames. The video's size is a ratio estimate: the source's video bytes
- * times the encoded samples' bytes over the source samples' bytes.
+ * MOST_SAMPLES but no more than fit into it, each about SAMPLE_SECONDS long and none overlapping:
+ * evenly spaced, offset within their spacing by the source's content hash, so a repeat measures the
+ * same frames. A title's bitrate changes with its scenes, so many short samples miss its size by
+ * less than a few long ones of the same total length. A sample starts at a keyframe, or at a DVD
+ * title's chapter or entry point start, and holds whole groups of pictures. Each sample is encoded
+ * as a chunk of the download with its settings and scored with VMAF against its source frames. The
+ * video's size is a ratio estimate: the source's video bytes times the encoded samples' bytes over
+ * the source samples' bytes.
  *
  * Each finished sample's bytes and scores are recorded in the samples' directory, so a stopped
  * measurement resumes from them; a record made under other encode settings or another model is
@@ -30,13 +32,13 @@ use Symfony\Component\Filesystem\Filesystem;
  */
 final readonly class SampleEncoder
 {
-    public const int SAMPLE_SECONDS = 20;
+    public const int SAMPLE_SECONDS = 4;
 
-    public const int SECONDS_PER_SAMPLE = 720;
+    public const int SECONDS_PER_SAMPLE = 150;
 
-    public const int FEWEST_SAMPLES = 6;
+    public const int FEWEST_SAMPLES = 32;
 
-    public const int MOST_SAMPLES = 12;
+    public const int MOST_SAMPLES = 48;
 
     private const int COMMAND_TIMEOUT_SECONDS = 3600;
 
@@ -60,7 +62,9 @@ final readonly class SampleEncoder
     {
         $groups = $index->groups;
         $first = $groups[0]['start'];
-        $count = max(self::FEWEST_SAMPLES, min(self::MOST_SAMPLES, (int) ceil($index->length() / (self::SECONDS_PER_SAMPLE * 1_000_000))));
+        $wanted = max(self::FEWEST_SAMPLES, min(self::MOST_SAMPLES, (int) ceil($index->length() / (self::SECONDS_PER_SAMPLE * 1_000_000))));
+        $fitting = max(1, (int) round($index->length() / (self::SAMPLE_SECONDS * 1_000_000)));
+        $count = min($wanted, $fitting);
         $spacing = $index->length() / $count;
         $length = min(self::SAMPLE_SECONDS * 1_000_000, $spacing);
         $offset = (substr(hash('sha256', $contentHash), 0, 8) |> hexdec(...)) / 0x1_0000_0000 * ($spacing - $length);

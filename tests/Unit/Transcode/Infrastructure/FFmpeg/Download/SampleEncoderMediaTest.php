@@ -18,7 +18,7 @@ use App\Transcode\Infrastructure\FFmpeg\Download\VmafScorer;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Measures a generated one-minute title, which its six samples cover whole, so the ratio estimate
+ * Measures a generated one-minute title, which its 15 samples cover whole, so the ratio estimate
  * comes close to the encode of the whole title at the same settings.
  */
 final class SampleEncoderMediaTest extends TestCase
@@ -32,10 +32,10 @@ final class SampleEncoderMediaTest extends TestCase
         $measured = $this->measure($video, $this->monitor());
 
         self::assertInstanceOf(SampleMeasurement::class, $measured);
-        self::assertSame(6, $measured->samples);
+        self::assertSame(15, $measured->samples);
         self::assertSame(60 * 24, $measured->frames);
         self::assertEqualsWithDelta(60.0, $measured->seconds, 0.01);
-        self::assertCount(6 * 48, $measured->scores, 'Every fifth frame of each 10-second sample is scored.');
+        self::assertCount(15 * 20, $measured->scores, 'Every fifth frame of each 4-second sample is scored.');
         self::assertGreaterThan(80.0, $measured->meanScore());
         self::assertLessThanOrEqual($measured->meanScore(), $measured->lowScore());
         $whole = $this->encode($video)->closedBytes(new DownloadCommandBuilder()->parameterHash($video));
@@ -50,16 +50,16 @@ final class SampleEncoderMediaTest extends TestCase
         self::assertNull($this->measure($video, $stopping));
 
         $records = json_decode((string) file_get_contents($this->work . '/samples/samples.json'), true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame([0, 1], array_keys($records['samples']), 'The two samples finished before the stop are kept.');
+        self::assertSame([0, 1, 2, 3, 4], array_keys($records['samples']), 'The five samples finished before the stop are kept.');
         $records['samples'][0]['scores'] = [42.0];
         file_put_contents($this->work . '/samples/samples.json', json_encode($records, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
 
         $resumed = $this->measure($video, $this->monitor());
 
         self::assertNotNull($resumed);
-        self::assertSame(6, $resumed->samples);
+        self::assertSame(15, $resumed->samples);
         self::assertContains(42.0, $resumed->scores, 'The resume did not measure the kept sample again.');
-        self::assertCount(1 + 5 * 48, $resumed->scores);
+        self::assertCount(1 + 14 * 20, $resumed->scores);
     }
 
     private function measure(DownloadVideo $video, OfflineEncodeMonitorInterface $monitor): ?SampleMeasurement

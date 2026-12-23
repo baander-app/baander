@@ -15,13 +15,13 @@ final class SampleEncoderTest extends TestCase
     /** @return iterable<string, array{int, int}> a title's length in seconds and the samples it takes */
     public static function lengths(): iterable
     {
-        yield 'a 22-minute episode' => [22 * 60, 6];
-        yield 'a 2-hour film' => [120 * 60, 10];
-        yield 'a 4-hour cut' => [240 * 60, 12];
+        yield 'a 22-minute episode' => [22 * 60, 32];
+        yield 'a 95-minute film' => [95 * 60, 38];
+        yield 'a 4-hour cut' => [240 * 60, 48];
     }
 
     #[DataProvider('lengths')]
-    public function testATitleTakesOneSamplePerTwelveMinutesBetweenSixAndTwelve(int $seconds, int $count): void
+    public function testATitleTakesOneSamplePer150SecondsBetween32And48(int $seconds, int $count): void
     {
         $samples = SampleEncoder::samples(self::index($seconds), 'sha256:title');
 
@@ -29,8 +29,8 @@ final class SampleEncoderTest extends TestCase
         foreach ($samples as $position => ['chunk' => $chunk, 'sourceBytes' => $bytes]) {
             self::assertSame($position, $chunk->index);
             self::assertSame(0, $chunk->start % 2_000_000, 'A sample starts at a keyframe.');
-            self::assertSame(480, $chunk->frames, 'A sample holds 20 s of whole groups of pictures.');
-            self::assertSame(10 * 48_000, $bytes, 'A sample counts the source bytes of its groups.');
+            self::assertSame(96, $chunk->frames, 'A sample holds 4 s of whole groups of pictures.');
+            self::assertSame(2 * 48_000, $bytes, 'A sample counts the source bytes of its groups.');
         }
     }
 
@@ -38,11 +38,11 @@ final class SampleEncoderTest extends TestCase
     {
         $index = self::index(120 * 60);
         $samples = SampleEncoder::samples($index, 'sha256:title');
-        $spacing = 120 * 60 * 1_000_000 / 10;
+        $spacing = 120 * 60 * 1_000_000 / 48;
 
         foreach ($samples as $position => ['chunk' => $chunk]) {
             self::assertGreaterThanOrEqual($position * $spacing - 2_000_000, $chunk->start);
-            self::assertLessThan(($position + 1) * $spacing, $chunk->start + 20_000_000);
+            self::assertLessThan(($position + 1) * $spacing, $chunk->start + 4_000_000);
         }
         self::assertEquals($samples, SampleEncoder::samples($index, 'sha256:title'), 'A repeat lands on the same samples.');
         self::assertNotEquals(self::starts($samples), self::starts(SampleEncoder::samples($index, 'sha256:another')), 'The content hash moves the samples.');
@@ -52,7 +52,7 @@ final class SampleEncoderTest extends TestCase
     {
         $samples = SampleEncoder::samples(self::index(60), 'sha256:short');
 
-        self::assertCount(6, $samples);
+        self::assertCount(15, $samples);
         $frames = array_map(static fn (array $sample): int => $sample['chunk']->frames, $samples) |> array_sum(...);
         self::assertSame(60 * 24, $frames);
     }
