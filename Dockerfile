@@ -654,9 +654,8 @@ RUN set -xe && \
         librist4 \
         libsrt1.5-openssl \
         # Intel QSV / VAAPI and AMD VAAPI; Mesa's VAAPI driver serves AMD GPUs.
-        # The oneVPL dispatcher links into FFmpeg; iHD serves Intel VAAPI and QSV.
-        libvpl2 \
-        intel-media-va-driver \
+        # The oneVPL dispatcher links into FFmpeg; iHD serves Intel VAAPI and QSV. Debian has both for x86 only.
+        $(test "$(dpkg --print-architecture)" != amd64 || echo libvpl2 intel-media-va-driver) \
         libva2 \
         libdrm2 \
         mesa-va-drivers \
