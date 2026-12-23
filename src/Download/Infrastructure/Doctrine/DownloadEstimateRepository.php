@@ -104,7 +104,7 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
             . ' ORDER BY e.updatedAt DESC',
         )
             ->setParameters(['sampleKey' => $sampleKey, 'ready' => EstimateState::Ready->value])
-            ->setParameter('since', $since, Types::DATETIMETZ_IMMUTABLE)
+            ->setParameter('since', $since, Types::DATETIME_IMMUTABLE)
             ->setMaxResults(1);
         if ($cacheKey !== null) {
             $query->setParameter('cacheKey', $cacheKey);
@@ -182,7 +182,7 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
             . " AND (state = 'queued' OR lease_expires_at <= clock_timestamp())"
             . ' AND (created_at, id) < (:createdAt, :id)',
             ['createdAt' => $state->createdAt, 'id' => $state->id->toString()],
-            ['createdAt' => Types::DATETIMETZ_IMMUTABLE],
+            ['createdAt' => Types::DATETIME_IMMUTABLE],
         );
 
         return (int) $ahead + 1;

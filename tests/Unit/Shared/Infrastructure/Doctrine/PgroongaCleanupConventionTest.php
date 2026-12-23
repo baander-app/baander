@@ -41,6 +41,8 @@ final class PgroongaCleanupConventionTest extends TestCase
         'tests/Integration/PgroongaUncommittedIndexTest.php' => 5,
         // `ANALYZE songs` on the test's own copy of songs, made without its PGroonga index.
         'tests/Integration/RetagLockOrderTest.php' => 1,
+        // `ANALYZE media_activities`; media_activities has no PGroonga index.
+        'tests/Integration/StaleAlbumsReadQueryTest.php' => 1,
         // Analyzes five playback tables, none of which has a PGroonga index.
         'tests/Fixtures/Session/playback-snapshot-cost.php' => 1,
         // Two `ANALYZE disc_menu_sessions`, before the purge's and the lapsed failure's plans;

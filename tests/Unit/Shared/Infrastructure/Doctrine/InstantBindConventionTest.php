@@ -33,6 +33,8 @@ final class InstantBindConventionTest extends TestCase
         'src/Recommendation/Infrastructure/Doctrine/Repository/RecommendationInsightsRepository.php' => 1,
         // The recommendation API's `created_at` and `updated_at` response fields.
         'src/Recommendation/Infrastructure/Projection/RecommendationPublicIdentity.php' => 2,
+        // The companion API's `created_at` and `last_seen_at` response fields, read from PostgreSQL text.
+        'src/Session/Infrastructure/Doctrine/CompanionAssociationStore.php' => 1,
         // The playback API's `recoveryExpiresAt` field and the snapshot's `commands[].expiresAt` field.
         'src/Session/Infrastructure/Doctrine/PlaybackStore.php' => 2,
         // The webhook payload's `timestamp` field.

@@ -57,7 +57,6 @@ final readonly class CompanionAssociationCoordinator implements CompanionAssocia
                 ?? throw new ConflictException('The pairing code is invalid or expired.');
             $owner = Uuid::fromString($ownerId);
             $deviceId = new Uuid();
-            $now = new \DateTimeImmutable();
             $this->devices->save(Device::create($owner, $deviceId, $name));
             $this->store->createAssociation([
                 'id' => $id->toString(),
@@ -65,7 +64,7 @@ final readonly class CompanionAssociationCoordinator implements CompanionAssocia
                 'device_id' => $deviceId->toString(),
                 'name' => $name,
                 'credential_hash' => hash('sha256', $credential),
-                'created_at' => $now->format(\DateTimeInterface::ATOM),
+                'created_at' => new \DateTimeImmutable(),
             ]);
 
             return ['id' => $id->toString(), 'credential' => $credential, 'deviceId' => $deviceId->toString(), 'name' => $name];

@@ -26,9 +26,9 @@ final class CompanionAssociationCoordinatorTest extends TestCase
         $this->store = new FakeCompanionStore();
         $devices = $this->createMock(DeviceRepositoryInterface::class);
         $devices->expects($this->atLeastOnce())->method('save');
-        $tickets = $this->createMock(WebSocketTicketIssuerInterface::class);
+        $tickets = $this->createStub(WebSocketTicketIssuerInterface::class);
         $tickets->method('issueForCompanion')->willReturn(new WebSocketTicket(str_repeat('a', 64), new \DateTimeImmutable('+30 seconds')));
-        $grants = $this->createMock(ReceiverPlaybackGrantInterface::class);
+        $grants = $this->createStub(ReceiverPlaybackGrantInterface::class);
         $transactions = new class implements TransactionPortInterface {
             public function run(callable $operation): mixed
             {

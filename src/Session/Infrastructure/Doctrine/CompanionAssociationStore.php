@@ -43,7 +43,7 @@ final readonly class CompanionAssociationStore implements CompanionAssociationSt
             Uuid::fromString($association['device_id']),
             $association['name'],
             $association['credential_hash'],
-            new \DateTimeImmutable($association['created_at']),
+            $association['created_at'],
         ));
     }
 

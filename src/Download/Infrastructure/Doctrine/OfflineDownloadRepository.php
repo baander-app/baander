@@ -170,7 +170,7 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         return $this->entityManager->getConnection()->fetchOne(
             "SELECT EXISTS (SELECT 1 FROM offline_downloads WHERE state = 'queued' AND reason = :storage AND (queued_at, id) < (:queuedAt, :id))",
             ['storage' => QueueReason::Storage->value, 'queuedAt' => $state->queuedAt, 'id' => $state->id->toString()],
-            ['queuedAt' => Types::DATETIMETZ_IMMUTABLE],
+            ['queuedAt' => Types::DATETIME_IMMUTABLE],
         ) === true;
     }
 
@@ -271,9 +271,9 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
                 'id' => $state->id->toString(),
                 'generation' => $state->generation,
             ])
-            ->setParameter('queuedAt', $state->queuedAt, Types::DATETIMETZ_IMMUTABLE)
-            ->setParameter('fetchedAt', $state->fetchedAt, Types::DATETIMETZ_IMMUTABLE)
-            ->setParameter('purgeAfter', $state->purgeAfter, Types::DATETIMETZ_IMMUTABLE)
+            ->setParameter('queuedAt', $state->queuedAt, Types::DATETIME_IMMUTABLE)
+            ->setParameter('fetchedAt', $state->fetchedAt, Types::DATETIME_IMMUTABLE)
+            ->setParameter('purgeAfter', $state->purgeAfter, Types::DATETIME_IMMUTABLE)
             ->execute() === 1;
     }
 

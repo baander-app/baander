@@ -11,7 +11,7 @@ interface CompanionAssociationStoreInterface
     /** Consume an active unconsumed code, returning the owner id or null. */
     public function consumePairingCode(string $codeHash): ?string;
 
-    /** @param array<string, mixed> $association */
+    /** @param array{id: string, user_id: string, device_id: string, name: string, credential_hash: string, created_at: \DateTimeImmutable} $association */
     public function createAssociation(array $association): void;
 
     /** @return array<string, mixed>|null Active association matching id and credential hash for an enabled user. */

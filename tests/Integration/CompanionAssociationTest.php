@@ -21,7 +21,10 @@ final class CompanionAssociationTest extends TestCase
         $owner = $this->createUser();
         $companions = $this->kernel->getContainer()->get('test.service_container')->get(CompanionAssociationInterface::class);
         $code = $companions->createPairingCode($owner)['code'];
+        $before = new \DateTimeImmutable();
         $registered = $companions->register($code, 'Living room');
+        $createdAt = $this->manager->getConnection()->fetchOne('SELECT created_at FROM companion_associations WHERE id = :id', ['id' => $registered['id']]);
+        self::assertGreaterThanOrEqual($before, new \DateTimeImmutable((string) $createdAt), 'The association keeps the fraction of its creation time.');
         self::assertSame($registered['id'], $companions->channelContext($registered['id'])['id']);
         self::assertCount(1, $companions->list($owner));
         self::assertSame($registered['deviceId'], (string) $this->manager->getConnection()->fetchOne(
