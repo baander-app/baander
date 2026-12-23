@@ -210,6 +210,34 @@ final class GenerationDeliveryTest extends TestCase
         self::assertNull($this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Video, 3));
     }
 
+    public function testOnlyACompleteFileIsServedAndTheOthersOfItsIndexStayPlayable(): void
+    {
+        $id = $this->job->getPublicId();
+        $segment = $this->directory . '/track-0-seg-00001.m4s';
+        $whole = (string) file_get_contents($segment);
+        foreach ([$segment => fn(): ?string => $this->service->getSegmentPath($id, MediaTrack::Video, 0, 3),
+            $this->directory . '/init-0.mp4' => fn(): ?string => $this->service->getInitSegmentPath($id, MediaTrack::Video, 3)] as $file => $resolve) {
+            $bytes = (string) file_get_contents($file);
+            self::assertSame($file, $resolve());
+            foreach (['', substr($bytes, 0, -1)] as $partial) {
+                file_put_contents($file, $partial);
+                self::assertNull($resolve());
+            }
+            unlink($file);
+            self::assertNull($resolve());
+            self::assertSame($this->directory . '/track-0-seg-00002.m4s', $this->service->getSegmentPath($id, MediaTrack::Video, 1, 3));
+            file_put_contents($file, $bytes);
+        }
+        file_put_contents($segment, '');
+        file_put_contents($segment . '.tmp', $whole);
+        self::assertNull($this->service->getSegmentPath($id, MediaTrack::Video, 0, 3));
+        // A separate producer does not invalidate this process's stat cache.
+        $process = proc_open([PHP_BINARY, '-r', 'exit(rename($argv[1], $argv[2]) ? 0 : 1);', $segment . '.tmp', $segment], [], $pipes);
+        self::assertIsResource($process);
+        self::assertSame(0, proc_close($process));
+        self::assertSame($segment, $this->service->getSegmentPath($id, MediaTrack::Video, 0, 3));
+    }
+
     public function testSegmentCannotResolveThroughALinkToAnotherGeneration(): void
     {
         $old = dirname($this->directory) . '/generation-2';

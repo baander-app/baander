@@ -193,12 +193,6 @@ final class TranscodeStreamManager
         }
 
         try {
-            $entry['publication'] = $this->presentations->read($entry['output_dir']);
-            $this->assertStreamIdentity($jobKey, $entry['identity']);
-
-            // Preserve segment publication state across status RPCs.
-            $this->streams[$jobKey] = $entry;
-
             $status = $this->spawner->status($entry['handle']);
             $entry['cpu_seconds'] = max($entry['cpu_seconds'], $status['cpuSeconds']);
             $running = $status['state'] === 'running';
@@ -207,8 +201,12 @@ final class TranscodeStreamManager
             }
             $this->assertStreamIdentity($jobKey, $entry['identity']);
 
-            // Status RPCs may yield while the producer publishes another index.
-            $entry['publication'] = $this->presentations->read($entry['output_dir']);
+            // The status RPC may yield while the producer publishes another index, so the index is
+            // read after it. FFmpeg closes a segment before it lists it: a running encoder's files
+            // need no check on every poll, and a finished one's are all checked once.
+            $entry['publication'] = $running
+                ? $this->presentations->readIndex($entry['output_dir'])
+                : $this->presentations->read($entry['output_dir']);
             $this->assertStreamIdentity($jobKey, $entry['identity']);
             $this->streams[$jobKey] = $entry;
 

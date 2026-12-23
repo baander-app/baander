@@ -370,42 +370,29 @@ final class TranscodeStreamManagerTest extends TestCase
         } finally { $this->removeScannerDirectory($directory); }
     }
 
-    public function testTemporarySegmentIsInvisibleUntilPublishedRename(): void
+    /** @return iterable<string, array{?string}> the bytes a listed segment holds, or null for a missing one */
+    public static function lostSegments(): iterable
     {
-        $directory = $this->scannerDirectory();
-        try {
-            $published = $directory . '/track-0-seg-00006.m4s';
-            $temporary = $published . '.tmp';
-            PublishedPresentationFixture::write($directory, startNumber: 6);
-            rename($published, $temporary);
-            [$manager, $job] = $this->scannerManager($directory);
-            $manager->pollOnce($job->getId());
-            self::assertSame([], self::published($manager, $job));
-            self::assertTrue(rename($temporary, $published));
-            $manager->pollOnce($job->getId());
-            self::assertSame(['video' => ['track-0-seg-00006.m4s']], self::published($manager, $job));
-        } finally { $this->removeScannerDirectory($directory); }
+        yield 'missing' => [null];
+        yield 'empty' => [''];
+        yield 'cut short' => [substr(PublishedPresentationFixture::fragment(), 0, -1)];
     }
 
-    public function testPublicationReplacesCachedEmptyFileAndBecomesReady(): void
+    #[DataProvider('lostSegments')]
+    public function testAFinishedEncoderWhoseIndexListsAnUnusableSegmentFails(?string $bytes): void
     {
         $directory = $this->scannerDirectory();
         try {
-            $published = $directory . '/track-0-seg-00001.m4s';
-            PublishedPresentationFixture::write($directory);
-            $temporary = $published . '.tmp';
-            file_put_contents($published, '');
-            file_put_contents($temporary, PublishedPresentationFixture::fragment());
-            self::assertSame(0, filesize($published));
+            PublishedPresentationFixture::write($directory, 2, complete: true);
+            $segment = $directory . '/track-0-seg-00001.m4s';
             [$manager, $job] = $this->scannerManager($directory);
+            $bytes === null ? unlink($segment) : file_put_contents($segment, $bytes);
+            self::assertTrue($manager->pollOnce($job->getId()));
+            self::assertCount(2, self::published($manager, $job)['video'], 'A running encoder\'s files are not opened.');
+            $this->spawner->running = false;
+            $this->spawner->exitCode = 0;
+            $this->expectException(FFmpegProcessFailedException::class);
             $manager->pollOnce($job->getId());
-            self::assertSame([], self::published($manager, $job));
-            // A separate producer does not invalidate this process's stat cache.
-            $process = proc_open([PHP_BINARY, '-r', 'exit(rename($argv[1], $argv[2]) ? 0 : 1);', $temporary, $published], [], $pipes);
-            self::assertIsResource($process);
-            self::assertSame(0, proc_close($process));
-            $manager->pollOnce($job->getId());
-            self::assertSame(['video' => ['track-0-seg-00001.m4s']], self::published($manager, $job));
         } finally { $this->removeScannerDirectory($directory); }
     }
 

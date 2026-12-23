@@ -297,7 +297,8 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         if ($segment === null || $segment->ordinal !== $segmentIndex) {
             return null;
         }
-        return $context['directory'] . '/' . $segment->file;
+        $path = $context['directory'] . '/' . $segment->file;
+        return $this->presentationReader->isCompleteSegment($path) ? $path : null;
     }
 
     public function getInitSegment(PublicId $jobPublicId, MediaTrack $track, int $generation): ?string
@@ -311,7 +312,11 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         $job = $this->jobRepository->findByPublicId($jobPublicId);
         $context = $job === null ? null : $this->context($job, $generation);
         $published = $context === null ? null : $context['presentation']->track($track);
-        return $published === null ? null : $context['directory'] . '/' . $published->initFile;
+        if ($published === null) {
+            return null;
+        }
+        $path = $context['directory'] . '/' . $published->initFile;
+        return $this->presentationReader->isCompleteInitialization($path) ? $path : null;
     }
 
     /**
@@ -691,7 +696,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             ) {
                 return null;
             }
-            $presentation = $this->presentationReader->read($directory);
+            $presentation = $this->presentationReader->readIndex($directory);
             if (
                 $presentation === null || $presentation->track(MediaTrack::Video) === null
                 || (($metadata['audioCodec'] !== null) !== ($presentation->track(MediaTrack::Audio) !== null))
