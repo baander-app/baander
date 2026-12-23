@@ -20,6 +20,11 @@ else()
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
 endif()
 
+if(WIN32)
+    # M_PI, and no min and max macros, as in binding.gyp.
+    add_compile_definitions(_USE_MATH_DEFINES NOMINMAX)
+endif()
+
 option(BAC_AAC_BUILD_ENCODER "Build AAC encoder" ON)
 option(BAC_AAC_BUILD_DECODER "Build AAC decoder" ON)
 option(BAC_AAC_BUILD_TESTS   "Build test suite" ON)

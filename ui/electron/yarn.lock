@@ -7,11 +7,11 @@ __metadata:
 
 "@baander/audio-core@file:../../packages/baander-audio-core::locator=%40baander%2Fdesktop%40workspace%3A.":
   version: 0.2.0
-  resolution: "@baander/audio-core@file:../../packages/baander-audio-core#../../packages/baander-audio-core::hash=43ff99&locator=%40baander%2Fdesktop%40workspace%3A."
+  resolution: "@baander/audio-core@file:../../packages/baander-audio-core#../../packages/baander-audio-core::hash=b6e92a&locator=%40baander%2Fdesktop%40workspace%3A."
   dependencies:
     node-addon-api: "npm:^8.9.2"
     node-gyp: "npm:^12.3.0"
-  checksum: 10c0/3b3c60c639c277f5f34ad6994810f1c34ee60616d7470a756746a6101837a7f850f7abdc0a77e8db529c752a39a309a3a69fefc9c022a72942f8ce8e655ef8e5
+  checksum: 10c0/2f66127d7089e50d8e6e434f52c49c675b88c19f3a21a41876dc20b2aa2426354561c2a0bf8d57f5edf4040f70682595ff317afa7edeb5cd2a1e7d3034da8684
   languageName: node
   linkType: hard
 
