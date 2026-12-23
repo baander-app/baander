@@ -96,7 +96,8 @@ final class SubsonicAuthenticatorTest extends TestCase
         self::assertSame(['ROLE_SUPER_ADMIN'], $plain->roles);
 
         self::assertNull($this->authenticator->authenticatePassword('admin@baander.app', 'wrong-password'));
-        self::assertNull($this->authenticator->authenticateToken('admin@baander.app', 'salt', md5('Account-password-1salt')));
+        $accountToken = md5('Account-password-1salt');
+        self::assertNull($this->authenticator->authenticateToken('admin@baander.app', 'salt', $accountToken));
 
         $this->authenticator->setPassword('admin@baander.app', 'Subsonic-password-1');
         $token = md5('Subsonic-password-1' . 'abc123');
@@ -104,7 +105,8 @@ final class SubsonicAuthenticatorTest extends TestCase
         self::assertNotNull($account);
         self::assertSame($this->user->getId()->toString(), $account->userId->toString());
         self::assertNotNull($this->authenticator->authenticatePassword('admin@baander.app', 'Subsonic-password-1'));
-        self::assertNull($this->authenticator->authenticateToken('admin@baander.app', 'abc123', md5('wrongabc123')));
+        $wrongToken = md5('wrongabc123');
+        self::assertNull($this->authenticator->authenticateToken('admin@baander.app', 'abc123', $wrongToken));
     }
 
     public function testDisabledAccountsAndExpiredCredentialsFailWithoutChargingTheFailureLimit(): void
@@ -113,7 +115,8 @@ final class SubsonicAuthenticatorTest extends TestCase
         $this->user->disable();
 
         self::assertNull($this->authenticator->authenticatePassword('admin@baander.app', 'Account-password-1'));
-        self::assertNull($this->authenticator->authenticateToken('admin@baander.app', 'salt', md5('Subsonic-password-1salt')));
+        $token = md5('Subsonic-password-1salt');
+        self::assertNull($this->authenticator->authenticateToken('admin@baander.app', 'salt', $token));
         self::assertSame(['admin@baander.app', 'admin@baander.app'], $this->refunded);
     }
 

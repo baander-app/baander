@@ -14,13 +14,19 @@ require __DIR__ . '/../vendor/autoload.php';
 
 new Dotenv()->bootEnv(__DIR__ . '/../.env');
 
-// Analysis only builds the container, but services that create their storage directory when they
-// are built fail on a host checkout, where the .env path names a directory inside the container.
-// Such a path is replaced by one under the system temp directory; it is set after bootEnv, which
-// would otherwise restore the .env value.
+// Analysis only builds the container, but some services refuse to be built from the values of a
+// checkout or an image. Their values are replaced after bootEnv, which would otherwise restore those of .env.
+//
+// A service that creates its storage directory fails on a host checkout, where the .env path names a
+// directory inside the container, so the path moves below the system temp directory.
 $conversions = (string) ($_SERVER[EnvironmentVariable::CONVERT_STORAGE_PATH] ?? '');
 if (!is_dir($conversions) && !@mkdir($conversions, 0775, true) && !is_dir($conversions)) {
     $_SERVER[EnvironmentVariable::CONVERT_STORAGE_PATH] = $_ENV[EnvironmentVariable::CONVERT_STORAGE_PATH] = sys_get_temp_dir() . '/baander-phpstan/conversions';
+}
+
+// The CI image has the .env of a fresh installation, whose TOTP key is still empty, and the cipher checks its length.
+if ('' === (string) ($_SERVER[EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY] ?? '')) {
+    $_SERVER[EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY] = $_ENV[EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY] = base64_encode(str_repeat("\0", 32));
 }
 
 $kernel = new Kernel('dev', true);
