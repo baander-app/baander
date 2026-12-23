@@ -1,5 +1,6 @@
 #include "baander/client/playback/radio_player.h"
 
+#include "baander/client/base/url.h"
 #include "baander/client/library/radio.h"
 
 #include <algorithm>
@@ -13,7 +14,7 @@ namespace {
 std::vector<std::string> streamsOf(const Json &station)
 {
     Json::Array streams = station["streams"].items();
-    std::erase_if(streams, [](const Json &stream) { return stream["url"].string().empty(); });
+    std::erase_if(streams, [](const Json &stream) { return !isWebAddress(stream["url"].string()); });
     std::ranges::stable_sort(streams, std::greater(), [](const Json &stream) { return stream["reliability"].number(); });
     std::vector<std::string> addresses;
     for (const Json &stream : streams) addresses.push_back(stream["url"].string());
@@ -53,11 +54,15 @@ void RadioPlayer::start(Choice choice)
 {
     chosen_ = std::move(choice);
     const Json &station = chosen_.station;
+    std::vector<std::string> others = chosen_.streams;
+    std::ranges::rotate(others, others.begin() + static_cast<std::ptrdiff_t>(chosen_.stream));
+    others.erase(others.begin());
     playback_.playRadio({
         .url = chosen_.streams[chosen_.stream],
         .title = station["name"].string("Radio"),
         .stationId = station["publicId"].string(),
         .artworkUrl = station["logo"].string(),
+        .others = std::move(others),
     });
 }
 
@@ -71,8 +76,12 @@ void RadioPlayer::playbackChanged(const MusicChange &change)
     if (!change.track && !change.state) return;
     if (change.track) {
         const auto &radio = playback_.radio();
+        const auto known = radio ? std::ranges::find(playing_.streams, radio->url) : playing_.streams.end();
         if (radio && !chosen_.streams.empty() && radio->url == chosen_.streams[chosen_.stream]) {
             playing_ = chosen_;
+            failed_ = false;
+        } else if (known != playing_.streams.end()) {
+            playing_.stream = static_cast<std::size_t>(known - playing_.streams.begin());
             failed_ = false;
         } else if (!playing_.station.isNull()) {
             // Music that starts and a stop from anywhere end the radio.
@@ -90,7 +99,7 @@ void RadioPlayer::playbackChanged(const MusicChange &change)
 void RadioPlayer::streamFailed()
 {
     if (playing_.station.isNull() || failed_ || playback_.state() != MusicState::Error) return;
-    if (playing_.stream + 1 < playing_.streams.size()) {
+    if (!playback_.hasGivenUp() && playing_.stream + 1 < playing_.streams.size()) {
         Choice next = playing_;
         ++next.stream;
         return start(std::move(next));

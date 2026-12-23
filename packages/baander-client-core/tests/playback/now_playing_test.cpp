@@ -200,6 +200,20 @@ TEST_CASE("a song on another device is shown and controlled there")
     CHECK_FALSE(f.item().remote);
 }
 
+TEST_CASE("a song on another device is shown after the queue here has ended")
+{
+    Fixture f;
+    f.server.addDevice("Kitchen");
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2"}, 1));
+    f.musicPlayer.playTo(199);
+    f.musicPlayer.end();
+    REQUIRE(f.musicIs(MusicState::Idle));
+    f.server.playOn("Kitchen", {"song-1", "song-2", "song-3"}, 0, 10);
+    REQUIRE(f.until([&] { return f.item().remote && f.item().playing; }));
+    CHECK(f.item().id == "song-1");
+}
+
 TEST_CASE("a party that plays here is shown with the picture it has for its members")
 {
     Fixture f;

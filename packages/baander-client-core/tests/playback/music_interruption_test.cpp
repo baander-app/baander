@@ -74,6 +74,23 @@ TEST_CASE("after two minutes without the server playback gives up, and play trie
     CHECK(f.player.opens.back().start == 60);
 }
 
+TEST_CASE("a track that was given up does not go on in a queue that another device left here")
+{
+    PlayingFixture f;
+    f.loseServer();
+    f.advance(3min);
+    REQUIRE(f.playback->state() == MusicState::Error);
+    f.playback->mirrorQueue(songs({"x", "y"}), 1, true);
+    f.playback->endMirror(true);
+    CHECK(f.playback->state() == MusicState::Idle);
+    CHECK(f.playback->position() == 0);
+    f.down = false;
+    f.playback->play();
+    f.run();
+    CHECK(f.playing() == "y");
+    CHECK(f.player.opens.back().start == 0);
+}
+
 TEST_CASE("pausing and seeking act on an interrupted track")
 {
     PlayingFixture f;

@@ -297,6 +297,20 @@ TEST_CASE("another account finds nothing playing and its own queue")
     CHECK(f.queued() == Strings{"s1"});
 }
 
+TEST_CASE("the play history names the device, whoever uses it")
+{
+    WholeDevice f;
+    f.music.setLocalPlayback(true, "tablet");
+    PlaybackAccount account = f.account();
+    SUBCASE("with playback of its own") { account.local = true; }
+    SUBCASE("as a box") { account.local = false; }
+    f.coordinator.setAccount(account);
+    REQUIRE(f.playSongs({"s1"}));
+    REQUIRE(f.until([&] { return f.asked("/api/activity/play") == 1; }));
+    const auto play = std::ranges::find(f.server.requests, std::string("/api/activity/play"), &FakePlaybackServer::Request::path);
+    CHECK(play->body["platform"].string() == "tablet");
+}
+
 TEST_CASE("a member of a box finds nothing of the member before")
 {
     WholeDevice f;
@@ -311,7 +325,8 @@ TEST_CASE("a member of a box finds nothing of the member before")
     member.api = nullptr;
     f.coordinator.setAccount(member);
     CHECK(f.queued() == Strings{"s1"});
-    member.name = "bob";
+    SUBCASE("who follows") { member.name = "bob"; }
+    SUBCASE("when nobody follows") { member.name.clear(); }
     f.coordinator.setAccount(member);
     CHECK(f.queued().empty());
     CHECK(f.music.state() == MusicState::Idle);

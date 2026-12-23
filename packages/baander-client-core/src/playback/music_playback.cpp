@@ -2,6 +2,7 @@
 
 #include "baander/client/api/fetch.h"
 #include "baander/client/base/text.h"
+#include "baander/client/base/url.h"
 #include "baander/client/media/equalizer_chain.h"
 
 #include <algorithm>
@@ -27,6 +28,8 @@ constexpr const char *kCannotPlay = "The track could not be played.";
 constexpr const char *kRadioCannotPlay = "The radio stream could not be played.";
 /** A server that takes the connection and sends nothing keeps the player waiting without an end. */
 constexpr seconds kRadioStartsWithin{30};
+/** Some stations send a short message, for example that they cannot be heard in this country, and end. */
+constexpr double kRadioPlayedAfterSeconds = 30;
 
 std::string idOf(const Json &track)
 {
@@ -87,6 +90,8 @@ MusicPlayback::MusicPlayback(Loop &loop, Player &player, Storage &storage, Log &
     , client_(std::move(client))
     , fadeTimer_(loop, [this] { const Update update(*this); tickFade(); })
     , recovery_(loop, [this](std::function<void(bool)> done) {
+        // A station does not depend on this server.
+        if (radio_) return scope_.post(loop_, [done = std::move(done)] { done(true); });
         if (api_ == nullptr) return done(false);
         api_->checkLive(std::move(done));
     })
@@ -97,7 +102,11 @@ MusicPlayback::MusicPlayback(Loop &loop, Player &player, Storage &storage, Log &
     player_.setHandlers(handlers());
 
     scope_.connect(recovery_.workingChanged, [this] { const Update update(*this); change_.recovering = true; });
-    scope_.connect(recovery_.loadRequested, [this](double position) { const Update update(*this); load(position); });
+    scope_.connect(recovery_.loadRequested, [this](double position) {
+        const Update update(*this);
+        if (radio_) reopenRadio();
+        else load(position);
+    });
     scope_.connect(recovery_.sourceFailed, [this](double position) { const Update update(*this); retrySource(position); });
     scope_.connect(recovery_.gaveUp, [this] {
         const Update update(*this);
@@ -245,6 +254,7 @@ void MusicPlayback::setAccount(const std::string &account)
     changingQueue_ = true;
     const Json stored = queueStore_.open(account);
     changingQueue_ = false;
+    mirroring_ = false;
     reshuffle();
     if (!account.empty()) setPlayerPreferences(PlayerPreferences::fromPayload(stored["preferences"]));
     outputs_.restore(stored["audioOutput"]);
@@ -343,6 +353,7 @@ void MusicPlayback::mirrorQueue(Json::Array tracks, int index, bool playing)
 {
     const Update update(*this);
     queueStore_.hold();
+    mirroring_ = true;
     showQueue(std::move(tracks), index);
     showPlaying(playing);
     change_.track = true;
@@ -351,6 +362,9 @@ void MusicPlayback::mirrorQueue(Json::Array tracks, int index, bool playing)
 void MusicPlayback::endMirror(bool keepShown)
 {
     const Update update(*this);
+    // What ended or failed here was a track of the queue that now goes.
+    if (keepShown && showsOtherDevice()) stop();
+    mirroring_ = false;
     changingQueue_ = true;
     queueStore_.release(keepShown);
     changingQueue_ = false;
@@ -416,8 +430,8 @@ bool MusicPlayback::editQueue(Json::Array tracks, int currentIndex)
         if (trackAt(next) == fadingIn) {
             items_[fade_->item].index = next;
         } else {
-            cancelFade();
             fadeAsked_ = false;
+            giveUpFade();
         }
     }
     replanFollowing();
@@ -545,6 +559,10 @@ void MusicPlayback::resume()
         recovery_.resume();
         return;
     }
+    if (radio_ && current_ == 0) {
+        openRadio();
+        return;
+    }
     change_.exactness = true;
     setState(started_ ? MusicState::Playing : MusicState::Loading);
     if (current_ != 0) player_.setPaused(current_, false);
@@ -575,7 +593,7 @@ void MusicPlayback::previous()
     if (radio_ || (queue.tracks.empty() && !party_)) return;
     const int index = previousIndex(sizeOf(queue.tracks), queue.currentIndex, availableIn(queue.tracks));
     if (offered(Action::Previous, 0, index) || party_) return;
-    if (local_ && position_ > kRestartAfterSeconds) return seek(0);
+    if (local_ && state_ != MusicState::Error && position_ > kRestartAfterSeconds) return seek(0);
     // Only local playback goes from the first track to the last.
     if (index >= 0 && (local_ || queue.currentIndex > 0)) startTrack(index);
 }
@@ -586,13 +604,14 @@ void MusicPlayback::seek(double seconds)
     const std::string id = track();
     if (id.empty() || state_ == MusicState::Idle || (state_ == MusicState::Error && !recovery_.isActive())) return;
     const Update update(*this);
+    const bool hasEnded = fade_ && fade_->currentEnd;
     cancelFade();
     fadeAsked_ = false;
     position_ = duration_ > 0 ? std::clamp(seconds, 0.0, duration_) : std::max(0.0, seconds);
     change_.position = true;
     if (recovery_.moveTo(position_)) return;
     // An encode has no position before the whole of it has arrived, so the item is opened again and waits for it.
-    if (!started_ || (sources_.isEncoded(id) && !sources_.isWhole(id))) return load(position_);
+    if (hasEnded || !started_ || (sources_.isEncoded(id) && !sources_.isWhole(id))) return load(position_);
     settling_ = true;
     player_.seek(current_, position_);
 }
@@ -696,7 +715,7 @@ void MusicPlayback::setPlayerPreferences(const PlayerPreferences &preferences)
     }
     if (shuffled) reshuffle();
     else if (repeated) queue_->setOrder(queue_->state().shuffleOrder, repeat());
-    if (!fades()) cancelFade();
+    if (!fades()) giveUpFade();
     updateSound();
     if (preferences.crossfadeEnabled != previous.crossfadeEnabled || shuffled || repeated) replanFollowing();
     queueStore_.saveLater();
@@ -731,7 +750,8 @@ Json MusicPlayback::currentTrack() const
     }
     if (party_) return party_->track;
     const Json::Array &tracks = queue_->state().tracks;
-    return index_ < 0 || index_ >= sizeOf(tracks) ? Json() : tracks[static_cast<std::size_t>(index_)];
+    const int index = currentIndex();
+    return index < 0 || index >= sizeOf(tracks) ? Json() : tracks[static_cast<std::size_t>(index)];
 }
 
 int MusicPlayback::following(int index) const
@@ -925,7 +945,7 @@ void MusicPlayback::adopt(ItemId id)
 void MusicPlayback::goOn()
 {
     const int next = repeat() == RepeatMode::One ? index_ : following(index_);
-    if (next >= 0) startTrack(next);
+    if (next >= 0) startTrack(next, 0, paused_);
     else finish();
 }
 
@@ -985,7 +1005,7 @@ void MusicPlayback::recordPlay()
 bool MusicPlayback::playRadio(const RadioStream &stream)
 {
     const Update update(*this);
-    if (trimmed(stream.url).empty()) {
+    if (!isWebAddress(stream.url)) {
         fail("The radio station has no stream URL.");
         return false;
     }
@@ -1002,31 +1022,59 @@ bool MusicPlayback::playRadio(const RadioStream &stream)
     recovery_.cancel();
     radio_ = stream;
     radio_->title = trimmed(stream.title).empty() ? stream.url : std::string(trimmed(stream.title));
+    radioPlayed_ = false;
     index_ = -1;
+    paused_ = false;
+    duration_ = 0;
+    change_.track = change_.duration = change_.paused = true;
+    const bool opened = openRadio();
+    showPlaying(false);
+    return opened;
+}
+
+bool MusicPlayback::openRadio()
+{
     items_.clear();
     following_.clear();
     current_ = 0;
     started_ = false;
     settling_ = true;
     waiting_ = false;
-    paused_ = false;
     position_ = 0;
-    duration_ = 0;
+    change_.position = true;
     errorMessage_.clear();
     errorReason_.clear();
     setState(MusicState::Loading);
     stall_.stop();
     updateStall();
-    change_.track = change_.position = change_.duration = change_.paused = true;
-    showPlaying(false);
     updateSound();
-    const PlayerItem item = newItem({}, stream.url, 0, -1);
+    const PlayerItem item = newItem({}, radio_->url, 0, -1);
     if (const auto opened = player_.open(item, false); !opened) {
         fail(opened.error().empty() ? kRadioCannotPlay : opened.error());
         return false;
     }
     current_ = open_ = item.id;
     return true;
+}
+
+void MusicPlayback::reopenRadio()
+{
+    std::vector<std::string> &others = radio_->others;
+    if (std::exchange(radioRetried_, true) && !others.empty()) {
+        std::swap(radio_->url, others.front());
+        std::ranges::rotate(others, std::next(others.begin()));
+        change_.track = true;
+    }
+    openRadio();
+}
+
+void MusicPlayback::radioDropped(const char *message)
+{
+    if (!local_ || !radioPlayed_) return fail(message);
+    release();
+    setState(MusicState::Loading);
+    if (!recovery_.isActive()) radioRetried_ = false;
+    recovery_.interrupted(MusicRecovery::Cause::Stall, 0);
 }
 
 void MusicPlayback::leaveRadio()
@@ -1111,6 +1159,7 @@ void MusicPlayback::moved(ItemId id, double position)
     if (id != current_ || !started_ || !std::isfinite(position)) return;
     position_ = std::max(0.0, position);
     change_.position = true;
+    if (radio_ && position_ > kRadioPlayedAfterSeconds) radioPlayed_ = true;
     if (recovery_.isActive() && position_ > recovery_.position() + kRecoveredAfterSeconds) recovery_.cancel();
     maybeFade();
 }
@@ -1164,13 +1213,18 @@ void MusicPlayback::ended(ItemId id, PlayerEnd end)
     if (fade_ && fade_->item == id) {
         // The current track plays to its end, and one that failed is tried again after it.
         if (end == PlayerEnd::Finished) fade_->ended = true;
-        else cancelFade();
+        else giveUpFade();
         return;
     }
+    // A paused station makes no sound, and resume() opens it again.
+    if (radio_ && paused_) return release();
     // No other version of the track would sound either.
     if (end == PlayerEnd::NoOutput) return fail("No sound output could be opened. Check the audio output, then press play.");
-    if (radio_) return fail(end == PlayerEnd::Failed ? kRadioCannotPlay : "The radio stream ended.");
-    if (fade_) return;
+    if (radio_) return radioDropped(end == PlayerEnd::Failed ? kRadioCannotPlay : "The radio stream ended.");
+    if (fade_) {
+        if (id == current_) fade_->currentEnd = end;
+        return;
+    }
     if (id != current_) {
         // An item that ends before it became the current one has failed.
         if (items_[id].index < 0) return;
@@ -1243,7 +1297,7 @@ void MusicPlayback::updateStall()
 void MusicPlayback::stalled()
 {
     const Update update(*this);
-    if (radio_) fail(kRadioCannotPlay);
+    if (radio_) radioDropped(kRadioCannotPlay);
     else interrupted(MusicRecovery::Cause::Stall, position_);
 }
 
@@ -1288,7 +1342,7 @@ void MusicPlayback::startFade(int next, const std::string &address)
         fadeAsked_ = false;
         return;
     }
-    const double length = std::min(playerPreferences_.crossfadeDuration, duration_);
+    const double length = std::min(playerPreferences_.crossfadeDuration, duration_ - position_);
     fade_ = Fade{.item = item.id, .length = std::max(milliseconds(1), milliseconds(std::llround(length * 1000))), .since = loop_.now()};
     fadeTimer_.repeat(kFadeTick);
     change_.crossfade = true;
@@ -1363,6 +1417,14 @@ void MusicPlayback::cancelFade()
     items_.erase(item);
     player_.setLevel(current_, levelOf(track()));
     change_.crossfade = true;
+}
+
+void MusicPlayback::giveUpFade()
+{
+    if (!fade_) return;
+    const std::optional<PlayerEnd> end = fade_->currentEnd;
+    cancelFade();
+    if (end) ended(current_, *end);
 }
 
 // The sound.

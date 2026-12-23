@@ -129,7 +129,8 @@ bool PlaybackCoordinator::isSameAccount(const PlaybackAccount &account) const
 {
     if (account_.local != account.local) return false;
     const bool named = !account_.name.empty() && !account.name.empty();
-    return named ? account_.name == account.name : account_.api == account.api;
+    // Without either there is nobody to compare.
+    return named ? account_.name == account.name : account_.api != nullptr && account_.api == account.api;
 }
 
 void PlaybackCoordinator::setAccount(PlaybackAccount account)
@@ -162,7 +163,7 @@ void PlaybackCoordinator::bind()
     parts_.commands.setLocalPlayback(account_.local);
     parts_.commands.setApiClient(api);
     players_.songs.setApiClient(api);
-    players_.music.setLocalPlayback(account_.local, account_.local ? "desktop" : "tv");
+    players_.music.setLocalPlayback(account_.local);
     players_.music.setApiClient(api);
     players_.radio.setApiClient(api);
     players_.video.setApiClient(api);

@@ -11,6 +11,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <string>
@@ -170,6 +171,17 @@ TEST_CASE("an app starts a queue, skips in it and hears of each step")
     CHECK(app.call("playback.setVolume", Json::object({{"volume", 0.4}})).empty());
     CHECK(app.player.volume == doctest::Approx(0.4));
     CHECK(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.client()->name == "Living room"; }));
+}
+
+TEST_CASE("the play history names the app's device")
+{
+    App app;
+    CHECK(app.call("queue.start", app.album({"song-1"})).empty());
+    REQUIRE(app.plays("The song-1"));
+    app.clock.settle();
+    const auto play = std::ranges::find(app.server.requests, std::string("/api/activity/play"), &FakePlaybackServer::Request::path);
+    REQUIRE(play != app.server.requests.end());
+    CHECK(play->body["platform"].string() == "tv");
 }
 
 TEST_CASE("a film ends the music and keeps its queue")

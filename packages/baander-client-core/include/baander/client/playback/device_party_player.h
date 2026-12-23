@@ -53,6 +53,8 @@ private:
     /** Without a party ID there is none to play for. */
     PartyMedia media_;
     bool looksUp_ = false;
+    /** Where the song that is looked up starts. */
+    double startsAt_ = 0;
     bool ready_ = false;
     bool ended_ = false;
     /** play() came while the media loaded, which a video cannot take before it is ready. */

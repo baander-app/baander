@@ -228,6 +228,19 @@ TEST_CASE("previous starts a track again that has played for a while")
     CHECK(f.playback->currentIndex() == 1);
 }
 
+TEST_CASE("previous leaves a track that failed, however long it had played")
+{
+    Fixture f;
+    f.start(songs({"a", "b"}), 1);
+    f.player.playTo(5);
+    f.player.end(PlayerEnd::NoOutput);
+    REQUIRE(f.playback->state() == MusicState::Error);
+    f.playback->previous();
+    f.run();
+    CHECK(f.shown() == "a");
+    CHECK(f.playback->state() == MusicState::Playing);
+}
+
 TEST_CASE("a client of a television leaves volume, order and reconnecting to its device")
 {
     Fixture f;
@@ -467,6 +480,36 @@ TEST_CASE("the queue of another device is shown and leaves the own one as it is"
     f.restart();
     f.playback->setAccount(kAnna);
     CHECK(f.queue.currentTrack()["publicId"].string() == "y");
+}
+
+TEST_CASE("the queue of another device shows its own track after the one here ended or failed")
+{
+    Fixture f;
+    f.start({song("a", 200), song("b", 200)}, 1);
+    SUBCASE("ended")
+    {
+        f.player.playTo(199);
+        f.player.end();
+        REQUIRE(f.playback->state() == MusicState::Idle);
+    }
+    SUBCASE("failed")
+    {
+        f.player.playTo(60);
+        f.player.end(PlayerEnd::NoOutput);
+        REQUIRE(f.playback->state() == MusicState::Error);
+    }
+    f.playback->mirrorQueue(songs({"x", "y", "z"}), 0, true);
+    CHECK(f.shown() == "x");
+    CHECK(f.playback->currentIndex() == 0);
+    f.playback->mirrorQueue(songs({"x", "y", "z"}), 2, true);
+    CHECK(f.shown() == "z");
+    f.playback->endMirror(false);
+    CHECK(f.shown() == "b");
+    CHECK(f.playback->currentIndex() == 1);
+
+    f.playback->mirrorQueue(songs({"x", "y", "z"}), 0, true);
+    f.playback->setAccount(kAnna);
+    CHECK(f.playback->currentIndex() == -1);
 }
 
 TEST_CASE("showing the same queue again keeps the order it is shuffled in")

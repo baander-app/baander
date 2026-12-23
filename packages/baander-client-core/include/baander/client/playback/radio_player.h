@@ -16,8 +16,8 @@
 namespace baander::client {
 
 /**
- * Plays radio stations. It goes on to the station's next stream when one fails, and tells the server which
- * station the member listens to.
+ * Plays radio stations. It goes on to the station's next stream when one fails that has not played, and tells
+ * the server which station the member listens to. The playback connects one that has played again.
  */
 class RadioPlayer
 {

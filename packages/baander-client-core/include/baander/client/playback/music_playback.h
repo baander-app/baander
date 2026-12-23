@@ -81,6 +81,8 @@ struct RadioStream
     std::string stationId;
     /** The station's logo. */
     std::string artworkUrl;
+    /** The station's other streams, for when this one has played and drops, in the order to try them. */
+    std::vector<std::string> others{};
 };
 
 /**
@@ -93,7 +95,8 @@ struct RadioStream
  * the output that was chosen. A television's client leaves these to its device.
  *
  * It asks a PlaybackAuthority before it carries out what the listener wants. A radio stream asks only
- * before it starts, because no other device can play it.
+ * before it starts, because no other device can play it. A stream that has played and drops is connected
+ * again as a track is, in turn with the station's others; one that never played is the caller's to replace.
  */
 class MusicPlayback
 {
@@ -121,6 +124,8 @@ public:
     void setLoudnessMeter(LoudnessMeter *meter);
     /** `platform` names the device in the play history. */
     void setLocalPlayback(bool local, std::string platform);
+    /** The same device plays for another account. */
+    void setLocalPlayback(bool local) { setLocalPlayback(local, platform_); }
     /** The account whose queue and preferences this device keeps; an empty one keeps nothing. */
     void setAccount(const std::string &account);
     /** Keeps the outputs up to date from now on, also before anything has played. */
@@ -154,7 +159,7 @@ public:
     void resume();
     void togglePause();
     void next();
-    /** Goes back one track; local playback first restarts one that has played for over three seconds. */
+    /** Goes back one track; local playback first restarts one that has played for over three seconds, unless it failed. */
     void previous();
     void stop();
     void seek(double seconds);
@@ -199,8 +204,14 @@ public:
     /** The current track was interrupted and is being connected again. */
     bool isRecovering() const { return recovery_.isWorking(); }
 
-    /** The place of the current track in the queue; -1 when nothing or something else plays. */
-    int currentIndex() const { return index_; }
+    /** The attempts to connect again have all failed. */
+    bool hasGivenUp() const { return state_ == MusicState::Error && recovery_.isActive(); }
+
+    /**
+     * The place of the current track in the queue; -1 when nothing or something else plays. In the queue of
+     * another device it is that one's track.
+     */
+    int currentIndex() const { return showsOtherDevice() ? queue_->state().currentIndex : index_; }
     /** The track, the party's track, or the radio station in the form of a track. Null when nothing plays. */
     Json currentTrack() const;
     const std::optional<RadioStream> &radio() const { return radio_; }
@@ -267,6 +278,8 @@ private:
         bool waiting = false;
         /** The item is shorter than the fade. */
         bool ended = false;
+        /** How the current track ended meanwhile. It counts only if the fade is given up. */
+        std::optional<PlayerEnd> currentEnd{};
         double duration = 0;
     };
 
@@ -313,6 +326,11 @@ private:
     std::string track() const;
     /** What plays is a radio stream or a party's track, not one of the queue. */
     bool isBesideQueue() const { return radio_ || party_; }
+    /** The queue is another device's and nothing plays here, so `index_` belongs to the queue that is held back. */
+    bool showsOtherDevice() const
+    {
+        return mirroring_ && !isBesideQueue() && (state_ == MusicState::Idle || state_ == MusicState::Error);
+    }
     /** The place of the track that plays after this one; -1 where the queue ends. */
     int following(int index) const;
 
@@ -344,6 +362,11 @@ private:
     void extendFollowing();
     void replanFollowing();
 
+    bool openRadio();
+    /** Opens the stream that dropped once more, and after that the station's others in turn. */
+    void reopenRadio();
+    void radioDropped(const char *message);
+
     bool endedEarly();
     void interrupted(MusicRecovery::Cause cause, double position);
     /** Asks for the source again: an encode, unless only the address had expired. */
@@ -359,6 +382,8 @@ private:
     void setFadeLevels();
     void finishFade();
     void cancelFade();
+    /** Cancels the fade while the current track stays, which ends now if it did so during the fade. */
+    void giveUpFade();
     void pauseFade(bool paused);
 
     bool isProcessed() const;
@@ -402,6 +427,10 @@ private:
     std::string errorReason_;
     int index_ = -1;
     std::optional<RadioStream> radio_;
+    /** The station has played, so a drop is worth more attempts. */
+    bool radioPlayed_ = false;
+    /** The stream that dropped has had its second try. */
+    bool radioRetried_ = false;
     std::optional<Party> party_;
     std::optional<OwnTrack> own_;
     double position_ = 0;
@@ -428,6 +457,8 @@ private:
     std::uint64_t plan_ = 0;
     /** The queue changes because of this object. */
     bool changingQueue_ = false;
+    /** The queue is the one another device plays. */
+    bool mirroring_ = false;
 
     std::vector<SoundStage> sound_;
     double normalizationGainDb_ = 0;

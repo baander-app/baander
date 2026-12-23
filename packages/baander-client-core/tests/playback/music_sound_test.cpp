@@ -351,6 +351,102 @@ TEST_CASE("a next track that fails during a fade is tried again after the curren
     CHECK(f.playback->state() == MusicState::Playing);
 }
 
+TEST_CASE("a fade that begins late lasts for the rest of the track")
+{
+    FadeFixture f;
+    f.playback->seek(9);
+    f.player.playTo(9);
+    f.run();
+    REQUIRE(f.playback->isCrossfading());
+    f.advance(500ms);
+    CHECK(f.playback->crossfadeProgress() == doctest::Approx(0.5).epsilon(0.03));
+    f.advance(500ms);
+    CHECK_FALSE(f.playback->isCrossfading());
+    CHECK(f.shown() == "b");
+}
+
+TEST_CASE("a seek during a fade opens the track again that has ended")
+{
+    FadeFixture f;
+    f.fade();
+    f.player.playTo(9.9);
+    f.player.end();
+    SUBCASE("and plays it")
+    {
+        f.playback->seek(1);
+        f.run();
+        CHECK(f.playback->state() == MusicState::Playing);
+        CHECK_FALSE(f.player.items.at(0).paused);
+    }
+    SUBCASE("and keeps a pause")
+    {
+        f.playback->pause();
+        f.playback->seek(1);
+        f.run();
+        CHECK(f.playback->state() == MusicState::Paused);
+        CHECK(f.player.items.at(0).paused);
+    }
+    CHECK(f.playing() == "a");
+    CHECK(f.player.opens.back().start == 1);
+    CHECK_FALSE(f.player.beside);
+}
+
+TEST_CASE("playback goes on when a fade is ended after its track")
+{
+    FadeFixture f;
+    f.fade();
+    const ItemId next = f.player.beside->opened.id;
+    f.player.playTo(9.9);
+    f.player.end();
+    CHECK(f.playback->isCrossfading());
+    SUBCASE("by an edit")
+    {
+        CHECK(f.playback->removeFromQueue(1));
+        f.run();
+        CHECK(f.playing() == "c");
+        CHECK(f.playback->state() == MusicState::Playing);
+    }
+    SUBCASE("by an edit during a pause")
+    {
+        f.playback->pause();
+        CHECK(f.playback->removeFromQueue(1));
+        f.run();
+        CHECK(f.playing() == "c");
+        CHECK(f.playback->state() == MusicState::Paused);
+        CHECK(f.player.items.at(0).paused);
+    }
+    SUBCASE("by a next track that fails")
+    {
+        f.player.handlers().ended(next, PlayerEnd::Failed);
+        f.run();
+        CHECK(f.playing() == "b");
+        CHECK(f.playback->state() == MusicState::Playing);
+    }
+    SUBCASE("by the setting")
+    {
+        f.prefer([](PlayerPreferences &preferences) { preferences.crossfadeEnabled = false; });
+        f.run();
+        CHECK(f.inPlayer() == Ids{"b", "c"});
+        CHECK(f.playback->state() == MusicState::Playing);
+    }
+    CHECK_FALSE(f.playback->isCrossfading());
+}
+
+TEST_CASE("a track that fails during a fade goes on where it was when the next one fails too")
+{
+    FadeFixture f;
+    f.fade();
+    const ItemId next = f.player.beside->opened.id;
+    f.down = true;
+    f.player.end(PlayerEnd::Failed);
+    f.player.handlers().ended(next, PlayerEnd::Failed);
+    CHECK(f.playback->isRecovering());
+    f.down = false;
+    f.advance(20s);
+    CHECK(f.player.opens.at(1).start == 5);
+    CHECK(f.trackOf(f.player.opens.at(1)) == "a");
+}
+
 TEST_CASE("the audible settings are what plays")
 {
     Fixture f;

@@ -104,6 +104,27 @@ TEST_CASE("a song that is looked up when the party moves on is not played")
     CHECK_FALSE(std::ranges::any_of(f.musicPlayer.opens, [](const PlayerItem &item) { return item.url.ends_with("/song-10"); }));
 }
 
+TEST_CASE("the party may seek while its song is looked up, which leaves the own song alone")
+{
+    WholeDevice f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1"}));
+    REQUIRE(f.until([&] { return f.server.clientIsActive(); }));
+    f.musicPlayer.playTo(42);
+    const auto party = f.server.intercept;
+    f.server.intercept = [&](const FakePlaybackServer::Request &request) -> std::optional<FakePlaybackServer::Reply> {
+        if (request.path != "/api/songs/") return party(request);
+        return FakePlaybackServer::Reply{.status = 503, .body = {}, .delay = 2s};
+    };
+    f.partyPlayer.load({.party = f.party.id, .mediaId = "song-10", .title = "Fernando"}, 5);
+    f.clock.advance(1s);
+    REQUIRE(f.partyPlayer.state().load == Load::Loading);
+    f.partyPlayer.seek(30);
+    CHECK(f.music.position() == 42);
+    REQUIRE(f.until([&] { return f.opened(f.musicPlayer) == "song-10"; }));
+    CHECK(isNear(f.musicPlayer.opens.back().start, 30));
+}
+
 TEST_CASE("a song that ended plays again when the party goes back")
 {
     WholeDevice f;

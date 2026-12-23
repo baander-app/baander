@@ -48,9 +48,10 @@ void DevicePartyPlayer::load(const PartyMedia &media, double position)
 void DevicePartyPlayer::loadSong(double position)
 {
     looksUp_ = true;
+    startsAt_ = position;
     // The party has moved on from the song before this one.
     players_.music.pause();
-    players_.songs.resolve({media_.mediaId}, lookup_.callback([this, position](bool) {
+    players_.songs.resolve({media_.mediaId}, lookup_.callback([this](bool) {
         looksUp_ = false;
         Json track = players_.songs.tracks({media_.mediaId}).front();
         // A party also plays songs that are in no library of the member; it names them itself.
@@ -58,7 +59,7 @@ void DevicePartyPlayer::loadSong(double position)
             track = Json::object({{"publicId", media_.mediaId}, {"title", media_.title}, {"artistName", media_.subtitle},
                                   {"subtitle", media_.subtitle}, {"length", media_.duration}});
         }
-        players_.music.loadPartyTrack(media_.party, std::move(track), position);
+        players_.music.loadPartyTrack(media_.party, std::move(track), startsAt_);
     }));
 }
 
@@ -93,6 +94,11 @@ void DevicePartyPlayer::pause()
 
 void DevicePartyPlayer::seek(double position)
 {
+    if (looksUp_) {
+        // The music player still has the song before this one, which may be the listener's own.
+        startsAt_ = position;
+        return;
+    }
     if (state().ended) return load(PartyMedia(media_), position);
     const PlaybackAuthority::Driver driver(players_.authority);
     if (hasSong()) players_.music.seek(position);
