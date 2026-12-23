@@ -25,4 +25,13 @@ final class TrackLanguageTest extends TestCase
     {
         self::assertSame($code, TrackLanguage::code($tag));
     }
+
+    #[TestWith(['rum', 'rum', ''])]
+    #[TestWith(['und', 'und', ''])]
+    #[TestWith(['Romanian', 'rum', 'Romanian'])]
+    #[TestWith(['', 'rum', ''])]
+    public function testATitleThatRepeatsTheLanguageTagIsNoTitle(string $title, string $tag, string $written): void
+    {
+        self::assertSame($written, TrackLanguage::title($title, $tag));
+    }
 }

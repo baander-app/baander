@@ -303,7 +303,7 @@ final class OfflineDownloadEncodeMediaTest extends TestCase
     {
         $source = $this->source(
             ['-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=2', '-f', 'lavfi', '-i', 'sine=r=48000:d=2,aformat=channel_layouts=stereo'],
-            ['-map', '0', '-map', '1', '-map', '1', '-c:a:0', 'ac3', '-c:a:1', 'libvorbis', '-metadata:s:a:0', 'language=pt-BR', '-metadata:s:a:1', 'language=en'],
+            ['-map', '0', '-map', '1', '-map', '1', '-c:a:0', 'ac3', '-c:a:1', 'libvorbis', '-metadata:s:a:0', 'language=pt-BR', '-metadata:s:a:1', 'language=en', '-metadata:s:a:1', 'title=Commentary'],
         );
         $video = Video::create($source, 'content');
         $request = $this->encodeRequest($video, $source, ['audioStreams' => [1, 2], 'copiedAudioStreams' => [2]]);
@@ -313,6 +313,7 @@ final class OfflineDownloadEncodeMediaTest extends TestCase
         $streams = self::probe($request->output)['streams'];
         self::assertSame(['h264', 'aac', 'aac'], array_column($streams, 'codec_name'));
         self::assertSame(['por', 'eng'], [$streams[1]['tags']['language'] ?? 'und', $streams[2]['tags']['language'] ?? 'und'], 'MP4 holds only three-letter codes.');
+        self::assertSame([null, 'Commentary'], [$streams[1]['tags']['name'] ?? null, $streams[2]['tags']['name'] ?? null]);
     }
 
     public function testTheEstimatePredictsACopiedTrackAtItsOwnRateThoughItsContainerStatesNone(): void

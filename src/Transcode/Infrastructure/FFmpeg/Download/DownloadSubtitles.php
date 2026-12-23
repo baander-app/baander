@@ -83,7 +83,8 @@ final readonly class DownloadSubtitles
             }
             $path = self::path($request->workDirectory, $asset, 'vtt');
             $wanted[$path] = [$asset, 'vtt'];
-            $tracks[] = new MuxTrack($path, TrackLanguage::code($rows[$key]['language']), $rows[$key]['title'], $position === 0, $rows[$key]['isForced'], $rows[$key]['isSdh']);
+            ['language' => $language, 'title' => $title, 'isForced' => $forced, 'isSdh' => $sdh] = $rows[$key];
+            $tracks[] = new MuxTrack($path, TrackLanguage::code($language), TrackLanguage::title($title, $language), $position === 0, $forced, $sdh);
         }
         $drawn = $request->burnInSubtitle === null ? null : $this->asset($id, $request->burnInSubtitle) ?? throw self::changed($request->burnInSubtitle);
         $drawnPath = '';

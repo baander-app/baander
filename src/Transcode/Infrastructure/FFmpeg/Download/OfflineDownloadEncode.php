@@ -395,7 +395,7 @@ final readonly class OfflineDownloadEncode
                 $done = intdiv(100 * (count($tracks) + 1), count($request->audioStreams));
                 $monitor->progress(OfflineEncodeStage::Audio, $done);
             }
-            $tracks[] = new MuxTrack($path, TrackLanguage::code($track->language), $track->title, $position === 0);
+            $tracks[] = new MuxTrack($path, TrackLanguage::code($track->language), TrackLanguage::title($track->title, $track->language), $position === 0);
         }
 
         return $tracks;

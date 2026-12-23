@@ -71,7 +71,7 @@ final class DownloadSubtitleMediaTest extends TestCase
         file_put_contents($sidecar, sprintf("1\n00:00:%1\$02d,000 --> 00:00:%2\$02d,000\nGrüße\n", $audioFirst ? 5 : 1, $audioFirst ? 6 : 2));
         $video = Video::create($source, 'content');
         $inventory = $this->inventory($video, $source, [
-            'srt' => ['asset' => ['codec' => 'subrip', 'sourceKind' => 'embedded', 'streamIndex' => 2], 'row' => ['language' => 'en', 'title' => 'English']],
+            'srt' => ['asset' => ['codec' => 'subrip', 'sourceKind' => 'embedded', 'streamIndex' => 2], 'row' => ['language' => 'en', 'title' => 'en']],
             'ass' => ['asset' => ['codec' => 'ass', 'sourceKind' => 'embedded', 'streamIndex' => 3], 'row' => ['language' => 'dan', 'title' => 'Dansk (for hørehæmmede)', 'isSdh' => true]],
             'side' => ['asset' => ['codec' => 'subrip', 'sourceKind' => 'sidecar', 'libraryId' => new Uuid(), 'resolvedPath' => $sidecar, 'sidecarContentDigest' => hash_file('xxh3', $sidecar)], 'row' => ['language' => 'de', 'title' => 'Deutsch', 'isForced' => true]],
         ]);
@@ -82,10 +82,10 @@ final class DownloadSubtitleMediaTest extends TestCase
         $tracks = array_values(array_filter(self::probe($request->output)['streams'], static fn (array $stream): bool => $stream['codec_type'] === 'subtitle'));
         self::assertSame([
             ['mov_text', 'deu', 'Deutsch', 1, 1, 0],
-            ['mov_text', 'eng', 'English', 0, 0, 0],
+            ['mov_text', 'eng', null, 0, 0, 0],
             ['mov_text', 'dan', 'Dansk (for hørehæmmede)', 0, 0, 1],
         ], array_map(static fn (array $stream): array => [
-            $stream['codec_name'], $stream['tags']['language'], $stream['tags']['name'],
+            $stream['codec_name'], $stream['tags']['language'], $stream['tags']['name'] ?? null,
             $stream['disposition']['default'], $stream['disposition']['forced'], $stream['disposition']['hearing_impaired'],
         ], $tracks));
         self::assertSame(["00:00:01,000 --> 00:00:02,000\nGrüße"], $this->cues($request->output, 0));

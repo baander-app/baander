@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg\Download;
 
-/** The three-letter language codes an MP4 track carries. */
+/** The three-letter language code and the title an MP4 track carries. */
 final class TrackLanguage
 {
     /** ISO 639-1 codes with their ISO 639-2 terminology codes. */
@@ -44,5 +44,11 @@ final class TrackLanguage
             preg_match('/^[a-z]{3}$/D', $language) === 1 => $language,
             default => 'und',
         };
+    }
+
+    /** The track's title, empty for a track without one, which the library's probe titles with its language tag. */
+    public static function title(string $title, string $tag): string
+    {
+        return $title === $tag ? '' : $title;
     }
 }
