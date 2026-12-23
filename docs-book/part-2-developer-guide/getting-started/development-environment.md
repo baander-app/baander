@@ -84,6 +84,7 @@ Run these commands from the repository root:
 |---------|--------|
 | `make dev-up` | Start or resume `https://baander.test` and enable automatic remote-master updates |
 | `make dev-down` | Disable automatic updates and stop the persistent instance, retaining data |
+| `make dev-reset OPTIONS=--delete-data` | Stop the persistent instance and delete its data; the next `make dev-up` starts it empty |
 | `make dev-status` | Inspect persistent revisions, readiness, updater state and failures |
 | `make preview-up` | Start this worktree's preview and refresh its worker snapshot |
 | `make preview-down` | Stop this worktree's preview, retaining data |
@@ -95,9 +96,10 @@ accounts. Subsequent starts reuse that identity and data. In the default `hmac` 
 every start also gives the instance's secrets volume an access token secret when it has
 none, so an instance created when access tokens were RSA-signed switches to HMAC at its
 next start; its users' access tokens end then, and their sessions continue by
-refreshing. Lifecycle commands do not reset databases; only `make preview-remove`
-deletes a preview's data. It removes the Docker volumes named after the preview's
-Compose project and leaves host media directories and other instances' volumes alone.
+refreshing. Only two commands delete data, `make preview-remove` for a preview and
+`make dev-reset` for the persistent instance. Both remove the Docker volumes named
+after the instance's Compose project and leave host media directories and other
+instances' volumes alone.
 Development credentials are `admin@baander.test` / `admin` and
 `user@baander.test` / `user`; keep these instances local.
 
@@ -234,7 +236,7 @@ before changing instance state. Recovery uses the saved release's target, layout
 images and generated inputs, even if today's local settings are invalid. Existing
 PostgreSQL and Redis data keep their recorded image identities; an image override
 does not upgrade those data stores. Preserve saved state when conversion or
-ownership checks refuse recovery. Lifecycle commands do not authorize a reset.
+ownership checks refuse recovery. No other command resets data on its own.
 
 An instance can lose its release images while it is stopped, most often to
 `docker system prune -a`. Startup then applies three rules. A recorded PostgreSQL or
@@ -249,6 +251,15 @@ and the gateway, but before the instance is quiesced or its database migrated,
 because only the lost operator image could have retired that registration. That case,
 and a database whose applied migrations were later rewritten, need a repair or a data
 reset, which the instance's owner approves.
+
+`make dev-reset OPTIONS=--delete-data` is that reset. It retires the worker pair,
+disables automatic updates and deletes the volumes, so accounts, play history,
+playlists, settings, artwork, conversions and logs are gone. The address, the media
+mounts and the credentials in `env.json` stay, and so do the checkpoint archives under
+the instance's state directory, which hold earlier copies of the database. The next
+`make dev-up` creates the schema and the development accounts and enables updates
+again. Without `--delete-data` the command only says what it would delete. It refuses an
+adopted instance, whose data may lie outside its own volumes.
 
 Retained data that starts on a newer database image keeps its old extension versions:
 `pg_extension.extversion` changes only when `ALTER EXTENSION ... UPDATE` runs, and no

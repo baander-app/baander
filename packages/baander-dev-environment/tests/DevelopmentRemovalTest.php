@@ -15,6 +15,7 @@ use Baander\Filesystem\PrivateDirectory;
 use Baander\Process\Execution\CommandFailure;
 use Baander\Tests\Tooling\Support\DevelopmentCommandExecutor;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class DevelopmentRemovalTest extends TestCase
@@ -227,6 +228,63 @@ final class DevelopmentRemovalTest extends TestCase
         self::assertFileDoesNotExist($this->store->directory('persistent') . '/intent.json');
         self::assertSame([], $this->calls());
         self::assertSame([$project . '-database'], $this->volumeNames());
+    }
+
+    public function testResetDeletesTheVolumesAndKeepsWhatConfiguringTheInstanceRecorded(): void
+    {
+        $project = $this->store->project('persistent');
+        $directory = $this->store->directory('persistent');
+        $configured = [
+            ...array_diff_key($this->instance, ['compose_file' => true]),
+            'id' => 'persistent',
+            'kind' => 'persistent',
+            'project' => $project,
+            'hostname' => 'baander.test',
+            'tooling' => ['budgets' => ['process' => 120]],
+            'media' => [['source' => '/srv/music', 'target' => '/media/music']],
+            'libraries' => [['name' => 'Music', 'source' => '/srv/music', 'target' => '/media/music']],
+        ];
+        $this->store->save('persistent', [
+            ...$configured,
+            'compose_file' => $directory . '/compose.json',
+            'initialization' => 'complete',
+            'migration_hashes' => ['Version20261017000000.php' => 'applied'],
+            'postgres_image' => 'sha256:database',
+            'running_revision' => 'old',
+        ]);
+        AtomicFile::writeJson($directory . '/compose.json', ['services' => []]);
+        AtomicFile::writeJson($directory . '/env.json', ['APP_SECRET' => 'kept']);
+        $foreign = [$this->project . '-database', 'retained-database'];
+        $this->volumes([$project . '-database', $project . '-secrets', ...$foreign]);
+        $this->networks([$project . '-private' => 'persistent', $this->project . '-private' => self::ID]);
+
+        $this->updater()->reset('persistent');
+
+        self::assertEquals($configured, $this->store->load('persistent'), 'the next start finds a configured instance without a release or an initialized database');
+        self::assertSame(['APP_SECRET' => 'kept'], AtomicFile::readJson($directory . '/env.json'));
+        self::assertFalse($this->store->enabled('persistent'));
+        self::assertSame($foreign, $this->volumeNames());
+        self::assertSame([$this->project . '-private'], $this->networkNames());
+    }
+
+    /** @param array<string,mixed> $fields */
+    #[TestWith([['adoption' => ['containers' => ['postgres' => 'id']]]])]
+    #[TestWith([['volumes' => ['database' => 'retained-database']]])]
+    #[TestWith([['state_mounts' => ['storage' => ['source' => '/srv/storage', 'target' => '/storage']]]])]
+    public function testResetRefusesAnAdoptedInstanceBeforeAnythingChanges(array $fields): void
+    {
+        $this->store->save(self::ID, [...$this->instance, ...$fields]);
+        $saved = $this->store->load(self::ID);
+        $this->volumes([$this->project . '-database']);
+        try {
+            $this->updater()->reset(self::ID);
+            self::fail('An adopted instance was reset.');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('This instance was adopted', $error->getMessage());
+        }
+        self::assertSame($saved, $this->store->load(self::ID));
+        self::assertSame([], $this->calls());
+        self::assertSame([$this->project . '-database'], $this->volumeNames());
     }
 
     public function testAFailingDownStepDeletesNothing(): void

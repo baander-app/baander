@@ -28,6 +28,8 @@ use Baander\Process\Execution\ProcessSpec;
 class Updater
 {
     private const array INTERRUPTED_PHASES = ['database_mutating', 'quiescing', 'checkpointing', 'activating', 'blocked'];
+    /** What configuring an instance records before its first release. */
+    private const array CONFIGURED_FIELDS = ['id', 'kind', 'hostname', 'project', 'repository', 'worktree', 'version', 'docker', 'tooling', 'media', 'libraries'];
     /** Worker boots that are not retired and active leases; either denies a new boot. */
     private const string WORKER_OWNERSHIP_SQL = "BEGIN READ ONLY; SELECT json_build_object('remaining', "
         . "(SELECT count(*) FROM worker_deployment_boots WHERE retired_at IS NULL) + "
@@ -446,8 +448,8 @@ class Updater
                 'The database still registers worker boot ' . $instance['workers']['boot_id'] . ', which was never retired. Only its operator image ('
                 . $instance['workers']['operator_image'] . ') can retire that registration, and the Docker daemon no longer holds that image.'
                 . ' No container of the boot exists and the data is unchanged. New workers cannot start while the registration stands, so before this'
-                . ' instance can activate, either retire the registration by hand in its database or reset the instance\'s data. No lifecycle'
-                . ' command does either, and a data reset needs the owner\'s approval.',
+                . ' instance can activate, either retire the registration by hand in its database or delete the instance\'s data with'
+                . ' reset --delete-data, which needs the owner\'s approval.',
             );
         }
     }
@@ -514,13 +516,37 @@ class Updater
      */
     public function remove(string $identity): void
     {
-        $this->assertRemovable($identity, $this->store->load($identity) ?? throw new WorkflowError('Configure this development instance first.'));
+        $this->deleteData($identity, $this->assertRemovable(...), function () use ($identity): void {
+            $this->store->remove($identity);
+        });
+    }
+
+    /**
+     * Brings an instance down and deletes its volumes. The state keeps what configuring a new
+     * instance records, and the saved environment with its credentials stays, so the next start
+     * sets up an empty application at the same address with the same media mounts.
+     */
+    public function reset(string $identity): void
+    {
+        $this->deleteData($identity, $this->assertResettable(...), function (array $instance) use ($identity): void {
+            $configured = array_intersect_key($instance, array_flip(self::CONFIGURED_FIELDS));
+            $this->store->save($identity, [...$configured, 'phase' => 'stopped']);
+        });
+    }
+
+    /**
+     * @param \Closure(string,array<string,mixed>):void $assertAllowed
+     * @param \Closure(array<string,mixed>):void $finish
+     */
+    private function deleteData(string $identity, \Closure $assertAllowed, \Closure $finish): void
+    {
+        $assertAllowed($identity, $this->store->load($identity) ?? throw new WorkflowError('Configure this development instance first.'));
         new RetainedState($this->store, $this->runner, $this->environment, $this->drainSeconds)->convert($identity, activation: false);
         $this->store->setEnabled($identity, false);
         $lock = $this->store->lock($identity);
         try {
             $instance = $this->store->load($identity) ?? throw new WorkflowError('Development instance state disappeared; retain recovery artifacts.');
-            $this->assertRemovable($identity, $instance);
+            $assertAllowed($identity, $instance);
             $this->bringDown($instance);
             $this->store->recoverReceipts($identity, $this->connections->environment(), self::cleanupBudget($instance));
             if (!empty($instance['compose_file'])) {
@@ -528,7 +554,7 @@ class Updater
             }
             $this->runtime->removeVolumes($instance);
             $this->runtime->removeNetwork($instance);
-            $this->store->remove($identity);
+            $finish($instance);
         } finally {
             $lock->release();
         }
@@ -540,6 +566,21 @@ class Updater
         if ($identity === 'persistent' || ($instance['kind'] ?? null) !== 'preview') {
             throw new WorkflowError('Only a preview can be removed with its data; stop the persistent instance with down instead.');
         }
+        $this->assertOwnProject($identity, $instance);
+    }
+
+    /** @param array<string,mixed> $instance */
+    private function assertResettable(string $identity, array $instance): void
+    {
+        if (!empty($instance['adoption']) || !empty($instance['volumes']) || !empty($instance['state_mounts'])) {
+            throw new WorkflowError('This instance was adopted, and its data may lie outside its own volumes; nothing was reset.');
+        }
+        $this->assertOwnProject($identity, $instance);
+    }
+
+    /** @param array<string,mixed> $instance */
+    private function assertOwnProject(string $identity, array $instance): void
+    {
         if (($instance['project'] ?? null) !== $this->store->project($identity)) {
             throw new WorkflowError('Saved Compose project does not belong to this instance; nothing was removed.');
         }

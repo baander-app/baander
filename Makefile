@@ -22,6 +22,9 @@ dev-up: ## Start or resume baander.test and enable automatic master updates
 dev-down: ## Disable automatic updates and stop baander.test, retaining data
 	@$(DEV_ENVIRONMENT) down --instance persistent
 
+dev-reset: ## Delete the data of baander.test after OPTIONS=--delete-data; dev-up then starts it empty
+	@$(DEV_ENVIRONMENT) reset --instance persistent $(OPTIONS)
+
 dev-status: ## Show persistent instance revision, readiness and update state
 	@$(DEV_ENVIRONMENT) status --instance persistent $(OPTIONS)
 
@@ -176,5 +179,5 @@ ci: ## Run static and backend checks in disposable CI containers
 	$(STATIC_CHECK) --remove-image "$$kept" || { [ $$status -ne 0 ] || status=1; }; \
 	exit $$status
 
-.PHONY: help dev-host-setup dev-up dev-down dev-status dev-update dev-recover preview-up preview-down preview-remove preview-status preview-url start stop down restart restart-app exec exec-bash exec-by-root ssh ssh-root ssh-nginx logs logs-nginx migrate migrate-dev migrate-no-test test test-list phpunit paratest phpstan ci
+.PHONY: help dev-host-setup dev-up dev-down dev-reset dev-status dev-update dev-recover preview-up preview-down preview-remove preview-status preview-url start stop down restart restart-app exec exec-bash exec-by-root ssh ssh-root ssh-nginx logs logs-nginx migrate migrate-dev migrate-no-test test test-list phpunit paratest phpstan ci
 .PHONY: build build-dev build-clean build-all composer-install composer-install-no-dev composer-update info config-check phpstan-baseline composer-normalize composer-validate composer-require-checker composer-unused source-docs docs

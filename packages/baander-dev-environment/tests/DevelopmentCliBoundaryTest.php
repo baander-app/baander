@@ -228,4 +228,15 @@ final class DevelopmentCliBoundaryTest extends TestCase
         self::assertSame(self::ID, $this->store->load(self::ID)['id']);
         self::assertFileDoesNotExist($this->root . '/docker-calls.jsonl');
     }
+
+    public function testResetNeedsAnExplicitConfirmationBeforeAnyDockerCall(): void
+    {
+        $this->savedInstance();
+        $saved = $this->store->load(self::ID);
+        $result = $this->runCli('reset');
+        self::assertNotSame(0, $result->exitCode);
+        self::assertStringContainsString('Add --delete-data to confirm it.', $result->stderr . $result->stdout);
+        self::assertSame($saved, $this->store->load(self::ID));
+        self::assertFileDoesNotExist($this->root . '/docker-calls.jsonl');
+    }
 }

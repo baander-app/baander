@@ -31,7 +31,7 @@ use Baander\Process\Execution\ProcessSpec;
 
 final class Cli
 {
-    private const array COMMANDS = ['host-setup', 'up', 'status', 'down', 'remove', 'update', 'recover', 'logs', 'restart', 'exec', 'url'];
+    private const array COMMANDS = ['host-setup', 'up', 'status', 'down', 'remove', 'reset', 'update', 'recover', 'logs', 'restart', 'exec', 'url'];
 
     /** @param list<string> $arguments
      * @return array<string,mixed>
@@ -53,6 +53,7 @@ final class Cli
             'json' => false,
             'automatic' => false,
             'retry' => false,
+            'delete-data' => false,
             'follow' => false,
             'service' => 'app',
             'user' => null,
@@ -82,7 +83,7 @@ final class Cli
         $options['command'] = $command;
         $flags = match ($command) {
             'host-setup' => ['install-trust', 'inspect'], 'status' => ['json'],
-            'update' => ['automatic', 'retry'], 'logs' => ['follow'], default => [],
+            'update' => ['automatic', 'retry'], 'logs' => ['follow'], 'reset' => ['delete-data'], default => [],
         };
         $values = match ($command) {
             'host-setup' => ['share-path'],
@@ -398,6 +399,7 @@ final class Cli
             "Up: --instance persistent --media SOURCE[=TARGET] --docker-context NAME --environment-file PATH --adopt PATH\n",
             "Instance commands: --instance ID; status: --json; update: --automatic --retry\n",
             "remove: deletes a preview with its data and refuses the persistent instance\n",
+            "reset: --instance ID --delete-data; deletes an instance's data and keeps its address, media mounts and credentials\n",
             "Logs/restart/exec: --service NAME; logs: --follow; exec: --user USER --command-env NAME | --shell-command-env NAME | -- ARGV\n";
             return 0;
         }
@@ -458,7 +460,7 @@ final class Cli
             [$root, $repository] = self::repositoryContext($runner, getcwd());
             $configuration = null;
             $local = [];
-            if (!in_array($command, ['status', 'down', 'remove', 'recover', 'url'], true)) {
+            if (!in_array($command, ['status', 'down', 'remove', 'reset', 'recover', 'url'], true)) {
                 $local = LocalConfiguration::load($runner, $root, $environment);
                 $configuration = self::configuration($options, $environment, $local);
                 $runner = self::executor($configuration->budgets->seconds('backend'), $environment);
@@ -504,6 +506,18 @@ final class Cli
                 $runner = self::executor(Updater::cleanupBudget($instance), $environment, ignoreCancellation: true);
                 new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->remove($instance['id']);
                 echo 'Removed: https://', $instance['hostname'], " and its data\n";
+                return 0;
+            }
+            if ($command === 'reset') {
+                if (!$options['delete-data']) {
+                    throw new WorkflowError('A reset deletes the database, the queues and every generated file of https://' . $instance['hostname'] . '. Add --delete-data to confirm it.');
+                }
+                $runner = self::executor(Updater::cleanupBudget($instance), $environment, ignoreCancellation: true);
+                if ($instance['kind'] === 'persistent') {
+                    new Supervisor($store, $runner)->disable();
+                }
+                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->reset($instance['id']);
+                echo 'Reset: https://', $instance['hostname'], " starts empty at its next up\n";
                 return 0;
             }
             if ($command === 'update') {
