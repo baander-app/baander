@@ -17,9 +17,9 @@ In this order (2026-12-22):
 1. The [shared client core](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md):
    a C++ library without Qt that holds the domain rules of the Qt client, so that a
    SwiftUI app for Apple TV and later native clients use the same ones (owner,
-   2026-12-22). The Qt client's windowed film player follows on top of it.
-2. Get [master CI](#master-ci) passing again. Its `build` job has failed since
-   `46f822ab3`, so no backend, browser or drill job has run on GitHub since then.
+   2026-12-22).
+2. Get [master CI](#master-ci) passing again. Its image builds again since 2026-12-23;
+   the jobs behind it have not all passed in one run yet.
 3. Offline downloads with quality control
    ([plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)): U20, the
    calibration and measurements, then U21, the docs. Open beside them: the stored
@@ -81,13 +81,12 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 49895830430 on `433ad31e4` (2026-12-16). Runs up to
-51283165459 on `7050b41a8` (2026-12-23) failed `build`, `production-image`,
-`production-image-arm64` and `qt-client-quality`, and the red `build` job skipped every
-job that needs the CI image. The pinned FFmpeg image lacked `libvvenc`, which the
-capability gate requires since `46f822ab3`, and had no ARM64 manifest, and GitHub had no Qt
-media prefix. The image that "Build FFmpeg Image" run 51277966944 published is pinned now,
-and that run stored the prefix; no CI run has used either yet. Open beside that:
+The last run that passed every job is 49895830430 on `433ad31e4` (2026-12-16). Until
+2026-12-23 the CI image did not build, and every job that needs it was skipped. With the
+pinned FFmpeg image those jobs run again. Run 51300482753 on `94458d6db` failed
+`production-image-arm64`, `static-checks`, `qt-client-quality`, both browser drills and the
+backend shards 1, 3, 5 and 6, on defects and outdated tests from that week. `master` has a
+fix for each; a run that passes every job with them is still missing. Open beside that:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
