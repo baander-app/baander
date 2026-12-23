@@ -1180,7 +1180,7 @@ export const DownloadSelectionRequestRateMode = {
 } as const;
 
 /**
- * A download's video and audio: the source file untouched (`original`), or a conversion to a resolution and codec at one rate. The resolution, the codec and the tracks are those the choices list for the video, the tracks by stream index.
+ * A download's video and tracks: the source file untouched (`original`), or a conversion to a resolution and codec at one rate. The resolution, the codec and the tracks are those the choices list for the video.
  */
 export interface DownloadSelectionRequest {
   /** The source file, byte for byte, with every track; the other fields are then ignored */
@@ -1200,17 +1200,29 @@ export interface DownloadSelectionRequest {
   /** @nullable */
   rateMode?: DownloadSelectionRequestRateMode;
   /**
-     * The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, or the file size in bytes
+     * The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, at most 1000000000, or the file size in bytes, at most 1099511627776. A bitrate or a size covers the whole file, so its audio tracks have to fit too.
      * @minimum 1
      * @nullable
      */
   rateValue?: number | null;
   /**
-     * The audio tracks a conversion carries, the first one the default
+     * The `streamIndex` of each audio track a conversion carries, the first one the default. A video with audio needs at least one; a video without any takes an empty list.
      * @maxItems 32
      * @items.minimum 0
      */
   audioStreams?: number[];
+  /**
+     * The `key` of each subtitle track a conversion carries as a soft track, the first one the default. Only a track with `delivery` `soft` can be one.
+     * @maxItems 128
+     * @items.maxLength 64
+     */
+  subtitles?: string[];
+  /**
+     * The `key` of one subtitle track of either `delivery` to draw into the picture, which `subtitles` then does not name. An estimate's samples are measured without it.
+     * @maxLength 64
+     * @nullable
+     */
+  burnInSubtitle?: string | null;
   /** Whether a conversion keeps the source's HDR at 10 bits */
   keepHdr?: boolean;
 }
@@ -1235,7 +1247,7 @@ export interface DownloadCreateRequest {
   device: DownloadDeviceCapabilities;
   selection?: DownloadSelectionRequest;
   /**
-     * Public ID of one of the device's presets to start the download from, in place of a `selection`; a request names one of the two. The preset is checked against the choices the video offers the device now: its resolution is a ceiling, its audio languages take the video's tracks in them, and a choice it cannot have answers 409 with the choice's reason.
+     * Public ID of one of the device's presets to start the download from, in place of a `selection`; a request names one of the two. The preset is checked against the choices the video offers the device now: its resolution is a ceiling, its audio and subtitle languages take the video's tracks in them, and a choice it cannot have answers 409 with the choice's reason.
      * @minLength 21
      * @maxLength 21
      * @pattern ^[0-9a-zA-Z_-]{21}$
@@ -1285,31 +1297,31 @@ export interface DownloadPresetChoicesRequest {
      */
   resolution: string;
   /**
-     * `h264`, `hevc` or `av1`
+     * `h264`, `hevc`, `av1` or `vvc`
      * @maxLength 16
      */
   videoCodec: string;
   rateMode: DownloadPresetChoicesRequestRateMode;
   /**
-     * The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, or the file size in bytes
+     * The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, at most 1000000000, or the file size in bytes, at most 1099511627776. A bitrate or a size covers the whole file, so its audio tracks have to fit too.
      * @minimum 1
      */
   rateValue: number;
   /**
-     * The languages a start takes an audio track in, in order, the first one the default. A title with none of them gets its default track.
+     * The languages a start takes an audio track in, in order, the first one the default. A title with none of them gets its default track, and one without audio none.
      * @maxItems 32
      * @items.maxLength 35
      * @items.pattern ^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$
      */
   audioLanguages?: string[];
   /**
-     * The language of the subtitle track a download carries; null for none. A download carries no subtitles yet.
+     * The language a start takes one subtitle track in; null for none. A plain track goes before a forced one or one for the hard of hearing, and the default track before its equals. An image track is taken only to be burned in, and a title with no track in the language gets no subtitles.
      * @maxLength 35
      * @nullable
      * @pattern ^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$
      */
   subtitleLanguage?: string | null;
-  /** Whether the subtitle track is burned into the picture */
+  /** Whether the subtitle track is drawn into the picture instead of carried as a soft track */
   burnInSubtitles?: boolean;
   /** Whether a download keeps the source's HDR at 10 bits; an SDR source makes an SDR download */
   keepHdr?: boolean;
@@ -6192,7 +6204,7 @@ export interface AdminDownloadResource {
      */
   reason: AdminDownloadResourceReason;
   /**
-     * The prepared file's bytes, the reservation while a conversion is in work, or the source file's bytes for an Original
+     * The file's bytes while the download is `ready` or `fetched`, the storage a conversion reserves while it is queued, preparing or paused, and 0 once the download ended
      * @minimum 0
      */
   sizeBytes: number;
@@ -6203,6 +6215,46 @@ export interface AdminDownloadResource {
   ageSeconds: number;
   createdAt: string;
 }
+
+export type DownloadResourceTitleKind = typeof DownloadResourceTitleKind[keyof typeof DownloadResourceTitleKind];
+
+
+export const DownloadResourceTitleKind = {
+  movie: 'movie',
+  episode: 'episode',
+  extra: 'extra',
+} as const;
+
+/**
+ * What the video plays as in the libraries the member may read now; null when nothing there does
+ * @nullable
+ */
+export type DownloadResourceTitle = {
+  /** The movie's title, the episode's name, or an extra's kind or disc title number, after its movie's title if it has one */
+  name: string;
+  kind: DownloadResourceTitleKind;
+  /**
+     * The public ID of the movie, the episode or the extra's video placement, which the progress route takes as `titleId`
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  id: string;
+  /**
+     * The movie's year or the year the episode aired
+     * @nullable
+     */
+  year: number | null;
+  /**
+     * The series an episode or an extra belongs to
+     * @nullable
+     */
+  series: string | null;
+  /** @nullable */
+  seasonNumber: number | null;
+  /** @nullable */
+  episodeNumber: number | null;
+} | null;
 
 export type DownloadResourceState = typeof DownloadResourceState[keyof typeof DownloadResourceState];
 
@@ -6286,6 +6338,13 @@ export type DownloadResourceSelection = {
   /** @nullable */
   rateValue: number | null;
   audioStreams: number[];
+  /** The keys of the subtitle tracks the file carries as soft tracks */
+  subtitles: string[];
+  /**
+     * The key of the subtitle track drawn into the picture
+     * @nullable
+     */
+  burnInSubtitle: string | null;
   keepHdr: boolean;
 };
 
@@ -6338,6 +6397,16 @@ export interface DownloadResource {
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   video: string | null;
+  /**
+     * What the video plays as in the libraries the member may read now; null when nothing there does
+     * @nullable
+     */
+  title: DownloadResourceTitle;
+  /**
+     * The name the transfer gives the file, with its extension; null when `title` is
+     * @nullable
+     */
+  fileName: string | null;
   /**
      * The public ID of the member's device the download is for
      * @minLength 21
@@ -6418,6 +6487,7 @@ export const DownloadChoicesResourceOriginalReason = {
   user_cap: 'user_cap',
   disc_title: 'disc_title',
   dolby_vision_profile: 'dolby_vision_profile',
+  duration_unknown: 'duration_unknown',
   downloads_disabled: 'downloads_disabled',
   no_download_slots: 'no_download_slots',
 } as const;
@@ -6462,6 +6532,7 @@ export const DownloadChoicesResourceResolutionsItemReason = {
   user_cap: 'user_cap',
   disc_title: 'disc_title',
   dolby_vision_profile: 'dolby_vision_profile',
+  duration_unknown: 'duration_unknown',
   downloads_disabled: 'downloads_disabled',
   no_download_slots: 'no_download_slots',
 } as const;
@@ -6499,6 +6570,7 @@ export const DownloadChoicesResourceCodecsItemReason = {
   user_cap: 'user_cap',
   disc_title: 'disc_title',
   dolby_vision_profile: 'dolby_vision_profile',
+  duration_unknown: 'duration_unknown',
   downloads_disabled: 'downloads_disabled',
   no_download_slots: 'no_download_slots',
 } as const;
@@ -6526,6 +6598,7 @@ export const DownloadChoicesResourceCodecsItemRateModesItemReason = {
   user_cap: 'user_cap',
   disc_title: 'disc_title',
   dolby_vision_profile: 'dolby_vision_profile',
+  duration_unknown: 'duration_unknown',
   downloads_disabled: 'downloads_disabled',
   no_download_slots: 'no_download_slots',
 } as const;
@@ -6551,6 +6624,7 @@ export const DownloadChoicesResourceCodecsItemHdrReason = {
   user_cap: 'user_cap',
   disc_title: 'disc_title',
   dolby_vision_profile: 'dolby_vision_profile',
+  duration_unknown: 'duration_unknown',
   downloads_disabled: 'downloads_disabled',
   no_download_slots: 'no_download_slots',
 } as const;
@@ -6578,6 +6652,7 @@ export const DownloadChoicesResourceCodecsItemHdrRateModesItemReason = {
   user_cap: 'user_cap',
   disc_title: 'disc_title',
   dolby_vision_profile: 'dolby_vision_profile',
+  duration_unknown: 'duration_unknown',
   downloads_disabled: 'downloads_disabled',
   no_download_slots: 'no_download_slots',
 } as const;
@@ -6659,7 +6734,7 @@ export type DownloadChoicesResourceSubtitleTracksItem = {
 };
 
 /**
- * Every choice a download of the video to the device offers. An option with `available` false names why in `reason`: `above_source` (larger than the source, or HDR from an SDR source), `server_cannot_encode` (no download encoder the media workers qualified covers it; H.264 is never HDR), `device_cannot_decode`, `quality_policy`, `user_cap`, `disc_title` (a disc title is only converted), `dolby_vision_profile` (a Dolby Vision profile 5 source, which only a device that decodes profile 5 takes, as its Original), `downloads_disabled` (the member may not download) or `no_download_slots` (the server prepares no downloads, so only the Original is offered).
+ * Every choice a download of the video to the device offers. An option with `available` false names why in `reason`: `above_source` (larger than the source, or HDR from an SDR source), `server_cannot_encode` (no download encoder the media workers qualified covers it; H.264 is never HDR), `device_cannot_decode`, `quality_policy`, `user_cap`, `disc_title` (a disc title is only converted), `dolby_vision_profile` (a Dolby Vision profile 5 source: as its Original only for a device that decodes profile 5, and converted only where a media worker has a libplacebo device), `duration_unknown` (the average bitrate mode of a source whose length is unknown), `downloads_disabled` (the member may not download) or `no_download_slots` (the server prepares no downloads, so only the Original is offered). A selection of available options is still refused as `rate_too_low` when its audio tracks alone take its bitrate or its size.
  */
 export interface DownloadChoicesResource {
   /**
@@ -6676,7 +6751,7 @@ export interface DownloadChoicesResource {
   codecs: DownloadChoicesResourceCodecsItem[];
   /** What a converted download does with each audio track: copies one the device plays and MP4 carries, and converts any other to AAC */
   audioTracks: DownloadChoicesResourceAudioTracksItem[];
-  /** How a converted download carries each subtitle track: a text track as a soft track, an image track only burned in (`reason` `image_subtitle`) */
+  /** How a converted download can carry each subtitle track: a text track as a soft track or burned in, an image track only burned in (`reason` `image_subtitle`) */
   subtitleTracks: DownloadChoicesResourceSubtitleTracksItem[];
 }
 
@@ -35083,7 +35158,7 @@ export const getPostDownloadRetryUrl = (download: string,) => {
 }
 
 /**
- * Queues a failed download again at the back of the queue, within the caller's limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201); a repeated retry answers that download (200). The new download is not checked against the device's choices again.
+ * Queues a failed download again at the back of the queue, within the caller's limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201), when the choices still offer it to the device as the failed download's request described it; a repeated retry answers that download (200).
  * @summary Retry one of the caller's failed downloads
  */
 export const postDownloadRetry = async (download: string, options?: Parameters<typeof customInstance>[1]): Promise<PostDownloadRetry200 | PostDownloadRetry201> => {
@@ -35136,7 +35211,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostDownloadRetryMutationVariables = {download: string}
 
     /**
- * Queues a failed download again at the back of the queue, within the caller's limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201); a repeated retry answers that download (200). The new download is not checked against the device's choices again.
+ * Queues a failed download again at the back of the queue, within the caller's limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201), when the choices still offer it to the device as the failed download's request described it; a repeated retry answers that download (200).
  * @summary Retry one of the caller's failed downloads
  */
 export const usePostDownloadRetry = <TError = ErrorType<ApiError>,

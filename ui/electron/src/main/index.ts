@@ -4,6 +4,7 @@ import { installOrUpdateCorsShim } from './security/cors-shim';
 import { createMainWindow, getMainWindow } from './windows/main-window';
 import { createConfigWindow } from './windows/config-window';
 import { registerIpc } from '../ipc';
+import { IPC_CHANNELS } from '../ipc/channels';
 import { setupApplicationMenu } from './menu';
 import { createMenuTranslator } from './menu/i18n';
 import { destroyTray, setupTray } from './menu/tray';
@@ -54,7 +55,7 @@ app.whenReady().then(async () => {
   downloads.onChange((change) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-        window.webContents.send('baander:downloads:changed', change);
+        window.webContents.send(IPC_CHANNELS.DOWNLOAD_CHANGED, change);
       }
     }
   });

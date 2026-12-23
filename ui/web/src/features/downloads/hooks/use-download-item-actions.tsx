@@ -1,21 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { apiErrorReason, parseApiError } from '@/features/auth/lib/parse-api-error'
-import {
-  postDownloadCreate,
-  type DownloadPresetResource,
-} from '@/shared/api-client/gen/endpoints'
+import type { DownloadPresetResource } from '@/shared/api-client/gen/endpoints'
 import { DownloadDialog } from '../components/DownloadDialog'
 import { probeDownloadDeviceCapabilities } from '../services/capability-probe'
-import {
-  downloadAccount,
-  getDownloadBridge,
-  newRequestId,
-} from '../services/download-bridge'
-import { resolveDownloadDeviceId } from '../services/device-registration'
-import { startTransferForDownload, type DownloadTitleMetadata } from '../services/download-transfer'
+import { getDownloadBridge } from '../services/download-bridge'
+import { errorStatus } from '../services/server-answer'
+import { startDownload } from '../services/start-download'
 import { useDownloadDevice } from './use-download-device'
 import { useDownloadPresets } from './use-download-presets'
 
@@ -28,19 +20,16 @@ export interface DownloadAction {
 interface DownloadTarget {
   videoPublicId: string | null
   title: string
-  titleMetadata?: DownloadTitleMetadata
 }
 
 /**
  * The download entries of one movie, episode or disc title, with the dialog they open. Only a
  * desktop renderer with the downloads bridge gets actions or a dialog.
  */
-export function useDownloadItemActions({ videoPublicId, title, titleMetadata }: DownloadTarget) {
+export function useDownloadItemActions({ videoPublicId, title }: DownloadTarget) {
   const bridge = getDownloadBridge()
   const client = useQueryClient()
-  const userId = useAuthStore(state => state.user?.publicId ?? null)
-  const account = useMemo(() => downloadAccount(userId), [userId])
-  const { deviceId, refetch: refetchDevice } = useDownloadDevice()
+  const { deviceId, ensureDeviceId } = useDownloadDevice()
   const presets = useDownloadPresets(bridge ? deviceId : null)
   const defaultPreset = presets.data?.data?.find(preset => preset.isDefault) ?? null
   const [dialog, setDialog] = useState<{ open: boolean; reason: string | null }>({ open: false, reason: null })
@@ -48,27 +37,12 @@ export function useDownloadItemActions({ videoPublicId, title, titleMetadata }: 
   const startPreset = useMutation({
     mutationFn: async (preset: DownloadPresetResource) => {
       if (!videoPublicId) throw new Error('This title has no video to download.')
-      const capabilities = await probeDownloadDeviceCapabilities()
-      const registeredId = deviceId ?? await resolveDownloadDeviceId()
-      if (deviceId === null) refetchDevice().catch(() => undefined)
-      return postDownloadCreate({
-        requestId: newRequestId(),
-        video: videoPublicId,
-        deviceId: registeredId,
-        device: capabilities,
-        presetId: preset.id,
-      })
+      const device = await probeDownloadDeviceCapabilities()
+      return startDownload({ video: videoPublicId, deviceId: await ensureDeviceId(), device, presetId: preset.id })
     },
-    onSuccess: async (response) => {
-      const download = response.data
-      if (download && bridge) {
-        Promise.resolve(startTransferForDownload(bridge, account, download, title, titleMetadata)).catch(() => undefined)
-      }
-      await client.invalidateQueries({ queryKey: ['/api/downloads'] }).catch(() => undefined)
-    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ['/api/downloads'] }).catch(() => undefined),
     onError: (error) => {
-      const status = (error as { response?: { status?: number } })?.response?.status
-      if (status === 409) {
+      if (errorStatus(error) === 409) {
         setDialog({ open: true, reason: apiErrorReason(error) ?? 'active_limit' })
         return
       }
@@ -99,10 +73,9 @@ export function useDownloadItemActions({ videoPublicId, title, titleMetadata }: 
       }}
       videoPublicId={videoPublicId}
       title={title}
-      titleMetadata={titleMetadata}
       initialReason={dialog.reason}
     />
   ) : null
 
-  return { downloadActions, downloadDialog, startingPreset: startPreset.isPending }
+  return { downloadActions, downloadDialog }
 }

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render } from '../../../../../tests/test-utils'
 import { DesktopAppSection } from '../DesktopAppSection'
@@ -58,5 +59,36 @@ describe('desktop app settings', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to read')
     expect(screen.getByRole('switch', { name: 'Hardware acceleration' })).toBeDisabled()
+  })
+
+  function desktopDownloads(choose: () => Promise<string | null>) {
+    const downloads = {
+      getFolder: vi.fn().mockResolvedValue('/home/test/Videos/Baander'),
+      chooseFolder: vi.fn(choose),
+    }
+    vi.stubGlobal('BaanderElectron', { config: desktopApp(true), downloads })
+    render(<MemoryRouter><DesktopAppSection /></MemoryRouter>)
+    return downloads
+  }
+
+  it('changes the downloads folder to the one chosen in the desktop’s dialog', async () => {
+    const downloads = desktopDownloads(async () => '/mnt/films')
+    expect(await screen.findByText('/home/test/Videos/Baander')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change folder' }))
+    expect(await screen.findByText('/mnt/films')).toBeInTheDocument()
+    expect(downloads.chooseFolder).toHaveBeenCalledWith()
+  })
+
+  it.each([
+    ['the member cancels', async () => null, 0],
+    ['the folder cannot be used', async () => { throw new Error('EACCES') }, 1],
+  ])('keeps the downloads folder when %s', async (_name, choose, alerts) => {
+    const downloads = desktopDownloads(choose)
+    fireEvent.click(await screen.findByRole('button', { name: 'Change folder' }))
+
+    await waitFor(() => expect(downloads.chooseFolder).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryAllByRole('alert')).toHaveLength(alerts))
+    expect(screen.getByText('/home/test/Videos/Baander')).toBeInTheDocument()
   })
 })

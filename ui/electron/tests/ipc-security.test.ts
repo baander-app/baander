@@ -9,12 +9,14 @@ const syncHandlers = new Map<string, Function>();
 const effects: unknown[][] = [];
 let server = ''; let main: any;
 let hardwareAcceleration = true;
+let folderChoice: { canceled: boolean; filePaths: string[] } = { canceled: true, filePaths: [] };
 const discovery = Object.assign(new EventEmitter(), { startScan: () => effects.push(['scan']), stopScan: () => effects.push(['stop']), getServers: () => [], isScanningActive: () => false });
 const exposed = new Map<string, any>();
 mock.module('electron', { exports: {
   app: {},
   ipcMain: { handle: (name: string, fn: Function) => { assert.equal(handlers.has(name), false); handlers.set(name, fn); }, on: (name: string, fn: Function) => { assert.equal(syncHandlers.has(name), false); syncHandlers.set(name, fn); } },
   BrowserWindow: { getAllWindows: () => [] },
+  dialog: { showOpenDialog: async (...args: unknown[]) => { effects.push(['folder-dialog', ...args]); return folderChoice; } },
   contextBridge: { exposeInMainWorld: (name: string, api: unknown) => exposed.set(name, api) },
   ipcRenderer: { invoke: async (...args: unknown[]) => args, on() {}, removeListener() {}, removeAllListeners() {} },
 } });
@@ -65,6 +67,18 @@ test('every handler rejects foreign, subframe, missing, destroyed and untrusted 
       assert.deepEqual(effects, []);
     }
   }
+});
+test('the downloads folder comes from the system dialog, never from the page', async () => {
+  const { window, event } = fixture();
+  const opened = ['folder-dialog', window, { defaultPath: '/tmp/downloads', properties: ['openDirectory', 'createDirectory'] }];
+  effects.length = 0;
+  assert.equal(await invoke('downloads:choose-folder', event, '/etc'), null);
+  assert.deepEqual(effects, [['downloads', 'getFolder'], opened], 'a cancelled dialog changes nothing');
+
+  folderChoice = { canceled: false, filePaths: ['/media/films'] };
+  effects.length = 0;
+  await invoke('downloads:choose-folder', event, '/etc');
+  assert.deepEqual(effects, [['downloads', 'getFolder'], opened, ['downloads', 'setFolder', '/media/films']]);
 });
 test('trusted discovery and pending deep-link actions reach the existing services', async () => {
   const { event } = fixture(); effects.length = 0;

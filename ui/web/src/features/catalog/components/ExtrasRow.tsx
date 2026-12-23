@@ -82,7 +82,6 @@ function ExtraDownloadActions({ extra, title }: { extra: VideoExtraResource; tit
   const download = useDownloadItemActions({
     videoPublicId: extra.videoPublicId,
     title,
-    titleMetadata: { titleKind: 'extra', titleId: extra.placementPublicId },
   })
   return (
     <>

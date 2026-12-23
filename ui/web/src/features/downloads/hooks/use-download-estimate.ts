@@ -6,6 +6,7 @@ import {
   type DownloadEstimateResource,
   type DownloadSelectionRequest,
 } from '@/shared/api-client/gen/endpoints'
+import { apiErrorReason } from '@/features/auth/lib/parse-api-error'
 import { choiceReasonText } from '../services/download-presentation'
 
 const ESTIMATE_POLL_MS = 500
@@ -35,20 +36,9 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 function stateFromEstimate(estimate: DownloadEstimateResource): DownloadEstimateState {
-  if (estimate.state === 'ready') {
-    return { status: 'ready', estimate, error: null }
-  }
-  if (estimate.state === 'queued') {
-    return { status: 'queued', estimate, error: null }
-  }
-  if (estimate.state === 'running') {
-    return { status: 'running', estimate, error: null }
-  }
-  return {
-    status: 'failed',
-    estimate,
-    error: choiceReasonText(estimate.reason ?? 'encode_failed'),
-  }
+  return estimate.state === 'failed' || estimate.state === 'cancelled'
+    ? { status: 'failed', estimate, error: choiceReasonText(estimate.reason ?? 'encode_failed') }
+    : { status: estimate.state, estimate, error: null }
 }
 
 /**
@@ -98,14 +88,13 @@ export function useDownloadEstimate(
         }
       } catch (error) {
         if (cancelled || controller.signal.aborted) return
-        const reason = (error as { response?: { data?: { error?: { details?: { reason?: unknown } } } } })
-          ?.response?.data?.error?.details?.reason
+        const reason = apiErrorReason(error)
         setState({
           status: 'failed',
           estimate: null,
-          error: typeof reason === 'string'
-            ? choiceReasonText(reason)
-            : 'The size estimate could not be measured. Try again.',
+          error: reason === null
+            ? 'The size estimate could not be measured. Try again.'
+            : choiceReasonText(reason),
         })
       }
     }

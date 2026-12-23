@@ -6,7 +6,9 @@ import { Card, CardContent } from '@/shared/components/ui/card'
 import { Switch } from '@/shared/components/ui/switch'
 import { textRole } from '@/shared/theme'
 
-type DesktopConfig = NonNullable<Window['BaanderElectron']>['config']
+type DesktopApp = NonNullable<Window['BaanderElectron']>
+type DesktopConfig = DesktopApp['config']
+type DesktopDownloads = NonNullable<DesktopApp['downloads']>
 
 const Section = styled.section`
   display: flex;
@@ -40,6 +42,11 @@ const Label = styled.p`
 const Description = styled.p`
   ${textRole('caption')}
   color: var(--color-muted-foreground);
+`
+
+const FolderPath = styled.p`
+  ${textRole('body-sm')}
+  overflow-wrap: anywhere;
 `
 
 function HardwareAccelerationSetting({ config }: { config: DesktopConfig }) {
@@ -102,8 +109,56 @@ function HardwareAccelerationSetting({ config }: { config: DesktopConfig }) {
   )
 }
 
+function DownloadsFolderSetting({ downloads }: { downloads: DesktopDownloads }) {
+  const [folder, setFolder] = useState<string>()
+  const [failure, setFailure] = useState<'read' | 'change'>()
+
+  useEffect(() => {
+    let current = true
+    downloads.getFolder().then(
+      (stored) => {
+        if (current) setFolder(stored)
+      },
+      () => {
+        if (current) setFailure('read')
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [downloads])
+
+  const change = async () => {
+    setFailure(undefined)
+    try {
+      const chosen = await downloads.chooseFolder()
+      if (chosen !== null) setFolder(chosen)
+    } catch {
+      setFailure('change')
+    }
+  }
+
+  return (
+    <Card size="sm">
+      <Content>
+        <div>
+          <Label>Downloads folder</Label>
+          {folder ? <FolderPath>{folder}</FolderPath> : null}
+          <Description>New downloads are saved here. Finished files stay where they are.</Description>
+        </div>
+        <Button size="sm" variant="outline" onClick={change}>Change folder</Button>
+        {failure === 'read' ? (
+          <Description role="alert">Unable to read the downloads folder.</Description>
+        ) : null}
+        {failure === 'change' ? (
+          <Description role="alert">Unable to use this folder for downloads. Try again.</Description>
+        ) : null}
+      </Content>
+    </Card>
+  )
+}
+
 function DownloadsLink() {
-  if (!window.BaanderElectron?.downloads) return null
   return (
     <Card size="sm">
       <Content>
@@ -120,14 +175,20 @@ function DownloadsLink() {
 }
 
 export function DesktopAppSection() {
-  const config = window.BaanderElectron?.config
-  if (!config) return null
+  const app = window.BaanderElectron
+  if (!app?.config) return null
+  const { config, downloads } = app
 
   return (
     <Section>
       <SectionTitle>Desktop app</SectionTitle>
       <HardwareAccelerationSetting config={config} />
-      <DownloadsLink />
+      {downloads ? (
+        <>
+          <DownloadsLink />
+          <DownloadsFolderSetting downloads={downloads} />
+        </>
+      ) : null}
     </Section>
   )
 }

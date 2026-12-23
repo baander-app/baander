@@ -43,6 +43,13 @@ interface BaanderDownloadAccount {
 
 type BaanderDownloadTitleKind = 'movie' | 'episode' | 'extra'
 
+type BaanderDownloadFailure =
+  | 'checksum_mismatch'
+  | 'http_error'
+  | 'network_error'
+  | 'size_exceeded'
+  | 'folder_unavailable'
+
 interface BaanderDownloadEntry {
   downloadId: string
   videoPublicId: string
@@ -58,7 +65,8 @@ interface BaanderDownloadEntry {
   sha256: string
   status: 'transferring' | 'paused' | 'ready' | 'missing' | 'failed'
   pauseReason: 'user' | 'low_space' | 'interrupted' | null
-  failure: string | null
+  failure: BaanderDownloadFailure | null
+  /** Zero while the size is unknown. */
   sizeBytes: number
   receivedBytes: number
   etag: string | null
@@ -66,6 +74,8 @@ interface BaanderDownloadEntry {
   subtitleTracks: BaanderDownloadSubtitleTrack[]
   chapters: BaanderDownloadChapter[]
   trackHints: BaanderDownloadTrackHint[]
+  /** Seconds at which offline viewing stopped; absent when not started or watched to the end. */
+  resumePosition?: number
   createdAt: string
   updatedAt: string
 }
@@ -98,6 +108,8 @@ interface BaanderDownloadMedia {
   audioTracks: BaanderDownloadAudioTrack[]
   subtitleTracks: BaanderDownloadSubtitleTrack[]
   chapters: BaanderDownloadChapter[]
+  /** Seconds at which offline viewing stopped, or null to start at the beginning. */
+  resumePosition: number | null
 }
 
 interface BaanderDownloadChange {
@@ -145,7 +157,8 @@ interface BaanderElectron {
     ackProgress: (account: BaanderDownloadAccount, videoPublicId: string, reportedAt: string) => Promise<boolean>;
     discardProgress: (account: BaanderDownloadAccount, videoPublicId: string, reportedAt?: string) => Promise<boolean>;
     getFolder: () => Promise<string>;
-    setFolder: (folder: string) => Promise<string>;
+    /** Opens the system's folder dialog; answers the new downloads folder, or null when the member cancels. */
+    chooseFolder: () => Promise<string | null>;
     onChanged: (callback: (change: BaanderDownloadChange) => void) => () => void;
   };
 }

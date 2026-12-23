@@ -64,6 +64,7 @@ function media(): BaanderDownloadMedia {
     audioTracks: manifestEntry().audioTracks,
     subtitleTracks: manifestEntry().subtitleTracks,
     chapters: manifestEntry().chapters,
+    resumePosition: null,
   }
 }
 
@@ -88,7 +89,7 @@ function makeBridge(entry: BaanderDownloadEntry = manifestEntry()) {
     ackProgress: vi.fn(async () => true),
     discardProgress: vi.fn(async () => true),
     getFolder: vi.fn(async () => '/home/member/Videos/Baander'),
-    setFolder: vi.fn(async () => '/home/member/Videos/Baander'),
+    chooseFolder: vi.fn(async () => null),
     onChanged: vi.fn(() => () => undefined),
   }
 }
@@ -157,6 +158,10 @@ function renderPlayer() {
       </Routes>
     </MemoryRouter>,
   )
+}
+
+function positions(): number[] {
+  return bridge.enqueueProgress.mock.calls.map(([, report]) => report.positionSeconds)
 }
 
 describe('OfflinePlayerPage', () => {
@@ -230,5 +235,58 @@ describe('OfflinePlayerPage', () => {
         action: 'end',
       }),
     ))
+  })
+
+  it('starts where offline viewing stopped, without reporting that position anew', async () => {
+    bridge.readTracks.mockResolvedValue({ ...media(), resumePosition: 45 })
+    renderPlayer()
+    const video = await screen.findByLabelText('Offline video Pilot') as HTMLVideoElement
+    Object.defineProperty(video, 'duration', { configurable: true, value: 120 })
+
+    fireEvent(video, new Event('loadedmetadata'))
+    fireEvent(video, new Event('seeked'))
+    expect(video.currentTime).toBe(45)
+    expect(screen.getByText('0:45 / 2:00')).toBeInTheDocument()
+    expect(bridge.enqueueProgress).not.toHaveBeenCalled()
+
+    video.currentTime = 10
+    fireEvent(video, new Event('seeked'))
+    fireEvent(video, new Event('loadedmetadata'))
+    expect(video.currentTime).toBe(10)
+    expect(positions()).toEqual([10])
+  })
+
+  it('goes on reporting after a jump back, and when the member leaves a playing video', async () => {
+    const view = renderPlayer()
+    const video = await screen.findByLabelText('Offline video Pilot') as HTMLVideoElement
+    Object.defineProperty(video, 'paused', { configurable: true, value: false })
+    const reach = (position: number) => {
+      video.currentTime = position
+      fireEvent(video, new Event('timeupdate'))
+    }
+    video.currentTime = 1000
+    fireEvent(video, new Event('play'))
+    reach(1010)
+    reach(1030)
+    reach(500)
+    reach(510)
+    expect(positions()).toEqual([1030, 500])
+
+    view.unmount()
+    expect(positions()).toEqual([1030, 500, 510])
+  })
+
+  it('shows no language that the file does not name', async () => {
+    const [english, danish] = manifestEntry().audioTracks
+    bridge.readTracks.mockResolvedValue({
+      ...media(),
+      audioTracks: [{ ...english, language: 'und', label: 'Commentary' }, danish],
+    })
+    renderPlayer()
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Audio track' }), { key: 'ArrowDown' })
+
+    expect(await screen.findByRole('option', { name: /Commentary/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /und/ })).not.toBeInTheDocument()
   })
 })

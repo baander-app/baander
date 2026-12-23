@@ -16,7 +16,7 @@ export class OfflineProgressQueue {
     if (existing !== undefined && Date.parse(existing.reportedAt) > Date.parse(report.reportedAt)) {
       return this.drain(account);
     }
-    this.manifest.setProgress(account, report.videoPublicId, report);
+    this.manifest.putProgress(account, report);
     return this.drain(account);
   }
 
@@ -31,7 +31,7 @@ export class OfflineProgressQueue {
     const reported = typeof reportedAt === 'string' ? reportedAt : '';
     const existing = this.manifest.progress(account).find((item) => item.videoPublicId === video);
     if (existing === undefined || existing.reportedAt !== reported) return;
-    this.manifest.setProgress(account, video, null);
+    this.manifest.removeProgress(account, video);
   }
 
   discard(account: DownloadAccount, videoPublicId: unknown, reportedAt?: unknown): void {
@@ -39,7 +39,7 @@ export class OfflineProgressQueue {
     const existing = this.manifest.progress(account).find((item) => item.videoPublicId === video);
     if (existing === undefined) return;
     if (typeof reportedAt === 'string' && existing.reportedAt !== reportedAt) return;
-    this.manifest.setProgress(account, video, null);
+    this.manifest.removeProgress(account, video);
   }
 }
 

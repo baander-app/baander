@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
 import { Link } from 'react-router-dom'
 import {
@@ -28,10 +28,12 @@ import {
   offlineSubtitleIndex,
 } from './offline-media'
 
+/** A report leaves the player when the position has moved this far, in either direction. */
+const REPORT_EVERY_SECONDS = 30
+
 const Player = styled.main`
   display: grid;
   gap: var(--space-md);
-  min-height: 100vh;
   padding: var(--space-lg);
   align-content: start;
   background-color: var(--color-background);
@@ -131,6 +133,7 @@ export function OfflinePlayer({ account, entry, media }: OfflinePlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const subtitleRenderer = useRef<ReturnType<typeof createSubtitleRenderer> | null>(null)
   const lastReportedAt = useRef(0)
+  const positionRestored = useRef(false)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [buffered, setBuffered] = useState(0)
@@ -247,7 +250,7 @@ export function OfflinePlayer({ account, entry, media }: OfflinePlayerProps) {
     const updateTime = () => {
       const position = Number.isFinite(video.currentTime) ? video.currentTime : 0
       setTime(position)
-      if (!video.paused && !video.ended && position - lastReportedAt.current >= 30) {
+      if (!video.paused && !video.ended && Math.abs(position - lastReportedAt.current) >= REPORT_EVERY_SECONDS) {
         lastReportedAt.current = position
         reportProgress('pause', position)
       }
@@ -255,6 +258,16 @@ export function OfflinePlayer({ account, entry, media }: OfflinePlayerProps) {
     const updateDuration = () => {
       setDuration(Number.isFinite(video.duration) ? video.duration : 0)
       if (audioIndexRef.current !== null) applyOfflineAudioTrack(video, audioIndexRef.current)
+    }
+    let restoring = false
+    const restorePosition = () => {
+      updateDuration()
+      if (positionRestored.current || media.resumePosition === null) return
+      if (!(media.resumePosition < video.duration)) return
+      positionRestored.current = true
+      restoring = true
+      video.currentTime = media.resumePosition
+      setTime(media.resumePosition)
     }
     const updateBuffered = () => {
       if (video.buffered.length > 0) setBuffered(video.buffered.end(video.buffered.length - 1))
@@ -278,15 +291,19 @@ export function OfflinePlayer({ account, entry, media }: OfflinePlayerProps) {
       const position = Number.isFinite(video.currentTime) ? video.currentTime : 0
       setTime(position)
       setEnded(false)
-      if (video.paused) reportProgress('pause', position)
+      if (restoring) {
+        // Where the player itself starts is no news, and could hide a later position from another device.
+        restoring = false
+      } else if (video.paused) {
+        reportProgress('pause', position)
+      }
     }
     const onError = () => setError('The offline file could not be played.')
-    const error = video.error
-    if (error) onError()
+    if (video.error) onError()
 
     video.addEventListener('timeupdate', updateTime)
     video.addEventListener('durationchange', updateDuration)
-    video.addEventListener('loadedmetadata', updateDuration)
+    video.addEventListener('loadedmetadata', restorePosition)
     video.addEventListener('progress', updateBuffered)
     video.addEventListener('play', onPlay)
     video.addEventListener('pause', onPause)
@@ -296,7 +313,7 @@ export function OfflinePlayer({ account, entry, media }: OfflinePlayerProps) {
     return () => {
       video.removeEventListener('timeupdate', updateTime)
       video.removeEventListener('durationchange', updateDuration)
-      video.removeEventListener('loadedmetadata', updateDuration)
+      video.removeEventListener('loadedmetadata', restorePosition)
       video.removeEventListener('progress', updateBuffered)
       video.removeEventListener('play', onPlay)
       video.removeEventListener('pause', onPause)
@@ -304,7 +321,21 @@ export function OfflinePlayer({ account, entry, media }: OfflinePlayerProps) {
       video.removeEventListener('seeked', onSeeked)
       video.removeEventListener('error', onError)
     }
-  }, [account, entry, reportProgress])
+  }, [media.resumePosition, reportProgress])
+
+  // A layout effect ends before React takes the element out of the page, which pauses it.
+  useLayoutEffect(() => {
+    const video = videoRef.current
+    if (!video) return undefined
+    const reportLeaving = () => {
+      if (!video.paused && !video.ended) reportProgress('pause', video.currentTime)
+    }
+    window.addEventListener('pagehide', reportLeaving)
+    return () => {
+      window.removeEventListener('pagehide', reportLeaving)
+      reportLeaving()
+    }
+  }, [reportProgress])
 
   const chapter = information.chapters.find(item => time >= item.start && time < item.end)
 

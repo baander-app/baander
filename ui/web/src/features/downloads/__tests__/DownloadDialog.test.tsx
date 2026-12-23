@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '../../../../tests/test-utils'
@@ -11,6 +11,7 @@ import type {
   DownloadResource,
 } from '@/shared/api-client/gen/endpoints'
 import { DownloadDialog } from '../components/DownloadDialog'
+import { DEVICE_ID, MEMBER, VIDEO_ID, desktopBridge, serverRow } from './download-fixtures'
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }))
 
@@ -20,57 +21,22 @@ vi.mock('@/shared/api-client/axios-instance', () => ({
   blobInstance: vi.fn(),
 }))
 
-const VIDEO_ID = 'VideoPublicId00000001'
-const DEVICE_ID = 'DevicePublicId0000001'
 const PRESET_ID = 'PresetPublicId0000001'
 
-function makeBridge() {
-  const list = vi.fn(async () => ({
-    folder: '/home/test/Videos/Baander',
-    downloads: [],
-    folderTotalBytes: 0,
-    freeBytes: 10 * 1024 ** 3,
-  }))
-  const entry = {
-    downloadId: 'DownloadPublicId00001',
-    videoPublicId: VIDEO_ID,
-    title: 'Fixture Film',
-    fileName: 'Fixture Film.mp4',
-    folder: '/home/test/Videos/Baander',
-    path: '/home/test/Videos/Baander/Fixture Film.mp4',
-    url: '/api/downloads/DownloadPublicId00001/file?chain=c&token=t',
-    extension: '.mp4',
-    original: false,
-    sha256: 'a'.repeat(64),
-    status: 'ready' as const,
-    pauseReason: null,
-    failure: null,
-    sizeBytes: 1000,
-    receivedBytes: 1000,
-    etag: null,
-    audioTracks: [],
-    subtitleTracks: [],
-    chapters: [],
-    trackHints: [],
-    createdAt: '2026-12-22T10:00:00Z',
-    updatedAt: '2026-12-22T10:00:00Z',
-  }
+type SubtitleTrack = DownloadChoicesResource['subtitleTracks'][number]
+
+function subtitle(key: string, language: string, title: string, overrides: Partial<SubtitleTrack> = {}): SubtitleTrack {
   return {
-    claimDeviceId: vi.fn(() => 'test-device-id'),
-    list,
-    startTransfer: vi.fn(async () => entry),
-    pauseTransfer: vi.fn(async () => entry),
-    resumeTransfer: vi.fn(async () => entry),
-    deleteDownload: vi.fn(async () => true),
-    revealDownload: vi.fn(async () => true),
-    readTracks: vi.fn(async () => null),
-    enqueueProgress: vi.fn(async () => []),
-    drainProgress: vi.fn(async () => []),
-    ackProgress: vi.fn(async () => true),
-    discardProgress: vi.fn(async () => true),
-    getFolder: vi.fn(async () => '/home/test/Videos/Baander'),
-    setFolder: vi.fn(async () => '/home/test/Videos/Baander'),
-    onChanged: vi.fn(() => () => undefined),
+    key,
+    language,
+    title,
+    codec: 'subrip',
+    default: false,
+    forced: false,
+    sdh: false,
+    delivery: 'soft',
+    reason: null,
+    ...overrides,
   }
 }
 
@@ -152,17 +118,12 @@ function choicesFixture(): DownloadChoicesResource {
       default: true,
       action: 'copy',
     }],
-    subtitleTracks: [{
-      key: 's0',
-      codec: 'subrip',
-      language: 'en',
-      title: 'English',
-      default: true,
-      forced: false,
-      sdh: false,
-      delivery: 'soft',
-      reason: null,
-    }],
+    subtitleTracks: [
+      subtitle('s0', 'da', 'Dansk'),
+      subtitle('s1', 'en', 'English', { default: true }),
+      subtitle('s2', 'en', 'Signs', { forced: true }),
+      subtitle('p0', 'en', 'Blu-ray', { delivery: 'burn_in', reason: 'image_subtitle' }),
+    ],
   } as DownloadChoicesResource
 }
 
@@ -186,34 +147,7 @@ function estimateFixture(overrides: Partial<DownloadEstimateResource>): Download
 }
 
 function createdDownload(): DownloadResource {
-  return {
-    id: 'DownloadPublicId00001',
-    video: VIDEO_ID,
-    device: DEVICE_ID,
-    state: 'queued',
-    stage: null,
-    reason: 'slot',
-    progressPercent: 0,
-    queuePosition: 1,
-    selection: {
-      original: false,
-      resolution: '1080p',
-      videoCodec: 'h264',
-      rateMode: 'quality',
-      rateValue: 3,
-      audioStreams: [0],
-      keepHdr: false,
-    },
-    estimate: null,
-    fileBytes: null,
-    sha256: null,
-    transferUrl: null,
-    createdAt: '2026-12-22T10:00:00Z',
-    queuedAt: '2026-12-22T10:00:00Z',
-    readyAt: null,
-    fetchedAt: null,
-    purgeAfter: null,
-  }
+  return serverRow({ state: 'queued', reason: 'slot', queuePosition: 1, transferUrl: null, sha256: null })
 }
 
 function apiFailure(status: number, reason?: string) {
@@ -238,6 +172,7 @@ interface ServerState {
   estimates: DownloadEstimateResource[]
   presets: DownloadPresetResource[]
   presetConflict: boolean
+  estimateError: AxiosError | null
   createError: AxiosError | null
   createBodies: Record<string, unknown>[]
   presetBodies: Record<string, unknown>[]
@@ -276,6 +211,7 @@ function serve() {
     }
     if (method === 'POST' && url === '/api/downloads/estimates') {
       state.estimateBodies.push(body ?? {})
+      if (state.estimateError) throw state.estimateError
       const next = state.estimates.length > 1 ? state.estimates.shift()! : state.estimates[0]
       return { data: next }
     }
@@ -300,6 +236,7 @@ beforeEach(() => {
     estimates: [estimateFixture({})],
     presets: [],
     presetConflict: false,
+    estimateError: null,
     createError: null,
     createBodies: [],
     presetBodies: [],
@@ -311,14 +248,19 @@ beforeEach(() => {
     isAuthenticated: true,
     accessToken: 'token',
     refreshToken: 'refresh',
-    user: { publicId: 'MemberPublicId00000001', email: 'member@baander.app', name: 'Member', roles: [] },
+    user: MEMBER,
   })
-  vi.stubGlobal('BaanderElectron', { downloads: makeBridge() })
+  vi.stubGlobal('BaanderElectron', { downloads: desktopBridge() })
+  // The select's list needs both, and jsdom has neither.
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
+  Object.defineProperty(HTMLElement.prototype, 'hasPointerCapture', { configurable: true, value: () => false })
 })
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+  Reflect.deleteProperty(HTMLElement.prototype, 'hasPointerCapture')
   useAuthStore.setState({ isAuthenticated: false, accessToken: null, refreshToken: null, user: null })
 })
 
@@ -336,6 +278,40 @@ function renderDialog() {
       />
     </QueryClientProvider>,
   )
+}
+
+async function choose(select: string, option: RegExp) {
+  fireEvent.keyDown(await screen.findByRole('combobox', { name: select }), { key: 'ArrowDown' })
+  fireEvent.click(await screen.findByRole('option', { name: option }))
+}
+
+async function start(): Promise<Record<string, unknown>> {
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+  await waitFor(() => expect(state.createBodies.length).toBeGreaterThan(0))
+  return state.createBodies.at(-1)?.selection as Record<string, unknown>
+}
+
+function savedPreset(choices: Partial<DownloadPresetResource['choices']>): DownloadPresetResource {
+  return {
+    id: PRESET_ID,
+    device: DEVICE_ID,
+    name: 'Cinema',
+    isDefault: false,
+    choices: {
+      resolution: '1080p',
+      videoCodec: 'hevc',
+      rateMode: 'quality',
+      rateValue: 4,
+      audioLanguages: ['en'],
+      subtitleLanguage: null,
+      burnInSubtitles: false,
+      keepHdr: false,
+      ...choices,
+    },
+    createdAt: '2026-12-22T10:00:00Z',
+    updatedAt: '2026-12-22T10:00:00Z',
+  }
 }
 
 describe('DownloadDialog', () => {
@@ -397,31 +373,145 @@ describe('DownloadDialog', () => {
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled()
   })
 
-  it('saves a preset and starts from that preset id', async () => {
-    state.estimates = [
-      estimateFixture({ id: 'EstimatePublicId00001', state: 'queued', estimatedBytes: null, quality: null, queuePosition: 1, progressPercent: 0 }),
-    ]
+  it('carries the chosen text tracks, the default one first, and burns one track of any kind in', async () => {
     renderDialog()
 
-    await screen.findByRole('button', { name: 'AV1' })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Subtitles da · Dansk' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Subtitles en · English' }))
+    await choose('Burned-in subtitles', /Blu-ray/)
+
+    expect(await start()).toMatchObject({ subtitles: ['s1', 's0'], burnInSubtitle: 'p0' })
+    expect(state.estimateBodies).toHaveLength(1)
+  })
+
+  it('offers an image track only to be burned in, and says why', async () => {
+    renderDialog()
+
+    const carried = await screen.findByRole('group', { name: 'Subtitle tracks' })
+    expect(within(carried).getAllByRole('checkbox').map(box => box.getAttribute('aria-label')))
+      .toEqual(['Subtitles da · Dansk', 'Subtitles en · English', 'Subtitles en · Signs · forced'])
+    expect(screen.getByText('en · Blu-ray: Image subtitles can only be burned in')).toBeInTheDocument()
+  })
+
+  it('has a track in the file or in the picture, not both', async () => {
+    renderDialog()
+    const english = await screen.findByRole('checkbox', { name: 'Subtitles en · English' })
+    fireEvent.click(english)
+    await choose('Burned-in subtitles', /English/)
+    expect(english).not.toBeChecked()
+
+    fireEvent.click(english)
+    expect(await start()).toMatchObject({ subtitles: ['s1'], burnInSubtitle: null })
+  })
+
+  it('takes no subtitle choice for the original file', async () => {
+    renderDialog()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Subtitles en · English' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Original (source file)' }))
+
+    expect(screen.getByRole('checkbox', { name: 'Subtitles en · English' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Burned-in subtitles' })).toBeDisabled()
+    expect(await start()).toEqual({ original: true })
+  })
+
+  it('needs an audio track of a video that has some', async () => {
+    renderDialog()
+    const track = await screen.findByRole('checkbox', { name: 'Audio track 1' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled())
+
+    fireEvent.click(track)
+    await waitFor(() => expect(state.estimateBodies).toHaveLength(2))
+    expect(await screen.findByText('Estimated size: 3.7 GB')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
+  })
+
+  it('converts a video without audio', async () => {
+    state.choices = { ...choicesFixture(), audioTracks: [] }
+    renderDialog()
+
+    expect(await screen.findByText('No audio tracks are listed.')).toBeInTheDocument()
+    expect(await start()).toMatchObject({ audioStreams: [] })
+  })
+
+  it.each([['Average bitrate', '1000', '1001', 1_000_000_000], ['Target size', '1024', '1025', 1024 ** 4]])(
+    'sends no more than the server takes as %s',
+    async (mode, largest, tooMuch, rateValue) => {
+      renderDialog()
+      fireEvent.click(await screen.findByRole('button', { name: mode }))
+      const input = screen.getByRole('spinbutton', { name: new RegExp(mode) })
+
+      fireEvent.change(input, { target: { value: tooMuch } })
+      expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
+      expect(screen.getByRole('alert')).toHaveTextContent(`up to ${largest}`)
+
+      fireEvent.change(input, { target: { value: largest } })
+      expect(await start()).toMatchObject({ rateValue })
+      expect(state.estimateBodies.map(body => (body.selection as { rateValue: number }).rateValue))
+        .not.toContain(Number(tooMuch) * (rateValue / Number(largest)))
+    },
+  )
+
+  it('says that a rate leaves no room for the video, for the estimate and for the start', async () => {
+    state.estimateError = apiFailure(422, 'rate_too_low')
+    state.createError = apiFailure(422, 'rate_too_low')
+    renderDialog()
+    fireEvent.click(await screen.findByRole('button', { name: 'Target size' }))
+
+    expect(await screen.findByText(/Estimate failed: The target size or bitrate leaves no room/)).toBeInTheDocument()
+    await start()
+    expect(await screen.findByText('The target size or bitrate leaves no room for the video beside its audio')).toBeInTheDocument()
+  })
+
+  it('saves a preset with its languages and starts with the dialog’s exact choices', async () => {
+    renderDialog()
+    await choose('Burned-in subtitles', /Dansk/)
     fireEvent.change(screen.getByLabelText('Preset name'), { target: { value: 'Cinema' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save preset' }))
 
     await waitFor(() => expect(state.presetBodies).toHaveLength(1))
     expect(state.presetBodies[0]).toMatchObject({
       name: 'Cinema',
-      choices: { resolution: '1080p', videoCodec: 'h264', rateMode: 'quality', rateValue: 3 },
+      choices: {
+        resolution: '1080p',
+        videoCodec: 'h264',
+        rateMode: 'quality',
+        rateValue: 3,
+        audioLanguages: ['en'],
+        subtitleLanguage: 'da',
+        burnInSubtitles: true,
+      },
     })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    expect(await start()).toMatchObject({ resolution: '1080p', audioStreams: [0], subtitles: [], burnInSubtitle: 's0' })
+    expect(state.createBodies[0]).toMatchObject({ video: VIDEO_ID, deviceId: DEVICE_ID })
+    expect(state.createBodies[0]).not.toHaveProperty('presetId')
+  })
 
-    await waitFor(() => expect(state.createBodies).toHaveLength(1))
-    expect(state.createBodies[0]).toMatchObject({
-      video: VIDEO_ID,
-      deviceId: DEVICE_ID,
-      presetId: PRESET_ID,
+  it('shows what a preset takes of this video and starts with it before the size is measured', async () => {
+    state.presets = [savedPreset({ resolution: '4K', subtitleLanguage: 'eng', keepHdr: true })]
+    state.choices = choicesFixture()
+    state.choices.resolutions = state.choices.resolutions.map(item => (item.id === '4K'
+      ? { ...item, available: false, reason: 'user_cap' as const }
+      : item))
+    state.estimates = [
+      estimateFixture({ id: 'EstimatePublicId00001', state: 'queued', estimatedBytes: null, quality: null, queuePosition: 1, progressPercent: 0 }),
+    ]
+    renderDialog()
+    fireEvent.click(await screen.findByRole('button', { name: 'Use preset Cinema' }))
+
+    expect(screen.getByRole('combobox', { name: 'Resolution' })).toHaveTextContent('1080p')
+    expect(screen.getByRole('checkbox', { name: 'Subtitles en · English' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Keep HDR' })).toBeChecked()
+    expect(await start()).toEqual({
+      original: false,
+      resolution: '1080p',
+      videoCodec: 'hevc',
+      rateMode: 'quality',
+      rateValue: 4,
+      audioStreams: [0],
+      subtitles: ['s1'],
+      burnInSubtitle: null,
+      keepHdr: true,
     })
-    expect(state.createBodies[0]).not.toHaveProperty('selection')
   })
 
   it('shows an inline name conflict when the preset name is taken', async () => {
@@ -436,7 +526,7 @@ describe('DownloadDialog', () => {
   })
 
   it('warns when the estimate exceeds the bridge free space', async () => {
-    const bridge = makeBridge()
+    const bridge = desktopBridge()
     bridge.list.mockResolvedValue({
       folder: '/home/test/Videos/Baander',
       downloads: [],

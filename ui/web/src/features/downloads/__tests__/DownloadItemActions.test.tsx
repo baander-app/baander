@@ -10,6 +10,7 @@ import type {
   DownloadResource,
 } from '@/shared/api-client/gen/endpoints'
 import { useDownloadItemActions } from '../hooks/use-download-item-actions'
+import { DEVICE_ID, MEMBER, VIDEO_ID, desktopBridge, serverRow } from './download-fixtures'
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }))
 
@@ -19,58 +20,7 @@ vi.mock('@/shared/api-client/axios-instance', () => ({
   blobInstance: vi.fn(),
 }))
 
-const VIDEO_ID = 'VideoPublicId00000001'
-const DEVICE_ID = 'DevicePublicId0000001'
 const PRESET_ID = 'PresetPublicId0000001'
-
-function makeBridge() {
-  const entry = {
-    downloadId: 'DownloadPublicId00001',
-    videoPublicId: VIDEO_ID,
-    title: 'Fixture Film',
-    fileName: 'Fixture Film.mp4',
-    folder: '/home/test/Videos/Baander',
-    path: '/home/test/Videos/Baander/Fixture Film.mp4',
-    url: `/api/downloads/DownloadPublicId00001/file?chain=c&token=t`,
-    extension: '.mp4',
-    original: false,
-    sha256: 'a'.repeat(64),
-    status: 'ready' as const,
-    pauseReason: null,
-    failure: null,
-    sizeBytes: 1000,
-    receivedBytes: 1000,
-    etag: null,
-    audioTracks: [],
-    subtitleTracks: [],
-    chapters: [],
-    trackHints: [],
-    createdAt: '2026-12-22T10:00:00Z',
-    updatedAt: '2026-12-22T10:00:00Z',
-  }
-  return {
-    claimDeviceId: vi.fn(() => 'test-device-id'),
-    list: vi.fn(async () => ({
-      folder: '/home/test/Videos/Baander',
-      downloads: [],
-      folderTotalBytes: 0,
-      freeBytes: 10 * 1024 ** 3,
-    })),
-    startTransfer: vi.fn(async () => entry),
-    pauseTransfer: vi.fn(async () => entry),
-    resumeTransfer: vi.fn(async () => entry),
-    deleteDownload: vi.fn(async () => true),
-    revealDownload: vi.fn(async () => true),
-    readTracks: vi.fn(async () => null),
-    enqueueProgress: vi.fn(async () => []),
-    drainProgress: vi.fn(async () => []),
-    ackProgress: vi.fn(async () => true),
-    discardProgress: vi.fn(async () => true),
-    getFolder: vi.fn(async () => '/home/test/Videos/Baander'),
-    setFolder: vi.fn(async () => '/home/test/Videos/Baander'),
-    onChanged: vi.fn(() => () => undefined),
-  }
-}
 
 function choicesFixture(): DownloadChoicesResource {
   return {
@@ -115,34 +65,7 @@ function apiFailure(status: number, reason?: string) {
 }
 
 function createdDownload(): DownloadResource {
-  return {
-    id: 'DownloadPublicId00001',
-    video: VIDEO_ID,
-    device: DEVICE_ID,
-    state: 'queued',
-    stage: null,
-    reason: 'slot',
-    progressPercent: 0,
-    queuePosition: 1,
-    selection: {
-      original: false,
-      resolution: '1080p',
-      videoCodec: 'h264',
-      rateMode: 'quality',
-      rateValue: 3,
-      audioStreams: [0],
-      keepHdr: false,
-    },
-    estimate: null,
-    fileBytes: null,
-    sha256: null,
-    transferUrl: null,
-    createdAt: '2026-12-22T10:00:00Z',
-    queuedAt: '2026-12-22T10:00:00Z',
-    readyAt: null,
-    fetchedAt: null,
-    purgeAfter: null,
-  } as DownloadResource
+  return serverRow({ state: 'queued', reason: 'slot', queuePosition: 1, transferUrl: null, sha256: null })
 }
 
 let createBodies: Record<string, unknown>[]
@@ -238,9 +161,9 @@ beforeEach(() => {
     isAuthenticated: true,
     accessToken: 'token',
     refreshToken: 'refresh',
-    user: { publicId: 'MemberPublicId00000001', email: 'member@baander.app', name: 'Member', roles: [] },
+    user: MEMBER,
   })
-  vi.stubGlobal('BaanderElectron', { downloads: makeBridge() })
+  vi.stubGlobal('BaanderElectron', { downloads: desktopBridge() })
 })
 
 afterEach(() => {
@@ -272,6 +195,20 @@ describe('download item actions', () => {
     expect(createBodies[0]).not.toHaveProperty('selection')
   })
 
+  it('repeats a preset start whose answer was lost as the same request', async () => {
+    createError = new AxiosError('Network Error', 'ERR_NETWORK')
+    renderHarness()
+    const presetAction = await screen.findByRole('button', { name: 'Download with Cinema' })
+    fireEvent.click(presetAction)
+    await waitFor(() => expect(createBodies).toHaveLength(1))
+
+    createError = null
+    await waitFor(() => expect(presetAction).toBeEnabled())
+    fireEvent.click(presetAction)
+    await waitFor(() => expect(createBodies).toHaveLength(2))
+    expect(createBodies[1]?.requestId).toBe(createBodies[0]?.requestId)
+  })
+
   it('opens the dialog with reasons when a preset start answers 409', async () => {
     createError = apiFailure(409, 'device_cannot_decode')
     renderHarness()
@@ -281,6 +218,5 @@ describe('download item actions', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Download Fixture Film' })
     expect(dialog).toBeVisible()
     expect(await screen.findByText('this device cannot play AV1')).toBeInTheDocument()
-    expect(screen.getAllByText(/cannot play/i).length).toBeGreaterThan(0)
   })
 })

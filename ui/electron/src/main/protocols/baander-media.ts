@@ -40,6 +40,7 @@ const DOWNLOAD_PATH = /^\/([0-9A-Za-z_-]{21})$/;
 const CONTENT_TYPES: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.m4v': 'video/mp4',
+  '.mov': 'video/quicktime',
   '.mkv': 'video/x-matroska',
   '.webm': 'video/webm',
 };

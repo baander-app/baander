@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TransferHttpResponse, TransferRequest } from '../src/main/services/downloads/httpRequest.ts';
 import { DownloadService } from '../src/main/services/downloads/DownloadService.ts';
-import type { DownloadManifestEntry, StartDownloadTransferRequest } from '../src/main/services/downloads/types.ts';
 
 export const ACCOUNT = { serverOrigin: 'https://media.baander.app', userId: 'UserPublicIdentity001' };
 export const OTHER_ACCOUNT = { serverOrigin: 'https://media.baander.app', userId: 'UserPublicIdentity002' };
@@ -112,7 +111,8 @@ export interface ServiceFixture {
   userData: string;
   revealed: string[];
   remote: FakeRemote;
-  start: (input?: Partial<StartDownloadTransferRequest>) => Promise<DownloadManifestEntry>;
+  /** The waits between two attempts of a transfer, which take no time here. */
+  waits: number[];
 }
 
 export async function makeService(content: Buffer | string = 'download bytes', options: {
@@ -121,12 +121,14 @@ export async function makeService(content: Buffer | string = 'download bytes', o
   freeBytes?: number;
   request?: TransferRequest;
   now?: () => Date;
+  wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
 } = {}): Promise<ServiceFixture> {
   const root = options.root ?? await tempRoot();
   const folder = join(root, 'Videos', 'Baander');
   const userData = join(root, 'userData');
   await mkdir(folder, { recursive: true });
   const revealed: string[] = [];
+  const waits: number[] = [];
   const remote = new FakeRemote(content, options.etag);
   const service = new DownloadService({
     userDataDir: userData,
@@ -135,17 +137,7 @@ export async function makeService(content: Buffer | string = 'download bytes', o
     freeSpace: async () => options.freeBytes ?? 1024 ** 4,
     reveal: (path) => { revealed.push(path); },
     now: options.now,
+    wait: options.wait ?? (async (milliseconds) => { waits.push(milliseconds); }),
   });
-  const start: ServiceFixture['start'] = async (input = {}) =>
-    service.startTransfer({
-      account: ACCOUNT,
-      downloadId: downloadId(1),
-      videoPublicId: videoId(1),
-      url: `${ACCOUNT.serverOrigin}/api/downloads/${downloadId(1)}/file?chain=chain&token=token`,
-      sha256: sha256(content),
-      title: 'A Movie',
-      extension: 'mp4',
-      ...input,
-    });
-  return { service, root, folder, userData, revealed, remote, start };
+  return { service, root, folder, userData, revealed, remote, waits };
 }

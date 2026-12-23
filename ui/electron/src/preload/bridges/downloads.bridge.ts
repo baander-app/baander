@@ -1,113 +1,13 @@
 import { ipcRenderer } from 'electron';
-
-export interface DownloadAccount {
-  serverOrigin: string;
-  userId: string;
-}
-
-export type DownloadStatus = 'transferring' | 'paused' | 'ready' | 'missing' | 'failed';
-export type DownloadPauseReason = 'user' | 'low_space' | 'interrupted' | null;
-
-export interface DownloadAudioTrack {
-  language: string;
-  label: string;
-  default: boolean;
-}
-
-export interface DownloadSubtitleTrack {
-  language: string;
-  label: string;
-  default: boolean;
-  /** WebVTT cues read from the prepared file's subtitle track. */
-  cues: string;
-}
-
-export interface DownloadChapter {
-  title: string;
-  start: number;
-  end: number;
-}
-
-export interface DownloadTrackHint {
-  kind: 'audio' | 'subtitle';
-  language?: string | null;
-  label?: string | null;
-  default?: boolean;
-}
-
-export type DownloadTitleKind = 'movie' | 'episode' | 'extra';
-
-export interface DownloadManifestEntry {
-  downloadId: string;
-  videoPublicId: string;
-  titleKind?: DownloadTitleKind;
-  titleId?: string;
-  title: string;
-  fileName: string;
-  folder: string;
-  path: string;
-  url: string;
-  extension: string;
-  original: boolean;
-  sha256: string;
-  status: DownloadStatus;
-  pauseReason: DownloadPauseReason;
-  failure: string | null;
-  sizeBytes: number;
-  receivedBytes: number;
-  etag: string | null;
-  audioTracks: DownloadAudioTrack[];
-  subtitleTracks: DownloadSubtitleTrack[];
-  chapters: DownloadChapter[];
-  trackHints: DownloadTrackHint[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface StartDownloadTransferRequest {
-  account: DownloadAccount;
-  downloadId: string;
-  videoPublicId: string;
-  titleKind?: DownloadTitleKind;
-  titleId?: string;
-  url: string;
-  sha256: string;
-  title: string;
-  extension?: string;
-  original?: boolean;
-  sizeBytes?: number | null;
-  tracks?: DownloadTrackHint[];
-}
-
-export interface DownloadListResult {
-  folder: string;
-  downloads: DownloadManifestEntry[];
-  folderTotalBytes: number;
-  freeBytes: number | null;
-}
-
-export interface DownloadMedia {
-  downloadId: string;
-  url: string;
-  audioTracks: DownloadAudioTrack[];
-  subtitleTracks: DownloadSubtitleTrack[];
-  chapters: DownloadChapter[];
-}
-
-export interface DownloadChange {
-  account: DownloadAccount;
-  downloadId: string | null;
-  downloads: DownloadManifestEntry[];
-}
-
-export interface OfflineProgressReport {
-  videoPublicId: string;
-  titleKind: 'movie' | 'episode' | 'extra';
-  titleId: string;
-  positionSeconds: number;
-  action: 'pause' | 'end';
-  reportedAt: string;
-}
+import type {
+  DownloadAccount,
+  DownloadChange,
+  DownloadListResult,
+  DownloadManifestEntry,
+  DownloadMedia,
+  OfflineProgressReport,
+  StartDownloadTransferRequest,
+} from '../../main/services/downloads/types';
 
 type SyncReply = { ok: true; value: string } | { ok: false; error: string };
 
@@ -158,7 +58,8 @@ export const downloadsBridge = {
 
   getFolder: (): Promise<string> => ipcRenderer.invoke('baander:downloads:get-folder'),
 
-  setFolder: (folder: string): Promise<string> => ipcRenderer.invoke('baander:downloads:set-folder', folder),
+  /** Opens the system's folder dialog; answers the new downloads folder, or null when the member cancels. */
+  chooseFolder: (): Promise<string | null> => ipcRenderer.invoke('baander:downloads:choose-folder'),
 
   onChanged: (callback: (change: DownloadChange) => void) => {
     const listener = (_event: unknown, change: DownloadChange) => callback(change);

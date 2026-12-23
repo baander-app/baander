@@ -1,3 +1,5 @@
+import { dialog, type IpcMainInvokeEvent } from 'electron';
+import { getTrustedWindow } from '../../main/security/renderer-trust';
 import { handleTrusted, handleTrustedSync } from '../guard';
 import { IPC_CHANNELS } from '../channels';
 import type { DownloadService } from '../../main/services/downloads/DownloadService';
@@ -25,5 +27,16 @@ export function registerDownloadsIpc(downloads: DownloadService): void {
     return true;
   });
   handleTrusted(IPC_CHANNELS.DOWNLOAD_GET_FOLDER, () => downloads.getFolder());
-  handleTrusted(IPC_CHANNELS.DOWNLOAD_SET_FOLDER, (_event, folder) => downloads.setFolder(folder));
+  handleTrusted(IPC_CHANNELS.DOWNLOAD_CHOOSE_FOLDER, (event) => chooseFolder(event, downloads));
+}
+
+/** The member picks the folder in the system's dialog, so the page never names a path. */
+async function chooseFolder(event: IpcMainInvokeEvent, downloads: DownloadService): Promise<string | null> {
+  const window = getTrustedWindow(event);
+  if (!window) throw new Error('Unauthorized IPC sender');
+  const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+    defaultPath: downloads.getFolder(),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  return canceled || filePaths[0] === undefined ? null : downloads.setFolder(filePaths[0]);
 }

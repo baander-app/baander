@@ -32,7 +32,6 @@ __metadata:
     electron: "npm:^45.0.0"
     electron-builder: "npm:^26.8.1"
     lead: "npm:^4.0.0"
-    mp4box: "npm:^2.6.0"
     react: "npm:^19.2.5"
     react-dom: "npm:^19.2.5"
     rimraf: "npm:^6.1.3"
@@ -3401,13 +3400,6 @@ __metadata:
   dependencies:
     minipass: "npm:^7.1.2"
   checksum: 10c0/5aad75ab0090b8266069c9aabe582c021ae53eb33c6c691054a13a45db3b4f91a7fb1bd79151e6b4e9e9a86727b522527c0a06ec7d45206b745d54cd3097bcec
-  languageName: node
-  linkType: hard
-
-"mp4box@npm:^2.6.0":
-  version: 2.6.0
-  resolution: "mp4box@npm:2.6.0"
-  checksum: 10c0/1c0b1af57c4a7208c098ce70bcf5fa9a2e298ea471f60d4692214e5d62e3a8110c375c094912fe82af6ea1907c609c55558f1f9f55314d37f4898a4273038ec5
   languageName: node
   linkType: hard
 

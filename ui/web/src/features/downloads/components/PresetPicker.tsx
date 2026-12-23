@@ -104,8 +104,6 @@ interface PresetPickerProps {
   deviceId: string | null
   choicesForPreset: DownloadPresetChoicesRequest | null
   onApplyPreset: (preset: DownloadPresetResource) => void
-  onSaved: (preset: DownloadPresetResource) => void
-  onDeleted: (presetId: string) => void
 }
 
 export function PresetPicker(props: PresetPickerProps) {
@@ -117,8 +115,6 @@ function PresetPickerContent({
   deviceId,
   choicesForPreset,
   onApplyPreset,
-  onSaved,
-  onDeleted,
 }: PresetPickerProps) {
   const inputId = useId()
   const client = useQueryClient()
@@ -142,12 +138,11 @@ function PresetPickerContent({
         isDefault: request.isDefault,
         choices: request.choices,
       }),
-    onSuccess: async (response) => {
+    onSuccess: async () => {
       setCreateError(null)
       setName('')
       setMakeDefault(false)
       await invalidate()
-      if (response.data) onSaved(response.data)
     },
     onError: (error) => {
       setCreateError(conflictOrMessage(error, 'Could not save the preset. Try again.'))
@@ -174,10 +169,7 @@ function PresetPickerContent({
   const removePreset = useMutation({
     mutationFn: (request: { deviceId: string; presetId: string }) =>
       deleteDownloadPresetDelete(request.deviceId, request.presetId),
-    onSuccess: async (_response, request) => {
-      await invalidate()
-      onDeleted(request.presetId)
-    },
+    onSuccess: invalidate,
   })
 
   const rows = presets.data?.data ?? []

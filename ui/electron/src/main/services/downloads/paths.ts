@@ -1,16 +1,22 @@
 import { existsSync } from 'node:fs';
+import { statfs } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { DownloadAccount } from './types';
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 const EXTENSIONS = new Set(['mp4', 'm4v', 'mov', 'mkv', 'webm']);
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
+export function isId(value: unknown): value is string {
+  return typeof value === 'string' && ID_PATTERN.test(value);
+}
+
 export function validId(value: unknown, what: string): string {
-  if (typeof value !== 'string' || !ID_PATTERN.test(value)) throw new Error(`Invalid ${what}`);
+  if (!isId(value)) throw new Error(`Invalid ${what}`);
   return value;
 }
 
-export function normalizedAccount(value: unknown): DownloadAccountShape {
+export function normalizedAccount(value: unknown): DownloadAccount {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Invalid download account');
   const { serverOrigin, userId } = value as Record<string, unknown>;
   if (typeof serverOrigin !== 'string') throw new Error('Invalid download account');
@@ -26,19 +32,20 @@ export function normalizedAccount(value: unknown): DownloadAccountShape {
   return { serverOrigin: url.origin, userId: validId(userId, 'download account') };
 }
 
-type DownloadAccountShape = { serverOrigin: string; userId: string };
-
-export function scopeKey(account: DownloadAccountShape): string {
+export function scopeKey(account: DownloadAccount): string {
   return `${account.serverOrigin}|${account.userId}`;
 }
 
-/** Normalizes the extension allowlist; an Original may carry its own media extension. */
+/**
+ * The extension a file is saved with. A conversion is always an MP4; an Original keeps its own
+ * extension when that is a known video extension, and is saved as an MP4 otherwise.
+ */
 export function downloadExtension(extension: unknown, original: boolean): string {
   const candidate = typeof extension === 'string'
     ? extension.trim().toLowerCase().replace(/^\./, '')
     : 'mp4';
+  if (original) return EXTENSIONS.has(candidate) ? `.${candidate}` : '.mp4';
   if (candidate === 'mp4') return '.mp4';
-  if (original && EXTENSIONS.has(candidate)) return `.${candidate}`;
   throw new Error('Invalid download extension');
 }
 
@@ -65,4 +72,14 @@ export function chooseFileName(folder: string, title: string, extension: string,
     if (!usedPaths.has(path) && !existsSync(path) && !existsSync(`${path}.part`)) return fileName;
   }
   throw new Error('No free file name in the downloads folder');
+}
+
+/** Free bytes for this user where the folder lies, or null when the system does not say. */
+export async function freeSpaceIn(folder: string): Promise<number | null> {
+  try {
+    const stats = await statfs(folder);
+    return Number(stats.bavail) * Number(stats.bsize);
+  } catch {
+    return null;
+  }
 }

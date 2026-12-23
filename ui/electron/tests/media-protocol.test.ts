@@ -24,14 +24,17 @@ await mkdir(outside, { recursive: true });
 
 const bytes = Buffer.from('0123456789abcdefghij');
 const film = join(folder, 'Face_Off (1997).mp4');
+const original = join(folder, 'Face_Off (1997).mov');
 const secret = join(outside, 'secret.mp4');
 await writeFile(film, bytes);
+await writeFile(original, bytes);
 await writeFile(secret, Buffer.from('outside the downloads folder'));
 await symlink(secret, join(folder, 'linked.mp4'));
 await symlink(folder, join(root, 'linked-folder'));
 
 const ids = {
   film: 'FilmFilmFilmFilmFilm1',
+  original: 'OriginalOriginalOrig1',
   absolute: 'AbsoluteAbsoluteAbso1',
   dotDot: 'DotDotDotDotDotDotDo1',
   symlink: 'SymlinkSymlinkSymlin1',
@@ -44,6 +47,7 @@ const ids = {
 
 const entries = new Map([
   [ids.film, { folder, path: film }],
+  [ids.original, { folder, path: original }],
   [ids.absolute, { folder, path: secret }],
   [ids.dotDot, { folder, path: `${folder}/../outside/secret.mp4` }],
   [ids.symlink, { folder, path: join(folder, 'linked.mp4') }],
@@ -80,6 +84,12 @@ test('a range request for a stored download answers 206 with that slice', async 
   assert.equal(response.headers.get('Accept-Ranges'), 'bytes');
   assert.equal(response.headers.get('Content-Type'), 'video/mp4');
   assert.equal(await body(response), '2345');
+});
+
+test('an original in another container is served as that container', async () => {
+  const response = await handler(request(ids.original));
+  assert.equal(response.headers.get('Content-Type'), 'video/quicktime');
+  assert.equal(await body(response), bytes.toString());
 });
 
 test('open-ended and suffix ranges answer from the end of the file', async () => {

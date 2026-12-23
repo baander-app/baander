@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '../../../../tests/test-utils'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
@@ -8,9 +9,21 @@ import type { DownloadResource } from '@/shared/api-client/gen/endpoints'
 import { OwnedQueryClient } from '@/shared/live/query-client'
 import { LiveQueryCoordinator } from '@/shared/live/query-coordinator'
 import type { LiveSnapshot } from '@/shared/live/recovery'
+import { useLiveOutageStore } from '@/shared/live/outage-store'
 import { synchronizeOwnership } from '@/shared/live/ownership'
 import { downloadsLiveDescriptors } from '../live-descriptors'
 import { DownloadsPage } from '../pages/DownloadsPage'
+import {
+  DEVICE_ID,
+  DOWNLOAD_ID,
+  FOLDER,
+  MEMBER,
+  SHA,
+  desktopBridge,
+  localEntry,
+  memberAccount,
+  serverRow,
+} from './download-fixtures'
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }))
 
@@ -20,124 +33,7 @@ vi.mock('@/shared/api-client/axios-instance', () => ({
   blobInstance: vi.fn(),
 }))
 
-const VIDEO_ID = 'VideoPublicId00000001'
-const DEVICE_ID = 'DevicePublicId0000001'
-const DOWNLOAD_ID = 'DownloadPublicId00001'
-const SHA = 'a'.repeat(64)
-
-function localEntry(overrides: Partial<BaanderDownloadEntry> = {}): BaanderDownloadEntry {
-  return {
-    downloadId: DOWNLOAD_ID,
-    videoPublicId: VIDEO_ID,
-    title: 'A Ready Film',
-    fileName: 'A Ready Film.mp4',
-    folder: '/home/test/Videos/Baander',
-    path: '/home/test/Videos/Baander/A Ready Film.mp4',
-    url: `/api/downloads/${DOWNLOAD_ID}/file?chain=c&token=t`,
-    extension: '.mp4',
-    original: false,
-    sha256: SHA,
-    status: 'ready',
-    pauseReason: null,
-    failure: null,
-    sizeBytes: 2 * 1024 ** 3,
-    receivedBytes: 2 * 1024 ** 3,
-    etag: null,
-    audioTracks: [],
-    subtitleTracks: [],
-    chapters: [],
-    trackHints: [],
-    createdAt: '2026-12-22T10:00:00Z',
-    updatedAt: '2026-12-22T10:00:00Z',
-    ...overrides,
-  }
-}
-
-function serverRow(overrides: Partial<DownloadResource> = {}): DownloadResource {
-  return {
-    id: DOWNLOAD_ID,
-    video: VIDEO_ID,
-    device: DEVICE_ID,
-    state: 'ready',
-    stage: null,
-    reason: null,
-    progressPercent: 100,
-    queuePosition: null,
-    selection: {
-      original: false,
-      resolution: '1080p',
-      videoCodec: 'h264',
-      rateMode: 'quality',
-      rateValue: 3,
-      audioStreams: [0],
-      keepHdr: false,
-    },
-    estimate: null,
-    fileBytes: 2 * 1024 ** 3,
-    sha256: SHA,
-    transferUrl: `/api/downloads/${DOWNLOAD_ID}/file?chain=c&token=t`,
-    createdAt: '2026-12-22T10:00:00Z',
-    queuedAt: '2026-12-22T10:00:00Z',
-    readyAt: '2026-12-22T10:01:00Z',
-    fetchedAt: null,
-    purgeAfter: null,
-    ...overrides,
-  } as DownloadResource
-}
-
-function makeBridge() {
-  let downloads = [localEntry()]
-  let folderTotalBytes = 2 * 1024 ** 3
-  let freeBytes: number | null = 50 * 1024 ** 3
-  const bridge = {
-    claimDeviceId: vi.fn(() => 'test-device-id'),
-    accounts: vi.fn(async (): Promise<BaanderDownloadAccount[]> => [{
-      serverOrigin: new URL(window.__BAANDER_API_URL__ || window.location.origin).origin,
-      userId: 'MemberPublicId00000001',
-    }]),
-    list: vi.fn(async () => ({
-      folder: '/home/test/Videos/Baander',
-      downloads,
-      folderTotalBytes,
-      freeBytes,
-    })),
-    startTransfer: vi.fn(async () => downloads[0]),
-    pauseTransfer: vi.fn(async () => {
-      downloads = downloads.map(entry => ({ ...entry, status: 'paused' as const, pauseReason: 'user' as const }))
-      return downloads[0] ?? null
-    }),
-    resumeTransfer: vi.fn(async () => {
-      downloads = downloads.map(entry => ({ ...entry, status: 'transferring' as const, pauseReason: null }))
-      return downloads[0] ?? null
-    }),
-    deleteDownload: vi.fn(async () => {
-      downloads = downloads.filter(entry => entry.downloadId !== DOWNLOAD_ID)
-      folderTotalBytes = 0
-      return true
-    }),
-    revealDownload: vi.fn(async () => true),
-    readTracks: vi.fn(async () => null),
-    enqueueProgress: vi.fn(async () => []),
-    drainProgress: vi.fn<(account: BaanderDownloadAccount) => Promise<BaanderOfflineProgressReport[]>>(async () => []),
-    ackProgress: vi.fn<(account: BaanderDownloadAccount, video: string, reportedAt: string) => Promise<boolean>>(async () => true),
-    discardProgress: vi.fn(async () => true),
-    getFolder: vi.fn(async () => '/home/test/Videos/Baander'),
-    setFolder: vi.fn(async () => '/home/test/Videos/Baander'),
-    onChanged: vi.fn(() => () => undefined),
-    setDownloads(next: BaanderDownloadEntry[]) {
-      downloads = next
-    },
-    setFreeBytes(next: number | null) {
-      freeBytes = next
-    },
-    setFolderTotal(next: number) {
-      folderTotalBytes = next
-    },
-  }
-  return bridge
-}
-
-let bridge: ReturnType<typeof makeBridge>
+let bridge: ReturnType<typeof desktopBridge>
 let serverRows: DownloadResource[]
 
 function serve(overrides?: (url: string, method: string, body: unknown) => unknown) {
@@ -149,36 +45,24 @@ function serve(overrides?: (url: string, method: string, body: unknown) => unkno
       if (custom !== undefined) return custom
     }
     if (method === 'GET' && url === '/api/downloads') return { data: serverRows }
-    if (method === 'POST' && url.endsWith('/fetched')) {
-      const id = url.split('/')[3]
-      const row = serverRows.find(item => item.id === id)
-      if (row) {
-        const fetched = { ...row, state: 'fetched' as const }
-        serverRows = serverRows.map(item => item.id === id ? fetched : item)
-        return { data: fetched }
-      }
-      return { data: null }
+    if (method === 'GET' && url === '/api/devices') {
+      return { data: [{ publicId: DEVICE_ID, deviceId: 'test-device-id', name: 'Desktop' }] }
     }
     if (method === 'DELETE' && url.startsWith('/api/downloads/')) {
-      const id = url.split('/')[3]
-      const row = serverRows.find(item => item.id === id)
-      serverRows = serverRows.filter(item => item.id !== id)
-      return { data: row ? { ...row, state: 'cancelled', reason: 'member' } : null }
+      serverRows = serverRows.map(row => ({ ...row, state: 'cancelled' as const, reason: 'member' as const }))
+      return { data: serverRows[0] }
     }
     if (method === 'POST' && url.endsWith('/retry')) {
-      const id = url.split('/')[3]
-      const row = serverRows.find(item => item.id === id)
-      const retried = row ? { ...row, state: 'queued' as const, reason: 'slot' as const } : null
-      return { data: retried }
+      serverRows = serverRows.map(row => ({ ...row, state: 'queued' as const, reason: 'slot' as const }))
+      return { data: serverRows[0] }
     }
-    if (method === 'POST' && url.includes('/api/activity/videos/')) return { data: {} }
     throw new Error(`Unexpected ${method} ${url}`)
   })
 }
 
 beforeEach(() => {
   window.localStorage.clear()
-  bridge = makeBridge()
+  bridge = desktopBridge([localEntry()])
   serverRows = [serverRow()]
   request.mockReset()
   serve()
@@ -186,7 +70,7 @@ beforeEach(() => {
     isAuthenticated: true,
     accessToken: 'token',
     refreshToken: 'refresh',
-    user: { publicId: 'MemberPublicId00000001', email: 'member@baander.app', name: 'Member', roles: [] },
+    user: MEMBER,
   })
   vi.stubGlobal('BaanderElectron', { downloads: bridge })
 })
@@ -195,7 +79,8 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   synchronizeOwnership(null)
-  useAuthStore.setState({ isAuthenticated: false, accessToken: null, refreshToken: null, user: null })
+  useLiveOutageStore.getState().end()
+  signOut()
 })
 
 function renderPage() {
@@ -203,12 +88,34 @@ function renderPage() {
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/downloads']}>
       <QueryClientProvider client={client}>
-        <DownloadsPage />
+        <Routes>
+          <Route path="/downloads" element={<DownloadsPage />} />
+          <Route path="/" element={<p>Library home</p>} />
+        </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
   )
+}
+
+function signOut() {
+  useAuthStore.setState({ isAuthenticated: false, accessToken: null, refreshToken: null, user: null })
+}
+
+function requested(method: string, path: string): boolean {
+  return request.mock.calls.some(([url, options]) => url === path && (options?.method ?? 'GET') === method)
+}
+
+function failure(status: number, reason?: string) {
+  const config = { headers: new AxiosHeaders() }
+  return new AxiosError('Request failed', 'ERR_BAD_REQUEST', config, undefined, {
+    data: { error: { code: status, message: 'Request refused', ...(reason ? { details: { reason } } : {}) } },
+    status,
+    statusText: '',
+    headers: {},
+    config,
+  })
 }
 
 describe('DownloadsPage', () => {
@@ -220,84 +127,238 @@ describe('DownloadsPage', () => {
   })
 
   it('lists totals, free space and folder from the bridge manifest', async () => {
-    bridge.setDownloads([])
+    bridge = desktopBridge()
+    vi.stubGlobal('BaanderElectron', { downloads: bridge })
     serverRows = []
-    bridge.setFolderTotal(3 * 1024 ** 3)
-    bridge.setFreeBytes(50 * 1024 ** 3)
     renderPage()
 
-    expect(await screen.findByText('/home/test/Videos/Baander')).toBeInTheDocument()
+    expect(await screen.findByText(FOLDER)).toBeInTheDocument()
     expect(screen.getByText('Total size')).toBeInTheDocument()
     expect(screen.getByText('3.0 GB')).toBeInTheDocument()
     expect(screen.getByText('Free space')).toBeInTheDocument()
     expect(screen.getByText('50.0 GB')).toBeInTheDocument()
+    expect(await screen.findByText('No downloads yet.')).toBeInTheDocument()
   })
 
-  it('asks for confirmation before deleting a ready row, removes the local file and deletes the server row', async () => {
+  it('says that it loads until both lists have been read', async () => {
+    bridge.store([])
+    let answer: (value: unknown) => void = () => undefined
+    serve((url, method) => (method === 'GET' && url === '/api/downloads'
+      ? new Promise(resolve => { answer = resolve })
+      : undefined))
+    renderPage()
+
+    expect(await screen.findByText(FOLDER)).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading downloads' })).toBeInTheDocument()
+    expect(screen.queryByText('No downloads yet.')).not.toBeInTheDocument()
+
+    await act(async () => answer({ data: [] }))
+    expect(await screen.findByText('No downloads yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Loading downloads' })).not.toBeInTheDocument()
+  })
+
+  it('lists this device’s downloads while the server cannot be reached', async () => {
+    serve((url, method) => (method === 'GET' && url === '/api/downloads' ? new Promise(() => undefined) : undefined))
+    useLiveOutageStore.getState().begin(1)
     renderPage()
 
     expect(await screen.findByText('A Ready Film')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.getByText(/server cannot be reached/i)).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Loading downloads' })).not.toBeInTheDocument()
+  })
+
+  it('does not call a list empty that could not be read', async () => {
+    bridge.store([])
+    serve((url, method) => {
+      if (method === 'GET' && url === '/api/downloads') throw failure(500)
+      return undefined
+    })
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your downloads')
+    expect(screen.queryByText('No downloads yet.')).not.toBeInTheDocument()
+  })
+
+  it('names a download after its series, season and episode', async () => {
+    bridge.store([])
+    serverRows = [serverRow({
+      title: {
+        name: 'Pilot',
+        kind: 'episode',
+        id: 'EpisodePublicId00001',
+        year: null,
+        series: 'The Heist',
+        seasonNumber: 1,
+        episodeNumber: 2,
+      },
+    })]
+    renderPage()
+
+    expect(await screen.findByText('The Heist · S01 E02 · Pilot')).toBeInTheDocument()
+  })
+
+  it('leads back to the library while signed in', async () => {
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Back to library' }))
+    expect(await screen.findByText('Library home')).toBeInTheDocument()
+  })
+
+  it('asks for confirmation before deleting a ready row, releases the server’s copy and removes the local file', async () => {
+    renderPage()
+
+    expect(await screen.findByText('A Ready Film')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
     const dialog = await screen.findByRole('dialog', { name: 'Delete download' })
     expect(within(dialog).getByText(/A Ready Film/)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
-    await waitFor(() => expect(bridge.deleteDownload).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 'MemberPublicId00000001' }),
-      DOWNLOAD_ID,
-    ))
-    await waitFor(() => expect(request.mock.calls.some(([url, options]) =>
-      url === `/api/downloads/${DOWNLOAD_ID}` && (options as { method?: string }).method === 'DELETE')).toBe(true))
+    await waitFor(() => expect(bridge.deleteDownload).toHaveBeenCalledWith(memberAccount(), DOWNLOAD_ID))
+    expect(requested('DELETE', `/api/downloads/${DOWNLOAD_ID}`)).toBe(true)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await screen.findByText('No downloads yet.')).toBeInTheDocument()
   })
 
-  it('pauses and resumes a transferring row through the bridge', async () => {
-    bridge.setDownloads([localEntry({
+  it('keeps the local file when the server does not release its copy', async () => {
+    serve((_url, method) => {
+      if (method === 'DELETE') throw failure(503)
+      return undefined
+    })
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(bridge.deleteDownload).not.toHaveBeenCalled()
+    expect(screen.getByText('A Ready Film')).toBeInTheDocument()
+  })
+
+  it('says so when the local file cannot be deleted', async () => {
+    bridge.deleteDownload.mockRejectedValueOnce(new Error('EACCES'))
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete the download')
+    expect(screen.getByText('A Ready Film')).toBeInTheDocument()
+  })
+
+  it('pauses a transfer, and resumes it with the server’s present address', async () => {
+    bridge.store([localEntry({
       status: 'transferring',
       receivedBytes: 512 * 1024 ** 2,
-      sizeBytes: 2 * 1024 ** 3,
+      url: `${memberAccount().serverOrigin}/api/downloads/${DOWNLOAD_ID}/file?chain=earlier&token=t`,
     })])
     renderPage()
 
-    expect(await screen.findByText('Transferring')).toBeInTheDocument()
+    expect(await screen.findByText('512.0 MB of 2.0 GB')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Pause transfer' }))
-    await waitFor(() => expect(bridge.pauseTransfer).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 'MemberPublicId00000001' }),
-      DOWNLOAD_ID,
-    ))
-    expect(await screen.findByRole('button', { name: 'Resume transfer' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Resume transfer' }))
-    await waitFor(() => expect(bridge.resumeTransfer).toHaveBeenCalled())
+    await waitFor(() => expect(bridge.pauseTransfer).toHaveBeenCalledWith(memberAccount(), DOWNLOAD_ID))
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume transfer' }))
+    await waitFor(() => expect(bridge.startTransfer).toHaveBeenCalledWith(expect.objectContaining({
+      downloadId: DOWNLOAD_ID,
+      url: serverRow().transferUrl,
+    })))
+    expect(bridge.resumeTransfer).not.toHaveBeenCalled()
   })
 
-  it('offers fetch again for a missing local file', async () => {
-    bridge.setDownloads([localEntry({ status: 'missing' })])
+  it('shows what has arrived of a file whose size is unknown', async () => {
+    bridge.store([localEntry({ status: 'transferring', receivedBytes: 512 * 1024 ** 2, sizeBytes: 0 })])
+    renderPage()
+
+    expect(await screen.findByText('512.0 MB received')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['went missing', localEntry({ status: 'missing', titleKind: 'movie', titleId: 'MoviePublicId00000001' })],
+    ['was removed after its fetch', null],
+  ])('offers fetch again for a file that %s while the server still has it', async (_name, entry) => {
+    bridge.store(entry ? [entry] : [])
     serverRows = [serverRow({ state: 'fetched', fetchedAt: '2026-12-22T10:02:00Z', purgeAfter: '2026-12-23T10:02:00Z' })]
     renderPage()
 
-    expect(await screen.findByText('Missing')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Fetch again' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Fetch again' }))
     await waitFor(() => expect(bridge.startTransfer).toHaveBeenCalledWith(expect.objectContaining({
       downloadId: DOWNLOAD_ID,
+      title: 'A Ready Film',
+      titleKind: 'movie',
+      titleId: 'MoviePublicId00000001',
       url: `/api/downloads/${DOWNLOAD_ID}/file?chain=c&token=t`,
       sha256: SHA,
     })))
   })
 
-  it('offers retry transfer for a checksum mismatch', async () => {
-    bridge.setDownloads([localEntry({
-      status: 'failed',
-      failure: 'checksum_mismatch',
-    })])
+  it('releases the server’s copy when a missing file is removed, so that nothing fetches it again', async () => {
+    bridge.store([localEntry({ status: 'missing' })])
     renderPage()
 
-    expect(await screen.findByText('Checksum mismatch')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(requested('DELETE', `/api/downloads/${DOWNLOAD_ID}`)).toBe(true))
+    await waitFor(() => expect(bridge.deleteDownload).toHaveBeenCalledWith(memberAccount(), DOWNLOAD_ID))
+    expect(await screen.findByText('No downloads yet.')).toBeInTheDocument()
+  })
+
+  it('takes a removed download off the list although the server still lists its end', async () => {
+    bridge.store([localEntry({ status: 'missing' })])
+    serverRows = [serverRow({ state: 'expired', transferUrl: null, sha256: null })]
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+    expect(await screen.findByText('No downloads yet.')).toBeInTheDocument()
+    expect(requested('DELETE', `/api/downloads/${DOWNLOAD_ID}`)).toBe(false)
+  })
+
+  it.each([
+    ['checksum_mismatch', 'Checksum mismatch'],
+    ['folder_unavailable', 'The file could not be written to the downloads folder'],
+    ['size_exceeded', 'The server sent more than the size of the file'],
+  ] as const)('offers retry transfer after %s', async (reason, text) => {
+    bridge.store([localEntry({ status: 'failed', failure: reason })])
+    renderPage()
+
+    expect(await screen.findByText(text)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry transfer' }))
     await waitFor(() => expect(bridge.startTransfer).toHaveBeenCalledWith(expect.objectContaining({
       downloadId: DOWNLOAD_ID,
       url: `/api/downloads/${DOWNLOAD_ID}/file?chain=c&token=t`,
       sha256: SHA,
     })))
+  })
+
+  it('shows another device’s download as such, without a way to fetch it', async () => {
+    bridge.store([])
+    serverRows = [serverRow({ device: 'DevicePublicId0000002' })]
+    renderPage()
+
+    expect(await screen.findByText('Ready for another device')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Fetch/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['rate_too_low', 'The target size or bitrate leaves no room for the video beside its audio'],
+    ['source_changed', 'Source changed'],
+  ])('says why the server refuses to prepare a failed download again: %s', async (reason, text) => {
+    bridge.store([])
+    serverRows = [serverRow({ state: 'failed', reason: 'encode_failed', transferUrl: null, sha256: null })]
+    serve((url, method) => {
+      if (method === 'POST' && url.endsWith('/retry')) throw failure(409, reason)
+      return undefined
+    })
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+  })
+
+  it('changes the downloads folder through the desktop’s own dialog', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Change folder' }))
+
+    await waitFor(() => expect(bridge.chooseFolder).toHaveBeenCalledWith())
+    await waitFor(() => expect(bridge.list.mock.calls.length).toBeGreaterThan(1))
   })
 
   it('refreshes a row when a downloads live hint arrives', async () => {
@@ -320,7 +381,7 @@ describe('DownloadsPage', () => {
     }, downloadsLiveDescriptors)
     client.setCoordinator(coordinator)
     const disposers = [client.attach(), coordinator.start()]
-    bridge.setDownloads([])
+    bridge.store([])
     serverRows = [serverRow({
       state: 'queued',
       reason: 'slot',
@@ -360,7 +421,7 @@ describe('DownloadsPage', () => {
     const first = { serverOrigin: 'https://media.baander.app', userId: 'AccountIdentity0000001' }
     const second = { serverOrigin: 'https://media.baander.app', userId: 'AccountIdentity0000002' }
     bridge.accounts.mockResolvedValue([first, second])
-    useAuthStore.setState({ isAuthenticated: false, accessToken: null, refreshToken: null, user: null })
+    signOut()
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Choose an account' })).toBeInTheDocument()
@@ -373,59 +434,25 @@ describe('DownloadsPage', () => {
     expect(bridge.list).toHaveBeenCalledWith(first)
   })
 
-  it('replays an offline viewing report with its observed time and no source generation', async () => {
-    const report = {
-      videoPublicId: VIDEO_ID,
-      titleKind: 'episode' as const,
-      titleId: 'EpisodePublicId00001',
-      positionSeconds: 40,
-      action: 'pause' as const,
-      reportedAt: '2026-12-19T10:00:00Z',
-    }
-    bridge.drainProgress.mockResolvedValueOnce([report])
+  it('opens the member’s own list when this device holds only another member’s files', async () => {
+    const other = { ...memberAccount(), userId: 'AccountIdentity0000002' }
+    bridge.accounts.mockResolvedValue([other])
+    serverRows = [serverRow({ state: 'preparing', stage: 'video', progressPercent: 42, transferUrl: null, sha256: null })]
+    bridge.list.mockImplementation(async account => ({
+      folder: FOLDER,
+      downloads: account.userId === other.userId ? [localEntry({ title: 'Another Member’s Film', downloadId: 'DownloadPublicId00002' })] : [],
+      folderTotalBytes: 0,
+      freeBytes: null,
+    }))
     renderPage()
 
-    await waitFor(() => expect(request.mock.calls.some(([url]) => url === `/api/activity/videos/${VIDEO_ID}/progress`)).toBe(true))
-    const call = request.mock.calls.find(([url]) => url === `/api/activity/videos/${VIDEO_ID}/progress`)
-    const body = JSON.parse((call?.[1] as { body?: string }).body ?? '{}') as Record<string, unknown>
-    expect(body).toEqual({
-      titleKind: 'episode',
-      titleId: 'EpisodePublicId00001',
-      positionSeconds: 40,
-      action: 'pause',
-      reportedAt: '2026-12-19T10:00:00Z',
-    })
-    expect(body).not.toHaveProperty('sourceGeneration')
-    await waitFor(() => expect(bridge.ackProgress).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 'MemberPublicId00000001' }),
-      VIDEO_ID,
-      report.reportedAt,
-    ))
-  })
+    expect(await screen.findByText('Encoding video · 42%')).toBeInTheDocument()
+    expect(screen.queryByText('Another Member’s Film')).not.toBeInTheDocument()
 
-  it('drops a 404 replay and says so on the page', async () => {
-    const report = {
-      videoPublicId: VIDEO_ID,
-      titleKind: 'movie' as const,
-      titleId: 'MoviePublicId000000001',
-      positionSeconds: 12,
-      action: 'pause' as const,
-      reportedAt: '2026-12-19T10:00:00Z',
-    }
-    serve((url, method) => {
-      if (method === 'POST' && url === `/api/activity/videos/${VIDEO_ID}/progress`) {
-        throw Object.assign(new Error('Not found'), { response: { status: 404, data: { error: { code: 404, message: 'Not found' } } } })
-      }
-      return undefined
-    })
-    bridge.drainProgress.mockResolvedValueOnce([report])
-    renderPage()
-
-    await waitFor(() => expect(bridge.discardProgress).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 'MemberPublicId00000001' }),
-      VIDEO_ID,
-      report.reportedAt,
-    ))
-    expect(await screen.findByText(/viewing report was dropped/i)).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose another account' }))
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(other.userId) }))
+    expect(await screen.findByText('Another Member’s Film')).toBeInTheDocument()
+    expect(screen.queryByText('Encoding video · 42%')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to library' })).toBeInTheDocument()
   })
 })

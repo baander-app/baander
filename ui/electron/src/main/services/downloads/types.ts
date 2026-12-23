@@ -7,8 +7,20 @@ export interface DownloadAccount {
 export type DownloadStatus = 'transferring' | 'paused' | 'ready' | 'missing' | 'failed';
 export type DownloadPauseReason = 'user' | 'low_space' | 'interrupted' | null;
 
+/**
+ * `size_exceeded`: the server sent more than it announced. `folder_unavailable`: the downloads folder
+ * cannot be written. `network_error`: the connection stayed away.
+ */
+export type DownloadFailure =
+  | 'checksum_mismatch'
+  | 'http_error'
+  | 'network_error'
+  | 'size_exceeded'
+  | 'folder_unavailable';
+
 export interface DownloadAudioTrack {
   language: string;
+  /** The track's title; empty when only its language names it. */
   label: string;
   default: boolean;
 }
@@ -53,7 +65,7 @@ export interface DownloadManifestEntry {
   sha256: string;
   status: DownloadStatus;
   pauseReason: DownloadPauseReason;
-  failure: string | null;
+  failure: DownloadFailure | null;
   /** Total or completed file size in bytes, when known. */
   sizeBytes: number;
   receivedBytes: number;
@@ -62,6 +74,8 @@ export interface DownloadManifestEntry {
   subtitleTracks: DownloadSubtitleTrack[];
   chapters: DownloadChapter[];
   trackHints: DownloadTrackHint[];
+  /** Seconds at which offline viewing stopped; absent when not started or watched to the end. */
+  resumePosition?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -94,17 +108,20 @@ export interface DownloadMedia {
   audioTracks: DownloadAudioTrack[];
   subtitleTracks: DownloadSubtitleTrack[];
   chapters: DownloadChapter[];
+  /** Seconds at which offline viewing stopped, or null to start at the beginning. */
+  resumePosition: number | null;
 }
 
 export interface DownloadChange {
   account: DownloadAccount;
+  /** The download that changed or was deleted; null for the account's queued progress. */
   downloadId: string | null;
   downloads: DownloadManifestEntry[];
 }
 
 export interface OfflineProgressReport {
   videoPublicId: string;
-  titleKind: 'movie' | 'episode' | 'extra';
+  titleKind: DownloadTitleKind;
   titleId: string;
   positionSeconds: number;
   action: 'pause' | 'end';

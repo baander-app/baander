@@ -4,9 +4,9 @@ import { isAbsolute, join } from 'node:path';
 import { DeviceIdentity } from './DeviceIdentity';
 import { DownloadManifest } from './DownloadManifest';
 import { OfflineProgressQueue } from './OfflineProgressQueue';
-import { TransferEngine } from './TransferEngine';
-import { Mp4TrackReader } from './Mp4TrackReader';
-import { normalizedAccount, validId } from './paths';
+import { TransferEngine, isStoredFile } from './TransferEngine';
+import { freeSpaceIn, isId, normalizedAccount, validId } from './paths';
+import type { StoredDownloadFile } from '../../protocols/baander-media';
 import type { TransferRequest } from './httpRequest';
 import type {
   DownloadAccount,
@@ -25,6 +25,8 @@ export interface DownloadServiceOptions {
   freeSpace?: (folder: string) => Promise<number | null>;
   reveal?: (path: string) => void | Promise<void>;
   now?: () => Date;
+  /** Waits between two attempts of a transfer; see `TransferEngineOptions`. */
+  wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
 }
 
 /** Main-process owner of desktop download identity, manifest, transfers, files and offline progress. */
@@ -42,14 +44,14 @@ export class DownloadService {
     this.now = options.now ?? (() => new Date());
     this.identity = new DeviceIdentity(join(options.userDataDir, 'downloads', 'device-id.json'));
     this.manifest = new DownloadManifest(join(options.userDataDir, 'downloads', 'state.json'), options.defaultFolder);
-    this.freeSpace = options.freeSpace ?? defaultFreeSpace;
+    this.freeSpace = options.freeSpace ?? freeSpaceIn;
     this.progress = new OfflineProgressQueue(this.manifest);
     this.engine = new TransferEngine(this.manifest, {
       request: options.request,
       freeSpace: options.freeSpace,
-      reader: new Mp4TrackReader(),
       now: this.now,
-      onChange: (account, entry) => this.emit(account, entry.downloadId),
+      wait: options.wait,
+      onChange: (account, downloadId) => this.emit(account, downloadId),
     });
     this.reveal = options.reveal ?? (async (path: string) => {
       const { shell } = await import('electron');
@@ -72,18 +74,8 @@ export class DownloadService {
 
   async list(accountValue: unknown): Promise<DownloadListResult> {
     const account = normalizedAccount(accountValue);
+    await this.updateMissing(account);
     const entries = this.manifest.entries(account);
-    let changed = false;
-    for (const entry of entries) {
-      if (entry.status !== 'ready') continue;
-      if (!(await isFile(entry.path))) {
-        entry.status = 'missing';
-        entry.updatedAt = this.now().toISOString();
-        this.manifest.put(account, entry, false);
-        changed = true;
-      }
-    }
-    if (changed) this.manifest.save();
     const folder = await this.ensureFolder();
     let folderTotalBytes = 0;
     for (const entry of entries) {
@@ -134,21 +126,21 @@ export class DownloadService {
       audioTracks: entry.audioTracks,
       subtitleTracks: entry.subtitleTracks,
       chapters: entry.chapters,
+      resumePosition: entry.resumePosition ?? null,
     };
   }
 
   /** Resolves the stored download file for the media scheme; null while no ready file exists. */
-  fileFor(downloadId: string): StoredDownload | undefined {
-    if (!/^[0-9A-Za-z_-]{1,128}$/.test(downloadId)) return undefined;
-    const found = this.manifest.findById(downloadId);
-    if (found === null || found.entry.status !== 'ready') return undefined;
-    return { folder: found.entry.folder, path: found.entry.path };
+  fileFor(downloadId: string): StoredDownloadFile | undefined {
+    const entry = isId(downloadId) ? this.manifest.findById(downloadId) : null;
+    return entry?.status === 'ready' ? { folder: entry.folder, path: entry.path } : undefined;
   }
 
   getFolder(): string {
     return this.manifest.getFolder();
   }
 
+  /** Sends later downloads to the folder; files that are already stored stay where they are. */
   async setFolder(value: unknown): Promise<string> {
     if (typeof value !== 'string' || value === '' || value.length > 4096 || value.includes('\0') || !isAbsolute(value)) {
       throw new Error('Invalid downloads folder');
@@ -188,6 +180,21 @@ export class DownloadService {
     return this.engine.waitForIdle(normalizedAccount(account), downloadId);
   }
 
+  /** A finished file can go away and come back with its drive. */
+  private async updateMissing(account: DownloadAccount): Promise<void> {
+    let changed = false;
+    for (const seen of this.manifest.entries(account)) {
+      if (seen.status !== 'ready' && seen.status !== 'missing') continue;
+      const status = (seen.status === 'ready' ? await isFile(seen.path) : await isStoredFile(seen)) ? 'ready' : 'missing';
+      // The entry can be deleted or fetched again while the file is looked up.
+      const entry = this.manifest.entry(account, seen.downloadId);
+      if (entry?.status !== seen.status || status === seen.status) continue;
+      this.manifest.put(account, { ...entry, status, updatedAt: this.now().toISOString() }, false);
+      changed = true;
+    }
+    if (changed) this.manifest.save();
+  }
+
   private async ensureFolder(): Promise<string> {
     const folder = this.manifest.getFolder();
     await mkdir(folder, { recursive: true }).catch(() => undefined);
@@ -204,24 +211,10 @@ export class DownloadService {
   }
 }
 
-export interface StoredDownload {
-  folder: string;
-  path: string;
-}
-
 async function isFile(path: string): Promise<boolean> {
   try {
     return (await stat(path)).isFile();
   } catch {
     return false;
-  }
-}
-
-async function defaultFreeSpace(folder: string): Promise<number | null> {
-  try {
-    const stats = await import('node:fs/promises').then((fs) => fs.statfs(folder));
-    return Number(stats.bavail) * Number(stats.bsize);
-  } catch {
-    return null;
   }
 }

@@ -36,7 +36,7 @@ export const IPC_CHANNELS = {
   DOWNLOAD_PROGRESS_ACK: 'baander:downloads:progress-ack',
   DOWNLOAD_PROGRESS_DISCARD: 'baander:downloads:progress-discard',
   DOWNLOAD_GET_FOLDER: 'baander:downloads:get-folder',
-  DOWNLOAD_SET_FOLDER: 'baander:downloads:set-folder',
+  DOWNLOAD_CHOOSE_FOLDER: 'baander:downloads:choose-folder',
   DOWNLOAD_CHANGED: 'baander:downloads:changed',
 
   // AAC codec channels (the Bånder Audio Core binding in the main process)

@@ -4,7 +4,8 @@ import styled from 'styled-components'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { ErrorBanner } from '@/shared/components/error-banner'
 import { textRole } from '@/shared/theme'
-import { getDownloadBridge, type DownloadAccount } from '../services/download-bridge'
+import { DownloadsFrame } from '../components/DownloadsFrame'
+import { getDownloadBridge, sameAccount, type DownloadAccount } from '../services/download-bridge'
 import { OfflinePlayer } from './OfflinePlayer'
 
 const Page = styled.main`
@@ -12,7 +13,6 @@ const Page = styled.main`
   gap: var(--space-lg);
   padding: var(--space-lg);
   align-content: start;
-  min-height: 100vh;
 `
 
 const Heading = styled.h1`
@@ -42,7 +42,11 @@ type PlayerLoad =
 
 export function OfflinePlayerPage() {
   if (!getDownloadBridge()) return null
-  return <OfflinePlayerRoute />
+  return (
+    <DownloadsFrame>
+      <OfflinePlayerRoute />
+    </DownloadsFrame>
+  )
 }
 
 function OfflinePlayerRoute() {
@@ -65,9 +69,7 @@ function OfflinePlayerRoute() {
         const candidates: DownloadAccount[] = []
         if (requested !== null) candidates.push(requested)
         for (const account of await bridge.accounts()) {
-          if (!candidates.some(item => item.serverOrigin === account.serverOrigin && item.userId === account.userId)) {
-            candidates.push(account)
-          }
+          if (!candidates.some(item => sameAccount(item, account))) candidates.push(account)
         }
         for (const account of candidates) {
           const listed = await bridge.list(account)

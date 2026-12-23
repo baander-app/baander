@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import styled from 'styled-components'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
@@ -13,28 +13,26 @@ import {
 } from '@/shared/components/ui/dialog'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { ErrorBanner } from '@/shared/components/error-banner'
+import { useLiveOutageStore } from '@/shared/live/outage-store'
 import { textRole } from '@/shared/theme'
 import { formatBytes } from '@/shared/utils/format-human'
-import {
-  DownloadResourceState,
-  type DownloadResource,
-} from '@/shared/api-client/gen/endpoints'
-import { useDownloadAccounts } from '../hooks/use-download-accounts'
-import { useDownloads } from '../hooks/use-downloads'
 import { DownloadItemRow } from '../components/DownloadItemRow'
+import { DownloadsFrame } from '../components/DownloadsFrame'
+import { useDownloadAccounts } from '../hooks/use-download-accounts'
+import { useDownloadDevice } from '../hooks/use-download-device'
+import { useDownloads } from '../hooks/use-downloads'
 import {
   downloadAccount,
   getDownloadBridge,
+  sameAccount,
   type DownloadAccount,
+  type DownloadBridge,
 } from '../services/download-bridge'
-import {
-  pauseReasonText,
-  serverReasonText,
-  stageLabel,
-  transferFailureText,
-} from '../services/download-presentation'
+import { describeRow, downloadRows, type DownloadRow } from '../services/download-rows'
+import { canTransfer } from '../services/download-transfer'
+import { useDownloadsRuntimeStore } from '../stores/downloads-runtime-store'
 
-const Page = styled.div`
+const Page = styled.main`
   display: grid;
   gap: var(--space-lg);
   padding: var(--space-lg);
@@ -62,6 +60,8 @@ const Summary = styled.section`
 
 const SummaryItem = styled.div`
   display: grid;
+  align-content: start;
+  justify-items: start;
   gap: 0.125rem;
   min-width: 8rem;
 `
@@ -130,557 +130,285 @@ const HeaderRow = styled.div`
   gap: var(--space-sm);
 `
 
+const HeaderActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+`
+
 const BackLink = styled(Link)`
   ${textRole('body-sm')}
   color: var(--color-accent-text);
 `
 
-type RowView =
-  | 'queued'
-  | 'preparing'
-  | 'paused'
-  | 'transferring'
-  | 'transfer_paused'
-  | 'verified'
-  | 'ready_to_fetch'
-  | 'missing'
-  | 'mismatch'
-  | 'failed'
-  | 'failed_local'
-  | 'ended'
-
-interface RowModel {
-  id: string
-  title: string
-  server: DownloadResource | null
-  local: BaanderDownloadEntry | null
-  view: RowView
-}
-
-function viewFor(server: DownloadResource | null, local: BaanderDownloadEntry | null): RowView {
-  if (local?.status === 'failed' && local.failure === 'checksum_mismatch') return 'mismatch'
-  if (server) {
-    switch (server.state) {
-      case 'queued':
-        return 'queued'
-      case 'preparing':
-        return 'preparing'
-      case 'paused':
-        return 'paused'
-      case 'ready':
-        if (local?.status === 'transferring') return 'transferring'
-        if (local?.status === 'paused') return 'transfer_paused'
-        if (local?.status === 'missing') return 'missing'
-        if (local?.status === 'failed') return 'failed_local'
-        if (local?.status === 'ready') return 'verified'
-        return 'ready_to_fetch'
-      case 'fetched':
-        if (local?.status === 'missing') return 'missing'
-        if (local?.status === 'failed') return 'failed_local'
-        if (local?.status === 'transferring') return 'transferring'
-        if (local?.status === 'paused') return 'transfer_paused'
-        return 'verified'
-      case 'failed':
-        return 'failed'
-      case 'cancelled':
-      case 'released':
-      case 'expired':
-        if (local?.status === 'ready') return 'verified'
-        if (local?.status === 'missing') return 'missing'
-        return 'ended'
-      default:
-        break
-    }
-  }
-  if (local) {
-    if (local.status === 'ready') return 'verified'
-    if (local.status === 'transferring') return 'transferring'
-    if (local.status === 'paused') return 'transfer_paused'
-    if (local.status === 'missing') return 'missing'
-    if (local.status === 'failed') return 'failed_local'
-  }
-  return 'ended'
-}
-
-function stateLabel(state: DownloadResourceState): string {
-  switch (state) {
-    case 'queued':
-      return 'Queued'
-    case 'preparing':
-      return 'Preparing'
-    case 'paused':
-      return 'Paused'
-    case 'ready':
-      return 'Ready'
-    case 'fetched':
-      return 'Downloaded'
-    case 'failed':
-      return 'Failed'
-    case 'cancelled':
-      return 'Cancelled'
-    case 'released':
-      return 'Released'
-    case 'expired':
-      return 'Expired'
-  }
-}
-
-function transferPercent(local: BaanderDownloadEntry): number | null {
-  if (local.sizeBytes <= 0) return null
-  return Math.max(0, Math.min(100, Math.round((local.receivedBytes / local.sizeBytes) * 100)))
-}
-
-function sameAccount(left: DownloadAccount, right: DownloadAccount): boolean {
-  return left.serverOrigin === right.serverOrigin && left.userId === right.userId
-}
-
 export function DownloadsPage() {
-  if (!getDownloadBridge()) return null
-  return <DownloadsPageGate />
+  const bridge = getDownloadBridge()
+  if (!bridge) return null
+  return (
+    <DownloadsFrame>
+      <DownloadsPageGate bridge={bridge} />
+    </DownloadsFrame>
+  )
 }
 
-function DownloadsPageGate() {
-  const bridge = getDownloadBridge()
-  const userId = useAuthStore(state => state.user?.publicId ?? null)
+/** The page's heading, and the way back to the library, which this page has no navigation for. */
+function PageHeader({ children, action }: { children?: ReactNode; action?: ReactNode }) {
   const authenticated = useAuthStore(state => state.isAuthenticated)
-  const authAccount = useMemo(() => downloadAccount(userId), [userId])
+  return (
+    <Header>
+      <HeaderRow>
+        <Heading>Downloads</Heading>
+        <HeaderActions>
+          {action}
+          {authenticated
+            ? <BackLink to="/">Back to library</BackLink>
+            : <BackLink to="/login">Sign in</BackLink>}
+        </HeaderActions>
+      </HeaderRow>
+      {children}
+    </Header>
+  )
+}
+
+function DownloadsPageGate({ bridge }: { bridge: DownloadBridge }) {
+  const userId = useAuthStore(state => (state.isAuthenticated ? state.user?.publicId ?? null : null))
+  const member = useMemo(() => (userId === null ? null : downloadAccount(userId)), [userId])
   const { accounts, error, refresh } = useDownloadAccounts()
   const [selected, setSelected] = useState<DownloadAccount | null>(null)
+  const [choosing, setChoosing] = useState(false)
 
-  if (!bridge) return null
+  // The signed-in member's downloads on the server need no file or entry on this device.
+  const stored = accounts ?? []
+  const known = member && !stored.some(account => sameAccount(account, member)) ? [member, ...stored] : stored
+  const active = selected ?? member ?? (known.length === 1 ? known[0] : null)
 
-  if (accounts === null && error === null) {
+  if (active && !choosing) {
     return (
-      <Page>
-        <Header><Heading>Downloads</Heading></Header>
-        <Skeleton style={{ height: '4rem' }} />
-      </Page>
+      <DownloadsPageContent
+        key={`${active.serverOrigin}|${active.userId}`}
+        bridge={bridge}
+        account={active}
+        onChooseAccount={known.length > 1 ? () => setChoosing(true) : undefined}
+      />
     )
   }
 
   if (error !== null) {
     return (
       <Page>
-        <Header><Heading>Downloads</Heading></Header>
-        <ErrorBanner message={error} onRetry={() => { refresh().catch(() => undefined) }} />
+        <PageHeader />
+        <ErrorBanner message={error} onRetry={refresh} />
       </Page>
     )
   }
 
-  const known = accounts ?? []
-  const chosen = selected !== null && known.some(account => sameAccount(account, selected))
-    ? selected
-    : null
-  const singleAccount = known.length === 1 ? known.at(0) ?? null : null
-  const activeAccount = chosen
-    ?? singleAccount
-    ?? (known.length === 0 && authenticated && userId ? authAccount : null)
-
-  if (known.length > 1 && activeAccount === null) {
+  if (accounts === null) {
     return (
       <Page>
-        <Header>
-          <Heading>Downloads</Heading>
-          <AccountChooser aria-labelledby="downloads-account-heading">
-            <h2 id="downloads-account-heading">Choose an account</h2>
-            <Empty>Pick the account whose downloads you want to see on this device.</Empty>
-            <AccountList>
-              {known.map(account => (
-                <li key={`${account.serverOrigin}|${account.userId}`}>
-                  <AccountButton
-                    variant="outline"
-                    onClick={() => setSelected(account)}
-                  >
-                    <AccountId>{account.userId}</AccountId>
-                    <AccountOrigin>{account.serverOrigin}</AccountOrigin>
-                  </AccountButton>
-                </li>
-              ))}
-            </AccountList>
-          </AccountChooser>
-        </Header>
+        <PageHeader />
+        <Skeleton style={{ height: '4rem' }} />
       </Page>
     )
   }
 
-  if (activeAccount === null) {
+  if (known.length === 0) {
     return (
       <Page>
-        <Header>
-          <Heading>Downloads</Heading>
+        <PageHeader>
           <Empty>No downloads are stored for an account on this device yet.</Empty>
-          {!authenticated ? <BackLink to="/login">Sign in</BackLink> : null}
-        </Header>
+        </PageHeader>
       </Page>
     )
   }
 
   return (
-    <DownloadsPageContent
-      account={activeAccount}
-      accountCount={known.length}
-      onChooseAccount={known.length > 1 ? () => setSelected(null) : undefined}
-    />
+    <Page>
+      <PageHeader>
+        <AccountChooser aria-labelledby="downloads-account-heading">
+          <h2 id="downloads-account-heading">Choose an account</h2>
+          <Empty>Pick the account whose downloads you want to see on this device.</Empty>
+          <AccountList>
+            {known.map(account => (
+              <li key={`${account.serverOrigin}|${account.userId}`}>
+                <AccountButton
+                  variant="outline"
+                  onClick={() => {
+                    setSelected(account)
+                    setChoosing(false)
+                  }}
+                >
+                  <AccountId>{account.userId}</AccountId>
+                  <AccountOrigin>
+                    {account.serverOrigin}
+                    {member && sameAccount(account, member) ? ' · signed in' : ''}
+                  </AccountOrigin>
+                </AccountButton>
+              </li>
+            ))}
+          </AccountList>
+        </AccountChooser>
+      </PageHeader>
+    </Page>
   )
 }
 
-function DownloadsPageContent({
-  account,
-  accountCount,
-  onChooseAccount,
-}: {
+interface DownloadsPageContentProps {
+  bridge: DownloadBridge
   account: DownloadAccount
-  accountCount: number
   onChooseAccount?: () => void
-}) {
-  const bridge = getDownloadBridge()
+}
+
+function DownloadsPageContent({ bridge, account, onChooseAccount }: DownloadsPageContentProps) {
   const navigate = useNavigate()
-  const downloads = useDownloads(account)
+  const { deviceId } = useDownloadDevice()
   const {
     online,
     serverRows,
     serverQuery,
-    bridgeState,
+    local,
+    refreshLocal,
     actionError,
-    replayNotice,
-    resetActionError,
     pauseTransfer,
-    resumeTransfer,
-    removeLocal,
+    fetchFile,
     deleteDownload,
-    retryServerDownload,
-    retryTransfer,
-    fetchAgain,
+    prepareAgain,
     revealDownload,
-  } = downloads
-  const [deleteTarget, setDeleteTarget] = useState<RowModel | null>(null)
+    chooseFolder,
+  } = useDownloads(bridge, account)
+  const replayNotice = useDownloadsRuntimeStore(state => state.replayNotice)
+  const refusedStarts = useDownloadsRuntimeStore(state => state.refusedStarts)
+  const unreachable = useLiveOutageStore(state => state.since !== null)
+  const [deleteTarget, setDeleteTarget] = useState<DownloadRow | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
 
-  const rows = useMemo<RowModel[]>(() => {
-    const serverById = new Map(serverRows.map(row => [row.id, row]))
-    const localById = new Map(bridgeState.downloads.map(entry => [entry.downloadId, entry]))
-    const ids = [
-      ...serverRows.map(row => row.id),
-      ...bridgeState.downloads.map(entry => entry.downloadId).filter(id => !serverById.has(id)),
-    ]
-    const uniqueIds = [...new Set(ids)]
-    return uniqueIds.map(id => {
-      const server = serverById.get(id) ?? null
-      const local = localById.get(id) ?? null
-      const view = viewFor(server, local)
-      const title = local?.title
-        ?? (server?.video ? `Video ${server.video}` : null)
-        ?? (server ? `Download ${server.id}` : id)
-      return { id, title, server, local, view }
-    }).filter(row => !dismissed.has(row.id))
-  }, [bridgeState.downloads, dismissed, serverRows])
+  const rows = useMemo(
+    () => downloadRows(serverRows, local.downloads, deviceId).filter(row => !dismissed.has(row.id)),
+    [deviceId, dismissed, local.downloads, serverRows],
+  )
+  // Without a connection the server's list stays pending, and this device's own downloads are the whole answer.
+  const loading = (!local.loaded && local.error === null) || (online && serverQuery.isPending && !unreachable)
+  const incomplete = local.error !== null || (online && !serverQuery.isSuccess)
 
-  if (!bridge) return null
-
-  function playRow(row: RowModel) {
-    if (row.local?.status !== 'ready') return
-    const params = new URLSearchParams({
-      server: account.serverOrigin,
-      user: account.userId,
-    })
+  function playRow(row: DownloadRow) {
+    const params = new URLSearchParams({ server: account.serverOrigin, user: account.userId })
     navigate(`/downloads/play/${encodeURIComponent(row.id)}?${params.toString()}`)
+  }
+
+  /** The server goes on listing downloads that ended, so the page hides a removed one itself. */
+  async function removeRow(row: DownloadRow) {
+    const removed = await deleteDownload(row.id, row.server)
+    if (removed) setDismissed(current => new Set(current).add(row.id))
   }
 
   async function confirmDelete() {
     if (!deleteTarget || deleting) return
     setDeleting(true)
-    try {
-      await deleteDownload(deleteTarget.id, deleteTarget.server)
-      setDeleteTarget(null)
-    } finally {
-      setDeleting(false)
-    }
+    await removeRow(deleteTarget)
+    setDeleteTarget(null)
+    setDeleting(false)
   }
 
-  async function removeRow(row: RowModel) {
-    await removeLocal(row.id)
-    if (!row.server || ['cancelled', 'released', 'expired', 'failed'].includes(row.server.state)) {
-      setDismissed(current => new Set(current).add(row.id))
-    }
-  }
-
-  function rowStatus(row: RowModel): { status: string; detail: string | null; percent: number | null } {
-    const server = row.server
-    const local = row.local
-    switch (row.view) {
-      case 'queued':
-        return {
-          status: 'Queued',
-          detail: [
-            serverReasonText(server?.reason ?? 'slot'),
-            server?.queuePosition != null ? `Position ${server.queuePosition}` : null,
-          ].filter(Boolean).join(' · '),
-          percent: null,
-        }
-      case 'preparing':
-        return {
-          status: 'Preparing',
-          detail: `${stageLabel(server?.stage)} · ${server?.progressPercent ?? 0}%`,
-          percent: server?.progressPercent ?? null,
-        }
-      case 'paused':
-        return {
-          status: 'Paused',
-          detail: serverReasonText(server?.reason ?? 'live_playback'),
-          percent: null,
-        }
-      case 'transferring':
-        return {
-          status: 'Transferring',
-          detail: local
-            ? `${formatBytes(local.receivedBytes)} of ${formatBytes(local.sizeBytes)}`
-            : null,
-          percent: local ? transferPercent(local) : null,
-        }
-      case 'transfer_paused':
-        return {
-          status: 'Paused',
-          detail: pauseReasonText(local?.pauseReason ?? 'user'),
-          percent: null,
-        }
-      case 'verified':
-        return {
-          status: server?.state === 'fetched' ? 'Downloaded' : 'Ready',
-          detail: formatBytes(local?.sizeBytes ?? server?.fileBytes ?? 0),
-          percent: null,
-        }
-      case 'ready_to_fetch':
-        return {
-          status: 'Ready',
-          detail: server?.fileBytes != null ? formatBytes(server.fileBytes) : null,
-          percent: null,
-        }
-      case 'missing':
-        return {
-          status: 'Missing',
-          detail: 'The local file is missing.',
-          percent: null,
-        }
-      case 'mismatch':
-        return {
-          status: 'Checksum mismatch',
-          detail: 'The downloaded file does not match the server checksum.',
-          percent: null,
-        }
-      case 'failed':
-        return {
-          status: 'Failed',
-          detail: serverReasonText(server?.reason),
-          percent: null,
-        }
-      case 'failed_local':
-        return {
-          status: 'Failed',
-          detail: transferFailureText(local?.failure ?? null),
-          percent: null,
-        }
-      case 'ended':
-        return {
-          status: server ? stateLabel(server.state) : 'Removed',
-          detail: serverReasonText(server?.reason),
-          percent: null,
-        }
-    }
-  }
-
-  function rowActions(row: RowModel) {
-    const { server, local, view } = row
-    const activeServer = server !== null && ['queued', 'preparing', 'paused', 'ready', 'fetched'].includes(server.state)
+  function rowActions(row: DownloadRow) {
+    const { server, local: entry, view } = row
     const deleteButton = (
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => {
-          resetActionError()
-          setDeleteTarget(row)
-        }}
-      >
-        Delete
-      </Button>
+      <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(row)}>Delete</Button>
     )
     const removeButton = (
-      <Button size="sm" variant="ghost" onClick={() => { resetActionError(); removeRow(row).catch(() => undefined) }}>
-        Remove
-      </Button>
+      <Button size="sm" variant="ghost" onClick={() => removeRow(row)}>Remove</Button>
+    )
+    const fetchButton = (label: string) => (
+      <Button size="sm" variant="outline" onClick={() => fetchFile(server, entry)}>{label}</Button>
     )
     switch (view) {
       case 'queued':
       case 'preparing':
       case 'paused':
+      case 'elsewhere':
         return deleteButton
+      case 'to_fetch':
+        return (
+          <>
+            {server?.device === deviceId ? fetchButton(server?.state === 'fetched' ? 'Fetch again' : 'Fetch file') : null}
+            {deleteButton}
+          </>
+        )
       case 'transferring':
         return (
           <>
-            <Button size="sm" variant="outline" onClick={() => { pauseTransfer(row.id).catch(() => undefined) }}>
-              Pause transfer
-            </Button>
+            <Button size="sm" variant="outline" onClick={() => pauseTransfer(row.id)}>Pause transfer</Button>
             {deleteButton}
           </>
         )
       case 'transfer_paused':
-        return (
-          <>
-            <Button size="sm" variant="outline" onClick={() => { resumeTransfer(row.id).catch(() => undefined) }}>
-              Resume transfer
-            </Button>
-            {deleteButton}
-          </>
-        )
+        return <>{fetchButton('Resume transfer')}{deleteButton}</>
+      case 'transfer_failed':
+        return <>{fetchButton('Retry transfer')}{removeButton}</>
+      case 'missing':
+        return <>{server && canTransfer(server) ? fetchButton('Fetch again') : null}{removeButton}</>
       case 'verified':
         return (
           <>
-            <Button size="sm" variant="outline" onClick={() => playRow(row)}>
-              Play
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => { revealDownload(row.id).catch(() => undefined) }}>
-              Reveal in folder
-            </Button>
-            {activeServer || local ? deleteButton : removeButton}
-          </>
-        )
-      case 'ready_to_fetch':
-        return (
-          <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                if (server) fetchAgain(server, row.title).catch(() => undefined)
-              }}
-            >
-              Fetch again
-            </Button>
+            <Button size="sm" variant="outline" onClick={() => playRow(row)}>Play</Button>
+            <Button size="sm" variant="ghost" onClick={() => revealDownload(row.id)}>Reveal in folder</Button>
             {deleteButton}
-          </>
-        )
-      case 'missing':
-        return (
-          <>
-            {server && (server.state === 'ready' || server.state === 'fetched') ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => { fetchAgain(server, row.title).catch(() => undefined) }}
-              >
-                Fetch again
-              </Button>
-            ) : null}
-            {removeButton}
-          </>
-        )
-      case 'mismatch':
-        return (
-          <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                if (server) retryTransfer(server, row.title, local ?? undefined).catch(() => undefined)
-                else if (local) resumeTransfer(row.id).catch(() => undefined)
-              }}
-            >
-              Retry transfer
-            </Button>
-            {removeButton}
           </>
         )
       case 'failed':
         return (
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                if (server) retryServerDownload(server, row.title).catch(() => undefined)
-              }}
-            >
-              Retry
-            </Button>
-            {removeButton}
-          </>
-        )
-      case 'failed_local':
-        return (
-          <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                if (server) retryTransfer(server, row.title, local ?? undefined).catch(() => undefined)
-                else if (local) resumeTransfer(row.id).catch(() => undefined)
-              }}
-            >
-              Retry transfer
-            </Button>
+            <Button size="sm" variant="outline" onClick={() => server && prepareAgain(server)}>Retry</Button>
             {removeButton}
           </>
         )
       case 'ended':
         return removeButton
-      default:
-        return null
     }
   }
 
   return (
     <Page>
-      <Header>
-        <HeaderRow>
-          <Heading>Downloads</Heading>
-          <div>
-            {accountCount > 1 && onChooseAccount ? (
-              <Button size="sm" variant="ghost" onClick={onChooseAccount}>Choose another account</Button>
-            ) : null}
-            {!online ? <BackLink to="/login">Sign in to sync</BackLink> : null}
-          </div>
-        </HeaderRow>
-        {accountCount > 1 ? <Empty>Account: {account.userId} · {account.serverOrigin}</Empty> : null}
-      </Header>
+      <PageHeader
+        action={onChooseAccount
+          ? <Button size="sm" variant="ghost" onClick={onChooseAccount}>Choose another account</Button>
+          : null}
+      >
+        {onChooseAccount ? <Empty>Account: {account.userId} · {account.serverOrigin}</Empty> : null}
+      </PageHeader>
 
       {actionError ? <ErrorBanner message={actionError} /> : null}
-      {replayNotice ? <p role="status">{replayNotice}</p> : null}
+      {online && replayNotice ? <p role="status">{replayNotice}</p> : null}
       {online && serverQuery.isError ? (
         <ErrorBanner
           message="Could not load your downloads. Try again."
           onRetry={() => serverQuery.refetch().catch(() => undefined)}
         />
       ) : null}
+      {local.error ? <ErrorBanner message={local.error} onRetry={refreshLocal} /> : null}
 
-      {bridgeState.loading && !bridgeState.folder ? (
-        <Skeleton style={{ height: '4rem' }} />
-      ) : (
+      {local.loaded ? (
         <Summary aria-label="Download storage">
           <SummaryItem>
             <SummaryLabel>Folder</SummaryLabel>
-            <SummaryValue>{bridgeState.folder || '—'}</SummaryValue>
+            <SummaryValue>{local.folder || '—'}</SummaryValue>
+            <Button size="xs" variant="outline" onClick={chooseFolder}>Change folder</Button>
           </SummaryItem>
           <SummaryItem>
             <SummaryLabel>Total size</SummaryLabel>
-            <SummaryValue>{formatBytes(bridgeState.folderTotalBytes)}</SummaryValue>
+            <SummaryValue>{formatBytes(local.folderTotalBytes)}</SummaryValue>
           </SummaryItem>
           <SummaryItem>
             <SummaryLabel>Free space</SummaryLabel>
-            <SummaryValue>
-              {bridgeState.freeBytes === null ? 'Unknown' : formatBytes(bridgeState.freeBytes)}
-            </SummaryValue>
+            <SummaryValue>{local.freeBytes === null ? 'Unknown' : formatBytes(local.freeBytes)}</SummaryValue>
           </SummaryItem>
         </Summary>
-      )}
+      ) : null}
 
-      {bridgeState.error ? <ErrorBanner message={bridgeState.error} /> : null}
-
-      {rows.length === 0 ? (
-        <Empty>No downloads yet.</Empty>
-      ) : (
+      {rows.length > 0 ? (
         <List aria-label="Downloads">
           {rows.map(row => {
-            const { status, detail, percent } = rowStatus(row)
+            const { status, detail, percent } = describeRow(row, refusedStarts.includes(row.id))
             return (
               <DownloadItemRow
                 key={row.id}
@@ -693,7 +421,12 @@ function DownloadsPageContent({
             )
           })}
         </List>
-      )}
+      ) : null}
+      {loading ? <Skeleton role="status" aria-label="Loading downloads" style={{ height: '4rem' }} /> : null}
+      {rows.length === 0 && !loading && !incomplete ? <Empty>No downloads yet.</Empty> : null}
+      {online && unreachable && serverQuery.isPending ? (
+        <Empty>The server cannot be reached. Only the downloads on this device are listed.</Empty>
+      ) : null}
 
       <Dialog
         open={deleteTarget !== null}
@@ -716,7 +449,6 @@ function DownloadsPageContent({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
     </Page>
   )
 }

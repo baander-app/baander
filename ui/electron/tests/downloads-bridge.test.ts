@@ -56,7 +56,7 @@ test('every download bridge method invokes its channel with the arguments as giv
   await downloadsBridge.ackProgress(account, report.videoPublicId, report.reportedAt);
   await downloadsBridge.discardProgress(account, report.videoPublicId, report.reportedAt);
   await downloadsBridge.getFolder();
-  await downloadsBridge.setFolder('/home/member/Videos/Baander');
+  await downloadsBridge.chooseFolder();
 
   assert.deepEqual(calls, [
     ['sendSync', 'baander:downloads:claim-device-id', 'legacy-id'],
@@ -73,7 +73,7 @@ test('every download bridge method invokes its channel with the arguments as giv
     ['baander:downloads:progress-ack', account, report.videoPublicId, report.reportedAt],
     ['baander:downloads:progress-discard', account, report.videoPublicId, report.reportedAt],
     ['baander:downloads:get-folder'],
-    ['baander:downloads:set-folder', '/home/member/Videos/Baander'],
+    ['baander:downloads:choose-folder'],
   ]);
 });
 

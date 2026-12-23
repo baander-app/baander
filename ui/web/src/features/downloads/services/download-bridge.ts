@@ -29,12 +29,8 @@ export function downloadAccount(userId: string | null | undefined): DownloadAcco
   }
 }
 
-export function absoluteTransferUrl(url: string, serverOrigin: string): string {
-  try {
-    return new URL(url, serverOrigin).href
-  } catch {
-    return url
-  }
+export function sameAccount(left: DownloadAccount, right: DownloadAccount): boolean {
+  return left.serverOrigin === right.serverOrigin && left.userId === right.userId
 }
 
 export function newRequestId(): string {

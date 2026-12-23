@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import styled from 'styled-components'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   postDownloadChoices,
-  postDownloadCreate,
   type DownloadChoicesResource,
   type DownloadDeviceCapabilities,
   type DownloadPresetChoicesRequest,
   type DownloadPresetResource,
-  type DownloadResource,
   type DownloadSelectionRequest,
 } from '@/shared/api-client/gen/endpoints'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
@@ -36,18 +34,23 @@ import { formatBytes } from '@/shared/utils/format-human'
 import { useDownloadDevice } from '../hooks/use-download-device'
 import { useDownloadEstimate } from '../hooks/use-download-estimate'
 import { probeDownloadDeviceCapabilities } from '../services/capability-probe'
-import {
-  downloadAccount,
-  getDownloadBridge,
-  newRequestId,
-} from '../services/download-bridge'
+import { downloadAccount, getDownloadBridge } from '../services/download-bridge'
 import {
   choiceReasonText,
   codecLabel,
   serverReasonText,
+  subtitleTrackText,
 } from '../services/download-presentation'
-import { resolveDownloadDeviceId } from '../services/device-registration'
-import { startTransferForDownload, type DownloadTitleMetadata } from '../services/download-transfer'
+import {
+  defaultAudioStreams,
+  inFileOrder,
+  isTextTrack,
+  presetTracks,
+  resolvePreset,
+  type TrackSelection,
+} from '../services/download-selection'
+import { errorStatus } from '../services/server-answer'
+import { startDownload as requestDownload } from '../services/start-download'
 import { PresetPicker } from './PresetPicker'
 
 const Form = styled.div`
@@ -156,41 +159,29 @@ function resolutionLabel(choice: DownloadChoicesResource['resolutions'][number])
   return choice.id === 'source' ? `Source (${size})` : `${choice.id} (${size})`
 }
 
+/** The dialog's choices as a preset, which names a language where the dialog names a track. */
 function presetChoicesFor(
-  choices: DownloadChoicesResource | null,
-  selection: DownloadSelectionRequest | null,
-  audioStreams: number[],
-  subtitleKey: string,
-  burnIn: boolean,
+  choices: DownloadChoicesResource,
+  selection: DownloadSelectionRequest,
+  tracks: TrackSelection,
 ): DownloadPresetChoicesRequest | null {
-  if (!choices || !selection || selection.original) return null
-  if (!selection.resolution || !selection.videoCodec || !selection.rateMode || !selection.rateValue) return null
-  const languages: string[] = []
-  for (const stream of audioStreams) {
-    const track = choices.audioTracks.find(item => item.streamIndex === stream)
-    if (track?.language && !languages.includes(track.language)) languages.push(track.language)
-  }
-  const subtitle = choices.subtitleTracks.find(track => track.key === subtitleKey)
-  return {
-    resolution: selection.resolution,
-    videoCodec: selection.videoCodec,
-    rateMode: selection.rateMode,
-    rateValue: selection.rateValue,
-    audioLanguages: languages,
-    subtitleLanguage: subtitle?.language ?? null,
-    burnInSubtitles: burnIn,
-    keepHdr: selection.keepHdr === true,
-  }
+  const { resolution, videoCodec, rateMode, rateValue, keepHdr } = selection
+  if (selection.original || !resolution || !videoCodec || !rateMode || !rateValue) return null
+  return { resolution, videoCodec, rateMode, rateValue, ...presetTracks(tracks, choices), keepHdr }
 }
+
+const NO_BURN_IN = 'none'
+
+/** The largest rates the server takes: 1 000 000 000 bits per second and 1 TB. */
+const HIGHEST_MBPS = 1_000
+const LARGEST_GB = 1_024
 
 interface DownloadDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   videoPublicId: string
   title: string
-  titleMetadata?: DownloadTitleMetadata
   initialReason?: string | null
-  onStarted?: (download: DownloadResource) => void
 }
 
 export function DownloadDialog(props: DownloadDialogProps) {
@@ -203,15 +194,13 @@ function DownloadDialogContent({
   onOpenChange,
   videoPublicId,
   title,
-  titleMetadata,
   initialReason,
-  onStarted,
 }: DownloadDialogProps) {
   const bridge = getDownloadBridge()
   const client = useQueryClient()
   const userId = useAuthStore(state => state.user?.publicId ?? null)
   const account = useMemo(() => downloadAccount(userId), [userId])
-  const { deviceId, refetch: refetchDevice } = useDownloadDevice()
+  const { deviceId, ensureDeviceId } = useDownloadDevice()
   const [capabilities, setCapabilities] = useState<DownloadDeviceCapabilities | null>(null)
   const [probeError, setProbeError] = useState<string | null>(null)
   const [original, setOriginal] = useState(false)
@@ -223,14 +212,14 @@ function DownloadDialogContent({
   const [sizeGb, setSizeGb] = useState(2)
   const [keepHdr, setKeepHdr] = useState(false)
   const [audioStreams, setAudioStreams] = useState<number[]>([])
-  const [subtitleKey, setSubtitleKey] = useState('none')
-  const [burnIn, setBurnIn] = useState(false)
-  const [activePresetId, setActivePresetId] = useState<string | null>(null)
+  const [subtitles, setSubtitles] = useState<string[]>([])
+  const [burnInSubtitle, setBurnInSubtitle] = useState<string | null>(null)
+  /** Whether the choices are a preset's, which starts without waiting for its measured size. */
+  const [presetApplied, setPresetApplied] = useState(false)
   const [estimateAttempt, setEstimateAttempt] = useState(0)
   const [startError, setStartError] = useState<string | null>(
     initialReason ? serverReasonText(initialReason) : null,
   )
-  // Dialog hosts mount it only when open, so the initial reason above is the opening refusal.
   const [freeBytes, setFreeBytes] = useState<number | null>(null)
   const initializedVideo = useRef<string | null>(null)
 
@@ -294,15 +283,12 @@ function DownloadDialogContent({
       ?? availableCodec?.rateModes[0]?.mode
       ?? 'quality'
     setRateMode(preferredMode)
-    const defaultAudio = choices.audioTracks.filter(track => track.default)
-    setAudioStreams(defaultAudio.length > 0
-      ? defaultAudio.map(track => track.streamIndex)
-      : choices.audioTracks.slice(0, 1).map(track => track.streamIndex))
+    setAudioStreams(defaultAudioStreams(choices))
     setOriginal(false)
     setKeepHdr(false)
-    setSubtitleKey('none')
-    setBurnIn(false)
-    setActivePresetId(null)
+    setSubtitles([])
+    setBurnInSubtitle(null)
+    setPresetApplied(false)
   }, [choices])
 
   const selectedCodec = choices?.codecs.find(item => item.codec === videoCodec) ?? null
@@ -320,147 +306,126 @@ function DownloadDialogContent({
       ? Math.round(bitrateMbps * 1_000_000)
       : Math.round(sizeGb * 1024 ** 3)
 
+  let rateError: string | null = null
+  if (effectiveRateMode === 'bitrate' && !(bitrateMbps > 0 && bitrateMbps <= HIGHEST_MBPS)) {
+    rateError = `Enter a bitrate above 0 and up to ${HIGHEST_MBPS} Mbps.`
+  } else if (effectiveRateMode === 'size' && !(sizeGb > 0 && sizeGb <= LARGEST_GB)) {
+    rateError = `Enter a size above 0 and up to ${LARGEST_GB} GB.`
+  }
+
+  // Choices that were read again may no longer offer a chosen track.
+  const tracks: TrackSelection = {
+    audioStreams: audioStreams.filter(stream => choices?.audioTracks.some(track => track.streamIndex === stream)),
+    subtitles: subtitles.filter(key => choices?.subtitleTracks.some(track => track.key === key && isTextTrack(track))),
+    burnInSubtitle: choices?.subtitleTracks.some(track => track.key === burnInSubtitle) ? burnInSubtitle : null,
+  }
+
   let selection: DownloadSelectionRequest | null = null
-  if (choices && videoPublicId) {
-    if (original) {
-      selection = { original: true }
-    } else if (resolution && videoCodec && Number.isFinite(rateValue) && rateValue >= 1) {
-      selection = {
-        original: false,
-        resolution,
-        videoCodec,
-        rateMode: effectiveRateMode,
-        rateValue: Math.max(1, Math.round(rateValue)),
-        audioStreams: [...audioStreams].sort((left, right) => left - right),
-        keepHdr,
-      }
+  if (original) {
+    selection = { original: true }
+  } else if (choices && resolution && videoCodec && rateError === null) {
+    selection = {
+      original: false,
+      resolution,
+      videoCodec,
+      rateMode: effectiveRateMode,
+      rateValue: Math.max(1, rateValue),
+      audioStreams: tracks.audioStreams,
+      keepHdr,
     }
   }
-  const selectionKey = original || selection === null ? null : JSON.stringify(selection)
-
+  // Subtitles change neither the measured samples nor the size that comes from them.
+  const estimateKey = original || selection === null ? null : JSON.stringify(selection)
   const estimate = useDownloadEstimate(
-    Boolean(bridge && open && capabilities && choices && !original && selection),
+    Boolean(bridge && open && capabilities && choices && estimateKey),
     videoPublicId,
     capabilities,
-    selectionKey,
+    estimateKey,
     estimateAttempt,
   )
 
-  const presetChoices = presetChoicesFor(choices, selection, audioStreams, subtitleKey, burnIn)
+  const presetChoices = choices && selection ? presetChoicesFor(choices, selection, tracks) : null
 
-  const selectedSubtitle = choices?.subtitleTracks.find(track => track.key === subtitleKey) ?? null
+  const silentByChoice = choices !== null && choices.audioTracks.length > 0 && tracks.audioStreams.length === 0
+  const estimateMissing = effectiveRateMode === 'quality' && estimate.status !== 'ready' && !presetApplied
   const startDisabled = original
     ? !choices?.original.available
-    : activePresetId === null && (
-      !selection
-      || (selection.audioStreams?.length ?? 0) === 0
-      || (effectiveRateMode === 'quality' && estimate.status !== 'ready')
-    )
+    : selection === null || silentByChoice || estimateMissing
 
   const startDownload = useMutation({
-    mutationFn: (variables: StartVariables) => {
-      if (!variables.presetId && !variables.selection) {
-        throw new Error('Choose a download option first.')
-      }
-      return postDownloadCreate({
-        requestId: variables.requestId,
-        video: variables.video,
-        deviceId: variables.deviceId,
-        device: variables.capabilities,
-        ...(variables.presetId !== null
-          ? { presetId: variables.presetId }
-          : { selection: variables.selection ?? undefined }),
-      })
-    },
-    onSuccess: async (response) => {
-      const download = response.data
-      if (download && bridge) {
-        Promise.resolve(startTransferForDownload(bridge, account, download, title, titleMetadata)).catch(() => undefined)
-      }
+    mutationFn: async (request: { selection: DownloadSelectionRequest; device: DownloadDeviceCapabilities }) =>
+      requestDownload({ video: videoPublicId, deviceId: await ensureDeviceId(), ...request }),
+    onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ['/api/downloads'] }).catch(() => undefined)
-      onStarted?.(download)
       onOpenChange(false)
     },
     onError: (error) => {
-      const status = (error as { response?: { status?: number } })?.response?.status
       const reason = apiErrorReason(error)
-      if (status === 409 && reason) {
-        setStartError(choiceReasonText(reason))
-        choicesQuery.refetch().catch(() => undefined)
-        return
-      }
-      setStartError(parseApiError(error, 'Could not start the download. Try again.').message)
+      setStartError(reason === null
+        ? parseApiError(error, 'Could not start the download. Try again.').message
+        : choiceReasonText(reason))
+      if (errorStatus(error) === 409) choicesQuery.refetch().catch(() => undefined)
     },
   })
 
-  async function start() {
-    if (!capabilities || startDownload.isPending) return
+  function start() {
+    if (!capabilities || !selection || startDownload.isPending) return
     setStartError(null)
-    try {
-      const startedDeviceId = deviceId ?? await resolveDownloadDeviceId()
-      if (deviceId === null) refetchDevice().catch(() => undefined)
-      startDownload.mutate({
-        video: videoPublicId,
-        capabilities,
-        deviceId: startedDeviceId,
-        requestId: newRequestId(),
-        presetId: activePresetId,
-        selection,
-      })
-    } catch {
-      setStartError('Could not register this device for downloads. Try again.')
-    }
+    startDownload.mutate({
+      selection: original
+        ? selection
+        : { ...selection, subtitles: tracks.subtitles, burnInSubtitle: tracks.burnInSubtitle },
+      device: capabilities,
+    })
   }
 
-  function clearPreset() {
-    setActivePresetId(null)
+  /** Sets what the member chose, after which the choices are no longer the preset's. */
+  function choose<Value>(set: Dispatch<SetStateAction<Value>>, value: SetStateAction<Value>) {
+    set(value)
+    setPresetApplied(false)
   }
 
-  function updateOriginal(checked: boolean) {
-    setOriginal(checked)
-    clearPreset()
-  }
-
-  function applyPreset(preset: DownloadPresetResource) {
-    const presetChoices = preset.choices
+  function applyPreset({ choices: preset }: DownloadPresetResource) {
+    if (!choices) return
+    const resolved = resolvePreset(preset, choices)
     setOriginal(false)
-    setResolution(presetChoices.resolution)
-    setVideoCodec(presetChoices.videoCodec)
-    setRateMode(presetChoices.rateMode)
-    if (presetChoices.rateMode === 'quality') setQualityLevel(presetChoices.rateValue)
-    else if (presetChoices.rateMode === 'bitrate') setBitrateMbps(presetChoices.rateValue / 1_000_000)
-    else setSizeGb(presetChoices.rateValue / 1024 ** 3)
-    setKeepHdr(presetChoices.keepHdr)
-    setBurnIn(presetChoices.burnInSubtitles)
-    if (choices) {
-      const matchedAudio = choices.audioTracks
-        .filter(track => track.language !== null && presetChoices.audioLanguages.includes(track.language))
-        .map(track => track.streamIndex)
-      const fallbackAudio = choices.audioTracks.filter(track => track.default).map(track => track.streamIndex)
-      setAudioStreams(matchedAudio.length > 0
-        ? matchedAudio
-        : fallbackAudio.length > 0
-          ? fallbackAudio
-          : choices.audioTracks.slice(0, 1).map(track => track.streamIndex))
-      const matchedSubtitle = presetChoices.subtitleLanguage === null
-        ? null
-        : choices.subtitleTracks.find(track => track.language === presetChoices.subtitleLanguage)
-      setSubtitleKey(matchedSubtitle?.key ?? 'none')
-    }
-    setActivePresetId(preset.id)
+    setResolution(resolved.resolution)
+    setVideoCodec(preset.videoCodec)
+    setRateMode(preset.rateMode)
+    if (preset.rateMode === 'quality') setQualityLevel(preset.rateValue)
+    else if (preset.rateMode === 'bitrate') setBitrateMbps(preset.rateValue / 1_000_000)
+    else setSizeGb(preset.rateValue / 1024 ** 3)
+    setKeepHdr(resolved.keepHdr)
+    setAudioStreams(resolved.audioStreams)
+    setSubtitles(resolved.subtitles)
+    setBurnInSubtitle(resolved.burnInSubtitle)
+    setPresetApplied(true)
     setStartError(null)
   }
 
   function toggleAudio(streamIndex: number, checked: boolean) {
-    clearPreset()
-    setAudioStreams(current => {
-      if (checked) return current.includes(streamIndex) ? current : [...current, streamIndex].sort((a, b) => a - b)
-      return current.filter(item => item !== streamIndex)
-    })
+    if (!choices) return
+    const chosen = checked ? [...audioStreams, streamIndex] : audioStreams.filter(item => item !== streamIndex)
+    choose(setAudioStreams, inFileOrder(choices.audioTracks, track => track.streamIndex, chosen))
+  }
+
+  function toggleSubtitle(key: string, checked: boolean) {
+    if (!choices) return
+    const chosen = checked ? [...subtitles, key] : subtitles.filter(item => item !== key)
+    choose(setSubtitles, inFileOrder(choices.subtitleTracks, track => track.key, chosen))
+    // The file carries a track or has it in the picture, not both.
+    if (checked && key === burnInSubtitle) setBurnInSubtitle(null)
+  }
+
+  function burnIn(value: string) {
+    choose(setBurnInSubtitle, value === NO_BURN_IN ? null : value)
+    setSubtitles(current => current.filter(key => key !== value))
   }
 
   if (!bridge) return null
 
+  const textTracks = choices?.subtitleTracks.filter(isTextTrack) ?? []
+  const imageTracks = choices?.subtitleTracks.filter(track => !isTextTrack(track)) ?? []
   const quality = estimate.estimate?.quality ?? null
   const estimatedBytes = estimate.estimate?.estimatedBytes ?? null
   const exceedsFreeSpace = estimate.status === 'ready'
@@ -495,7 +460,7 @@ function DownloadDialogContent({
                 <Checkbox
                   checked={original}
                   disabled={!choices.original.available}
-                  onCheckedChange={checked => updateOriginal(checked === true)}
+                  onCheckedChange={checked => choose(setOriginal, checked === true)}
                   aria-label="Original (source file)"
                 />
                 <span>Original (source file)</span>
@@ -512,10 +477,7 @@ function DownloadDialogContent({
                 <FieldLabel>Resolution</FieldLabel>
                 <Select
                   value={resolution}
-                  onValueChange={value => {
-                    setResolution(value)
-                    clearPreset()
-                  }}
+                  onValueChange={value => choose(setResolution, value)}
                   disabled={original}
                 >
                   <SelectTrigger aria-label="Resolution">
@@ -551,9 +513,8 @@ function DownloadDialogContent({
                         aria-pressed={videoCodec === codec.codec}
                         disabled={!codec.available || original}
                         onClick={() => {
-                          setVideoCodec(codec.codec)
+                          choose<string>(setVideoCodec, codec.codec)
                           setKeepHdr(false)
-                          clearPreset()
                         }}
                       >
                         {codecLabel(codec.codec)}
@@ -580,10 +541,7 @@ function DownloadDialogContent({
                           variant={effectiveRateMode === mode && available ? 'default' : 'outline'}
                           aria-pressed={effectiveRateMode === mode}
                           disabled={!available || original}
-                          onClick={() => {
-                            setRateMode(mode)
-                            clearPreset()
-                          }}
+                          onClick={() => choose(setRateMode, mode)}
                         >
                           {RATE_MODE_LABELS[mode]}
                         </Button>
@@ -602,10 +560,7 @@ function DownloadDialogContent({
                     <FieldLabel>Quality level</FieldLabel>
                     <Select
                       value={String(qualityLevel)}
-                      onValueChange={value => {
-                        setQualityLevel(Number(value))
-                        clearPreset()
-                      }}
+                      onValueChange={value => choose(setQualityLevel, Number(value))}
                       disabled={original}
                     >
                       <SelectTrigger aria-label="Quality level">
@@ -625,14 +580,13 @@ function DownloadDialogContent({
                     <Input
                       type="number"
                       min={0.1}
+                      max={HIGHEST_MBPS}
                       step={0.1}
                       aria-label="Average bitrate (Mbps)"
                       value={bitrateMbps}
                       disabled={original}
-                      onChange={event => {
-                        setBitrateMbps(Number(event.target.value))
-                        clearPreset()
-                      }}
+                      aria-invalid={rateError !== null}
+                      onChange={event => choose(setBitrateMbps, Number(event.target.value))}
                     />
                   </RateValueField>
                 ) : null}
@@ -642,28 +596,25 @@ function DownloadDialogContent({
                     <Input
                       type="number"
                       min={0.01}
+                      max={LARGEST_GB}
                       step={0.1}
                       aria-label="Target size (GB)"
                       value={sizeGb}
                       disabled={original}
-                      onChange={event => {
-                        setSizeGb(Number(event.target.value))
-                        clearPreset()
-                      }}
+                      aria-invalid={rateError !== null}
+                      onChange={event => choose(setSizeGb, Number(event.target.value))}
                     />
                   </RateValueField>
                 ) : null}
               </InlineControls>
+              {rateError && !original ? <ErrorText role="alert">{rateError}</ErrorText> : null}
 
               <Field>
                 <OptionRow>
                   <Checkbox
                     checked={keepHdr}
-                    disabled={original || !selectedCodec?.hdr.available}
-                    onCheckedChange={checked => {
-                      setKeepHdr(checked === true)
-                      clearPreset()
-                    }}
+                    disabled={original || (!keepHdr && !selectedCodec?.hdr.available)}
+                    onCheckedChange={checked => choose(setKeepHdr, checked === true)}
                     aria-label="Keep HDR"
                   />
                   <span>Keep HDR</span>
@@ -677,11 +628,11 @@ function DownloadDialogContent({
             <Section>
               <Field>
                 <FieldLabel>Audio</FieldLabel>
-                <ChoiceList aria-label="Audio tracks">
+                <ChoiceList role="group" aria-label="Audio tracks">
                   {choices.audioTracks.map(track => (
                     <TrackOption key={track.streamIndex}>
                       <Checkbox
-                        checked={audioStreams.includes(track.streamIndex)}
+                        checked={tracks.audioStreams.includes(track.streamIndex)}
                         disabled={original}
                         onCheckedChange={checked => toggleAudio(track.streamIndex, checked === true)}
                         aria-label={`Audio track ${track.streamIndex + 1}`}
@@ -702,48 +653,48 @@ function DownloadDialogContent({
               </Field>
 
               <Field>
-                <FieldLabel>Subtitle</FieldLabel>
-                <Select
-                  value={subtitleKey}
-                  onValueChange={value => {
-                    setSubtitleKey(value)
-                    const track = choices.subtitleTracks.find(item => item.key === value)
-                    if (!track) setBurnIn(false)
-                    else if (track.delivery === 'burn_in') setBurnIn(true)
-                    clearPreset()
-                  }}
-                  disabled={original}
-                >
-                  <SelectTrigger aria-label="Subtitle">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None</SelectItem>
-                    {choices.subtitleTracks.map(track => (
-                      <SelectItem key={track.key} value={track.key}>
-                        {track.language}
-                        {track.title ? ` · ${track.title}` : ''}
-                        {track.delivery === 'burn_in' ? ' (burn in only)' : ''}
-                      </SelectItem>
+                <FieldLabel>Subtitles in the file</FieldLabel>
+                {textTracks.length > 0 ? (
+                  <ChoiceList role="group" aria-label="Subtitle tracks">
+                    {textTracks.map(track => (
+                      <TrackOption key={track.key}>
+                        <Checkbox
+                          checked={tracks.subtitles.includes(track.key)}
+                          disabled={original}
+                          onCheckedChange={checked => toggleSubtitle(track.key, checked === true)}
+                          aria-label={`Subtitles ${subtitleTrackText(track)}`}
+                        />
+                        <span>
+                          {subtitleTrackText(track)}
+                          {track.default ? ' · default' : ''}
+                        </span>
+                      </TrackOption>
                     ))}
-                  </SelectContent>
-                </Select>
-                {selectedSubtitle?.reason === 'image_subtitle' ? (
-                  <Reason>{choiceReasonText(selectedSubtitle.reason)}</Reason>
-                ) : null}
-                <OptionRow>
-                  <Checkbox
-                    checked={burnIn}
-                    disabled={original || subtitleKey === 'none'}
-                    onCheckedChange={checked => {
-                      setBurnIn(checked === true)
-                      clearPreset()
-                    }}
-                    aria-label="Burn in subtitles"
-                  />
-                  <span>Burn in subtitles</span>
-                </OptionRow>
+                  </ChoiceList>
+                ) : <Helper>This video has no text subtitles.</Helper>}
               </Field>
+
+              {choices.subtitleTracks.length > 0 ? (
+                <Field>
+                  <FieldLabel>Subtitles burned into the picture</FieldLabel>
+                  <Select value={tracks.burnInSubtitle ?? NO_BURN_IN} onValueChange={burnIn} disabled={original}>
+                    <SelectTrigger aria-label="Burned-in subtitles">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_BURN_IN}>None</SelectItem>
+                      {choices.subtitleTracks.map(track => (
+                        <SelectItem key={track.key} value={track.key}>{subtitleTrackText(track)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {imageTracks.length > 0 ? (
+                    <Reason>
+                      {imageTracks.map(subtitleTrackText).join(', ')}: {choiceReasonText('image_subtitle')}
+                    </Reason>
+                  ) : null}
+                </Field>
+              ) : null}
             </Section>
 
             {!original ? (
@@ -801,10 +752,6 @@ function DownloadDialogContent({
               deviceId={deviceId}
               choicesForPreset={presetChoices}
               onApplyPreset={applyPreset}
-              onSaved={preset => setActivePresetId(preset.id)}
-              onDeleted={presetId => {
-                if (activePresetId === presetId) setActivePresetId(null)
-              }}
             />
           </Form>
         ) : null}
@@ -813,7 +760,7 @@ function DownloadDialogContent({
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
             disabled={startDisabled || startDownload.isPending || !choices}
-            onClick={() => { start().catch(() => undefined) }}
+            onClick={start}
           >
             {startDownload.isPending ? 'Starting…' : 'Start'}
           </Button>
@@ -821,13 +768,4 @@ function DownloadDialogContent({
       </DialogContent>
     </Dialog>
   )
-}
-
-interface StartVariables {
-  video: string
-  capabilities: DownloadDeviceCapabilities
-  deviceId: string
-  requestId: string
-  presetId: string | null
-  selection: DownloadSelectionRequest | null
 }

@@ -1,3 +1,5 @@
+import type { DownloadChoicesResource, DownloadResource } from '@/shared/api-client/gen/endpoints'
+
 export type DownloadReasonCode =
   | 'above_source'
   | 'server_cannot_encode'
@@ -9,6 +11,8 @@ export type DownloadReasonCode =
   | 'downloads_disabled'
   | 'no_download_slots'
   | 'image_subtitle'
+  | 'rate_too_low'
+  | 'duration_unknown'
   | 'slot'
   | 'storage'
   | 'live_playback'
@@ -58,13 +62,17 @@ export function choiceReasonText(reason: DownloadReasonCode | null | undefined, 
     case 'disc_title':
       return 'Disc titles are always converted'
     case 'dolby_vision_profile':
-      return 'This Dolby Vision title cannot be converted on this server'
+      return "This device or this server does not support the title's Dolby Vision format"
     case 'downloads_disabled':
       return 'Downloads are turned off for your account'
     case 'no_download_slots':
       return 'This server does not prepare downloads'
     case 'image_subtitle':
       return 'Image subtitles can only be burned in'
+    case 'rate_too_low':
+      return 'The target size or bitrate leaves no room for the video beside its audio'
+    case 'duration_unknown':
+      return 'This choice needs the length of the video, which is unknown'
     case 'active_limit':
       return 'You already have as many active downloads as your limit allows'
     case 'name_taken':
@@ -109,8 +117,6 @@ export function serverReasonText(reason: DownloadReasonCode | null | undefined):
       return 'Account was removed'
     case 'admin':
       return 'Cancelled by an administrator'
-    case 'active_limit':
-      return 'You already have as many active downloads as your limit allows'
     default:
       return choiceReasonText(reason)
   }
@@ -133,35 +139,49 @@ export function stageLabel(stage: string | null | undefined): string {
   }
 }
 
-export function pauseReasonText(reason: 'user' | 'low_space' | 'interrupted' | null): string {
+export function pauseReasonText(reason: BaanderDownloadEntry['pauseReason']): string {
   switch (reason) {
     case 'low_space':
       return 'Paused because the download folder is low on space'
     case 'interrupted':
       return 'Paused after an interruption'
-    case 'user':
-      return 'Paused'
     default:
       return 'Paused'
   }
 }
 
-export function transferFailureText(failure: string | null): string {
+export function transferFailureText(failure: BaanderDownloadEntry['failure']): string {
   switch (failure) {
     case 'checksum_mismatch':
-      return 'Checksum mismatch'
+      return 'The downloaded file does not match the server checksum.'
     case 'http_error':
       return 'The server refused the transfer'
     case 'network_error':
       return 'The transfer was interrupted'
+    case 'size_exceeded':
+      return 'The server sent more than the size of the file'
+    case 'folder_unavailable':
+      return 'The file could not be written to the downloads folder'
     default:
-      return failure ?? 'The transfer failed'
+      return 'The transfer failed'
   }
 }
 
-/** Format bytes per second as a compact bitrate for the rate selector. */
-export function formatBitrate(bitsPerSecond: number): string {
-  if (!Number.isFinite(bitsPerSecond) || bitsPerSecond <= 0) return '0 Mbps'
-  if (bitsPerSecond >= 1_000_000) return `${(bitsPerSecond / 1_000_000).toFixed(1)} Mbps`
-  return `${Math.round(bitsPerSecond / 1000)} kbps`
+/** The name of a download: its series, season and episode before its own name. Null once the title is gone. */
+export function downloadTitleText(title: DownloadResource['title']): string | null {
+  if (title === null) return null
+  const { series, seasonNumber, episodeNumber, name } = title
+  const episode = seasonNumber !== null && episodeNumber !== null
+    ? `S${String(seasonNumber).padStart(2, '0')} E${String(episodeNumber).padStart(2, '0')}`
+    : null
+  return [series, episode, name].filter(Boolean).join(' · ') || null
+}
+
+export function subtitleTrackText(track: DownloadChoicesResource['subtitleTracks'][number]): string {
+  return [
+    track.language,
+    track.title === track.language ? null : track.title,
+    track.forced ? 'forced' : null,
+    track.sdh ? 'SDH' : null,
+  ].filter(Boolean).join(' · ')
 }

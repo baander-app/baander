@@ -5,8 +5,6 @@ import type {
 
 export const AV1_PQ_CODEC = 'av01.0.08M.10.0.110.09.16.09.0'
 export const AV1_HLG_CODEC = 'av01.0.08M.10.0.110.09.18.09.0'
-export const AV1_PQ = AV1_PQ_CODEC
-export const AV1_HLG = AV1_HLG_CODEC
 export const AV1_SDR_CODEC = 'av01.0.08M.10'
 export const HEVC_MAIN10_CODEC = 'hvc1.2.4.L120.B0'
 export const HEVC_MAIN_CODEC = 'hvc1.1.6.L93.B0'
@@ -205,8 +203,3 @@ export async function probeDownloadDeviceCapabilities(): Promise<DownloadDeviceC
     screenClass: screenClass(cssLongest),
   }
 }
-
-export const probeDeviceCapabilities = probeDownloadDeviceCapabilities
-export const probeDownloadCapabilities = probeDownloadDeviceCapabilities
-export const probeCapabilities = probeDownloadDeviceCapabilities
-export default probeDownloadDeviceCapabilities

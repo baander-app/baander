@@ -1,3 +1,5 @@
+import type { Readable } from 'node:stream';
+
 export interface TransferHttpResponse {
   status: number;
   headers: {
@@ -23,8 +25,8 @@ function abortError(signal: AbortSignal): Error {
  * replace the request function.
  */
 export const electronNetRequest: TransferRequest = async (url, { method, headers, signal }) => {
-  if (signal.aborted) throw abortError(signal);
   const { net } = await import('electron');
+  if (signal.aborted) throw abortError(signal);
   return new Promise<TransferHttpResponse>((resolve, reject) => {
     const request = net.request({ method, url, redirect: 'follow' });
     request.setHeader('Accept-Encoding', 'identity');
@@ -52,47 +54,16 @@ export const electronNetRequest: TransferRequest = async (url, { method, headers
         if (Array.isArray(value)) return value[0] ?? null;
         return value ?? null;
       };
-      const queue: Uint8Array[] = [];
-      let finished = false;
-      let failure: unknown = null;
-      let wake: (() => void) | null = null;
-      const notify = () => {
-        const current = wake;
-        wake = null;
-        current?.();
-      };
-      response.on('data', (chunk: Uint8Array) => {
-        queue.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
-        notify();
-      });
-      response.on('end', () => {
-        finished = true;
-        notify();
-      });
-      response.on('error', (error: unknown) => {
-        failure = error;
-        finished = true;
-        notify();
-      });
-      response.on('aborted', () => {
-        failure = new Error('The download response was aborted');
-        finished = true;
-        notify();
-      });
+      // The stream's own iterator holds the network back while the consumer writes, and ends when an
+      // abort destroys the response, which closes it without an error event.
+      const stream = response as unknown as Readable;
+      // The response can fail before its body is read.
+      stream.on('error', () => undefined);
       const body = (async function* () {
         try {
-          for (;;) {
-            if (signal.aborted) throw abortError(signal);
-            if (queue.length > 0) {
-              yield queue.shift() as Uint8Array;
-              continue;
-            }
-            if (failure !== null) throw failure;
-            if (finished) return;
-            await new Promise<void>((resolve) => {
-              wake = resolve;
-            });
-          }
+          for await (const chunk of stream) yield chunk as Uint8Array;
+        } catch (error) {
+          throw signal.aborted ? abortError(signal) : error;
         } finally {
           signal.removeEventListener('abort', onAbort);
         }

@@ -23,6 +23,7 @@ export const downloadsLiveCoverage = [
     ],
     keyVariants: [
       "['/api/downloads']",
+      "['/api/downloads',{device}]",
       "['/api/downloads/choices',videoPublicId]",
       "['/api/downloads/${download}']",
     ],
@@ -33,6 +34,7 @@ export const downloadsLiveCoverage = [
     responseCaches: ['authoritative-read'],
     consumers: [
       'src/features/downloads/hooks/use-downloads.ts#useGetDownloadList:generated',
+      'src/features/downloads/hooks/use-downloads-runtime.ts#useGetDownloadList:generated',
       "src/features/downloads/components/DownloadDialog.tsx#useQuery:['/api/downloads/choices',videoPublicId]",
       'src/features/downloads/hooks/use-download-estimate.ts#getDownloadEstimateShow:generated',
     ],
@@ -40,6 +42,7 @@ export const downloadsLiveCoverage = [
     behaviorVerification: {
       unitProofs: [
         'src/features/downloads/__tests__/DownloadsPage.test.tsx',
+        'src/features/downloads/__tests__/DownloadsRuntime.test.tsx',
         'src/features/downloads/__tests__/DownloadDialog.test.tsx',
       ],
     },

@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, test } from 'node:test';
-import { Mp4TrackReader } from '../src/main/services/downloads/Mp4TrackReader.ts';
+import type { TransferHttpResponse, TransferRequest } from '../src/main/services/downloads/httpRequest.ts';
 import {
   ACCOUNT,
   downloadId,
@@ -154,102 +153,213 @@ test('low free space pauses a transfer with a reason and a later resume continue
   assert.deepEqual(await readFile(ready.path), content);
 });
 
-test('the MP4 track reader yields WebVTT cues, chapter times and labelled audio tracks', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'baander-mp4-tracks-'));
+/** A request that answers each attempt with the next of `answers`, and records its headers. */
+function scripted(...answers: Array<Partial<TransferHttpResponse['headers']> & { status: number; body?: string; error?: Error }>) {
+  const sent: Array<{ url: string; headers: Record<string, string> }> = [];
+  const request: TransferRequest = async (url, { headers }) => {
+    sent.push({ url, headers });
+    const answer = answers[Math.min(sent.length, answers.length) - 1]!;
+    return {
+      status: answer.status,
+      headers: {
+        etag: answer.etag ?? null,
+        contentLength: answer.contentLength ?? null,
+        contentRange: answer.contentRange ?? null,
+      },
+      body: (async function* () {
+        if (answer.body) yield Buffer.from(answer.body);
+        if (answer.error) throw answer.error;
+      })(),
+    };
+  };
+  return { sent, request };
+}
+
+async function transferred(options: Parameters<typeof makeService>[1], id: number, content: string, input: Record<string, unknown> = {}) {
+  const root = options?.root ?? await tempRoot('baander-transfer-');
   roots.push(root);
-  const fixture = await makeMp4Fixture(root);
-  const result = await new Mp4TrackReader().read(fixture, [
-    { kind: 'audio', language: 'eng', label: 'English stereo', default: true },
-    { kind: 'audio', language: 'dan', label: 'Dansk stereo' },
-    { kind: 'subtitle', language: 'eng', label: 'English subtitles', default: true },
-  ]);
+  const fixture = await makeService(content, { ...options, root });
+  await fixture.service.startTransfer({ ...requestFor(downloadId(id), content), ...input });
+  await fixture.service.waitForIdle(ACCOUNT, downloadId(id));
+  const entry = (await fixture.service.list(ACCOUNT)).downloads.find((item) => item.downloadId === downloadId(id));
+  assert.ok(entry);
+  return { ...fixture, root, entry, part: `${entry.path}.part` };
+}
 
-  assert.deepEqual(result.audioTracks, [
-    { language: 'eng', label: 'English stereo', default: true },
-    { language: 'dan', label: 'Dansk stereo', default: false },
-  ]);
-  assert.equal(result.subtitleTracks.length, 1);
-  assert.equal(result.subtitleTracks[0]?.language, 'eng');
-  assert.equal(result.subtitleTracks[0]?.label, 'English subtitles');
-  assert.match(result.subtitleTracks[0]?.cues ?? '', /^WEBVTT\n\n/);
-  assert.match(result.subtitleTracks[0]?.cues ?? '', /00:00:00\.200 --> 00:00:00\.800\nFirst cue/);
-  assert.match(result.subtitleTracks[0]?.cues ?? '', /00:00:01\.000 --> 00:00:01\.800\nSecond cue/);
-  assert.deepEqual(result.chapters.map(({ title, start, end }) => ({ title, start, end })), [
-    { title: 'Opening', start: 0, end: 1 },
-    { title: 'Heist', start: 1, end: 2 },
-  ]);
+test('a body longer than the announced size fails the transfer before the extra bytes are written', async () => {
+  for (const [name, input, headers] of [
+    ['a 200 without Content-Length, against the row’s size', { sizeBytes: 4 }, {}],
+    ['a 200 with a smaller Content-Length', {}, { contentLength: '4' }],
+  ] as const) {
+    const { request } = scripted({ status: 200, body: 'too many bytes', ...headers });
+    const { entry, part } = await transferred({ request }, 80, 'too many bytes', input);
+    assert.equal(entry.status, 'failed', name);
+    assert.equal(entry.failure, 'size_exceeded', name);
+    assert.equal(entry.receivedBytes, 0, name);
+    assert.equal(existsSync(part), false, `${name}: the partial file is deleted`);
+  }
 
-  const serviceRoot = await tempRoot('baander-mp4-service-');
-  roots.push(serviceRoot);
-  const bytes = await readFile(fixture);
-  const { service } = await makeService(bytes, { root: serviceRoot });
-  const trackHints = [
-    { kind: 'audio' as const, language: 'eng', label: 'English', default: true },
-    { kind: 'audio' as const, language: 'dan', label: 'Dansk' },
-    { kind: 'subtitle' as const, language: 'eng', label: 'English', default: true },
-  ];
-  const started = await service.startTransfer({
-    account: ACCOUNT,
-    downloadId: downloadId(70),
-    videoPublicId: videoId(11),
-    url: `${ACCOUNT.serverOrigin}/api/downloads/${downloadId(70)}/file`,
-    sha256: sha256(bytes),
-    title: 'Tracks Film',
-    extension: 'mp4',
-    tracks: trackHints,
-  });
-  await service.waitForIdle(ACCOUNT, started.downloadId);
-  const ready = (await service.list(ACCOUNT)).downloads[0];
-  assert.ok(ready);
-  assert.equal(ready.status, 'ready');
-  assert.equal(ready.chapters.length, 2);
-  assert.equal(ready.subtitleTracks[0]?.cues.includes('First cue'), true);
-  const media = service.readTracks(ACCOUNT, started.downloadId);
-  assert.equal(media?.url, `baander-media://download/${downloadId(70)}`);
-  assert.equal(media?.audioTracks.length, 2);
-  assert.equal(service.fileFor(started.downloadId)?.path, ready.path);
+  const { request, sent } = scripted(
+    { status: 200, contentLength: '20', body: '0123456789', error: new Error('net::ERR_CONNECTION_RESET') },
+    { status: 206, contentRange: 'bytes 10-11/12', body: 'far too many' },
+  );
+  const { entry, part } = await transferred({ request }, 81, 'content');
+  assert.equal(sent[1]?.headers.Range, 'bytes=10-');
+  assert.equal(entry.failure, 'size_exceeded', 'a 206 with a smaller total');
+  assert.equal(existsSync(part), false);
 });
 
-async function makeMp4Fixture(root: string): Promise<string> {
-  const chapters = join(root, 'chapters.ffmeta');
-  const subtitles = join(root, 'sub.en.vtt');
-  const output = join(root, 'tracks.mp4');
-  await writeFile(chapters, [
-    ';FFMETADATA1',
-    '[CHAPTER]',
-    'TIMEBASE=1/1000',
-    'START=0',
-    'END=1000',
-    'title=Opening',
-    '[CHAPTER]',
-    'TIMEBASE=1/1000',
-    'START=1000',
-    'END=2000',
-    'title=Heist',
-    '',
-  ].join('\n'));
-  await writeFile(subtitles, [
-    'WEBVTT',
-    '',
-    '00:00:00.200 --> 00:00:00.800',
-    'First cue',
-    '',
-    '00:00:01.000 --> 00:00:01.800',
-    'Second cue',
-    '',
-  ].join('\n'));
-  const { stdout } = await promisify(execFile)('ffmpeg', [
-    '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
-    '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=24:d=2',
-    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2',
-    '-f', 'lavfi', '-i', 'sine=frequency=2000:sample_rate=48000:duration=2',
-    '-i', subtitles, '-i', chapters,
-    '-map', '0:v', '-map', '1:a', '-map', '2:a', '-map', '3:s', '-map_chapters', '4',
-    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2', '-c:s', 'mov_text',
-    '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=dan',
-    '-metadata:s:s:0', 'language=eng',
-    output,
+test('a transfer of unknown size stops when the next bytes do not fit on the disk', async () => {
+  const { request } = scripted({ status: 200, body: 'more than eight bytes' });
+  const { entry, part } = await transferred({ request, freeBytes: 8 }, 82, 'content', { sizeBytes: null });
+  assert.equal(entry.status, 'paused');
+  assert.equal(entry.pauseReason, 'low_space');
+  assert.equal((await stat(part)).size, 0);
+});
+
+test('a dropped connection continues by range after a growing wait', async () => {
+  const reset = new Error('net::ERR_CONNECTION_RESET');
+  const { request, sent } = scripted(
+    { status: 200, contentLength: '12', etag: '"one"', body: 'first ', error: reset },
+    { status: 503 },
+    { status: 206, contentRange: 'bytes 6-11/12', error: reset },
+    { status: 206, contentRange: 'bytes 6-11/12', body: 'second' },
+  );
+  const { entry, waits } = await transferred({ request }, 83, 'first second');
+  assert.equal(entry.status, 'ready');
+  assert.equal(await readFile(entry.path, 'utf8'), 'first second');
+  assert.deepEqual(waits, [1_000, 2_000, 4_000]);
+  assert.deepEqual(sent.slice(1).map(({ headers }) => headers), Array(3).fill({ Range: 'bytes=6-', 'If-Range': '"one"' }));
+});
+
+test('a connection that stays away fails after a limit, and its waits stay below a minute', async () => {
+  const { request, sent } = scripted({ status: 200, contentLength: '12', error: new Error('net::ERR_INTERNET_DISCONNECTED') });
+  const { entry, waits } = await transferred({ request }, 84, 'first second');
+  assert.equal(entry.status, 'failed');
+  assert.equal(entry.failure, 'network_error');
+  assert.equal(sent.length, 61);
+  assert.equal(Math.max(...waits), 60_000);
+});
+
+test('a pause during the wait for the connection ends it and stays', { timeout: 5_000 }, async () => {
+  const root = await tempRoot('baander-wait-');
+  roots.push(root);
+  const { request, sent } = scripted({ status: 503 });
+  let waiting: () => void = () => undefined;
+  const reached = new Promise<void>((resolve) => { waiting = resolve; });
+  const { service } = await makeService('content', {
+    root,
+    request,
+    wait: (_milliseconds, signal) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => resolve(), { once: true });
+      waiting();
+    }),
+  });
+  await service.startTransfer(requestFor(downloadId(85), 'content'));
+  await reached;
+  const paused = await service.pauseTransfer(ACCOUNT, downloadId(85));
+  assert.equal(paused?.status, 'paused');
+  assert.equal(paused?.pauseReason, 'user');
+  assert.equal(sent.length, 1, 'no attempt follows the pause');
+});
+
+test('a 403 or 410 on resume fails without another attempt, keeps the partial file, and a new URL continues it', async () => {
+  for (const status of [403, 410]) {
+    const { request, sent } = scripted(
+      { status: 200, contentLength: '12', etag: '"one"', body: 'first ', error: new Error('net::ERR_CONNECTION_RESET') },
+      { status },
+      { status: 206, contentRange: 'bytes 6-11/12', body: 'second' },
+    );
+    const { service, entry, part, waits } = await transferred({ request }, 86, 'first second');
+    assert.equal(entry.status, 'failed');
+    assert.equal(entry.failure, 'http_error');
+    assert.equal(await readFile(part, 'utf8'), 'first ');
+    assert.equal(waits.length, 1, 'only the reset is waited for');
+
+    const url = `${ACCOUNT.serverOrigin}/api/downloads/${downloadId(86)}/file?chain=new&token=new`;
+    await service.startTransfer({ ...requestFor(downloadId(86), 'first second'), url });
+    await service.waitForIdle(ACCOUNT, downloadId(86));
+    const ready = (await service.list(ACCOUNT)).downloads[0];
+    assert.equal(ready?.status, 'ready');
+    assert.equal(sent.at(-1)?.url, url);
+    assert.deepEqual(sent.at(-1)?.headers, { Range: 'bytes=6-', 'If-Range': '"one"' });
+    assert.equal(await readFile(ready!.path, 'utf8'), 'first second');
+  }
+});
+
+test('a complete partial file is only checked, and one that failed the check is fetched again', async () => {
+  const root = await tempRoot('baander-complete-');
+  roots.push(root);
+  const content = 'all bytes are here';
+  const first = await transferred({ root, freeBytes: 1 }, 87, content);
+  assert.equal(first.entry.pauseReason, 'low_space');
+
+  await writeFile(first.part, content);
+  const whole = await makeService(content, { root });
+  await whole.service.resumeTransfer(ACCOUNT, downloadId(87));
+  await whole.service.waitForIdle(ACCOUNT, downloadId(87));
+  assert.equal((await whole.service.list(ACCOUNT)).downloads[0]?.status, 'ready');
+  assert.deepEqual(whole.remote.headers, [], 'no byte is requested');
+
+  const damaged = await transferred({ request: scripted({ status: 200, body: 'ALL BYTES ARE HERE' }).request }, 88, content);
+  assert.equal(damaged.entry.failure, 'checksum_mismatch');
+  const again = await makeService(content, { root: damaged.root });
+  await again.service.resumeTransfer(ACCOUNT, downloadId(88));
+  await again.service.waitForIdle(ACCOUNT, downloadId(88));
+  assert.equal((await again.service.list(ACCOUNT)).downloads[0]?.status, 'ready');
+  assert.deepEqual(again.remote.headers, [{}], 'the damaged bytes are not continued');
+});
+
+test('a folder that cannot be written fails with its own reason, and a new folder takes the transfer', async () => {
+  const root = await tempRoot('baander-folder-error-');
+  roots.push(root);
+  const { service, folder } = await makeService('content', { root });
+  await chmod(folder, 0o500);
+  try {
+    await service.startTransfer(requestFor(downloadId(89), 'content'));
+    await service.waitForIdle(ACCOUNT, downloadId(89));
+    const failed = (await service.list(ACCOUNT)).downloads[0];
+    assert.equal(failed?.status, 'failed');
+    assert.equal(failed?.failure, 'folder_unavailable');
+
+    const other = join(root, 'other');
+    await service.setFolder(other);
+    await service.startTransfer(requestFor(downloadId(89), 'content'));
+    await service.waitForIdle(ACCOUNT, downloadId(89));
+    const ready = (await service.list(ACCOUNT)).downloads[0];
+    assert.equal(ready?.status, 'ready');
+    assert.equal(ready?.path, join(other, 'Resume Film.mp4'));
+  } finally {
+    await chmod(folder, 0o700);
+  }
+});
+
+test('two starts of one download at the same time share one transfer and one file', async () => {
+  const root = await tempRoot('baander-twice-');
+  roots.push(root);
+  const { service, remote } = await makeService('content', { root });
+  const input = requestFor(downloadId(90), 'content');
+  await Promise.all([service.startTransfer(input), service.startTransfer(input)]);
+  await service.waitForIdle(ACCOUNT, downloadId(90));
+  const { downloads } = await service.list(ACCOUNT);
+  assert.deepEqual(downloads.map(({ fileName, status }) => ({ fileName, status })), [{ fileName: 'Resume Film.mp4', status: 'ready' }]);
+  assert.equal(remote.headers.length, 1);
+});
+
+test('an Original that is not an MP4 keeps its extension and ends ready with the announced tracks', async () => {
+  const { entry, service } = await transferred({}, 91, 'EBML bytes of a Matroska file', {
+    original: true,
+    extension: 'MKV',
+    tracks: [{ kind: 'audio' }, { kind: 'audio', language: 'dan', default: false }],
+  });
+  assert.equal(entry.fileName, 'Resume Film.mkv');
+  assert.equal(entry.status, 'ready');
+  assert.deepEqual(entry.audioTracks, [
+    { language: 'und', label: 'Audio 1', default: true },
+    { language: 'dan', label: '', default: false },
   ]);
-  assert.equal(stdout, '');
-  return output;
-}
+  assert.equal(service.fileFor(entry.downloadId)?.path, entry.path);
+
+  const unknown = await transferred({}, 92, 'content', { original: true, extension: 'exe' });
+  assert.equal(unknown.entry.fileName, 'Resume Film.mp4', 'only a known video extension reaches the disk');
+});

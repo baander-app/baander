@@ -31,8 +31,7 @@
   "dependencies": {
     "@baander/audio-core": "file:../../packages/baander-audio-core",
     "@napi-rs/keyring": "^1.3.0",
-    "lead": "^4.0.0",
-    "mp4box": "^2.6.0"
+    "lead": "^4.0.0"
   },
   "devDependencies": {
     "@electron/fuses": "^2.1.1",

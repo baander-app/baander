@@ -1,21 +1,23 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, open, rename, rm, stat, statfs } from 'node:fs/promises';
+import { mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { mainLog } from '../../log';
 import type {
   DownloadAccount,
+  DownloadFailure,
   DownloadManifestEntry,
+  DownloadTitleKind,
   DownloadTrackHint,
   StartDownloadTransferRequest,
 } from './types';
 import type { DownloadManifest } from './DownloadManifest';
-import { Mp4TrackReader } from './Mp4TrackReader';
-import { downloadExtension, chooseFileName, normalizedAccount, scopeKey, validId } from './paths';
+import { Mp4TrackReader, tracksFromHints } from './Mp4TrackReader';
+import { chooseFileName, downloadExtension, freeSpaceIn, normalizedAccount, scopeKey, validId } from './paths';
 import { electronNetRequest, type TransferHttpResponse, type TransferRequest } from './httpRequest';
 
 interface Task {
-  key: string;
-  pauseReason: 'user' | 'low_space' | null;
   abort: AbortController;
   promise: Promise<void>;
 }
@@ -23,66 +25,91 @@ interface Task {
 export interface TransferEngineOptions {
   request?: TransferRequest;
   freeSpace?: (folder: string) => Promise<number | null>;
-  reader?: Mp4TrackReader;
-  onChange?: (account: DownloadAccount, entry: DownloadManifestEntry) => void;
+  onChange?: (account: DownloadAccount, downloadId: string) => void;
   now?: () => Date;
+  /** Waits between two attempts, and returns early when the signal aborts. */
+  wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const SPACE_CHECK_BYTES = 1_000_000;
-const PROGRESS_SAVE_MS = 250;
+const NOTIFY_MS = 250;
+/** A restart counts the received bytes from the partial file, so progress needs no frequent save. */
+const SAVE_MS = 10_000;
+const RETRY_FIRST_MS = 1_000;
+const RETRY_LONGEST_MS = 60_000;
+/** About an hour of attempts without a new byte. They are counted, not timed, because a computer sleeps. */
+const RETRY_LIMIT = 60;
+const FULL_DISK = new Set(['ENOSPC', 'EDQUOT']);
+const FOLDER_ERRORS = new Set(['EACCES', 'EPERM', 'EROFS', 'ENOENT', 'ENOTDIR', 'EISDIR', 'EIO', 'ENODEV']);
+
+class TransferError extends Error {
+  constructor(message: string, readonly failure: DownloadFailure, readonly retryable = false) {
+    super(message);
+  }
+}
+
+class LowSpaceError extends Error {}
 
 /** Moves a download's bytes into its folder with Range/If-Range resume, SHA-256 verification and disk-space checks. */
 export class TransferEngine {
   private readonly tasks = new Map<string, Task>();
+  private readonly starting = new Map<string, Promise<DownloadManifestEntry>>();
   private readonly request: TransferRequest;
   private readonly freeSpace: (folder: string) => Promise<number | null>;
-  private readonly reader: Mp4TrackReader;
+  private readonly reader = new Mp4TrackReader();
   private readonly now: () => Date;
+  private readonly wait: (milliseconds: number, signal: AbortSignal) => Promise<void>;
 
   constructor(
     private readonly manifest: DownloadManifest,
     private readonly options: TransferEngineOptions = {},
   ) {
     this.request = options.request ?? electronNetRequest;
-    this.freeSpace = options.freeSpace ?? defaultFreeSpace;
-    this.reader = options.reader ?? new Mp4TrackReader();
+    this.freeSpace = options.freeSpace ?? freeSpaceIn;
     this.now = options.now ?? (() => new Date());
+    this.wait = options.wait ?? waitFor;
   }
 
+  /** Starts a transfer, or continues the one the manifest knows with the request's URL. */
   async start(value: StartDownloadTransferRequest): Promise<DownloadManifestEntry> {
     const request = this.validateStart(value);
-    const account = request.account;
-    const key = taskKey(account, request.downloadId);
-    const active = this.tasks.get(key);
-    if (active !== undefined) return this.requiredEntry(account, request.downloadId);
+    const key = taskKey(request.account, request.downloadId);
+    const pending = this.starting.get(key);
+    if (pending !== undefined) return pending;
+    const started = this.startOnce(request).finally(() => this.starting.delete(key));
+    this.starting.set(key, started);
+    return started;
+  }
 
-    let entry = this.manifest.entry(account, request.downloadId);
-    if (entry !== null && entry.status === 'ready') return entry;
-    if (entry !== null && entry.status === 'missing') {
-      this.manifest.remove(account, request.downloadId);
-      entry = null;
+  private async startOnce(request: ValidatedStart): Promise<DownloadManifestEntry> {
+    const { account, downloadId } = request;
+    if (this.tasks.has(taskKey(account, downloadId))) return this.requiredEntry(account, downloadId);
+
+    const existing = this.manifest.entry(account, downloadId);
+    if (existing?.status === 'ready') return existing;
+    if (existing?.status === 'missing' && await isStoredFile(existing)) {
+      existing.status = 'ready';
+      this.publish(account, existing);
+      return existing;
     }
 
-    if (entry === null) {
-      const folder = this.manifest.getFolder();
-      await mkdir(folder, { recursive: true });
-      const used = new Set(this.manifest.allEntries().map(({ entry: existing }) => existing.path));
-      const fileName = chooseFileName(folder, request.title, request.extension, used);
-      const path = join(folder, fileName);
-      const timestamp = this.now().toISOString();
-      entry = {
-        downloadId: request.downloadId,
-        videoPublicId: request.videoPublicId,
-        ...(request.titleKind === undefined ? {} : { titleKind: request.titleKind, titleId: request.titleId }),
-        title: request.title,
-        fileName,
-        folder,
-        path,
-        url: request.url,
+    const title = request.titleKind === undefined ? {} : { titleKind: request.titleKind, titleId: request.titleId };
+    const requested = {
+      videoPublicId: request.videoPublicId,
+      ...title,
+      title: request.title,
+      url: request.url,
+      sha256: request.sha256,
+      original: request.original,
+      trackHints: request.tracks,
+    };
+    if (existing === null) {
+      return this.launch(account, {
+        ...requested,
+        downloadId,
+        ...this.freeFile(downloadId, request.title, request.extension),
         extension: request.extension,
-        original: request.original,
-        sha256: request.sha256,
         status: 'transferring',
         pauseReason: null,
         failure: null,
@@ -92,325 +119,253 @@ export class TransferEngine {
         audioTracks: [],
         subtitleTracks: [],
         chapters: [],
-        trackHints: request.tracks,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      };
-    } else {
-      entry = {
-        ...entry,
-        videoPublicId: request.videoPublicId,
-        ...(request.titleKind === undefined ? {} : { titleKind: request.titleKind, titleId: request.titleId }),
-        title: request.title,
-        url: request.url,
-        sha256: request.sha256,
-        trackHints: request.tracks,
-        status: 'transferring',
-        pauseReason: null,
-        failure: null,
+        createdAt: this.now().toISOString(),
         updatedAt: this.now().toISOString(),
-      };
+      });
     }
-    this.manifest.put(account, entry, true);
-    this.notify(account, entry);
-    this.launch(account, entry.downloadId);
-    return this.requiredEntry(account, entry.downloadId);
+
+    const entry = await this.prepared(existing, existing.sha256 !== request.sha256);
+    return this.launch(account, { ...entry, ...requested, sizeBytes: request.sizeBytes ?? entry.sizeBytes });
   }
 
   async resume(accountValue: DownloadAccount, downloadIdValue: unknown): Promise<DownloadManifestEntry | null> {
     const account = normalizedAccount(accountValue);
     const downloadId = validId(downloadIdValue, 'download');
-    const key = taskKey(account, downloadId);
-    if (this.tasks.has(key)) return this.requiredEntry(account, downloadId);
     const entry = this.manifest.entry(account, downloadId);
-    if (entry === null) return null;
-    if (entry.status === 'ready') return entry;
-    const resumed: DownloadManifestEntry = {
-      ...entry,
-      status: 'transferring',
-      pauseReason: null,
-      failure: null,
-      updatedAt: this.now().toISOString(),
-    };
-    this.manifest.put(account, resumed, true);
-    this.notify(account, resumed);
-    this.launch(account, downloadId);
-    return this.requiredEntry(account, downloadId);
+    if (entry === null || entry.status === 'ready' || this.tasks.has(taskKey(account, downloadId))) return entry;
+    return this.launch(account, await this.prepared(entry));
   }
 
   async pause(accountValue: DownloadAccount, downloadIdValue: unknown): Promise<DownloadManifestEntry | null> {
     const account = normalizedAccount(accountValue);
     const downloadId = validId(downloadIdValue, 'download');
-    const key = taskKey(account, downloadId);
-    const task = this.tasks.get(key);
-    if (task !== undefined) {
-      task.pauseReason ??= 'user';
-      task.abort.abort();
-      await task.promise;
-    }
+    await this.stop(taskKey(account, downloadId));
     return this.manifest.entry(account, downloadId);
   }
 
+  /** Deletes the download's files, then its entry; rejects and keeps the entry when a file cannot be deleted. */
   async remove(accountValue: DownloadAccount, downloadIdValue: unknown): Promise<boolean> {
     const account = normalizedAccount(accountValue);
     const downloadId = validId(downloadIdValue, 'download');
-    const key = taskKey(account, downloadId);
-    const task = this.tasks.get(key);
-    if (task !== undefined) {
-      task.abort.abort();
-      await task.promise;
-    }
+    await this.stop(taskKey(account, downloadId));
     const entry = this.manifest.entry(account, downloadId);
     if (entry === null) return false;
-    await rm(entry.path, { force: true }).catch(() => undefined);
-    await rm(`${entry.path}.part`, { force: true }).catch(() => undefined);
+    await rm(entry.path, { force: true });
+    await rm(partOf(entry), { force: true });
     this.manifest.remove(account, downloadId);
-    this.notify(account, null);
+    this.options.onChange?.(account, downloadId);
     return true;
   }
 
-  /** Waits for the transfer task currently running for a download, if any. */
   async waitForIdle(accountValue: DownloadAccount, downloadIdValue: unknown): Promise<void> {
     const account = normalizedAccount(accountValue);
     const downloadId = validId(downloadIdValue, 'download');
     await this.tasks.get(taskKey(account, downloadId))?.promise;
   }
 
-  private launch(account: DownloadAccount, downloadId: string): void {
-    const key = taskKey(account, downloadId);
-    if (this.tasks.has(key)) return;
-    const task: Task = {
-      key,
-      pauseReason: null,
-      abort: new AbortController(),
-      promise: Promise.resolve(),
-    };
-    task.promise = this.run(account, downloadId, task)
-      .catch((error: unknown) => this.failTransfer(account, downloadId, error))
-      .finally(() => {
-        if (this.tasks.get(key) === task) this.tasks.delete(key);
-      });
-    this.tasks.set(key, task);
+  private async stop(key: string): Promise<void> {
+    await this.starting.get(key)?.catch(() => undefined);
+    const task = this.tasks.get(key);
+    task?.abort.abort();
+    await task?.promise;
   }
 
-  private async run(account: DownloadAccount, downloadId: string, task: Task): Promise<void> {
-    const initial = this.manifest.entry(account, downloadId);
-    if (initial === null) return;
-    const url = new URL(initial.url);
-    const partPath = `${initial.path}.part`;
-    let retriedRange = false;
+  /** An unfinished entry ready for another attempt, without a partial file that cannot lead to the finished one. */
+  private async prepared(entry: DownloadManifestEntry, contentChanged = false): Promise<DownloadManifestEntry> {
+    const received = await fileSize(partOf(entry));
+    const folderChanged = entry.folder !== this.manifest.getFolder();
+    const cannotGrow = entry.failure === 'folder_unavailable' || entry.pauseReason === 'low_space';
+    const move = entry.status === 'missing' || (folderChanged && (received === 0 || cannotGrow));
+    if (move || contentChanged || entry.failure === 'checksum_mismatch') {
+      await rm(partOf(entry), { force: true }).catch(() => undefined);
+      entry = { ...entry, etag: null, receivedBytes: 0 };
+    }
+    return move ? { ...entry, ...this.freeFile(entry.downloadId, entry.title, entry.extension) } : entry;
+  }
 
+  /** A place in the present folder that no other download has. */
+  private freeFile(downloadId: string, title: string, extension: string): Pick<DownloadManifestEntry, 'fileName' | 'folder' | 'path'> {
+    const folder = this.manifest.getFolder();
+    const others = this.manifest.allEntries().filter(({ entry }) => entry.downloadId !== downloadId);
+    const used = new Set(others.map(({ entry }) => entry.path));
+    const fileName = chooseFileName(folder, title, extension, used);
+    return { folder, fileName, path: join(folder, fileName) };
+  }
+
+  private launch(account: DownloadAccount, entry: DownloadManifestEntry): DownloadManifestEntry {
+    this.publish(account, { ...entry, status: 'transferring', pauseReason: null, failure: null });
+    const key = taskKey(account, entry.downloadId);
+    if (!this.tasks.has(key)) {
+      const task: Task = { abort: new AbortController(), promise: Promise.resolve() };
+      this.tasks.set(key, task);
+      task.promise = this.run(account, entry.downloadId, task.abort.signal).finally(() => this.tasks.delete(key));
+    }
+    return this.requiredEntry(account, entry.downloadId);
+  }
+
+  /** Repeats the transfer while the connection fails, and settles the entry when it ends without the file. */
+  private async run(account: DownloadAccount, downloadId: string, signal: AbortSignal): Promise<void> {
+    let furthest = 0;
+    let failedAttempts = 0;
+    const onReceived = (position: number) => {
+      if (position <= furthest) return;
+      furthest = position;
+      failedAttempts = 0;
+    };
     for (;;) {
-      let entry = this.manifest.entry(account, downloadId);
-      if (entry === null) return;
-      if (entry.failure === 'checksum_mismatch') {
-        await rm(partPath, { force: true }).catch(() => undefined);
-        entry = { ...entry, failure: null, etag: null, receivedBytes: 0, status: 'transferring', pauseReason: null };
-      }
-      entry.updatedAt = this.now().toISOString();
-      entry.status = 'transferring';
-      entry.pauseReason = null;
-      let existing = await fileSize(partPath);
-      entry.receivedBytes = existing;
-      if (entry.sizeBytes > 0) entry.sizeBytes = Math.max(entry.sizeBytes, existing);
-      this.manifest.put(account, entry, true);
-      this.notify(account, entry);
-
-      if (await this.spaceShort(entry, existing)) {
-        await this.finishPaused(account, entry, 'low_space');
-        return;
-      }
-
-      const headers: Record<string, string> = {};
-      if (existing > 0) {
-        headers.Range = `bytes=${existing}-`;
-        if (entry.etag !== null) headers['If-Range'] = entry.etag;
-      }
-      let response: TransferHttpResponse;
       try {
-        response = await this.request(url.href, { method: 'GET', headers, signal: task.abort.signal });
-      } catch (error) {
-        if (task.pauseReason !== null || task.abort.signal.aborted) {
-          await this.finishPaused(account, entry, task.pauseReason ?? 'user');
-          return;
-        }
-        throw error;
-      }
-      if (task.pauseReason !== null || task.abort.signal.aborted) {
-        await drainResponse(response);
-        await this.finishPaused(account, entry, task.pauseReason ?? 'user');
+        await this.attempt(account, downloadId, signal, onReceived);
         return;
-      }
-      if (response.status === 416 && existing > 0 && !retriedRange) {
-        await rm(partPath, { force: true }).catch(() => undefined);
-        await drainResponse(response);
-        retriedRange = true;
-        continue;
-      }
-      if (response.status !== 200 && response.status !== 206) {
-        await drainResponse(response);
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      let start = 0;
-      let total: number | null = entry.sizeBytes > 0 ? entry.sizeBytes : null;
-      if (response.status === 206) {
-        const match = response.headers.contentRange === null
-          ? null
-          : /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(response.headers.contentRange.trim());
-        if (match === null || Number(match[1]) !== existing) {
-          await drainResponse(response);
-          throw new Error('Invalid range response');
+      } catch (error) {
+        if (signal.aborted) return this.settle(account, downloadId, { status: 'paused', pauseReason: 'user' });
+        if (error instanceof LowSpaceError || FULL_DISK.has(errorCode(error))) {
+          return this.settle(account, downloadId, { status: 'paused', pauseReason: 'low_space' });
         }
-        start = existing;
-        if (match[3] !== '*') total = Number(match[3]);
-        if (entry.etag === null && response.headers.etag !== null) entry.etag = response.headers.etag;
-      } else {
-        existing = 0;
-        start = 0;
-        const length = response.headers.contentLength;
-        total = length !== null && /^\d+$/.test(length.trim()) ? Number(length) : null;
-        entry.etag = response.headers.etag;
+        const { failure, retryable } = failureOf(error);
+        if (!retryable || failedAttempts === RETRY_LIMIT) {
+          mainLog.error('A download transfer failed', { downloadId, error });
+          return this.settle(account, downloadId, { status: 'failed', failure });
+        }
+        await this.wait(Math.min(RETRY_LONGEST_MS, RETRY_FIRST_MS * 2 ** failedAttempts), signal);
+        failedAttempts += 1;
+        if (signal.aborted) return this.settle(account, downloadId, { status: 'paused', pauseReason: 'user' });
       }
+    }
+  }
+
+  /** One request for the bytes that are missing, and the verification once all are there. */
+  private async attempt(
+    account: DownloadAccount,
+    downloadId: string,
+    signal: AbortSignal,
+    onReceived: (position: number) => void,
+  ): Promise<void> {
+    signal.throwIfAborted();
+    const entry = this.requiredEntry(account, downloadId);
+    await mkdir(entry.folder, { recursive: true });
+    const existing = await fileSize(partOf(entry));
+    entry.receivedBytes = existing;
+    this.publish(account, entry);
+    if (existing > 0 && existing === entry.sizeBytes) return this.complete(account, entry, signal);
+    await this.requireSpace(entry, existing);
+
+    const connection = new AbortController();
+    try {
+      const response = await this.request(entry.url, {
+        method: 'GET',
+        headers: rangeHeaders(existing, entry.etag),
+        signal: AbortSignal.any([signal, connection.signal]),
+      });
+      signal.throwIfAborted();
+      if (response.status === 416 && existing > 0) {
+        await rm(partOf(entry), { force: true });
+        throw new TransferError('The partial file does not fit the server’s file', 'http_error', true);
+      }
+      const { start, total } = responseRange(response, existing);
+      if (start === 0 || entry.etag === null) entry.etag = response.headers.etag;
       if (total !== null) entry.sizeBytes = total;
       entry.receivedBytes = start;
-      entry.updatedAt = this.now().toISOString();
-      this.manifest.put(account, entry, true);
-      this.notify(account, entry);
-
-      if (await this.spaceShort(entry, start)) {
-        await drainResponse(response);
-        await this.finishPaused(account, entry, 'low_space');
-        return;
-      }
-
-      let position = start;
-      const handle = await open(partPath, response.status === 200 ? 'w' : 'r+');
-      let lastSave = Date.now();
-      try {
-        let bytesSinceSpaceCheck = 0;
-        try {
-          for await (const chunk of response.body) {
-            if (task.pauseReason !== null || task.abort.signal.aborted) {
-              task.abort.abort();
-              break;
-            }
-            if (chunk.length === 0) continue;
-            if (bytesSinceSpaceCheck >= SPACE_CHECK_BYTES && await this.spaceShort(entry, position, chunk.length)) {
-              task.pauseReason = 'low_space';
-              task.abort.abort();
-              break;
-            }
-            let written = 0;
-            while (written < chunk.length) {
-              const result = await handle.write(chunk, written, chunk.length - written, position + written);
-              if (result.bytesWritten <= 0) throw new Error('Could not write the download');
-              written += result.bytesWritten;
-            }
-            position += chunk.length;
-            bytesSinceSpaceCheck += chunk.length;
-            entry.receivedBytes = position;
-            if (total !== null) entry.sizeBytes = total;
-            else entry.sizeBytes = Math.max(entry.sizeBytes, position);
-            entry.updatedAt = this.now().toISOString();
-            this.manifest.put(account, entry, false);
-            if (Date.now() - lastSave >= PROGRESS_SAVE_MS) {
-              this.manifest.save();
-              this.notify(account, entry);
-              lastSave = Date.now();
-            }
-          }
-        } catch (error) {
-          if (task.pauseReason === null && !task.abort.signal.aborted) throw error;
-        }
-      } finally {
-        await handle.close();
-      }
-
-      if (task.pauseReason !== null || task.abort.signal.aborted) {
-        await this.finishPaused(account, entry, task.pauseReason ?? 'user');
-        return;
-      }
-      if (total !== null && position < total) {
-        this.manifest.put(account, entry, true);
-        this.notify(account, entry);
-        continue;
-      }
-      if (total !== null && position > total) throw new Error('The download exceeded its expected size');
-
-      entry.receivedBytes = position;
-      entry.sizeBytes = total ?? position;
-      entry.updatedAt = this.now().toISOString();
-      await this.complete(account, entry, partPath);
-      return;
+      this.publish(account, entry);
+      await this.requireSpace(entry, start);
+      const received = await this.receive(account, entry, response, start, signal, onReceived);
+      if (total !== null && received < total) throw new TransferError('The connection ended early', 'network_error', true);
+    } finally {
+      connection.abort();
     }
+    await this.complete(account, entry, signal);
   }
 
-  private async complete(account: DownloadAccount, entry: DownloadManifestEntry, partPath: string): Promise<void> {
-    const actual = await hashFile(partPath);
-    if (actual !== entry.sha256.toLowerCase()) {
-      entry.status = 'failed';
-      entry.failure = 'checksum_mismatch';
-      entry.pauseReason = null;
-      entry.receivedBytes = await fileSize(partPath);
-      entry.updatedAt = this.now().toISOString();
-      this.manifest.put(account, entry, true);
-      this.notify(account, entry);
-      return;
-    }
-    await rename(partPath, entry.path);
-    const size = (await stat(entry.path)).size;
-    entry.receivedBytes = size;
-    entry.sizeBytes = size;
+  /** Writes the body to the partial file from `start` on and returns the position it reached. */
+  private async receive(
+    account: DownloadAccount,
+    entry: DownloadManifestEntry,
+    response: TransferHttpResponse,
+    start: number,
+    signal: AbortSignal,
+    onReceived: (position: number) => void,
+  ): Promise<number> {
+    const limit = entry.sizeBytes > 0 ? entry.sizeBytes : null;
+    const file = await open(partOf(entry), response.status === 200 ? 'w' : 'r+');
+    let position = start;
+    let unchecked = 0;
+    let notifiedAt = Date.now();
+    let savedAt = notifiedAt;
     try {
-      const tracks = await this.reader.read(entry.path, entry.trackHints);
-      entry.audioTracks = tracks.audioTracks;
-      entry.subtitleTracks = tracks.subtitleTracks;
-      entry.chapters = tracks.chapters;
-    } catch {
-      entry.audioTracks = fallbackAudioTracks(entry.trackHints);
-      entry.subtitleTracks = fallbackSubtitleTracks(entry.trackHints);
-      entry.chapters = [];
+      for await (const chunk of response.body) {
+        signal.throwIfAborted();
+        if (limit !== null && position + chunk.length > limit) {
+          throw new TransferError('The server sent more than it announced', 'size_exceeded');
+        }
+        unchecked += chunk.length;
+        if (limit === null || unchecked >= SPACE_CHECK_BYTES) {
+          await this.requireSpace(entry, position, chunk.length);
+          unchecked = 0;
+        }
+        for (let written = 0; written < chunk.length;) {
+          const { bytesWritten } = await file.write(chunk, written, chunk.length - written, position + written);
+          if (bytesWritten <= 0) throw new TransferError('Could not write the download', 'folder_unavailable');
+          written += bytesWritten;
+        }
+        position += chunk.length;
+        entry.receivedBytes = position;
+        onReceived(position);
+        const time = Date.now();
+        if (time - notifiedAt < NOTIFY_MS) continue;
+        notifiedAt = time;
+        const save = time - savedAt >= SAVE_MS;
+        if (save) savedAt = time;
+        this.publish(account, entry, save);
+      }
+    } finally {
+      await file.close();
     }
-    entry.status = 'ready';
-    entry.pauseReason = null;
-    entry.failure = null;
-    entry.updatedAt = this.now().toISOString();
-    this.manifest.put(account, entry, true);
-    this.notify(account, entry);
+    return position;
   }
 
-  private async finishPaused(account: DownloadAccount, entry: DownloadManifestEntry, reason: 'user' | 'low_space' | 'interrupted'): Promise<void> {
-    const part = await fileSize(`${entry.path}.part`);
-    entry.receivedBytes = part;
-    entry.status = 'paused';
-    entry.pauseReason = reason;
-    entry.updatedAt = this.now().toISOString();
-    this.manifest.put(account, entry, true);
-    this.notify(account, entry);
+  private async complete(account: DownloadAccount, entry: DownloadManifestEntry, signal: AbortSignal): Promise<void> {
+    if (await hashFile(partOf(entry), signal) !== entry.sha256) {
+      throw new TransferError('The file does not have the announced SHA-256', 'checksum_mismatch');
+    }
+    await rename(partOf(entry), entry.path);
+    entry.sizeBytes = (await stat(entry.path)).size;
+    entry.receivedBytes = entry.sizeBytes;
+    const tracks = await this.reader.read(entry.path, entry.trackHints).catch((error: unknown) => {
+      mainLog.warn('Could not read the tracks of a download', { downloadId: entry.downloadId, error });
+      return tracksFromHints(entry.trackHints);
+    });
+    this.publish(account, { ...entry, ...tracks, status: 'ready' });
   }
 
-  private async spaceShort(entry: DownloadManifestEntry, position: number, extra = 0): Promise<boolean> {
-    const needed = entry.sizeBytes > 0 ? Math.max(0, entry.sizeBytes - position) : extra;
-    if (needed <= 0) return false;
-    const free = await this.freeSpace(entry.folder);
-    return free !== null && free < needed;
-  }
-
-  private failTransfer(account: DownloadAccount, downloadId: string, error: unknown): void {
+  /** Records how a transfer ended without the file. */
+  private async settle(
+    account: DownloadAccount,
+    downloadId: string,
+    end: Pick<DownloadManifestEntry, 'status'> & Partial<Pick<DownloadManifestEntry, 'pauseReason' | 'failure'>>,
+  ): Promise<void> {
     const entry = this.manifest.entry(account, downloadId);
     if (entry === null || entry.status === 'ready') return;
-    const message = error instanceof Error ? error.message : String(error);
-    entry.status = 'failed';
-    entry.pauseReason = null;
-    entry.failure = /^HTTP \d+/.test(message) ? 'http_error' : 'network_error';
-    entry.updatedAt = this.now().toISOString();
-    this.manifest.put(account, entry, true);
-    this.notify(account, entry);
+    if (end.failure === 'size_exceeded') await rm(partOf(entry), { force: true }).catch(() => undefined);
+    this.publish(account, { ...entry, ...end, receivedBytes: await fileSize(partOf(entry)) });
   }
 
-  private notify(account: DownloadAccount, entry: DownloadManifestEntry | null): void {
-    if (entry !== null) this.options.onChange?.(account, entry);
+  private async requireSpace(entry: DownloadManifestEntry, position: number, next = 0): Promise<void> {
+    const needed = entry.sizeBytes > 0 ? entry.sizeBytes - position : next;
+    if (needed <= 0) return;
+    const free = await this.freeSpace(entry.folder);
+    if (free !== null && free < needed) throw new LowSpaceError('The downloads folder has too little free space');
+  }
+
+  private publish(account: DownloadAccount, entry: DownloadManifestEntry, save = true): void {
+    this.manifest.put(account, { ...entry, updatedAt: this.now().toISOString() }, false);
+    if (save) {
+      try {
+        this.manifest.save();
+      } catch (error) {
+        // The state in memory is right, and the next save writes it.
+        mainLog.error('Could not save the downloads manifest', error);
+      }
+    }
+    this.options.onChange?.(account, entry.downloadId);
   }
 
   private requiredEntry(account: DownloadAccount, downloadId: string): DownloadManifestEntry {
@@ -425,9 +380,8 @@ export class TransferEngine {
     const account = normalizedAccount(raw.account);
     const downloadId = validId(raw.downloadId, 'download');
     const videoPublicId = validId(raw.videoPublicId, 'video');
-    const title = typeof raw.title === 'string' && raw.title.trim() !== '' && raw.title.length <= 1000
-      ? raw.title
-      : (() => { throw new Error('Invalid download title'); })();
+    const { title } = raw;
+    if (typeof title !== 'string' || title.trim() === '' || title.length > 1000) throw new Error('Invalid download title');
     if (typeof raw.url !== 'string' || raw.url === '') throw new Error('Invalid download URL');
     let url: URL;
     try {
@@ -439,16 +393,14 @@ export class TransferEngine {
       || url.username !== '' || url.password !== '') {
       throw new Error('Invalid download URL');
     }
-    const sha256 = typeof raw.sha256 === 'string' && SHA256.test(raw.sha256.toLowerCase())
-      ? raw.sha256.toLowerCase()
-      : (() => { throw new Error('Invalid download SHA-256'); })();
+    const sha256 = typeof raw.sha256 === 'string' ? raw.sha256.toLowerCase() : '';
+    if (!SHA256.test(sha256)) throw new Error('Invalid download SHA-256');
     const original = raw.original === true;
     const extension = downloadExtension(raw.extension, original);
-    const sizeBytes = raw.sizeBytes === undefined || raw.sizeBytes === null
-      ? null
-      : typeof raw.sizeBytes === 'number' && Number.isSafeInteger(raw.sizeBytes) && raw.sizeBytes >= 0
-        ? raw.sizeBytes
-        : (() => { throw new Error('Invalid download size'); })();
+    const sizeBytes = raw.sizeBytes ?? null;
+    if (sizeBytes !== null && (typeof sizeBytes !== 'number' || !Number.isSafeInteger(sizeBytes) || sizeBytes < 0)) {
+      throw new Error('Invalid download size');
+    }
     const tracks = raw.tracks === undefined ? [] : normalizeTrackHints(raw.tracks);
     const titleKind = raw.titleKind === undefined ? undefined : normalizeTitleKind(raw.titleKind);
     const titleId = titleKind === undefined ? undefined : validId(raw.titleId, 'download title');
@@ -472,7 +424,7 @@ interface ValidatedStart {
   account: DownloadAccount;
   downloadId: string;
   videoPublicId: string;
-  titleKind?: DownloadManifestEntry['titleKind'];
+  titleKind?: DownloadTitleKind;
   titleId?: string;
   title: string;
   url: string;
@@ -483,7 +435,7 @@ interface ValidatedStart {
   tracks: DownloadTrackHint[];
 }
 
-function normalizeTitleKind(value: unknown): DownloadManifestEntry['titleKind'] {
+function normalizeTitleKind(value: unknown): DownloadTitleKind {
   if (value === 'movie' || value === 'episode' || value === 'extra') return value;
   throw new Error('Invalid download title kind');
 }
@@ -494,73 +446,75 @@ function normalizeTrackHints(value: unknown): DownloadTrackHint[] {
     if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new Error('Invalid download track');
     const raw = item as Record<string, unknown>;
     if (raw.kind !== 'audio' && raw.kind !== 'subtitle') throw new Error('Invalid download track');
-    const language = raw.language === null || raw.language === undefined
-      ? null
-      : typeof raw.language === 'string' && raw.language.length <= 32
-        ? raw.language
-        : (() => { throw new Error('Invalid download track'); })();
-    const label = raw.label === null || raw.label === undefined
-      ? null
-      : typeof raw.label === 'string' && raw.label.length <= 200
-        ? raw.label
-        : (() => { throw new Error('Invalid download track'); })();
     if (raw.default !== undefined && typeof raw.default !== 'boolean') throw new Error('Invalid download track');
-    return { kind: raw.kind, language, label, default: raw.default as boolean | undefined };
+    return {
+      kind: raw.kind,
+      language: optionalText(raw.language, 32),
+      label: optionalText(raw.label, 200),
+      default: raw.default,
+    };
   });
 }
 
-function fallbackAudioTracks(hints: readonly DownloadTrackHint[]) {
-  return hints.filter((hint) => hint.kind === 'audio').map((hint, index) => ({
-    language: hint.language ?? 'und',
-    label: hint.label ?? `Audio ${index + 1}`,
-    default: hint.default ?? index === 0,
-  }));
+function optionalText(value: unknown, longest: number): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string' || value.length > longest) throw new Error('Invalid download track');
+  return value;
 }
 
-function fallbackSubtitleTracks(hints: readonly DownloadTrackHint[]) {
-  return hints.filter((hint) => hint.kind === 'subtitle').map((hint, index) => ({
-    language: hint.language ?? 'und',
-    label: hint.label ?? `Subtitles ${index + 1}`,
-    default: hint.default ?? index === 0,
-    cues: 'WEBVTT\n\n',
-  }));
+function partOf(entry: DownloadManifestEntry): string {
+  return `${entry.path}.part`;
+}
+
+/** Whether a missing entry's finished file is back in its place. */
+export async function isStoredFile(entry: DownloadManifestEntry): Promise<boolean> {
+  const found = await stat(entry.path).catch(() => null);
+  return found !== null && found.isFile() && found.size === entry.sizeBytes;
 }
 
 async function fileSize(path: string): Promise<number> {
-  try {
-    return (await stat(path)).size;
-  } catch {
-    return 0;
-  }
+  return (await stat(path).catch(() => null))?.size ?? 0;
 }
 
-async function hashFile(path: string): Promise<string> {
+async function hashFile(path: string, signal: AbortSignal): Promise<string> {
   const hash = createHash('sha256');
-  await new Promise<void>((resolve, reject) => {
-    createReadStream(path)
-      .on('data', (chunk) => hash.update(chunk))
-      .on('end', () => resolve())
-      .on('error', reject);
-  });
+  for await (const chunk of createReadStream(path, { signal })) hash.update(chunk as Buffer);
   return hash.digest('hex');
 }
 
-async function defaultFreeSpace(folder: string): Promise<number | null> {
-  try {
-    const stats = await statfs(folder);
-    return Number(stats.bavail) * Number(stats.bsize);
-  } catch {
-    return null;
-  }
+function rangeHeaders(existing: number, etag: string | null): Record<string, string> {
+  if (existing === 0) return {};
+  return { Range: `bytes=${existing}-`, ...(etag === null ? {} : { 'If-Range': etag }) };
 }
 
-async function drainResponse(response: TransferHttpResponse): Promise<void> {
-  const iterator = response.body[Symbol.asyncIterator]();
-  try {
-    await iterator.return?.();
-  } catch {
-    // The response is already being abandoned; nothing else to release.
+/** Where the answer's body starts, and the size of the whole file when the server says it. */
+function responseRange(response: TransferHttpResponse, existing: number): { start: number; total: number | null } {
+  const { status, headers } = response;
+  if (status === 200) {
+    const length = headers.contentLength?.trim() ?? '';
+    return { start: 0, total: /^\d+$/.test(length) ? Number(length) : null };
   }
+  if (status !== 206) {
+    throw new TransferError(`HTTP ${status}`, 'http_error', status >= 500 || status === 408 || status === 429);
+  }
+  const range = /^bytes (\d+)-\d+\/(\d+|\*)$/.exec(headers.contentRange?.trim() ?? '');
+  if (range === null || Number(range[1]) !== existing) throw new TransferError('Invalid range response', 'http_error');
+  return { start: existing, total: range[2] === '*' ? null : Number(range[2]) };
+}
+
+function errorCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : '';
+}
+
+function failureOf(error: unknown): { failure: DownloadFailure; retryable: boolean } {
+  if (error instanceof TransferError) return error;
+  if (FOLDER_ERRORS.has(errorCode(error))) return { failure: 'folder_unavailable', retryable: false };
+  return { failure: 'network_error', retryable: true };
+}
+
+async function waitFor(milliseconds: number, signal: AbortSignal): Promise<void> {
+  await delay(milliseconds, undefined, { signal }).catch(() => undefined);
 }
 
 function taskKey(account: DownloadAccount, downloadId: string): string {

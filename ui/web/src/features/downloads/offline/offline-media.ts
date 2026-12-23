@@ -6,7 +6,7 @@ export function offlinePlaybackInformation(media: BaanderDownloadMedia): VideoPl
     qualityChoices: [],
     audioTracks: media.audioTracks.map((track, index) => ({
       index,
-      language: track.language || null,
+      language: knownLanguage(track.language),
       title: track.label || null,
       codec: '',
       channels: 0,
@@ -17,7 +17,7 @@ export function offlinePlaybackInformation(media: BaanderDownloadMedia): VideoPl
       index,
       sourceKind: 'embedded' as const,
       fontKeys: [],
-      language: track.language || null,
+      language: knownLanguage(track.language),
       title: track.label || null,
       codec: 'webvtt',
       isDefault: track.default,
@@ -36,6 +36,10 @@ export function offlinePlaybackInformation(media: BaanderDownloadMedia): VideoPl
       count: 0,
     },
   }
+}
+
+function knownLanguage(language: string): string | null {
+  return language === '' || language === 'und' ? null : language
 }
 
 export function offlineSubtitleKey(index: number): string {
@@ -67,14 +71,4 @@ export function applyOfflineAudioTrack(video: HTMLVideoElement, index: number): 
     const track = tracks[current]
     if (track) track.enabled = current === selected
   }
-}
-
-export function offlineSubtitleTracks(
-  media: BaanderDownloadMedia,
-  information: VideoPlaybackInformation,
-) {
-  return information.subtitleTracks.map((track, index) => ({
-    track,
-    cues: media.subtitleTracks[index]?.cues ?? 'WEBVTT\n\n',
-  }))
 }
