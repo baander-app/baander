@@ -204,10 +204,11 @@ TEST_CASE_FIXTURE(Fixture, "songs that are there need no server")
 
 TEST_CASE_FIXTURE(Fixture, "shuffled songs are all there in another order")
 {
-    MusicChoice list{.songs = songs(0, 50, 3).items(), .shuffled = true};
+    const Json fifty = songs(0, 50, 3);
+    MusicChoice list{.songs = fifty.items(), .shuffled = true};
     std::vector<std::string> ids = collect(list)->ids();
     std::vector<std::string> sorted;
-    for (const Json &song : songs(0, 50, 3).items()) {
+    for (const Json &song : fifty.items()) {
         if (song["available"].boolean()) sorted.push_back(song["publicId"].string());
     }
     CHECK(ids != sorted);

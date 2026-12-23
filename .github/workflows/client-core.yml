@@ -41,9 +41,9 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    -   name: GCC and libstdc++
+                    -   name: GCC and libstdc++, sanitizers
                         packages: gcc-c++
-                        flags: -DCMAKE_BUILD_TYPE=Release
+                        flags: -DCMAKE_BUILD_TYPE=Debug -DBAANDER_CLIENT_SANITIZE=ON
                     -   name: Clang and libc++, sanitizers
                         packages: clang libc++-devel libc++abi-devel lld
                         flags: -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS=-stdlib=libc++ -DBAANDER_CLIENT_SANITIZE=ON

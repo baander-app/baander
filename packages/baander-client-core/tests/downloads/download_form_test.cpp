@@ -167,7 +167,8 @@ TEST_CASE("a preset fills the form with what the video and the member's limit al
         Json wanted = json(R"({"videoCodec": "hevc", "rateMode": "bitrate", "rateValue": 2500000, "audioLanguages": ["de", "fr"],
                                "subtitleLanguage": "de", "burnInSubtitles": true, "keepHdr": true})");
         wanted.set("resolution", resolution);
-        for (const auto &[name, value] : json(more).members()) wanted.set(name, value);
+        const Json changes = json(more);
+        for (const auto &[name, value] : changes.members()) wanted.set(name, value);
         return Json::object({{"id", "p-1"}, {"choices", wanted}});
     };
     const auto applied = [&](const Json &offered, const Json &chosen) { return presetDownloadForm(offered, newDownloadForm(offered), chosen); };

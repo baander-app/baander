@@ -16,7 +16,8 @@ struct Fixture : DownloadRequestsFixture
     void create(const char *more = "{}")
     {
         Json parameters = *Json::parse(R"({"video": "video-1", "selection": {"original": true}, "title": "Night Signal", "titleKind": "movie", "titleId": "movie-1"})");
-        for (const auto &[name, value] : Json::parse(more)->members()) parameters.set(name, value);
+        const Json changes = *Json::parse(more);
+        for (const auto &[name, value] : changes.members()) parameters.set(name, value);
         requests.create(parameters, heard());
     }
 

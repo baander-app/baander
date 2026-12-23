@@ -155,7 +155,8 @@ struct Client
     static Json with(const char *more)
     {
         Json parameters = id();
-        for (const auto &[name, value] : json(more).members()) parameters.set(name, value);
+        const Json changes = json(more);
+        for (const auto &[name, value] : changes.members()) parameters.set(name, value);
         return parameters;
     }
 

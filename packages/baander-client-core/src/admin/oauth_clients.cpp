@@ -180,7 +180,8 @@ std::expected<Json, Failure> clientRegistration(const Json &form)
     if (type == "device") return registration;
 
     Json addresses = Json::array();
-    for (const std::string_view line : split(form["redirectUris"].string(), '\n')) {
+    const std::string entered = form["redirectUris"].string();
+    for (const std::string_view line : split(entered, '\n')) {
         if (!trimmed(line).empty()) addresses.append(trimmed(line));
     }
     if (addresses.empty()) return refused(kReason, "Add at least one redirect URI.");

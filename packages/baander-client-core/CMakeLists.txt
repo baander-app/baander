@@ -214,6 +214,10 @@ set_source_files_properties(third_party/qrcodegen/qrcodegen.cpp PROPERTIES COMPI
 if(BAANDER_CLIENT_SANITIZE)
     target_compile_options(baander-client PUBLIC -fsanitize=address,undefined -fno-sanitize-recover=all)
     target_link_options(baander-client PUBLIC -fsanitize=address,undefined)
+    # MSVC ends the temporaries in the range of a for loop before its body. With GCC's extension of their
+    # lifetime, the sanitizer would miss a loop over a part of one.
+    target_compile_options(baander-client PUBLIC
+        $<$<AND:$<COMPILE_LANG_AND_ID:CXX,GNU>,$<VERSION_GREATER_EQUAL:$<CXX_COMPILER_VERSION>,15>>:-fno-range-for-ext-temps>)
     target_compile_options(baander-audio-core PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
 endif()
 

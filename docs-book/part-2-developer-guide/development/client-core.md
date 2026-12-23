@@ -284,6 +284,12 @@ a fraction goes through `Json`, because `std::from_chars` cannot do it on Apple'
 systems. MSVC cannot compile a raw string with a backslash inside a `CHECK` or another macro
 that prints its argument, so such a text goes into a variable first.
 
+MSVC also ends the temporaries in the range of a `for` loop before the body runs. GCC and
+Clang keep them until the loop ends, so `for (auto part : split(json["x"].string(), ' '))`
+works with them and reads freed memory on Windows. Put the value into a variable first.
+`-DBAANDER_CLIENT_SANITIZE=ON` with GCC 15 or later turns that extension off, and the
+address sanitizer then stops in such a loop when a test runs it.
+
 JSON is the core's own `Json`. Reading the wrong type gives the default and a missing member
 gives null, so an answer from the server can be read without a check at each step.
 

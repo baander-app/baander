@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -26,6 +27,9 @@ bool equalsIgnoringCase(std::string_view left, std::string_view right);
 std::optional<std::int64_t> wholeNumber(std::string_view text);
 
 std::vector<std::string_view> split(std::string_view text, char separator);
+/** The parts point into the text. */
+template <std::same_as<std::string> Text>
+std::vector<std::string_view> split(Text &&text, char separator) = delete;
 std::string join(const std::vector<std::string> &parts, std::string_view separator);
 
 } // namespace baander::client
