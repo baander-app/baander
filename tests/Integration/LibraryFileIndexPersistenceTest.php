@@ -15,11 +15,8 @@ use App\Library\Infrastructure\Doctrine\Repository\VideoSidecarIndex;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
-use Doctrine\DBAL\Schema\Schema;
 use Doctrine\ORM\Tools\SchemaTool;
-use DoctrineMigrations\Version20261021120000;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\Clock\NativeClock;
 
 final class LibraryFileIndexPersistenceTest extends TestCase
@@ -319,35 +316,11 @@ final class LibraryFileIndexPersistenceTest extends TestCase
         self::assertSame([$path => true], $repository->findAvailabilityByPaths($library->getId(), [$path]));
     }
 
-    public function testAvailabilityDefaultsToTrueForPreviouslyIndexedFiles(): void
+    public function testAvailabilityIsRequiredAndDefaultsToTrue(): void
     {
         $column = $this->manager->getConnection()->createSchemaManager()->introspectTable('library_file_index')->getColumn('available');
         self::assertTrue($column->getNotnull());
         self::assertSame(true, $column->getDefault());
-    }
-
-    public function testAvailabilityMigrationRetainsExistingRowsAndMarksThemAvailable(): void
-    {
-        $library = $this->createLibrary();
-        $path = '/media/u15/before-migration.flac';
-        $this->index($library, $path);
-        $connection = $this->manager->getConnection();
-        $connection->executeStatement('ALTER TABLE library_file_index DROP COLUMN available');
-        $read = static fn (): array|false => $connection->fetchAssociative(
-            'SELECT * FROM library_file_index WHERE library_id = ?',
-            [$library->getId()->toString()],
-        );
-        $before = $read();
-        self::assertIsArray($before);
-        require_once dirname(__DIR__, 2) . '/migrations/Version20261021120000.php';
-        $migration = new Version20261021120000($connection, new NullLogger());
-        $migration->up(new Schema());
-        foreach ($migration->getSql() as $query) {
-            $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-        }
-
-        self::assertSame($before + ['available' => true], $read());
-        $this->assertSchemaComparisonIsClean(['library_file_index']);
     }
 
     public function testAvailabilityReadsAndUpdatesSpanMoreThanOneStatementBatch(): void

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Tests\Fixtures\Catalog\IndexedMovie;
-
 use App\Catalog\Domain\ValueObject\DirectorCredit;
 use App\Catalog\Infrastructure\DirectorService;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieEntity;
@@ -23,23 +21,15 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\GenreImportRace;
+use App\Tests\Fixtures\Catalog\IndexedMovie;
+use App\Tests\Support\FixtureTables;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
-use Doctrine\DBAL\Schema\Schema;
-use Doctrine\Migrations\AbstractMigration;
 use Doctrine\ORM\EntityManager;
-use DoctrineMigrations\Version20261121143000;
-use DoctrineMigrations\Version20261121194500;
-use DoctrineMigrations\Version20261121194800;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
-use Psr\Log\NullLogger;
-
-require_once dirname(__DIR__, 2) . '/migrations/Version20261121143000.php';
-require_once dirname(__DIR__, 2) . '/migrations/Version20261121194500.php';
-require_once dirname(__DIR__, 2) . '/migrations/Version20261121194800.php';
 
 final class DirectorCreditPersistenceTest extends TestCase
 {
@@ -59,9 +49,11 @@ final class DirectorCreditPersistenceTest extends TestCase
         $this->observer = ArtistImportIdentityRace::connect('public');
         $this->observer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach (['libraries', 'movies', 'videos', 'movie_video', 'person_id_aliases', 'tv_series', 'tv_seasons', 'tv_episodes', 'video_placements', 'video_placement_episode', 'library_file_index'] as $table) {
-            ArtistImportIdentityRace::copyTableWithoutPgroonga($this->observer, $table);
-        }
+        FixtureTables::copy($this->observer, [
+            'libraries', 'images', 'movies', 'videos', 'movie_video',
+            'people', 'person_external_ids', 'person_id_aliases', 'movie_person_credits', 'movie_person_credit_state',
+            'tv_series', 'tv_seasons', 'tv_episodes', 'video_placements', 'video_placement_episode', 'library_file_index',
+        ]);
         $this->writer = ArtistImportIdentityRace::connect($this->schema);
         $this->manager = ArtistImportIdentityRace::entityManager($this->writer);
         $library = new LibraryEntity('Owned', 'owned', '/media/owned-directors', 'movie', 'local');
@@ -73,9 +65,6 @@ final class DirectorCreditPersistenceTest extends TestCase
         $this->manager->flush();
         $this->first = $first->getId();
         $this->second = $second->getId();
-        $this->migrate(new Version20261121143000($this->writer, new NullLogger()));
-        $this->migrate(new Version20261121194500($this->writer, new NullLogger()));
-        $this->migrate(new Version20261121194800($this->writer, new NullLogger()));
     }
 
     protected function tearDown(): void
@@ -92,9 +81,8 @@ final class DirectorCreditPersistenceTest extends TestCase
         }
     }
 
-    public function testUpgradePreservesExistingMoviesAndConcurrentImportsShareOnePerson(): void
+    public function testPeopleAndMovieCreditsKeepTheirColumnsIndexesAndForeignKeys(): void
     {
-        self::assertSame(2, (int) $this->observer->fetchOne('SELECT COUNT(*) FROM movies'));
         self::assertSame([
             ['column_name' => 'id', 'data_type' => 'uuid'],
             ['column_name' => 'public_id', 'data_type' => 'text'],
@@ -134,10 +122,19 @@ final class DirectorCreditPersistenceTest extends TestCase
             ['conname' => 'fk_people_image_id', 'confdeltype' => 'n'],
             ['conname' => 'fk_person_external_ids_person_id', 'confdeltype' => 'c'],
         ], $this->observer->fetchAllAssociative(
-            "SELECT conname, confdeltype FROM pg_constraint WHERE connamespace = CAST(? AS regnamespace) AND contype = 'f' ORDER BY conname",
-            [$this->schema],
+            <<<'SQL'
+                SELECT conname, confdeltype FROM pg_constraint
+                WHERE contype = 'f' AND conrelid IN (
+                    'people'::regclass, 'person_external_ids'::regclass,
+                    'movie_person_credits'::regclass, 'movie_person_credit_state'::regclass
+                )
+                ORDER BY conname
+                SQL,
         ));
+    }
 
+    public function testConcurrentImportsShareOnePerson(): void
+    {
         $tmdbId = random_int(1_500_000_000, 1_900_000_000);
         $this->writer->beginTransaction();
         new DirectorRepository($this->manager, IndexedMovie::availability($this->manager))->syncMovieDirectors($this->first, [new DirectorCredit($tmdbId, 'Concurrent Director')]);
@@ -262,46 +259,18 @@ final class DirectorCreditPersistenceTest extends TestCase
         self::assertSame(1, (int) $this->observer->fetchOne('SELECT COUNT(*) FROM people'));
     }
 
-    public function testPopulatedDirectorUpgradePreservesIdentitiesAndInitializesOnlyDirectors(): void
+    public function testADirectorReadsWithTheirTmdbIdAndEveryCreditedMovie(): void
     {
-        foreach (['movie_person_credits', 'movie_person_credit_state', 'person_external_ids', 'people'] as $table) {
-            $this->writer->executeStatement('DROP TABLE ' . $table);
-        }
-        $this->migrate(new Version20261121143000($this->writer, new NullLogger()));
-        $personId = Uuid::v7()->toString();
-        $publicId = new PublicId()->toString();
-        $this->writer->insert('movie_directors', [
-            'id' => $personId,
-            'public_id' => $publicId,
-            'tmdb_id' => 2_000_000_092,
-            'name' => 'Legacy Director',
-            'profile_url' => 'https://images.baander.app/legacy.jpg',
-        ]);
-        foreach ([$this->first, $this->second] as $movieId) {
-            $this->writer->insert('movie_director_credits', ['movie_id' => $movieId->toString(), 'director_id' => $personId]);
-        }
-        $this->migrate(new Version20261121194500($this->writer, new NullLogger()));
-        $this->migrate(new Version20261121194800($this->writer, new NullLogger()));
-
-        self::assertSame([
-            'id' => $personId,
-            'public_id' => $publicId,
-            'name' => 'Legacy Director',
-            'profile_url' => 'https://images.baander.app/legacy.jpg',
-        ], $this->observer->fetchAssociative('SELECT id::text, public_id, name, profile_url FROM people'));
-        self::assertSame([
-            'namespace' => 'tmdb_person',
-            'external_id' => '2000000092',
-            'person_id' => $personId,
-            'source' => 'tmdb',
-        ], $this->observer->fetchAssociative('SELECT namespace, external_id, person_id::text, source FROM person_external_ids'));
-        self::assertSame(2, (int) $this->observer->fetchOne("SELECT COUNT(*) FROM movie_person_credits WHERE category = 'crew' AND role = 'director' AND job = 'Director' AND credit_key = ?", ['director:' . $personId]));
-        self::assertSame(2, (int) $this->observer->fetchOne('SELECT COUNT(*) FROM movie_person_credit_state WHERE directors_initialized AND NOT cast_initialized AND NOT crew_initialized'));
-        self::assertSame([7, 7], $this->observer->fetchFirstColumn('SELECT uuid_extract_version(id) FROM movie_person_credits'));
-        self::assertNull($this->observer->fetchOne("SELECT to_regclass('" . $this->schema . ".movie_directors')"));
-        $this->manager->clear();
         $repository = new DirectorRepository($this->manager, IndexedMovie::availability($this->manager));
+        foreach ([$this->first, $this->second] as $movieId) {
+            $this->writer->transactional(fn (): bool => $repository->syncMovieDirectors($movieId, [new DirectorCredit(2_000_000_092, 'Two Movies')]));
+        }
+        self::assertSame(2, (int) $this->observer->fetchOne('SELECT COUNT(*) FROM movie_person_credit_state WHERE directors_initialized AND NOT cast_initialized AND NOT crew_initialized'));
+        $publicId = $this->observer->fetchOne('SELECT public_id FROM people');
+        $this->manager->clear();
+
         $view = $repository->findVisibleByPublicId(PublicId::fromString($publicId), LibraryReadScope::unrestricted());
+
         self::assertNotNull($view);
         self::assertSame(2, $view->movieCount);
         self::assertSame(2_000_000_092, $view->tmdbId);
@@ -362,15 +331,4 @@ final class DirectorCreditPersistenceTest extends TestCase
         self::assertSame(0, $repository->searchVisible(SearchOptions::create('Several Credits'), LibraryReadScope::unrestricted())->getTotal());
         self::assertFalse($this->writer->transactional(fn (): bool => $repository->syncMovieDirectors($this->first, [new DirectorCredit(2_000_000_093, 'Several Credits')])));
     }
-
-    private function migrate(AbstractMigration $migration): void
-    {
-        $migration->up(new Schema());
-        $this->writer->transactional(static function (Connection $connection) use ($migration): void {
-            foreach ($migration->getSql() as $query) {
-                $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-            }
-        });
-    }
-
 }

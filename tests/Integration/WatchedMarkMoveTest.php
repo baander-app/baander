@@ -9,18 +9,15 @@ use App\Activity\Application\DTO\WatchedMarkVideoMove;
 use App\Activity\Domain\Model\WatchedMark;
 use App\Activity\Infrastructure\Doctrine\Repository\WatchedMarkRepository;
 use App\Activity\Infrastructure\Doctrine\WatchedMarkMove;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Schema\Schema;
-use DoctrineMigrations\Version20261128122300;
 use LogicException;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
-
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128122300.php';
 
 final class WatchedMarkMoveTest extends TestCase
 {
@@ -39,21 +36,11 @@ final class WatchedMarkMoveTest extends TestCase
         $this->connection = ArtistImportIdentityRace::connect('public');
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach (['users', 'tv_episodes', 'movies'] as $table) {
-            $this->connection->executeStatement('CREATE TABLE ' . $table . ' (id UUID PRIMARY KEY)');
-        }
-        foreach (['resume_positions', 'series_viewing_progress', 'video_placements', 'video_placement_episode'] as $table) {
-            ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, $table);
-        }
-        $this->connection->executeStatement('ALTER TABLE tv_episodes ADD series_id UUID, ADD retired BOOLEAN NOT NULL DEFAULT FALSE');
-        ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, 'query_change_inbox');
-        $migration = new Version20261128122300($this->connection, new NullLogger());
-        $migration->up(new Schema());
-        $this->connection->transactional(static function (Connection $connection) use ($migration): void {
-            foreach ($migration->getSql() as $query) {
-                $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-            }
-        });
+        FixtureTables::copy($this->connection, [
+            'users', 'tv_episodes', 'movies', 'video_placements', 'video_placement_episode',
+            'resume_positions', 'series_viewing_progress', 'watched_marks', 'watched_mark_moves', 'query_change_inbox',
+        ]);
+        FixtureTables::copyTriggers($this->connection, ['watched_marks']);
         $this->observer = ArtistImportIdentityRace::connect($this->schema);
         $this->marks = new WatchedMarkRepository($this->connection, ArtistImportIdentityRace::entityManager($this->connection));
         $this->mover = new WatchedMarkMove($this->connection, $this->marks);
@@ -214,10 +201,16 @@ final class WatchedMarkMoveTest extends TestCase
         $this->connection->transactional(fn () => $this->mover->move($operation, $videos, $retained));
     }
 
+    /** @param 'users'|'tv_episodes'|'movies' $table */
     private function target(string $table): Uuid
     {
         $id = Uuid::v7();
-        $this->connection->insert($table, ['id' => $id], ['id' => 'uuid']);
+        $created = ['created_at' => '2026-11-28T00:00:00+00:00', 'updated_at' => '2026-11-28T00:00:00+00:00'];
+        $this->connection->insert($table, ['id' => $id->toString(), 'public_id' => new PublicId()->toString()] + match ($table) {
+            'users' => ['name' => 'Member'] + $created,
+            'tv_episodes' => ['series_id' => Uuid::v7()->toString(), 'name' => 'Episode'],
+            'movies' => ['library_id' => Uuid::v7()->toString(), 'title' => 'Movie'] + $created,
+        });
 
         return $id;
     }

@@ -135,20 +135,12 @@ PostgreSQL through the connection pooler. Every update therefore applies the
 pending migrations of the new code; they may contain data transformations or index
 additions. Test databases belong to the separate disposable test coordinator.
 
-Fresh databases start with the transactional migration `Version20261017000000`, then apply the forward migrations that follow it in `migrations/`. The initial migration creates the schema, including microsecond `timestamptz` columns, and cannot be downgraded. The first forward migrations add playlist persistence versions and video/audio execution authority. `Version20261017160000` preserves durable session/request control receipts; `Version20261017170000` scopes video jobs to playback owners without rewriting the initial migration or existing histories. `Version20261018130000` imports confirmed singleton retirement history and adds the control/execution journals and joint retirement barrier. It is irreversible.
+The migration `Version20261223210000` creates the whole schema and its scheduled jobs in an
+empty database, in one transaction, and cannot be downgraded. Later schema changes
+arrive as further migrations in `migrations/`. They run in timestamp order after it,
+and a repeat run leaves no pending work.
 
-`Version20261021120000` retains the last observed availability of indexed source files and is also irreversible, as are most of the forward migrations after it. New deployments require a version 9 manifest with a private IPC volume and complete deployment and autoscaling profiles, and with no unit limits or CPU sets; earlier manifest versions are refused. Every profile field is fingerprinted in both recipes. Changing thresholds, concurrency or the startup profile requires retirement and a fresh boot, with matching web and worker runtime settings.
-
-Ownership is derived from the recorded runtime session or an unambiguous session
-owner. Ambiguous or unattached historical jobs retain a null owner. Existing
-accepted, ready and complete execution generations are fenced and queued for
-re-encoding into job-specific output paths; old output does not become current
-through the migration. Preserve the shared source and derived volumes during this
-update.
-
-A database already initialized with `Version20261017000000` applies the forward
-migrations through the normal update commands; no database reset is required.
-Migrations run in timestamp order, and a repeat run leaves no pending work.
+New deployments require a version 9 manifest with a private IPC volume and complete deployment and autoscaling profiles, and with no unit limits or CPU sets; earlier manifest versions are refused. Every profile field is fingerprinted in both recipes. Changing thresholds, concurrency or the startup profile requires retirement and a fresh boot, with matching web and worker runtime settings.
 
 While the initial migration is pending, Doctrine refuses a target containing user
 tables, views, sequences, types or routines. A table counts even without rows.
@@ -157,13 +149,14 @@ table are excluded. The refusal identifies the database without printing
 credentials and occurs before application DDL. Non-interactive execution and
 Doctrine's ordinary migration confirmation do not bypass this check.
 
-Executed migrations absent from `migrations/`, including the former migration
-chain, also cause refusal. Do not mark the new initial migration as executed or
-edit migration metadata to bypass either guard.
+Executed migrations absent from `migrations/` also cause refusal. That includes a
+database created before 23 December 2026, whose 117 migrations this one replaced. Do
+not mark the initial migration as executed or edit migration metadata to bypass
+either guard.
 
 ### Manual reset of an existing database
 
-The consolidated migration provides no automatic upgrade from the former chain.
+The initial migration provides no automatic upgrade from the migrations it replaced.
 Resetting an existing database requires its owner's explicit approval for that
 specific target and a separate manual operation outside Doctrine migrations.
 

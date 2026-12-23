@@ -116,9 +116,9 @@ expiry, which the PHP clock sets thirty days ahead. An update stamps in its
 statement. An insert takes the transaction's `CURRENT_TIMESTAMP`, read with a row
 the method needs anyway.
 
-`playback_destination_incarnations.page_id`, added by `Version20261111180000`,
-holds the page identity of the registration that created the row. It is nullable
-and has no index, constraint or default. Only a registration compares it, on the
+`playback_destination_incarnations.page_id` holds the page identity of the
+registration that created the row. It is nullable and has no index, constraint or
+default. Only a registration compares it, on the
 rows of the incarnations the session names; a row without one names no page.
 
 Three guarded updates serve the releases and the succession described below.

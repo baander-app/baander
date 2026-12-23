@@ -9,11 +9,9 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Schema\Schema;
-use DoctrineMigrations\Version20261121194800;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 
 final class PersonProfileClaimTest extends TestCase
 {
@@ -24,24 +22,13 @@ final class PersonProfileClaimTest extends TestCase
     protected function setUp(): void
     {
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
-            self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to a disposable PostgreSQL database.');
+            self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to a migrated disposable PostgreSQL database.');
         }
         $this->connection = ArtistImportIdentityRace::connect('public');
         $this->schema = 'person_profile_claim_' . bin2hex(random_bytes(8));
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach (['people', 'person_external_ids', 'person_identifier_blocks'] as $table) {
-            ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, $table);
-        }
-        $this->connection->executeStatement('ALTER TABLE person_external_ids DROP COLUMN IF EXISTS profile_claimed_until');
-        require_once dirname(__DIR__, 2) . '/migrations/Version20261121194800.php';
-        $migration = new Version20261121194800($this->connection, new NullLogger());
-        $this->connection->transactional(function () use ($migration): void {
-            $migration->up(new Schema());
-            foreach ($migration->getSql() as $query) {
-                $this->connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-            }
-        });
+        FixtureTables::copy($this->connection, ['people', 'person_external_ids', 'person_identifier_blocks']);
         $this->contender = ArtistImportIdentityRace::connect($this->schema);
     }
 

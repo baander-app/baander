@@ -11,15 +11,14 @@ use App\Catalog\Infrastructure\Doctrine\Entity\OutroAnalysisWindowEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\OutroDecisionEntity;
 use App\Catalog\Infrastructure\Doctrine\OutroAnalysisSchemaListener;
 use App\Catalog\Infrastructure\Doctrine\Repository\OutroDecisionStore;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Schema\Schema;
 use Doctrine\ORM\Tools\SchemaTool;
 use Doctrine\ORM\Tools\ToolEvents;
-use DoctrineMigrations\Version20261128231000;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 
 final class OutroAnalysisRunsTest extends TestCase
 {
@@ -44,18 +43,12 @@ final class OutroAnalysisRunsTest extends TestCase
         $this->schema = 'outro_runs_' . bin2hex(random_bytes(6));
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach ([
-            'libraries' => 'id uuid PRIMARY KEY, path text, type text, intro_analysis_enabled boolean NOT NULL DEFAULT false',
-            'tv_series' => 'id uuid PRIMARY KEY, library_id uuid',
-            'tv_seasons' => 'id uuid PRIMARY KEY, series_id uuid, season_number integer',
-            'tv_episodes' => 'id uuid PRIMARY KEY, season_id uuid, series_id uuid, episode_number integer, retired boolean DEFAULT false',
-            'videos' => 'id uuid PRIMARY KEY, hash text, probe jsonb',
-            'video_placements' => 'id uuid PRIMARY KEY, library_id uuid, series_id uuid, video_id uuid, relative_path text',
-            'video_placement_episode' => 'id uuid PRIMARY KEY, episode_id uuid, placement_id uuid, sort_order integer',
-            'library_file_index' => 'id uuid PRIMARY KEY, library_id uuid, path text, hash text, available boolean',
-        ] as $name => $columns) {
-            $this->connection->executeStatement('CREATE TABLE ' . $name . ' (' . $columns . ')');
-        }
+        $tables = [
+            'libraries', 'tv_series', 'tv_seasons', 'tv_episodes', 'videos', 'video_placements', 'video_placement_episode',
+            'library_file_index', 'catalog_outro_runs', 'catalog_outro_windows', 'catalog_outro_decisions',
+        ];
+        FixtureTables::copy($this->connection, $tables);
+        FixtureTables::copyTriggers($this->connection, $tables, 'outro_analysis_%');
         $this->library = Uuid::v7();
         $this->season = Uuid::v7();
         $this->episode = Uuid::v7();
@@ -63,20 +56,32 @@ final class OutroAnalysisRunsTest extends TestCase
         $this->video = Uuid::v7();
         $this->link = Uuid::v7();
         $series = Uuid::v7()->toString();
-        $this->connection->insert('libraries', ['id' => $this->library->toString(), 'path' => '/media/tv', 'type' => 'tv_show']);
-        $this->connection->insert('tv_series', ['id' => $series, 'library_id' => $this->library->toString()]);
-        $this->connection->insert('tv_seasons', ['id' => $this->season->toString(), 'series_id' => $series, 'season_number' => 1]);
-        $this->connection->insert('tv_episodes', ['id' => $this->episode->toString(), 'season_id' => $this->season->toString(), 'series_id' => $series, 'episode_number' => 1]);
-        $this->connection->insert('videos', ['id' => $this->video->toString(), 'hash' => 'first-hash', 'probe' => '{}']);
-        $this->connection->insert('video_placements', ['id' => $this->placement->toString(), 'library_id' => $this->library->toString(), 'series_id' => $series, 'video_id' => $this->video->toString(), 'relative_path' => 'episode.mkv']);
+        $this->connection->insert('libraries', [
+            'id' => $this->library->toString(), 'public_id' => new PublicId()->toString(), 'name' => 'TV', 'slug' => 'tv',
+            'path' => '/media/tv', 'type' => 'tv_show', 'created_at' => 'now', 'updated_at' => 'now',
+        ]);
+        $this->connection->insert('tv_series', [
+            'id' => $series, 'public_id' => new PublicId()->toString(), 'library_id' => $this->library->toString(),
+            'folder_path' => 'Show', 'name' => 'Show', 'created_at' => 'now', 'updated_at' => 'now',
+        ]);
+        $this->connection->insert('tv_seasons', ['id' => $this->season->toString(), 'public_id' => new PublicId()->toString(), 'series_id' => $series, 'season_number' => 1]);
+        $this->connection->insert('tv_episodes', [
+            'id' => $this->episode->toString(), 'public_id' => new PublicId()->toString(), 'season_id' => $this->season->toString(), 'series_id' => $series,
+            'episode_number' => 1, 'name' => 'Pilot',
+        ]);
+        $this->connection->insert('videos', [
+            'id' => $this->video->toString(), 'public_id' => new PublicId()->toString(), 'path' => '/media/tv/episode.mkv', 'hash' => 'first-hash',
+            'created_at' => 'now', 'updated_at' => 'now',
+        ]);
+        $this->connection->insert('video_placements', [
+            'id' => $this->placement->toString(), 'public_id' => new PublicId()->toString(), 'library_id' => $this->library->toString(), 'series_id' => $series,
+            'video_id' => $this->video->toString(), 'relative_path' => 'episode.mkv', 'created_at' => 'now',
+        ]);
         $this->connection->insert('video_placement_episode', ['id' => $this->link->toString(), 'placement_id' => $this->placement->toString(), 'episode_id' => $this->episode->toString(), 'sort_order' => 0]);
-        $this->connection->insert('library_file_index', ['id' => Uuid::v7()->toString(), 'library_id' => $this->library->toString(), 'path' => '/media/tv/episode.mkv', 'hash' => 'first-hash', 'available' => 'true']);
-        require_once dirname(__DIR__, 2) . '/migrations/Version20261128231000.php';
-        $migration = new Version20261128231000($this->connection, new NullLogger());
-        $migration->up(new Schema());
-        foreach ($migration->getSql() as $query) {
-            $this->connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-        }
+        $this->connection->insert('library_file_index', [
+            'id' => Uuid::v7()->toString(), 'library_id' => $this->library->toString(), 'path' => '/media/tv/episode.mkv', 'hash' => 'first-hash',
+            'size' => 100, 'extension' => 'mkv', 'modified_at' => 1, 'discovered_at' => 'now', 'available' => 'true',
+        ]);
         $this->observer = ArtistImportIdentityRace::connect($this->schema);
         $this->decisions = new OutroDecisionStore($this->connection);
         $this->runs = new DbalOutroAnalysisRuns($this->connection, $this->decisions);
@@ -93,13 +98,14 @@ final class OutroAnalysisRunsTest extends TestCase
         }
     }
 
-    public function testMigrationQueuesExistingPlayableSeasonWithoutIntroOptIn(): void
+    public function testAPlayableSeasonIsQueuedWithoutIntroOptIn(): void
     {
         self::assertTrue($this->runs->pending());
         $claim = $this->runs->claim();
         self::assertNotNull($claim);
         self::assertSame($this->library->toString(), $claim['library']);
-        self::assertSame(1, $claim['generation']);
+        // The season, its episode, the placement, the link and the indexed file each requested a generation.
+        self::assertSame(5, $claim['generation']);
         $this->connection->executeStatement('UPDATE libraries SET intro_analysis_enabled = true');
         $this->connection->executeStatement('UPDATE libraries SET intro_analysis_enabled = false');
         self::assertTrue($this->runs->current($claim));
@@ -174,19 +180,19 @@ final class OutroAnalysisRunsTest extends TestCase
         self::assertNull($this->decisions->find($this->link));
     }
 
-    public function testMigrationKeepsNativeTimestampPrecisionAndNamedForeignKeys(): void
+    public function testOutroTablesKeepNativeTimestampPrecisionAndNamedForeignKeys(): void
     {
         $types = $this->connection->fetchFirstColumn(<<<'SQL'
             SELECT format_type(attribute.atttypid, attribute.atttypmod)
             FROM pg_attribute attribute
-            WHERE attribute.attrelid = 'catalog_outro_runs'::regclass
+            WHERE attribute.attrelid = 'public.catalog_outro_runs'::regclass
               AND attribute.attname IN ('lease_until', 'due_at')
             ORDER BY attribute.attname
             SQL);
         self::assertSame(['timestamp with time zone', 'timestamp with time zone'], $types);
         $constraints = $this->connection->fetchFirstColumn(<<<'SQL'
             SELECT conname FROM pg_constraint
-            WHERE conrelid IN ('catalog_outro_runs'::regclass, 'catalog_outro_windows'::regclass, 'catalog_outro_decisions'::regclass)
+            WHERE conrelid IN ('public.catalog_outro_runs'::regclass, 'public.catalog_outro_windows'::regclass, 'public.catalog_outro_decisions'::regclass)
               AND contype = 'f' ORDER BY conname
             SQL);
         self::assertSame([
@@ -198,9 +204,11 @@ final class OutroAnalysisRunsTest extends TestCase
         ], $constraints);
     }
 
-    public function testMigrationMatchesTheThreeDoctrineMappings(): void
+    public function testOutroTablesMatchTheirDoctrineMappings(): void
     {
-        $manager = ArtistImportIdentityRace::entityManager($this->connection);
+        // The mappings name unqualified tables, so the comparison runs with public as the current schema.
+        $public = ArtistImportIdentityRace::connect('public');
+        $manager = ArtistImportIdentityRace::entityManager($public);
         $manager->getEventManager()->addEventListener([ToolEvents::postGenerateSchema], new OutroAnalysisSchemaListener());
         $metadata = array_map($manager->getClassMetadata(...), [
             OutroAnalysisRunEntity::class,
@@ -208,13 +216,13 @@ final class OutroAnalysisRunsTest extends TestCase
             OutroDecisionEntity::class,
         ]);
         $expected = new SchemaTool($manager)->getSchemaFromMetadata($metadata);
-        $schemaManager = $this->connection->createSchemaManager();
-        $actual = $schemaManager->introspectSchema();
+        $schemaManager = $public->createSchemaManager();
         $comparator = $schemaManager->createComparator();
         foreach (['catalog_outro_runs', 'catalog_outro_windows', 'catalog_outro_decisions'] as $table) {
-            $difference = $comparator->compareTables($actual->getTable($table), $expected->getTable($table));
-            self::assertTrue($difference->isEmpty(), $table . ': ' . implode('; ', $this->connection->getDatabasePlatform()->getAlterTableSQL($difference)));
+            $difference = $comparator->compareTables($schemaManager->introspectTable($table), $expected->getTable($table));
+            self::assertTrue($difference->isEmpty(), $table . ': ' . implode('; ', $public->getDatabasePlatform()->getAlterTableSQL($difference)));
         }
+        $public->close();
     }
 
     public function testWindowLimitRollsBackPublication(): void

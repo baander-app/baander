@@ -9,16 +9,12 @@ use App\Catalog\Infrastructure\Doctrine\Repository\LibraryProviderOrderRepositor
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
-use Doctrine\DBAL\Schema\Schema;
 use Doctrine\ORM\EntityManager;
-use DoctrineMigrations\Version20261128121000;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use RuntimeException;
-
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128121000.php';
 
 final class LibraryProviderOrderPersistenceTest extends TestCase
 {
@@ -38,16 +34,8 @@ final class LibraryProviderOrderPersistenceTest extends TestCase
         $this->writer = ArtistImportIdentityRace::connect('public');
         $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->writer->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach (['libraries', 'query_change_inbox'] as $table) {
-            ArtistImportIdentityRace::copyTableWithoutPgroonga($this->writer, $table);
-        }
-        $migration = new Version20261128121000($this->writer, new NullLogger());
-        $migration->up(new Schema());
-        $this->writer->transactional(static function (Connection $connection) use ($migration): void {
-            foreach ($migration->getSql() as $query) {
-                $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-            }
-        });
+        FixtureTables::copy($this->writer, ['libraries', 'library_provider_orders', 'query_change_inbox']);
+        FixtureTables::copyTriggers($this->writer, ['library_provider_orders']);
         $this->manager = ArtistImportIdentityRace::entityManager($this->writer);
         $library = new LibraryEntity('Movies', 'provider-order', '/media/movies', 'movie', 'local');
         $this->manager->persist($library);

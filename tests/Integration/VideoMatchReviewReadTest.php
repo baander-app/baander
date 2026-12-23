@@ -26,15 +26,9 @@ use App\Shared\Infrastructure\Pagination\CursorCodec;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\VideoMatchQueue;
 use DateTimeImmutable;
-use Doctrine\DBAL\Schema\Schema;
-use Doctrine\DBAL\Connection;
-use DoctrineMigrations\Version20261128124500;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
-
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128124500.php';
 
 final class VideoMatchReviewReadTest extends TestCase
 {
@@ -367,27 +361,6 @@ final class VideoMatchReviewReadTest extends TestCase
         self::assertNull($states->cancelSeriesRematch($this->queue->seriesId, $now));
         $states->requestMovie($this->queue->movieId, 'admin', $now);
         self::assertSame('matched', $states->cancelMovieRematch($this->queue->movieId, $now)?->status);
-    }
-
-    public function testMigrationRechecksOutstandingReviewReasonsWithoutUsingCreationTime(): void
-    {
-        $this->queue->writer->executeStatement("UPDATE video_placements SET created_at = '2020-01-01 00:00:00+00'");
-        $this->queue->writer->executeStatement('ALTER TABLE video_placements DROP COLUMN review_checked_at');
-        $before = new DateTimeImmutable($this->queue->writer->fetchOne('SELECT clock_timestamp()'));
-        $migration = new Version20261128124500($this->queue->writer, new NullLogger());
-        $migration->up(new Schema());
-        $this->queue->writer->transactional(static function (Connection $connection) use ($migration): void {
-            foreach ($migration->getSql() as $query) {
-                $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-            }
-        });
-        $after = new DateTimeImmutable($this->queue->writer->fetchOne('SELECT clock_timestamp()'));
-
-        foreach ($this->queue->writer->fetchFirstColumn('SELECT review_checked_at FROM video_placements') as $value) {
-            $checked = new DateTimeImmutable($value);
-            self::assertGreaterThanOrEqual($before, $checked);
-            self::assertLessThanOrEqual($after, $checked);
-        }
     }
 
     private function file(string $name, string $reason, DateTimeImmutable $checkedAt, bool $assigned): VideoPlacement

@@ -151,7 +151,7 @@ two per prepared statement (`plan_cache_mode`), and PL/pgSQL caches its statemen
 plans, so a query meant for a partial index writes the predicate's constant into its
 SQL, as [RecommendationRepository](../../../../src/Recommendation/Infrastructure/Doctrine/Repository/RecommendationRepository.php)
 `countWrittenByMember()` does with the origin.
-[RecommendationOriginMigrationTest](../../../../tests/Integration/RecommendationOriginMigrationTest.php)
+[RecommendationOriginSchemaTest](../../../../tests/Integration/RecommendationOriginSchemaTest.php)
 asserts that this count uses `idx_recommendations_user_id_member` under a forced generic
 plan. In a disposable PostgreSQL 18.7 session on 2026-11-26, the same count with the
 origin as a second parameter scanned `uniq_recommendations_source_target_name_user_id`
@@ -169,7 +169,7 @@ the generation expression; compare it in the catalog directly.
 
 ## Migrations and disposable verification
 
-[Version20261017000000](../../../../migrations/Version20261017000000.php)
+[Version20261223210000](../../../../migrations/Version20261223210000.php)
 creates the complete application schema transactionally. New migrations use normal
 timestamp ordering from [doctrine_migrations.yaml](../../../../config/packages/doctrine_migrations.yaml).
 [InitialSchemaGuard](../../../../src/Shared/Infrastructure/Doctrine/InitialSchemaGuard.php)
@@ -179,8 +179,8 @@ migration is pending; subsequent no-op runs and incremental migrations remain us
 
 Migrations 3.10.0 ordinarily only warns about executed migrations absent from the
 directory, and continues under `--no-interaction`. [UnknownExecutedMigrationGuard](../../../../src/Shared/Infrastructure/Doctrine/EventListener/UnknownExecutedMigrationGuard.php)
-refuses that history, including with `--no-interaction`. A database with the former
-migration chain requires its owner's explicit approval for a separate manual reset.
+refuses that history, including with `--no-interaction`. A database created by the
+117 migrations that this one replaced on 2026-12-23 requires its owner's explicit approval for a separate manual reset.
 Do not mark the new initial migration as executed over an existing schema. Its
 `down()` is irreversible and refuses before emitting SQL.
 
@@ -213,10 +213,10 @@ TOASTed size but a new value's raw size, so a stored row can pass `VALIDATE CONS
 and fail every rewrite. The length of the text form does not depend on storage, but
 jsonb prints a numeric with every decimal of its scale (`5.0e-324` prints as 327
 characters), so derive such a bound from the largest value validation accepts.
-[Version20261126212434](../../../../migrations/Version20261126212434.php) does both for
-the member-input bounds. On PostgreSQL 18.7 (2026-11-26)
-[MemberInputBoundRepairMigrationTest](../../../../tests/Integration/MemberInputBoundRepairMigrationTest.php)
-shows an artist delete cascading into an activity, an album merge over a playlist and a
+The member-input bounds went through both steps on PostgreSQL 18.7 (2026-11-26). The
+migration and its test (`git show c2d05aa29:migrations/Version20261126212434.php` and
+`git show c2d05aa29:tests/Integration/MemberInputBoundRepairMigrationTest.php`) showed
+an artist delete cascading into an activity, an album merge over a playlist and a
 playback session rewrite refused on rows stored before the bounds and succeeding after
 the repair, and a queue that prints as 300000 bytes passing `VALIDATE` of a 262144-byte
 `pg_column_size()` bound while its rewrite is refused.

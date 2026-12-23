@@ -8,13 +8,12 @@ use App\Catalog\Domain\Model\TvSeries;
 use App\Catalog\Infrastructure\Doctrine\Repository\TvCatalogRepository;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Application\Exception\ConflictException;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Schema\Schema;
-use DoctrineMigrations\Version20261218090000;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use App\UserPreference\Domain\Model\AudioChoice;
 use App\UserPreference\Infrastructure\Doctrine\Entity\SeriesAudioPreferenceEntity;
 use App\UserPreference\Infrastructure\Doctrine\Repository\SeriesAudioPreferenceRepository;
@@ -124,20 +123,15 @@ final class SeriesAudioPreferenceRepositoryTest extends TestCase
         try {
             $first->executeStatement('CREATE SCHEMA ' . $schema);
             $first->executeStatement('SET search_path TO ' . $schema . ', public');
-            $first->executeStatement('CREATE TABLE users (id UUID PRIMARY KEY)');
-            $first->executeStatement('CREATE TABLE tv_series (id UUID PRIMARY KEY)');
-            $first->beginTransaction();
-            require_once dirname(__DIR__, 2) . '/migrations/Version20261218090000.php';
-            $migration = new Version20261218090000($first, new NullLogger());
-            $migration->up(new Schema());
-            foreach ($migration->getSql() as $query) {
-                $first->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-            }
-            $first->commit();
+            FixtureTables::copy($first, ['users', 'tv_series', 'member_series_audio_preferences']);
             $member = Uuid::generate();
             $series = Uuid::generate();
-            $first->executeStatement('INSERT INTO users VALUES (?)', [$member->toString()]);
-            $first->executeStatement('INSERT INTO tv_series VALUES (?)', [$series->toString()]);
+            $created = ['created_at' => '2026-11-28T12:00:00+00:00', 'updated_at' => '2026-11-28T12:00:00+00:00'];
+            $first->insert('users', ['id' => $member->toString(), 'public_id' => new PublicId()->toString(), 'name' => 'Audio member'] + $created);
+            $first->insert('tv_series', [
+                'id' => $series->toString(), 'public_id' => new PublicId()->toString(), 'library_id' => Uuid::generate()->toString(),
+                'folder_path' => 'Audio series', 'name' => 'Audio series',
+            ] + $created);
             $second = ArtistImportIdentityRace::connect($schema);
             $second->executeStatement("SET lock_timeout = '100ms'");
             $writer = new SeriesAudioPreferenceRepository($first);

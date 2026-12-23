@@ -39,6 +39,26 @@ final class DatabaseDrillTest extends TestCase
         DatabaseDrill::check(false, 'Redis persistence must use its mounted volume');
     }
 
+    public function testTheTargetAddsOnePendingMigrationAfterASingleInstalledOne(): void
+    {
+        $root = sys_get_temp_dir() . '/baander-drill-target-' . bin2hex(random_bytes(8));
+        mkdir($root . '/installed', 0700, true);
+        try {
+            file_put_contents($root . '/installed/Version20261223210000.php', '<?php // installed');
+
+            $pending = DatabaseDrill::targetMigrations($root . '/installed', $root . '/target');
+
+            self::assertSame([$root . '/target/Version20261223210000.php', $pending], glob($root . '/target/*'));
+            self::assertStringEqualsFile($root . '/target/Version20261223210000.php', '<?php // installed');
+            $class = 'DoctrineMigrations\\' . basename($pending, '.php');
+            self::assertStringContainsString('final class ' . basename($pending, '.php') . ' extends', (string) file_get_contents($pending));
+            self::assertGreaterThan('DoctrineMigrations\\Version20261223210000', $class);
+            self::assertNotFalse(token_get_all((string) file_get_contents($pending), TOKEN_PARSE));
+        } finally {
+            Support::removeTree($root);
+        }
+    }
+
     public function testEmptyOutputHasNoLines(): void
     {
         self::assertSame([], DatabaseDrill::lines(''));

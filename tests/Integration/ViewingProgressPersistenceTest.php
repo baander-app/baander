@@ -24,25 +24,16 @@ use App\Shared\Infrastructure\Doctrine\EventListener\ForeignKeyDeclarationSchema
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Schema\Schema;
-use Doctrine\Migrations\AbstractMigration;
-use DoctrineMigrations\Version20261128122300;
-use DoctrineMigrations\Version20261128140000;
-use DoctrineMigrations\Version20261128160000;
-use DoctrineMigrations\Version20261128230000;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use RuntimeException;
-
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128122300.php';
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128140000.php';
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128160000.php';
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128230000.php';
 
 final class ViewingProgressPersistenceTest extends TestCase
 {
+    private const array CREATED = ['created_at' => '2026-11-28T00:00:00+00:00', 'updated_at' => '2026-11-28T00:00:00+00:00'];
+
     private Connection $connection;
     private string $schema;
     private Uuid $member;
@@ -59,29 +50,17 @@ final class ViewingProgressPersistenceTest extends TestCase
         $this->connection = ArtistImportIdentityRace::connect('public');
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach ([
-            'users' => 'id UUID PRIMARY KEY',
-            'videos' => 'id UUID PRIMARY KEY, hash TEXT NOT NULL',
-            'libraries' => 'id UUID PRIMARY KEY, path TEXT NOT NULL',
-            'library_file_index' => 'id UUID PRIMARY KEY, library_id UUID NOT NULL, path TEXT NOT NULL, hash TEXT NOT NULL, available BOOLEAN NOT NULL',
-            'tv_series' => 'id UUID PRIMARY KEY, library_id UUID NOT NULL',
-            'tv_episodes' => 'id UUID PRIMARY KEY, series_id UUID NOT NULL, retired BOOLEAN NOT NULL DEFAULT FALSE',
-            'movies' => 'id UUID PRIMARY KEY, library_id UUID NOT NULL',
-            'video_placements' => 'id UUID PRIMARY KEY, video_id UUID NOT NULL, series_id UUID, movie_id UUID, library_id UUID NOT NULL, extra_kind TEXT, relative_path TEXT NOT NULL',
-            'video_placement_episode' => 'id UUID PRIMARY KEY, placement_id UUID NOT NULL, episode_id UUID NOT NULL',
-        ] as $table => $columns) {
-            $this->connection->executeStatement('CREATE TABLE ' . $table . ' (' . $columns . ')');
-        }
-        ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, 'query_change_inbox');
-        $this->migrate(new Version20261128122300($this->connection, new NullLogger()));
-        $this->migrate(new Version20261128140000($this->connection, new NullLogger()));
-        $this->migrate(new Version20261128160000($this->connection, new NullLogger()));
+        FixtureTables::copy($this->connection, [
+            'users', 'libraries', 'videos', 'tv_series', 'tv_episodes', 'movies', 'video_placements', 'video_placement_episode',
+            'resume_positions', 'series_viewing_progress', 'watched_marks', 'watched_mark_moves', 'query_change_inbox',
+        ]);
+        FixtureTables::copyTriggers($this->connection, ['resume_positions', 'series_viewing_progress', 'watched_marks']);
         $this->member = Uuid::v7();
         $this->library = Uuid::v7();
         $this->series = Uuid::v7();
-        $this->connection->insert('users', ['id' => $this->member], ['uuid']);
-        $this->connection->insert('libraries', ['id' => $this->library, 'path' => '/media/episodes'], ['uuid', 'string']);
-        $this->connection->insert('tv_series', ['id' => $this->series, 'library_id' => $this->library], ['uuid', 'uuid']);
+        $this->insert('users', $this->member, ['name' => 'Viewer'] + self::CREATED);
+        $this->insert('libraries', $this->library, ['name' => 'Episodes', 'slug' => 'episodes', 'path' => '/media/episodes', 'type' => 'tv_show'] + self::CREATED);
+        $this->insert('tv_series', $this->series, ['library_id' => $this->library->toString(), 'folder_path' => 'Series', 'name' => 'Series'] + self::CREATED);
         $this->now = new DateTimeImmutable('2026-11-28T22:01:02.123456+00:00');
     }
 
@@ -96,9 +75,10 @@ final class ViewingProgressPersistenceTest extends TestCase
         }
     }
 
-    public function testViewingMappingsPreserveTheMigratedForeignKeys(): void
+    public function testViewingMappingsMatchTheMigratedTables(): void
     {
-        $this->migrate(new Version20261128230000($this->connection, new NullLogger()));
+        // The copies lack the foreign keys to tables outside their list, so the migrated tables themselves are compared.
+        $this->connection->executeStatement('SET search_path TO public');
         $manager = ArtistImportIdentityRace::entityManager($this->connection);
         $manager->getEventManager()->addEventListener(
             [ToolEvents::postGenerateSchema],
@@ -124,30 +104,8 @@ final class ViewingProgressPersistenceTest extends TestCase
         }
     }
 
-    public function testUpgradeRecoversOnlyUniqueOriginsAndPreservesHistoryAndFences(): void
+    public function testTheContinueWatchingIndexCoversOnlyPlayableAttributedPositionsAsMapped(): void
     {
-        [$video, $placement, $episode] = $this->episodeFile();
-        [$sharedVideo, $sharedPlacement] = $this->episodeFile();
-        $second = $this->episode();
-        $this->link($sharedPlacement, $second);
-        foreach ([$video, $sharedVideo] as $id) {
-            $this->connection->insert('resume_positions', [
-                'id' => Uuid::v7(), 'user_id' => $this->member, 'video_id' => $id,
-                'position_seconds' => 44.0, 'reported_at' => $this->now,
-                'last_played_at' => $this->now, 'protected_through_at' => $this->now,
-            ], ['uuid', 'uuid', 'uuid', 'float', 'datetime_immutable', 'datetime_immutable', 'datetime_immutable']);
-        }
-        $this->migrate(new Version20261128230000($this->connection, new NullLogger()));
-        $known = $this->resume($video);
-        self::assertSame($episode->toString(), $known['origin_episode_id']);
-        self::assertSame($placement->toString(), $known['origin_placement_id']);
-        self::assertSame(44.0, (float) $known['position_seconds']);
-        self::assertEquals($this->now, new DateTimeImmutable($known['protected_through_at']));
-        self::assertNull($this->resume($sharedVideo)['origin_placement_id']);
-        self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM series_viewing_progress'));
-        self::assertSame(3, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'series_viewing_progress'::regclass AND NOT tgisinternal"));
-        self::assertSame('timestamp with time zone', $this->connection->fetchOne("SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'series_viewing_progress'::regclass AND attname = 'last_played_at'"));
-        self::assertSame(3, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_constraint WHERE conrelid = 'series_viewing_progress'::regclass AND contype = 'f'"));
         $index = $this->connection->fetchOne("SELECT pg_get_indexdef(indexrelid) FROM pg_index WHERE indrelid = 'resume_positions'::regclass AND indexrelid = 'idx_resume_positions_user_id_last_played_at_video_id'::regclass");
         self::assertIsString($index);
         self::assertStringContainsString('USING btree (user_id, last_played_at, video_id)', $index);
@@ -161,69 +119,11 @@ final class ViewingProgressPersistenceTest extends TestCase
         self::assertSame($mapped->getOption('where'), $this->connection->fetchOne("SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = 'idx_resume_positions_user_id_last_played_at_video_id'::regclass"));
     }
 
-    public function testUpgradeExcludesUnavailableAndReplacedPlacementsBeforeAttribution(): void
-    {
-        [$video, $placement, $episode] = $this->episodeFile();
-        foreach ([false, true] as $available) {
-            $alternative = Uuid::v7();
-            $library = Uuid::v7();
-            $series = Uuid::v7();
-            $otherEpisode = Uuid::v7();
-            $root = '/media/alternative-' . $library;
-            $path = 'alternative-' . $alternative . '.mkv';
-            $this->connection->insert('libraries', ['id' => $library, 'path' => $root], ['uuid', 'string']);
-            $this->connection->insert('tv_series', ['id' => $series, 'library_id' => $library], ['uuid', 'uuid']);
-            $this->connection->insert('tv_episodes', ['id' => $otherEpisode, 'series_id' => $series], ['uuid', 'uuid']);
-            $this->connection->insert('video_placements', [
-                'id' => $alternative, 'video_id' => $video, 'series_id' => $series,
-                'library_id' => $library, 'relative_path' => $path,
-            ], ['uuid', 'uuid', 'uuid', 'uuid', 'string']);
-            $this->link($alternative, $otherEpisode);
-            $this->connection->insert('library_file_index', [
-                'id' => Uuid::v7(), 'library_id' => $library, 'path' => $root . '/' . $path,
-                'hash' => $available ? 'replaced-revision' : 'revision-' . $video, 'available' => $available,
-            ], ['uuid', 'uuid', 'string', 'string', 'boolean']);
-        }
-        $this->connection->insert('resume_positions', [
-            'id' => Uuid::v7(), 'user_id' => $this->member, 'video_id' => $video,
-            'position_seconds' => 44.0, 'reported_at' => $this->now, 'last_played_at' => $this->now,
-        ], ['uuid', 'uuid', 'uuid', 'float', 'datetime_immutable', 'datetime_immutable']);
-        $this->migrate(new Version20261128230000($this->connection, new NullLogger()));
-        self::assertSame($placement->toString(), $this->resume($video)['origin_placement_id']);
-        self::assertSame($episode->toString(), $this->resume($video)['origin_episode_id']);
-        self::assertSame(44.0, (float) $this->resume($video)['position_seconds']);
-    }
-
-    public function testLegacyManualClearAndCompletionCannotBeDistinguishedFromTimestamps(): void
-    {
-        [$firstVideo, , $firstEpisode] = $this->episodeFile();
-        [$secondVideo, , $secondEpisode] = $this->episodeFile();
-        foreach ([[$firstVideo, $firstEpisode], [$secondVideo, $secondEpisode]] as [$video, $episode]) {
-            $this->connection->insert('resume_positions', [
-                'id' => Uuid::v7(), 'user_id' => $this->member, 'video_id' => $video,
-                'position_seconds' => null, 'reported_at' => $this->now,
-                'last_played_at' => $this->now, 'protected_through_at' => $this->now,
-            ], ['uuid', 'uuid', 'uuid', 'float', 'datetime_immutable', 'datetime_immutable', 'datetime_immutable']);
-            $this->connection->insert('watched_marks', [
-                'id' => Uuid::v7(), 'user_id' => $this->member,
-                'episode_id' => $episode, 'watched_at' => $this->now,
-            ], ['uuid', 'uuid', 'uuid', 'datetime_immutable']);
-        }
-        $this->migrate(new Version20261128230000($this->connection, new NullLogger()));
-        self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM series_viewing_progress'));
-        self::assertSame(2, (int) $this->connection->fetchOne('SELECT count(*) FROM watched_marks'));
-        self::assertNull($this->resume($firstVideo)['position_seconds']);
-        self::assertNull($this->resume($secondVideo)['position_seconds']);
-        self::assertEquals($this->now, new DateTimeImmutable($this->resume($firstVideo)['protected_through_at']));
-        self::assertEquals($this->now, new DateTimeImmutable($this->resume($secondVideo)['protected_through_at']));
-    }
-
     public function testAcceptedOriginsAndSeriesObservationsKeepManualAndDeviceFences(): void
     {
         [$video, $placement, $episode] = $this->episodeFile();
         $second = $this->episode();
         $this->link($placement, $second);
-        $this->migrate(new Version20261128230000($this->connection, new NullLogger()));
         $positions = new ResumePositionRepository($this->connection);
         $series = new SeriesViewingProgress($this->connection);
         $this->connection->beginTransaction();
@@ -258,7 +158,6 @@ final class ViewingProgressPersistenceTest extends TestCase
         [$video, $placement, $episode] = $this->episodeFile();
         $second = $this->episode();
         $this->link($placement, $second);
-        $this->migrate(new Version20261128230000($this->connection, new NullLogger()));
         $sourcePublic = new PublicId();
         $targetPublic = new PublicId();
         $videoPublic = new PublicId();
@@ -286,7 +185,6 @@ final class ViewingProgressPersistenceTest extends TestCase
         [$video, $placement, $episode] = $this->episodeFile();
         $second = $this->episode();
         $third = $this->episode();
-        $this->migrate(new Version20261128230000($this->connection, new NullLogger()));
         $positions = new ResumePositionRepository($this->connection);
         $series = new SeriesViewingProgress($this->connection);
         $mover = new WatchedMarkMove($this->connection, new WatchedMarkRepository($this->connection, ArtistImportIdentityRace::entityManager($this->connection)));
@@ -312,30 +210,17 @@ final class ViewingProgressPersistenceTest extends TestCase
         $this->connection->commit();
     }
 
-    private function migrate(AbstractMigration $migration): void
-    {
-        $migration->up(new Schema());
-        $this->connection->transactional(static function (Connection $connection) use ($migration): void {
-            foreach ($migration->getSql() as $query) {
-                $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-            }
-        });
-    }
-
     /** @return array{Uuid, Uuid, Uuid} */
     private function episodeFile(): array
     {
         $video = Uuid::v7();
         $placement = Uuid::v7();
         $episode = $this->episode();
-        $this->connection->insert('videos', ['id' => $video, 'hash' => 'revision-' . $video], ['uuid', 'string']);
-        $this->connection->insert('video_placements', [
-            'id' => $placement, 'video_id' => $video, 'series_id' => $this->series, 'library_id' => $this->library, 'relative_path' => $video . '.mkv',
-        ], ['uuid', 'uuid', 'uuid', 'uuid', 'string']);
-        $this->connection->insert('library_file_index', [
-            'id' => Uuid::v7(), 'library_id' => $this->library, 'path' => '/media/episodes/' . $video . '.mkv',
-            'hash' => 'revision-' . $video, 'available' => true,
-        ], ['uuid', 'uuid', 'string', 'string', 'boolean']);
+        $this->insert('videos', $video, ['path' => '/media/episodes/' . $video . '.mkv', 'hash' => 'revision-' . $video] + self::CREATED);
+        $this->insert('video_placements', $placement, [
+            'video_id' => $video->toString(), 'series_id' => $this->series->toString(), 'library_id' => $this->library->toString(),
+            'relative_path' => $video . '.mkv', 'created_at' => self::CREATED['created_at'],
+        ]);
         $this->link($placement, $episode);
         return [$video, $placement, $episode];
     }
@@ -343,13 +228,19 @@ final class ViewingProgressPersistenceTest extends TestCase
     private function episode(): Uuid
     {
         $id = Uuid::v7();
-        $this->connection->insert('tv_episodes', ['id' => $id, 'series_id' => $this->series], ['uuid', 'uuid']);
+        $this->insert('tv_episodes', $id, ['series_id' => $this->series->toString(), 'name' => 'Episode']);
         return $id;
     }
 
     private function link(Uuid $placement, Uuid $episode): void
     {
-        $this->connection->insert('video_placement_episode', ['id' => Uuid::v7(), 'placement_id' => $placement, 'episode_id' => $episode], ['uuid', 'uuid', 'uuid']);
+        $this->connection->insert('video_placement_episode', ['id' => Uuid::v7(), 'placement_id' => $placement, 'episode_id' => $episode, 'sort_order' => 0], ['uuid', 'uuid', 'uuid', 'integer']);
+    }
+
+    /** @param array<string, string> $columns */
+    private function insert(string $table, Uuid $id, array $columns): void
+    {
+        $this->connection->insert($table, ['id' => $id->toString(), 'public_id' => new PublicId()->toString()] + $columns);
     }
 
     /** @return array<string, mixed> */

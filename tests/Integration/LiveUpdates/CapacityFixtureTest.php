@@ -26,12 +26,12 @@ use App\Shared\Infrastructure\Messaging\JsonMessageCodec;
 use App\Shared\Infrastructure\Messenger\JobIdStamp;
 use App\Shared\Infrastructure\Messenger\JsonTransportSerializer;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
+use App\Tests\Support\FinalSchemaBootstrap;
 use Baander\MediaMetadata\Reader\WavReader;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -64,22 +64,7 @@ final class CapacityFixtureTest extends TestCase
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
             $connection->executeStatement("SET TIME ZONE 'UTC'");
         }
-        $files = glob(dirname(__DIR__, 3) . '/migrations/Version*.php');
-        sort($files, SORT_STRING);
-        foreach ($files as $file) {
-            require_once $file;
-            $class = 'DoctrineMigrations\\' . basename($file, '.php');
-            $migration = new $class($this->writer, new NullLogger());
-            $migration->up(new Schema());
-            $this->writer->transactional(static function (Connection $connection) use ($migration): void {
-                foreach ($migration->getSql() as $query) {
-                    $sql = $query->getStatement();
-                    if (preg_match('/\ACREATE EXTENSION\b/i', ltrim($sql)) !== 1) {
-                        $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-                    }
-                }
-            });
-        }
+        FinalSchemaBootstrap::bootstrap($this->writer);
         $this->root = sys_get_temp_dir() . '/' . $this->schema;
         $this->mediaRoot = $this->root . '-media';
         $this->fixture = new \LiveCapacityFixture($this->writer, $this->root, $this->mediaRoot);

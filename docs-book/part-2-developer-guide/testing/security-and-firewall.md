@@ -152,8 +152,8 @@ passes `verified: false`.
   at the token endpoint for every grant. `tests/Integration/OAuthFirewallAcceptanceTest.php`
   checks that only a password or passkey sign-in of the first-party client carries the
   administrator's role, and that a first-party token from an authorization code keeps
-  no scopes. `tests/Integration/OAuthAccessTokenGrantMigrationTest.php` and
-  `tests/Integration/OAuthPersonalAccessClientMigrationTest.php` cover the stored grant
+  no scopes. `tests/Integration/OAuthAccessTokenGrantSchemaTest.php` and
+  `tests/Integration/OAuthSecretHashAndCodePurgeTest.php` cover the stored grant
   column and the personal access clients' first-party flag.
 - `tests/Functional/Controller/StreamControllerAccessTest.php` serves the original media
   to a delegated token only with the `library` scope, and a signed original fetch

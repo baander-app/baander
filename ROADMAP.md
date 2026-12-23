@@ -798,7 +798,10 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   states (`*-run3-state` at 4 and 16 GB, `1gb-run-state`) name the removed Rancher
   Desktop Docker CLI, so their `stop --cleanup` exits 127 and their volumes stay.
 - **Source installation.** It uses the rendered 16 GB PostgreSQL profile with 35
-  connections; check that direct host tools fit its four direct connections.
+  connections; check that direct host tools fit its four direct connections. Its build
+  and deployment tools run on the host's PHP 8.5 with Swoole, which a deployment host
+  cannot be expected to have (owner, 2026-12-23): run `deploy-preset.php` from the
+  operator image, as the worker controller already runs.
 - **Turnkey Compose.** The Compose file and the one-command installer have run with
   local images only
   ([record](docs-book/part-1-operator-guide/getting-started/installation.md#turnkey-docker-compose-2026-12-20)).
@@ -868,8 +871,7 @@ stays open for its hardware checks. Open:
 - **Controller tooling.** Tooling installed by the last `make dev-up` can lag deployed
   images: on 2026-11-13 an old `DeploymentProfile` argument order wedged the instance
   before migrations. A controller generation that updates with `master`, or versioned
-  profile requests refused with a reason, is needed. There is no reset command for
-  changed applied migrations or pruned operator images.
+  profile requests refused with a reason, is needed.
 - **Pruned worker containers.** `make dev-recover` cannot retire a worker boot whose two
   containers left the daemon before their retirement was recorded, as after a
   `docker system prune --all` while an activation stops the workers: the worker operator
@@ -885,10 +887,6 @@ stays open for its hardware checks. Open:
   command writes the eight log-collector variables its Compose file needs
   ([Compose guide](docs-book/part-2-developer-guide/getting-started/compose-stack.md)).
   `docker-compose.yml` runs the floating `redis/redis-stack-server:edge`.
-- **Database drill.** The development database drill fails locally with "target
-  migration was not applied in the isolated rehearsal", while CI, which sets
-  `BAANDER_TEST_IMAGE` to the commit's image, passes. A local app image older than the
-  tree is the likely cause; not verified.
 - **Drills this host cannot run.** The worker-operator and two-command drills need
   PHP's posix extension, which the host lacks.
 - **Xdebug and IDE.** The `dev` target sets `ENV XDEBUG_CONFIG=main`, which Xdebug
@@ -962,9 +960,10 @@ stays open for its hardware checks. Open:
   undecided.
 - **Refactoring candidates.** The 1,400-line `PublicationWorkflowTest` evaluator and
   tree linter; `Qualification.php`'s recovery and replacement logic.
-- **Test databases, deferred.** Template databases instead of about 500 migrations a
-  run, production PostgreSQL settings in test stacks, a current-image check for the
-  local `baander-database:latest`, and upstream collision reporting.
+- **Test databases, deferred.** Template databases instead of building the schema for
+  each test that needs all of it, production PostgreSQL settings in test stacks, a
+  current-image check for the local `baander-database:latest`, and upstream collision
+  reporting.
 
 ## Web app and website
 

@@ -8,11 +8,9 @@ use App\Catalog\Application\Port\IntroDecisionStoreInterface;
 use App\Catalog\Infrastructure\Doctrine\DbalIntroAnalysisRuns;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Schema\Schema;
-use DoctrineMigrations\Version20261128220000;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use App\Catalog\Application\Intro\IntroAnalysisCapacityExceeded;
 use Doctrine\DBAL\ParameterType;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,7 +23,6 @@ use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Infrastructure\LibraryFileAvailability;
 use App\Shared\Domain\Model\PublicId;
 use Symfony\Component\Process\Process;
-use DoctrineMigrations\Version20261128170000;
 
 final class IntroAnalysisRunsTest extends TestCase
 {
@@ -34,6 +31,7 @@ final class IntroAnalysisRunsTest extends TestCase
     private string $schema;
     private Uuid $library;
     private Uuid $season;
+    private string $series;
     private DbalIntroAnalysisRuns $runs;
 
     protected function setUp(): void
@@ -45,42 +43,23 @@ final class IntroAnalysisRunsTest extends TestCase
         $this->schema = 'intro_runs_' . bin2hex(random_bytes(6));
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach ([
-            'libraries' => 'id uuid PRIMARY KEY, path text, intro_analysis_enabled boolean NOT NULL DEFAULT false',
-            'tv_series' => 'id uuid PRIMARY KEY, library_id uuid',
-            'tv_seasons' => 'id uuid PRIMARY KEY, public_id text DEFAULT substr(md5(random()::text), 1, 21), series_id uuid',
-            'tv_episodes' => 'id uuid PRIMARY KEY, season_id uuid, series_id uuid',
-            'videos' => 'id uuid PRIMARY KEY, hash text, probe jsonb',
-            'video_placements' => 'id uuid PRIMARY KEY, public_id text DEFAULT substr(md5(random()::text), 1, 21), library_id uuid, series_id uuid, video_id uuid, relative_path text',
-            'video_placement_episode' => 'id uuid PRIMARY KEY, episode_id uuid, placement_id uuid',
-            'library_file_index' => 'id uuid PRIMARY KEY, library_id uuid, path text, hash text, available boolean',
-            'scheduled_jobs' => 'id uuid, public_id text, revision uuid, name text, expression text, job_type text, command text, status text, description text, parameters jsonb, created_at timestamptz, updated_at timestamptz, next_run_at timestamptz, recovery_after timestamptz, run_count int',
-        ] as $name => $columns) {
-            $this->connection->executeStatement('CREATE TABLE ' . $name . ' (' . $columns . ')');
-        }
-        $this->connection->executeStatement('CREATE TABLE captured_job_inserts (id uuid)');
-        $this->connection->executeStatement(<<<'SQL'
-            CREATE FUNCTION capture_job_insert() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN
-                INSERT INTO captured_job_inserts (id) VALUES (NEW.id);
-                RETURN NULL;
-            END $$
-            SQL);
-        $this->connection->executeStatement('CREATE TRIGGER query_capture_insert AFTER INSERT ON scheduled_jobs FOR EACH ROW EXECUTE FUNCTION capture_job_insert()');
-        require_once dirname(__DIR__, 2) . '/migrations/Version20261128220000.php';
-        $migration = new Version20261128220000($this->connection, new NullLogger());
-        $migration->up(new Schema());
-        foreach ($migration->getSql() as $query) {
-            $this->connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-        }
-        self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM captured_job_inserts'));
-        self::assertSame('O', $this->connection->fetchOne("SELECT tgenabled FROM pg_trigger WHERE tgrelid = 'scheduled_jobs'::regclass AND tgname = 'query_capture_insert'"));
+        $tables = [
+            'libraries', 'tv_series', 'tv_seasons', 'tv_episodes', 'videos', 'video_placements', 'video_placement_episode',
+            'library_file_index', 'catalog_intro_runs', 'catalog_intro_windows', 'catalog_intro_decisions',
+        ];
+        FixtureTables::copy($this->connection, $tables);
+        FixtureTables::copyTriggers($this->connection, $tables, 'intro_analysis_%');
         $this->library = Uuid::v7();
-        $this->season = Uuid::v7();
-        $series = Uuid::v7();
-        $this->connection->insert('libraries', ['id' => $this->library->toString(), 'path' => '/media/tv', 'intro_analysis_enabled' => 'true']);
-        $this->connection->insert('tv_series', ['id' => $series->toString(), 'library_id' => $this->library->toString()]);
-        $this->connection->insert('tv_seasons', ['id' => $this->season->toString(), 'series_id' => $series->toString()]);
+        $this->series = Uuid::v7()->toString();
+        $this->connection->insert('libraries', [
+            'id' => $this->library->toString(), 'public_id' => new PublicId()->toString(), 'name' => 'TV', 'slug' => 'tv',
+            'path' => '/media/tv', 'type' => 'tv_show', 'intro_analysis_enabled' => 'true', 'created_at' => 'now', 'updated_at' => 'now',
+        ]);
+        $this->connection->insert('tv_series', [
+            'id' => $this->series, 'public_id' => new PublicId()->toString(), 'library_id' => $this->library->toString(),
+            'folder_path' => 'Show', 'name' => 'Show', 'created_at' => 'now', 'updated_at' => 'now',
+        ]);
+        $this->season = Uuid::fromString($this->insertSeason(1));
         $this->observer = ArtistImportIdentityRace::connect($this->schema);
         $this->runs = new DbalIntroAnalysisRuns($this->connection, $this->createStub(IntroDecisionStoreInterface::class));
     }
@@ -149,18 +128,13 @@ final class IntroAnalysisRunsTest extends TestCase
         self::assertTrue($this->runs->finish($next, [], true, []));
         self::assertFalse($this->runs->pending());
     }
+
     public function testFileAvailabilityChangesDirtyOnlyTheAffectedSeason(): void
     {
-        $series = $this->connection->fetchOne('SELECT id FROM tv_series');
-        $episode = Uuid::v7()->toString();
-        $video = Uuid::v7()->toString();
-        $placement = Uuid::v7()->toString();
-        $index = Uuid::v7()->toString();
-        $this->connection->insert('tv_episodes', ['id' => $episode, 'season_id' => $this->season->toString(), 'series_id' => $series]);
-        $this->connection->insert('videos', ['id' => $video, 'hash' => 'first-hash']);
-        $this->connection->insert('video_placements', ['id' => $placement, 'library_id' => $this->library->toString(), 'series_id' => $series, 'video_id' => $video, 'relative_path' => 'episode.mkv']);
-        $this->connection->insert('video_placement_episode', ['id' => Uuid::v7()->toString(), 'episode_id' => $episode, 'placement_id' => $placement]);
-        $this->connection->insert('library_file_index', ['id' => $index, 'library_id' => $this->library->toString(), 'path' => '/media/tv/episode.mkv', 'hash' => 'first-hash', 'available' => 'true']);
+        $episode = $this->insertEpisode($this->season->toString());
+        $placement = $this->insertPlacement($this->insertVideo('first-hash'), 'episode.mkv');
+        $this->insertLink($placement, $episode);
+        $index = $this->insertIndexedFile('/media/tv/episode.mkv', 'first-hash');
         $claim = $this->runs->claim();
         self::assertNotNull($claim);
         $this->observer->executeStatement('UPDATE video_placements SET relative_path = relative_path WHERE id = ?', [$placement]);
@@ -173,11 +147,8 @@ final class IntroAnalysisRunsTest extends TestCase
 
     public function testEpisodeMoveDirtiesBothSeasons(): void
     {
-        $series = $this->connection->fetchOne('SELECT id FROM tv_series');
-        $otherSeason = Uuid::v7()->toString();
-        $episode = Uuid::v7()->toString();
-        $this->connection->insert('tv_seasons', ['id' => $otherSeason, 'series_id' => $series]);
-        $this->connection->insert('tv_episodes', ['id' => $episode, 'season_id' => $this->season->toString(), 'series_id' => $series]);
+        $otherSeason = $this->insertSeason(2);
+        $episode = $this->insertEpisode($this->season->toString());
         $before = $this->connection->fetchAllKeyValue('SELECT season_id, requested_generation FROM catalog_intro_runs');
         $this->observer->executeStatement('UPDATE tv_episodes SET season_id = ? WHERE id = ?', [$otherSeason, $episode]);
         $after = $this->connection->fetchAllKeyValue('SELECT season_id, requested_generation FROM catalog_intro_runs');
@@ -187,16 +158,10 @@ final class IntroAnalysisRunsTest extends TestCase
 
     public function testProbeRefreshDirtiesItsSeasonButUnrelatedVideoDoesNot(): void
     {
-        $series = $this->connection->fetchOne('SELECT id FROM tv_series');
-        $episode = Uuid::v7()->toString();
-        $video = Uuid::v7()->toString();
-        $placement = Uuid::v7()->toString();
-        $this->connection->insert('tv_episodes', ['id' => $episode, 'season_id' => $this->season->toString(), 'series_id' => $series]);
-        $this->connection->insert('videos', ['id' => $video, 'hash' => 'source-hash']);
-        $this->connection->insert('video_placements', ['id' => $placement, 'library_id' => $this->library->toString(), 'series_id' => $series, 'video_id' => $video, 'relative_path' => 'episode.mkv']);
-        $this->connection->insert('video_placement_episode', ['id' => Uuid::v7()->toString(), 'episode_id' => $episode, 'placement_id' => $placement]);
-        $unrelated = Uuid::v7()->toString();
-        $this->connection->insert('videos', ['id' => $unrelated, 'hash' => 'other-hash']);
+        $episode = $this->insertEpisode($this->season->toString());
+        $video = $this->insertVideo('source-hash');
+        $this->insertLink($this->insertPlacement($video, 'episode.mkv'), $episode);
+        $unrelated = $this->insertVideo('other-hash');
         $claim = $this->runs->claim();
         self::assertNotNull($claim);
         $this->observer->executeStatement("UPDATE videos SET probe = '{\"duration\":300}' WHERE id = ?", [$unrelated]);
@@ -215,20 +180,13 @@ final class IntroAnalysisRunsTest extends TestCase
 
     public function testAddingAnotherSeasonToAFileDirtiesBothExistingAndNewOwners(): void
     {
-        $series = $this->connection->fetchOne('SELECT id FROM tv_series');
-        $otherSeason = Uuid::v7()->toString();
-        $first = Uuid::v7()->toString();
-        $second = Uuid::v7()->toString();
-        $video = Uuid::v7()->toString();
-        $placement = Uuid::v7()->toString();
-        $this->connection->insert('tv_seasons', ['id' => $otherSeason, 'series_id' => $series]);
-        $this->connection->insert('tv_episodes', ['id' => $first, 'season_id' => $this->season->toString(), 'series_id' => $series]);
-        $this->connection->insert('tv_episodes', ['id' => $second, 'season_id' => $otherSeason, 'series_id' => $series]);
-        $this->connection->insert('videos', ['id' => $video, 'hash' => 'shared']);
-        $this->connection->insert('video_placements', ['id' => $placement, 'library_id' => $this->library->toString(), 'series_id' => $series, 'video_id' => $video, 'relative_path' => 'shared.mkv']);
-        $this->connection->insert('video_placement_episode', ['id' => Uuid::v7()->toString(), 'episode_id' => $first, 'placement_id' => $placement]);
+        $otherSeason = $this->insertSeason(2);
+        $first = $this->insertEpisode($this->season->toString());
+        $second = $this->insertEpisode($otherSeason);
+        $placement = $this->insertPlacement($this->insertVideo('shared'), 'shared.mkv');
+        $this->insertLink($placement, $first);
         $before = $this->connection->fetchAllKeyValue('SELECT season_id, requested_generation FROM catalog_intro_runs');
-        $this->observer->insert('video_placement_episode', ['id' => Uuid::v7()->toString(), 'episode_id' => $second, 'placement_id' => $placement]);
+        $this->observer->insert('video_placement_episode', ['id' => Uuid::v7()->toString(), 'episode_id' => $second, 'placement_id' => $placement, 'sort_order' => 1]);
         $after = $this->connection->fetchAllKeyValue('SELECT season_id, requested_generation FROM catalog_intro_runs');
         self::assertSame((int) $before[$this->season->toString()] + 1, (int) $after[$this->season->toString()]);
         self::assertSame((int) $before[$otherSeason] + 1, (int) $after[$otherSeason]);
@@ -378,30 +336,10 @@ SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation'
     #[DataProvider('publicationChanges')]
     public function testPublicationWaitsForPlacementWriterAndRejectsStaleGeneration(string $change): void
     {
-        $this->connection->executeStatement("ALTER TABLE libraries ADD type text DEFAULT 'tv_show'");
-        $this->connection->executeStatement('ALTER TABLE tv_seasons ADD season_number integer DEFAULT 1');
-        $this->connection->executeStatement('ALTER TABLE tv_episodes ADD public_id text, ADD episode_number integer, ADD name text');
-        $this->connection->executeStatement('ALTER TABLE videos ADD public_id text');
-        require_once dirname(__DIR__, 2) . '/migrations/Version20261128170000.php';
-        $migration = new Version20261128170000($this->connection, new NullLogger());
-        $migration->up(new Schema());
-        foreach ($migration->getSql() as $query) {
-            $statement = $query->getStatement() |> ltrim(...);
-            if (str_starts_with($statement, 'CREATE TABLE')) {
-                $this->connection->executeStatement($query->getStatement());
-            }
-        }
-        $series = $this->connection->fetchOne('SELECT id FROM tv_series');
-        $episode = Uuid::v7()->toString();
-        $video = Uuid::v7()->toString();
-        $placement = Uuid::v7()->toString();
-        $link = Uuid::v7()->toString();
-        $file = Uuid::v7()->toString();
-        $this->connection->insert('tv_episodes', ['id' => $episode, 'season_id' => $this->season->toString(), 'series_id' => $series, 'public_id' => (new PublicId())->toString(), 'episode_number' => 1, 'name' => 'Pilot']);
-        $this->connection->insert('videos', ['id' => $video, 'public_id' => (new PublicId())->toString(), 'hash' => 'original', 'probe' => '{"duration":120}']);
-        $this->connection->insert('video_placements', ['id' => $placement, 'library_id' => $this->library->toString(), 'series_id' => $series, 'video_id' => $video, 'relative_path' => 'pilot.mkv']);
-        $this->connection->insert('video_placement_episode', ['id' => $link, 'episode_id' => $episode, 'placement_id' => $placement]);
-        $this->connection->insert('library_file_index', ['id' => $file, 'library_id' => $this->library->toString(), 'path' => '/media/tv/pilot.mkv', 'hash' => 'original', 'available' => true]);
+        $episode = $this->insertEpisode($this->season->toString());
+        $video = $this->insertVideo('original', '{"duration":120}');
+        $link = $this->insertLink($this->insertPlacement($video, 'pilot.mkv'), $episode);
+        $file = $this->insertIndexedFile('/media/tv/pilot.mkv', 'original');
         $manager = ArtistImportIdentityRace::entityManager($this->connection);
         $decisions = new IntroDecisionStore($manager, new LibraryFileAvailability(new LibraryFileIndexRepository($manager)));
         $runs = new DbalIntroAnalysisRuns($this->connection, $decisions);
@@ -417,7 +355,7 @@ SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation'
         $writerPid = (int) $this->connection->fetchOne('SELECT pg_backend_pid()');
         $this->connection->beginTransaction();
         if ($change === 'move') {
-            $this->connection->fetchOne('SELECT id FROM tv_series WHERE id = ? FOR UPDATE', [$series]);
+            $this->connection->fetchOne('SELECT id FROM tv_series WHERE id = ? FOR UPDATE', [$this->series]);
         } else {
             $this->connection->fetchOne('SELECT id FROM library_file_index WHERE id = ? FOR UPDATE', [$file]);
         }
@@ -441,10 +379,7 @@ SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation'
             } while (microtime(true) < $deadline);
             self::assertTrue($waiting, 'Publication must wait for this uncommitted placement writer.');
             if ($change === 'move') {
-                $nextSeason = Uuid::v7()->toString();
-                $this->connection->insert('tv_seasons', ['id' => $nextSeason, 'series_id' => $series, 'season_number' => 2]);
-                $nextEpisode = Uuid::v7()->toString();
-                $this->connection->insert('tv_episodes', ['id' => $nextEpisode, 'season_id' => $nextSeason, 'series_id' => $series, 'public_id' => (new PublicId())->toString(), 'episode_number' => 1, 'name' => 'Replacement placement']);
+                $nextEpisode = $this->insertEpisode($this->insertSeason(2));
                 $this->connection->update('video_placement_episode', ['episode_id' => $nextEpisode], ['id' => $link]);
             } else {
                 $this->connection->update('library_file_index', ['hash' => 'replacement'], ['id' => $file]);
@@ -483,4 +418,53 @@ SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation'
         yield '100 full-length episodes' => [100];
     }
 
+    private function insertSeason(int $number): string
+    {
+        return $this->insertRow('tv_seasons', ['public_id' => new PublicId()->toString(), 'series_id' => $this->series, 'season_number' => $number]);
+    }
+
+    private function insertEpisode(string $season): string
+    {
+        return $this->insertRow('tv_episodes', [
+            'public_id' => new PublicId()->toString(), 'series_id' => $this->series, 'season_id' => $season, 'episode_number' => 1, 'name' => 'Pilot',
+        ]);
+    }
+
+    private function insertVideo(string $hash, string $probe = '{}'): string
+    {
+        return $this->insertRow('videos', [
+            'public_id' => new PublicId()->toString(), 'path' => '/media/tv/' . $hash . '.mkv', 'hash' => $hash, 'probe' => $probe,
+            'created_at' => 'now', 'updated_at' => 'now',
+        ]);
+    }
+
+    private function insertPlacement(string $video, string $path): string
+    {
+        return $this->insertRow('video_placements', [
+            'public_id' => new PublicId()->toString(), 'library_id' => $this->library->toString(), 'series_id' => $this->series,
+            'video_id' => $video, 'relative_path' => $path, 'created_at' => 'now',
+        ]);
+    }
+
+    private function insertLink(string $placement, string $episode): string
+    {
+        return $this->insertRow('video_placement_episode', ['placement_id' => $placement, 'episode_id' => $episode, 'sort_order' => 0]);
+    }
+
+    private function insertIndexedFile(string $path, string $hash): string
+    {
+        return $this->insertRow('library_file_index', [
+            'library_id' => $this->library->toString(), 'path' => $path, 'hash' => $hash,
+            'size' => 100, 'extension' => 'mkv', 'modified_at' => 1, 'discovered_at' => 'now', 'available' => 'true',
+        ]);
+    }
+
+    /** @param array<string, int|string> $values */
+    private function insertRow(string $table, array $values): string
+    {
+        $id = Uuid::v7()->toString();
+        $this->connection->insert($table, ['id' => $id, ...$values]);
+
+        return $id;
+    }
 }

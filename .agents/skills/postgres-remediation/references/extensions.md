@@ -33,7 +33,7 @@ data volume. `ALTER EXTENSION pgroonga UPDATE` ran over a direct owner connectio
 `pgroonga_list_broken_indexes()` returned no rows, and each of the five PGroonga
 indexes answered a `&@~` search through the index.
 
-[Version20261017000000](../../../../migrations/Version20261017000000.php)
+[Version20261223210000](../../../../migrations/Version20261223210000.php)
 creates `citext`, `ltree`, `pg_stat_statements`, `pg_trgm`, `pgcrypto`, `pgroonga`
 and `uuid-ossp`. Installation in the image, availability to CREATE EXTENSION,
 and installation in the selected database are distinct.

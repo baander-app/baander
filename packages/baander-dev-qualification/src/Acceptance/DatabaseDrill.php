@@ -35,6 +35,27 @@ use RuntimeException;
  */
 final class DatabaseDrill
 {
+    private const string PENDING_VERSION = 'Version20990101000000';
+    private const string PENDING_MIGRATION = <<<'PHP'
+        <?php
+
+        declare(strict_types=1);
+
+        namespace DoctrineMigrations;
+
+        use Doctrine\DBAL\Schema\Schema;
+        use Doctrine\Migrations\AbstractMigration;
+
+        final class %s extends AbstractMigration
+        {
+            public function up(Schema $schema): void
+            {
+                $this->addSql('CREATE TABLE development_pending_probe (id integer PRIMARY KEY)');
+            }
+        }
+
+        PHP;
+
     public static function check(bool $condition, string $message = 'Database drill assertion failed.'): void
     {
         if (!$condition) {
@@ -91,6 +112,21 @@ final class DatabaseDrill
         }
         unset($service);
         return $kept;
+    }
+
+    /**
+     * Copies the installed migrations and adds a pending one, whose path it returns. An installation
+     * may hold a single migration, so the drill cannot take its pending one from the checkout.
+     */
+    public static function targetMigrations(string $installed, string $target): string
+    {
+        PrivateDirectory::prepare($target);
+        foreach (glob($installed . '/Version*.php') ?: [] as $migration) {
+            self::check(copy($migration, $target . '/' . basename($migration)), 'The installed migrations cannot be copied.');
+        }
+        $pending = $target . '/' . self::PENDING_VERSION . '.php';
+        AtomicFile::write($pending, sprintf(self::PENDING_MIGRATION, self::PENDING_VERSION), 0644);
+        return $pending;
     }
 
     /** @param array<string,mixed> $model */
@@ -178,7 +214,8 @@ final class DatabaseDrill
                 $release['images'][$role] = ['reference' => $reference, 'resolvedId' => $imageMetadata[$reference]['Id'],
                     'capabilities' => [], 'daemonId' => $target->daemonId];
             }
-            $release['layout'] = ApplicationLayout::fromImage($imageMetadata[$applicationReference])->toArray();
+            $layout = ApplicationLayout::fromImage($imageMetadata[$applicationReference]);
+            $release['layout'] = $layout->toArray();
             $instance = new InstanceBootstrap($store, $runner)->configure($instance);
             $runtime = new ComposeRuntime($store, $runner);
             $environment = $runtime->environment($instance);
@@ -197,12 +234,16 @@ final class DatabaseDrill
             AtomicFile::writeJson($instance['compose_file'], $compose);
             $database = new VerifiedDrillDatabase($store, $runner);
             $database->drillDocker = $docker;
-            $migrationFiles = glob($release['source'] . '/migrations/Version*.php') ?: [];
-            sort($migrationFiles, SORT_STRING);
-            self::check(count($migrationFiles) >= 2, 'the drill needs an existing migration followed by a pending target migration');
-            $runner->expectedVersions = array_map(static fn(string $path): string => 'DoctrineMigrations\\' . basename($path, '.php'), $migrationFiles);
-            $sourceVersion = $runner->expectedVersions[count($migrationFiles) - 2];
-            $pendingVersion = $runner->expectedVersions[count($migrationFiles) - 1];
+            // The target release is the checkout with one more migration, which the drill rehearses.
+            $installedImage = $release['images']['app_image']['resolvedId'];
+            $release['source'] = $root . '/target';
+            $pendingMigration = self::targetMigrations(getcwd() . '/migrations', $release['source'] . '/migrations');
+            $runner->expectedVersions = array_map(
+                static fn(string $path): string => 'DoctrineMigrations\\' . basename($path, '.php'),
+                glob($release['source'] . '/migrations/Version*.php') ?: [],
+            );
+            $pendingVersion = 'DoctrineMigrations\\' . basename($pendingMigration, '.php');
+            self::check(count($runner->expectedVersions) >= 2 && array_last($runner->expectedVersions) === $pendingVersion, 'The drill needs an installed migration before its pending one.');
             $ledger = new ResourceLedger($root . '/drill-resources.json', $docker, $commandEnvironment);
             $ledger->scoped(function () use (
                 $docker,
@@ -212,7 +253,10 @@ final class DatabaseDrill
                 $database,
                 $instance,
                 $release,
-                $sourceVersion,
+                $installedImage,
+                &$targetImage,
+                $pendingMigration,
+                $layout,
                 $environment,
                 $store,
                 $runner,
@@ -225,6 +269,10 @@ final class DatabaseDrill
                 foreach (['database', 'redis', 'var', 'secrets', 'storage', 'conversions', 'transcode_state'] as $key) {
                     $ledger->create(ResourceKind::Volume, $model['volumes'][$key]['name'], []);
                 }
+                $ledger->create(ResourceKind::Container, $name . '-target', ['--network', 'none', '--entrypoint', '/bin/true', $installedImage]);
+                $docker->run(['cp', $pendingMigration, $name . '-target:' . $layout->path('migrations/' . basename($pendingMigration))]);
+                $targetImage = $docker->run(['commit', $name . '-target'])->stdout |> trim(...);
+                $release['images']['app_image']['resolvedId'] = $targetImage;
                 $postgres = self::createService($ledger, $docker, $model, 'postgres', $name, $name, $instance['compose_file']);
                 $sourceRedis = self::createService($ledger, $docker, $model, 'redis', $name, $name, $instance['compose_file']);
                 // The entrypoint's initialisation server listens on the socket only and then shuts
@@ -266,7 +314,7 @@ final class DatabaseDrill
                     array_push($migrationArguments, '--env', $key);
                 }
                 DisposableContainer::run($docker, $root . '/source-migration-resources.json', ['--network', $name, '--user', '0:0', ...$migrationArguments,
-                    '--entrypoint', 'php', $release['images']['app_image']['resolvedId'], '-d', 'memory_limit=512M', 'bin/console', 'doctrine:migrations:migrate', $sourceVersion, '--no-interaction', '--env=prod'], $commandEnvironment, $tooling->budgets->seconds('cleanup'), timeout: null, containerEnvironment: $migrationEnv);
+                    '--entrypoint', 'php', $installedImage, '-d', 'memory_limit=512M', 'bin/console', 'doctrine:migrations:migrate', '--no-interaction', '--env=prod'], $commandEnvironment, $tooling->budgets->seconds('cleanup'), timeout: null, containerEnvironment: $migrationEnv);
                 self::sql($docker, $postgres, "CREATE TABLE development_checkpoint_probe(id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, value text); INSERT INTO development_checkpoint_probe(value) VALUES ('retained library identity'); CREATE INDEX development_checkpoint_probe_search ON development_checkpoint_probe USING pgroonga(value);");
                 $catalog = $database->inspect($instance, $release);
                 self::check($catalog['versions'] === array_slice($runner->expectedVersions, 0, -1));
@@ -398,6 +446,9 @@ final class DatabaseDrill
                 echo "PASS: actual checkpoint and isolated pending migration rehearsal plus idempotent second pass; unchanged source migration history; deterministic catalogs, archive integrity, PGroonga and sequence restore; private identity and six state archives; stopped Redis AOF restore with unchanged expiry and expired-key removal.\n";
             }, $tooling->budgets->seconds('cleanup'));
         } finally {
+            if (isset($docker, $targetImage)) {
+                $docker->run(['image', 'rm', $targetImage], check: false);
+            }
             $retainedReceipt = false;
             foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
                 if ($file->isFile() && str_ends_with($file->getFilename(), '.json')) {

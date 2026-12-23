@@ -10,15 +10,11 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Schema\Schema;
-use Doctrine\ORM\EntityManager;
-use DoctrineMigrations\Version20261130175100;
-use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Doctrine\DBAL\Exception\DriverException;
-
-require_once dirname(__DIR__, 2) . '/migrations/Version20261130175100.php';
+use Doctrine\ORM\EntityManager;
+use PHPUnit\Framework\TestCase;
 
 final class PersonalMovieCollectionPersistenceTest extends TestCase
 {
@@ -26,29 +22,41 @@ final class PersonalMovieCollectionPersistenceTest extends TestCase
     private EntityManager $manager;
     private string $schema;
     private Uuid $owner;
+    private Uuid $library;
     private PersonalMovieCollectionRepository $repository;
 
     protected function setUp(): void
     {
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
-            self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
+            self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to migrated disposable PostgreSQL.');
         }
         $this->schema = 'movie_collection_' . bin2hex(random_bytes(6));
         $this->connection = ArtistImportIdentityRace::connect('public');
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        $this->connection->executeStatement('CREATE TABLE users (id UUID PRIMARY KEY)');
-        $this->connection->executeStatement('CREATE TABLE movies (id UUID PRIMARY KEY, public_id VARCHAR(21) NOT NULL UNIQUE)');
-        ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, 'query_change_inbox');
-        $migration = new Version20261130175100($this->connection, new NullLogger());
-        $migration->up(new Schema());
-        foreach ($migration->getSql() as $query) {
-            $this->connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-        }
+        FixtureTables::copy($this->connection, [
+            'users',
+            'libraries',
+            'movies',
+            'personal_movie_collections',
+            'personal_movie_collection_items',
+            'query_change_inbox',
+        ]);
+        FixtureTables::copyTriggers($this->connection, ['personal_movie_collections']);
         $this->manager = ArtistImportIdentityRace::entityManager($this->connection);
         $this->repository = new PersonalMovieCollectionRepository($this->manager);
         $this->owner = Uuid::v7();
-        $this->connection->insert('users', ['id' => $this->owner], ['uuid']);
+        $this->connection->executeStatement(
+            "INSERT INTO users (id, public_id, name, created_at, updated_at) VALUES (?, ?, 'Owner', now(), now())",
+            [$this->owner, new PublicId()],
+            ['uuid', 'public_id'],
+        );
+        $this->library = Uuid::v7();
+        $this->connection->executeStatement(
+            "INSERT INTO libraries (id, public_id, name, slug, path, type, created_at, updated_at) VALUES (?, ?, 'Movies', 'movies', '/media/movies', 'movie', now(), now())",
+            [$this->library, new PublicId()],
+            ['uuid', 'public_id'],
+        );
     }
 
     protected function tearDown(): void
@@ -159,7 +167,11 @@ final class PersonalMovieCollectionPersistenceTest extends TestCase
     private function movie(): PublicId
     {
         $id = new PublicId();
-        $this->connection->insert('movies', ['id' => Uuid::v7(), 'public_id' => $id], ['uuid', 'public_id']);
+        $this->connection->executeStatement(
+            "INSERT INTO movies (id, public_id, library_id, title, created_at, updated_at) VALUES (?, ?, ?, 'Movie', now(), now())",
+            [Uuid::v7(), $id, $this->library],
+            ['uuid', 'public_id', 'uuid'],
+        );
         return $id;
     }
 }

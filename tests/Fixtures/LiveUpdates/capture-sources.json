@@ -411,13 +411,6 @@
     },
     {
       "parent": "users",
-      "child": "audio_preferences",
-      "foreign_key": "user_id",
-      "action": "CASCADE",
-      "capture": "before-parent-delete"
-    },
-    {
-      "parent": "users",
       "child": "country_subscriptions",
       "foreign_key": "user_id",
       "action": "CASCADE",
@@ -490,6 +483,13 @@
       "parent": "users",
       "child": "download_estimates",
       "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "videos",
+      "child": "download_estimates",
+      "foreign_key": "video_id",
       "action": "CASCADE",
       "capture": "child-row-or-exempt"
     },
@@ -634,13 +634,6 @@
       "capture": "child-row-or-exempt"
     },
     {
-      "parent": "users",
-      "child": "layout_preferences",
-      "foreign_key": "user_id",
-      "action": "CASCADE",
-      "capture": "before-parent-delete"
-    },
-    {
       "parent": "libraries",
       "child": "library_provider_orders",
       "foreign_key": "library_id",
@@ -702,20 +695,6 @@
       "foreign_key": "user_id",
       "action": "CASCADE",
       "capture": "before-parent-delete"
-    },
-    {
-      "parent": "movie_directors",
-      "child": "movie_director_credits",
-      "foreign_key": "director_id",
-      "action": "CASCADE",
-      "capture": "child-row-or-exempt"
-    },
-    {
-      "parent": "movies",
-      "child": "movie_director_credits",
-      "foreign_key": "movie_id",
-      "action": "CASCADE",
-      "capture": "child-row-or-exempt"
     },
     {
       "parent": "movies",
@@ -886,20 +865,6 @@
       "capture": "child-row-or-exempt"
     },
     {
-      "parent": "party_sessions",
-      "child": "party_members",
-      "foreign_key": "session_id",
-      "action": "CASCADE",
-      "capture": "child-row-or-exempt"
-    },
-    {
-      "parent": "users",
-      "child": "party_members",
-      "foreign_key": "user_id",
-      "action": "CASCADE",
-      "capture": "child-row-or-exempt"
-    },
-    {
       "parent": "users",
       "child": "party_sessions",
       "foreign_key": "host_user_id",
@@ -1020,27 +985,6 @@
     },
     {
       "parent": "users",
-      "child": "party_sessions",
-      "foreign_key": "host_user_id",
-      "action": "CASCADE",
-      "capture": "child-row-or-exempt"
-    },
-    {
-      "parent": "transcode_jobs",
-      "child": "party_sessions",
-      "foreign_key": "transcode_job_id",
-      "action": "SET NULL",
-      "capture": "child-row-or-exempt"
-    },
-    {
-      "parent": "videos",
-      "child": "party_sessions",
-      "foreign_key": "video_id",
-      "action": "CASCADE",
-      "capture": "child-row-or-exempt"
-    },
-    {
-      "parent": "users",
       "child": "passkeys",
       "foreign_key": "user_id",
       "action": "CASCADE",
@@ -1096,11 +1040,11 @@
       "capture": "child-row-or-exempt"
     },
     {
-      "parent": "users",
-      "child": "player_preferences",
-      "foreign_key": "user_id",
+      "parent": "playback_destinations",
+      "child": "playback_destination_incarnations",
+      "foreign_key": "destination_id,user_id",
       "action": "CASCADE",
-      "capture": "before-parent-delete"
+      "capture": "child-row-or-exempt"
     },
     {
       "parent": "playlists",
@@ -1467,20 +1411,6 @@
       "capture": "child-row-or-exempt"
     },
     {
-      "parent": "users",
-      "child": "user_accent_colors",
-      "foreign_key": "user_id",
-      "action": "CASCADE",
-      "capture": "before-parent-delete"
-    },
-    {
-      "parent": "users",
-      "child": "user_favorites",
-      "foreign_key": "user_id",
-      "action": "CASCADE",
-      "capture": "before-parent-delete"
-    },
-    {
       "parent": "libraries",
       "child": "user_library_access",
       "foreign_key": "library_id",
@@ -1504,13 +1434,6 @@
     {
       "parent": "users",
       "child": "user_sidebar_configs",
-      "foreign_key": "user_id",
-      "action": "CASCADE",
-      "capture": "before-parent-delete"
-    },
-    {
-      "parent": "users",
-      "child": "user_theme_moods",
       "foreign_key": "user_id",
       "action": "CASCADE",
       "capture": "before-parent-delete"
@@ -1582,6 +1505,13 @@
       "parent": "users",
       "child": "companion_associations",
       "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "devices",
+      "child": "companion_associations",
+      "foreign_key": "device_id,user_id",
       "action": "CASCADE",
       "capture": "child-row-or-exempt"
     },
@@ -1674,13 +1604,13 @@
     },
     {
       "table": "query_change_inbox",
-      "mapping": "migrations/Version20261030210000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "excluded",
       "reason": "Transactional freshness hints; recapturing them would recursively amplify publication."
     },
     {
       "table": "query_scope_revision",
-      "mapping": "migrations/Version20261030210000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "excluded",
       "reason": "Durable projection counters and deletion tombstones; these are freshness infrastructure, not query producers."
     },
@@ -1745,12 +1675,6 @@
       "response_cache": "authoritative-read"
     },
     {
-      "table": "audio_preferences",
-      "mapping": "migrations/Version20261017000000.php",
-      "classification": "excluded",
-      "reason": "A forward migration moves this table into the captured user_settings store and drops it."
-    },
-    {
       "table": "audio_rendition_runtime",
       "mapping": "src/Transcode/Infrastructure/Doctrine/Entity/AudioRenditionRuntimeEntity.php",
       "classification": "capture",
@@ -1788,19 +1712,19 @@
     },
     {
       "table": "domain_event_outbox",
-      "mapping": "migrations/Version20261017000000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "excluded",
       "reason": "Semantic event transport; capture downstream authoritative rows, not publication bookkeeping."
     },
     {
       "table": "domain_event_outbox_delivery",
-      "mapping": "migrations/Version20261017000000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "excluded",
       "reason": "Delivery retries and leases are internal; capture would amplify publication recursively."
     },
     {
       "table": "domain_event_outbox_receipt",
-      "mapping": "migrations/Version20261017000000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "excluded",
       "reason": "Consumer idempotency receipts have no browser query."
     },
@@ -1902,7 +1826,7 @@
     },
     {
       "table": "failed_messages",
-      "mapping": "migrations/Version20261017000000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "body", "headers", "queue_name", "created_at", "available_at", "delivered_at"],
@@ -1983,12 +1907,6 @@
       "scope_routes": ["admin"],
       "readers": ["src/Shared/Infrastructure/Messenger/JobMonitorService.php"],
       "response_cache": "authoritative-read"
-    },
-    {
-      "table": "layout_preferences",
-      "mapping": "migrations/Version20261017000000.php",
-      "classification": "excluded",
-      "reason": "A forward migration moves this table into the captured user_settings store and drops it."
     },
     {
       "table": "libraries",
@@ -2158,18 +2076,6 @@
       "scope_routes": ["collection"],
       "readers": ["src/Catalog/Infrastructure/Doctrine/Repository/MovieRepository.php"],
       "response_cache": "authoritative-read"
-    },
-    {
-      "table": "movie_director_credits",
-      "mapping": "migrations/Version20261121143000.php",
-      "classification": "excluded",
-      "reason": "Director-only credits that Version20261121194500 copies into movie_person_credits before dropping the table; no current schema holds it."
-    },
-    {
-      "table": "movie_directors",
-      "mapping": "migrations/Version20261121143000.php",
-      "classification": "excluded",
-      "reason": "Director identities that Version20261121194500 copies into people and person_external_ids before dropping the table; no current schema holds it."
     },
     {
       "table": "movie_person_credit_state",
@@ -2352,12 +2258,6 @@
       "reason": "Pending party join requests read only by the party handlers; the current web application has no party query consumer."
     },
     {
-      "table": "party_members",
-      "mapping": "migrations/Version20261017000000.php",
-      "classification": "excluded",
-      "reason": "Party membership rows that Version20261212140000 drops with their parties; party_participants replaces the table and no current schema holds it."
-    },
-    {
       "table": "party_participants",
       "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyParticipantEntity.php",
       "classification": "excluded",
@@ -2476,12 +2376,6 @@
       "mapping": "src/Session/Infrastructure/Doctrine/Entity/PlaybackTransferEntity.php",
       "classification": "excluded",
       "reason": "Transfer attempt fencing and replay identity; the session snapshot relay publishes the current transfer state and no HTTP query family refetches it."
-    },
-    {
-      "table": "player_preferences",
-      "mapping": "migrations/Version20261017000000.php",
-      "classification": "excluded",
-      "reason": "A forward migration moves this table into the captured user_settings store and drops it."
     },
     {
       "table": "playlist_collaborators",
@@ -2629,7 +2523,7 @@
     },
     {
       "table": "scheduler_occurrence_executions",
-      "mapping": "migrations/Version20261017000000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["occurrence_id", "job_id", "attempt_id", "deployment_namespace", "deployment_boot_id", "deployment_epoch", "started_at", "returned_at"],
@@ -2641,7 +2535,7 @@
     },
     {
       "table": "scheduler_occurrences",
-      "mapping": "migrations/Version20261017000000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "job_id", "scheduled_for", "origin", "job_type", "command", "dispatch_after", "dispatch_token", "dispatched_at", "created_at", "public_id", "job_public_id"],
@@ -2910,18 +2804,6 @@
       "reason": "Video placement storage; library-scoped video views refresh through catalog hints and visible sampling."
     },
     {
-      "table": "user_accent_colors",
-      "mapping": "migrations/Version20261017000000.php",
-      "classification": "excluded",
-      "reason": "A forward migration moves this table into the captured user_settings store and drops it."
-    },
-    {
-      "table": "user_favorites",
-      "mapping": "migrations/Version20261017000000.php",
-      "classification": "excluded",
-      "reason": "A forward migration makes these favorites loves of their songs, albums and artists and drops the table."
-    },
-    {
       "table": "user_library_access",
       "mapping": "src/Library/Infrastructure/Doctrine/Entity/UserLibraryAccessEntity.php",
       "classification": "capture",
@@ -2956,12 +2838,6 @@
       "scope_routes": ["user"],
       "readers": ["src/UserPreference/Infrastructure/Doctrine/Repository/SidebarConfigDoctrineRepository.php"],
       "response_cache": "authoritative-read"
-    },
-    {
-      "table": "user_theme_moods",
-      "mapping": "migrations/Version20261017000000.php",
-      "classification": "excluded",
-      "reason": "A forward migration moves this table into the captured user_settings store and drops it."
     },
     {
       "table": "users",
@@ -3015,31 +2891,31 @@
     },
     {
       "table": "worker_deployment_boots",
-      "mapping": "migrations/Version20261018130000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "excluded",
       "reason": "Internal boot fencing; runtime dashboard reads sampled worker state."
     },
     {
       "table": "worker_deployment_containers",
-      "mapping": "migrations/Version20261017000000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "excluded",
       "reason": "Internal deployment ownership; runtime dashboard reads sampled worker state."
     },
     {
       "table": "worker_deployment_creations",
-      "mapping": "migrations/Version20261017000000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "excluded",
       "reason": "Internal deployment intent; runtime dashboard reads sampled worker state."
     },
     {
       "table": "worker_deployment_leases",
-      "mapping": "migrations/Version20261017000000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "excluded",
       "reason": "Internal deployment fencing and heartbeat; never publish lease renewals."
     },
     {
       "table": "worker_deployment_retirements",
-      "mapping": "migrations/Version20261017000000.php",
+      "mapping": "migrations/Version20261223210000.php",
       "classification": "excluded",
       "reason": "Internal deployment drain coordination; no browser resource query."
     }

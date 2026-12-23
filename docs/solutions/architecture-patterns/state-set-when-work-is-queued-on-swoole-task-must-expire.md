@@ -41,8 +41,8 @@ Anything written when work is queued on `swoole_task`, and cleared only when tha
 1. **It expires.** Store an expiry, not just a flag. A holder that is still working renews it; a holder that is gone stops renewing, and the state lapses.
 2. **It is fenced.** Give each holder an ID and carry that ID in the message. Renew, complete and fail only `WHERE claim_id = :claim`. A holder whose claim was taken over then fails its next renewal and stops, instead of overwriting the new holder's state.
 
-The library scan claim now does both (original migration `Version20261008200000`;
-the current fresh-install schema is in `migrations/Version20261017000000.php`):
+The library scan claim now does both (its columns are in
+`migrations/Version20261223210000.php`):
 
 - `libraries.claim_id`, `claim_expires_at` and `claim_kind` hold the claim (renamed from `scan_claim_*` on 2026-10-10, when deletes with files began to hold the library too). A check constraint ties `scan_status = 'scanning'` to a `scan` claim; a `delete` claim leaves the scan status alone.
 - The lease is 15 minutes (`LibraryScanClaims::DEFAULT_LEASE_SECONDS = 900`), measured on the database clock: `claim_expires_at = clock_timestamp() + make_interval(secs => :lease)` (`LibraryRepository`'s claim and renew statements).

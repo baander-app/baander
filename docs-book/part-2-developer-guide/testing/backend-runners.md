@@ -342,16 +342,16 @@ The `functional` preset (`php scripts/test.php run functional`) passes its argum
 to the backend coordinator. Functional and integration files in the selection
 therefore run on isolated PostgreSQL/Redis stacks with a fresh copy of the checkout,
 and Doctrine migrations run twice on each stack before PHPUnit starts. With no arguments the preset selects `tests/Functional`.
-A fresh database executes `Version20261017000000` and all forward migrations in
-`migrations/` (currently through `Version20261117130000`); the second run checks that
-recorded migrations leave no pending work. The paired-deployment migration must also
-reject unresolved or inconsistent singleton history and preserve confirmed retirement
-records.
+A fresh database executes `Version20261223210000`, which creates the whole schema, and any
+migration after it; the second run checks that recorded migrations leave no pending
+work.
 Integration tests and runtime fixtures use
-`tests/Support/FinalSchemaBootstrap.php` to create the same final schema by applying
-the current migration files in timestamp order. Isolated-schema fixtures require
-their own schema to be empty and reuse extensions already provisioned in the
-database.
+`tests/Support/FinalSchemaBootstrap.php` to create the same schema by applying the
+migration files in timestamp order. Isolated-schema fixtures require their own schema
+to be empty and reuse extensions already provisioned in the database. A test that
+needs only a few tables copies them from the migrated `public` schema with
+`tests/Support/FixtureTables.php`: their checks, their indexes except PGroonga's and
+the foreign keys between them, and on request their triggers.
 
 To check playlist persistence conflicts, run:
 
@@ -363,9 +363,9 @@ The concurrency test opens independent PostgreSQL sessions to check competing
 playlist writes, collaborator additions, reorders and cascaded membership removal,
 and verifies that a losing save rolls back without replacing the winner. The
 firewall test checks revision validation and stale-reorder responses alongside
-the existing permission matrix. The migration test covers fresh initialization, a
-populated database upgraded with its playlists intact, and a repeat run with no
-pending work.
+the existing permission matrix. The migration test covers fresh initialization, the
+refusal of a database that already holds objects, and a repeat run with no pending
+work.
 
 
 The functional runner also supplies the isolated PostgreSQL/Redis environment
@@ -385,9 +385,9 @@ runs do not verify production bearer-token or DPoP authentication. The full-suit
 qualification checkpoint above records the verified selection.
 
 New migrations use `VersionYYYYMMDDHHMMSS` and normal timestamp ordering after
-`Version20261017000000`. The initial migration is irreversible. Its empty-target
+`Version20261223210000`. The initial migration is irreversible. Its empty-target
 guard rejects existing user objects while initialization is pending, and the
-unknown-history guard rejects records from the former chain. Neither ordinary
+unknown-history guard rejects records of the migrations it replaced. Neither ordinary
 confirmation nor `--no-interaction` bypasses these checks. See the
 [manual reset procedure](../../part-1-operator-guide/maintenance/upgrading.md#manual-reset-of-an-existing-database)
 for an existing database; a reset needs explicit owner approval for that target.

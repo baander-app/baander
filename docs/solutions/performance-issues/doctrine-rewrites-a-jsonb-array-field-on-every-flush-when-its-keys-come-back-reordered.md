@@ -31,8 +31,8 @@ scan, and the capture trigger published a change for each one.
 - Worker measurement inside a test transaction: a scan of 3 unchanged backups sent
   9 statements, 3 of them UPDATEs. After the fix it sent 4 statements and no
   UPDATE.
-- The live-update capture trigger on `library_disc_backups` (migration
-  `Version20261202150000`) fired once per backup per scan.
+- The live-update capture trigger on `library_disc_backups` fired once per backup per
+  scan.
 - Disc title placements (`raw_parse`) showed the same pattern on repeat disc
   ingests.
 

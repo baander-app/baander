@@ -27,22 +27,12 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Schema\Schema;
 use Doctrine\ORM\EntityManager;
-use DoctrineMigrations\Version20261121194700;
-use DoctrineMigrations\Version20261128123000;
-use DoctrineMigrations\Version20261128123600;
-use DoctrineMigrations\Version20261128124500;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
-
-require_once dirname(__DIR__, 2) . '/migrations/Version20261121194700.php';
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128123000.php';
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128123600.php';
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128124500.php';
 
 final class VideoMatchApplyStructureTest extends TestCase
 {
@@ -64,25 +54,9 @@ final class VideoMatchApplyStructureTest extends TestCase
         $this->connection = ArtistImportIdentityRace::connect('public');
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach (['libraries', 'videos', 'movies'] as $table) {
-            ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, $table);
-        }
-        $this->connection->executeStatement('CREATE TABLE people (id UUID PRIMARY KEY)');
-        $this->connection->executeStatement('CREATE TABLE images (id UUID PRIMARY KEY)');
-        foreach ([
-            Version20261121194700::class,
-            Version20261128123000::class,
-            Version20261128123600::class,
-            Version20261128124500::class,
-        ] as $migrationClass) {
-            $migration = new $migrationClass($this->connection, new NullLogger());
-            $migration->up(new Schema());
-            $this->connection->transactional(static function (Connection $connection) use ($migration): void {
-                foreach ($migration->getSql() as $query) {
-                    $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-                }
-            });
-        }
+        FixtureTables::copy($this->connection, [
+            'libraries', 'videos', 'movies', 'tv_series', 'tv_seasons', 'tv_episodes', 'video_placements', 'video_placement_episode',
+        ]);
         $this->manager = ArtistImportIdentityRace::entityManager($this->connection);
         $this->catalog = new TvCatalogRepository($this->manager);
         $this->library = new LibraryEntity('TV structure', 'tv-structure', '/media/baander.app/tv', 'tv_show', 'local');

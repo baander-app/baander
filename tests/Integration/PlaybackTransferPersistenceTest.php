@@ -31,11 +31,8 @@ use App\Tests\Support\FinalSchemaBootstrap;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Schema\Schema;
 use Doctrine\ORM\EntityManager;
-use DoctrineMigrations\Version20261101190000;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 
 require_once dirname(__DIR__) . '/Fixtures/Session/playback-concurrent-transfer.php';
 
@@ -2842,42 +2839,5 @@ final class PlaybackTransferPersistenceTest extends TestCase
         $command = $this->pending($service, $owner, $target)['commands'][0];
         $this->expectException(DriverException::class);
         $this->observer->executeStatement("UPDATE playback_commands SET rejection_reason='unknown' WHERE id=?", [$command['id']]);
-    }
-
-    public function testAdditiveMigrationPreservesPopulatedSessionAndMapsOnlyItsOwnedDevice(): void
-    {
-        $connection = $this->manager->getConnection();
-        $connection->beginTransaction();
-        $schemaName = 'playback_migration_' . bin2hex(random_bytes(5));
-        $connection->executeStatement('CREATE SCHEMA ' . $schemaName);
-        $connection->executeStatement('SET LOCAL search_path TO ' . $schemaName . ', public');
-        $owner = new Uuid()->toString();
-        $device = new Uuid()->toString();
-        $session = new Uuid()->toString();
-        $publicId = new PublicId()->toString();
-        $queue = [new PublicId()->toString(), new PublicId()->toString()];
-        $connection->executeStatement('CREATE TABLE users(id uuid PRIMARY KEY)');
-        $connection->executeStatement('CREATE TABLE devices(id uuid PRIMARY KEY,public_id text NOT NULL,user_id uuid NOT NULL,device_id uuid NOT NULL,name text,created_at timestamptz NOT NULL)');
-        $connection->executeStatement("CREATE TABLE listening_sessions(id uuid PRIMARY KEY,public_id text NOT NULL,user_id uuid NOT NULL UNIQUE,active_device_id uuid,queue jsonb NOT NULL,current_track_index integer NOT NULL,position double precision NOT NULL,playback_state text NOT NULL,created_at timestamptz NOT NULL,updated_at timestamptz NOT NULL,last_used_at timestamptz)");
-        $connection->executeStatement('INSERT INTO users VALUES(:id)', ['id' => $owner]);
-        $connection->executeStatement("INSERT INTO devices VALUES(:id,:publicId,:owner,:device,'Preserved browser',CURRENT_TIMESTAMP)", ['id' => new Uuid()->toString(), 'publicId' => new PublicId()->toString(), 'owner' => $owner, 'device' => $device]);
-        $connection->executeStatement("INSERT INTO listening_sessions VALUES(:id,:publicId,:owner,:device,CAST(:queue AS jsonb),1,83.125,'paused',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL)", ['id' => $session, 'publicId' => $publicId, 'owner' => $owner, 'device' => $device, 'queue' => json_encode($queue, JSON_THROW_ON_ERROR)]);
-        require_once dirname(__DIR__, 2) . '/migrations/Version20261101190000.php';
-        $migration = new Version20261101190000($connection, new NullLogger());
-        $migration->up(new Schema());
-        foreach ($migration->getSql() as $query) {
-            $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-        }
-        $row = $connection->fetchAssociative('SELECT * FROM listening_sessions');
-        self::assertIsArray($row);
-        self::assertSame($session, $row['id']);
-        self::assertSame($publicId, $row['public_id']);
-        self::assertSame($queue, json_decode($row['queue'], true, 512, JSON_THROW_ON_ERROR));
-        self::assertSame(83.125, (float) $row['position']);
-        self::assertSame(['kind' => 'song', 'publicId' => $queue[1]], json_decode($row['media'], true, 512, JSON_THROW_ON_ERROR));
-        self::assertNotNull($row['selected_destination_id']);
-        self::assertNull($row['active_incarnation_id']);
-        self::assertSame(0, (int) $connection->fetchOne('SELECT count(*) FROM playback_destination_incarnations'));
-        $connection->rollBack();
     }
 }

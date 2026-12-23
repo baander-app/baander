@@ -29,7 +29,7 @@ use App\Shared\Application\Port\SystemSettingStoreInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\ArrayParameterType;
-use DoctrineMigrations\Version20261017000000;
+use DoctrineMigrations\Version20261223210000;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -41,6 +41,8 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
+require_once dirname(__DIR__, 2) . '/migrations/Version20261223210000.php';
+
 /**
  * The daily recommendation schedule runs through the scheduler's occurrence path, and
  * generation runs overlap, on the fully migrated disposable PostgreSQL inside one
@@ -50,14 +52,15 @@ final class RecommendationScheduleTest extends TestCase
 {
     use OwnershipPersistenceHarness;
 
+    private const array GENERATION = Version20261223210000::SCHEDULED_JOBS['generate-recommendations'];
+
     public function testFreshInstallHasTheDailyGenerationJob(): void
     {
-        self::loadMigration();
         self::assertSame([
             'name' => 'Generate recommendations',
             'expression' => '0 4 * * *',
             'job_type' => 'messenger',
-            'command' => Version20261017000000::GENERATION_COMMAND,
+            'command' => self::GENERATION['command'],
             'status' => 'active',
             'parameters' => '{"mode":"incremental","automatic":true}',
             'evaluated_through' => null,
@@ -66,22 +69,22 @@ final class RecommendationScheduleTest extends TestCase
 
         $registry = $this->kernel->getContainer()->get('test.service_container')->get(SchedulerRegistry::class);
         self::assertInstanceOf(SchedulerRegistry::class, $registry);
-        self::assertTrue($registry->isMessengerCommandAllowed(Version20261017000000::GENERATION_COMMAND));
+        self::assertTrue($registry->isMessengerCommandAllowed(self::GENERATION['command']));
         self::assertSame(
             ['mode' => 'string', 'automatic' => 'bool'],
             array_map(
                 static fn (array $definition): string => $definition['type'],
-                $registry->getMessengerParameterSchema(Version20261017000000::GENERATION_COMMAND),
+                $registry->getMessengerParameterSchema(self::GENERATION['command']),
             ),
         );
 
         $publicId = $this->manager->getConnection()->fetchOne(
             'SELECT public_id FROM scheduled_jobs WHERE id = ?',
-            [Version20261017000000::GENERATION_JOB_ID],
+            [self::GENERATION['id']],
         );
         self::assertIsString($publicId);
         self::assertSame($publicId, PublicId::fromString($publicId)->toString());
-        self::assertNotSame(Version20261017000000::GENERATION_JOB_ID, $publicId);
+        self::assertNotSame(self::GENERATION['id'], $publicId);
     }
 
     public function testScheduledOccurrenceGeneratesWhileTheToggleIsOn(): void
@@ -199,14 +202,13 @@ final class RecommendationScheduleTest extends TestCase
     /** The scheduler worker's path for one due minute of the seeded job. */
     private function runScheduledOccurrence(): void
     {
-        self::loadMigration();
         $container = $this->kernel->getContainer()->get('test.service_container');
         $jobs = $container->get(ScheduledJobPortInterface::class);
         $handler = $container->get(ExecuteScheduledJobHandler::class);
         self::assertInstanceOf(ScheduledJobPortInterface::class, $jobs);
         self::assertInstanceOf(ExecuteScheduledJobHandler::class, $handler);
 
-        $job = $jobs->getById(Uuid::fromString(Version20261017000000::GENERATION_JOB_ID));
+        $job = $jobs->getById(Uuid::fromString(self::GENERATION['id']));
         self::assertNotNull($job);
         $handler->executeOccurrence(new SchedulerOccurrence(
             Uuid::generate(),
@@ -231,10 +233,9 @@ final class RecommendationScheduleTest extends TestCase
 
     private function lastResult(): ?string
     {
-        self::loadMigration();
         $result = $this->manager->getConnection()->fetchOne(
             'SELECT last_result FROM scheduled_jobs WHERE id = ?',
-            [Version20261017000000::GENERATION_JOB_ID],
+            [self::GENERATION['id']],
         );
 
         return $result === null ? null : (string) $result;
@@ -250,13 +251,7 @@ final class RecommendationScheduleTest extends TestCase
                            AND to_char(next_run_at AT TIME ZONE 'UTC', 'HH24:MI:SS') = '04:00:00' AS next_run_is_a_0400_utc
                 FROM scheduled_jobs WHERE id = ?
                 SQL,
-            [Version20261017000000::GENERATION_JOB_ID],
+            [self::GENERATION['id']],
         );
-    }
-
-    /** Migration classes are not autoloaded. */
-    private static function loadMigration(): void
-    {
-        require_once dirname(__DIR__, 2) . '/migrations/Version20261017000000.php';
     }
 }

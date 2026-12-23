@@ -8,16 +8,15 @@ use App\Auth\Domain\Event\UserRegistered;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Infrastructure\Event\OutboxEventDispatcher;
+use App\Tests\Support\FinalSchemaBootstrap;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Uid\Uuid;
 
@@ -41,29 +40,7 @@ final class CommittedCaptureTest extends TestCase
         foreach ([$this->writer, $this->observer] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        $files = glob(dirname(__DIR__, 3) . '/migrations/Version*.php');
-        sort($files, SORT_STRING);
-        foreach ($files as $file) {
-            if (basename($file) === 'Version20261030210000.php') {
-                $existing = $this->user();
-            }
-            require_once $file;
-            $class = 'DoctrineMigrations\\' . basename($file, '.php');
-            $migration = new $class($this->writer, new NullLogger());
-            $migration->up(new Schema());
-            $this->writer->transactional(static function (Connection $connection) use ($migration): void {
-                foreach ($migration->getSql() as $query) {
-                    $sql = $query->getStatement();
-                    if (preg_match('/\ACREATE EXTENSION\b/i', ltrim($sql)) !== 1) {
-                        $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-                    }
-                }
-            });
-        }
-        if (isset($existing)) {
-            self::assertSame('Fixture', $this->observer->fetchOne('SELECT name FROM users WHERE id = ?', [$existing]));
-            self::assertSame(0, $this->pendingCount(), 'Installing capture preserves existing data without fabricating changes.');
-        }
+        FinalSchemaBootstrap::bootstrap($this->writer);
     }
 
     protected function tearDown(): void

@@ -14,21 +14,12 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Schema\Schema;
-use Doctrine\Migrations\AbstractMigration;
-use DoctrineMigrations\Version20261128122300;
-use DoctrineMigrations\Version20261128140000;
-use DoctrineMigrations\Version20261128160000;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use InvalidArgumentException;
-
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128122300.php';
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128140000.php';
-require_once dirname(__DIR__, 2) . '/migrations/Version20261128160000.php';
 
 final class VideoProgressUpsertTest extends TestCase
 {
@@ -48,14 +39,10 @@ final class VideoProgressUpsertTest extends TestCase
         $this->connection = ArtistImportIdentityRace::connect('public');
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach (['users', 'videos', 'tv_episodes', 'movies'] as $table) {
-            $this->connection->executeStatement('CREATE TABLE ' . $table . ' (id UUID PRIMARY KEY)');
-        }
-        ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, 'query_change_inbox');
-        foreach ([Version20261128122300::class, Version20261128140000::class, Version20261128160000::class] as $class) {
-            $this->migrate($this->connection, $class);
-        }
-        $this->addOriginColumns($this->connection);
+        FixtureTables::copy($this->connection, [
+            'users', 'videos', 'tv_episodes', 'movies', 'resume_positions', 'watched_marks', 'query_change_inbox',
+        ]);
+        FixtureTables::copyTriggers($this->connection, ['resume_positions', 'watched_marks']);
         $this->observer = ArtistImportIdentityRace::connect($this->schema);
         $this->positions = new ResumePositionRepository($this->connection);
         $manager = ArtistImportIdentityRace::entityManager($this->connection);
@@ -324,59 +311,6 @@ final class VideoProgressUpsertTest extends TestCase
         self::assertEquals($this->instant(30), new DateTimeImmutable($this->connection->fetchOne('SELECT reported_at FROM resume_positions')));
     }
 
-    public function testProtectionMigrationPreservesExistingHistoryAndItsStrictBoundary(): void
-    {
-        $schema = 'progress_upgrade_' . bin2hex(random_bytes(8));
-        $legacy = ArtistImportIdentityRace::connect('public');
-        $legacy->executeStatement('CREATE SCHEMA ' . $schema);
-        try {
-            $legacy->executeStatement('SET search_path TO ' . $schema . ', public');
-            foreach (['users', 'videos'] as $table) {
-                $legacy->executeStatement('CREATE TABLE ' . $table . ' (id UUID PRIMARY KEY)');
-            }
-            ArtistImportIdentityRace::copyTableWithoutPgroonga($legacy, 'query_change_inbox');
-            $this->migrate($legacy, Version20261128140000::class);
-            $user = Uuid::v7();
-            $legacy->insert('users', ['id' => $user], ['id' => 'uuid']);
-            $played = Uuid::v7();
-            $cleared = Uuid::v7();
-            $unplayed = Uuid::v7();
-            foreach ([[$played, 40.0, $this->instant(20)], [$cleared, null, $this->instant(10)], [$unplayed, null, null]] as [$video, $position, $lastPlayed]) {
-                $legacy->insert('videos', ['id' => $video], ['id' => 'uuid']);
-                $legacy->executeStatement(
-                    'INSERT INTO resume_positions (id, user_id, video_id, position_seconds, reported_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?)',
-                    [Uuid::v7(), $user, $video, $position, $this->instant(20), $lastPlayed],
-                    ['uuid', 'uuid', 'uuid', 'float', 'datetime_immutable', 'datetime_immutable'],
-                );
-            }
-            $historySql = 'SELECT id, user_id, video_id, position_seconds, reported_at, last_played_at FROM resume_positions ORDER BY video_id';
-            $history = $legacy->fetchAllAssociative($historySql);
-            $legacy->executeStatement('DELETE FROM query_change_inbox');
-            $this->migrate($legacy, Version20261128160000::class);
-            self::assertSame($history, $legacy->fetchAllAssociative($historySql));
-            self::assertSame(0, (int) $legacy->fetchOne('SELECT count(*) FROM query_change_inbox'));
-            foreach ($legacy->fetchFirstColumn('SELECT protected_through_at FROM resume_positions') as $boundary) {
-                self::assertEquals($this->instant(20), new DateTimeImmutable($boundary));
-            }
-            $this->addOriginColumns($legacy);
-            $store = new ResumePositionRepository($legacy);
-            foreach ([$played, $cleared, $unplayed] as $video) {
-                self::assertFalse($legacy->transactional(fn (): bool => $store->record($user, $video, 50, $this->instant(19), true, PHP_INT_MAX)));
-            }
-            self::assertTrue($legacy->transactional(fn (): bool => $store->record($user, $played, 50, $this->instant(22), true, 5)));
-            self::assertTrue($legacy->transactional(fn (): bool => $store->record($user, $played, 60, $this->instant(21), true, 5)));
-            self::assertTrue($legacy->transactional(fn (): bool => $store->record($user, $cleared, 30, $this->instant(22), true, 5)));
-            self::assertFalse($legacy->transactional(fn (): bool => $store->record($user, $cleared, null, $this->instant(19), true, 5)));
-            self::assertNull($legacy->fetchOne('SELECT last_played_at FROM resume_positions WHERE video_id = ?', [$unplayed], ['uuid']));
-        } finally {
-            while ($legacy->isTransactionActive()) {
-                $legacy->rollBack();
-            }
-            $legacy->executeStatement('DROP SCHEMA ' . $schema . ' CASCADE');
-            $legacy->close();
-        }
-    }
-
     public function testProtectionIsMappedAsAPrivateNativePrecisionInstant(): void
     {
         $manager = ArtistImportIdentityRace::entityManager($this->connection);
@@ -418,30 +352,9 @@ final class VideoProgressUpsertTest extends TestCase
         }
     }
 
-    private function addOriginColumns(Connection $connection): void
-    {
-        // Current upserts include nullable attribution; these columns leave the historical cursor and time fences untouched.
-        $connection->executeStatement(
-            'ALTER TABLE resume_positions ADD origin_placement_id UUID DEFAULT NULL,'
-            . ' ADD origin_episode_id UUID DEFAULT NULL, ADD origin_movie_id UUID DEFAULT NULL',
-        );
-    }
-
     private function record(Uuid $user, Uuid $video, ?float $position, int $second, bool $force = false, int $clockSkewSeconds = 0): bool
     {
         return $this->connection->transactional(fn (): bool => $this->positions->record($user, $video, $position, $this->instant($second), $force, $clockSkewSeconds));
-    }
-
-    /** @param class-string<AbstractMigration> $class */
-    private function migrate(Connection $connection, string $class): void
-    {
-        $migration = new $class($connection, new NullLogger());
-        $migration->up(new Schema());
-        $connection->transactional(static function (Connection $connection) use ($migration): void {
-            foreach ($migration->getSql() as $query) {
-                $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-            }
-        });
     }
 
     private function instant(int $second): DateTimeImmutable
@@ -449,10 +362,17 @@ final class VideoProgressUpsertTest extends TestCase
         return new DateTimeImmutable(sprintf('2026-11-28T14:00:%02d.123456+05:30', $second));
     }
 
+    /** @param 'users'|'videos'|'tv_episodes'|'movies' $table */
     private function target(string $table): Uuid
     {
         $id = Uuid::v7();
-        $this->connection->insert($table, ['id' => $id], ['id' => 'uuid']);
+        $created = ['created_at' => '2026-11-28T00:00:00+00:00', 'updated_at' => '2026-11-28T00:00:00+00:00'];
+        $this->connection->insert($table, ['id' => $id->toString(), 'public_id' => new PublicId()->toString()] + match ($table) {
+            'users' => ['name' => 'Member'] + $created,
+            'videos' => ['path' => '/media/' . $id . '.mkv', 'hash' => $id->toString()] + $created,
+            'tv_episodes' => ['series_id' => Uuid::v7()->toString(), 'name' => 'Episode'],
+            'movies' => ['library_id' => Uuid::v7()->toString(), 'title' => 'Movie'] + $created,
+        });
 
         return $id;
     }

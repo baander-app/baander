@@ -28,7 +28,7 @@ final class PoolerRoleLayoutTest extends TestCase
     {
         self::assertSame(1, preg_match('/^EXTENSIONS = \((.+)\)$/m', self::script(), $list));
         preg_match_all("/'([a-z_-]+)'/", $list[1], $helper);
-        preg_match_all('/CREATE EXTENSION IF NOT EXISTS "?([a-z_-]+)"?/', (string) file_get_contents(dirname(__DIR__, 3) . '/migrations/Version20261017000000.php'), $migration);
+        preg_match_all('/CREATE EXTENSION IF NOT EXISTS "?([a-z_-]+)"?/', (string) file_get_contents(dirname(__DIR__, 3) . '/migrations/Version20261223210000.php'), $migration);
         preg_match_all('/CREATE EXTENSION IF NOT EXISTS "([a-z_-]+)"/', (string) file_get_contents(dirname(__DIR__, 3) . '/tests/Fixtures/postgres-extensions.sql'), $fixture);
         preg_match_all('/CREATE EXTENSION IF NOT EXISTS "([a-z_-]+)"/', (string) file_get_contents(dirname(__DIR__, 3) . '/compose.test.yaml'), $testStack);
         sort($migration[1]);

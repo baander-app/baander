@@ -13,12 +13,9 @@ use App\Library\Infrastructure\LibraryFileAvailability;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\FixtureTables;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Schema\Schema;
-use DoctrineMigrations\Version20261128170000;
-use DoctrineMigrations\Version20261128220000;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 
 final class IntroPublicationReplacementTest extends TestCase
 {
@@ -40,56 +37,44 @@ final class IntroPublicationReplacementTest extends TestCase
         $this->schema = 'intro_replace_' . bin2hex(random_bytes(6));
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach ([
-            'libraries' => 'id uuid PRIMARY KEY, path text, type text',
-            'tv_series' => 'id uuid PRIMARY KEY, library_id uuid',
-            'tv_seasons' => 'id uuid PRIMARY KEY, public_id text DEFAULT substr(md5(random()::text), 1, 21), series_id uuid, season_number integer',
-            'tv_episodes' => 'id uuid PRIMARY KEY, season_id uuid, series_id uuid, public_id text, episode_number integer, name text',
-            'videos' => 'id uuid PRIMARY KEY, public_id text, hash text, probe jsonb',
-            'video_placements' => 'id uuid PRIMARY KEY, public_id text DEFAULT substr(md5(random()::text), 1, 21), library_id uuid, series_id uuid, video_id uuid, relative_path text',
-            'video_placement_episode' => 'id uuid PRIMARY KEY, episode_id uuid, placement_id uuid',
-            'library_file_index' => 'id uuid PRIMARY KEY, library_id uuid, path text, hash text, available boolean',
-            'scheduled_jobs' => 'id uuid, public_id text, revision uuid, name text, expression text, job_type text, command text, status text, description text, parameters jsonb, created_at timestamptz, updated_at timestamptz, next_run_at timestamptz, recovery_after timestamptz, run_count int',
-        ] as $table => $columns) {
-            $this->connection->executeStatement('CREATE TABLE ' . $table . ' (' . $columns . ')');
-        }
-        $this->connection->executeStatement('CREATE TABLE captured_job_inserts (id uuid)');
-        $this->connection->executeStatement(<<<'SQL'
-            CREATE FUNCTION capture_job_insert() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN
-                INSERT INTO captured_job_inserts (id) VALUES (NEW.id);
-                RETURN NULL;
-            END $$
-            SQL);
-        $this->connection->executeStatement('CREATE TRIGGER query_capture_insert AFTER INSERT ON scheduled_jobs FOR EACH ROW EXECUTE FUNCTION capture_job_insert()');
-        require_once dirname(__DIR__, 2) . '/migrations/Version20261128170000.php';
-        require_once dirname(__DIR__, 2) . '/migrations/Version20261128220000.php';
-        foreach ([Version20261128170000::class, Version20261128220000::class] as $class) {
-            $migration = new $class($this->connection, new NullLogger());
-            $migration->up(new Schema());
-            foreach ($migration->getSql() as $query) {
-                $this->connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
-            }
-        }
-        self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM captured_job_inserts'));
-        self::assertSame('O', $this->connection->fetchOne("SELECT tgenabled FROM pg_trigger WHERE tgrelid = 'scheduled_jobs'::regclass AND tgname = 'query_capture_insert'"));
+        $tables = [
+            'libraries', 'tv_series', 'tv_seasons', 'tv_episodes', 'videos', 'video_placements', 'video_placement_episode',
+            'library_file_index', 'catalog_intro_runs', 'catalog_intro_windows', 'catalog_intro_decisions',
+        ];
+        FixtureTables::copy($this->connection, $tables);
+        FixtureTables::copyTriggers($this->connection, $tables, 'intro_analysis_%');
         $this->library = Uuid::v7();
         $this->season = Uuid::v7();
         $series = Uuid::v7()->toString();
         $video = Uuid::v7()->toString();
         $placement = Uuid::v7()->toString();
-        $this->connection->insert('libraries', ['id' => $this->library->toString(), 'path' => '/media/tv', 'type' => 'tv_show', 'intro_analysis_enabled' => true]);
-        $this->connection->insert('tv_series', ['id' => $series, 'library_id' => $this->library->toString()]);
-        $this->connection->insert('tv_seasons', ['id' => $this->season->toString(), 'series_id' => $series, 'season_number' => 1]);
-        $this->connection->insert('videos', ['id' => $video, 'public_id' => (new PublicId())->toString(), 'hash' => 'shared', 'probe' => '{"duration":3600}']);
-        $this->connection->insert('video_placements', ['id' => $placement, 'library_id' => $this->library->toString(), 'series_id' => $series, 'video_id' => $video, 'relative_path' => 'shared.mkv']);
-        $this->connection->insert('library_file_index', ['id' => Uuid::v7()->toString(), 'library_id' => $this->library->toString(), 'path' => '/media/tv/shared.mkv', 'hash' => 'shared', 'available' => true]);
+        $this->connection->insert('libraries', [
+            'id' => $this->library->toString(), 'public_id' => new PublicId()->toString(), 'name' => 'TV', 'slug' => 'tv',
+            'path' => '/media/tv', 'type' => 'tv_show', 'intro_analysis_enabled' => 'true', 'created_at' => 'now', 'updated_at' => 'now',
+        ]);
+        $this->connection->insert('tv_series', [
+            'id' => $series, 'public_id' => new PublicId()->toString(), 'library_id' => $this->library->toString(),
+            'folder_path' => 'Show', 'name' => 'Show', 'created_at' => 'now', 'updated_at' => 'now',
+        ]);
+        $this->connection->insert('tv_seasons', ['id' => $this->season->toString(), 'public_id' => new PublicId()->toString(), 'series_id' => $series, 'season_number' => 1]);
+        $this->connection->insert('videos', [
+            'id' => $video, 'public_id' => new PublicId()->toString(), 'path' => '/media/tv/shared.mkv', 'hash' => 'shared', 'probe' => '{"duration":3600}',
+            'created_at' => 'now', 'updated_at' => 'now',
+        ]);
+        $this->connection->insert('video_placements', [
+            'id' => $placement, 'public_id' => new PublicId()->toString(), 'library_id' => $this->library->toString(), 'series_id' => $series,
+            'video_id' => $video, 'relative_path' => 'shared.mkv', 'created_at' => 'now',
+        ]);
+        $this->connection->insert('library_file_index', [
+            'id' => Uuid::v7()->toString(), 'library_id' => $this->library->toString(), 'path' => '/media/tv/shared.mkv', 'hash' => 'shared',
+            'size' => 100, 'extension' => 'mkv', 'modified_at' => 1, 'discovered_at' => 'now', 'available' => 'true',
+        ]);
         for ($number = 1; $number <= 26; ++$number) {
             $episode = Uuid::v7()->toString();
             $link = Uuid::v7();
             $this->links[] = $link;
-            $this->connection->insert('tv_episodes', ['id' => $episode, 'public_id' => (new PublicId())->toString(), 'season_id' => $this->season->toString(), 'series_id' => $series, 'episode_number' => $number, 'name' => 'Episode ' . $number]);
-            $this->connection->insert('video_placement_episode', ['id' => $link->toString(), 'episode_id' => $episode, 'placement_id' => $placement]);
+            $this->connection->insert('tv_episodes', ['id' => $episode, 'public_id' => new PublicId()->toString(), 'season_id' => $this->season->toString(), 'series_id' => $series, 'episode_number' => $number, 'name' => 'Episode ' . $number]);
+            $this->connection->insert('video_placement_episode', ['id' => $link->toString(), 'episode_id' => $episode, 'placement_id' => $placement, 'sort_order' => $number]);
         }
         $manager = ArtistImportIdentityRace::entityManager($this->connection);
         $this->decisions = new IntroDecisionStore($manager, new LibraryFileAvailability(new LibraryFileIndexRepository($manager)));
