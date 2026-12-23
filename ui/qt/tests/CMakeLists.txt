@@ -400,6 +400,10 @@ if(BAANDER_NODE_EXECUTABLE)
         COMMAND "${BAANDER_NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/check-layout-colors.mjs")
     add_test(NAME tst_layout_color_audit_self
         COMMAND "${BAANDER_NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/check-layout-colors.test.mjs")
+    add_test(NAME tst_object_literal_audit
+        COMMAND "${BAANDER_NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/check-object-literals.mjs")
+    add_test(NAME tst_object_literal_audit_self
+        COMMAND "${BAANDER_NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/check-object-literals.test.mjs")
 endif()
 
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config

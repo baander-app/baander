@@ -678,6 +678,14 @@ moods and eight accents.
 
 ## Desktop mode
 
+### Object literals
+
+Qt 6.12.1 compiles bindings and functions with typed signatures to C++, and that code loses a member that is written
+by a fixed name into a local object literal: after `const q = {a: 1}; q.b = 2;` it still holds `{a: 1}`, without a
+warning. A test that loads the page from its source passes. Name the member in the literal, or use
+`Object.assign({a: 1}, {b: 2})`. `ui/qt/scripts/check-object-literals.mjs` fails on such a write; it runs as
+`tst_object_literal_audit` and its self-test as `tst_object_literal_audit_self`.
+
 ### Mode selection and live switching
 
 `UiModeStore` (`src/app`) owns the `mode` property (`desktop` or `tv`) and a `QSettings` instance in

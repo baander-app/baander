@@ -126,31 +126,25 @@ QtObject {
     /** Which scripts a string contains, as far as the typography rules care. */
     function scriptProfile(text) {
         const value = text === null || text === undefined ? "" : String(text);
-        const profile = {
-            thai: false,
-            burmese: false,
-            burmeseOnly: false,
-            hangul: false,
-            kana: false,
-            han: false,
-            cyrillic: false,
-        };
-        let hasBurmese = false;
+        let thai = false;
+        let hangul = false;
+        let kana = false;
+        let han = false;
+        let cyrillic = false;
+        let burmese = false;
         let hasOther = false;
         for (let i = 0; i < value.length; ++i) {
             const cp = value.codePointAt(i);
             if (cp > 0xFFFF) ++i;
-            if (isThai(cp)) profile.thai = true;
-            if (isMyanmar(cp)) hasBurmese = true;
+            if (isThai(cp)) thai = true;
+            if (isMyanmar(cp)) burmese = true;
             else if (!isBurmeseNeutral(cp)) hasOther = true;
-            if (isHangul(cp)) profile.hangul = true;
-            if (isKana(cp)) profile.kana = true;
-            if (isHan(cp)) profile.han = true;
-            if (isCyrillic(cp)) profile.cyrillic = true;
+            if (isHangul(cp)) hangul = true;
+            if (isKana(cp)) kana = true;
+            if (isHan(cp)) han = true;
+            if (isCyrillic(cp)) cyrillic = true;
         }
-        profile.burmese = hasBurmese;
-        profile.burmeseOnly = hasBurmese && !hasOther;
-        return profile;
+        return { thai, burmese, burmeseOnly: burmese && !hasOther, hangul, kana, han, cyrillic };
     }
 
     /** Script adjustments encoded as tokens, one decision for the whole element. */
