@@ -39,7 +39,7 @@ final class ReceiverPlaybackGrantCoordinatorTest extends TestCase
         $this->access = new FakePlaybackMediaAccess();
         $this->session = $this->playingSession();
         $this->store->withSession($this->session);
-        $playbackStore = $this->createMock(PlaybackStoreInterface::class);
+        $playbackStore = $this->createStub(PlaybackStoreInterface::class);
         $playbackStore->method('lockSession')->willReturnCallback(fn(): ListeningSession => $this->session);
         $this->grants = new ReceiverPlaybackGrantCoordinator(
             $this->store,

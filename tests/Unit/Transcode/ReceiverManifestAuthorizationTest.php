@@ -25,7 +25,7 @@ final class ReceiverManifestAuthorizationTest extends TestCase
         $jobId = new PublicId();
         $grant = self::grant($videoId, [[$jobId->toString(), 3]]);
         $videoUuid = new Uuid();
-        $grants = $this->createMock(ReceiverPlaybackGrantInterface::class);
+        $grants = $this->createStub(ReceiverPlaybackGrantInterface::class);
         $grants->method('resolve')->willReturn($grant);
         $publicView = $this->createMock(TranscodePublicViewInterface::class);
         $publicView->expects($this->once())->method('videoId')->willReturn($videoUuid);
@@ -47,7 +47,7 @@ final class ReceiverManifestAuthorizationTest extends TestCase
         $otherVideo = new PublicId();
         $jobId = new PublicId();
         $grant = self::grant($videoId, [[$jobId->toString(), 3]]);
-        $grants = $this->createMock(ReceiverPlaybackGrantInterface::class);
+        $grants = $this->createStub(ReceiverPlaybackGrantInterface::class);
         $grants->method('resolve')->willReturnCallback(static fn(string $token): ?array => $token === self::TOKEN ? $grant : null);
         $publicView = $this->createMock(TranscodePublicViewInterface::class);
         $publicView->expects($this->never())->method('videoId');
@@ -64,9 +64,9 @@ final class ReceiverManifestAuthorizationTest extends TestCase
         $videoId = new PublicId();
         $jobId = new PublicId();
         $grant = self::grant($videoId, [[$jobId->toString(), 3]]);
-        $grants = $this->createMock(ReceiverPlaybackGrantInterface::class);
+        $grants = $this->createStub(ReceiverPlaybackGrantInterface::class);
         $grants->method('resolve')->willReturn($grant);
-        $publicView = $this->createMock(TranscodePublicViewInterface::class);
+        $publicView = $this->createStub(TranscodePublicViewInterface::class);
         $streaming = $this->createMock(TranscodeStreamingPortInterface::class);
         $streaming->expects($this->once())->method('getMediaManifest')
             ->with(new PublicId($jobId->toString()), MediaTrack::Video, 3, $this->greaterThan(0), ['base' => '/api/receiver', 'token' => self::TOKEN])
