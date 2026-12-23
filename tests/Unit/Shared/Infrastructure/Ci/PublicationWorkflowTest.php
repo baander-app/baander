@@ -1744,11 +1744,9 @@ SH;
             'PRODUCTION_OPERATOR_IMAGE' => '${{ needs.production-image.outputs.operator-image }}',
             'PRODUCTION_OPERATOR_IMAGE_ID' => '${{ needs.production-image.outputs.operator-image-id }}',
             'PRODUCTION_IMAGE_ARM64' => '${{ needs.production-image-arm64.outputs.image }}',
-            'PRODUCTION_IMAGE_ARM64_ID' => '${{ needs.production-image-arm64.outputs.image-id }}',
             'PRODUCTION_WORKER_IMAGE_ARM64' => '${{ needs.production-image-arm64.outputs.worker-image }}',
-            'PRODUCTION_WORKER_IMAGE_ARM64_ID' => '${{ needs.production-image-arm64.outputs.worker-image-id }}',
             'PRODUCTION_OPERATOR_IMAGE_ARM64' => '${{ needs.production-image-arm64.outputs.operator-image }}',
-            'PRODUCTION_OPERATOR_IMAGE_ARM64_ID' => '${{ needs.production-image-arm64.outputs.operator-image-id }}',
+            'PRODUCTION_ARCHIVE_ARM64_SHA256' => '${{ needs.production-image-arm64.outputs.archive-sha256 }}',
         ], $publisher['env']);
 
         $pack = $this->step($producer, 'Pack the production image');
@@ -1809,6 +1807,7 @@ SH;
         $armLoad = $this->step($publisher, 'Load the production arm64 images');
         self::assertStringContainsString('zstd -d -c /tmp/production-images-arm64/production-images-arm64.tar.zst | docker load', $armLoad['run']);
         self::assertSame('github.server_url == \'https://github.com\'', $armLoad['if']);
+        $this->assertArmArchiveIsCompared($this->step($jobs['production-image-arm64'], 'Pack the production arm64 images')['run'], $armLoad['run']);
         self::assertStringNotContainsString('CI_IMAGE', Yaml::dump($publisher['steps'], 99));
 
         $tools = $this->directory . '/tools-production';
@@ -1843,6 +1842,38 @@ SH;
         foreach (['"$REGISTRY/$IMAGE_NAME:${{ github.sha }}"', '"$REGISTRY/$IMAGE_NAME:latest"'] as $tag) {
             self::assertStringContainsString($tag, $untag['run']);
         }
+    }
+
+    /** Runs the packing and the loading step with a Docker whose archive is what `save` was given. */
+    private function assertArmArchiveIsCompared(string $pack, string $load): void
+    {
+        $tools = $this->directory . '/tools-arm64';
+        $archives = $this->directory . '/archives-arm64';
+        new Filesystem()->mkdir([$tools, $archives]);
+        file_put_contents($tools . '/docker', "#!/bin/sh\nif [ \"$1\" = save ]; then echo \"$*\"; else cat > \"\$LOADED\"; fi\n");
+        file_put_contents($tools . '/zstd', "#!/bin/sh\nfor last; do :; done\nif [ \"$1\" = -d ]; then cat \"\$last\"; else cat > \"\$last\"; fi\n");
+        chmod($tools . '/docker', 0755);
+        chmod($tools . '/zstd', 0755);
+        $output = $this->directory . '/arm64-output';
+        $loaded = $this->directory . '/arm64-loaded';
+        $environment = ['PATH' => $tools . ':' . getenv('PATH'), 'GITHUB_OUTPUT' => $output, 'LOADED' => $loaded];
+        $inScratch = static fn (string $run): string => str_replace(['/tmp/production-images-arm64', '${{ github.run_id }}-${{ github.run_attempt }}'], [$archives, '101-1'], $run);
+        new Process(['bash', '-e', '-c', $inScratch($pack)], $this->directory, $environment)->mustRun();
+        $outputs = parse_ini_file($output, scanner_mode: INI_SCANNER_RAW);
+        self::assertIsArray($outputs);
+        self::assertSame(['image', 'worker-image', 'operator-image', 'archive-sha256'], array_keys($outputs));
+        $archive = $archives . '/production-images-arm64.tar.zst';
+        $packed = (string) file_get_contents($archive);
+        self::assertSame("save baander-arm64:101-1 baander-arm64:101-1-worker baander-arm64:101-1-operator\n", $packed);
+        $runLoad = fn (string $sha256): int => new Process(['bash', '-e', '-c', $inScratch($load)], $this->directory, [...$environment, 'PRODUCTION_ARCHIVE_ARM64_SHA256' => $sha256])->run();
+
+        self::assertNotSame(0, $runLoad(''));
+        file_put_contents($archive, 'another archive');
+        self::assertNotSame(0, $runLoad($outputs['archive-sha256']));
+        self::assertFileDoesNotExist($loaded);
+        file_put_contents($archive, $packed);
+        self::assertSame(0, $runLoad($outputs['archive-sha256']));
+        self::assertStringEqualsFile($loaded, $packed);
     }
 
     public function testEveryCiJobHasATimeout(): void

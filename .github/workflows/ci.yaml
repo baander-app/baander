@@ -2977,11 +2977,9 @@ jobs:
             contents: read
         outputs:
             image: ${{ steps.arm.outputs.image }}
-            image-id: ${{ steps.arm.outputs.image-id }}
             worker-image: ${{ steps.arm.outputs.worker-image }}
-            worker-image-id: ${{ steps.arm.outputs.worker-image-id }}
             operator-image: ${{ steps.arm.outputs.operator-image }}
-            operator-image-id: ${{ steps.arm.outputs.operator-image-id }}
+            archive-sha256: ${{ steps.arm.outputs.archive-sha256 }}
         steps:
             -   name: Checkout
                 if: github.server_url == 'https://github.com'
@@ -3037,25 +3035,23 @@ jobs:
                     build_image worker "${ARM_IMAGE}-worker"
                     build_image dev-operator "${ARM_IMAGE}-operator"
 
+            # An image ID depends on the image store of the runner's Docker, which differs between
+            # the arm64 and the amd64 runners, so the publisher compares the archive.
             -   name: Pack the production arm64 images
                 id: arm
                 if: github.server_url == 'https://github.com'
                 run: |
                     set -o pipefail
                     ARM_IMAGE="baander-arm64:${{ github.run_id }}-${{ github.run_attempt }}"
-                    id=$(docker image inspect --format '{{.Id}}' "${ARM_IMAGE}")
-                    worker=$(docker image inspect --format '{{.Id}}' "${ARM_IMAGE}-worker")
-                    operator=$(docker image inspect --format '{{.Id}}' "${ARM_IMAGE}-operator")
                     mkdir -p /tmp/production-images-arm64
                     started=$(date +%s)
                     docker save "${ARM_IMAGE}" "${ARM_IMAGE}-worker" "${ARM_IMAGE}-operator" | zstd -T0 -3 -q -o /tmp/production-images-arm64/production-images-arm64.tar.zst
                     echo "Packed $(stat -c %s /tmp/production-images-arm64/production-images-arm64.tar.zst) bytes in $(( $(date +%s) - started )) s"
+                    sha256=$(sha256sum < /tmp/production-images-arm64/production-images-arm64.tar.zst)
                     echo "image=${ARM_IMAGE}" >> "$GITHUB_OUTPUT"
-                    echo "image-id=$id" >> "$GITHUB_OUTPUT"
                     echo "worker-image=${ARM_IMAGE}-worker" >> "$GITHUB_OUTPUT"
-                    echo "worker-image-id=$worker" >> "$GITHUB_OUTPUT"
                     echo "operator-image=${ARM_IMAGE}-operator" >> "$GITHUB_OUTPUT"
-                    echo "operator-image-id=$operator" >> "$GITHUB_OUTPUT"
+                    echo "archive-sha256=${sha256%% *}" >> "$GITHUB_OUTPUT"
 
             -   name: Upload the production arm64 images on GitHub
                 if: github.server_url == 'https://github.com'
@@ -3739,11 +3735,9 @@ jobs:
             PRODUCTION_OPERATOR_IMAGE: ${{ needs.production-image.outputs.operator-image }}
             PRODUCTION_OPERATOR_IMAGE_ID: ${{ needs.production-image.outputs.operator-image-id }}
             PRODUCTION_IMAGE_ARM64: ${{ needs.production-image-arm64.outputs.image }}
-            PRODUCTION_IMAGE_ARM64_ID: ${{ needs.production-image-arm64.outputs.image-id }}
             PRODUCTION_WORKER_IMAGE_ARM64: ${{ needs.production-image-arm64.outputs.worker-image }}
-            PRODUCTION_WORKER_IMAGE_ARM64_ID: ${{ needs.production-image-arm64.outputs.worker-image-id }}
             PRODUCTION_OPERATOR_IMAGE_ARM64: ${{ needs.production-image-arm64.outputs.operator-image }}
-            PRODUCTION_OPERATOR_IMAGE_ARM64_ID: ${{ needs.production-image-arm64.outputs.operator-image-id }}
+            PRODUCTION_ARCHIVE_ARM64_SHA256: ${{ needs.production-image-arm64.outputs.archive-sha256 }}
         steps:
             -   name: Checkout
                 env:
@@ -3838,6 +3832,11 @@ jobs:
                 run: |
                     set -o pipefail
                     started=$(date +%s)
+                    actual=$(sha256sum < /tmp/production-images-arm64/production-images-arm64.tar.zst)
+                    if [ "${actual%% *}" != "$PRODUCTION_ARCHIVE_ARM64_SHA256" ]; then
+                        echo "::error::The arm64 archive is ${actual%% *}, not the one production-image-arm64 packed ($PRODUCTION_ARCHIVE_ARM64_SHA256)."
+                        exit 1
+                    fi
                     zstd -d -c /tmp/production-images-arm64/production-images-arm64.tar.zst | docker load
                     rm -rf /tmp/production-images-arm64
                     echo "Loaded the production arm64 images in $(( $(date +%s) - started )) s"
@@ -3856,22 +3855,6 @@ jobs:
                     confirm "$PRODUCTION_IMAGE" "$PRODUCTION_IMAGE_ID"
                     confirm "$PRODUCTION_WORKER_IMAGE" "$PRODUCTION_WORKER_IMAGE_ID"
                     confirm "$PRODUCTION_OPERATOR_IMAGE" "$PRODUCTION_OPERATOR_IMAGE_ID"
-
-            -   name: Confirm the production arm64 images
-                if: github.server_url == 'https://github.com'
-                run: |
-                    confirm() {
-                        local image="$1" expected="$2"
-                        test -n "$expected"
-                        actual=$(docker image inspect --format '{{.Id}}' "$image")
-                        if [ "$actual" != "$expected" ]; then
-                            echo "::error::$image is $actual, not the image production-image-arm64 verified ($expected)."
-                            exit 1
-                        fi
-                    }
-                    confirm "$PRODUCTION_IMAGE_ARM64" "$PRODUCTION_IMAGE_ARM64_ID"
-                    confirm "$PRODUCTION_WORKER_IMAGE_ARM64" "$PRODUCTION_WORKER_IMAGE_ARM64_ID"
-                    confirm "$PRODUCTION_OPERATOR_IMAGE_ARM64" "$PRODUCTION_OPERATOR_IMAGE_ARM64_ID"
 
             -   name: Check that this run's commit is the head of master
                 # A re-run of an older master run must not roll the BuildKit cache,

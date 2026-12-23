@@ -432,15 +432,16 @@ carry each tag and ID.
 `production-image-arm64` builds the same three images natively on GitHub's arm64
 runner, building the frontend in a Node container and calling Docker with the tooling's
 build arguments. Its steps are skipped on Forgejo, whose registry keeps the amd64
-images only. It uploads `production-images-arm64.tar.zst` for one day and records each
-image's tag and ID as outputs.
+images only. It uploads `production-images-arm64.tar.zst` for one day and records the
+tags and the archive's SHA-256 as outputs. An image ID would not do: it depends on the
+image store of the runner's Docker, and the arm64 and amd64 runners may differ there.
 
 `build-and-push` needs every check job, the frontend, DSP and registry jobs,
 `production-image` and `production-image-arm64`. It receives both image sets the same
-way a check job receives the CI images and builds nothing. It uses an image already on
-its daemon only when that image has the recorded ID, and its confirmation steps fail
-the job unless each image it holds has that ID, so no other image that carries the tag
-can be published. On GitHub a push to `master` pushes each verified amd64 and arm64
+way a check job receives the CI images and builds nothing. It uses an amd64 image already
+on its daemon only when that image has the recorded ID, and its confirmation step fails
+the job unless each of them has that ID. It loads the arm64 archive only when the archive
+has the recorded SHA-256. So no other image that carries a tag can be published. On GitHub a push to `master` pushes each verified amd64 and arm64
 image under staging tags, combines them into a multi-architecture index with
 `docker buildx imagetools create`, pushes the revision tags, then moves `latest` the
 same way. On Forgejo it pushes the amd64 revision tags directly and moves `latest`;
