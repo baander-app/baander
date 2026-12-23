@@ -28,7 +28,6 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
             ['id' => 'music-playlists', 'type' => 'page_link', 'label' => 'Playlists', 'icon' => 'list-music', 'config' => ['route' => '/music/playlists']],
             ['id' => 'music-favorites', 'type' => 'page_link', 'label' => 'Favorites', 'icon' => 'star', 'config' => ['route' => '/music/favorites']],
             ['id' => 'music-radio', 'type' => 'page_link', 'label' => 'Radio', 'icon' => 'radio', 'config' => ['route' => '/music/radio']],
-            ['id' => 'music-recommended', 'type' => 'page_link', 'label' => 'Recommended', 'icon' => 'sparkles', 'config' => ['route' => '/music/recommended']],
         ],
         'movies' => [
             ['id' => 'movies-home', 'type' => 'page_link', 'label' => 'Home', 'icon' => 'home', 'config' => ['route' => '/movies']],
@@ -48,31 +47,12 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
         ],
         'podcasts' => [
             ['id' => 'podcasts-home', 'type' => 'page_link', 'label' => 'Home', 'icon' => 'home', 'config' => ['route' => '/podcasts']],
-            ['id' => 'podcasts-browse', 'type' => 'page_link', 'label' => 'Browse', 'icon' => 'disc', 'config' => ['route' => '/podcasts/browse']],
-            ['id' => 'podcasts-items', 'type' => 'page_link', 'label' => 'Podcasts', 'icon' => 'disc', 'config' => ['route' => '/podcasts']],
-            ['id' => 'podcasts-episodes', 'type' => 'page_link', 'label' => 'Episodes', 'icon' => 'play', 'config' => ['route' => '/podcasts/episodes']],
-            ['id' => 'podcasts-subscriptions', 'type' => 'page_link', 'label' => 'Subscriptions', 'icon' => 'list-music', 'config' => ['route' => '/podcasts/subscriptions']],
-            ['id' => 'podcasts-discover', 'type' => 'page_link', 'label' => 'Discover', 'icon' => 'sparkles', 'config' => ['route' => '/podcasts/discover']],
-            ['id' => 'podcasts-trending', 'type' => 'page_link', 'label' => 'Trending', 'icon' => 'trending-up', 'config' => ['route' => '/podcasts/trending']],
         ],
         'concerts' => [
             ['id' => 'concerts-home', 'type' => 'page_link', 'label' => 'Home', 'icon' => 'home', 'config' => ['route' => '/concerts']],
-            ['id' => 'concerts-browse', 'type' => 'page_link', 'label' => 'Browse', 'icon' => 'disc', 'config' => ['route' => '/concerts/browse']],
-            ['id' => 'concerts-items', 'type' => 'page_link', 'label' => 'Concerts', 'icon' => 'disc', 'config' => ['route' => '/concerts']],
-            ['id' => 'concerts-venues', 'type' => 'page_link', 'label' => 'Venues', 'icon' => 'map-pin', 'config' => ['route' => '/concerts/venues']],
-            ['id' => 'concerts-artists', 'type' => 'page_link', 'label' => 'Artists', 'icon' => 'mic-2', 'config' => ['route' => '/concerts/artists']],
-            ['id' => 'concerts-nearby', 'type' => 'page_link', 'label' => 'Nearby', 'icon' => 'map-pin', 'config' => ['route' => '/concerts/nearby']],
-            ['id' => 'concerts-recommended', 'type' => 'page_link', 'label' => 'Recommended', 'icon' => 'sparkles', 'config' => ['route' => '/concerts/recommended']],
         ],
         'ebooks' => [
             ['id' => 'ebooks-home', 'type' => 'page_link', 'label' => 'Home', 'icon' => 'home', 'config' => ['route' => '/ebooks']],
-            ['id' => 'ebooks-browse', 'type' => 'page_link', 'label' => 'Browse', 'icon' => 'disc', 'config' => ['route' => '/ebooks/browse']],
-            ['id' => 'ebooks-items', 'type' => 'page_link', 'label' => 'Books', 'icon' => 'book', 'config' => ['route' => '/ebooks']],
-            ['id' => 'ebooks-authors', 'type' => 'page_link', 'label' => 'Authors', 'icon' => 'mic-2', 'config' => ['route' => '/ebooks/authors']],
-            ['id' => 'ebooks-series', 'type' => 'page_link', 'label' => 'Series', 'icon' => 'layers', 'config' => ['route' => '/ebooks/series']],
-            ['id' => 'ebooks-shelves', 'type' => 'page_link', 'label' => 'Shelves', 'icon' => 'list-music', 'config' => ['route' => '/ebooks/shelves']],
-            ['id' => 'ebooks-reading-lists', 'type' => 'page_link', 'label' => 'Reading Lists', 'icon' => 'book-open', 'config' => ['route' => '/ebooks/reading-lists']],
-            ['id' => 'ebooks-recommended', 'type' => 'page_link', 'label' => 'Recommended', 'icon' => 'sparkles', 'config' => ['route' => '/ebooks/recommended']],
         ],
     ];
 

@@ -1,4 +1,6 @@
+import { matchRoutes } from 'react-router-dom'
 import { describe, it, expect } from 'vitest'
+import { protectedRoutes } from '@/features/layout/routes'
 import { ALL_SCHEMAS } from '@/features/layout/schemas'
 import { MEDIA_TYPES } from '@/features/layout/stores/media-mode-store'
 
@@ -62,21 +64,12 @@ describe('sidebar schemas', () => {
     })
   })
 
-  it('schemas reference only valid route patterns', () => {
-    MEDIA_TYPES.forEach((mt) => {
-      ALL_SCHEMAS[mt].sections.forEach((section) => {
-        section.items.forEach((item) => {
-          if (item.type === 'page_link' && item.config?.route) {
-            const route = item.config.route as string
-            const isMediaRoute = route.startsWith(`/${mt}`)
-            const isGlobalRoute = ['/people', '/search', '/settings', '/equalizer'].includes(route)
-            expect(
-              isMediaRoute || isGlobalRoute,
-              `Route ${route} in ${mt} schema is neither a media route nor global`
-            ).toBe(true)
-          }
-        })
-      })
+  it('links only pages that exist', () => {
+    const links = MEDIA_TYPES.flatMap((mt) => ALL_SCHEMAS[mt].sections.flatMap((s) => s.items.map((i) => i.config.route as string)))
+    const missing = links.filter((route) => {
+      const page = matchRoutes(protectedRoutes, route)?.at(-1)?.route.path
+      return page === undefined || page === '*'
     })
+    expect(missing).toEqual([])
   })
 })

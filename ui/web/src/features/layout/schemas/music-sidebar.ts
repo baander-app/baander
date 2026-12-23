@@ -38,7 +38,6 @@ export const musicSidebar: MediaSidebarSchema = {
       type: 'navigation',
       items: [
         { id: 'music-radio', type: 'page_link', label: 'Radio', icon: 'radio', config: { route: '/music/radio' } },
-        { id: 'music-recommended', type: 'page_link', label: 'Recommended', icon: 'sparkles', config: { route: '/music/recommended' } },
       ],
     },
   ],

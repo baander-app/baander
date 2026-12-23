@@ -57,7 +57,7 @@ final class SidebarConfigControllerTest extends TestCase
                 'Genres' => '/music/genres',
             ],
             'music-collections' => ['Playlists' => '/music/playlists', 'Favorites' => '/music/favorites'],
-            'music-discover' => ['Radio' => '/music/radio', 'Recommended' => '/music/recommended'],
+            'music-discover' => ['Radio' => '/music/radio'],
         ]];
         yield 'movies' => ['movies', [
             'movies-quick-jump' => ['Home' => '/movies', 'Browse' => '/movies/browse'],
@@ -74,11 +74,9 @@ final class SidebarConfigControllerTest extends TestCase
             'tv-quick-jump' => ['Home' => '/tv', 'Browse' => '/tv/browse'],
             'tv-library' => ['Shows' => '/tv/shows'],
         ]];
-        yield 'concerts without favorites' => ['concerts', [
-            'concerts-quick-jump' => ['Home' => '/concerts', 'Browse' => '/concerts/browse'],
-            'concerts-library' => ['Concerts' => '/concerts', 'Venues' => '/concerts/venues', 'Artists' => '/concerts/artists'],
-            'concerts-discover' => ['Nearby' => '/concerts/nearby', 'Recommended' => '/concerts/recommended'],
-        ]];
+        yield 'podcasts, only their home' => ['podcasts', ['podcasts-quick-jump' => ['Home' => '/podcasts']]];
+        yield 'concerts, only their home' => ['concerts', ['concerts-quick-jump' => ['Home' => '/concerts']]];
+        yield 'ebooks, only their home' => ['ebooks', ['ebooks-quick-jump' => ['Home' => '/ebooks']]];
     }
 
     /** @param array<string, array<string, string>> $expected */
