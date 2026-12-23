@@ -134,25 +134,24 @@ final class LogAgentTest extends TestCase
     /** Writes records straight to the disk store, so the agent opens an index this full. */
     private static function seedDiskStore(string $path, int $records, \Closure $text): void
     {
-        $seed = new LogIndex($path);
+        $seed = new LogIndex($path, maxStorageBytes: 16777216);
         for ($sequence = 1; $sequence <= $records; ++$sequence) {
             $record = new LogNormalizer()->normalize($text($sequence), ['timestamp' => gmdate('c')]);
             $seed->append('seed', 'boot', $sequence, $record);
         }
     }
 
-    /** One bounded reclamation pass deletes at most 256 records, so this store fails the agent's first prunes against a 1 MiB budget. */
+    /** One reclamation pass drops at most four of this store's twenty blocks, so it fails the agent's first prunes against a 1 MiB budget. */
     private static function seedDiskStoreFarOverItsBudget(string $path): void
     {
         self::seedDiskStore($path, 1200, static fn (int $sequence): string => str_repeat(sprintf('entry-%04d ', $sequence), 200));
     }
 
-    public function testASweepMergesADiskStoreOverBudgetThroughFullTextPagesWhileItsPruneThrows(): void
+    public function testAStoreSomewhatOverItsBudgetRecoversWithinAFewCyclesAndKeepsMostOfItsRecords(): void
     {
         $path = $this->directory.'/logs.sqlite';
         // Every record carries hundreds of distinct trigrams, so the full-text index outweighs the
-        // rows, and a deleted record writes about as many tombstones as it frees until a merge
-        // drops both.
+        // rows.
         self::seedDiskStore($path, 4000, static fn (int $sequence): string => sprintf(
             '%s %s %s %s',
             hash('xxh128', $sequence.':1'),
@@ -161,30 +160,21 @@ final class LogAgentTest extends TestCase
             hash('xxh128', $sequence.':4'),
         ));
         $opened = new LogIndex($path);
-        $storage = $opened->storageBytes();
+        $budget = intdiv($opened->storageBytes() * 16, 17) + 4096;
         unset($opened);
-        // An overshoot under a sixteenth of the budget is loose: a bounded pass deletes records
-        // without merging and leaves the merge to the sweep's compaction.
-        $budget = intdiv($storage * 16, 17) + 4096;
         $index = new LogIndex($path, maxStorageBytes: $budget);
-        $collector = new Collector($this->config(), $index, sweepSeconds: 0.0);
-        try {
-            $collector->tick();
-            self::fail('The first sweep\'s prune cannot bring the disk store under its budget.');
-        } catch (LogStorageLimitException $error) {
-            self::assertStringContainsString('Log storage limit reached', $error->getMessage());
-        }
-        for ($sweep = 2; $sweep <= 3 && $index->storageBytes() > $budget; ++$sweep) {
+        $collector = new Collector($this->config(), $index);
+        for ($cycle = 1; $cycle <= 3 && $index->storageBytes() > $budget; ++$cycle) {
             try {
                 $collector->tick();
             } catch (LogStorageLimitException) {
             }
         }
-        self::assertLessThanOrEqual($budget, $index->storageBytes(), 'Three sweeps bring the disk store under its budget.');
+        self::assertLessThanOrEqual($budget, $index->storageBytes(), 'Three cycles bring the disk store under its budget.');
         $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
         $retained = (int) $reader->querySingle('SELECT COUNT(*) FROM logs');
         $reader->close();
-        self::assertGreaterThan(intdiv(4000 * 2, 3), $retained, 'A loose overshoot costs at most a third of the records.');
+        self::assertGreaterThan(intdiv(4000 * 2, 3), $retained, 'A small overshoot costs at most a third of the records.');
     }
 
     public function testATierFullBehindADiskStoreOverBudgetAdmitsRecordsOnceTheDiskRecovers(): void
@@ -687,6 +677,76 @@ final class LogAgentTest extends TestCase
         }
     }
 
+    public function testAStoppedContainersLogIsReadToItsEndOnceUntilTheContainerStartsAgain(): void
+    {
+        $socket = $this->directory.'/docker.sock';
+        $listener = stream_socket_server('unix://'.$socket, $errno, $error);
+        self::assertIsResource($listener);
+        $id = str_repeat('e', 64);
+        $requestsFile = $this->directory.'/daemon-requests';
+        file_put_contents($requestsFile, '');
+        $stateFile = $this->directory.'/daemon-state';
+        file_put_contents($stateFile, json_encode(['StartedAt' => 'boot-a', 'Running' => false]));
+        $eventsFile = $this->directory.'/daemon-events';
+        file_put_contents($eventsFile, '');
+        $logsFile = $this->directory.'/daemon-logs';
+        file_put_contents($logsFile, self::framesSince(self::dockerLines(1, 3), '0'));
+        $stopFile = $this->directory.'/daemon-stop';
+        touch($stopFile);
+        $pid = LogAgentStreamingDaemon::spawn($listener, [
+            '/v1.45/info' => static fn (): string => json_encode(['ID' => 'expected-daemon']),
+            '/v1.45/containers/json' => static fn (): string => json_encode([['Id' => $id]]),
+            '/v1.45/containers/'.$id.'/json' => static fn (): string => json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => json_decode((string) file_get_contents($stateFile), true), 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
+        ], $logsFile, $eventsFile, $requestsFile, $stopFile);
+        fclose($listener);
+        try {
+            $index = new LogIndex($this->directory.'/logs.sqlite');
+            $collector = new Collector(self::containerConfig($this->config(), $socket), $index);
+            for ($cycle = 0; $cycle < 4; ++$cycle) {
+                $collector->tick();
+            }
+            $opened = static fn (): int => array_count_values(file($requestsFile, FILE_IGNORE_NEW_LINES) ?: [])['/v1.45/containers/'.$id.'/logs'] ?? 0;
+            $source = LogIndex::sourceId('local:container:'.$id);
+            self::assertCount(3, self::records($index, $source));
+            self::assertSame(1, $opened(), 'The log of a stopped container is not opened again.');
+            file_put_contents($stateFile, json_encode(['StartedAt' => 'boot-b', 'Running' => true]));
+            file_put_contents($eventsFile, json_encode(['time' => time(), 'Actor' => ['ID' => $id, 'Attributes' => []]])."\n");
+            usleep(150000);
+            $collector->tick();
+            self::assertSame(2, $opened(), 'A restarted container is followed again.');
+        } finally {
+            self::stopDaemon($pid);
+            unlink($socket);
+        }
+    }
+
+    public function testAContainerTheDaemonNoLongerListsIsForgottenOnceItsRecordsHaveExpired(): void
+    {
+        $gone = str_repeat('9', 64);
+        $source = LogIndex::sourceId('local:container:'.$gone);
+        $gap = LogIndex::sourceId('local:checkpoint:'.$gone);
+        $listed = str_repeat('8', 64);
+        $index = new LogIndex($this->directory.'/logs.sqlite');
+        foreach ([[$source, 'local:container:'.$gone, $gone], [LogIndex::sourceId('local:container:'.$listed), 'local:container:'.$listed, $listed]] as [$id, $name, $container]) {
+            $index->upsertSource(['id' => $id, 'name' => $name, 'kind' => 'container', 'container' => $container, 'available' => false, 'finalCheckpoint' => true, 'status' => 'following', 'lastAttemptAt' => '2020-01-01T00:00:00+00:00']);
+        }
+        $index->upsertSource(['id' => $gap, 'name' => 'local:checkpoint:'.$gone, 'kind' => 'collector', 'available' => false, 'status' => 'gap', 'issues' => ['gap'], 'lastAttemptAt' => '2020-01-01T00:00:00+00:00']);
+        $ids = static fn (): array => array_column($index->sourceItems(), 'id');
+        // Without a daemon nothing says that a container is gone.
+        new Collector(self::containerConfig($this->config(), $this->directory.'/missing.sock'), $index, sweepSeconds: 0.0)->tick();
+        self::assertContains($source, $ids());
+        self::assertContains($gap, $ids());
+        $daemon = $this->stoppedContainer($listed, self::dockerLines(1, 1));
+        try {
+            new Collector($daemon['config'], $index, sweepSeconds: 0.0)->tick();
+        } finally {
+            self::stopDaemon($daemon['pid']);
+        }
+        self::assertNotContains($source, $ids());
+        self::assertNotContains($gap, $ids());
+        self::assertContains($daemon['source'], $ids());
+    }
+
     public function testAStreamSilentAtItsFirstReadKeepsCollectingAndDrainsToItsEnd(): void
     {
         $socket = $this->directory.'/docker.sock';
@@ -871,11 +931,12 @@ final class LogAgentTest extends TestCase
         file_put_contents($path, implode("\n", $lines)."\n");
         $source = LogIndex::sourceId('local:file:'.$path);
         $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+        $index->upsertSource(['id' => 'filler', 'status' => 'following']);
+        // The first of the tier's blocks, 4 KiB of records each, ends among the file's records.
+        $filler = str_repeat('f', 1200);
+        $index->append('filler', 'boot', 0, new LogNormalizer()->normalize($filler, ['timestamp' => gmdate('c')]));
         new Collector($this->config(), $index)->tick();
         $generation = $index->checkpoint($source)['generation'];
-        // A few records of another source fill the tier, so the spill's average record is large and
-        // it takes only the file's first records.
-        $index->upsertSource(['id' => 'filler', 'status' => 'following']);
         $refused = false;
         for ($sequence = 1; $sequence <= 50 && !$refused; ++$sequence) {
             $text = str_repeat(hash('xxh128', 'filler'.$sequence), 2500);
@@ -886,7 +947,7 @@ final class LogAgentTest extends TestCase
             }
         }
         self::assertTrue($refused, 'The filler reached the tier\'s budget.');
-        $index->compact();
+        $index->compact(1);
         $index = null;
         $spilled = self::diskRows($this->directory.'/logs.sqlite', $source);
         self::assertGreaterThan(0, $spilled);
@@ -921,10 +982,13 @@ final class LogAgentTest extends TestCase
     public function testAStorageSweepNamesEachDistinctFailure(): void
     {
         $path = $this->directory.'/logs.sqlite';
-        $collector = new Collector($this->config(), new LogIndex($path), sweepSeconds: 0.0);
-        // Another connection's write transaction outlasts the prune's busy timeout and keeps the
-        // compaction from truncating the WAL: two steps fail, each its own way.
+        self::seedDiskStoreFarOverItsBudget($path);
+        $collector = new Collector($this->config(), new LogIndex($path, maxStorageBytes: 1048576), sweepSeconds: 0.0);
+        // Another connection's write transaction outlasts the busy timeout of the prune that has an
+        // expired record to delete, and keeps the size check from truncating the WAL: two steps
+        // fail, each its own way.
         $writer = new \SQLite3($path);
+        $writer->exec("UPDATE logs SET timestamp='2020-01-01T00:00:00.000000Z' WHERE seq=1");
         $writer->exec('BEGIN IMMEDIATE');
         try {
             $collector->tick();

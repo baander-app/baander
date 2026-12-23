@@ -410,9 +410,9 @@ final class LogIndexTest extends TestCase
         $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-retention-');
         $index = null;
         try {
-            // One bounded reclamation pass deletes at most 256 records, so a disk store several
-            // times over its budget fails the disk part of every prune.
-            $seed = new LogIndex($path);
+            // One reclamation pass drops at most four blocks, and this store holds about twenty, so
+            // it fails the disk part of the first prune.
+            $seed = new LogIndex($path, maxStorageBytes: 16777216);
             for ($sequence = 1; $sequence <= 1200; ++$sequence) {
                 $entry = str_repeat(sprintf('entry-%04d ', $sequence), 200);
                 $seed->append('seed', 'boot', $sequence, (new LogNormalizer())->normalize($entry, ['timestamp' => '2026-12-13T12:00:00Z']));
@@ -923,6 +923,277 @@ final class LogIndexTest extends TestCase
             }
         }
     }
+    public function testAStoreAtItsBudgetWritesInProportionToWhatItTakesIn(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-proportion-');
+        $index = null;
+        try {
+            $budget = 8388608;
+            $index = new LogIndex($path, false, $budget, 4194304);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            $peak = 0;
+            // One minute of the collector: a retention sweep, then a size check every second while
+            // records arrive.
+            $minute = static function () use ($index, &$sequence, &$peak, $budget): int {
+                self::sweepOrFail($index);
+                $bytes = 0;
+                for ($second = 0; $second < 60; ++$second) {
+                    for ($arrival = 0; $arrival < 2; ++$arrival) {
+                        ++$sequence;
+                        $record = self::requestLine($sequence, '2026-12-13T12:00:00Z');
+                        $index->append('a', 'boot', $sequence, $record, ['offset' => $sequence]);
+                        $bytes += strlen($record['message']) + strlen($record['raw']);
+                    }
+                    $index->pruneToSize($budget);
+                    $peak = max($peak, $index->storageBytes());
+                }
+
+                return $bytes;
+            };
+            for ($warmUp = 0; $warmUp < 40; ++$warmUp) {
+                $minute();
+            }
+            $retained = self::diskRows($path);
+            self::assertLessThan($sequence - 240, $retained, 'The store reached its budget and gave up records.');
+            $before = self::writtenBytes();
+            $arrived = 0;
+            for ($minutes = 0; $minutes < 60; ++$minutes) {
+                $arrived += $minute();
+            }
+            $written = self::writtenBytes() - $before;
+            // Records this short cost mostly index pages, so the factor is far above that of a large store.
+            self::assertLessThan(100 * $arrived, $written, sprintf('%d bytes written for %d bytes of records.', $written, $arrived));
+            self::assertLessThanOrEqual($budget, $peak, 'File, WAL and shared memory stay within the budget.');
+            self::assertGreaterThan(intdiv($retained, 2), self::diskRows($path), 'Making room costs a block of history, not the history.');
+        } finally {
+            unset($index);
+            self::removeStore($path);
+        }
+    }
+
+    public function testAReaderPausesReclamationButNotCollectionWhileTheBudgetHasRoom(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-reader-margin-');
+        $index = null;
+        $reader = null;
+        try {
+            $budget = 4194304;
+            $index = new LogIndex($path, maxStorageBytes: $budget);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            // Short of the margin, so the next size check wants to drop a block.
+            while ($index->storageBytes() < $budget - intdiv($budget, 8)) {
+                ++$sequence;
+                $index->append('a', 'boot', $sequence, self::requestLine($sequence, '2026-12-13T12:00:00Z'));
+            }
+            $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
+            $reader->exec('BEGIN');
+            $retained = $reader->querySingle('SELECT COUNT(*) FROM logs');
+            $accepted = 0;
+            $refusal = null;
+            for ($attempt = 0; $attempt < 5000 && null === $refusal; ++$attempt) {
+                try {
+                    ++$sequence;
+                    $index->append('a', 'boot', $sequence, self::requestLine($sequence, '2026-12-13T12:00:00Z'));
+                    ++$accepted;
+                } catch (LogStorageLimitException $exception) {
+                    $refusal = $exception;
+                }
+            }
+            self::assertGreaterThan(0, $accepted, 'The records that fit the budget are collected behind the reader.');
+            self::assertNotNull($refusal, 'The budget stays a limit while the reader blocks reclamation.');
+            self::assertLessThan($budget + intdiv($budget, 16), $index->storageBytes());
+            self::assertSame($retained, $reader->querySingle('SELECT COUNT(*) FROM logs'));
+            $reader->exec('COMMIT');
+            $reader->close();
+            $reader = null;
+            $index->pruneToSize($budget);
+            self::assertLessThanOrEqual($budget, $index->storageBytes());
+            $index->append('a', 'boot', $sequence + 1, self::requestLine($sequence + 1, '2026-12-13T12:00:00Z'));
+        } finally {
+            $reader?->close();
+            unset($index);
+            self::removeStore($path);
+        }
+    }
+
+    public function testRoomIsMadeFromTheOldestHistoryWhicheverSourceArrivedFirst(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-oldest-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, maxStorageBytes: 16777216);
+            $index->upsertSource(['id' => 'recent', 'status' => 'following']);
+            $index->upsertSource(['id' => 'old', 'status' => 'following']);
+            // A first catch-up reads one source's whole history before the next source's older one.
+            foreach (['recent' => '2026-12-13T12:00:00Z', 'old' => '2026-12-10T12:00:00Z'] as $source => $start) {
+                for ($sequence = 1; $sequence <= 1500; ++$sequence) {
+                    $index->append($source, 'boot', $sequence, self::requestLine($sequence, $start));
+                }
+            }
+            $budget = intdiv($index->storageBytes() * 2, 3);
+            self::assertGreaterThan(0, $index->pruneToSize($budget));
+            $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
+            self::assertSame(1500, $reader->querySingle("SELECT COUNT(*) FROM logs WHERE source_id='recent'"));
+            self::assertLessThan(1500, $reader->querySingle("SELECT COUNT(*) FROM logs WHERE source_id='old'"));
+            $oldest = $reader->querySingle("SELECT MIN(timestamp) FROM logs WHERE source_id='old'");
+            $reader->close();
+            $sources = array_column($index->sources()['items'], null, 'id');
+            self::assertSame($oldest, $sources['old']['retainedFrom']);
+            self::assertNull($sources['recent']['retainedFrom']);
+        } finally {
+            unset($index);
+            self::removeStore($path);
+        }
+    }
+
+    public function testAnIndexWithOneFullTextTableKeepsItsRecordsSearchableAndGivesThemUpInParts(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-adopt-');
+        $index = null;
+        try {
+            $index = new LogIndex($path);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            for ($sequence = 1; $sequence <= 320; ++$sequence) {
+                $index->append('a', 'boot', $sequence, self::requestLine($sequence, '2026-12-13T12:00:00Z'), ['offset' => $sequence]);
+            }
+            $index = null;
+            // The layout before the full-text index was split: one table over every record, kept
+            // by triggers.
+            $previous = new \SQLite3($path);
+            $previous->enableExceptions(true);
+            $previous->exec("DROP TABLE logs_fts_1; DROP TABLE blocks; DELETE FROM metadata WHERE name='spilled_through';
+                CREATE VIRTUAL TABLE logs_fts USING fts5(message,raw,content=logs,content_rowid=seq,tokenize='trigram case_sensitive 1');
+                CREATE TRIGGER logs_insert AFTER INSERT ON logs BEGIN INSERT INTO logs_fts(rowid,message,raw) VALUES(new.seq,new.message,new.raw); END;
+                CREATE TRIGGER logs_delete AFTER DELETE ON logs BEGIN INSERT INTO logs_fts(logs_fts,rowid,message,raw) VALUES('delete',old.seq,old.message,old.raw); END;
+                INSERT INTO logs_fts(logs_fts) VALUES('rebuild');");
+            $previous->close();
+            $index = new LogIndex($path);
+            $index->append('a', 'boot', 321, self::requestLine(321, '2026-12-13T12:00:00Z'), ['offset' => 321]);
+            self::assertSame(['offset' => 321], $index->checkpoint('a'));
+            foreach ([1, 320, 321] as $sequence) {
+                self::assertCount(1, $index->query(new LogQuery(search: hash('xxh128', 'track'.$sequence)))['items'], 'Record '.$sequence);
+            }
+            self::assertCount(321, $index->query(new LogQuery(search: 'GET', limit: 500))['items']);
+            $deleted = 0;
+            for ($budget = $index->storageBytes(); 0 === $deleted; $budget = intdiv($budget * 9, 10)) {
+                $deleted = $index->pruneToSize($budget);
+            }
+            self::assertLessThanOrEqual(80, $deleted);
+            self::assertSame(0, $deleted % 20, 'The earlier records leave a sixteenth at a time.');
+            self::assertCount(0, $index->query(new LogQuery(search: hash('xxh128', 'track1')))['items']);
+            self::assertCount(1, $index->query(new LogQuery(search: hash('xxh128', 'track320')))['items']);
+        } finally {
+            unset($index);
+            self::removeStore($path);
+        }
+    }
+
+    public function testASearchForACommonWordWritesNoTemporaryFile(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-common-');
+        $index = null;
+        try {
+            $index = new LogIndex($path);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            // More matching text than SQLite's sorter holds in memory.
+            for ($sequence = 1; $sequence <= 1500; ++$sequence) {
+                $record = self::requestLine($sequence, '2026-12-13T12:00:00Z');
+                $record['extra'] = ['padding' => str_repeat('p', 4096)];
+                $index->append('a', 'boot', $sequence, $record);
+            }
+            $before = self::writtenBytes();
+            $page = $index->query(new LogQuery(search: 'request', limit: 50));
+            self::assertLessThan(65536, self::writtenBytes() - $before);
+            self::assertCount(50, $page['items']);
+            self::assertNotNull($page['nextCursor']);
+        } finally {
+            unset($index);
+            self::removeStore($path);
+        }
+    }
+
+    public function testAWalkBegunAfterARestartExcludesRecordsThatArriveAndSpillLater(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-restart-walk-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 1);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            foreach (range(1, 6) as $sequence) {
+                self::appendSpillable($index, $sequence, 'before the restart', '2026-12-13T12:00:0'.$sequence.'Z');
+            }
+            $index->compact();
+            self::assertSame(6, self::diskRows($path));
+            $index = null;
+            $index = new LogIndex($path, false, 1073741824, 1);
+            $page = $index->query(new LogQuery(limit: 4));
+            self::assertCount(4, $page['items']);
+            // Older than the walk's position, so only the snapshot keeps it out.
+            self::appendSpillable($index, 7, 'after the snapshot', '2026-12-13T12:00:00Z');
+            $index->compact();
+            self::assertSame(7, self::diskRows($path));
+            $rest = $index->query(new LogQuery(limit: 4, cursor: $page['nextCursor']));
+            self::assertSame(['before the restart', 'before the restart'], array_column($rest['items'], 'message'));
+        } finally {
+            unset($index);
+            self::removeStore($path);
+        }
+    }
+
+    public function testASourceIsForgottenOnceItsRecordsAndItsLastAttemptHaveExpired(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-forget-');
+        $index = null;
+        $restarted = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 262144);
+            foreach (['expired' => '2026-11-01', 'attempted' => '2026-12-10', 'retained' => '2026-11-01'] as $id => $day) {
+                $index->upsertSource(['id' => $id, 'status' => 'following', 'lastAttemptAt' => $day.'T00:00:00+00:00']);
+            }
+            $index->append('expired', 'boot', 1, (new LogNormalizer())->normalize('expired', ['timestamp' => '2026-11-01T00:00:00Z']), ['offset' => 1]);
+            $index->append('retained', 'boot', 1, (new LogNormalizer())->normalize('retained', ['timestamp' => '2026-12-05T00:00:00Z']), ['offset' => 1]);
+            $all = ['expired', 'attempted', 'retained'];
+            $index->forgetSources($all, '2026-12-01T00:00:00Z');
+            self::assertCount(3, $index->sourceItems(), 'A source stays while a record of it is retained.');
+            $index->prune('2026-12-01T00:00:00Z');
+            $index->forgetSources($all, '2026-12-01T00:00:00Z');
+            self::assertSame(['attempted', 'retained'], array_column($index->sourceItems(), 'id'));
+            self::assertNull($index->checkpoint('expired'));
+            $index = null;
+            $restarted = new LogIndex($path, false, 1073741824, 262144);
+            self::assertSame(['attempted', 'retained'], array_column($restarted->sourceItems(), 'id'));
+        } finally {
+            unset($index, $restarted);
+            self::removeStore($path);
+        }
+    }
+
+    private static function removeStore(string $path): void
+    {
+        foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+            if (is_file($file)) {
+                unlink($file);
+            }
+        }
+    }
+
+    /** The bytes this process has passed to write system calls, on whatever file system the store lies. */
+    private static function writtenBytes(): int
+    {
+        preg_match('/^wchar: (\d+)$/m', (string) file_get_contents('/proc/self/io'), $match);
+
+        return (int) $match[1];
+    }
+
+    /** One retention sweep in which no step may refuse. */
+    private static function sweepOrFail(LogIndex $index): void
+    {
+        $index->prune('2026-12-01T00:00:00Z');
+        $index->compact();
+    }
+
     /**
      * Appends a record padded to pages of its own, past the tier's budget: with a one-byte budget,
      * the next compact spills it with every other record the tier holds.

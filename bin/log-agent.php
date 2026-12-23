@@ -6,6 +6,7 @@ declare(strict_types=1);
 use App\Shared\Infrastructure\LogViewer\Agent\AgentConfiguration;
 use App\Shared\Infrastructure\LogViewer\Agent\AgentProtocol;
 use App\Shared\Infrastructure\LogViewer\Agent\CheckpointExchange;
+use App\Shared\Infrastructure\LogViewer\Agent\CollectionLoop;
 use App\Shared\Infrastructure\LogViewer\Agent\Collector;
 use App\Shared\Infrastructure\LogViewer\LogIndex;
 use Baander\Core\EnvironmentVariable;
@@ -61,35 +62,12 @@ try {
     $server->on('workerStart', static function () use ($config, $runtime): void {
         $index = new LogIndex($config->get('databasePath'), false, $config->get('maxStorageBytes', 1073741824), $config->memoryRetentionBytes());
         $runtime->protocol = new AgentProtocol($config, $index);
-        $collector = new Collector($config, $index);
-        $exchange = new CheckpointExchange($config->get('databasePath'));
-        $cycle = ['next' => 0.0, 'spool' => 0.0, 'busy' => microtime(true)];
-        // One collection cycle per second matches the per-session collection budget; a pending
-        // retirement checkpoint interrupts the idle wait so its deadline is not spent sleeping.
-        // A slow cycle defers the next instead of overlapping it.
-        $runtime->collection = Timer::tick(250, static function () use ($collector, $exchange, &$cycle): void {
-            if (microtime(true) < $cycle['busy']) {
-                return;
-            }
-            // The floor is a timestamp, not a flag: a callback killed mid-cycle cannot wedge the
-            // loop, because the hold expires on its own.
-            $cycle['busy'] = microtime(true) + 30;
-            try {
-                $now = microtime(true);
-                if ($exchange->pending() || $now >= $cycle['spool']) {
-                    $cycle['spool'] = $now + 60;
-                    $exchange->process($collector);
-                }
-                if ($now >= $cycle['next']) {
-                    $cycle['next'] = $now + 1;
-                    $collector->tick();
-                }
-            } catch (Throwable $error) {
-                $message = str_replace(["\r", "\n"], ' ', $error->getMessage());
-                fwrite(STDERR, 'Log collector cycle failed: '.$error::class.': '.mb_strcut($message, 0, 1024, 'UTF-8')."\n");
-            } finally {
-                $cycle['busy'] = 0.0;
-            }
+        $loop = new CollectionLoop(new Collector($config, $index), new CheckpointExchange($config->get('databasePath')), static function (Throwable $error): void {
+            $message = str_replace(["\r", "\n"], ' ', $error->getMessage());
+            fwrite(STDERR, 'Log collector cycle failed: '.$error::class.': '.mb_strcut($message, 0, 1024, 'UTF-8')."\n");
+        });
+        $runtime->collection = Timer::tick(250, static function () use ($loop): void {
+            $loop->tick();
         });
     });
     // A stopping worker exits once its event loop drains, and a live tick never lets it drain:

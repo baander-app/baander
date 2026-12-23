@@ -12,6 +12,9 @@ use App\Shared\Infrastructure\LogViewer\LogStorageLimitException;
 
 final class Collector
 {
+    /** A path that has not changed for this long is quiet: it is looked at on the slower cadence. */
+    private const int QUIET_AFTER_SECONDS = 600;
+
     private ?DockerClient $docker;
     /** @var array<string,DockerLogSession> */
     private array $dockerSessions = [];
@@ -21,8 +24,10 @@ final class Collector
     private array $archiveObservations = [];
     /** @var array<string,array{signature:string,members:list<string>}> */
     private array $archiveMemberCache = [];
-    /** @var array<string,array{listings:array<string,list<string>>,entries:list<array{path:string,archive:bool}>,complete:bool}> */
+    /** @var array<string,array{directories:array<string,array{names:list<string>,mtime:int,listedAt:int,look:float}>,entries:list<array{path:string,archive:bool}>,complete:bool}> */
     private array $fileInventories = [];
+    /** @var array<string,float> when each file of the inventories is due for its next look */
+    private array $fileLooks = [];
     /** Cached Docker inspect payloads; any lifecycle event for the id or the TTL invalidates them. */
     private float $inspectionTtl = 300.0;
     /** @var array<string,array{payload:array<string,mixed>,checkedAt:float}> */
@@ -32,6 +37,9 @@ final class Collector
     private ?float $daemonVerifiedAt = null;
     /** @var array<string,bool> the id set the event stream maintains between authoritative lists */
     private array $containerIds = [];
+    private bool $containersListed = false;
+    /** @var array<string,string> the generation of each stopped container whose log was read to its end */
+    private array $drainedContainers = [];
     private float $listRefreshAt = 0.0;
     /** One followed event stream across cycles; null while a broken connection awaits reopening. */
     private ?\Generator $eventsChunks = null;
@@ -46,18 +54,21 @@ final class Collector
     private readonly \Closure $archiveHasher;
     /** @var array<string,array<string,mixed>> */
     private array $sourceStates = [];
+    private bool $originsRestored = false;
     private int $eventsSince;
-    /** @var array<string,array{signature:string,since:float}> */
+    /** @var array<string,array{signature:string,since:float,read:bool}> read is set once the checkpoint reached the end of the file this signature describes */
     private array $fileObservations = [];
     private bool $final = false;
     private float $finalDeadline = 0;
     private bool $fileFailure = false;
     /** The time-based retention sweep needs no per-cycle cadence; the byte budget check below stays per cycle. */
     private float $retentionSweepAt = 0.0;
+    /** Set by a sweep and kept until the spill it started has emptied enough of the in-memory tier. */
+    private bool $spillDue = false;
     /** @var array<string,bool> */
     private array $connectedSources = [];
 
-    public function __construct(private readonly AgentConfiguration $config, private readonly LogIndex $index, ?\Closure $archiveHasher = null, float $heartbeatSeconds = 30.0, private readonly float $sweepSeconds = 60.0)
+    public function __construct(private readonly AgentConfiguration $config, private readonly LogIndex $index, ?\Closure $archiveHasher = null, float $heartbeatSeconds = 30.0, private readonly float $sweepSeconds = 60.0, private readonly float $quietLookSeconds = 10.0)
     {
         $this->archiveHasher = $archiveHasher ?? static fn (string $path): string => hash_file('xxh128', $path);
         $this->sourceTimestampTtl = max(0.0, $heartbeatSeconds);
@@ -72,8 +83,7 @@ final class Collector
 
     public function tick(?string $finalContainer = null, ?float $deadline = null): void
     {
-        $this->sourceStates = array_column($this->index->sourceItems(), null, 'id');
-        $this->restoreSourceOrigins();
+        $this->sourceStates = $this->index->sourceRows();
         $this->refreshFileAvailability();
         $this->final = null !== $finalContainer;
         $this->finalDeadline = $deadline ?? microtime(true) + 5;
@@ -97,8 +107,8 @@ final class Collector
     }
 
     /**
-     * Each step runs whether or not an earlier one threw: a disk the prune cannot bring under its
-     * budget is still merged and vacuumed, and the tier's spill still runs once the disk has room.
+     * Each step runs whether or not an earlier one threw, so the tier's spill runs once the disk
+     * has room, whatever failed before it.
      * A single failure, or several alike, is rethrown as it is; distinct failures are named
      * together, so the cycle reports each of them.
      */
@@ -109,7 +119,14 @@ final class Collector
             $this->retentionSweepAt = microtime(true) + $this->sweepSeconds;
             $before = gmdate('c', time() - $this->config->get('retentionDays', 7) * 86400);
             $steps[] = fn (): int => $this->index->prune($before);
-            $steps[] = $this->index->compact(...);
+            $steps[] = fn () => $this->index->forgetSources($this->goneSources(), $before);
+            $this->spillDue = true;
+        }
+        if ($this->spillDue) {
+            // One block per cycle: a retiring container's final collection runs between two of them.
+            $steps[] = function (): void {
+                $this->spillDue = $this->index->compact(1);
+            };
         }
         $steps[] = fn (): int => $this->index->pruneToSize($this->index->maxStorageBytes());
         $failures = [];
@@ -148,11 +165,11 @@ final class Collector
         }
     }
 
+    /** Rows from an agent that did not store a source's origin or availability yet gain both, once per process. */
     private function restoreSourceOrigins(): void
     {
         $prefix = $this->config->get('nodeId').':file:';
         foreach ($this->sourceStates as $id => $source) {
-            $previous = $source;
             if ('file' === ($source['kind'] ?? null) && !isset($source['originPath']) && str_starts_with($source['name'], $prefix)) {
                 $path = substr($source['name'], strlen($prefix));
                 foreach ($this->config->get('fileRoots', []) as $root) {
@@ -166,55 +183,70 @@ final class Collector
             if (!array_key_exists('available', $source) || 'collector' === ($source['kind'] ?? null) && str_contains($source['name'], ':checkpoint:')) {
                 $source['available'] = false;
             }
-            if ($source !== $previous) {
-                $this->index->upsertSource($source);
-                $this->sourceStates[$id] = $source;
+            $this->sourceStates[$id] = $source;
+            $this->index->upsertSource($source);
+        }
+        if (array_any($this->sourceStates, static fn (array $source): bool => 'archive' === ($source['kind'] ?? null) && !isset($source['originPath']))) {
+            $this->restoreArchiveOrigins();
+        }
+    }
+
+    private function restoreArchiveOrigins(): void
+    {
+        foreach ($this->config->get('fileRoots', []) as $root) {
+            if (realpath($root['path']) !== $root['path'] || !is_dir($root['path'])) {
+                continue;
+            }
+            try {
+                $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root['path'], \FilesystemIterator::SKIP_DOTS));
+                $scanned = 0;
+                foreach ($files as $file) {
+                    if (++$scanned > 10000) {
+                        break;
+                    }
+                    $path = $file->getPathname();
+                    if (!preg_match('/\.(gz|zip)$/iD', $path) || !$this->readableOrigin($path, $root['path'])) {
+                        continue;
+                    }
+                    try {
+                        $members = $this->archiveMembers($path);
+                    } catch (\Throwable) {
+                        continue;
+                    }
+                    foreach ($members as $member) {
+                        $id = LogIndex::sourceId($this->config->get('nodeId').':file:'.$path.':member:'.$member);
+                        if (isset($this->sourceStates[$id])) {
+                            $this->sourceStates[$id] = array_replace($this->sourceStates[$id], ['originPath' => $path, 'originRoot' => $root['path']]);
+                            $this->index->upsertSource($this->sourceStates[$id]);
+                        }
+                    }
+                }
+            } catch (\UnexpectedValueException) {
+                continue;
             }
         }
     }
 
+    /**
+     * Availability is refreshed before a Docker backlog can hold the cycle. The first cycle checks
+     * every origin; later ones only the files due for a look. A file that left its inventory stays
+     * unavailable until a listing brings it back.
+     */
     private function refreshFileAvailability(): void
     {
-        $membersByPath = [];
-        $restoredOrigins = [];
-        $unknownArchives = array_filter($this->sourceStates, static fn (array $source): bool => 'archive' === ($source['kind'] ?? null) && !isset($source['originPath']));
-        if ([] !== $unknownArchives) {
-            foreach ($this->config->get('fileRoots', []) as $root) {
-                if (realpath($root['path']) !== $root['path'] || !is_dir($root['path'])) {
-                    continue;
-                }
-                try {
-                    $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root['path'], \FilesystemIterator::SKIP_DOTS));
-                    $scanned = 0;
-                    foreach ($files as $file) {
-                        if (++$scanned > 10000) {
-                            break;
-                        }
-                        $path = $file->getPathname();
-                        if (!preg_match('/\.(gz|zip)$/iD', $path) || !$this->readableOrigin($path, $root['path'])) {
-                            continue;
-                        }
-                        try {
-                            $membersByPath[$path] = $this->archiveMembers($path);
-                        } catch (\Throwable) {
-                            continue;
-                        }
-                        foreach ($membersByPath[$path] as $member) {
-                            $id = LogIndex::sourceId($this->config->get('nodeId').':file:'.$path.':member:'.$member);
-                            if (isset($this->sourceStates[$id])) {
-                                $this->sourceStates[$id]['originPath'] = $path;
-                                $this->sourceStates[$id]['originRoot'] = $root['path'];
-                                $restoredOrigins[$id] = true;
-                            }
-                        }
-                    }
-                } catch (\UnexpectedValueException) {
-                    continue;
-                }
-            }
+        $firstCycle = !$this->originsRestored;
+        if ($firstCycle) {
+            $this->restoreSourceOrigins();
+            $this->originsRestored = true;
         }
+        $now = microtime(true);
+        $membersByPath = [];
         foreach ($this->sourceStates as $id => $source) {
             if (!isset($source['originPath'], $source['originRoot'])) {
+                continue;
+            }
+            $look = $this->fileLooks[$source['originPath']] ?? null;
+            if (!$firstCycle && (null === $look ? !($source['available'] ?? false) : $now < $look)) {
                 continue;
             }
             $available = $this->readableOrigin($source['originPath'], $source['originRoot']);
@@ -229,12 +261,36 @@ final class Collector
             if ('archive' === ($source['originError'] ?? null)) {
                 $available = false;
             }
-            if (($source['available'] ?? null) !== $available || isset($restoredOrigins[$id])) {
+            if (($source['available'] ?? null) !== $available) {
                 $source['available'] = $available;
                 $this->index->upsertSource($source);
                 $this->sourceStates[$id] = $source;
             }
         }
+    }
+
+    /**
+     * Sources that cannot come back: the daemon no longer lists the container, or a complete
+     * inventory of the root no longer holds the file. An unreachable daemon or root names none.
+     * @return list<string>
+     */
+    private function goneSources(): array
+    {
+        $gone = [];
+        foreach ($this->sourceStates as $id => $source) {
+            $container = $source['container'] ?? (preg_match('/:checkpoint:([a-f0-9]{12,64})$/D', $source['name'], $match) ? $match[1] : null);
+            if (null !== $container ? $this->containersListed && !isset($this->containerIds[$container]) : isset($source['originPath']) && ($this->fileInventories[$source['originRoot']]['complete'] ?? false) && !isset($this->fileLooks[$source['originPath']])) {
+                $gone[] = (string) $id;
+            }
+        }
+
+        return $gone;
+    }
+
+    /** When a path is due again: in the next cycle after a recent change, on the slow cadence once it is quiet. */
+    private function nextLook(int $mtime, float $now): float
+    {
+        return $now - $mtime > self::QUIET_AFTER_SECONDS ? $now + $this->quietLookSeconds : 0.0;
     }
 
     /** Member names keyed by the archive's inode/size/mtime/ctime signature, so an unchanged archive is not re-parsed every cycle.
@@ -317,7 +373,9 @@ final class Collector
         }
         if (!$this->eventsChunks->valid()) {
             // The daemon closed the stream; the next cycle re-opens it from the last event time.
+            // Log streams that ended with it may have been cut short, so they are opened once more.
             $this->eventsChunks = null;
+            $this->drainedContainers = [];
         }
 
         return $admitted;
@@ -347,6 +405,8 @@ final class Collector
                     $this->listRefreshAt = microtime(true) + 60;
                     $containers = $this->docker->json('/containers/json?all=1');
                     $this->containerIds = array_fill_keys(array_column($containers, 'Id'), true);
+                    $this->containersListed = true;
+                    $this->drainedContainers = array_intersect_key($this->drainedContainers, $this->containerIds);
                     foreach ($this->sourceStates as $knownId => $known) {
                         if (isset($known['container']) && !isset($this->containerIds[$known['container']])) {
                             $known['available'] = false;
@@ -395,6 +455,9 @@ final class Collector
                     }
                 }
                 try {
+                    if (!$this->final && ($this->drainedContainers[$id] ?? null) === self::generation($container)) {
+                        continue;
+                    }
                     if ($this->config->admits($container)) {
                         $this->container($container);
                     } elseif ($id === $finalContainer) {
@@ -411,6 +474,7 @@ final class Collector
             }
             $this->source($node.':docker', ['id' => $daemonSource, 'service' => 'docker', 'kind' => 'collector', 'status' => 'ready', 'eventCursor' => $this->eventsSince], heartbeat: true);
         } catch (\Throwable $error) {
+            $this->drainedContainers = [];
             $this->source($node.':docker', ['id' => $daemonSource, 'service' => 'docker', 'kind' => 'collector', 'available' => false, 'status' => 'gap', 'issues' => [$error->getMessage()]], heartbeat: true);
             foreach ($this->sourceStates as $known) {
                 if (($known['kind'] ?? '') === 'container') {
@@ -427,6 +491,12 @@ final class Collector
     }
 
     /** @param array<string, mixed> $container */
+    private static function generation(array $container): string
+    {
+        return $container['State']['StartedAt'] ?? $container['Id'];
+    }
+
+    /** @param array<string, mixed> $container */
     private function container(array $container): void
     {
         $id = $container['Id'];
@@ -438,7 +508,7 @@ final class Collector
         }
         $identity = $this->config->get('nodeId').':container:'.$id;
         $sourceId = LogIndex::sourceId($identity);
-        $generation = $container['State']['StartedAt'] ?? $id;
+        $generation = self::generation($container);
         if (isset($this->dockerProgress[$sourceId]) && $this->dockerProgress[$sourceId]['generation'] !== $generation) {
             unset($this->dockerSessions[$sourceId], $this->dockerProgress[$sourceId], $this->connectedSources[$sourceId]);
         }
@@ -460,15 +530,16 @@ final class Collector
             $path = '/containers/'.$id.'/logs?'.http_build_query(['stdout' => 1, 'stderr' => 1, 'timestamps' => 1, 'follow' => 1, 'since' => isset($checkpoint['timestamp']) ? DockerClient::timestampCursor($checkpoint['timestamp']) : 0]);
             $this->dockerSessions[$sourceId] = new DockerLogSession($this->docker, $path, $container['Config']['Tty'] ?? false, 0.05);
         }
+        $session = $this->dockerSessions[$sourceId];
         $progress = &$this->dockerProgress[$sourceId];
         // A first sighting or a continuing backlog announces itself before collection so a checkpoint can
         // be saved mid-stream; a live-followed stream skips the announcement, or its row would flip
         // between catching_up and following every cycle.
-        if (!isset($this->sourceStates[$sourceId]) || ($continuedSession && !$this->dockerSessions[$sourceId]->settled())) {
+        if (!isset($this->sourceStates[$sourceId]) || ($continuedSession && !$session->settled())) {
             $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'status' => 'catching_up', 'issues' => array_values($progress['issues'])]);
         }
         try {
-            $complete = $this->dockerSessions[$sourceId]->collect(function (array $item) use (&$progress, $group, $sourceId, $generation, $service): void {
+            $complete = $session->collect(function (array $item) use (&$progress, $group, $sourceId, $generation, $service): void {
                 $timestamp = $item['timestamp'];
                 $boundaryTimestamp = $progress['checkpoint']['timestamp'] ?? null;
                 $progress['lastTimestamp'] = max($progress['lastTimestamp'] ?? $timestamp, $timestamp);
@@ -509,7 +580,7 @@ final class Collector
                 ++$progress['sequence'];
                 $this->index->append($sourceId, $generation, $progress['sequence'], $record, $this->dockerCheckpoint($progress, $watermark));
             }, seconds: $this->final ? max(0.01, min(1, $this->finalDeadline - microtime(true))) : 1);
-            $safeTimestamp = $this->dockerSessions[$sourceId]->checkpointTimestamp();
+            $safeTimestamp = $session->checkpointTimestamp();
             if (null !== $safeTimestamp) {
                 $this->index->saveCheckpoint($sourceId, $this->dockerCheckpoint($progress, $safeTimestamp));
             }
@@ -518,7 +589,7 @@ final class Collector
             // dockerd began sending, a boundary record still missing means rotation. A drain that
             // settles before the first record proves nothing: dockerd may still be seeking to the
             // cursor.
-            $settled = $this->dockerSessions[$sourceId]->settled();
+            $settled = $session->settled();
             if (!$progress['boundaryChecked'] && ($complete || $progress['pastBoundary'] || ($settled && $progress['delivered']))) {
                 $progress['boundaryChecked'] = true;
                 foreach ($progress['checkpoint']['boundary'] as $fingerprint => $count) {
@@ -538,6 +609,11 @@ final class Collector
                     unset($this->connectedSources[$sourceId]);
                 }
                 unset($this->dockerSessions[$sourceId]);
+                // The daemon ends a stopped container's stream after its last record, and only a
+                // restart, which starts a new generation, adds to that log.
+                if (false === ($container['State']['Running'] ?? null)) {
+                    $this->drainedContainers[$id] = $generation;
+                }
             }
             $issues = array_values($progress['issues']);
             // A followed stream never reaches an EOF while the container runs, so a drain that ended
@@ -610,19 +686,27 @@ final class Collector
         if (isset($this->sourceStates[LogIndex::sourceId('root:'.$rootPath)])) {
             $this->source('root:'.$rootPath, ['service' => $root['service'], 'kind' => 'file', 'available' => true, 'status' => 'ready', 'issues' => []], false);
         }
-        // Discovery enumerates a root only when a directory's listing moved: creating, removing or
-        // renaming an entry changes its parent's listing, with no mtime granularity to wait out,
-        // and a quiet tree costs one cached directory read per level instead of a walk. Known
-        // files and archives are processed every cycle.
-        $inventory = $this->fileInventories[$rootPath] ?? null;
-        if (null === $inventory || $this->final || !$inventory['complete'] || $this->rootTreeChanged($rootPath, $inventory)) {
-            $inventory = $this->discoverFiles($root, $rootPath);
-            $this->fileInventories[$rootPath] = $inventory;
+        // Discovery walks a root only when one of its directories lists other entries than before.
+        if ($this->final || !($this->fileInventories[$rootPath]['complete'] ?? false) || $this->rootTreeChanged($rootPath)) {
+            $this->discoverFiles($root, $rootPath);
         }
+        $inventory = $this->fileInventories[$rootPath];
+        $now = microtime(true);
         $readablePaths = [];
         $archiveMembers = [];
         foreach ($inventory['entries'] as $entry) {
             $path = $entry['path'];
+            if (!$this->final && $now < $this->fileLooks[$path]) {
+                $readablePaths[$path] = true;
+                continue;
+            }
+            clearstatcache(true, $path);
+            $stat = @stat($path);
+            if (false === $stat) {
+                // Removed since its directory was listed: the next cycle lists the root again.
+                unset($this->fileInventories[$rootPath]);
+                continue;
+            }
             $identity = $this->config->get('nodeId').':file:'.$path;
             $observation = null;
             try {
@@ -633,11 +717,11 @@ final class Collector
                     throw new \RuntimeException('Unsupported log archive format.');
                 }
                 if ($entry['archive']) {
-                    clearstatcache(true, $path);
-                    $signature = fileinode($path).':'.filesize($path).':'.filemtime($path).':'.filectime($path);
+                    $signature = $stat['ino'].':'.$stat['size'].':'.$stat['mtime'].':'.$stat['ctime'];
                     $observation = $this->archiveObservations[$path] ?? null;
-                    if (null === $observation || $observation['signature'] !== $signature || microtime(true) - $observation['checkedAt'] >= 60) {
-                        if (filesize($path) > 268435456) {
+                    // Timestamps count whole seconds, so an archive written shortly before its check is read once more.
+                    if (null === $observation || $observation['signature'] !== $signature || ($now - $observation['checkedAt'] >= 60 && $observation['checkedAt'] - $stat['ctime'] < 60)) {
+                        if ($stat['size'] > 268435456) {
                             throw new \RuntimeException('Archive exceeds compressed byte bound.');
                         }
                         $archive = new ArchiveReader();
@@ -654,11 +738,15 @@ final class Collector
                     }
                     $archiveMembers[$path] = $observation['members'];
                 } else {
-                    $this->file($identity, $path, $root);
+                    $this->file($identity, $path, $root, $stat);
                 }
                 $readablePaths[$path] = true;
+                if ($entry['archive'] || $this->fileObservations[$path]['read']) {
+                    $this->fileLooks[$path] = $this->nextLook($stat['mtime'], $now);
+                }
             } catch (\Throwable $error) {
                 $this->fileFailure = true;
+                unset($this->fileObservations[$path]);
                 $storageLimited = $error instanceof LogStorageLimitException;
                 if ($storageLimited) {
                     $readablePaths[$path] = true;
@@ -691,23 +779,14 @@ final class Collector
         }
     }
 
-    /**
-     * @param array<string,mixed> $root
-     * @return array{listings:array<string,list<string>>,entries:list<array{path:string,archive:bool}>,complete:bool}
-     */
-    private function discoverFiles(array $root, string $rootPath): array
+    /** @param array<string,mixed> $root */
+    private function discoverFiles(array $root, string $rootPath): void
     {
-        $listings = [];
+        $listedAt = time();
+        $listings = [$rootPath => []];
         $entries = [];
         $complete = true;
         $count = 0;
-        $remember = static function (string $path, bool $isDir) use (&$listings): void {
-            $listings[dirname($path)][] = basename($path);
-            if ($isDir) {
-                $listings[$path] ??= [];
-            }
-        };
-        $listings[$rootPath] ??= [];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($rootPath, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST) as $file) {
             if (++$count > 10000) {
                 $complete = false;
@@ -715,41 +794,62 @@ final class Collector
                 break;
             }
             $path = $file->getPathname();
+            $listings[dirname($path)][] = basename($path);
             if ($file->isDir()) {
                 // Every visited directory joins the listing set, so a file appearing in a
                 // previously empty directory is discovered through that directory's listing.
                 if (!$file->isLink()) {
-                    $remember($path, true);
+                    $listings[$path] ??= [];
                 }
                 continue;
             }
             if ($file->isLink() || !$file->isFile() || !str_starts_with((string) realpath($path), $rootPath.'/')) {
                 continue;
             }
-            $remember($path, false);
             $entries[] = ['path' => $path, 'archive' => 1 === preg_match('/\.(gz|zip)$/iD', $path)];
         }
-        foreach ($listings as $dir => $names) {
+        $directories = [];
+        foreach ($listings as $directory => $names) {
             sort($names);
-            $listings[$dir] = $names;
+            $directories[$directory] = ['names' => $names, 'mtime' => (int) @filemtime($directory), 'listedAt' => $listedAt, 'look' => 0.0];
         }
-
-        return ['listings' => $listings, 'entries' => $entries, 'complete' => $complete];
+        $present = array_fill_keys(array_column($entries, 'path'), 0.0);
+        $removed = array_filter(array_diff_key($this->fileLooks, $present), static fn (string $path): bool => str_starts_with($path, $rootPath.'/'), ARRAY_FILTER_USE_KEY);
+        $this->fileLooks = array_diff_key($this->fileLooks, $removed) + $present;
+        $this->fileObservations = array_diff_key($this->fileObservations, $removed);
+        $this->archiveObservations = array_diff_key($this->archiveObservations, $removed);
+        $this->fileInventories[$rootPath] = ['directories' => $directories, 'entries' => $entries, 'complete' => $complete];
     }
 
-    /** @param array{listings:array<string,list<string>>,entries:list<array{path:string,archive:bool}>,complete:bool} $inventory */
-    private function rootTreeChanged(string $rootPath, array $inventory): bool
+    /**
+     * Creating, removing or renaming an entry moves its directory's mtime, which counts whole
+     * seconds here. A listing taken in the second of a change may predate a later change of the
+     * same second, so the directory is listed again until its mtime lies behind its listing.
+     */
+    private function rootTreeChanged(string $rootPath): bool
     {
-        foreach ($inventory['listings'] as $dir => $names) {
-            $current = is_dir($dir) ? scandir($dir) : false;
-            if (false === $current) {
+        $now = microtime(true);
+        foreach ($this->fileInventories[$rootPath]['directories'] as $directory => $known) {
+            if ($now < $known['look']) {
+                continue;
+            }
+            clearstatcache(true, $directory);
+            $mtime = @filemtime($directory);
+            if (false === $mtime) {
                 return true;
             }
-            $current = array_values(array_diff($current, ['.', '..']));
-            sort($current);
-            if ($current !== $names) {
-                return true;
+            if ($mtime !== $known['mtime'] || $mtime >= $known['listedAt'] - 1) {
+                $listedAt = time();
+                $names = array_values(array_diff(@scandir($directory) ?: [], ['.', '..']));
+                sort($names);
+                if ($names !== $known['names']) {
+                    return true;
+                }
+                $known = ['names' => $names, 'mtime' => $mtime, 'listedAt' => $listedAt, 'look' => 0.0];
             }
+            // A new boot adds a directory to the root itself, so that one is looked at every cycle.
+            $known['look'] = $directory === $rootPath ? 0.0 : $this->nextLook($mtime, $now);
+            $this->fileInventories[$rootPath]['directories'][$directory] = $known;
         }
 
         return false;
@@ -776,18 +876,28 @@ final class Collector
         }
     }
 
-    /** @param array<string, mixed> $root */
-    private function file(string $identity, string $path, array $root): void
+    /**
+     * Reads a file whose stat signature moved, and on every cycle until its checkpoint reaches the
+     * end: a backlog takes several reads, and a last record without a successor waits out the grace.
+     * @param array<string, mixed> $root
+     * @param array<int|string, int> $stat
+     */
+    private function file(string $identity, string $path, array $root, array $stat): void
     {
-        $sourceId = LogIndex::sourceId($identity);
-        $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $root['path'], 'originError' => null]);
-        clearstatcache(true, $path);
-        $signature = fileinode($path).':'.filesize($path).':'.filemtime($path);
-        $observation = $this->fileObservations[$path] ?? ['signature' => '', 'since' => microtime(true)];
-        if ($signature !== $observation['signature']) {
-            $observation = ['signature' => $signature, 'since' => microtime(true)];
+        $signature = $stat['ino'].':'.$stat['size'].':'.$stat['mtime'];
+        $observation = $this->fileObservations[$path] ?? null;
+        if (null === $observation || $signature !== $observation['signature']) {
+            $observation = ['signature' => $signature, 'since' => microtime(true), 'read' => false];
         }
         $this->fileObservations[$path] = $observation;
+        if ($observation['read']) {
+            return;
+        }
+        if (!$this->readableOrigin($path, $root['path'])) {
+            throw new \RuntimeException('Admitted log file is unreadable.');
+        }
+        $sourceId = LogIndex::sourceId($identity);
+        $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $root['path'], 'originError' => null]);
         $previousCheckpoint = $this->index->checkpoint($sourceId) ?? [];
         $graceFlush = !$this->final && microtime(true) - $observation['since'] > 1;
         $result = (new FileRecordReader())->read($path, $previousCheckpoint, $this->final || $graceFlush);
@@ -806,6 +916,7 @@ final class Collector
             $this->index->append($sourceId, (string) $result['checkpoint']['generation'], $item['offset'], $record, $checkpoint);
         }
         $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $root['path'], 'originError' => null, 'status' => [] === $result['issues'] ? 'following' : 'gap', 'issues' => $result['issues']]);
+        $this->fileObservations[$path]['read'] = $result['checkpoint']['offset'] >= $stat['size'];
     }
 
     /** @param array<string, mixed> $root */
@@ -863,8 +974,7 @@ final class Collector
                 break;
             }
         }
-        $written = $this->sourceWrites[$id] ?? 0.0;
-        if ($changed || 0.0 === $written || ($heartbeat && microtime(true) - $written >= $this->sourceTimestampTtl)) {
+        if ($changed || ($heartbeat && microtime(true) - ($this->sourceWrites[$id] ?? 0.0) >= $this->sourceTimestampTtl)) {
             $this->index->upsertSource($source);
             $this->sourceWrites[$id] = microtime(true);
         }

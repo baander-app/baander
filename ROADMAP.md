@@ -55,6 +55,11 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 - Whether the build-time Docker Hub images (`php`, `node`, `composer`,
   `moby/buildkit`, `debian`) and Forgejo's own pulls get `ghcr.io` copies too. Batch
   eight copies only the drills' images; none of the others has failed on the limit.
+- Whether the start of a development or preview instance also removes the log directories
+  of old worker boots, as a preset start does: those without a change for 14 days, except
+  each service's two newest. Nothing removes them now, and the persistent instance's logs
+  are the owner's data. `ComposeRuntime::prepare()` would run
+  `LogCollection::pruneBootsProgram()` on the logs volume.
 - Review the feature pages' pictures at [baander.app/features](https://baander.app/features/).
 - Review the five answers the audio decoding defaults plan took under the autonomy
   instruction (2026-12-17), each option (a) in its Open Questions: the next request
@@ -700,8 +705,9 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 - **Log agent, not verified.** A running agent with the in-memory tier bound, across a
   restart, and against real dockerd timing; whether 64 MiB covers real final
-  collections; the full-text merge on the production image's SQLite. The tier-off idle
-  write rate needs a tier-off host to measure.
+  collections.
+- **Log agent without the in-memory tier.** On hosts with less than 8 GiB each record is a
+  commit of its own and costs about 109 KB of writes. A small tier there would batch them.
 - **Warnings logged twice.** `messenger:consume` and the `app:serve` master process may
   write each warning twice to the container stream, once through `stdout` and once
   through `console`. Inferred from the configuration; no preview checked them.
