@@ -26,6 +26,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Session\PlaybackPersistenceFixture;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\FinalSchemaBootstrap;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
@@ -839,15 +840,8 @@ final class PlaybackTransferPersistenceTest extends TestCase
         self::assertSame("ready\n", fgets($pipes[1]));
         fwrite($pipes[0], "go\n");
         fflush($pipes[0]);
-        $blocked = false;
-        $deadline = microtime(true) + 8;
-        do {
-            $blocked = (bool) $this->observer->fetchOne("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name=:application AND wait_event_type='Lock')", ['application' => $application]);
-            if (!$blocked) {
-                usleep(10000);
-            }
-        } while (!$blocked && microtime(true) < $deadline);
-        self::assertTrue($blocked, 'The second database connection must actually contend on the session writer.');
+        BlockedLockWait::awaitTestSession($this->observer, ['process' => $process, 'output' => $errors, 'application' => $application], 8);
+
         return $finish;
     }
 

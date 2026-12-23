@@ -12,6 +12,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Tests\Fixtures\Auth\OAuthRevocationRace;
 use App\Tests\Fixtures\Auth\SuperAdminRemoval;
 use App\Tests\Fixtures\Auth\SuperAdminRemovalRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Tools\SchemaTool;
@@ -25,8 +26,8 @@ use PHPUnit\Framework\TestCase;
  * admins after the first committed.
  *
  * The test process holds the demotion's transaction open after its writes while a child process
- * runs the other change over its own PostgreSQL session; pg_stat_activity shows when the child
- * waits on the advisory lock. The production handlers and user repository run over the
+ * runs the other change over its own PostgreSQL session; pg_locks shows when the child waits
+ * on the advisory lock. The production handlers and user repository run over the
  * production mapping in a disposable schema.
  */
 final class SuperAdminRemovalRaceTest extends TestCase
@@ -117,23 +118,7 @@ final class SuperAdminRemovalRaceTest extends TestCase
     /** @param array{process: resource, output: resource, application: string} $child */
     private function awaitAdvisoryLockWait(array $child): void
     {
-        $deadline = microtime(true) + 5;
-        while (true) {
-            $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            $waiting = $this->observer->fetchOne(
-                'SELECT 1 FROM pg_stat_activity activity JOIN pg_locks waiting ON waiting.pid = activity.pid AND NOT waiting.granted'
-                . " WHERE activity.application_name = ? AND waiting.locktype = 'advisory'",
-                [$child['application']],
-            );
-            if ($waiting !== false) {
-                return;
-            }
-            if (microtime(true) > $deadline || !proc_get_status($child['process'])['running']) {
-                rewind($child['output']);
-                self::fail('The racing change must wait on the advisory lock: ' . stream_get_contents($child['output']));
-            }
-            usleep(1000);
-        }
+        self::assertSame('advisory', BlockedLockWait::awaitTestSession($this->observer, $child)['waitsOn'], 'The racing change waits on the advisory lock.');
     }
 
     /**

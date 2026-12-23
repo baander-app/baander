@@ -12,6 +12,7 @@ use App\Shared\Infrastructure\Messenger\JsonTransportSerializer;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\WorkerChildProcess;
 use App\Tests\Fixtures\Messaging\MessageCodecFactory;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FinalSchemaBootstrap;
 use Doctrine\DBAL\Connection;
@@ -131,11 +132,11 @@ final class SchedulerWorkerRunnerTest extends TestCase
         $this->database->executeStatement('LOCK TABLE scheduled_jobs IN ACCESS EXCLUSIVE MODE');
         try {
             $this->start();
-            $this->await(function (): bool {
-                $this->database->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-                return $this->database->fetchOne("SELECT 1 FROM pg_stat_activity WHERE application_name = :name AND wait_event_type = 'Lock' AND query LIKE '%scheduled_jobs%'", ['name' => $this->schema]) !== false;
-            });
-            $this->child?->requestStop(hrtime(true) / 1e9, 2.0);
+            $child = $this->child;
+            self::assertInstanceOf(WorkerChildProcess::class, $child);
+            $wait = BlockedLockWait::awaitTestSession($this->database, ['process' => $child, 'output' => $this->stderr, 'application' => $this->schema]);
+            self::assertSame('relation', $wait['waitsOn'], 'The recovery waits on the locked table.');
+            $child->requestStop(hrtime(true) / 1e9, 2.0);
             $this->finish(0);
         } finally {
             $this->database->rollBack();

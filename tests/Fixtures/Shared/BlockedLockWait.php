@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Shared;
 
+use App\Shared\Infrastructure\Worker\WorkerChildProcess;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -17,7 +18,7 @@ use Doctrine\DBAL\Connection;
  * lock of a wait that has just ended with the blockers of the next one. A wait counts only when
  * two consecutive readings show it on the same lock.
  *
- * @phpstan-type Child array{process: resource, output: resource, application: string}
+ * @phpstan-type Child array{process: resource|WorkerChildProcess, output: resource, application: string}
  * @phpstan-type Blocker array{pid: int, backend_type: ?string, application_name: ?string, query: ?string}
  * @phpstan-type LockWait array{pid: int, locktype: string, mode: string, relation: ?string, lock: string, rowTable: ?string, rowVersion: ?string, blockers: list<Blocker>}
  */
@@ -94,7 +95,7 @@ final class BlockedLockWait
                 $counted = null;
             }
             $seen = $wait ?? $seen;
-            if (!proc_get_status($child['process'])['running']) {
+            if (!self::running($child['process'])) {
                 return null;
             }
             usleep(1000);
@@ -206,6 +207,14 @@ final class BlockedLockWait
     private static function identity(array $wait): string
     {
         return $wait['pid'] . ' ' . $wait['lock'];
+    }
+
+    /** @param resource|WorkerChildProcess $process */
+    private static function running(mixed $process): bool
+    {
+        return $process instanceof WorkerChildProcess
+            ? $process->poll(hrtime(true) / 1e9)
+            : proc_get_status($process)['running'];
     }
 
     /** @param Child $child */

@@ -11,6 +11,7 @@ use App\Library\Application\Port\LibraryFileAvailabilityInterface;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Schema\Schema;
@@ -19,7 +20,6 @@ use InvalidArgumentException;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
-use Symfony\Component\Process\Process;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use DoctrineMigrations\Version20261128170000;
 use Doctrine\DBAL\Exception\DriverException;
@@ -309,29 +309,33 @@ final class IntroDecisionStoreTest extends TestCase
             $manager = new \Doctrine\ORM\EntityManager($connection, $configuration);
             $files = new \App\Library\Infrastructure\LibraryFileAvailability(new \App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository($manager));
             $store = new \App\Catalog\Infrastructure\Doctrine\Repository\IntroDecisionStore($manager, $files);
-            echo "ready\n";
             $saved = $store->saveAutomatic(new \App\Catalog\Application\Model\IntroDecision(\App\Shared\Domain\Model\Uuid::fromString($argv[3]), 'original', 'worker-v1', 'chapter', 'interval', 10000, 60000));
             echo $saved ? 'saved' : 'guarded';
             CODE;
-        $process = new Process([PHP_BINARY, '-r', $script, dirname(__DIR__, 2), $this->schema, $this->link]);
-        $process->start();
-        $process->waitUntil(static fn (string $type, string $output): bool => str_contains($output, 'ready'));
-        $waiting = false;
-        for ($attempt = 0; $attempt < 100; ++$attempt) {
-            $waiting = (bool) $this->connection->fetchOne(
-                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock')",
-                [$this->schema],
-            );
-            if ($waiting) {
-                break;
+        $output = tmpfile();
+        self::assertIsResource($output);
+        $process = proc_open(
+            [PHP_BINARY, '-r', $script, '--', dirname(__DIR__, 2), $this->schema, $this->link],
+            [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        try {
+            // The worker waits for the administrator's transaction.
+            BlockedLockWait::awaitTestSession($this->connection, ['process' => $process, 'output' => $output, 'application' => $this->schema], 20);
+            $this->connection->commit();
+            $status = proc_close($process);
+            rewind($output);
+            $result = stream_get_contents($output);
+            self::assertSame(0, $status, (string) $result);
+            self::assertSame('guarded', $result);
+        } finally {
+            if (is_resource($process)) {
+                proc_terminate($process, 9);
+                proc_close($process);
             }
-            usleep(20000);
+            fclose($output);
         }
-        self::assertTrue($waiting, 'The worker must wait for the administrator transaction lock.');
-        $this->connection->commit();
-        $process->wait();
-        self::assertTrue($process->isSuccessful(), $process->getErrorOutput());
-        self::assertStringContainsString('guarded', $process->getOutput());
         self::assertSame('manual', $this->store->find(Uuid::fromString($this->link))?->source);
     }
 

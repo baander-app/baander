@@ -13,6 +13,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -230,15 +231,12 @@ final class PushSubscriptionRemovalTransactionTest extends TestCase
         $applicationName = 'push_race_' . (random_bytes(8) |> bin2hex(...));
         [$process, $output] = $this->registerInChild(($differentOwner ? $other : $owner)->getId(), $endpoint, $applicationName);
         try {
-            $deadline = microtime(true) + 3;
-            do {
-                $waiting = (int) $this->observer->fetchOne("SELECT count(*) FROM pg_stat_activity WHERE application_name = :name AND wait_event_type = 'Lock'", ['name' => $applicationName]);
-                if ($waiting === 1) {
-                    break;
-                }
-                usleep(1000);
-            } while (microtime(true) < $deadline);
-            self::assertSame(1, $waiting, 'Contender must reach the actual unique-index lock before the first transaction commits.');
+            $wait = BlockedLockWait::awaitTestSession($this->observer, ['process' => $process, 'output' => $output, 'application' => $applicationName]);
+            self::assertSame(
+                $differentOwner ? 'transactionid' : 'advisory',
+                $wait['waitsOn'],
+                'Another owner waits for the first transaction on the endpoint\'s unique index, the same owner on its registration lock.',
+            );
             self::assertSame(0, $this->countFrom($this->observer));
             $this->writer->commit();
             $status = proc_close($process);
@@ -282,15 +280,8 @@ final class PushSubscriptionRemovalTransactionTest extends TestCase
         $applicationName = 'push_cap_race_' . (random_bytes(8) |> bin2hex(...));
         [$process, $output] = $this->registerInChild($owner->getId(), 'https://push.baander.app/second-new', $applicationName);
         try {
-            $deadline = microtime(true) + 3;
-            do {
-                $waiting = (int) $this->observer->fetchOne("SELECT count(*) FROM pg_stat_activity WHERE application_name = :name AND wait_event_type = 'Lock' AND wait_event = 'advisory'", ['name' => $applicationName]);
-                if ($waiting === 1) {
-                    break;
-                }
-                usleep(1000);
-            } while (microtime(true) < $deadline);
-            self::assertSame(1, $waiting, 'The second registration must wait for the owner\'s lock.');
+            $wait = BlockedLockWait::awaitTestSession($this->observer, ['process' => $process, 'output' => $output, 'application' => $applicationName]);
+            self::assertSame('advisory', $wait['waitsOn'], 'The second registration waits for the owner\'s lock.');
             $this->writer->commit();
             $status = proc_close($process);
             rewind($output);

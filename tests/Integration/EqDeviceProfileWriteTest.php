@@ -8,6 +8,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\UserPreference\Domain\Model\EqDeviceProfile;
 use App\UserPreference\Infrastructure\Doctrine\Repository\EqDeviceProfileDoctrineRepository;
 use App\UserPreference\Infrastructure\EqDeviceProfileAdapter;
@@ -85,35 +86,25 @@ final class EqDeviceProfileWriteTest extends TestCase
         $profileId = PublicId::fromString($created['publicId']);
         $this->connection->beginTransaction();
         $first = $adapter->updateProfile($userId, $profileId, null, null, null, ['legacy' => 9], null, 1);
-        $marker = tempnam(sys_get_temp_dir(), 'eq-contender-');
-        self::assertIsString($marker);
+        $application = 'eq_contender_' . (random_bytes(6) |> bin2hex(...));
         $output = tmpfile();
         self::assertIsResource($output);
         $code = <<<'CHILD'
             require $argv[1];
             $manager = \App\Tests\Integration\EqDeviceProfileWriteTest::manager($argv[2]);
+            $manager->getConnection()->executeQuery("SELECT set_config('application_name', ?, false)", [$argv[3]])->free();
             $manager->getConnection()->executeStatement("SET statement_timeout TO '10s'");
             $adapter = \App\Tests\Integration\EqDeviceProfileWriteTest::adapter($manager);
             $user = \App\Shared\Domain\Model\Uuid::fromString($argv[4]);
             $id = \App\Shared\Domain\Model\PublicId::fromString($argv[5]);
             $adapter->getProfile($user, $id);
-            file_put_contents($argv[3], (string) $manager->getConnection()->fetchOne('SELECT pg_backend_pid()'));
             echo json_encode($adapter->updateProfile($user, $id, 'Second', null, null, null, null, 1), JSON_THROW_ON_ERROR);
             CHILD;
-        $process = proc_open([PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 2) . '/vendor/autoload.php', $this->schema, $marker, $userId->toString(), $profileId->toString()], [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output], $pipes);
+        $process = proc_open([PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 2) . '/vendor/autoload.php', $this->schema, $application, $userId->toString(), $profileId->toString()], [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output], $pipes);
         self::assertIsResource($process);
         try {
-            $waiting = false;
-            $deadline = microtime(true) + 5;
-            do {
-                $pid = (int) file_get_contents($marker);
-                $waiting = $pid > 0 && $this->connection->fetchOne("SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = ?", [$pid]);
-                if ($waiting) {
-                    break;
-                }
-                usleep(10000);
-            } while (microtime(true) < $deadline);
-            self::assertTrue((bool) $waiting, 'The second writer must wait for the first commit.');
+            // The second writer waits for the first commit.
+            BlockedLockWait::awaitTestSession($this->connection, ['process' => $process, 'output' => $output, 'application' => $application]);
             $this->connection->commit();
             self::assertSame(0, proc_close($process));
             $process = null;
@@ -136,7 +127,6 @@ final class EqDeviceProfileWriteTest extends TestCase
                 proc_close($process);
             }
             fclose($output);
-            unlink($marker);
         }
     }
 

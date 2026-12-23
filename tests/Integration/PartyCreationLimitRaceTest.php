@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Party\PartyCreationRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
@@ -17,8 +18,8 @@ use PHPUnit\Framework\TestCase;
  * lock, and the second counts the running parties after the first committed.
  *
  * The test process holds its creation's transaction open after its writes while a child process
- * runs the other creation over its own PostgreSQL session; pg_stat_activity shows when the child
- * waits on the advisory lock. The production handler, services and repositories run over the
+ * runs the other creation over its own PostgreSQL session; pg_locks shows when the child waits
+ * on the advisory lock. The production handler, services and repositories run over the
  * production mapping in a disposable schema.
  */
 final class PartyCreationLimitRaceTest extends TestCase
@@ -117,23 +118,7 @@ final class PartyCreationLimitRaceTest extends TestCase
     /** @param array{process: resource, output: resource, application: string} $child */
     private function awaitAdvisoryLockWait(array $child): void
     {
-        $deadline = microtime(true) + 5;
-        while (true) {
-            $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            $waiting = $this->observer->fetchOne(
-                'SELECT 1 FROM pg_stat_activity activity JOIN pg_locks waiting ON waiting.pid = activity.pid AND NOT waiting.granted'
-                . " WHERE activity.application_name = ? AND waiting.locktype = 'advisory'",
-                [$child['application']],
-            );
-            if ($waiting !== false) {
-                return;
-            }
-            if (microtime(true) > $deadline || !proc_get_status($child['process'])['running']) {
-                rewind($child['output']);
-                self::fail('The racing creation must wait on the advisory lock: ' . stream_get_contents($child['output']));
-            }
-            usleep(1000);
-        }
+        self::assertSame('advisory', BlockedLockWait::awaitTestSession($this->observer, $child)['waitsOn'], 'The racing creation waits on the advisory lock.');
     }
 
     /**

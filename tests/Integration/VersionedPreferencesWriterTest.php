@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\UserPreference\Application\Settings\VersionedPreference;
 use App\UserPreference\Infrastructure\Doctrine\UserSettingRepository;
 use Doctrine\DBAL\Connection;
@@ -58,7 +59,7 @@ final class VersionedPreferencesWriterTest extends TestCase
         }
         $this->connection->beginTransaction();
         self::assertSame($expectedVersion + 1, $writer->saveVersioned($userId, VersionedPreference::from($type), ['winner' => 'first'], $expectedVersion));
-        $marker = sys_get_temp_dir() . '/baander-preference-contender-' . bin2hex(random_bytes(8));
+        $application = 'preference_contender_' . (random_bytes(6) |> bin2hex(...));
         $output = tmpfile();
         self::assertIsResource($output);
         $code = <<<'PHP'
@@ -67,7 +68,7 @@ $params = (new \Doctrine\DBAL\Tools\DsnParser(['postgresql' => 'pdo_pgsql']))->p
 $connection = \Doctrine\DBAL\DriverManager::getConnection($params);
 $connection->executeStatement('SET search_path TO ' . $argv[2]);
 $connection->executeStatement("SET statement_timeout TO '5s'");
-file_put_contents($argv[3], (string) $connection->fetchOne('SELECT pg_backend_pid()'));
+$connection->executeQuery("SELECT set_config('application_name', ?, false)", [$argv[3]])->free();
 try {
     $version = (new \App\UserPreference\Infrastructure\Doctrine\UserSettingRepository($connection))->saveVersioned(
         \App\Shared\Domain\Model\Uuid::fromString($argv[5]), \App\UserPreference\Application\Settings\VersionedPreference::from($argv[4]), ['winner' => 'second'], (int) $argv[6],
@@ -78,22 +79,14 @@ try {
 }
 PHP;
         $process = proc_open(
-            [PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 2) . '/vendor/autoload.php', $this->schema, $marker, $type, $userId->toString(), (string) $expectedVersion],
+            [PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 2) . '/vendor/autoload.php', $this->schema, $application, $type, $userId->toString(), (string) $expectedVersion],
             [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output],
             $pipes,
         );
         self::assertIsResource($process);
         try {
-            $deadline = microtime(true) + 3;
-            do {
-                $pid = is_file($marker) ? (int) file_get_contents($marker) : 0;
-                $waiting = $pid > 0 && $this->connection->fetchOne("SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = :pid", ['pid' => $pid]);
-                if ($waiting) {
-                    break;
-                }
-                usleep(1000);
-            } while (microtime(true) < $deadline);
-            self::assertTrue((bool) $waiting, 'Independent writer must actually contend on the uncommitted preference write.');
+            // The contender waits on the uncommitted preference write.
+            BlockedLockWait::awaitTestSession($this->connection, ['process' => $process, 'output' => $output, 'application' => $application]);
             $this->connection->commit();
             self::assertSame(0, proc_close($process));
             rewind($output);
@@ -113,9 +106,6 @@ PHP;
                 proc_close($process);
             }
             fclose($output);
-            if (is_file($marker)) {
-                unlink($marker);
-            }
         }
     }
 

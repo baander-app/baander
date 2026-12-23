@@ -12,6 +12,7 @@ use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecor
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceStore;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\FinalSchemaBootstrap;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use DateTimeImmutable;
@@ -405,19 +406,9 @@ CHILD;
             $this->second->fetchOne('SELECT id FROM scheduled_jobs WHERE id = :id FOR UPDATE', ['id' => $job->toString()]);
             $process = proc_open([PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 2) . '/vendor/autoload.php', $this->schema, $application, $job->toString(), $request->toString()], [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output], $pipes);
             self::assertIsResource($process);
-            $deadline = microtime(true) + 3;
-            while (true) {
-                $this->second->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-                $waiting = (int) $this->second->fetchOne("SELECT count(*) FROM pg_stat_activity WHERE application_name = :application AND wait_event_type = 'Lock'", ['application' => $application]);
-                if ($waiting === 1) {
-                    break;
-                }
-                if (microtime(true) > $deadline || !proc_get_status($process)['running']) {
-                    rewind($output);
-                    self::fail('Retry must reach the actual job-row lock before the winner commits: ' . stream_get_contents($output));
-                }
-                usleep(1000);
-            }
+            // Three seconds stay below the recorder's 4-second lock timeout.
+            $wait = BlockedLockWait::awaitTestSession($this->second, ['process' => $process, 'output' => $output, 'application' => $application], 3);
+            self::assertSame('transactionid', $wait['waitsOn'], 'The retry waits on the job row before the winner commits.');
             // The winning transaction retains its identity while removing the mutable schedule.
             $this->second->executeStatement('INSERT INTO scheduler_occurrences (public_id, job_public_id, id, job_id, scheduled_for, job_type, command, parameters, origin) VALUES (substr(md5(random()::text), 1, 21), substr(md5(random()::text), 1, 21), :id, :job, :at, :type, :command, CAST(:parameters AS JSON), :origin)',
                 ['id' => $winner->id->toString(), 'job' => $job->toString(), 'at' => $winner->scheduledFor->format('c'), 'type' => $winner->jobType->value,
