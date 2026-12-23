@@ -20,7 +20,7 @@ interface PartyParticipantRepositoryInterface
     /**
      * The session's members as they are stored now, also when one was loaded earlier through the
      * same unit of work: its live participants, and those whose participation ended only because
-     * the party ended.
+     * the party ended. In the order in which they joined.
      *
      * @return list<PartyParticipant>
      */

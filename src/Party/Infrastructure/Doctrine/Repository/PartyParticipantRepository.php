@@ -57,7 +57,8 @@ final class PartyParticipantRepository implements PartyParticipantRepositoryInte
             ->createQuery(
                 'SELECT participant FROM ' . PartyParticipantEntity::class . ' participant'
                 . ' WHERE participant.sessionId = :session'
-                . ' AND (participant.leftAt IS NULL OR participant.leftReason = :partyEnded)',
+                . ' AND (participant.leftAt IS NULL OR participant.leftReason = :partyEnded)'
+                . ' ORDER BY participant.joinedAt, participant.id',
             )
             ->setParameter('session', $sessionId, 'uuid')
             ->setParameter('partyEnded', LeaveReason::PartyEnded->value)

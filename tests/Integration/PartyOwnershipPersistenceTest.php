@@ -407,6 +407,27 @@ final class PartyOwnershipPersistenceTest extends TestCase
         self::assertFalse($members->isMember($guest, $session));
     }
 
+    public function testMembersAreListedInJoiningOrder(): void
+    {
+        [$host, $second, $first] = [$this->createUser(), $this->createUser(), $this->createUser()];
+        $session = $this->savedSession($host)->getId();
+        $members = $this->memberPort();
+        foreach ([$host, $second, $first] as $user) {
+            $members->join($user, $session);
+        }
+        // Neither the order of the rows nor that of their ids.
+        $this->manager->getConnection()->executeStatement(
+            "UPDATE party_participants SET joined_at = joined_at - INTERVAL '1 hour' WHERE user_id = :user",
+            ['user' => $first->toString()],
+        );
+        $this->manager->clear();
+
+        self::assertSame(
+            [$first->toString(), $host->toString(), $second->toString()],
+            array_map(static fn (PartyParticipant $member): string => $member->getUserId()->toString(), $members->findMembersBySession($session)),
+        );
+    }
+
     /** @return iterable<string, array{bool}> */
     public static function secondLiveParticipation(): iterable
     {
