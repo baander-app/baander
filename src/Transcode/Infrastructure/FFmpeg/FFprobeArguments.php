@@ -26,7 +26,7 @@ final class FFprobeArguments
         . 'duration_ts,duration,channels,sample_rate,channel_layout'
         . ':stream_disposition=default,attached_pic,forced'
         . ':stream_tags=DURATION,language,title'
-        . ':stream_side_data=dv_profile'
+        . ':stream_side_data=dv_profile,rotation'
         . ':chapter=start_time,end_time:chapter_tags=title'
         . ':packet=stream_index,pts_time,flags';
 

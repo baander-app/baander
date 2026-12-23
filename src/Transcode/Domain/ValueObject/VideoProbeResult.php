@@ -49,6 +49,8 @@ final readonly class VideoProbeResult implements JsonSerializable
         public array $fontAttachments = [],
         /** The Dolby Vision profile the video stream's configuration record names; null without one. */
         public ?int $dolbyVisionProfile = null,
+        /** The counterclockwise turn of the stream's display matrix in degrees; null without a matrix. The width and height are those after the turn. */
+        public ?int $rotation = null,
     ) {
         $selected = $this->selectedAudioStream();
         $this->audioChannels = $selected->channels ?? $audioChannels;
@@ -158,13 +160,17 @@ final readonly class VideoProbeResult implements JsonSerializable
         $fieldOrder = $videoStream['field_order'] ?? '';
         $isInterlaced = in_array($fieldOrder, ['tt', 'bb', 'tb', 'bt'], true);
 
+        $rotation = self::rotationIn($videoStream['side_data_list'] ?? null);
+        $frame = [(int) ($videoStream['width'] ?? 0), (int) ($videoStream['height'] ?? 0)];
+        [$width, $height] = self::isQuarterTurn($rotation) ? array_reverse($frame) : $frame;
+
         $sourceTimestampOrigin = self::verifiedSourceTimestampOrigin($format, $videoStream, $raw['packets'] ?? []);
         $videoEnd = self::selectedVideoEndpoint($format, $videoStream, $sourceTimestampOrigin);
 
         return new self(
             duration: $videoEnd ?? (float) ($format['duration'] ?? 0.0) - ($sourceTimestampOrigin ?? 0.0),
-            width: (int) ($videoStream['width'] ?? 0),
-            height: (int) ($videoStream['height'] ?? 0),
+            width: $width,
+            height: $height,
             framerate: self::streamFramerate($videoStream),
             colorSpace: $colorSpace,
             colorRange: $videoStream['color_range'] ?? null,
@@ -192,7 +198,28 @@ final readonly class VideoProbeResult implements JsonSerializable
             ),
             fontAttachments: $fontAttachments,
             dolbyVisionProfile: self::dolbyVisionProfile($videoStream['side_data_list'] ?? null),
+            rotation: $rotation,
         );
+    }
+
+    /** The turn of the last display matrix in a stream's or a frame's side data, as ffprobe prints it. */
+    public static function rotationIn(mixed $sideData): ?int
+    {
+        $rotation = is_array($sideData) ? array_column($sideData, 'rotation') |> array_last(...) : null;
+
+        return is_numeric($rotation) ? (int) round((float) $rotation) : null;
+    }
+
+    /** Whether FFmpeg turns or mirrors each frame it decodes into memory. */
+    public function isTurned(): bool
+    {
+        return $this->rotation !== null;
+    }
+
+    /** Whether a turn swaps the picture's sides. */
+    public static function isQuarterTurn(?int $rotation): bool
+    {
+        return abs($rotation ?? 0) % 180 === 90;
     }
 
     /** The profile a stream's Dolby Vision configuration record names, among its side data. */
@@ -261,6 +288,7 @@ final readonly class VideoProbeResult implements JsonSerializable
             chapters: $data['chapters'] ?? [],
             fontAttachments: array_values(array_filter(array_map(self::fontAttachment(...), $data['fontAttachments'] ?? []))),
             dolbyVisionProfile: is_int($data['dolbyVisionProfile'] ?? null) ? $data['dolbyVisionProfile'] : null,
+            rotation: is_int($data['rotation'] ?? null) ? $data['rotation'] : null,
         );
     }
 
@@ -560,6 +588,7 @@ final readonly class VideoProbeResult implements JsonSerializable
             'chapters' => $this->chapters,
             'fontAttachments' => $this->fontAttachments,
             'dolbyVisionProfile' => $this->dolbyVisionProfile,
+            'rotation' => $this->rotation,
             'sourceTimestampOrigin' => $this->sourceTimestampOrigin,
             'width' => $this->width,
             'height' => $this->height,

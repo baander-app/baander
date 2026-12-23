@@ -774,6 +774,34 @@ class VideoProbeResultTest extends TestCase
         self::assertNull(VideoProbeResult::fromSerialized(['dolbyVisionProfile' => 'five'])->dolbyVisionProfile);
     }
 
+    /** @return iterable<string, array{list<array<string, mixed>>, ?int, array{int, int}}> */
+    public static function displayMatrices(): iterable
+    {
+        yield 'none' => [[], null, [1920, 1080]];
+        yield 'a quarter turn' => [[['side_data_type' => 'Display Matrix', 'rotation' => -90]], -90, [1080, 1920]];
+        yield 'three quarters' => [[['side_data_type' => 'Display Matrix', 'rotation' => 270]], 270, [1080, 1920]];
+        yield 'upside down' => [[['side_data_type' => 'Display Matrix', 'rotation' => 180]], 180, [1920, 1080]];
+        yield 'beside other side data' => [[['dv_profile' => 8], ['side_data_type' => 'Display Matrix', 'rotation' => 90]], 90, [1080, 1920]];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $sideData
+     * @param array{int, int} $shown
+     */
+    #[DataProvider('displayMatrices')]
+    public function testTheSizeIsThatOfThePictureAsItIsShown(array $sideData, ?int $rotation, array $shown): void
+    {
+        $probe = VideoProbeResult::fromProbeOutput(['streams' => [
+            ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264', 'width' => 1920, 'height' => 1080, 'side_data_list' => $sideData],
+        ]]);
+        $restored = VideoProbeResult::fromSerialized($probe->jsonSerialize());
+
+        foreach ([$probe, $restored] as $result) {
+            self::assertSame([$rotation, $shown], [$result->rotation, [$result->width, $result->height]]);
+            self::assertSame($rotation !== null, $result->isTurned());
+        }
+    }
+
     public function testFromSerializedWithLegacyFormat(): void
     {
         $data = [

@@ -198,7 +198,7 @@ final class FFmpegArguments
     public static function input(EncoderProfile $profile): array
     {
         $arguments = [];
-        if ($profile->isHardware()) {
+        if ($profile->isHardware() && $profile->hwaccelMethod !== '') {
             array_push($arguments, '-hwaccel', $profile->hwaccelMethod);
             if ($profile->hwaccelDevice !== '') {
                 array_push($arguments, '-hwaccel_device', $profile->hwaccelDevice);

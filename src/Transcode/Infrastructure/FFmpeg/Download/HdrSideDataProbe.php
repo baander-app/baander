@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg\Download;
 
+use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\DiscInputConfinement;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
@@ -15,7 +16,7 @@ use RuntimeException;
  * Reads the side data of a source's video stream and of its first frame with one ffprobe: the Dolby
  * Vision configuration record, mastering display and content light metadata, which a container
  * states for the stream or an HEVC stream carries in its frames' SEI messages, the display matrix and
- * the sample aspect ratio. The library probe reads none of these.
+ * the sample aspect ratio. Of these the library probe reads only the stream's own profile and matrix.
  */
 final readonly class HdrSideDataProbe
 {
@@ -57,8 +58,8 @@ final readonly class HdrSideDataProbe
             ? [(int) $ratio[1], (int) $ratio[2]]
             : [1, 1];
         // FFmpeg turns a frame by its own display matrix, which a frame without one takes from the stream.
-        $rotation = (int) (array_column($sideData, 'rotation') |> array_last(...));
-        $quarterTurn = abs($rotation) % 180 === 90;
+        $quarterTurn = VideoProbeResult::rotationIn($sideData) |> VideoProbeResult::isQuarterTurn(...);
+        $probedTurn = VideoProbeResult::rotationIn($stream['side_data_list'] ?? null) |> VideoProbeResult::isQuarterTurn(...);
 
         return new SourcePicture(
             $sar[$quarterTurn ? 1 : 0],
@@ -66,7 +67,7 @@ final readonly class HdrSideDataProbe
             is_array($dovi) && is_numeric($dovi['dv_profile'] ?? null) ? (int) $dovi['dv_profile'] : null,
             in_array('Mastering display metadata', $types, true),
             in_array('Content light level metadata', $types, true),
-            $quarterTurn,
+            $quarterTurn !== $probedTurn,
         );
     }
 }

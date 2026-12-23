@@ -587,10 +587,10 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   VideoToolbox, VAAPI on Intel, and NVIDIA's and Intel's Vulkan drivers need a run of
   `scripts/download-calibration/` on such hardware. On Mesa 25.0.7 `hevc_vaapi` passes no
   download check.
-- **Turned videos.** The library stores a video's coded width and height without its
-  rotation (`VideoFileIngest`), so the choices for a phone video filmed upright name its
-  sizes with the sides swapped. Its download is upright, but it is fitted into the
-  tier's landscape frame.
+- **Upright videos.** The quality tiers are landscape frames, and a tier's height is the
+  picture's height. A phone video filmed upright at 1080x1920 therefore gets only
+  Source, 480p and 360p, and its 480p picture is 270 columns wide. Tiers in the source's
+  own orientation would give it 1080p and 720p, for streams and downloads.
 - **Variable frame rate in VVC.** libvvenc takes no time base finer than the frame
   rate, so frames off the beat lose their exact times. The other encoders keep them.
 - **Disc audio.** A disc title that is entered inside a group of pictures has its audio

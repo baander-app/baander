@@ -8,13 +8,10 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
-use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\Process\Process;
 
 /**
  * Streams generated 10-bit PQ BT.2020 sources that carry HDR10 mastering display and content light
@@ -36,10 +33,7 @@ use Symfony\Component\Process\Process;
 final class VaapiToneMapStreamTest extends TestCase
 {
     use StreamsHdrSources;
-
-    private const string RENDER_NODE = '/dev/dri/renderD128';
-
-    private const string ENCODER = 'h264_vaapi';
+    use StreamsOnTheRenderNode;
 
     /** The second encode's codec options for each source codec. */
     private const array SOURCES = [
@@ -47,35 +41,11 @@ final class VaapiToneMapStreamTest extends TestCase
         'H.264 High 10' => ['-pix_fmt', 'yuv420p10le', '-c:v', 'libx264', '-profile:v', 'high10', '-preset', 'ultrafast'],
     ];
 
-    protected function setUp(): void
-    {
-        $this->directory = sys_get_temp_dir() . '/baander-vaapi-tonemap-' . bin2hex(random_bytes(6));
-        if (!is_readable(self::RENDER_NODE) || !is_writable(self::RENDER_NODE)) {
-            self::markTestSkipped(self::RENDER_NODE . ' is absent or this user cannot open it.');
-        }
-        $encode = new Process(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
-            '-init_hw_device', 'vaapi=va:' . self::RENDER_NODE, '-filter_hw_device', 'va',
-            '-f', 'lavfi', '-i', 'testsrc2=s=256x144:r=24:d=1', '-vf', 'format=nv12,hwupload',
-            '-c:v', self::ENCODER, '-f', 'null', '-']);
-        $encode->setTimeout(60);
-        $encode->run();
-        if (!$encode->isSuccessful()) {
-            $error = trim($encode->getErrorOutput());
-            self::markTestSkipped(sprintf('%s does not encode %s: %s', self::RENDER_NODE, self::ENCODER, $error));
-        }
-        mkdir($this->directory);
-    }
-
-    protected function tearDown(): void
-    {
-        new Filesystem()->remove($this->directory);
-    }
-
     #[DataProvider('streams')]
     public function testAStreamToneMappedToBt709OnTheGpuEncodesWithoutHdrMetadata(string $codec, ?QualityTier $tier): void
     {
         $source = $this->source($codec);
-        $probe = $this->libraryProbe($source);
+        $probe = $this->hdrProbe($source);
         $tier ??= QualityTier::source($probe->width, $probe->height);
         $encoder = self::encoder($probe);
         $filters = $encoder->buildVideoFilters($probe, $tier);
@@ -108,7 +78,7 @@ final class VaapiToneMapStreamTest extends TestCase
     public function testTheToneMapTakesTheDecodedPictureAtFullDepthAndUploadsTheSoftwareEncodesPicture(string $codec): void
     {
         $source = $this->source($codec);
-        $probe = $this->libraryProbe($source);
+        $probe = $this->hdrProbe($source);
         self::assertSame('yuv420p10le', $probe->pixFmt);
         $tier = QualityTier::source($probe->width, $probe->height);
         $filters = self::encoder($probe)->buildVideoFilters($probe, $tier);
@@ -150,15 +120,5 @@ final class VaapiToneMapStreamTest extends TestCase
     {
         return $this->runMedia(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', ...$input,
             '-i', $source, '-vf', $filters, '-f', 'md5', '-']);
-    }
-
-    private static function encoder(VideoProbeResult $probe): SegmentEncoder
-    {
-        return new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), self::profile($probe));
-    }
-
-    private static function profile(VideoProbeResult $probe): EncoderProfile
-    {
-        return EncoderProfile::fromEncoderName(self::ENCODER, self::RENDER_NODE)->withDecoderForSource($probe->videoCodec);
     }
 }

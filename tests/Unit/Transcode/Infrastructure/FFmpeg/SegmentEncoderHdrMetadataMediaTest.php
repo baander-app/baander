@@ -41,7 +41,7 @@ final class SegmentEncoderHdrMetadataMediaTest extends TestCase
     public function testAStreamToneMappedToBt709CarriesNoHdrMetadata(string $codec): void
     {
         $source = $this->source();
-        $probe = $this->libraryProbe($source);
+        $probe = $this->hdrProbe($source);
         $encoder = self::encoder($codec);
         $tier = QualityTier::source($probe->width, $probe->height);
         $filters = $encoder->buildVideoFilters($probe, $tier);
@@ -59,7 +59,7 @@ final class SegmentEncoderHdrMetadataMediaTest extends TestCase
     public function testAStreamWithoutAToneMapKeepsTheHdrMetadata(string $codec): void
     {
         $source = $this->source();
-        $probe = $this->libraryProbe($source);
+        $probe = $this->hdrProbe($source);
 
         $published = $this->stream(self::encoder($codec), $source, QualityTier::source($probe->width, $probe->height), '');
 

@@ -149,6 +149,38 @@ final class SegmentEncoderVaapiChainTest extends TestCase
         self::assertNotContains('-filter_hw_device', $burnIn);
     }
 
+    public function testATurnedSourceIsDecodedIntoMemoryAndUploaded(): void
+    {
+        $turned = $this->vaapi()->forSource(burnsSubtitles: false, turned: true);
+        $args = $this->vaapi()->buildStreamArgs(VideoSourceInput::file('/source.mov'), QualityTier::p720(), '', '/output', sourceTurned: true);
+
+        self::assertStringStartsWith('format=nv12|vaapi,hwupload,', $turned->buildVideoFilters(self::probe(1080, 1920), QualityTier::p720()));
+        self::assertNotContains('-hwaccel', $args);
+        self::assertNotContains('-hwaccel_output_format', $args);
+        self::assertContains('-filter_hw_device', $args, 'the upload still needs the device');
+        self::assertContains('hevc_vaapi', $args);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function encodersOfATurnedSource(): iterable
+    {
+        yield 'software' => ['libx265', 'libx265'];
+        yield 'VAAPI' => ['h264_vaapi', 'h264_vaapi'];
+        yield 'VideoToolbox, which decodes into memory' => ['hevc_videotoolbox', 'hevc_videotoolbox'];
+        yield 'NVENC' => ['hevc_nvenc', 'libx264'];
+        yield 'Quick Sync' => ['hevc_qsv', 'libx264'];
+        yield 'AMF' => ['hevc_amf', 'libx264'];
+    }
+
+    #[DataProvider('encodersOfATurnedSource')]
+    public function testOnlyADeviceWhoseFiltersTakeFramesFromMemoryEncodesATurnedSource(string $encoder, string $chosen): void
+    {
+        $encoder = $this->encoder(EncoderProfile::fromEncoderName($encoder));
+
+        self::assertSame($chosen, $encoder->forSource(burnsSubtitles: false, turned: true)->getEncoderProfile()->encoder);
+        self::assertSame($encoder, $encoder->forSource(burnsSubtitles: false, turned: false));
+    }
+
     private function vaapi(string $encoder = 'hevc_vaapi'): SegmentEncoder
     {
         return $this->encoder(EncoderProfile::fromEncoderName($encoder, self::DEVICE));

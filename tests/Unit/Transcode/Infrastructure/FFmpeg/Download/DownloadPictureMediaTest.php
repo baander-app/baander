@@ -69,7 +69,7 @@ final class DownloadPictureMediaTest extends TestCase
         self::ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=25:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', $level]);
         self::ffmpeg(['-display_rotation', (string) $degrees, '-i', $level, '-c', 'copy', $source]);
         $video = $this->video($source, 'libx264', tier: $tier);
-        self::assertSame([1280, 720], [$video->probe->width, $video->probe->height]);
+        self::assertSame($degrees === 180 ? [1280, 720] : [720, 1280], [$video->probe->width, $video->probe->height]);
         $this->encode($video);
 
         $output = $this->join('h264');

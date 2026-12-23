@@ -57,11 +57,26 @@ final class SegmentEncoder
         return $this->encoderProfile;
     }
 
-    public function forSubtitleBurnIn(): self
+    /**
+     * The encoder for a source with these demands. FFmpeg draws subtitles, and turns a picture by its
+     * display matrix, only on frames in memory: a frame that stays on the device keeps lying on its side,
+     * and the output has no matrix. The VAAPI chain uploads frames from memory, and VideoToolbox decodes
+     * into memory. The filters of the other devices take only the device's own frames.
+     */
+    public function forSource(bool $burnsSubtitles, bool $turned): self
     {
-        return $this->encoderProfile->isHardware()
-            ? new self($this->executionPolicy, EncoderProfile::software('libx264'), 1.0, $this->ffmpegPath)
-            : $this;
+        $profile = match (true) {
+            !$this->encoderProfile->isHardware(), !$burnsSubtitles && !$turned => $this->encoderProfile,
+            $burnsSubtitles => EncoderProfile::software('libx264'),
+            $this->encoderProfile->accelerator === HardwareAccelerator::VideoToolbox => $this->encoderProfile,
+            $this->encoderProfile->accelerator === HardwareAccelerator::Vaapi => $this->encoderProfile->decodingInMemory(),
+            default => EncoderProfile::software('libx264'),
+        };
+        if ($profile === $this->encoderProfile) {
+            return $this;
+        }
+
+        return new self($this->executionPolicy, $profile, $profile->isHardware() ? $this->bitrateMultiplier : 1.0, $this->ffmpegPath);
     }
 
     /**
@@ -180,12 +195,14 @@ final class SegmentEncoder
         int $audioOffsetMs = 0,
         ?SubtitleBurnIn $subtitleBurnIn = null,
         ?float $sourceStartTime = null,
+        bool $sourceTurned = false,
     ): array {
         if ($subtitleBurnIn !== null && $source->isDisc() && !$subtitleBurnIn->bitmap) {
             throw new \InvalidArgumentException('A disc title burns in only a bitmap stream of its own.');
         }
-        if ($subtitleBurnIn !== null && $this->encoderProfile->isHardware()) {
-            return $this->forSubtitleBurnIn()->buildStreamArgs(...func_get_args());
+        $encoder = $this->forSource($subtitleBurnIn !== null, $sourceTurned);
+        if ($encoder !== $this) {
+            return $encoder->buildStreamArgs(...func_get_args());
         }
         $inputs = SourceInputClauses::open(
             $source,

@@ -100,6 +100,12 @@ final readonly class EncoderProfile implements JsonSerializable
         return clone($this, ['maxFrame' => [$width, $height]]);
     }
 
+    /** The profile whose decoder hands over frames in memory, while its device still filters and encodes. */
+    public function decodingInMemory(): self
+    {
+        return $this->hwaccelMethod === '' ? $this : clone($this, ['decoder' => '', 'hwaccelMethod' => '', 'hwaccelOutputFormat' => '']);
+    }
+
     /** Whether a worker takes the frame: within its last observed encoder's limit, or the common frame before it has reported one. */
     public static function workerEncodes(?self $profile, int $width, int $height): bool
     {

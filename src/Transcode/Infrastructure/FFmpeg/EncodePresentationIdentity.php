@@ -35,9 +35,7 @@ final class EncodePresentationIdentity
         if (($subtitleBurnIn === null) !== ($selectedSubtitleKey === null) || ($selectedSubtitleKey === null) !== ($subtitleRevision === null)) {
             throw new TranscodeStartupUnavailableException();
         }
-        if ($subtitleBurnIn !== null) {
-            $encoder = $encoder->forSubtitleBurnIn();
-        }
+        $encoder = $encoder->forSource($subtitleBurnIn !== null, $probe->isTurned());
         $audio = $probe->selectedAudioStream();
         if (
             $sourceHash === '' || $probe->videoStreamIndex === null
@@ -59,6 +57,7 @@ final class EncodePresentationIdentity
             sourceDuration: $probe->videoEnd ?? 0.0,
             audioOffsetMs: $audioOffsetMs,
             subtitleBurnIn: $subtitleBurnIn === null ? null : new SubtitleBurnIn('/subtitle', $subtitleBurnIn->bitmap, $subtitleBurnIn->streamIndex, $subtitleBurnIn->fontsDirectory === null ? null : '/fonts', $subtitleBurnIn->offsetMs),
+            sourceTurned: $probe->isTurned(),
         );
         $fingerprint = json_encode([
             'arguments' => $arguments,

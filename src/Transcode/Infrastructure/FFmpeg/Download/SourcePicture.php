@@ -9,15 +9,15 @@ use InvalidArgumentException;
 /**
  * What a download reads from its source's video stream and first frame beside the library probe:
  * the sample aspect ratio, the Dolby Vision profile, whether HDR mastering metadata is present and
- * whether the picture shows turned on its side.
+ * whether the picture lies across the sides the library probe gives.
  */
 final readonly class SourcePicture
 {
     /**
      * @param int $sarNumerator the sample aspect ratio's horizontal part, of the picture as it shows
      * @param ?int $doviProfile the Dolby Vision profile the stream's configuration record names, or null without one
-     * @param bool $quarterTurn whether the display matrix turns the picture by 90 or 270 degrees, as FFmpeg turns
-     *                          each frame it decodes
+     * @param bool $quarterTurn whether FFmpeg turns the decoded frame a quarter from the sides the library probe gives,
+     *                          which follow the stream's display matrix but not one of the frame's own
      */
     public function __construct(
         public int $sarNumerator = 1,
@@ -33,7 +33,7 @@ final readonly class SourcePicture
     }
 
     /**
-     * The sides of the decoded picture, from those the stream is coded at.
+     * The sides of the decoded picture, from those the library probe gives.
      *
      * @return array{int, int}
      */

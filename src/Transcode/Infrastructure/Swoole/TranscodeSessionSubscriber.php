@@ -137,11 +137,10 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             }
             $tier = $copy ? 'copy' : $job->getQualityTier();
             if (!$copy) {
-                // A burn-in encodes in software even on a hardware worker.
-                $hardware = ($selection?->selectedSubtitleKey === null ? $this->encoder() : $this->encoder()->forSubtitleBurnIn())
-                    ->getEncoderProfile()
-                    ->isHardware();
-                $sourceHeight = $this->videos->findByUuid($job->getVideoId())?->getHeight() ?? $tier->height;
+                $video = $this->videos->findByUuid($job->getVideoId());
+                $turned = ($video?->getProbe()['rotation'] ?? null) !== null;
+                $hardware = $this->encoder()->forSource($selection?->selectedSubtitleKey !== null, $turned)->getEncoderProfile()->isHardware();
+                $sourceHeight = $video?->getHeight() ?? $tier->height;
                 $this->admission?->admit($jobId, $tier->name, $tier->videoBitrate, $sourceHeight, $hardware);
                 $admitted = true;
             }
@@ -383,7 +382,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $fresh->updateProbeData($probe->jsonSerialize());
                             $fresh->setTotalSegments($estimated);
                         });
-                        $filters = $copy ? '' : ($subtitle === null ? $this->encoder() : $this->encoder()->forSubtitleBurnIn())->buildVideoFilters($probe, $tier);
+                        $filters = $copy ? '' : $this->encoder()->forSource($subtitle !== null, $probe->isTurned())->buildVideoFilters($probe, $tier);
                         $audioFilters = $copy ? '' : $this->encoder()->buildAudioFiltersForProfile(
                             $probe,
                             $active->runtime->desired->audioProfile,
@@ -426,6 +425,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             copyAudioConversion: $copyAudio,
                             sourceOffset: $sourceOffset,
                             sourceStartTime: $probe->containerStartTime,
+                            sourceTurned: $probe->isTurned(),
                         );
                         $this->assertCurrent($active, $local, $stopRequested);
                         $firstAttempt = $generation === null;
@@ -1109,7 +1109,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     ): void {
         $selection = $claim->runtime->desired->presentationSelection;
         $copy = $selection?->mode === 'copy';
-        $encoder = $copy ? 'copy' : ($selection?->selectedSubtitleKey === null ? $this->encoder() : $this->encoder()->forSubtitleBurnIn())->getEncoderProfile()->encoder;
+        $encoder = $copy ? 'copy' : $this->encoder()->forSource($selection?->selectedSubtitleKey !== null, $probe->isTurned())->getEncoderProfile()->encoder;
         $codec = $copy ? $probe->videoCodec : match (true) {
             str_contains($encoder, '264') => 'h264',
             str_contains($encoder, '265'), str_contains($encoder, 'hevc') => 'hevc',

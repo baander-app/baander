@@ -52,11 +52,12 @@ final class HdrSideDataProbeTest extends TestCase
     /** @return iterable<string, array{list<int>, SourcePicture}> */
     public static function rotations(): iterable
     {
-        yield 'a quarter turn' => [[90], new SourcePicture(15, 16, quarterTurn: true)];
-        yield 'a quarter turn the other way' => [[-90, -90], new SourcePicture(15, 16, quarterTurn: true)];
+        yield 'a quarter turn' => [[90], new SourcePicture(15, 16)];
+        yield 'a quarter turn the other way' => [[-90, -90], new SourcePicture(15, 16)];
         yield 'upside down' => [[-180, -180], new SourcePicture(16, 15)];
         yield 'upright' => [[0, 0], new SourcePicture(16, 15)];
-        yield 'a frame that states its own' => [[-90, 0], new SourcePicture(16, 15)];
+        yield 'an upright frame in a stream turned a quarter' => [[-90, 0], new SourcePicture(16, 15, quarterTurn: true)];
+        yield 'a frame turned a quarter in an upright stream' => [[0, 90], new SourcePicture(15, 16, quarterTurn: true)];
     }
 
     public function testAnUnknownSampleAspectRatioIsSquare(): void

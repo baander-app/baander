@@ -68,6 +68,19 @@ output NV12, so a chain that ends in NV12 directly leaves the conversion of the
 tone-mapped RGB picture to an auto-inserted swscale, which clips values above 1.0
 that zscale keeps. Such a chain fails the test.
 
+### Turned videos on VAAPI
+
+A phone writes an upright video lying on its side, with a display matrix that asks the
+player to turn it. FFmpeg turns only frames in memory: a frame the GPU decoded stays on
+its side, and the stream carries no matrix. The stream command for such a source
+therefore decodes into memory and uploads the turned picture.
+
+`VaapiTurnedSourceStreamTest` streams generated videos turned by 90, 180 and 270 degrees,
+at the source frame and at 360p. Each stream must have the turned picture's aspect ratio
+and no matrix, and every frame must match FFmpeg's own turned decode of the source. Run
+it as the tone map test above, with its own path. `SegmentEncoderTurnedSourceMediaTest`
+makes the same checks with `libx264` in the unit suite.
+
 ### Burned-in subtitles on VAAPI
 
 `VaapiBurnInTest` makes whole downloads with a subtitle drawn into the picture on
