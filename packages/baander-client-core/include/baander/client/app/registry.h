@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace baander::client {
 
@@ -85,6 +86,9 @@ public:
         });
     }
 
+    /** Ends the connection with the names, for something that several of them share. */
+    void keep(Connection connection) { kept_.push_back(std::move(connection)); }
+
     /** One outcome follows, also for a name that does not exist. A state answers with its present value. */
     [[nodiscard]] Connection call(std::string_view name, const NamedCall &call, Report report) const;
     /** Every value of a state follows, until a failure, which is the last. */
@@ -117,6 +121,7 @@ private:
     static Connection run(const Start &start, const NamedCall &call, Report report, bool once);
 
     std::map<std::string, Entry, std::less<>> entries_;
+    std::vector<Connection> kept_;
 };
 
 } // namespace baander::client

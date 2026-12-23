@@ -17,10 +17,12 @@ Json toJson(const DocumentState &state)
     });
 }
 
-VersionedDocument::VersionedDocument(Loop &loop, ApiClient &api, LiveUpdates &live, std::string path, std::vector<std::string> families)
+VersionedDocument::VersionedDocument(Loop &loop, ApiClient &api, LiveUpdates &live, std::string path, std::vector<std::string> families,
+                                     DocumentSentences sentences)
     : loop_(loop)
     , api_(api)
     , path_(std::move(path))
+    , sentences_(std::move(sentences))
     , schedule_(loop, live, [this] { read(); })
 {
     schedule_.follow(std::move(families));
@@ -87,6 +89,12 @@ void VersionedDocument::reset()
     tell();
 }
 
+void VersionedDocument::setHeld(bool held)
+{
+    held_ = held;
+    hold();
+}
+
 void VersionedDocument::read()
 {
     api_.cancel(reading_);
@@ -99,7 +107,7 @@ void VersionedDocument::read()
 void VersionedDocument::readAnswered(const ApiAnswer &answer)
 {
     reading_ = 0;
-    state_.loading = false;
+    const bool wanted = std::exchange(state_.loading, false);
     if (answer.ok()) {
         const Json &data = answer.json()["data"];
         saved_ = data["payload"].isObject() ? data["payload"] : Json();
@@ -112,7 +120,9 @@ void VersionedDocument::readAnswered(const ApiAnswer &answer)
         // There is no version to save over.
         unsaved_.reset();
         state_.payload = {};
-        state_.failure = failureOf(answer, loop_.wallNow());
+        fail(answer, sentences_.readFailure);
+    } else if (wanted) {
+        fail(answer, sentences_.readFailure);
     }
     schedule_.ended(answer.ok());
     tell();
@@ -142,14 +152,25 @@ void VersionedDocument::saveAnswered(const ApiAnswer &answer)
     } else {
         unsaved_.reset();
         state_.payload = saved_;
-        state_.failure = failureOf(answer, loop_.wallNow());
+        fail(answer, sentences_.saveFailure);
     }
     tell();
 }
 
+void VersionedDocument::fail(const ApiAnswer &answer, const std::string &sentence)
+{
+    state_.failure = failureOf(answer, loop_.wallNow());
+    if (!state_.failure->explained) state_.failure->message = sentence;
+}
+
+void VersionedDocument::hold()
+{
+    schedule_.setHeld(held_ || (state_.loaded && unsaved_.has_value()));
+}
+
 void VersionedDocument::tell()
 {
-    schedule_.setHeld(state_.loaded && unsaved_.has_value());
+    hold();
     changed();
 }
 

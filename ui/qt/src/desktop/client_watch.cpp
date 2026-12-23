@@ -127,6 +127,8 @@ void ClientWatch::open()
 
 void ClientWatch::report(client::NamedOutcome outcome)
 {
+    // It is about the parameters before, and the page already shows the new ones.
+    if (opening_) return;
     if (!outcome) return failed(toJson(outcome.error()));
     value_ = std::move(outcome->value);
     state_.reset();

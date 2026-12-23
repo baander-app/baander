@@ -1152,7 +1152,10 @@
       "responses": {
         "200": [
           "data.key",
-          "data.value"
+          "data.value",
+          "data.choice",
+          "data.resetValue",
+          "data.definition.options"
         ]
       }
     },
@@ -2146,7 +2149,8 @@
       "request": [
         "name",
         "icon",
-        "payload"
+        "payload",
+        "archivedLegacyPayload"
       ],
       "responses": {
         "201": [
@@ -3512,7 +3516,9 @@
         "value"
       ],
       "responses": {
-        "200": []
+        "200": [
+          "data.key"
+        ]
       }
     },
     {
@@ -3520,7 +3526,9 @@
       "path": "/api/user/settings/{key}",
       "request": [],
       "responses": {
-        "200": []
+        "200": [
+          "data.key"
+        ]
       }
     },
     {

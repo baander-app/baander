@@ -11,7 +11,7 @@ Column {
     id: root
 
     property var store: null
-    readonly property var api: root.store ? root.store.api : null
+    readonly property var client: root.store ? root.store.client : null
     readonly property var auth: root.store ? root.store.auth : null
     property bool syncingName: false
     property bool savingName: false
@@ -112,50 +112,25 @@ Column {
 
     function saveProfile() {
         if (root.savingName) return
-        const name = String(nameField.text).trim()
-        if (name.length === 0) {
-            root.profileError = "Enter your name."
-            root.profileNotice = ""
-            return
-        }
-        if (!root.api || typeof root.api.put !== "function") {
-            root.profileError = "The desktop API bridge is not connected."
-            return
-        }
+        const typed = nameField.text
         root.savingName = true
         root.profileError = ""
         root.profileNotice = ""
-        root.api.put("/api/auth/me", { name: name }, function(response) {
+        actions.call("account.rename", { name: typed }, reply => {
             root.savingName = false
-            if (!response || !response.ok) {
-                root.profileError = response && response.error ? String(response.error) : "Failed to update your name."
-                return
-            }
-            root.profileNotice = "Profile updated."
-            if (String(nameField.text).trim() === name) root.shownName = nameField.text
-            if (root.auth && typeof root.auth.refreshProfile === "function") root.auth.refreshProfile()
+            root.profileError = reply.error
+            if (!reply.ok) return
+            root.profileNotice = reply.value.message
+            if (nameField.text === typed) root.shownName = typed
         })
     }
 
     function resendVerification() {
-        if (root.resending) return
-        if (!root.api || typeof root.api.post !== "function") {
-            root.resendError = "The desktop API bridge is not connected."
-            return
-        }
+        if (root.resending || !root.auth || root.auth.loading === true) return
         root.resending = true
         root.resendError = ""
         root.resendMessage = ""
-        root.api.post("/api/auth/me/email/verification", {}, function(response) {
-            root.resending = false
-            if (!response || !response.ok) {
-                root.resendError = response && response.error ? String(response.error) : "Unable to resend the verification email."
-                return
-            }
-            root.resendMessage = response.data && response.data.data && response.data.data.message
-                ? String(response.data.data.message)
-                : "A new verification link was sent."
-        })
+        root.auth.resendVerificationEmail()
     }
 
     function chooseLanguage(value) {
@@ -194,12 +169,23 @@ Column {
         ignoreUnknownSignals: true
         function onProfileChanged() { root.syncProfile() }
         function onEmailChangedChanged() { root.syncProfile() }
+        function onOperationFinished(operation, ok, message) {
+            if (operation !== "resendVerificationEmail" || !root.resending) return
+            root.resending = false
+            if (ok) root.resendMessage = message
+            else root.resendError = message
+        }
     }
 
     Connections {
         target: root.store
         ignoreUnknownSignals: true
         function onSettingsChanged() { root.syncLanguage() }
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
     DesktopLiveReload {
@@ -556,7 +542,7 @@ Column {
 
     SettingsEmailDialog {
         id: emailDialog
-        api: root.api
+        client: root.client
         auth: root.auth
         onSaved: function(message) {
             root.emailNotice = message
@@ -566,7 +552,7 @@ Column {
 
     SettingsPasswordDialog {
         id: passwordDialog
-        api: root.api
+        client: root.client
         auth: root.auth
         onSaved: function(message) {
             root.profileNotice = message

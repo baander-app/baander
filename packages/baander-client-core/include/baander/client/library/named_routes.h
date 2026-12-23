@@ -8,6 +8,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,6 +33,45 @@ using EntryCheck = std::function<std::expected<Json, Failure>(const Json &entere
  */
 std::expected<ApiRequest, Failure> filledRequest(std::string method, std::string_view path, Json parameters, const EntryCheck &check = {});
 
+/** What a state knows beside its answer. */
+struct ReadRules
+{
+    /** Connects one watch with what changes it besides the server. The scope ends with the watch. */
+    std::function<void(const Json &parameters, Resource &resource, Scope &scope)> follow{};
+    /**
+     * Completes the ResourceState of every report, for facts that need the whole list, something else
+     * than the answer, or no answer at all. It gets the parameters of the watch.
+     */
+    std::function<void(Json &state, const Json &parameters)> complete{};
+    /** Each of them reports the state again. They have to outlive the names. */
+    std::vector<Signal<> *> dependsOn{};
+};
+
+/** What an operation does beside sending its parameters. */
+struct WriteRules
+{
+    /** Checks and completes the parameters. A failure is the answer, and the server is not asked. */
+    std::function<std::optional<Failure>(Json &parameters)> prepare{};
+    /** The check of a filledRequest(), which gets what `prepare` leaves and the path does not take. */
+    EntryCheck body{};
+    /** Completes the value when the server has accepted. It gets the parameters of the call. */
+    std::function<void(Json &value, const Json &parameters)> accepted{};
+    /** What to say when the server gives no reason. */
+    std::string failure{};
+    /** Says a refusal of the server in other words. */
+    std::function<void(Failure &failure)> refused{};
+};
+
+struct DocumentRules
+{
+    /**
+     * A payload with every value that the document can have; null is one that nobody has saved. With it
+     * the state has the whole payload and `empty`, which says that nothing is saved.
+     */
+    std::function<Json(const Json &payload)> complete{};
+    DocumentSentences sentences{};
+};
+
 /** Adds a server's data to the names, and the changes a client makes to it. */
 class NamedRoutes
 {
@@ -45,25 +85,28 @@ public:
      * the part to begin with, where parts have numbers. A call instead of a watch gives the first
      * answer, or its failure.
      */
-    void read(std::string name, ResourceRequest request);
+    void read(std::string name, ResourceRequest request, ReadRules rules = {});
     /** What to read, by the parameters. It takes those out that are not for the server. */
     using RequestOf = std::function<ResourceRequest(Json &parameters)>;
-    /** Connects one watch with what changes it besides the server. The scope ends with the watch. */
-    using Follow = std::function<void(const Json &parameters, Resource &resource, Scope &scope)>;
-    void read(std::string name, RequestOf requestOf, Follow follow = {});
-    /** An operation that sends a filledRequest(), or nothing when the check refuses. Its value is the data of the answer. */
-    void write(std::string name, std::string method, std::string path, EntryCheck check = {});
+    void read(std::string name, RequestOf requestOf, ReadRules rules = {});
+    /** An operation that sends a filledRequest(). Its value is the data of the answer. */
+    void write(std::string name, std::string method, std::string path, WriteRules rules = {});
+    void write(std::string name, std::string method, std::string path, EntryCheck body);
     /** An operation that posts the picture it was given under the name of a form's field. */
     void upload(std::string name, std::string path, std::string field);
     /**
-     * A state for preferences that clients save over each other. Its value is a DocumentState. The
-     * operations `<name>.save` with a `payload`, `<name>.keep` and `<name>.adopt` answer before the
-     * server does; what follows is in the state. The owner resets the document for another account.
+     * A state for preferences that clients save over each other. Its value is a DocumentState, and every
+     * watch of it reads them again. The operations `<name>.save` with a `payload`, `<name>.keep` and
+     * `<name>.adopt` answer before the server does; what follows is in the state. `<name>.change` saves
+     * the present payload with other values for the members it is given. The owner resets the document
+     * for another account.
      */
-    std::shared_ptr<VersionedDocument> document(const std::string &name, std::string path, std::vector<std::string> families);
+    std::shared_ptr<VersionedDocument> document(const std::string &name, std::string path, std::vector<std::string> families,
+                                                DocumentRules rules = {});
 
 private:
-    Connection send(ApiRequest request, Registry::Report report);
+    /** The accepted parameters are those of the call. */
+    Connection send(ApiRequest request, Registry::Report report, const WriteRules &rules = {}, Json parameters = {});
 
     Registry &names_;
     Loop &loop_;

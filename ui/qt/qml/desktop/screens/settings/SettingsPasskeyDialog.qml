@@ -7,7 +7,7 @@ import Baander.Desktop.Components
 Popup {
     id: root
 
-    property var api: null
+    property var client: null
     property var auth: null
     property var passkey: null
     property bool onlyPasskey: false
@@ -49,39 +49,39 @@ Popup {
         root.onlyPasskey = onlyPasskey
         root.errorText = ""
         root.busy = false
-        passwordField.text = ""
-        totpField.text = ""
         root.open()
         Qt.callLater(() => passwordField.focusInput())
     }
 
     function submit() {
         if (root.busy || !root.hasPassword) return
-        const body = { currentPassword: String(passwordField.text) }
-        if (body.currentPassword.length === 0) {
-            root.errorText = "Enter your current password."
-            return
-        }
-        if (root.totpEnabled) {
-            body.totpCode = String(totpField.text).trim()
-            if (body.totpCode.length === 0) {
-                root.errorText = "Enter the authentication code from your authenticator app."
-                return
-            }
-        }
         root.busy = true
         root.errorText = ""
-        root.api.remove("/api/auth/passkey/" + encodeURIComponent(root.passkey.publicId), body, function(response) {
+        actions.call("account.deletePasskey", {
+            publicId: root.passkey.publicId, currentPassword: passwordField.text, totpCode: totpField.text
+        }, reply => {
             root.busy = false
-            if (!response.ok) {
-                root.errorText = response.error || "Failed to delete passkey."
-                passwordField.text = ""
-                totpField.text = ""
+            if (!reply.ok) {
+                root.errorText = reply.error
+                // The server has seen them.
+                if (reply.status > 0) root.forgetProof()
                 return
             }
             root.close()
             root.deleted()
         })
+    }
+
+    function forgetProof() {
+        passwordField.text = ""
+        totpField.text = ""
+    }
+
+    onClosed: root.forgetProof()
+
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
     contentItem: DesktopScrollArea {

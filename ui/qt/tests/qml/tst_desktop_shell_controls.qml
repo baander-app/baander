@@ -136,6 +136,7 @@ TestCase {
     Component { id: authComponent; QtObject { property bool authenticated: true } }
     Component { id: hostComponent; Item { width: 1440; height: 900 } }
     Component { id: shellComponent; DesktopShell {} }
+    Component { id: clientComponent; ScriptedClient {} }
 
     function ok(data) { return { ok: true, status: 200, data: data, error: "" }; }
     function failure(status, error) { return { ok: false, status: status, data: null, error: error, errorCode: "" }; }
@@ -167,8 +168,6 @@ TestCase {
     property var desktopApi: null
     property var desktopClient: null
 
-    Component { id: clientComponent; ScriptedClient {} }
-
     function createShell(options) {
         const extra = options || ({});
         const host = createTemporaryObject(hostComponent, testCase.Window.window.contentItem, {
@@ -185,7 +184,7 @@ TestCase {
         const settings = createTemporaryObject(settingsComponent, testCase);
         const auth = createTemporaryObject(authComponent, testCase);
         const shell = createTemporaryObject(shellComponent, host, {
-            controller: controller, api: api, live: live, auth: auth, localSettings: settings
+            controller: controller, client: client, api: api, live: live, auth: auth, localSettings: settings
         });
         verify(shell !== null);
         tryVerify(() => shell.routeView.currentScreen !== null);
@@ -661,7 +660,9 @@ TestCase {
         compare(panel.width, DesktopTheme.layout.contextPanelMinWidth);
 
         f.settings.contextPanelWidth = kept;
-        const next = createTemporaryObject(shellComponent, f.host, { controller: f.controller, api: f.api, localSettings: f.settings });
+        const next = createTemporaryObject(shellComponent, f.host, {
+            controller: f.controller, client: f.client, api: f.api, localSettings: f.settings
+        });
         compare(next.contextPanel.width, kept);
     }
 
@@ -704,7 +705,8 @@ TestCase {
         compare(shell.router.path, "/music/albums/album-9");
         compare(shell.contextPanelOpen, false);
         // Neither the window's width nor the panel over the page changes the saved layout.
-        verify(f.api.sent("/api/user/layout-preferences/").every(request => request.method === "GET" || request.body.payload.mode === "expanded"));
+        const saves = f.api.sent("/api/user/layout-preferences/");
+        verify(saves.length > 0 && saves.every(request => request.method === "GET" || request.body.payload.mode === "expanded"));
 
         f.host.width = 1440;
         compare(shell.contextPanelOpen, true);
@@ -770,13 +772,15 @@ TestCase {
         });
         f.api.holding = ["/api/user/recent"];
         f.shell.loadAccount();
+        // The client core begins the documents of an account anew.
+        f.client.change(["preferences"]);
         compare(f.shell.contextPanel.details.kind, "");
         verify(findChild(sidebar, "sidebarRecent-0") === null);
         tryVerify(() => f.api.held.length === 1);
         f.api.held[0]();
         tryVerify(() => findChild(sidebar, "sidebarRecent-0") !== null && findChild(sidebar, "sidebarRecent-0").title === "SOS");
-        compare(f.api.sent("/api/user/sidebar-config/music").length, configs + 1);
-        compare(f.shell.contextPanelOpen, false);
+        tryVerify(() => f.api.sent("/api/user/sidebar-config/music").length === configs + 1);
+        tryCompare(f.shell, "contextPanelOpen", false);
     }
 
     function layoutAnswer(version, mode) {
@@ -793,7 +797,7 @@ TestCase {
             "GET /api/user/accent-color/": ok({ color: "rose" }),
             "GET /api/user/layout-preferences/": layoutAnswer(2, "compact")
         });
-        f.live.changed(["preferences"]);
+        f.client.change(["preferences"]);
         tryCompare(DesktopTheme, "mood", "cool");
         tryCompare(DesktopTheme, "accentName", "rose");
         tryCompare(f.shell, "contextPanelOpen", false);
@@ -801,8 +805,9 @@ TestCase {
         // The panel opens for a while without a save; the version that is applied already must not close it.
         f.shell.setContextPanelOpen(true);
         const reads = f.api.sent("/api/user/layout-preferences/").length;
-        f.live.changed(["preferences"]);
+        f.client.change(["preferences"]);
         tryVerify(() => f.api.sent("/api/user/layout-preferences/").length > reads);
+        wait(20);
         compare(f.shell.contextPanelOpen, true);
         DesktopTheme.applyMood(mood);
         DesktopTheme.applyAccent(accent);
@@ -811,11 +816,12 @@ TestCase {
     function test_a_layout_the_user_is_saving_is_not_replaced_by_a_live_read() {
         const f = createShell({ routes: { "GET /api/user/layout-preferences/": layoutAnswer(1, "expanded") } });
         f.api.holding = ["/api/user/layout-preferences/"];
-        f.live.changed(["preferences"]);
+        f.client.change(["preferences"]);
         tryVerify(() => f.api.held.length === 1);
         f.shell.toggleContextPanel();
         compare(f.shell.contextPanelOpen, false);
         f.api.held[0]();
+        wait(20);
         compare(f.shell.contextPanelOpen, false);
     }
 }

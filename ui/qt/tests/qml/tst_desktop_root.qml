@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Shell
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -133,6 +134,8 @@ TestCase {
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
     Component {
         id: rootComponent
         DesktopRoot { anchors.fill: parent }
@@ -220,12 +223,17 @@ TestCase {
         const auth = createTemporaryObject(fakeAuthComponent, host, Object.assign({ authenticated: true }, authChanges || {}));
         const api = createTemporaryObject(fakeApiComponent, host);
         api.routes = routes || {};
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
         const root = createTemporaryObject(rootComponent, host, {
-            auth: auth, api: api, controller: createTemporaryObject(fakeControllerComponent, host),
+            auth: auth, api: api, client: client, controller: createTemporaryObject(fakeControllerComponent, host),
             authComponent: fakeAuthScreenComponent
         });
-        wait(0);
-        return { root: root, auth: auth, api: api, shell: root.shell };
+        // The layout is read as soon as the shell is there.
+        const reads = () => api.bodies("GET", layoutPath).length === (root.shell.visible ? 1 : 0);
+        tryVerify(reads);
+        wait(20);
+        return { root: root, auth: auth, api: api, client: client, shell: root.shell };
     }
 
     function test_an_unverified_account_gets_the_shell_once_verified() {
@@ -236,7 +244,8 @@ TestCase {
 
         f.api.calls = [];
         f.auth.awaitsVerification = false;
-        wait(0);
+        tryVerify(() => f.api.bodies("GET", layoutPath).length > 0);
+        wait(20);
         verify(f.shell.visible);
         verify(!f.root.authLoader.active);
         // What the server refused before is read again.
@@ -253,10 +262,11 @@ TestCase {
         tryCompare(f.root.emailDialog, "opened", true);
         f.root.emailDialog.emailField.text = "new@baander.app";
         f.root.emailDialog.passwordField.text = "current-password";
+        const accountReads = f.client.accountReads;
         f.root.emailDialog.submit();
-        compare(f.api.bodies("PUT", "/api/auth/me/email")[0].email, "new@baander.app");
-        compare(f.auth.refreshProfileCalls, 1);
         tryCompare(f.root.emailDialog, "visible", false);
+        compare(f.api.bodies("PUT", "/api/auth/me/email")[0].email, "new@baander.app");
+        tryCompare(f.client, "accountReads", accountReads + 1);
     }
 
     function test_a_layout_conflict_can_keep_the_local_side() {
@@ -268,8 +278,8 @@ TestCase {
         verify(f.root.conflictDialog.message.indexOf("version 7") >= 0);
         f.root.conflictDialog.confirmButton.activate();
         tryCompare(f.root.conflictDialog, "visible", false);
+        tryVerify(() => f.api.bodies("PUT", layoutPath).length === 2);
         const saves = f.api.bodies("PUT", layoutPath);
-        compare(saves.length, 2);
         compare(saves[1].version, 7);
         compare(server.payload.activeTab, "lyrics");
         compare(f.shell.activeContextTab, "lyrics");
@@ -284,11 +294,11 @@ TestCase {
         tryCompare(f.root.conflictDialog, "opened", true);
         f.root.conflictDialog.cancelButton.activate();
         tryCompare(f.root.conflictDialog, "visible", false);
-        compare(f.shell.activeContextTab, "details");
+        tryCompare(f.shell, "activeContextTab", "details");
         compare(server.version, 7);
 
         f.shell.showContextTab("lyrics");
-        compare(server.version, 8);
+        tryVerify(() => server.version === 8);
         compare(server.payload.activeTab, "lyrics");
         verify(!f.root.conflictDialog.visible);
     }
@@ -300,9 +310,10 @@ TestCase {
         f.shell.showContextTab("lyrics");
         f.shell.showContextTab("details");
         f.shell.showContextTab("queue");
-        f.api.release();
+        tryVerify(() => f.api.held.length === 1);
         f.api.hold = false;
         f.api.release();
+        tryVerify(() => server.version === 5);
         compare(server.payload.activeTab, "queue");
         compare(server.version, 5);
         verify(!f.root.conflictDialog.visible);

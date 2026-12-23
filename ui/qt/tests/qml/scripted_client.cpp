@@ -3,9 +3,8 @@
 #include "core/bridge/convert.h"
 #include "core/bridge/qt_loop_host.h"
 #include "desktop/client_script.h"
-#include "support/fake_keys.h"
-
 #include "baander/client/app/server_names.h"
+#include "baander/client/auth/session_store.h"
 
 #include <QQmlEngine>
 #include <QUrlQuery>
@@ -83,24 +82,34 @@ ScriptedClient::ScriptedClient(QObject *parent)
     : ClientNames(parent)
     , families_{u"playlists"_s, u"activity"_s, u"notifications"_s, u"catalog"_s, u"libraries"_s, u"preferences"_s, u"admin-runtime"_s,
                 u"admin-jobs"_s, u"admin-metadata"_s, u"admin-media"_s, u"admin-security"_s, u"admin-users"_s, u"admin-alerts"_s,
-                u"admin-settings"_s, u"radio"_s}
-    , api_(core::appLoop(), *this)
-    , socket_(core::appLoop(), api_, *this)
-    , live_(core::appLoop(), api_, socket_)
+                u"admin-settings"_s, u"radio"_s, u"account"_s, u"devices"_s}
+    , session_(core::appLoop(), *this, *this, storage_, keyStorage_, log_)
+    , socket_(core::appLoop(), session_.api(), *this)
+    , live_(core::appLoop(), session_.api(), socket_)
 {
     health_.setInterval(5000);
     connect(&health_, &QTimer::timeout, this, [this] { tell("live.health", {}); });
-    api_.setServer(*client::Url::parse("https://music.baander.app"));
-    api_.setKey(std::make_shared<client::test::FakeKey>());
-    api_.setTokens({.accessToken = "access", .refreshToken = {}, .expiresAt = {}, .scope = {}});
-    client::addServerNames(registry_, core::appLoop(), api_, live_);
+    client::addServerNames(registry_, core::appLoop(), session_, live_);
     scope_.connect(live_.stateChanged, [this] { emit currentChanged(); });
+    const client::Url address = *client::Url::parse("https://music.baander.app");
+    const auto key = keys_.create("key");
+    const auto stored = client::SessionStore(storage_).save({
+        .key = {.id = "key", .store = "file"},
+        .tokens = {.accessToken = "access", .refreshToken = {}, .expiresAt = {}, .scope = {}},
+        .profile = accountData(),
+        .nonce = {},
+        .server = address.origin(),
+    });
+    Q_ASSERT(key && stored);
+    session_.start(address);
     live_.start();
 }
 
 ScriptedClient::~ScriptedClient()
 {
     emit ending();
+    // The names go before the session that they ask.
+    registry_ = client::Registry();
 }
 
 void ScriptedClient::setServer(const QJSValue &server)
@@ -113,6 +122,23 @@ void ScriptedClient::setFamilies(const QStringList &families)
 {
     families_ = families;
     emit familiesChanged();
+}
+
+void ScriptedClient::setAccount(const QVariantMap &account)
+{
+    account_ = account;
+    session_.refreshProfileSilently([](bool) {});
+    emit accountChanged();
+}
+
+client::Json ScriptedClient::accountData() const
+{
+    client::Json account = client::Json::object({
+        {"publicId", "user_anna"}, {"name", "Anna"}, {"email", "anna@baander.app"}, {"emailVerifiedAt", "2026-01-02T03:04:05Z"},
+        {"roles", client::Json::array({"ROLE_ADMIN"})}, {"hasPassword", true}, {"totpEnabled", false},
+    });
+    for (const auto &[name, value] : parametersToCore(account_).members()) account.set(name, value);
+    return account;
 }
 
 void ScriptedClient::change(const QStringList &families)
@@ -143,6 +169,11 @@ void ScriptedClient::ask(const std::shared_ptr<Call> &call)
     if (path == "/api/ws/tickets") {
         return call->answer(201, client::Json::object({{"data", client::Json::object({
             {"ticket", std::string(64, 'a')}, {"expiresAt", "2100-01-01T00:00:00+00:00"}})}}));
+    }
+    if (path == "/api/auth/me" && call->request.method == "GET") {
+        ++accountReads_;
+        emit accountReadsChanged();
+        return call->answer(200, client::Json::object({{"data", accountData()}}));
     }
     QQmlEngine *engine = qmlEngine(this);
     if (engine == nullptr || !server_.isObject()) return call->fail("The test has no server.");

@@ -22,6 +22,7 @@ add_library(baander-client STATIC
     src/app/search_names.cpp
     src/app/server_names.cpp
     src/app/session_names.cpp
+    src/app/settings_names.cpp
     src/auth/account_session.cpp
     src/auth/device_flow.cpp
     src/auth/device_identity.cpp
@@ -103,6 +104,11 @@ add_library(baander-client STATIC
     src/playback/song_lookup.cpp
     src/playback/track_sources.cpp
     src/playback/video_title.cpp
+    src/settings/account.cpp
+    src/settings/equalizer.cpp
+    src/settings/equalizer_files.cpp
+    src/settings/preferences.cpp
+    src/settings/sidebar.cpp
     third_party/qrcodegen/qrcodegen.cpp
 )
 add_library(baander::client ALIAS baander-client)

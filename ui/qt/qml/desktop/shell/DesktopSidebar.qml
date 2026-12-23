@@ -18,12 +18,10 @@ Rectangle {
     property bool isAdmin: false
     property bool isSuperAdmin: false
     property bool ready: false
-    property bool loadingConfig: false
-    property bool configUnavailable: false
-    property string configError: ""
     property string lastPath: ""
-    property var fetchedMedia: ({})
-    property var fetchingMedia: ({})
+    /** Why the sections of this media type are the default ones, or empty. */
+    readonly property string configError: sidebarModel.errorMessage
+    readonly property bool configUnavailable: sidebarModel.refused
 
     readonly property bool adminMode: {
         const path = root.router ? String(root.router.path || "") : "";
@@ -52,8 +50,7 @@ Rectangle {
     readonly property var model: sidebarModel
     readonly property var sections: {
         if (root.adminMode) return root.adminSections;
-        sidebarModel.revision
-        return sidebarModel.sectionsFor(root.router ? root.router.mediaMode : "music")
+        return sidebarModel.sectionsFor(sidebarModel.mediaMode)
     }
     readonly property string activeNavRoute: root.resolveActiveNavRoute()
     readonly property int unreadCount: root.notificationCenter ? root.notificationCenter.badgeCount : 0
@@ -107,6 +104,8 @@ Rectangle {
 
     DesktopSidebarModel {
         id: sidebarModel
+        client: root.client
+        mediaMode: root.router && root.router.mediaMode ? root.router.mediaMode : "music"
     }
 
     function routeMatches(route, path) {
@@ -154,64 +153,9 @@ Rectangle {
         if (navScroll && navScroll.flickableItem) navScroll.flickableItem.contentY = 0;
     }
 
-    function applyConfigResponse(media, response) {
-        root.loadingConfig = false
-        const pending = {}
-        for (const key in root.fetchingMedia) {
-            if (key !== String(media)) pending[key] = root.fetchingMedia[key]
-        }
-        root.fetchingMedia = pending
-        // The request belongs to an account that has signed out since.
-        if (response && response.errorCode === "session_changed") return
-        if (!response || !response.ok) {
-            const status = response ? Number(response.status || 0) : 0
-            if (status === 403 || status === 404) {
-                root.configUnavailable = true
-                root.configError = "Sidebar access unavailable"
-            } else {
-                root.configError = response && response.error && String(response.error).length > 0
-                    ? String(response.error) : "Unable to load sidebar configuration."
-            }
-            sidebarModel.resetSchema(media)
-            return
-        }
-        const schema = response.data && response.data.data ? response.data.data : response.data
-        const sections = schema && Array.isArray(schema.sections) ? schema.sections : []
-        if (sections.length > 0) sidebarModel.applySchema(media, schema)
-        else sidebarModel.resetSchema(media)
-        root.configError = ""
-        root.configUnavailable = false
-        const fetched = {}
-        for (const key in root.fetchedMedia) fetched[key] = root.fetchedMedia[key]
-        fetched[String(media)] = true
-        root.fetchedMedia = fetched
-    }
-
-    function loadConfig(media, force) {
-        const target = media ? String(media) : (root.router ? root.router.mediaMode : "music")
-        if (!root.api || typeof root.api.get !== "function") return
-        if (!force && (root.fetchedMedia[target] || root.fetchingMedia[target])) return
-        const pending = {}
-        for (const key in root.fetchingMedia) pending[key] = root.fetchingMedia[key]
-        pending[target] = true
-        root.fetchingMedia = pending
-        root.loadingConfig = true
-        root.configError = ""
-        root.api.get("/api/user/sidebar-config/" + encodeURIComponent(target), function(response) {
-            root.applyConfigResponse(target, response)
-        })
-    }
-
-    function reloadConfig(media) {
-        root.loadConfig(media, true)
-    }
-
     /** Drops what the sidebar read for the previous account and reads it for the one signed in. */
     function restart() {
-        root.fetchedMedia = ({})
-        root.fetchingMedia = ({})
-        for (const media of sidebarModel.mediaTypes) sidebarModel.resetSchema(media)
-        if (root.router) root.loadConfig(root.router.mediaMode, true)
+        sidebarModel.restart()
         recentItems.restart()
     }
 
@@ -221,13 +165,13 @@ Rectangle {
         ignoreUnknownSignals: true
         function onMediaModeChanged() {
             root.resetNavScroll()
-            if (root.router) root.loadConfig(root.router.mediaMode, false)
+            sidebarModel.load(root.router.mediaMode)
         }
         function onRouteChanged() {
             if (!root.router) return
             const path = root.router.path
             if (root.lastPath.indexOf("/settings") === 0 && path.indexOf("/settings") !== 0) {
-                root.reloadConfig(root.router.mediaMode)
+                sidebarModel.reload()
             }
             root.lastPath = path
         }
@@ -235,7 +179,7 @@ Rectangle {
 
     Component.onCompleted: {
         root.lastPath = root.router ? root.router.path : ""
-        if (root.router && root.router.mediaMode) root.loadConfig(root.router.mediaMode, false)
+        if (root.router) sidebarModel.load(sidebarModel.mediaMode)
     }
     onAdminModeChanged: root.resetNavScroll()
 
@@ -476,7 +420,7 @@ Rectangle {
                     tooltip: root.configError
                     size: "iconSm"
                     variant: "ghost"
-                    onClicked: root.reloadConfig()
+                    onClicked: sidebarModel.reload()
                 }
 
                 DesktopIcon {
@@ -512,7 +456,7 @@ Rectangle {
                         size: "sm"
                         variant: "outline"
                         typeRoleOverride: DesktopTheme.text.caption
-                        onClicked: root.reloadConfig()
+                        onClicked: sidebarModel.reload()
                     }
                 }
             }
@@ -526,7 +470,8 @@ Rectangle {
                     readonly property var sectionItems: section.items || []
                     property alias itemsRepeater: itemsRepeater
                     visible: sectionItems.length > 0
-                    width: parent.width
+                    // Without a parent on its way out, when other sections replace it.
+                    width: parent ? parent.width : 0
                     spacing: 2
 
                     Item {

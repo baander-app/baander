@@ -104,14 +104,15 @@ void addFavorites(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &a
     routes.read("favorites.state", [](Json &parameters) {
         const std::string kind = take(parameters, "kind").string();
         return Favorites::one(kind, take(parameters, "publicId").string());
-    }, [favorites](const Json &parameters, Resource &resource, Scope &scope) {
+    }, {.follow = [favorites](const Json &parameters, Resource &resource, Scope &scope) {
         favorites->follow(parameters["kind"].string(), parameters["publicId"].string(), resource, scope);
-    });
+    }});
     for (const auto &[kind, describe] : {std::pair("song", describeSong), std::pair("album", describeAlbum), std::pair("artist", describeArtist)}) {
         ResourceRequest request = Favorites::all(kind);
         request.describeRow = describe;
-        routes.read("favorites." + std::string(kind) + 's', [request](Json &) { return request; },
-                    [favorites, kind = std::string(kind)](const Json &, Resource &resource, Scope &scope) { favorites->follow(kind, "", resource, scope); });
+        routes.read("favorites." + std::string(kind) + 's', request, {.follow = [favorites, kind = std::string(kind)](const Json &, Resource &resource, Scope &scope) {
+            favorites->follow(kind, "", resource, scope);
+        }});
     }
     names.addOperation("favorites.set", [favorites](const NamedCall &call, const Registry::Report &report) {
         const Json &parameters = call.parameters;

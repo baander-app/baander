@@ -31,6 +31,7 @@ public:
     void sampleEvery(seconds interval);
 
     void setShown(bool shown);
+    bool isShown() const { return shown_; }
     /** Hold it during a person's unsaved edits and the screen's own writes. */
     void setHeld(bool held);
     bool isHeld() const { return held_; }

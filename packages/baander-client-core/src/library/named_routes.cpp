@@ -20,23 +20,52 @@ struct Reading
     Scope scope;
 };
 
-/** One watch of a document that every watch shares. It is read again while one of them is shown. */
+/** How many watches of a document show it, and how many hold it. */
+struct Lookers
+{
+    int shown = 0;
+    int held = 0;
+};
+
+/** One watch of a document that every watch shares. It is read again while one shows it and none holds it. */
 struct Looking
 {
-    Looking(std::shared_ptr<VersionedDocument> looked, std::shared_ptr<int> count) : document(std::move(looked)), shown(std::move(count)) { show(true); }
-    ~Looking() { show(false); }
+    Looking(std::shared_ptr<VersionedDocument> looked, std::shared_ptr<Lookers> watches) : document(std::move(looked)), all(std::move(watches)) { show(true); }
+    ~Looking()
+    {
+        hold(false);
+        show(false);
+    }
 
     void show(bool show)
     {
-        if (isShown == show) return;
-        isShown = show;
-        *shown += show ? 1 : -1;
-        document->setShown(*shown > 0);
+        if (std::exchange(isShown, show) == show) return;
+        all->shown += show ? 1 : -1;
+        document->setShown(all->shown > 0);
+    }
+    void hold(bool hold)
+    {
+        if (std::exchange(isHeld, hold) == hold) return;
+        all->held += hold ? 1 : -1;
+        document->setHeld(all->held > 0);
+    }
+    void tell(WatchCommand command)
+    {
+        switch (command) {
+        case WatchCommand::Show: return show(true);
+        case WatchCommand::Hide: return show(false);
+        case WatchCommand::Hold: return hold(true);
+        case WatchCommand::Release: return hold(false);
+        case WatchCommand::Refresh:
+        case WatchCommand::Retry: return document->load();
+        case WatchCommand::More: return;
+        }
     }
 
     std::shared_ptr<VersionedDocument> document;
-    std::shared_ptr<int> shown;
+    std::shared_ptr<Lookers> all;
     bool isShown = false;
+    bool isHeld = false;
     Scope scope;
 };
 
@@ -109,14 +138,14 @@ std::expected<ApiRequest, Failure> filledRequest(std::string method, std::string
     return request;
 }
 
-void NamedRoutes::read(std::string name, ResourceRequest request)
+void NamedRoutes::read(std::string name, ResourceRequest request, ReadRules rules)
 {
-    read(std::move(name), [request = std::move(request)](Json &) { return request; });
+    read(std::move(name), [request = std::move(request)](Json &) { return request; }, std::move(rules));
 }
 
-void NamedRoutes::read(std::string name, RequestOf requestOf, Follow follow)
+void NamedRoutes::read(std::string name, RequestOf requestOf, ReadRules rules)
 {
-    names_.addState(std::move(name), [this_ = *this, requestOf = std::move(requestOf), follow = std::move(follow)](
+    names_.addState(std::move(name), [this_ = *this, requestOf = std::move(requestOf), rules = std::move(rules)](
                                          const NamedCall &call, const Registry::Report &report) {
         Json parameters = call.parameters;
         ResourceRequest request = requestOf(parameters);
@@ -137,30 +166,45 @@ void NamedRoutes::read(std::string name, RequestOf requestOf, Follow follow)
 
         auto reading = std::make_shared<Reading>(this_.loop_, this_.api_, this_.live_);
         const bool once = !call.commands;
-        reading->scope.connect(reading->resource.changed, [&resource = reading->resource, report, once] {
+        const auto reportState = [&resource = reading->resource, report, once, complete = rules.complete, given = call.parameters] {
             const ResourceState &state = resource.state();
             if (once && state.loading) return;
             if (once && state.failure) return report(std::unexpected(*state.failure));
-            report(NamedReply{.value = toJson(state)});
-        });
+            Json value = toJson(state);
+            if (complete) complete(value, given);
+            report(NamedReply{.value = std::move(value)});
+        };
+        reading->scope.connect(reading->resource.changed, reportState);
+        for (Signal<> *changed : rules.dependsOn) reading->scope.connect(*changed, reportState);
         if (!once) {
             reading->scope.connect(*call.commands, [&resource = reading->resource](WatchCommand command) { tell(resource, command); });
         }
-        if (follow) follow(call.parameters, reading->resource, reading->scope);
+        if (rules.follow) rules.follow(call.parameters, reading->resource, reading->scope);
         reading->resource.setShown(true);
         reading->resource.open(std::move(request), page);
         return Connection([reading]() mutable { reading.reset(); });
     });
 }
 
-void NamedRoutes::write(std::string name, std::string method, std::string path, EntryCheck check)
+void NamedRoutes::write(std::string name, std::string method, std::string path, WriteRules rules)
 {
-    names_.addOperation(std::move(name), [this_ = *this, method = std::move(method), path = std::move(path), check = std::move(check)](const NamedCall &call, const Registry::Report &report) mutable {
-        auto request = filledRequest(method, path, call.parameters, check);
-        if (request) return this_.send(std::move(*request), report);
+    names_.addOperation(std::move(name), [this_ = *this, method = std::move(method), path = std::move(path), rules = std::move(rules)](
+                                             const NamedCall &call, const Registry::Report &report) mutable {
+        Json parameters = call.parameters.isObject() ? call.parameters : Json::object();
+        if (auto refusal = rules.prepare ? rules.prepare(parameters) : std::nullopt) {
+            report(std::unexpected(std::move(*refusal)));
+            return Connection();
+        }
+        auto request = filledRequest(method, path, std::move(parameters), rules.body);
+        if (request) return this_.send(std::move(*request), report, rules, call.parameters);
         report(std::unexpected(std::move(request.error())));
         return Connection();
     });
+}
+
+void NamedRoutes::write(std::string name, std::string method, std::string path, EntryCheck body)
+{
+    write(std::move(name), std::move(method), std::move(path), WriteRules{.body = std::move(body)});
 }
 
 void NamedRoutes::upload(std::string name, std::string path, std::string field)
@@ -184,33 +228,43 @@ void NamedRoutes::upload(std::string name, std::string path, std::string field)
     });
 }
 
-std::shared_ptr<VersionedDocument> NamedRoutes::document(const std::string &name, std::string path, std::vector<std::string> families)
+std::shared_ptr<VersionedDocument> NamedRoutes::document(const std::string &name, std::string path, std::vector<std::string> families, DocumentRules rules)
 {
-    auto document = std::make_shared<VersionedDocument>(loop_, api_, live_, std::move(path), std::move(families));
-    names_.addState(name, [document, shown = std::make_shared<int>(0)](const NamedCall &call, const Registry::Report &report) {
-        auto looking = std::make_shared<Looking>(document, shown);
+    auto document = std::make_shared<VersionedDocument>(loop_, api_, live_, std::move(path), std::move(families), std::move(rules.sentences));
+    names_.addState(name, [document, complete = rules.complete, all = std::make_shared<Lookers>()](const NamedCall &call, const Registry::Report &report) {
+        auto looking = std::make_shared<Looking>(document, all);
         const bool once = !call.commands;
-        const auto tell = [document = document.get(), report, once] {
+        const auto tell = [document = document.get(), report, once, complete] {
             const DocumentState &state = document->state();
             if (once && !state.loaded && !state.failure) return;
             if (once && !state.loaded) return report(std::unexpected(*state.failure));
-            report(NamedReply{.value = toJson(state)});
+            Json value = toJson(state);
+            if (complete) value.set("payload", complete(state.payload)).set("empty", state.payload.isNull());
+            report(NamedReply{.value = std::move(value)});
         };
         looking->scope.connect(document->changed, tell);
         if (!once) {
-            looking->scope.connect(*call.commands, [looking = looking.get()](WatchCommand command) {
-                if (command == WatchCommand::Show || command == WatchCommand::Hide) looking->show(command == WatchCommand::Show);
-                if (command == WatchCommand::Refresh || command == WatchCommand::Retry) looking->document->load();
-            });
+            looking->scope.connect(*call.commands, [looking = looking.get()](WatchCommand command) { looking->tell(command); });
         }
-        if (document->state().loaded || document->state().loading) tell();
-        else document->load();
+        // A page that opens reads, unless that would come between a save and its answer.
+        const DocumentState &state = document->state();
+        const bool settled = !state.loading && !state.saving && !state.conflict;
+        if (settled && (!once || !state.loaded)) document->load();
+        else tell();
         return Connection([looking]() mutable { looking.reset(); });
     });
     names_.addAction(name + ".save", [document](const NamedCall &call) -> NamedOutcome {
         const Json &payload = call.parameters["payload"];
         if (!payload.isObject()) return std::unexpected(failure("missing_parameter", "The parameter payload is missing."));
         document->save(payload);
+        return NamedReply{};
+    });
+    names_.addAction(name + ".change", [document, complete = std::move(rules.complete)](const NamedCall &call) -> NamedOutcome {
+        const DocumentState &state = document->state();
+        if (!state.loaded) return std::unexpected(failure("not_loaded", "These settings are not loaded yet. Try again."));
+        Json payload = complete ? complete(state.payload) : state.payload;
+        for (const auto &[member, value] : call.parameters.members()) payload.set(member, value);
+        document->save(std::move(payload));
         return NamedReply{};
     });
     names_.addAction(name + ".keep", [document](const NamedCall &) {
@@ -224,12 +278,19 @@ std::shared_ptr<VersionedDocument> NamedRoutes::document(const std::string &name
     return document;
 }
 
-Connection NamedRoutes::send(ApiRequest request, Registry::Report report)
+Connection NamedRoutes::send(ApiRequest request, Registry::Report report, const WriteRules &rules, Json parameters)
 {
-    const auto id = api_.send(std::move(request), [&loop = loop_, report = std::move(report)](const ApiAnswer &answer) {
-        if (!answer.ok()) return report(std::unexpected(failureOf(answer, loop.wallNow())));
+    const auto id = api_.send(std::move(request), [&loop = loop_, report = std::move(report), rules, parameters = std::move(parameters)](const ApiAnswer &answer) {
+        if (!answer.ok()) {
+            Failure failure = failureOf(answer, loop.wallNow());
+            if (!failure.explained && !rules.failure.empty()) failure.message = rules.failure;
+            if (rules.refused) rules.refused(failure);
+            return report(std::unexpected(std::move(failure)));
+        }
         const Json &body = answer.json();
-        report(NamedReply{.value = body.contains("data") ? body["data"] : body});
+        Json value = body.contains("data") ? body["data"] : body;
+        if (rules.accepted) rules.accepted(value, parameters);
+        report(NamedReply{.value = std::move(value)});
     });
     return Connection([&api = api_, id] { api.cancel(id); });
 }

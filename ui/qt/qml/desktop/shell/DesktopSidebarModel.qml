@@ -1,75 +1,63 @@
 import QtQuick
+import Baander.Desktop.Components
 import Baander.Desktop.Screens
 
 /**
- * Sidebar schemas per media type: the web defaults from SettingsSidebarSchemas plus any
- * loaded `/api/user/sidebar-config/{mediaType}` schema applied per media mode.
+ * What the sidebar lists for each media type: the sections the account has saved, or the default ones. A media
+ * type is read when it is first shown, and stays until `reload`. A read that failed is made again on the next visit.
  */
-QtObject {
+Item {
     id: root
 
-    property var loadedSchemas: ({})
-    property int revision: 0
-    readonly property SettingsSidebarSchemas defaultSchemas: SettingsSidebarSchemas {}
+    property var client: null
+    /** The media type that is shown. */
+    property string mediaMode: "music"
+    /** The sections by media type, as far as they were read. */
+    property var loaded: ({})
+    /** The media type that was read last. */
+    property string asked: ""
+    property var defaults: ({})
 
-    readonly property var mediaTypes: defaultSchemas.mediaTypes
-    readonly property var mediaLabels: defaultSchemas.mediaLabels
+    readonly property bool failed: root.asked === root.mediaMode && sectionsRead.errorMessage.length > 0
+    readonly property string errorMessage: root.failed ? sectionsRead.errorMessage : ""
+    /** The account may not change its sidebar. */
+    readonly property bool refused: root.failed && (sectionsRead.denied || sectionsRead.notFound)
+
+    readonly property var mediaTypes: names.mediaTypes
     readonly property var mediaIcons: ({
         music: "music", movies: "movies", tv: "tv",
         podcasts: "podcasts", concerts: "concerts", ebooks: "ebooks"
     })
-    readonly property var schemas: {
-        root.revision
-        const map = {}
-        for (let i = 0; i < root.mediaTypes.length; ++i) {
-            const media = root.mediaTypes[i]
-            map[media] = root.schemaFor(media)
-        }
-        return map
-    }
-
-    function isMedia(media) {
-        return root.mediaTypes.indexOf(String(media)) >= 0
-    }
-
-    function defaultSchema(media) {
-        return root.defaultSchemas.defaultSchema(media)
-    }
-
-    function schemaFor(media) {
-        root.revision
-        if (root.loadedSchemas && root.loadedSchemas[media]) return root.loadedSchemas[media]
-        return root.defaultSchemas.defaultSchema(media)
-    }
 
     function sectionsFor(media) {
-        return root.schemaFor(media).sections || []
+        return root.loaded[media] || root.defaults[media] || []
     }
 
-    function applySchema(media, schema) {
-        if (!root.isMedia(media) || !schema || !Array.isArray(schema.sections)) return false
-        const next = {}
-        for (const key in root.loadedSchemas) next[key] = root.loadedSchemas[key]
-        next[media] = {
-            mediaType: media,
-            sections: root.defaultSchemas.clone(schema.sections)
-        }
-        root.loadedSchemas = next
-        root.revision++
-        return true
+    function load(media) {
+        if (root.loaded[media]) return
+        if (root.asked !== media) root.asked = media
+        else if (!sectionsRead.loading) sectionsRead.retry()
     }
 
-    function resetSchema(media) {
-        const next = {}
-        for (const key in root.loadedSchemas) {
-            if (key !== media) next[key] = root.loadedSchemas[key]
-        }
-        root.loadedSchemas = next
-        root.revision++
+    function reload() {
+        if (root.asked === root.mediaMode) sectionsRead.retry()
+        else root.asked = root.mediaMode
+    }
+
+    /** Drops what was read for the previous account. */
+    function restart() {
+        root.loaded = ({})
+        root.reload()
+    }
+
+    function keepAnswer() {
+        if (!sectionsRead.value) return
+        const sections = sectionsRead.errorMessage.length === 0 ? sectionsRead.value.sections : null
+        root.loaded = Object.assign({}, root.loaded, { [root.asked]: sections })
     }
 
     function labelForMedia(media) {
-        return root.defaultSchemas.labelForMedia(media)
+        return names.labelForMedia(media)
     }
 
     function iconForMedia(media) {
@@ -77,10 +65,37 @@ QtObject {
     }
 
     function routeForItem(item) {
-        return root.defaultSchemas.routeForItem(item)
+        return names.routeForItem(item)
     }
 
     function displayIcon(name) {
-        return root.defaultSchemas.displayIcon(name)
+        return names.displayIcon(name)
+    }
+
+    SettingsSidebarSchemas {
+        id: names
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
+        onClientChanged: {
+            const defaults = {}
+            for (const media of names.mediaTypes) {
+                actions.call("sidebar.defaults", { mediaType: media }, reply => { defaults[media] = reply.ok ? reply.value.sections : [] })
+            }
+            root.defaults = defaults
+        }
+    }
+
+    ClientRead {
+        id: sectionsRead
+        client: root.client
+        name: "sidebar.sections"
+        parameters: ({ mediaType: root.asked })
+        active: root.visible && root.asked.length > 0
+        // Only `reload` reads again.
+        held: true
+        onLoadingChanged: if (!sectionsRead.loading) root.keepAnswer()
     }
 }

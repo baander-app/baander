@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -87,6 +88,12 @@ TestCase {
                 if (serverProfile !== null) profileChanged()
                 if (done) done(serverProfile !== null)
             }
+            property int resendCalls: 0
+            signal operationFinished(string operation, bool ok, string message)
+            function resendVerificationEmail() {
+                resendCalls += 1
+                operationFinished("resendVerificationEmail", true, "Verification email sent.")
+            }
             function logout() { logoutCalls += 1 }
         }
     }
@@ -113,6 +120,8 @@ TestCase {
             function replace(target) { path = target; route = target }
         }
     }
+
+    Component { id: clientComponent; ScriptedClient {} }
 
     Component {
         id: pageComponent
@@ -185,11 +194,25 @@ TestCase {
         if (authChanges) {
             for (const key in authChanges) auth[key] = authChanges[key]
         }
+        const client = createTemporaryObject(clientComponent, testCase, { server: api, account: authChanges || ({}) })
+        tryCompare(client, "current", true)
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, {
-            api: api, auth: auth, controller: controller, router: router
+            client: client, auth: auth, controller: controller, router: router
         })
-        wait(0)
-        return { page: page, api: api, auth: auth, controller: controller, router: router }
+        const fixture = { page: page, api: api, client: client, auth: auth, controller: controller, router: router }
+        settle(fixture)
+        return fixture
+    }
+
+    /** Waits until the page asks its server nothing more. */
+    function settle(f) {
+        let asked = -1
+        let since = 0
+        tryVerify(() => {
+            if (asked !== f.api.calls.length) since = Date.now()
+            asked = f.api.calls.length
+            return Date.now() - since >= 50
+        })
     }
 
     function callsFor(api, method, path) {
@@ -312,13 +335,13 @@ TestCase {
         const toggle = f.page.autoSkipToggle
         compare(toggle.checked, false)
         toggle.switchItem.toggle()
-        wait(0)
+        settle(f)
         compare(toggle.checked, true)
         compare(callsFor(f.api, "PUT", "/api/user/settings/video.auto_skip_intro").length, 1)
         compare(callsFor(f.api, "PUT", "/api/user/settings/video.auto_skip_intro")[0].body.value, true)
         verify(toggle.resetButton.visible)
         toggle.resetButton.activate()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "DELETE", "/api/user/settings/video.auto_skip_intro").length, 1)
         compare(toggle.checked, false)
         compare(toggle.hasChoice, false)
@@ -329,7 +352,7 @@ TestCase {
         })
         const g = createPage(failingRoutes)
         g.page.autoSkipToggle.switchItem.toggle()
-        wait(0)
+        settle(g)
         compare(g.page.autoSkipToggle.checked, false)
         verify(g.page.autoSkipToggle.errorLabel.visible)
         verify(g.page.autoSkipToggle.errorLabel.text.length > 0)
@@ -358,25 +381,25 @@ TestCase {
         const subtitles = f.page.subtitleDefaults
         compare(subtitles.mode, "source")
         subtitles.selectMode("language")
-        wait(0)
+        settle(f)
         compare(subtitles.mode, "language")
         compare(subtitles.languageField.visible, true)
         subtitles.languageField.text = "eng-GB"
         subtitles.saveLanguage()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "PUT", "/api/user/settings/video.subtitle_language").length, 1)
         compare(callsFor(f.api, "PUT", "/api/user/settings/video.subtitle_language")[0].body.value, "eng-GB")
         compare(subtitles.mode, "language")
         compare(subtitles.languageField.text, "eng-GB")
         verify(subtitles.resetButton.visible)
         subtitles.resetButton.activate()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "DELETE", "/api/user/settings/video.subtitle_language").length, 1)
         compare(subtitles.mode, "source")
 
         // Forced-only is its own boolean setting.
         f.page.forcedSubtitlesToggle.switchItem.toggle()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "PUT", "/api/user/settings/video.subtitle_forced_only").length, 1)
         compare(callsFor(f.api, "PUT", "/api/user/settings/video.subtitle_forced_only")[0].body.value, true)
     }
@@ -396,12 +419,12 @@ TestCase {
 
         // Pick custom and save a custom LUFS target while normalization is on.
         audio.loudnessCombo.selectIndex(4)
-        wait(0)
+        settle(f)
         compare(audio.customMode, true)
         compare(audio.customField.visible, true)
         audio.customField.text = "-20.5"
         audio.saveCustomButton.activate()
-        wait(0)
+        settle(f)
         const putsCustom = callsFor(f.api, "PUT", "/api/user/audio-preferences/")
         compare(putsCustom.length, 1)
         compare(putsCustom[0].body.version, 2)
@@ -410,7 +433,7 @@ TestCase {
         compare(f.controller.musicEngine.refreshPreferencesCalls, 1)
 
         audio.normalizationSwitch.toggle()
-        wait(0)
+        settle(f)
         const puts = callsFor(f.api, "PUT", "/api/user/audio-preferences/")
         compare(puts.length, 2)
         compare(puts[1].body.version, 3)
@@ -423,7 +446,7 @@ TestCase {
         compare(f.controller.musicEngine.refreshPreferencesCalls, 2)
 
         audio.equalizerButton.activate()
-        wait(0)
+        settle(f)
         compare(f.router.path, "/equalizer")
     }
 
@@ -461,6 +484,7 @@ TestCase {
         verify(dialog.message.indexOf("version 5") >= 0)
         dialog.confirmButton.activate()
         tryCompare(dialog, "visible", false)
+        settle(f)
         compare(callsFor(f.api, "PUT", path)[1].body.version, 5)
         compare(server.payload.normalizationEnabled, false)
         compare(audio.normalizationEnabled, false)
@@ -473,12 +497,14 @@ TestCase {
         tryCompare(dialog, "opened", true)
         dialog.reject()
         tryCompare(dialog, "visible", false)
+        settle(f)
         compare(audio.targetLufs, -23)
         compare(audio.normalizationEnabled, true)
         compare(audio.errorLabel.visible, false)
         verify(!audio.saving)
         compare(server.version, 9)
         audio.setTargetLufs(-14)
+        settle(f)
         compare(server.version, 10)
         verify(!dialog.visible)
     }
@@ -496,6 +522,7 @@ TestCase {
         tryCompare(dialog, "opened", true)
         compare(answers.length, 0)
         dialog.confirmButton.activate()
+        tryVerify(() => answers.length === 1)
         compare(answers, [true])
         compare(server.version, 5)
         compare(server.payload.crossfadeEnabled, true)
@@ -505,11 +532,12 @@ TestCase {
         store.savePlayerPreferences({ crossfadeEnabled: false }, ok => answers.push(ok))
         tryCompare(dialog, "opened", true)
         dialog.cancelButton.activate()
+        tryVerify(() => answers.length === 2)
         compare(answers, [true, true])
         compare(store.playerPayload.shuffle, true)
-        compare(store.playerVersion, 8)
+        compare(store.player.version, 8)
         store.savePlayerPreferences({ crossfadeEnabled: true })
-        compare(server.version, 9)
+        tryVerify(() => server.version === 9)
     }
 
     function passkey(id, name, lastUsedAt) {
@@ -537,12 +565,13 @@ TestCase {
         verify(dialog.descriptionLabel.text.indexOf("Phone") >= 0)
         verify(dialog.descriptionLabel.text.indexOf("other devices") >= 0)
         dialog.submit()
+        tryCompare(dialog.errorLabel, "visible", true)
         compare(callsFor(f.api, "DELETE", "/api/auth/passkey/key-1").length, 0)
-        verify(dialog.errorLabel.visible)
 
         dialog.passwordField.text = "wrong"
         dialog.totpField.text = "111111"
         dialog.confirmButton.activate()
+        tryCompare(dialog, "busy", false)
         verify(dialog.visible)
         compare(dialog.errorLabel.text, "The password or code is incorrect.")
         compare(dialog.passwordField.text, "")
@@ -551,6 +580,7 @@ TestCase {
         dialog.passwordField.text = "current-password"
         dialog.totpField.text = "222222"
         dialog.confirmButton.activate()
+        settle(f)
         const deletions = callsFor(f.api, "DELETE", "/api/auth/passkey/key-1")
         compare(deletions.length, 2)
         compare(deletions[1].body, { currentPassword: "current-password", totpCode: "222222" })
@@ -583,15 +613,15 @@ TestCase {
         verify(!section.emptyLabel.visible)
         answer = ok({ data: [] })
         section.retryButton.activate()
+        tryCompare(section.emptyLabel, "visible", true)
         verify(!section.errorLabel.visible)
-        verify(section.emptyLabel.visible)
     }
 
     Component {
         id: liveComponent
         QtObject {
             property bool ready: true
-            property var families: ["preferences", "account", "devices"]
+            property var families: ["account"]
             signal changed(var families)
         }
     }
@@ -607,32 +637,31 @@ TestCase {
             "GET /api/user/audio-preferences/": () => ok({ data: { payload: server.audio, version: 3 } }),
             "GET /api/user/player-preferences/": () => ok({ data: { payload: { volume: server.volume }, version: 2 } })
         }))
-        const live = createTemporaryObject(liveComponent, testCase)
-        f.page.liveReload.live = live
         const store = f.page.store
 
         server.skip = true
         server.mood = "warm"
         server.audio = { normalizationEnabled: false, targetLufs: -23 }
         server.volume = 0.4
-        live.changed(["preferences"])
+        f.client.change(["preferences"])
         tryCompare(f.page.autoSkipToggle, "checked", true)
-        compare(store.themeMood, "warm")
+        tryCompare(store, "themeMood", "warm")
         compare(DesktopTheme.mood, "warm")
-        compare(f.page.audioSection.targetLufs, -23)
+        tryCompare(f.page.audioSection, "targetLufs", -23)
         compare(f.page.audioSection.normalizationSwitch.checked, false)
-        compare(store.playerPayload.volume, 0.4)
-        compare(store.audioVersion, 3)
+        tryVerify(() => store.playerPayload.volume === 0.4)
+        compare(store.audio.version, 3)
         DesktopTheme.applyMood("dark")
 
         // A failed read keeps what is shown and says nothing.
         const loaded = f.api.routes
         f.api.routes = Object.assign({}, loaded, { "GET /api/user/audio-preferences/": fail(503, "Not now.") })
         server.skip = false
-        live.changed(["preferences"])
-        const settingsReads = callsFor(f.api, "GET", "/api/user/settings").length
-        tryVerify(() => callsFor(f.api, "GET", "/api/user/settings").length > settingsReads)
-        compare(f.page.autoSkipToggle.checked, true)
+        f.client.change(["preferences"])
+        const audioReads = callsFor(f.api, "GET", "/api/user/audio-preferences/").length
+        tryVerify(() => callsFor(f.api, "GET", "/api/user/audio-preferences/").length > audioReads)
+        tryCompare(f.page.autoSkipToggle, "checked", false)
+        compare(f.page.audioSection.targetLufs, -23)
         verify(!f.page.audioSection.errorLabel.visible)
     }
 
@@ -641,18 +670,16 @@ TestCase {
         let duringRead = null
         const entry = () => setting("video.auto_skip_intro", skip, skip ? true : null, false)
         const f = createPage(baseRoutes({
-            "GET /api/user/settings": () => ok({ data: [entry()] }),
+            "GET /api/user/settings": () => {
+                const answer = ok({ data: [entry()] })
+                if (duringRead) duringRead()
+                return answer
+            },
             "PUT /api/user/settings/video.auto_skip_intro": body => {
                 skip = body.value
                 return ok({ data: entry() })
-            },
-            "GET /api/user/player-preferences/": () => {
-                if (duringRead) duringRead()
-                return ok({ data: { payload: { volume: 0.8 }, version: 1 } })
             }
         }))
-        const live = createTemporaryObject(liveComponent, testCase)
-        f.page.liveReload.live = live
         const shown = []
         f.page.store.settingsChanged.connect(() => shown.push(f.page.autoSkipToggle.checked))
         duringRead = () => {
@@ -660,7 +687,7 @@ TestCase {
             f.page.autoSkipToggle.requestToggle(true)
         }
         const reads = callsFor(f.api, "GET", "/api/user/settings").length
-        live.changed(["preferences"])
+        f.client.change(["preferences"])
         // The dropped read is repeated.
         tryVerify(() => callsFor(f.api, "GET", "/api/user/settings").length === reads + 2)
         verify(shown.length > 0 && shown.every(checked => checked))
@@ -678,16 +705,13 @@ TestCase {
                 return ok({ data: setting("video.subtitle_language", body.value, body.value, "source") })
             }
         }))
-        const live = createTemporaryObject(liveComponent, testCase)
-        f.page.liveReload.live = live
         const subtitles = f.page.subtitleDefaults
         const reads = () => callsFor(f.api, "GET", "/api/user/settings").length
         const before = reads()
 
         subtitles.selectMode("language")
         subtitles.languageField.text = "da"
-        live.changed(["preferences"])
-        tryCompare(f.page.liveReload, "newerAvailable", true)
+        f.client.change(["preferences"])
         wait(300)
         compare(reads(), before)
         compare(subtitles.languageField.text, "da")
@@ -700,7 +724,7 @@ TestCase {
         const audio = f.page.audioSection
         audio.loudnessCombo.optionSelected("custom")
         audio.customField.text = "-19"
-        live.changed(["preferences"])
+        f.client.change(["preferences"])
         wait(300)
         compare(reads(), before + 1)
         compare(audio.customField.text, "-19")
@@ -739,20 +763,19 @@ TestCase {
         account.liveReload.live = createTemporaryObject(liveComponent, testCase)
         account.profileNameField.text = "  New name "
         verify(account.liveReload.held)
-        f.auth.name = "New name"
         account.saveNameButton.activate()
+        tryCompare(account.liveReload, "held", false)
+        f.auth.name = "New name"
+        f.auth.profileChanged()
         compare(account.profileNameField.text, "New name")
-        verify(!account.liveReload.held)
     }
 
     function test_the_passkey_list_follows_the_account() {
         let passkeys = [passkey("key-1", "Phone", null)]
         const f = createPage(baseRoutes({ "GET /api/auth/passkey": () => ok({ data: passkeys }) }))
-        const live = createTemporaryObject(liveComponent, testCase)
         const section = f.page.securitySection.passkeys
-        section.liveReload.live = live
         passkeys = [passkey("key-1", "Phone", null), passkey("key-2", "Laptop", null)]
-        live.changed(["account"])
+        f.client.change(["account"])
         tryCompare(section.rows, "count", 2)
     }
 
@@ -764,7 +787,7 @@ TestCase {
         compare(DesktopTheme.accentName, "violet")
 
         appearance.selectMood("warm")
-        wait(0)
+        settle(f)
         const moodCalls = callsFor(f.api, "PUT", "/api/user/theme-mood/")
         compare(moodCalls.length, 1)
         compare(moodCalls[0].body.mood, "warm")
@@ -772,7 +795,7 @@ TestCase {
         compare(String(DesktopTheme.color.background).toLowerCase(), DesktopTheme.palettes.warm.violet.background)
 
         appearance.selectAccent("blue")
-        wait(0)
+        settle(f)
         const accentCalls = callsFor(f.api, "PUT", "/api/user/accent-color/")
         compare(accentCalls.length, 1)
         compare(accentCalls[0].body.color, "blue")
@@ -798,82 +821,81 @@ TestCase {
                 key: "language", label: "Language", description: "The language of the emails and messages Baander sends you.",
                 options: [{ value: "en", label: "English" }, { value: "th", label: "ไทย" }]
             }) }),
-            "POST /api/auth/me/email/verification": ok({ data: { message: "Verification email sent." } })
         }), { totpEnabled: true })
 
         const account = f.page.accountSection
+        const accountReads = f.client.accountReads
         compare(account.emailValue.text, "member@baander.app")
 
         account.profileNameField.text = "New Name"
         account.saveNameButton.activate()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "PUT", "/api/auth/me").length, 1)
         compare(callsFor(f.api, "PUT", "/api/auth/me")[0].body.name, "New Name")
-        compare(f.auth.refreshProfileCalls, 1)
+        tryCompare(f.client, "accountReads", accountReads + 1)
         verify(account.noticeLabel.text.indexOf("Profile updated") >= 0)
 
         // Email change with password + TOTP step-up.
         account.changeEmailButton.activate()
-        wait(0)
+        settle(f)
         verify(account.emailDialog.visible)
         compare(account.emailDialog.totpField.visible, true)
         account.emailDialog.emailField.text = "new@baander.app"
         account.emailDialog.passwordField.text = "current-password"
         account.emailDialog.totpField.text = "123456"
         account.emailDialog.confirmButton.activate()
-        wait(0)
+        settle(f)
         const emailCalls = callsFor(f.api, "PUT", "/api/auth/me/email")
         compare(emailCalls.length, 1)
         compare(emailCalls[0].body.email, "new@baander.app")
         compare(emailCalls[0].body.currentPassword, "current-password")
         compare(emailCalls[0].body.totpCode, "123456")
         verify(!account.emailDialog.visible)
-        compare(f.auth.refreshProfileCalls, 2)
+        tryCompare(f.client, "accountReads", accountReads + 2)
 
         // Password change: confirmation mismatch blocks the request.
         account.changePasswordButton.activate()
-        wait(0)
+        settle(f)
         verify(account.passwordDialog.visible)
         account.passwordDialog.newPasswordField.text = "new-password"
         account.passwordDialog.confirmPasswordField.text = "different-password"
         account.passwordDialog.currentPasswordField.text = "current-password"
         account.passwordDialog.totpField.text = "654321"
         account.passwordDialog.confirmButton.activate()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "PUT", "/api/auth/me/password").length, 0)
         verify(account.passwordDialog.errorLabel.text.length > 0)
         verify(account.passwordDialog.visible)
 
         account.passwordDialog.confirmPasswordField.text = "new-password"
         account.passwordDialog.confirmButton.activate()
-        wait(0)
+        settle(f)
         const passwordCalls = callsFor(f.api, "PUT", "/api/auth/me/password")
         compare(passwordCalls.length, 1)
         compare(passwordCalls[0].body.newPassword, "new-password")
         compare(passwordCalls[0].body.currentPassword, "current-password")
         compare(passwordCalls[0].body.totpCode, "654321")
         verify(!account.passwordDialog.visible)
-        compare(f.auth.refreshProfileCalls, 3)
+        tryCompare(f.client, "accountReads", accountReads + 3)
 
         // Language saves an explicit choice and resets to server default.
         account.languageCombo.selectIndex(1)
-        wait(0)
+        settle(f)
         const langPuts = callsFor(f.api, "PUT", "/api/user/settings/language")
         compare(langPuts.length, 1)
         compare(langPuts[0].body.value, "en")
         account.languageCombo.selectIndex(0)
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "DELETE", "/api/user/settings/language").length, 1)
         compare(account.languageCombo.value, "__server_default__")
 
         account.logoutButton.activate()
-        wait(0)
+        settle(f)
         compare(f.auth.logoutCalls, 1)
     }
 
     function test_account_verification_resend_and_passkey_limitations() {
         const f = createPage(baseRoutes({
-            "POST /api/auth/me/email/verification": ok({ data: { message: "Verification email sent." } })
         }), { hasPassword: false, emailVerifiedAt: "", pendingEmail: "pending@baander.app", totpEnabled: false })
         const page = f.page
         const account = page.accountSection
@@ -886,26 +908,27 @@ TestCase {
         verify(account.passwordDialog.passwordlessNote.text.indexOf("Passkey") >= 0)
 
         account.resendButton.activate()
-        wait(0)
-        compare(callsFor(f.api, "POST", "/api/auth/me/email/verification").length, 1)
+        settle(f)
+        compare(f.auth.resendCalls, 1)
+        compare(account.resendMessage, "Verification email sent.")
 
         account.changeEmailButton.activate()
-        wait(0)
+        settle(f)
         verify(account.emailDialog.passwordlessNote.visible)
         account.emailDialog.emailField.text = "new@baander.app"
         account.emailDialog.submit()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "PUT", "/api/auth/me/email").length, 0)
         verify(account.emailDialog.errorLabel.text.indexOf("Passkey") >= 0)
         account.emailDialog.cancelButton.activate()
 
         account.changePasswordButton.activate()
-        wait(0)
+        settle(f)
         verify(account.passwordDialog.passwordlessNote.visible)
         account.passwordDialog.newPasswordField.text = "new-password"
         account.passwordDialog.confirmPasswordField.text = "new-password"
         account.passwordDialog.submit()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "PUT", "/api/auth/me/password").length, 0)
         verify(account.passwordDialog.errorLabel.text.indexOf("Passkey") >= 0)
     }

@@ -895,14 +895,15 @@ separate popup surface over the fullscreen shell.
 
 ### Equalizer, audio preferences and fullscreen lyrics
 
-`EqualizerPage` in `qml/desktop/screens/` owns the desktop equalizer and audio processing screen. It loads
-`/api/user/audio-preferences/` (204 means defaults), `/api/user/eq-profiles/`, `/api/user/eq-output-assignments/` and
-`/api/devices`. Its `EqualizerModel` validates the audio-preference payload and drives the graphic ten-band and
-parametric EQ controls, preamp, preset bands, A/B local snapshots, profile create/save/edit/delete/activate, and
-Bånder JSON or Equalizer APO import and export as files or text. Every edit goes to `MusicEngine::audioSettings` as a
-draft and is heard at once. Save sends `{payload, version}` for the account preferences, or stores the profile in use;
-Discard returns to what was saved. The draft stays when the page closes. A 409, or settings saved elsewhere while there
-are edits, asks which version to keep. Using a named profile and "Use account settings" change only what this computer
+`EqualizerPage` in `qml/desktop/screens/` owns the desktop equalizer and audio processing screen: the graphic ten-band
+and parametric EQ controls, preamp, preset bands, A/B local snapshots, profile create/save/edit/delete/activate, and
+Bånder JSON or Equalizer APO import and export as files or text. The client core holds its rules: the ranges, the
+presets, both file forms, the response curve and what a save may send (`equalizer.*` in the core's
+[README](../../packages/baander-client-core/README.md)). `EqualizerModel` keeps the settings on screen and asks
+`equalizer.change` for the result of an edit. Every edit goes to `MusicEngine::audioSettings` as a draft and is heard at
+once. Save stores the account preferences (`settings.audio`) or the profile in use; Discard returns to what was saved.
+The draft stays when the page closes. A 409, or settings saved elsewhere while there are edits, asks which version to
+keep. Using a named profile and "Use account settings" change only what this computer
 plays. In parametric mode the points of `EqualizerCurve` move with the mouse and the arrow keys. The page edits every
 processing stage (compressor parameters, stereo width and mode, crossfeed preset, loudness contour and stage order) and
 the shared `MusicEngine` renders the custom chain in that order. It also chooses this computer's output and assigns a
@@ -1014,18 +1015,18 @@ The shell loads player/layout preferences and sidebar config at startup and when
 notifications refresh on open, after actions and when the live session reports a change. Passkeys are registered in
 the web app, and TOTP setup is not exposed, matching the web client's paths.
 
-A save of the audio, player or layout preferences that meets a newer server version (409) opens
-`SettingsConflictDialog`: "Keep my changes" saves again over that version, "Use server version" reads and applies the
-server's side. Layout saves go out one at a time, so quick changes never conflict with each other.
+`SettingsDocument` is a page's view of the audio, player or layout preferences, which the devices of an account save
+over each other. A save that meets a newer server version (409) opens `SettingsConflictDialog`: "Keep my changes"
+saves again over that version, "Use server version" reads and applies the server's side. The core sends the saves of a
+document one at a time, so quick changes never conflict with each other.
 The shell reads the theme and the layout again on every page when the family `preferences` changes.
 
 With an open settings page, the sections follow the server. Preferences, theme and sidebar configuration belong to
 the family `preferences`, the profile, passkeys and connections to `account`, and both device lists to `devices`.
 The server announces no change of the companions, so that list is read when the page opens and when a code is
-closed. `SettingsList` is the list behind the device, connection, passkey and companion sections. An unsaved name
-holds the read of the profile, an unsaved subtitle choice or loudness target that of the preferences, and an unsaved
-sidebar edit that of the sidebar configuration. When a device is renamed elsewhere while its rename dialog holds a
-typed name, the dialog asks which name to keep.
+closed. An unsaved name holds the read of the profile, an unsaved subtitle choice or loudness target that of the
+preferences, and an unsaved sidebar edit that of the sidebar configuration. When a device is renamed elsewhere while
+its rename dialog holds a typed name, the dialog asks which name to keep.
 
 ### Movies, TV, people, search and desktop video player
 

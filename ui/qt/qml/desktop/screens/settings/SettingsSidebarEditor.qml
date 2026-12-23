@@ -4,25 +4,24 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Per-media sidebar editor backed by `/api/user/sidebar-config/{mediaType}`. Mirrors the web
- * editor: add/remove/reorder items within sections, save the schema, reset to web defaults.
+ * Per-media sidebar editor. Mirrors the web editor: add/remove/reorder items within sections, save them, reset
+ * to the defaults.
  */
 Column {
     id: root
 
     property var store: null
-    readonly property var api: root.store ? root.store.api : null
-    readonly property alias schemaHelper: helper
-    readonly property alias liveReload: liveReload
+    readonly property var client: root.store ? root.store.client : null
+    readonly property alias read: sectionsRead
 
     property string currentMedia: "music"
     property var sections: []
-    property bool loading: false
+    readonly property alias loading: sectionsRead.loading
     property bool saving: false
     property bool resetting: false
-    property bool loaded: false
-    property bool ready: false
+    readonly property bool loaded: !root.loading && sectionsRead.value !== null
     property bool dirty: false
+    /** The account may not see or change this sidebar. */
     property bool unavailable: false
     property string errorMessage: ""
     property string statusMessage: ""
@@ -32,12 +31,9 @@ Column {
     property string newIcon: "home"
     property string newType: "page_link"
     property string newRoute: "/"
-    property var itemIdCounter: 1
-    property var pendingAddSectionId: ""
 
     readonly property bool busy: root.loading || root.saving || root.resetting
-    readonly property bool canEdit: root.loaded && !root.unavailable && root.api !== null
-        && root.api !== undefined && !root.busy
+    readonly property bool canEdit: root.loaded && !root.unavailable && !root.busy
 
     readonly property alias mediaCombo: mediaCombo
     readonly property alias sectionsColumn: sectionsColumn
@@ -59,12 +55,6 @@ Column {
 
     SettingsSidebarSchemas {
         id: helper
-    }
-
-    function errorText(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error)
-        if (response && response.status > 0) return fallback + " (HTTP " + response.status + ")."
-        return fallback
     }
 
     function mediaOptions() {
@@ -121,170 +111,90 @@ Column {
         root.statusMessage = ""
     }
 
-    function loadConfig(media) {
-        const target = media && helper.mediaTypes.indexOf(media) >= 0 ? media : root.currentMedia
-        root.currentMedia = target
-        root.loading = true
+    function switchMedia(media) {
+        if (media === root.currentMedia) {
+            if (root.dirty) root.reload()
+            return
+        }
+        root.forget()
+        root.currentMedia = media
+    }
+
+    function reload() {
+        root.forget()
+        sectionsRead.retry()
+    }
+
+    /** The edits and messages end with what they were about. */
+    function forget() {
         root.errorMessage = ""
         root.statusMessage = ""
         root.unavailable = false
         root.dirty = false
-        root.loaded = false
         root.addTargetSectionId = ""
-        root.pendingAddSectionId = ""
-        mediaCombo.value = target
-        if (!root.api || typeof root.api.get !== "function") {
-            root.loading = false
-            root.loaded = true
-            root.sections = helper.defaultSections(target)
-            root.dirty = false
-            if (root.sections.length > 0) root.addTargetSectionId = String(root.sections[0].id)
-            return
-        }
-        root.api.get("/api/user/sidebar-config/" + encodeURIComponent(target), function(response) {
-            if (root.currentMedia !== target) return
-            root.loading = false
-            root.loaded = true
-            root.applyConfig(response)
-        })
     }
 
-    function applyConfig(response) {
-        const refused = liveReload.refused(response)
-        let sections
-        if (response && response.ok) {
-            const schema = response.data && response.data.data ? response.data.data : response.data
-            sections = helper.sectionsFromSchema(schema, root.currentMedia)
-            root.errorMessage = ""
-        } else {
-            sections = helper.defaultSections(root.currentMedia)
-            root.errorMessage = refused ? "Sidebar access unavailable"
-                : root.errorText(response, "Unable to load sidebar configuration.")
-        }
-        root.unavailable = refused
-        if (liveReload.differs(root.sections, sections)) root.sections = sections
+    function showAnswer() {
+        if (sectionsRead.loading || root.dirty || !sectionsRead.value) return
+        root.errorMessage = sectionsRead.errorMessage
+        root.unavailable = sectionsRead.denied || sectionsRead.notFound
+        root.show(sectionsRead.value.sections)
+    }
+
+    function show(sections) {
+        // An equal model would build its rows again.
+        if (JSON.stringify(root.sections) !== JSON.stringify(sections)) root.sections = sections
         root.dirty = false
-        if (root.sections.length > 0 && root.sectionById(root.addTargetSectionId) === null) {
-            root.addTargetSectionId = String(root.sections[0].id)
+        if (sections.length > 0 && root.sectionById(root.addTargetSectionId) === null) {
+            root.addTargetSectionId = String(sections[0].id)
         }
-    }
-
-    /** Reads the shown configuration again after a live change; a failed read changes nothing. */
-    function refresh(done) {
-        const shown = root.sections
-        root.api.get("/api/user/sidebar-config/" + encodeURIComponent(root.currentMedia), function(response) {
-            const usable = root.sections === shown && !liveReload.held
-                && (response.ok || liveReload.refused(response))
-            if (usable) root.applyConfig(response)
-            done(usable)
-        })
-    }
-
-    function switchMedia(media) {
-        if (media === root.currentMedia && root.loaded && !root.dirty) return
-        root.loadConfig(media)
-    }
-
-    function reload() {
-        root.loadConfig(root.currentMedia)
     }
 
     function save() {
-        if (!root.api || root.unavailable || root.busy) return
+        if (root.unavailable || root.busy) return
         root.saving = true
-        root.errorMessage = ""
-        root.statusMessage = ""
-        const media = root.currentMedia
-        root.api.put("/api/user/sidebar-config/" + encodeURIComponent(media), {
-            sections: helper.clone(root.sections)
-        }, function(response) {
-            if (root.currentMedia !== media) return
-            root.saving = false
-            if (!response || !response.ok) {
-                const status = response ? Number(response.status || 0) : 0
-                if (status === 403 || status === 404) {
-                    root.unavailable = true
-                    root.errorMessage = "Sidebar access unavailable"
-                } else {
-                    root.errorMessage = root.errorText(response, "Unable to save sidebar configuration.")
-                }
-                return
-            }
-            const schema = response.data && response.data.data ? response.data.data : null
-            if (schema && Array.isArray(schema.sections)) root.sections = helper.clone(schema.sections)
-            root.dirty = false
-            root.statusMessage = "Sidebar saved."
-            root.errorMessage = ""
-        })
+        root.send("sidebar.save", { mediaType: root.currentMedia, sections: root.sections }, "Sidebar saved.")
     }
 
     function resetToDefaults() {
-        if (!root.api || root.busy) return
+        if (root.busy) return
         root.resetting = true
+        root.send("sidebar.reset", { mediaType: root.currentMedia }, "Sidebar reset to defaults.")
+    }
+
+    function send(name, parameters, status) {
         root.errorMessage = ""
         root.statusMessage = ""
-        const media = root.currentMedia
-        const deletePath = "/api/user/sidebar-config/" + encodeURIComponent(media)
-        const done = function(response) {
-            if (root.currentMedia !== media) return
-            root.resetting = false
-            if (!response || !response.ok) {
-                const status = response ? Number(response.status || 0) : 0
-                if (status === 403 || status === 404) {
-                    root.unavailable = true
-                    root.errorMessage = "Sidebar access unavailable"
+        actions.call(name, parameters, reply => {
+            if (root.currentMedia === parameters.mediaType) {
+                if (reply.ok) {
+                    root.show(reply.value.sections)
+                    root.unavailable = false
+                    root.statusMessage = status
                 } else {
-                    root.errorMessage = root.errorText(response, "Unable to reset sidebar configuration.")
+                    root.unavailable = root.unavailable || reply.status === 403 || reply.status === 404
+                    root.errorMessage = reply.error
                 }
-                return
             }
-            root.sections = helper.defaultSections(media)
-            root.dirty = false
-            root.unavailable = false
-            root.errorMessage = ""
-            root.statusMessage = "Sidebar reset to defaults."
-            root.addTargetSectionId = root.sections.length > 0 ? String(root.sections[0].id) : ""
-        }
-        if (typeof root.api.remove === "function") root.api.remove(deletePath, {}, done)
-        else if (typeof root.api.del === "function") root.api.del(deletePath, {}, done)
-        else {
+            root.saving = false
             root.resetting = false
-            root.errorMessage = "The desktop API bridge is not connected."
-        }
+        })
     }
 
     function addItem(sectionId, item) {
-        if (!item || String(item.label || "").trim().length === 0) return false
-        const next = helper.clone(root.sections)
-        let target = null
-        for (let i = 0; i < next.length; ++i) {
-            if (String(next[i].id) === String(sectionId)) { target = next[i]; break }
-        }
-        if (!target) return false
-        if (!Array.isArray(target.items)) target.items = []
-        const type = String(item.type || "page_link")
-        const label = String(item.label).trim()
-        const icon = String(item.icon || "home")
-        const config = item.config && typeof item.config === "object" ? item.config : {}
-        if (type === "panel_action") {
-            if (config.tab === undefined) config.tab = item.tab ? String(item.tab) : "queue"
-        } else if (config.route === undefined) {
-            config.route = item.route ? String(item.route) : "/"
-        }
-        target.items.push({
-            id: item.id ? String(item.id) : type + "-custom-" + String(Date.now()) + "-" + String(root.itemIdCounter++),
-            type: type,
-            label: label,
-            icon: icon,
-            config: config
+        let added = false
+        actions.call("sidebar.addItem", { sections: root.sections, sectionId: sectionId, item: item }, reply => {
+            added = reply.ok
+            root.errorMessage = reply.error
+            if (!reply.ok) return
+            root.replaceSections(reply.value.sections)
+            if (sectionId) root.addTargetSectionId = String(sectionId)
         })
-        root.replaceSections(next)
-        root.addTargetSectionId = String(sectionId)
-        return true
+        return added
     }
 
     function removeItem(sectionId, index) {
-        const next = helper.clone(root.sections)
+        const next = JSON.parse(JSON.stringify(root.sections))
         for (let i = 0; i < next.length; ++i) {
             if (String(next[i].id) !== String(sectionId)) continue
             if (index < 0 || index >= next[i].items.length) return
@@ -295,7 +205,7 @@ Column {
     }
 
     function moveItem(sectionId, index, delta) {
-        const next = helper.clone(root.sections)
+        const next = JSON.parse(JSON.stringify(root.sections))
         for (let i = 0; i < next.length; ++i) {
             if (String(next[i].id) !== String(sectionId)) continue
             const items = next[i].items
@@ -310,60 +220,37 @@ Column {
     }
 
     function addItemFromForm() {
-        const label = String(newLabelField.text).trim()
-        if (label.length === 0) {
-            root.errorMessage = "Enter a label for the new sidebar item."
-            return
-        }
-        const type = String(newTypeCombo.value || "page_link")
-        const config = {}
-        if (type === "panel_action") {
-            config.tab = "queue"
-        } else {
-            const route = String(newRouteField.text).trim()
-            if (route.length === 0) {
-                root.errorMessage = "Enter a route for the new sidebar item."
-                return
-            }
-            config.route = route
-        }
-        const target = root.addTargetSectionId.length > 0
-            ? root.addTargetSectionId
-            : (root.sections.length > 0 ? String(root.sections[0].id) : "")
-        if (target.length === 0) {
-            root.errorMessage = "The sidebar has no section to add the item to."
-            return
-        }
-        const added = root.addItem(target, {
-            type: type,
-            label: label,
+        const added = root.addItem(root.addTargetSectionId, {
+            type: String(newTypeCombo.value || "page_link"),
+            label: newLabelField.text,
             icon: String(newIconCombo.value || "home"),
-            config: config
+            route: newRouteField.text
         })
         if (!added) return
-        root.errorMessage = ""
         newLabelField.text = ""
         newRouteField.text = "/"
         root.newLabel = ""
         root.newRoute = "/"
-        root.newType = type
+        root.newType = String(newTypeCombo.value || "page_link")
         root.newIcon = String(newIconCombo.value || "home")
     }
 
-    DesktopLiveReload {
-        id: liveReload
-        families: ["preferences"]
-        held: root.dirty || root.busy
-        reload: done => root.refresh(done)
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
-    onApiChanged: if (root.ready) root.reload()
-    Component.onCompleted: {
-        root.ready = true
-        mediaCombo.value = root.currentMedia
-        root.loadConfig(root.currentMedia)
+    ClientRead {
+        id: sectionsRead
+        client: root.client
+        name: "sidebar.sections"
+        parameters: ({ mediaType: root.currentMedia })
+        held: root.dirty || root.saving || root.resetting
+        onChanged: root.showAnswer()
+        onLoadingChanged: root.showAnswer()
     }
 
+    Component.onCompleted: mediaCombo.value = root.currentMedia
 
     Rectangle {
         width: root.width
@@ -522,7 +409,6 @@ Column {
                                     enabled: root.canEdit
                                     onClicked: {
                                         root.addTargetSectionId = String(section.id)
-                                        root.pendingAddSectionId = String(section.id)
                                         root.expandSection(section.id)
                                         if (newLabelField) newLabelField.focusInput()
                                     }

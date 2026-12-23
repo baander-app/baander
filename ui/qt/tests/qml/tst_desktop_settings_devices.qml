@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -84,6 +85,8 @@ TestCase {
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
     Component {
         id: pageComponent
         SettingsPage { anchors.fill: parent }
@@ -102,11 +105,25 @@ TestCase {
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem)
         api.routes = routes
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, {
-            api: api, auth: auth, controller: controller
+            client: client, auth: auth, controller: controller
         })
-        wait(0)
-        return { page: page, api: api, auth: auth, controller: controller }
+        const fixture = { page: page, api: api, client: client, auth: auth, controller: controller }
+        settle(fixture)
+        return fixture
+    }
+
+    /** Waits until the page asks its server nothing more. */
+    function settle(f) {
+        let asked = -1
+        let since = 0
+        tryVerify(() => {
+            if (asked !== f.api.calls.length) since = Date.now()
+            asked = f.api.calls.length
+            return Date.now() - since >= 50
+        })
     }
 
     function callsFor(api, method, path) {
@@ -158,11 +175,11 @@ TestCase {
 
         // Rename through the dialog.
         section.requestRename(section.devices[0])
-        wait(0)
+        settle(f)
         verify(section.renameDialog.visible)
         section.renameField.text = "Cinema"
         section.renameSaveButton.activate()
-        wait(0)
+        settle(f)
         const renames = callsFor(f.api, "PUT", "/api/devices/dev-1")
         compare(renames.length, 1)
         compare(renames[0].body.name, "Cinema")
@@ -171,22 +188,13 @@ TestCase {
 
         // Forget through the confirmation dialog.
         section.requestForget(section.devices[1])
-        wait(0)
+        settle(f)
         verify(section.forgetDialog.visible)
         section.forgetConfirmButton.activate()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "DELETE", "/api/devices/dev-2").length, 1)
         compare(section.devices.length, 1)
         verify(!section.forgetDialog.visible)
-    }
-
-    Component {
-        id: liveComponent
-        QtObject {
-            property bool ready: true
-            property var families: ["devices", "account"]
-            signal changed(var families)
-        }
     }
 
     function deviceRoutes(server) {
@@ -204,12 +212,10 @@ TestCase {
     function test_a_rename_that_meets_another_name_asks_which_to_keep() {
         const server = { devices: [{ publicId: "dev-1", name: "Living Room", lastUsedAt: null }] }
         const f = createPage(deviceRoutes(server))
-        const live = createTemporaryObject(liveComponent, testCase)
         const section = f.page.devicesSection
-        section.liveReload.live = live
         const rename = name => {
             server.devices = server.devices.map(d => Object.assign({}, d, { name: name }))
-            live.changed(["devices"])
+            f.client.change(["devices"])
             tryVerify(() => section.devices[0].name === name)
         }
 
@@ -221,7 +227,7 @@ TestCase {
 
         section.renameField.text = "Cinema"
         server.devices = [{ publicId: "dev-1", name: "Lounge", lastUsedAt: null }]
-        live.changed(["devices"])
+        f.client.change(["devices"])
         tryVerify(() => section.renameConflict.visible)
         compare(section.renameField.text, "Cinema")
         verify(!section.renameSaveButton.enabled)
@@ -234,26 +240,24 @@ TestCase {
 
         section.renameField.text = "Cinema"
         server.devices = [{ publicId: "dev-1", name: "Attic", lastUsedAt: null }]
-        live.changed(["devices"])
+        f.client.change(["devices"])
         tryVerify(() => section.renameConflict.visible)
         section.renameKeepButton.activate()
         verify(!section.renameConflict.visible)
         compare(section.renameField.text, "Cinema")
         section.renameSaveButton.activate()
+        tryCompare(section.renameDialog, "visible", false)
         compare(server.devices[0].name, "Cinema")
-        verify(!section.renameDialog.visible)
     }
 
     function test_a_rename_of_a_removed_device_keeps_the_typed_name() {
         const server = { devices: [{ publicId: "dev-1", name: "Living Room", lastUsedAt: null }] }
         const f = createPage(deviceRoutes(server))
-        const live = createTemporaryObject(liveComponent, testCase)
         const section = f.page.devicesSection
-        section.liveReload.live = live
         section.requestRename(section.devices[0])
         section.renameField.text = "Cinema"
         server.devices = []
-        live.changed(["devices"])
+        f.client.change(["devices"])
         tryVerify(() => section.renameGoneNote.visible)
         compare(section.renameField.text, "Cinema")
         verify(!section.renameSaveButton.enabled)
@@ -285,7 +289,7 @@ TestCase {
 
         verify(!section.codeLabel.visible)
         section.createCodeButton.activate()
-        verify(section.codeLabel.visible)
+        tryCompare(section.codeLabel, "visible", true)
         compare(section.codeLabel.text, "482913")
         section.closeCodeButton.activate()
         verify(!section.codeLabel.visible)
@@ -301,14 +305,14 @@ TestCase {
         findChild(section, "settingsUnpairCompanion-c-1").activate()
         tryCompare(section.unpairDialog, "opened", true)
         section.unpairDialog.confirmButton.activate()
-        verify(section.errorLabel.visible)
+        tryCompare(section.errorLabel, "visible", true)
         compare(section.rows.count, 2)
 
         refuse = false
         findChild(section, "settingsUnpairCompanion-c-1").activate()
         tryCompare(section.unpairDialog, "opened", true)
         section.unpairDialog.confirmButton.activate()
-        compare(section.rows.count, 1)
+        tryCompare(section.rows, "count", 1)
         verify(!section.errorLabel.visible)
     }
 
@@ -332,10 +336,10 @@ TestCase {
         compare(section.signedInRepeater.count, 2)
 
         section.requestRevoke(section.signedInDevices[0])
-        wait(0)
+        settle(f)
         verify(section.revokeDialog.visible)
         section.revokeConfirmButton.activate()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "DELETE", "/api/user/signed-in-devices/chain-1").length, 1)
         compare(section.signedInDevices.length, 1)
         compare(section.signedInDevices[0].chainId, "chain-2")
@@ -374,7 +378,7 @@ TestCase {
 
         section.nameField.text = "New CLI"
         section.createButton.activate()
-        wait(0)
+        settle(f)
         const posts = callsFor(f.api, "POST", "/api/oauth/clients/")
         compare(posts.length, 1)
         compare(posts[0].body.name, "New CLI")
@@ -383,10 +387,10 @@ TestCase {
         verify(section.createdNotice.length > 0)
 
         section.requestRevoke(section.clients[0])
-        wait(0)
+        settle(f)
         verify(section.revokeDialog.visible)
         section.revokeConfirmButton.activate()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "DELETE", "/api/oauth/clients/client-1").length, 1)
         compare(section.clients.length, 1)
         verify(!section.revokeDialog.visible)
@@ -403,21 +407,18 @@ TestCase {
             "GET /api/user/signed-in-devices": () => refuse ? fail(503, "Not now.") : ok({ data: server.signedIn }),
             "GET /api/oauth/clients/": () => ok({ data: server.clients })
         }))
-        const live = createTemporaryObject(liveComponent, testCase)
         const devices = f.page.devicesSection
         const connections = f.page.connectionsSection
-        devices.signedInReload.live = live
-        connections.liveReload.live = live
         compare(devices.signedInDevices.length, 1)
         compare(connections.clients.length, 1)
 
         server.signedIn = []
-        live.changed(["devices"])
+        f.client.change(["devices"])
         tryVerify(() => devices.signedInDevices.length === 0)
 
         connections.nameField.text = "Half typed"
         server.clients = [{ publicId: "c-1", name: "Script", createdAt: null }, { publicId: "c-2", name: "Phone", createdAt: null }]
-        live.changed(["account"])
+        f.client.change(["account"])
         tryVerify(() => connections.clients.length === 2)
         compare(connections.nameField.text, "Half typed")
 
@@ -426,8 +427,9 @@ TestCase {
         server.signedIn = [{ publicId: "s-2", deviceName: "Phone", clientName: "Web", lastUsedAt: null }]
         const reads = () => callsFor(f.api, "GET", "/api/user/signed-in-devices").length
         const before = reads()
-        live.changed(["devices"])
+        f.client.change(["devices"])
         tryVerify(() => reads() > before)
+        settle(f)
         compare(devices.signedInDevices.length, 0)
         compare(devices.signedInError, "")
     }
@@ -450,7 +452,7 @@ TestCase {
         page.devicesSection.devicesRetryButton.activate()
         page.devicesSection.signedInRetryButton.activate()
         page.connectionsSection.retryButton.activate()
-        wait(0)
+        settle(f)
         compare(page.devicesSection.devicesError, "")
         compare(page.devicesSection.signedInError, "")
         compare(page.connectionsSection.errorMessage, "")

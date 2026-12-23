@@ -6,16 +6,16 @@ import Baander.Desktop.Components
 Rectangle {
     id: root
 
-    property var api: null
+    property var client: null
     property var auth: null
-    readonly property alias passkeys: list.items
+    readonly property alias passkeys: list.rows
 
     /** The server refuses to delete the only way an account without a password can sign in. */
-    readonly property bool keepsLast: root.passkeys.length === 1 && root.auth !== null && root.auth.hasPassword === false
+    readonly property bool keepsLast: list.value !== null && list.value.onlyWayIn
 
     readonly property alias rows: rows
     readonly property alias dialog: dialog
-    readonly property alias liveReload: list
+    readonly property alias read: list
     readonly property alias errorLabel: errorLabel
     readonly property alias retryButton: retryButton
     readonly property alias emptyLabel: emptyLabel
@@ -34,20 +34,18 @@ Rectangle {
 
     SettingsDates { id: dates }
 
-    SettingsList {
+    ClientRead {
         id: list
-        api: root.api
-        path: "/api/auth/passkey"
-        failure: "Unable to load your passkeys."
-        families: ["account"]
+        client: root.client
+        name: "account.passkeys"
         held: dialog.busy
     }
 
     SettingsPasskeyDialog {
         id: dialog
-        api: root.api
+        client: root.client
         auth: root.auth
-        onDeleted: list.load()
+        onDeleted: list.refresh()
     }
 
     Column {
@@ -76,7 +74,7 @@ Rectangle {
 
         DesktopText {
             width: parent.width
-            visible: list.loading && !list.loaded
+            visible: list.loading && root.passkeys.length === 0
             text: "Loading passkeys…"
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground
@@ -101,14 +99,14 @@ Rectangle {
             text: "Retry"
             size: "sm"
             variant: "ghost"
-            onClicked: list.load()
+            onClicked: list.retry()
         }
 
         DesktopText {
             id: emptyLabel
             objectName: "settingsPasskeysEmpty"
             width: parent.width
-            visible: list.loaded && root.passkeys.length === 0 && list.errorMessage.length === 0
+            visible: list.empty
             text: "No passkeys registered yet"
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground

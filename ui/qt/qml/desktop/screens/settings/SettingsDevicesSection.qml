@@ -4,22 +4,20 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Account devices (`/api/devices`) with rename/forget and signed-in TVs and apps
- * (`/api/user/signed-in-devices`) with revoke.
+ * Account devices with rename/forget, and signed-in TVs and apps with revoke.
  */
 Column {
     id: root
 
     property var store: null
-    readonly property var api: root.store ? root.store.api : null
+    readonly property var client: root.store ? root.store.client : null
 
-    property alias devices: deviceList.items
-    property alias signedInDevices: signedInList.items
+    readonly property alias devices: deviceList.rows
+    readonly property alias signedInDevices: signedInList.rows
     readonly property alias loadingDevices: deviceList.loading
     readonly property alias loadingSignedIn: signedInList.loading
     readonly property alias devicesError: deviceList.errorMessage
     readonly property alias signedInError: signedInList.errorMessage
-    property bool ready: false
     property bool deleting: false
     property string actionError: ""
 
@@ -47,8 +45,8 @@ Column {
     readonly property alias renameUseServerButton: renameUseServerButton
     readonly property alias renameKeepButton: renameKeepButton
     readonly property alias renameGoneNote: renameGoneNote
-    readonly property alias liveReload: deviceList
-    readonly property alias signedInReload: signedInList
+    readonly property alias read: deviceList
+    readonly property alias signedInRead: signedInList
     readonly property alias forgetDialog: forgetDialog
     readonly property alias forgetConfirmButton: forgetConfirmButton
     readonly property alias forgetCancelButton: forgetCancelButton
@@ -57,21 +55,6 @@ Column {
     readonly property alias revokeCancelButton: revokeCancelButton
 
     spacing: 12
-
-    function errorText(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error)
-        if (response && response.status > 0) return fallback + " (HTTP " + response.status + ")."
-        return fallback
-    }
-
-    function httpDelete(path, done) {
-        if (!root.api || (typeof root.api.remove !== "function" && typeof root.api.del !== "function")) {
-            done({ ok: false, error: "The desktop API bridge is not connected." })
-            return
-        }
-        if (typeof root.api.remove === "function") root.api.remove(path, {}, done)
-        else root.api.del(path, {}, done)
-    }
 
     function adoptName(device) {
         root.renameTarget = device
@@ -119,112 +102,61 @@ Column {
         revokeDialog.open()
     }
 
-    function renameDevice(publicId, name, done) {
-        if (!root.api || typeof root.api.put !== "function") {
-            if (done) done(false, "The desktop API bridge is not connected.")
-            return
-        }
-        const trimmed = String(name).trim()
-        if (trimmed.length === 0) {
-            if (done) done(false, "Enter a recognizable device name.")
-            return
-        }
+    /** Changes a device or a sign-in, and reads its list again once the server has. */
+    function change(name, parameters, list, done) {
         root.deleting = true
-        root.api.put("/api/devices/" + encodeURIComponent(publicId), { name: trimmed }, function(response) {
+        actions.call(name, parameters, reply => {
             root.deleting = false
-            if (!response || !response.ok) {
-                const message = root.errorText(response, "Unable to rename this device.")
-                if (done) done(false, message)
-                return
-            }
-            deviceList.load()
-            if (done) done(true, "")
-        })
-    }
-
-    function forgetDevice(publicId, done) {
-        if (!publicId) return
-        root.deleting = true
-        root.httpDelete("/api/devices/" + encodeURIComponent(publicId), function(response) {
-            root.deleting = false
-            if (!response || !response.ok) {
-                const message = root.errorText(response, "Unable to forget this device.")
-                root.actionError = message
-                if (done) done(false, message)
-                return
-            }
-            root.actionError = ""
-            deviceList.load()
-            if (done) done(true, "")
-        })
-    }
-
-    function revokeSignedInDevice(chainId, done) {
-        if (!chainId) return
-        root.deleting = true
-        root.httpDelete("/api/user/signed-in-devices/" + encodeURIComponent(chainId), function(response) {
-            root.deleting = false
-            if (!response || !response.ok) {
-                const message = root.errorText(response, "Unable to revoke this sign-in.")
-                root.actionError = message
-                if (done) done(false, message)
-                return
-            }
-            root.actionError = ""
-            signedInList.load()
-            if (done) done(true, "")
+            if (reply.ok) list.refresh()
+            done(reply)
         })
     }
 
     function submitRename() {
         if (!renameSaveButton.enabled) return
-        const name = String(renameField.text).trim()
-        if (name.length === 0) {
-            root.renameError = "Enter a recognizable device name."
-            return
-        }
         root.renameError = ""
-        root.renameDevice(root.renameTarget.publicId, name, function(ok, message) {
-            if (!ok) {
-                root.renameError = message
-                return
-            }
-            renameDialog.close()
+        const renamed = { publicId: root.renameTarget.publicId, name: renameField.text }
+        root.change("devices.rename", renamed, deviceList, reply => {
+            root.renameError = reply.error
+            if (reply.ok) renameDialog.close()
         })
     }
 
     function confirmForget() {
         if (!root.forgetTarget || root.deleting) return
-        root.forgetDevice(root.forgetTarget.publicId, function(ok, message) {
-            if (ok) forgetDialog.close()
+        root.change("devices.forget", { publicId: root.forgetTarget.publicId }, deviceList, reply => {
+            root.actionError = reply.error
+            if (reply.ok) forgetDialog.close()
         })
     }
 
     function confirmRevoke() {
         if (!root.revokeTarget || root.deleting) return
-        root.revokeSignedInDevice(root.revokeTarget.chainId, function(ok, message) {
-            if (ok) revokeDialog.close()
+        root.change("devices.signOut", { chainId: root.revokeTarget.chainId }, signedInList, reply => {
+            root.actionError = reply.error
+            if (reply.ok) revokeDialog.close()
         })
     }
 
     SettingsDates { id: dates }
 
-    SettingsList {
-        id: deviceList
-        api: root.api
-        path: "/api/devices"
-        failure: "Unable to load your devices."
-        families: ["devices"]
-        held: root.deleting
-        onItemsChanged: root.followRename()
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
-    SettingsList {
+    ClientRead {
+        id: deviceList
+        client: root.client
+        name: "devices.registered"
+        held: root.deleting
+        onRowsChanged: root.followRename()
+    }
+
+    ClientRead {
         id: signedInList
-        api: root.api
-        path: "/api/user/signed-in-devices"
-        failure: "Unable to load signed-in devices."
-        families: ["devices"]
+        client: root.client
+        name: "devices.signedIn"
         held: root.deleting
     }
 
@@ -289,7 +221,7 @@ Column {
                 text: "Retry"
                 size: "sm"
                 variant: "ghost"
-                onClicked: deviceList.load()
+                onClicked: deviceList.retry()
             }
 
             DesktopText {
@@ -436,7 +368,7 @@ Column {
                 text: "Retry"
                 size: "sm"
                 variant: "ghost"
-                onClicked: signedInList.load()
+                onClicked: signedInList.retry()
             }
 
             DesktopText {

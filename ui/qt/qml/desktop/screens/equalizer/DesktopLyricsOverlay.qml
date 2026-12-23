@@ -10,6 +10,7 @@ import Baander.Desktop.Components
 FocusScope {
     id: root
     property var controller: null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var model: null
     property var playback: playbackProjection
 
@@ -45,6 +46,7 @@ FocusScope {
 
     EqualizerModel {
         id: fallbackModel
+        client: root.client
     }
 
     function focusInitial() {

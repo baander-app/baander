@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -91,10 +92,19 @@ TestCase {
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** A client whose account has nothing saved. */
+    function createClient() {
+        return createTemporaryObject(clientComponent, testCase, { server: {
+            request: (method, path, body, query, callback) => callback({ ok: true, status: 204, data: null })
+        } });
+    }
+
     function test_fullscreen_lyrics_overlay_synced_plain_states_and_transport() {
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const overlay = createTemporaryObject(overlayComponent, testCase.Window.window.contentItem, {
-            controller: controller
+            controller: controller, client: createClient()
         });
         wait(0);
         wait(0);
@@ -176,7 +186,7 @@ TestCase {
     function test_shell_opens_fullscreen_lyrics_from_context_panel_and_shortcut() {
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
-            controller: controller,
+            controller: controller, client: createClient(),
             auth: ({ authenticated: true })
         });
         wait(0);
@@ -214,7 +224,7 @@ TestCase {
     function test_visualizer_pauses_hidden_and_static_modes() {
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const overlay = createTemporaryObject(overlayComponent, testCase.Window.window.contentItem, {
-            controller: controller
+            controller: controller, client: createClient()
         });
         wait(0);
         const visualizer = overlay.visualizer;

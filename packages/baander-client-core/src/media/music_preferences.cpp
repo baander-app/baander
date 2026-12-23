@@ -10,7 +10,6 @@ namespace baander::client {
 
 namespace {
 
-constexpr std::size_t kMostFilters = 15;
 constexpr double kAny = std::numeric_limits<double>::max();
 
 template<class Value, std::size_t count>
@@ -60,7 +59,7 @@ std::vector<EqualizerFilter> filtersFrom(const Json &json)
 {
     std::vector<EqualizerFilter> filters;
     for (const Json &entry : json.items()) {
-        if (!entry.isObject() || filters.size() == kMostFilters) continue;
+        if (!entry.isObject() || filters.size() == AudioPreferences::kMostFilters) continue;
         EqualizerFilter filter;
         read(entry["enabled"], filter.enabled);
         read(entry["type"], filter.shape, kShapes);
@@ -85,12 +84,16 @@ EqualizerBand bandFrom(const Json &json)
 
 AudioPreferences AudioPreferences::fromPayload(const Json &payload)
 {
-    AudioPreferences preferences;
+    return fromPayload(payload, {});
+}
+
+AudioPreferences AudioPreferences::fromPayload(const Json &payload, AudioPreferences preferences)
+{
     read(payload["enabled"], preferences.equalizerEnabled);
     if (payload.contains("schemaVersion")) {
         read(payload["eqMode"], preferences.equalizerMode, kModes);
         read(payload["preampDb"], preferences.preampDb, -24, 24);
-        preferences.filters = filtersFrom(payload["filters"]);
+        if (payload.contains("filters")) preferences.filters = filtersFrom(payload["filters"]);
     }
     const Json::Array &bands = payload["bands"].items();
     if (bands.size() >= preferences.bands.size()) {

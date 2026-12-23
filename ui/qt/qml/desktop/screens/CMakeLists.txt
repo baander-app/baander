@@ -149,7 +149,7 @@ qt_add_qml_module(desktop_screens
         settings/SettingsCompanions.qml
         settings/SettingsConflictDialog.qml
         settings/SettingsDates.qml
-        settings/SettingsList.qml
+        settings/SettingsDocument.qml
         settings/SettingsPasskeyDialog.qml
         settings/SettingsPasskeys.qml
         settings/SettingsDesktopAppSection.qml

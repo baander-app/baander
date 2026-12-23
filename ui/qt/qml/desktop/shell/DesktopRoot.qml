@@ -14,6 +14,7 @@ FocusScope {
     property var controller: typeof appController !== "undefined" ? appController : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property Component authComponent: null
     /** Signed out, the files on this computer take the place of the sign-in. */
@@ -167,6 +168,7 @@ FocusScope {
         uiMode: root.uiMode
         auth: root.auth
         api: root.api
+        client: root.client
         isAdmin: root.isAdmin
     }
 
@@ -190,7 +192,7 @@ FocusScope {
     SettingsEmailDialog {
         id: emailDialog
         objectName: "desktopGateEmailDialog"
-        api: root.api
+        client: root.client
         auth: root.auth
     }
 }

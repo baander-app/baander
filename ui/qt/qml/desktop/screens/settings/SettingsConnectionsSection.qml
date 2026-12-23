@@ -4,15 +4,15 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Personal access clients/connections (`/api/oauth/clients/`): list, create by name and revoke.
+ * Personal access clients/connections: list, create by name and revoke.
  */
 Column {
     id: root
 
     property var store: null
-    readonly property var api: root.store ? root.store.api : null
+    readonly property var client: root.store ? root.store.client : null
 
-    readonly property alias clients: clientList.items
+    readonly property alias clients: clientList.rows
     readonly property alias loading: clientList.loading
     property bool creating: false
     property bool revoking: false
@@ -22,7 +22,7 @@ Column {
     property string actionError: ""
     property var revokeTarget: null
 
-    readonly property alias liveReload: clientList
+    readonly property alias read: clientList
     readonly property alias clientsRepeater: clientsRepeater
     readonly property alias nameField: nameField
     readonly property alias createButton: createButton
@@ -35,77 +35,20 @@ Column {
 
     spacing: 12
 
-    function errorText(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error)
-        if (response && response.status > 0) return fallback + " (HTTP " + response.status + ")."
-        return fallback
-    }
-
-    function httpDelete(path, done) {
-        if (!root.api || (typeof root.api.remove !== "function" && typeof root.api.del !== "function")) {
-            done({ ok: false, error: "The desktop API bridge is not connected." })
-            return
-        }
-        if (typeof root.api.remove === "function") root.api.remove(path, {}, done)
-        else root.api.del(path, {}, done)
-    }
-
-    function createClient(name, done) {
-        if (!root.api || typeof root.api.post !== "function") {
-            if (done) done(false, "The desktop API bridge is not connected.")
-            return
-        }
-        const trimmed = String(name === undefined || name === null ? "" : name).trim()
-        if (trimmed.length === 0) {
-            root.createError = "Enter a name for the connection."
-            if (done) done(false, root.createError)
-            return
-        }
-        if (trimmed.length > 255) {
-            root.createError = "Use at most 255 characters."
-            if (done) done(false, root.createError)
-            return
-        }
+    function submitCreate() {
+        if (root.creating) return
+        const name = String(nameField.text).trim()
         root.creating = true
         root.createError = ""
         root.createdNotice = ""
-        root.api.post("/api/oauth/clients/", { name: trimmed }, function(response) {
+        actions.call("account.createConnection", { name: name }, reply => {
             root.creating = false
-            if (!response || !response.ok) {
-                const message = root.errorText(response, "Unable to create the connection.")
-                root.createError = message
-                if (done) done(false, message)
-                return
-            }
-            root.createdNotice = "Connection created: " + trimmed
+            root.createError = reply.error
+            if (!reply.ok) return
+            root.createdNotice = "Connection created: " + name
             root.actionError = ""
-            clientList.load()
-            if (done) done(true, "")
-        })
-    }
-
-    function revokeClient(publicId, done) {
-        if (!publicId) return
-        root.revoking = true
-        root.httpDelete("/api/oauth/clients/" + encodeURIComponent(publicId), function(response) {
-            root.revoking = false
-            if (!response || !response.ok) {
-                const message = root.errorText(response, "Unable to revoke this connection.")
-                root.actionError = message
-                if (done) done(false, message)
-                return
-            }
-            root.actionError = ""
-            root.createdNotice = ""
-            clientList.load()
-            if (done) done(true, "")
-        })
-    }
-
-    function submitCreate() {
-        if (root.creating) return
-        root.createClient(nameField.text, function(ok, message) {
-            if (ok) nameField.text = ""
+            clientList.refresh()
+            nameField.text = ""
         })
     }
 
@@ -117,19 +60,28 @@ Column {
 
     function confirmRevoke() {
         if (!root.revokeTarget || root.revoking) return
-        root.revokeClient(root.revokeTarget.publicId, function(ok, message) {
-            if (ok) revokeDialog.close()
+        root.revoking = true
+        actions.call("account.revokeConnection", { publicId: root.revokeTarget.publicId }, reply => {
+            root.revoking = false
+            root.actionError = reply.error
+            if (!reply.ok) return
+            root.createdNotice = ""
+            clientList.refresh()
+            revokeDialog.close()
         })
     }
 
     SettingsDates { id: dates }
 
-    SettingsList {
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
+    ClientRead {
         id: clientList
-        api: root.api
-        path: "/api/oauth/clients/"
-        failure: "Unable to load your connections."
-        families: ["account"]
+        client: root.client
+        name: "account.connections"
         held: root.creating || root.revoking
     }
 
@@ -224,7 +176,7 @@ Column {
                 text: "Retry"
                 size: "sm"
                 variant: "ghost"
-                onClicked: clientList.load()
+                onClicked: clientList.retry()
             }
 
             DesktopText {

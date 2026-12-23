@@ -45,9 +45,10 @@ Item {
         for (let band = 0; band < 31; ++band) result.push(1000 * Math.pow(2, (band - 17) / 3));
         return result;
     }
-    readonly property var responseLevels: root.frequencies.map(function(frequency) {
-        return root.model ? root.responseFraction(root.model.responseDb(frequency, root.model.sampleRate)) : 0.5;
-    })
+    readonly property var responseLevels: {
+        const gains = root.model ? root.model.responseDb(root.frequencies) : [];
+        return root.frequencies.map(function(frequency, band) { return root.responseFraction(gains[band] || 0); });
+    }
     property var measuredLevels: []
     property var heldPeaks: []
     /** The loudest band of the last frame. */

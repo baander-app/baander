@@ -4,6 +4,7 @@
 #include "baander/client/media/queue_navigation.h"
 
 #include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,9 @@ struct EqualizerFilter
  */
 struct AudioPreferences
 {
+    /** Of the parametric equalizer. */
+    static constexpr std::size_t kMostFilters = 15;
+
     bool equalizerEnabled = true;
     EqualizerMode equalizerMode = EqualizerMode::Graphic;
     double preampDb = 0;
@@ -74,6 +78,8 @@ struct AudioPreferences
      * is the default. A payload without `schemaVersion` is from before the parametric equalizer.
      */
     static AudioPreferences fromPayload(const Json &payload);
+    /** The same, with the base's value for a missing or unknown one. */
+    static AudioPreferences fromPayload(const Json &payload, AudioPreferences base);
     /** Every field, as the server wants it. */
     Json toPayload() const;
 

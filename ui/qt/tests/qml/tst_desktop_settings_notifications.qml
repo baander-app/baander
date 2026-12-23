@@ -3,6 +3,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -123,6 +124,8 @@ TestCase {
             property bool playerOpen: false
         }
     }
+
+    Component { id: clientComponent; ScriptedClient {} }
 
     Component {
         id: shellComponent
@@ -289,8 +292,9 @@ TestCase {
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem)
         api.routes = routes
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, auth: ({ authenticated: true })
+            api: api, client: client, controller: controller, auth: ({ authenticated: true })
         })
         wait(0)
         verify(shell !== null)
@@ -360,21 +364,21 @@ TestCase {
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem)
         api.routes = routes
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
-            api: api, controller: controller, auth: ({ authenticated: true })
+            api: api, client: client, controller: controller, auth: ({ authenticated: true })
         })
         wait(0)
-        compare(shell.contextPanelOpen, false)
+        tryCompare(shell, "contextPanelOpen", false)
         compare(shell.activeContextTab, "lyrics")
         compare(shell.preferencesSync.layoutVersion, 3)
 
         shell.showContextTab("queue")
-        wait(0)
+        tryCompare(shell.preferencesSync, "layoutVersion", 4)
         const puts = callsFor(api, "PUT", "/api/user/layout-preferences/")
         compare(puts.length, 1)
         compare(puts[0].body.version, 3)
         compare(puts[0].body.payload.mode, "expanded")
         compare(puts[0].body.payload.activeTab, "queue")
-        compare(shell.preferencesSync.layoutVersion, 4)
     }
 }

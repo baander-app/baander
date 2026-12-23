@@ -7,7 +7,7 @@ Column {
     id: root
 
     property var auth: null
-    property var api: null
+    property var client: null
 
     readonly property bool hasPassword: root.auth ? root.auth.hasPassword !== false : true
     readonly property bool totpEnabled: root.auth ? root.auth.totpEnabled === true : false
@@ -139,7 +139,7 @@ Column {
         id: passkeys
         objectName: "settingsPasskeys"
         width: root.width
-        api: root.api
+        client: root.client
         auth: root.auth
     }
 }

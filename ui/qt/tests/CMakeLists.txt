@@ -196,10 +196,11 @@ target_link_libraries(tst_now_playing_integration
 set_target_properties(tst_now_playing_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_now_playing_integration COMMAND tst_now_playing_integration)
 
-qt_add_executable(tst_equalizer_integration qml/tst_equalizer_integration.cpp)
+qt_add_executable(tst_equalizer_integration qml/tst_equalizer_integration.cpp qml/scripted_client.cpp qml/scripted_client.h)
 target_link_libraries(tst_equalizer_integration
-    PRIVATE desktop_themeplugin desktop_componentsplugin desktop_screensplugin typographyplugin core playback
+    PRIVATE desktop_themeplugin desktop_componentsplugin desktop_screensplugin typographyplugin desktop core playback
     Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+target_include_directories(tst_equalizer_integration PRIVATE "${PROJECT_SOURCE_DIR}/../../packages/baander-client-core/tests")
 set_target_properties(tst_equalizer_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_equalizer_integration COMMAND tst_equalizer_integration)
 

@@ -2,9 +2,9 @@ import QtQuick
 import Baander.DesktopTheme
 
 /**
- * Frequency response plot for the configured equalizer (graphic or parametric),
- * evaluated with the same RBJ coefficients as the web player and MusicEngine. In parametric mode
- * every filter has a point: dragging it or pressing an arrow key changes its frequency and gain.
+ * Frequency response plot for the configured equalizer (graphic or parametric), as the filters of the
+ * playback make it. In parametric mode every filter has a point: dragging it or pressing an arrow key
+ * changes its frequency and gain.
  */
 Item {
     id: root
@@ -84,15 +84,17 @@ Item {
 
             if (!root.model) return;
             const samples = 160;
+            const places = [];
+            for (let i = 0; i <= samples; ++i) places.push(i / samples * w);
+            const gains = root.model.responseDb(places.map(root.frequencyAt));
             ctx.strokeStyle = DesktopTheme.color.accentText;
             ctx.lineWidth = 2;
             ctx.beginPath();
-            for (let i = 0; i <= samples; ++i) {
-                const x = i / samples * w;
-                const y = root.yFor(root.model.responseDb(root.frequencyAt(x), root.model.sampleRate));
+            places.forEach(function(x, i) {
+                const y = root.yFor(gains[i] || 0);
                 if (i === 0) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
-            }
+            });
             ctx.stroke();
         }
     }

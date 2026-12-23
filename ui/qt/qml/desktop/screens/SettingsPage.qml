@@ -14,13 +14,9 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property string routeName: "settings"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
-    property bool ready: false
-
-    readonly property bool apiAvailable: root.api !== null && root.api !== undefined
-        && typeof root.api.get === "function"
     readonly property bool isAdmin: {
         const auth = root.auth
         if (!auth) return false
@@ -55,7 +51,6 @@ FocusScope {
     readonly property alias aboutSection: aboutSection
     readonly property alias downloadsButton: downloadsButton
     readonly property alias conflictDialog: conflictDialog
-    readonly property alias liveReload: liveReload
 
     signal equalizerRequested()
     signal adminRequested()
@@ -72,30 +67,12 @@ FocusScope {
         root.forceActiveFocus()
     }
 
-    function reload() {
-        if (settingsController.hasApi()) settingsController.reload()
-    }
-
-    onApiChanged: if (root.ready && root.apiAvailable) root.reload()
-
-    Component.onCompleted: {
-        root.ready = true
-        if (settingsController.hasApi()) settingsController.reload()
-    }
-
     SettingsController {
         id: settingsController
-        api: root.api
+        client: root.client
         auth: root.auth
         controller: root.controller
         editing: subtitleDefaults.dirty || audioSection.editing
-    }
-
-    DesktopLiveReload {
-        id: liveReload
-        families: ["preferences"]
-        held: settingsController.held
-        reload: done => settingsController.refresh(done)
     }
 
     SettingsConflictDialog {
@@ -304,7 +281,7 @@ FocusScope {
                     objectName: "settingsSecuritySection"
                     width: parent.width
                     auth: root.auth
-                    api: root.api
+                    client: root.client
                 }
             }
 
@@ -331,7 +308,7 @@ FocusScope {
                     id: companionsSection
                     objectName: "settingsCompanions"
                     width: parent.width
-                    api: root.api
+                    client: root.client
                 }
             }
 

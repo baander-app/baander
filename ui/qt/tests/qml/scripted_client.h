@@ -2,14 +2,18 @@
 
 #include "desktop/client_names.h"
 
-#include "baander/client/api/api_client.h"
+#include "baander/client/auth/account_session.h"
 #include "baander/client/base/scope.h"
 #include "baander/client/live/live_socket.h"
 #include "baander/client/live/live_updates.h"
 
+#include "support/fake_keys.h"
+#include "support/fake_storage.h"
+
 #include <QJSValue>
 #include <QPointer>
 #include <QTimer>
+#include <QVariantMap>
 
 #include <functional>
 #include <memory>
@@ -20,7 +24,8 @@ namespace baander::desktop::test {
  * The client core over a server that a QML test writes in JavaScript, so a page test covers the names, the
  * routes behind them and how their answers are read. `server` has the functions of the `DesktopApi` fakes:
  * `get(path, callback)` or `getWithQuery(path, query, callback)`, and so on, or `request` for all of them. A
- * number in a query arrives as one.
+ * number in a query arrives as one. The client is signed in, and answers itself what the server says of the
+ * account.
  */
 class ScriptedClient : public ClientNames, private client::Http, private client::WebSocket
 {
@@ -28,6 +33,10 @@ class ScriptedClient : public ClientNames, private client::Http, private client:
     Q_PROPERTY(QJSValue server READ server WRITE setServer NOTIFY serverChanged)
     /** What the account may follow. */
     Q_PROPERTY(QStringList families READ families WRITE setFamilies NOTIFY familiesChanged)
+    /** What the server says of the account that is signed in, over an administrator with a password. */
+    Q_PROPERTY(QVariantMap account READ account WRITE setAccount NOTIFY accountChanged)
+    /** How often the client asked for it. */
+    Q_PROPERTY(int accountReads READ accountReads NOTIFY accountReadsChanged)
     /** Changes are announced. A page that opens earlier reads its data a second time when this comes. */
     Q_PROPERTY(bool current READ isCurrent NOTIFY currentChanged)
 
@@ -40,6 +49,11 @@ public:
     QStringList families() const { return families_; }
     void setFamilies(const QStringList &families);
 
+    QVariantMap account() const { return account_; }
+    /** The client reads it again at once. */
+    void setAccount(const QVariantMap &account);
+    int accountReads() const { return accountReads_; }
+
     bool isCurrent() const { return live_.state().ready; }
 
     /** Tells of a change in these families, which are read again a moment later. */
@@ -48,6 +62,8 @@ public:
 signals:
     void serverChanged();
     void familiesChanged();
+    void accountChanged();
+    void accountReadsChanged();
     void currentChanged();
 
 private:
@@ -58,12 +74,19 @@ private:
     std::unique_ptr<client::WebSocketConnection> open(client::WebSocketRequest request, client::WebSocketHandlers handlers) override;
     void ask(const std::shared_ptr<Call> &call);
     void tell(const char *type, const QStringList &families);
+    client::Json accountData() const;
 
     QJSValue server_;
     QStringList families_;
     std::shared_ptr<Connection> connection_;
     QTimer health_;
-    client::ApiClient api_;
+    QVariantMap account_;
+    int accountReads_ = 0;
+    client::test::FakeStorage storage_;
+    client::test::FakeKeyStore keys_{"file"};
+    client::test::FakeLog log_;
+    client::KeyStorage keyStorage_{{&keys_}};
+    client::AccountSession session_;
     client::LiveSocket socket_;
     client::LiveUpdates live_;
     client::Scope scope_;

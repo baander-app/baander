@@ -73,14 +73,7 @@ Column {
 
     function saveLanguage() {
         if (!root.store || root.busy) return
-        let value = root.mode
-        if (root.mode === "language") {
-            value = String(languageField.text).trim()
-            if (value.length === 0 || value.length > 63) {
-                root.localError = "Use a language tag such as en or en-GB."
-                return
-            }
-        }
+        const value = root.mode === "language" ? languageField.text : root.mode
         root.localError = ""
         root.saving = true
         root.store.saveSetting("video.subtitle_language", value, function(ok, message) {

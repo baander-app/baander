@@ -1,0 +1,27 @@
+#pragma once
+
+#include "baander/client/api/failure.h"
+#include "baander/client/base/json.h"
+
+#include <expected>
+#include <string>
+#include <string_view>
+
+namespace baander::client {
+
+/**
+ * The sections of a sidebar that nobody has changed, for `music`, `movies`, `tv`, `podcasts`, `concerts`
+ * or `ebooks`. Any other medium has those of music.
+ */
+Json defaultSidebar(std::string_view mediaType);
+
+/** The saved sections, or the default ones where the account has none. */
+Json sidebarOf(const Json &saved, std::string_view mediaType);
+
+/**
+ * The sections with one more item at the end of `sectionId`, or of the first section when that is empty.
+ * The item has `type`, `label`, `icon` and `route`; a `panel_action` opens the panel's `tab` instead of a route.
+ */
+std::expected<Json, Failure> withSidebarItem(Json sections, const std::string &sectionId, const Json &item, const std::string &itemId);
+
+} // namespace baander::client

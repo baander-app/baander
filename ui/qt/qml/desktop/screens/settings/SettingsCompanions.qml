@@ -10,8 +10,10 @@ import Baander.Desktop.Components
 Rectangle {
     id: root
 
-    property var api: null
-    property alias companions: list.items
+    property var client: null
+    readonly property var companions: list.rows.filter(entry => !root.unpaired.includes(entry.id))
+    /** The ids of those that were unpaired since the list was read. */
+    property var unpaired: []
     property bool busy: false
     property string actionError: ""
     property string pairingCode: ""
@@ -36,16 +38,16 @@ Rectangle {
     function createCode() {
         root.busy = true
         root.actionError = ""
-        root.api.post("/api/companions/pairing-codes", {}, function(response) {
+        actions.call("devices.createPairingCode", {}, reply => {
             root.busy = false
-            if (response.ok) root.pairingCode = response.data.data.code
-            else root.actionError = response.error || "A pairing code could not be created."
+            if (reply.ok) root.pairingCode = reply.value.code
+            else root.actionError = reply.error
         })
     }
 
     function closeCode() {
         root.pairingCode = ""
-        list.load()
+        list.refresh()
     }
 
     function requestUnpair(companion) {
@@ -56,18 +58,22 @@ Rectangle {
     function unpair(companion) {
         root.busy = true
         root.actionError = ""
-        root.api.remove("/api/companions/" + encodeURIComponent(companion.id), {}, function(response) {
+        actions.call("devices.unpairCompanion", { id: companion.id }, reply => {
             root.busy = false
-            if (response.ok) root.companions = root.companions.filter(entry => entry.id !== companion.id)
-            else root.actionError = response.error || "The companion could not be unpaired."
+            if (reply.ok) root.unpaired = root.unpaired.concat([companion.id])
+            else root.actionError = reply.error
         })
     }
 
-    SettingsList {
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
+    ClientRead {
         id: list
-        api: root.api
-        path: "/api/companions"
-        failure: "Companions could not be loaded."
+        client: root.client
+        name: "devices.companions"
     }
 
     DesktopDialog {
@@ -157,7 +163,7 @@ Rectangle {
 
         DesktopText {
             width: parent.width
-            visible: list.loading && !list.loaded
+            visible: list.loading && list.rows.length === 0
             text: "Loading companions…"
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground
@@ -182,14 +188,14 @@ Rectangle {
             text: "Retry"
             size: "sm"
             variant: "ghost"
-            onClicked: list.load()
+            onClicked: list.retry()
         }
 
         DesktopText {
             id: emptyLabel
             objectName: "settingsCompanionsEmpty"
             width: parent.width
-            visible: list.loaded && root.companions.length === 0
+            visible: !list.loading && list.errorMessage.length === 0 && root.companions.length === 0
             text: "No companion is paired."
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground

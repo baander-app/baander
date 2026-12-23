@@ -184,3 +184,29 @@ TEST_CASE_FIXTURE(Fixture, "another account begins with nothing")
     clock.advance(1s);
     CHECK(http.last().target().ends_with("/api/user/layout-preferences/"));
 }
+
+TEST_CASE_FIXTURE(Fixture, "a read that a person asked for says that it failed, and one after a change does not")
+{
+    loaded(tab("queue"), 3);
+    document.load();
+    clock.settle();
+    http.last().answer(500);
+    REQUIRE(document.state().failure);
+    CHECK(document.state().failure->message == "Could not load these settings. Try again.");
+    CHECK(shown() == "queue");
+
+    document.load();
+    clock.settle();
+    http.last().answer(200, entry(tab("queue"), 3));
+    CHECK_FALSE(document.state().failure);
+    change("notifications");
+    pass(1s);
+    CHECK(http.last().isOpen());
+    http.last().answer(500);
+    CHECK_FALSE(document.state().failure);
+
+    document.save(tab("lyrics"));
+    clock.settle();
+    http.last().answer(500);
+    CHECK(document.state().failure->message == "Could not save these settings. Try again.");
+}

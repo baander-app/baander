@@ -3,8 +3,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Audio settings: volume normalisation and loudness target backed by
- * `/api/user/audio-preferences/`, plus the link to the equalizer page.
+ * Audio settings: volume normalisation and loudness target, plus the link to the equalizer page.
  */
 Column {
     id: root
@@ -125,7 +124,7 @@ Column {
     Connections {
         target: root.store
         ignoreUnknownSignals: true
-        function onAudioChanged() {
+        function onAudioAnswered() {
             root.refreshLocalError()
             if (root.store.audioLoaded) root.syncTarget()
             else normalizationSwitch.checked = root.normalizationEnabled

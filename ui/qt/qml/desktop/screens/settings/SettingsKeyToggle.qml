@@ -3,8 +3,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * One boolean keyed user setting (`/api/user/settings/{key}`): switch, reset to default and
- * retry when the setting cannot be read or saved.
+ * One boolean keyed user setting: switch, reset to default and retry when the setting cannot be read or saved.
  */
 Rectangle {
     id: root

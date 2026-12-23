@@ -1,4 +1,6 @@
 #include "desktop/desktop_auth_controller.h"
+#include "desktop/desktop_client.h"
+#include "desktop/desktop_live.h"
 
 #include "desktop_test_helpers.h"
 
@@ -105,6 +107,39 @@ private slots:
         QCOMPARE(restored->name(), u"Alice Cooper"_s);
         QCOMPARE(server.requests().last().headers.value("authorization"), QByteArray("DPoP access-login"));
         QCOMPARE(proofClaims(server.requests().last()).value(u"nonce"_s).toString(), u"login-nonce-2"_s);
+    }
+
+    void anotherAccountSeesNoneOfTheSettingsBefore()
+    {
+        Fixture fixture;
+        LocalHttpServer server;
+        fixture.setServerUrl(server.baseUrl().toString());
+        server.setHandler([](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/user/audio-preferences/") {
+                const int gain = request.headers.value("authorization") == "DPoP access-alice" ? 4 : -3;
+                const QJsonObject payload{{u"schemaVersion"_s, 1}, {u"masterGain"_s, gain}};
+                return jsonResponse(200, {{u"data"_s, QJsonObject{{u"payload"_s, payload}, {u"version"_s, 3}}}});
+            }
+            if (request.path != "/api/auth/login") return apiError(404, u"404"_s, u"Not found."_s);
+            const QString name = bodyOf(request).value(u"email"_s).toString().section(u'@', 0, 0);
+            return jsonResponse(200, authResponse(u"access-"_s + name, u"refresh-"_s + name, profileJson(u"user_"_s + name, name)));
+        });
+        const auto controller = fixture.controller();
+        DesktopLive live(controller.get());
+        const DesktopClient names(controller.get(), &live);
+        baander::client::Json state;
+        const auto watching = names.registry().watch("settings.audio", {}, [&state](const baander::client::NamedOutcome &outcome) {
+            if (outcome) state = outcome->value;
+        });
+
+        controller->login(u"alice@baander.app"_s, u"secret123"_s);
+        QTRY_COMPARE(state["payload"]["masterGain"].integer(), 4);
+        controller->logout();
+        QTRY_VERIFY(!controller->isAuthenticated());
+        QVERIFY(!state["loaded"].boolean());
+        QCOMPARE(state["payload"]["masterGain"].integer(), 0);
+        controller->login(u"bob@baander.app"_s, u"secret123"_s);
+        QTRY_COMPARE(state["payload"]["masterGain"].integer(), -3);
     }
 
     void aRefusalShowsItsCodeReasonAndDelay()

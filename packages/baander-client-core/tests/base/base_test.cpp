@@ -77,6 +77,7 @@ TEST_CASE("uuid of a name")
 
 TEST_CASE("text")
 {
+    CHECK(characterCount("Bånder") == 6);
     CHECK(trimmed(" \t a b \n") == "a b");
     CHECK(trimmed("  ") == "");
     CHECK(lowered("ÆBc-1") == "Æbc-1");

@@ -105,6 +105,24 @@ TestCase {
         compare(testCase.reads(), 2)
     }
 
+    function test_aLateReportOfTheParametersBeforeIsNoAnswer() {
+        const read = testCase.page.read
+        testCase.settle(1)
+        read.held = true
+        testCase.client.change(["catalog"])
+        tryCompare(read, "newerHeld", true)
+        let late = 0
+        read.loadingChanged.connect(() => { if (!read.loading && testCase.titles() !== "Gold") ++late })
+        // Both in one turn of the core's loop, which then tells the watch from before that nothing is held.
+        testCase.page.actions.call("library.albums", { limit: 3 }, () => {
+            read.held = false
+            read.parameters = { limit: 1 }
+        })
+        testCase.settle(3)
+        compare(testCase.titles(), "Gold")
+        compare(late, 0)
+    }
+
     function test_aChangeIsReadWhileThePageIsShown() {
         const read = testCase.page.read
         testCase.settle(1)

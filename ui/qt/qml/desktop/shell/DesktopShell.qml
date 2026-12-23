@@ -15,8 +15,8 @@ FocusScope {
     property var controller: typeof appController !== "undefined" ? appController : null
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property var auth: null
-    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var live: typeof desktopLive !== "undefined" ? desktopLive : null
     property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
     property var downloads: typeof desktopDownloads !== "undefined" ? desktopDownloads : null
@@ -31,7 +31,7 @@ FocusScope {
     property bool lyricsFullscreenOpen: false
     property bool applyingLayout: false
     property bool ready: false
-    readonly property bool layoutReady: preferencesSync ? (preferencesSync.layoutLoaded || root.api === null) : true
+    readonly property bool layoutReady: preferencesSync ? (preferencesSync.layoutLoaded || root.client === null) : true
     property alias activeContextTab: contextPanel.activeTab
     property alias router: router
     property alias sidebar: sidebar
@@ -123,16 +123,9 @@ FocusScope {
 
     DesktopPreferencesSync {
         id: preferencesSync
-        api: root.api
+        client: root.client
         controller: root.controller
         onLayoutLoadedSignal: function(payload) { root.applyLayoutPreferences(payload) }
-    }
-
-    DesktopLiveReload {
-        live: root.live
-        families: ["preferences"]
-        held: preferencesSync.unsavedLayout !== null
-        reload: done => preferencesSync.refresh(done)
     }
 
     Item {
@@ -527,6 +520,7 @@ FocusScope {
         visible: root.lyricsFullscreenOpen
         enabled: visible
         controller: root.controller
+        client: root.client
         onCloseRequested: root.closeFullscreenLyrics()
     }
 

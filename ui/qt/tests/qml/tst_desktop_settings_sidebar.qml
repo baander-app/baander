@@ -3,6 +3,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -85,6 +86,8 @@ TestCase {
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
     Component {
         id: pageComponent
         SettingsPage { anchors.fill: parent }
@@ -166,22 +169,39 @@ TestCase {
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem)
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem)
         api.routes = routes
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, {
-            api: api, auth: auth, controller: controller
+            client: client, auth: auth, controller: controller
         })
-        wait(0)
-        return { page: page, api: api, auth: auth, controller: controller }
+        const fixture = { page: page, api: api, client: client, auth: auth, controller: controller }
+        settle(fixture)
+        return fixture
+    }
+
+    /** Waits until the page asks its server nothing more. */
+    function settle(f) {
+        let asked = -1
+        let since = 0
+        tryVerify(() => {
+            if (asked !== f.api.calls.length) since = Date.now()
+            asked = f.api.calls.length
+            return Date.now() - since >= 50
+        })
     }
 
     function createSidebar(routes) {
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem)
         api.routes = routes
+        const client = createTemporaryObject(clientComponent, testCase, { server: api })
+        tryCompare(client, "current", true)
         const sidebar = createTemporaryObject(sidebarComponent, testCase.Window.window.contentItem, {
-            api: api, router: router
+            client: client, router: router
         })
-        wait(0)
-        return { sidebar: sidebar, api: api, router: router }
+        const fixture = { sidebar: sidebar, api: api, client: client, router: router }
+        settle(fixture)
+        return fixture
     }
 
     function test_sidebar_editor_loads_edit_reorders_saves_and_resets() {
@@ -218,7 +238,7 @@ TestCase {
         editor.moveItem("music-quick-jump", 2, -1)
         compare(editor.sections[0].items[1].label, "Mixes")
         editor.saveButton.activate()
-        wait(0)
+        settle(f)
         const puts = callsFor(f.api, "PUT", "/api/user/sidebar-config/music")
         compare(puts.length, 1)
         compare(puts[0].body.sections[0].items.length, 3)
@@ -253,39 +273,30 @@ TestCase {
         editor.newTypeCombo.selectIndex(0)
         editor.newRouteField.text = "/music/radio"
         editor.addItemButton.activate()
-        wait(0)
+        settle(f)
         compare(editor.sections[0].items.length, 2)
         compare(editor.sections[0].items[1].label, "Radio")
         compare(editor.sections[0].items[1].config.route, "/music/radio")
 
         editor.switchMedia("movies")
-        wait(0)
+        tryCompare(editor, "loading", false)
         compare(editor.currentMedia, "movies")
         compare(callsFor(f.api, "GET", "/api/user/sidebar-config/movies").length, 1)
         compare(editor.sections[0].label, "Movies")
         compare(editor.sections[0].items.length, 0)
 
         editor.switchMedia("music")
-        wait(0)
+        tryCompare(editor, "loading", false)
         compare(editor.currentMedia, "music")
         compare(editor.sections[0].items.length, 1)
         compare(callsFor(f.api, "GET", "/api/user/sidebar-config/music").length, 2)
 
         editor.resetToDefaults()
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "DELETE", "/api/user/sidebar-config/music").length, 1)
         compare(editor.sections.length, 4)
         compare(editor.sections[0].label, "Quick Jump")
         compare(editor.dirty, false)
-    }
-
-    Component {
-        id: liveComponent
-        QtObject {
-            property bool ready: true
-            property var families: ["preferences"]
-            signal changed(var families)
-        }
     }
 
     function test_sidebar_editor_follows_the_server_until_it_is_edited() {
@@ -306,13 +317,11 @@ TestCase {
                 return ok({ data: { mediaType: "music", sections: sections } })
             }
         }))
-        const live = createTemporaryObject(liveComponent, testCase)
         const editor = f.page.sidebarSection
-        editor.liveReload.live = live
         const reads = () => callsFor(f.api, "GET", "/api/user/sidebar-config/music").length
 
         sections = section("Library")
-        live.changed(["preferences"])
+        f.client.change(["preferences"])
         tryVerify(() => editor.sections[0].label === "Library")
         verify(!editor.dirty)
         verify(!editor.loading)
@@ -323,22 +332,25 @@ TestCase {
             editor.removeItem("main", 1)
             editor.save()
         }
-        live.changed(["preferences"])
+        f.client.change(["preferences"])
         tryVerify(() => editor.sections[0].items.length === 1)
         wait(300)
         compare(editor.sections[0].items.length, 1)
         editor.reload()
-        editor.addItem("main", { label: "Albums", id: "albums", route: "/music/albums" })
+        tryCompare(editor, "loading", false)
+        editor.addItem("main", { label: "Albums", route: "/music/albums" })
         editor.save()
+        tryCompare(editor, "dirty", false)
+        settle(f)
 
         editor.moveItem("main", 0, 1)
         const before = reads()
         sections = section("Again")
-        live.changed(["preferences"])
-        tryCompare(editor.liveReload, "newerAvailable", true)
+        f.client.change(["preferences"])
+        tryCompare(editor.read, "newerHeld", true)
         wait(300)
         compare(reads(), before)
-        compare(editor.sections[0].items[0].id, "albums")
+        compare(editor.sections[0].items[0].label, "Albums")
         compare(editor.sections[0].label, "Library")
     }
 
@@ -358,7 +370,7 @@ TestCase {
         compare(editor.sections[3].label, "Discover")
         verify(editor.saveButton.enabled === false)
         editor.switchMedia("movies")
-        wait(0)
+        tryCompare(editor, "loading", false)
         compare(editor.unavailable, true)
         compare(editor.sections.length, 4)
         compare(editor.sections[0].label, "Quick Jump")
@@ -394,12 +406,12 @@ TestCase {
 
         // Navigating to the saved route resolves the active nav item.
         f.router.navigate("/music/playlists")
-        wait(0)
+        settle(f)
         compare(sidebar.activeNavRoute, "/music/playlists")
 
         // A 404 falls back to the default web movies schema.
         f.router.switchMedia("movies")
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "GET", "/api/user/sidebar-config/movies").length, 1)
         compare(sidebar.configUnavailable, true)
         compare(sidebar.configError, "Sidebar access unavailable")
@@ -409,21 +421,21 @@ TestCase {
 
         // A 403 also falls back to defaults.
         f.router.switchMedia("tv")
-        wait(0)
+        settle(f)
         compare(sidebar.configUnavailable, true)
         compare(sidebar.sections[0].items[0].label, "Home")
         compare(sidebar.activeNavRoute, "/tv")
 
         // An empty server schema keeps the web defaults too.
         f.router.switchMedia("podcasts")
-        wait(0)
+        settle(f)
         compare(sidebar.configError, "")
         compare(sidebar.sections.length, 1)
         compare(sidebar.sections[0].items[0].label, "Home")
 
         // Switching back reuses the loaded custom music schema without another request.
         f.router.switchMedia("music")
-        wait(0)
+        settle(f)
         compare(callsFor(f.api, "GET", "/api/user/sidebar-config/music").length, 1)
         compare(sidebar.sections[0].label, "Custom")
     }

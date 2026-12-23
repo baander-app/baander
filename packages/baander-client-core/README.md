@@ -39,6 +39,7 @@ the Swift package and runs its tests.
 | `include/baander/client/playback` | The music queue and its stored copy, music playback on the app's player, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |
 | `include/baander/client/party` | The party the account takes part in: its state and requests, the server's clock, and playback that keeps to the party's position |
 | `include/baander/client/downloads` | Downloads: names, the stored list, transfers, progress made offline, and what one account sees |
+| `include/baander/client/settings` | What the settings pages and the equalizer's editor may change and send: checks, defaults, sidebars, profile files |
 | `include/baander/client/app` | The client of one person, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |
 | `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version |
@@ -89,6 +90,14 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 | `admin.oauthClients` | A list without parts. A row also has `typeLabel`, `authMethodLabel`, `canRotateSecret`, `canReplaceKeys`, `canRevoke` |
 | `admin.loginBlocks` | A list |
 | `live.changes` | `families` of data to read again. It reports nothing before the first change |
+| `settings.list` | The keyed settings with their definitions, values and choices |
+| `settings.themeMood`, `settings.accentColor` | `mood` or `color` |
+| `settings.player`, `settings.audio`, `settings.layout` | A document, see below |
+| `account.passkeys` | A list; `value` has `onlyWayIn`, whether the account has no other way to sign in than the one passkey |
+| `account.connections` | A list of the account's API connections |
+| `devices.registered`, `devices.signedIn`, `devices.companions` | Lists |
+| `sidebar.sections` | `sections` of the sidebar for `mediaType`, the default ones while the server has none |
+| `equalizer.profiles`, `equalizer.outputs` | Lists of the sound profiles, and of the outputs that use one |
 
 A list or another state read from the server has these members. It reads again when the server
 tells of a change, while its screen is shown and does not hold it.
@@ -103,6 +112,18 @@ tells of a change, while its screen is shown and does not hold it.
 
 The parameters of a list are `limit`, the size of a part, `page`, the part to begin with, and
 those of the server's list. A call instead of a watch gives the first answer.
+
+A document is a setting that several devices edit. It holds what is shown until the server has
+it, and a change that another device overtook waits for `keep` or `adopt`. It starts empty when
+another account signs in.
+
+| Member | Value |
+|---|---|
+| `payload`, `version` | the whole document with this device's unsaved change, and the server's version of it |
+| `loading`, `loaded`, `saving` | whether a read is on its way, whether one was answered, and whether a change is on its way |
+| `empty` | whether the server has no document yet, so that `payload` is the default |
+| `conflict` | the version another device saved in the meantime, or null |
+| `failure` | why the last read or save that was asked for did not succeed |
 
 `account` is null or has `id`, `name`, `email`, `admin`, `superAdmin`, `guest`, `hasPassword`,
 `totpEnabled`, `awaitsVerification`, `pendingEmail` and `guestExpiresAt`. The other members of
@@ -157,6 +178,35 @@ those of the server's list. A call instead of a watch gives the first answer.
 | `oauthClients.replaceKeys` | `clientId`, `jwksUri` or `jwks` (text) | the client |
 | `oauthClients.revoke` | `clientId` | the server's |
 | `loginBlocks.delete`, `loginBlocks.deleteAll` | `publicId`, or nothing | the server's |
+| `settings.save`, `settings.reset` | `key`, and `value` | the setting |
+| `settings.saveThemeMood`, `settings.saveAccentColor` | `mood` or `color` | the same |
+| `settings.player.save`, and of `audio` and `layout` | `payload` | nothing: the state shows what follows |
+| `settings.player.change`, and of `audio` and `layout` | the members to change | nothing |
+| `settings.player.keep`, `settings.player.adopt`, and of `audio` and `layout` | | nothing; the choice in a conflict |
+| `account.rename` | `name` | `message` |
+| `account.changeEmail` | `email`, `currentPassword`, `totpCode` | `message` |
+| `account.changePassword` | `newPassword`, `repeatedPassword`, `currentPassword`, `totpCode` | `message` |
+| `account.deletePasskey` | `publicId`, `currentPassword`, `totpCode` | the server's answer |
+| `account.createConnection`, `account.revokeConnection` | `name`; `publicId` | the connection; the server's answer |
+| `devices.register` | `deviceId`, `name` | `device` and all `devices` |
+| `devices.rename`, `devices.forget` | `publicId`, and `name` | the server's answer |
+| `devices.signOut` | `chainId` | the server's answer |
+| `devices.createPairingCode`, `devices.unpairCompanion` | nothing; `id` | `code` and `expiresAt`, given once; nothing |
+| `sidebar.save`, `sidebar.reset` | `mediaType`, and `sections` | `sections` |
+| `sidebar.defaults` | `mediaType` | `sections`, without asking the server |
+| `sidebar.addItem` | `sections`, `sectionId`, `item` with `type`, `label`, `icon`, and `route` or `tab` | `sections` with the item |
+| `equalizer.change` | `settings`, `change` | `settings` after it, and whether they `changed` |
+| `equalizer.save` | `settings`, and `overwrite` to keep them in a conflict | nothing: `settings.audio` shows what follows |
+| `equalizer.curve` | `settings`, `frequencies`, `sampleRate` | the gain in decibels at each frequency |
+| `equalizer.createProfile` | `name`, `icon`, `settings` | the profile |
+| `equalizer.importProfile` | `text` of a file, `name` for one without | the profile |
+| `equalizer.exportProfile` | `profile`, `format` (`baander` or `apo`) | `text`, `fileName` |
+| `equalizer.saveProfile` | `publicId`, `baselineRevision`, `settings` | `profile`, `message` |
+| `equalizer.editProfile`, `equalizer.deleteProfile` | `publicId`, and `name`, `icon` | the profile; the server's answer |
+| `equalizer.activateProfile` | `profile` | `settings` to play with, or null, and `message` |
+| `equalizer.assignOutput`, `equalizer.changeOutput` | `devicePublicId` or `publicId`, `outputKey`, `label`, `profilePublicId` | the assignment |
+| `equalizer.checkOutput` | the same | nothing, or what `equalizer.assignOutput` would refuse |
+| `equalizer.removeOutput` | `publicId` | the server's answer |
 
 `music.tracks` reads the songs of an album or an artist that has none in its `item`, and leaves out the
 ones that cannot be played. It fails with `song_unavailable`, `album_empty` or `nothing_playable`. One

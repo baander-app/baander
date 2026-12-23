@@ -196,3 +196,100 @@ TEST_CASE_FIXTURE(Fixture, "a parameter that the path needs is asked for")
     CHECK(outcomes.front().error().message == "The parameter playlistId is missing.");
     CHECK(http.count() == count);
 }
+
+TEST_CASE_FIXTURE(Fixture, "an operation checks what it is given and completes what comes back")
+{
+    routes.write("addSong", "POST", "/api/playlists/{playlistId}/songs", {
+        .prepare = [](Json &parameters) -> std::optional<Failure> {
+            if (parameters["songs"].empty()) return failure("nothing_chosen", "Choose a song.");
+            parameters.remove("title");
+            return std::nullopt;
+        },
+        .accepted = [](Json &value, const Json &parameters) { value.set("title", parameters["title"]); },
+        .failure = "The song could not be added.",
+        .refused = [](Failure &failure) {
+            if (failure.status == 404) failure.message = "This playlist is gone.";
+        },
+    });
+    const auto count = http.count();
+    call("addSong", ids(R"({"playlistId": "a"})"));
+    CHECK(outcomes.back().error().code == "nothing_chosen");
+    CHECK(http.count() == count);
+
+    const Json parameters = ids(R"({"playlistId": "a", "songs": ["b"], "title": "Pop"})");
+    call("addSong", parameters);
+    CHECK(http.last().json() == ids(R"({"songs": ["b"]})"));
+    http.last().answer(200, ids(R"({"data": {"count": 1}})"));
+    CHECK(outcomes.back()->value == ids(R"({"count": 1, "title": "Pop"})"));
+    call("addSong", parameters);
+    http.last().answer(500);
+    CHECK(outcomes.back().error().message == "The song could not be added.");
+    call("addSong", parameters);
+    http.last().answer(422, ids(R"({"error": {"message": "The song is in it."}})"));
+    CHECK(outcomes.back().error().message == "The song is in it.");
+    call("addSong", parameters);
+    http.last().answer(404, ids(R"({"error": {"message": "Not found."}})"));
+    CHECK(outcomes.back().error().message == "This playlist is gone.");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a state has facts that its answer does not")
+{
+    Signal<> sold;
+    int left = 2;
+    routes.read("tickets", {.path = "/api/shows/{showId}/tickets"}, {
+        .complete = [&left](Json &state, const Json &parameters) {
+            state.set("value", Json::object({{"show", parameters["showId"]}, {"free", state["rows"].size() < static_cast<std::size_t>(left)}}));
+        },
+        .dependsOn = {&sold},
+    });
+    connection = names.watch("tickets", {.parameters = ids(R"({"showId": "a"})")}, receive());
+    CHECK(outcomes.back()->value["value"] == ids(R"({"show": "a", "free": true})"));
+    http.last().answer(200, ids(R"({"data": [{"seat": 1}]})"));
+    CHECK(outcomes.back()->value["value"]["free"] == Json(true));
+    left = 1;
+    sold();
+    CHECK(outcomes.back()->value["value"]["free"] == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "one value of a document is changed among the others it can have")
+{
+    routes.document("player", "/api/user/player-preferences/", {}, {
+        .complete = [](const Json &payload) { return ids(R"({"volume": 1, "muted": false})").set("volume", payload["volume"].number(1)); },
+    });
+    connection = names.watch("player", {}, receive());
+    std::vector<NamedOutcome> answers;
+    const auto change = [&] {
+        return names.call("player.change", {.parameters = ids(R"({"muted": true})")}, [&](NamedOutcome outcome) { answers.push_back(std::move(outcome)); });
+    };
+    const Connection early = change();
+    CHECK(answers.back().error().code == "not_loaded");
+    http.last().answer(204);
+    CHECK(outcomes.back()->value["empty"] == Json(true));
+    CHECK(outcomes.back()->value["payload"]["volume"] == Json(1));
+    const Connection late = change();
+    CHECK(http.last().json() == ids(R"({"payload": {"volume": 1, "muted": true}, "version": 0})"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a page that opens a document reads it, and one with edits keeps newer ones out")
+{
+    connection = names.watch("layout", {}, receive());
+    http.last().answer(200, ids(R"({"data": {"payload": {"mode": "compact"}, "version": 3}})"));
+    clock.advance(1s);
+    const auto count = http.count();
+    std::vector<NamedOutcome> page;
+    auto commands = std::make_shared<Signal<WatchCommand>>();
+    const Connection second = names.watch("layout", {.commands = commands}, [&](NamedOutcome outcome) { page.push_back(std::move(outcome)); });
+    CHECK(page.back()->value["payload"]["mode"] == Json("compact"));
+    CHECK(page.back()->value["loading"] == Json(true));
+    CHECK(http.count() == count + 1);
+    http.last().answer(200, ids(R"({"data": {"payload": {"mode": "compact"}, "version": 3}})"));
+    CHECK(page.back()->value["loading"] == Json(false));
+
+    (*commands)(WatchCommand::Hold);
+    change("notifications");
+    clock.advance(2s);
+    CHECK(http.count() == count + 1);
+    (*commands)(WatchCommand::Release);
+    clock.advance(1s);
+    CHECK(http.count() == count + 2);
+}

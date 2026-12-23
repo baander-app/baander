@@ -3,6 +3,7 @@ import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Shell
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -115,11 +116,19 @@ TestCase {
         DesktopShell { anchors.fill: parent }
     }
 
-    function createShell(extra) {
+    Component { id: clientComponent; ScriptedClient {} }
+
+    /** The account has the given sidebar for music, and none for the other media types. */
+    function createShell(musicSections) {
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const uiMode = createTemporaryObject(fakeUiModeComponent, testCase.Window.window.contentItem);
+        const client = createTemporaryObject(clientComponent, testCase, { server: {
+            request: (method, path, body, query, callback) => callback({
+                ok: true, status: 200, data: { data: { sections: path.endsWith("/music") ? musicSections || [] : [] } }
+            })
+        } });
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
-            controller: controller, uiMode: uiMode, auth: ({ authenticated: true })
+            controller: controller, uiMode: uiMode, client: client, auth: ({ authenticated: true })
         });
         wait(0);
         return { controller: controller, uiMode: uiMode, shell: shell };
@@ -270,8 +279,6 @@ TestCase {
     }
 
     function test_sidebar_scroll_resets_when_media_changes() {
-        const f = createShell();
-        const shell = f.shell;
         const sections = [];
         for (let i = 0; i < 12; ++i) {
             sections.push({
@@ -287,10 +294,9 @@ TestCase {
                 }]
             });
         }
-        shell.sidebar.model.applySchema("music", { mediaType: "music", sections: sections });
-        wait(0);
+        const shell = createShell(sections).shell;
         const flick = shell.sidebar.navScroll.flickableItem;
-        verify(flick.contentHeight > flick.height);
+        tryVerify(() => flick.contentHeight > flick.height);
         flick.contentY = 120;
         wait(0);
         verify(flick.contentY > 0);

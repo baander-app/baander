@@ -16,7 +16,7 @@ PersonalClient::PersonalClient(const Services &services, Registry &names)
 {
     addSessionNames(names, services.loop, session_, server_);
     addLiveNames(names, services.loop, live_);
-    addServerNames(names, services.loop, session_.api(), updates_);
+    addServerNames(names, services.loop, session_, updates_);
 
     keys_.probe();
     const auto server = server_.load();

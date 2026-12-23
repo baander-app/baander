@@ -22,7 +22,7 @@ FocusScope {
     property string title: "Equalizer"
     property string subtitle: "Audio processing, equalizer profiles, output assignments and visualizer."
     property string iconName: "equalizer"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var files: typeof desktopFiles !== "undefined" ? desktopFiles : null
     property bool autoLoad: true
@@ -35,7 +35,14 @@ FocusScope {
         ? root.musicEngine.audioSettings : null
     readonly property var audioOutputs: root.musicEngine && root.musicEngine.audioOutputs
         ? root.musicEngine.audioOutputs : null
-    readonly property bool hasApi: root.api !== null && root.api !== undefined
+    /** The page has asked for its data. */
+    property bool asked: false
+    /** The next answer goes into the editor even when its version is the one that is there. */
+    property bool reading: true
+    /** The version of the account's settings that the editor knows. */
+    property int accountVersion: 0
+    /** The settings of the last save, until the server or the person has decided. */
+    property var sent: null
 
     // Profile create/edit/delete/import/export form state.
     property string newProfileName: ""
@@ -60,6 +67,7 @@ FocusScope {
     property string exportProfileId: ""
     property string exportFormat: "baander"
     property string exportText: ""
+    property string exportFile: ""
     property string exportError: ""
     property string exportStatus: ""
     property bool exportDialogOpen: false
@@ -98,6 +106,52 @@ FocusScope {
 
     EqualizerModel {
         id: equalizerModel
+        client: root.client
+        prefsLoading: root.asked && root.client !== null && (preferences.state === null || preferences.state.loading)
+        profilesLoading: profileList.loading
+        profilesError: profileList.errorMessage
+        outputsLoading: assignmentList.loading || deviceList.loading
+        outputsError: assignmentList.errorMessage || deviceList.errorMessage
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
+    ClientWatch {
+        id: preferences
+        client: root.client
+        name: "settings.audio"
+        active: root.asked
+        onStateChanged: root.followPreferences()
+    }
+
+    // The editor changes these lists with the answers of its own writes, so each new one replaces them.
+    ClientRead {
+        id: profileList
+        client: root.client
+        name: "equalizer.profiles"
+        active: root.asked
+        onLoadingChanged: if (!profileList.loading && profileList.errorMessage.length === 0) root.showProfiles()
+    }
+
+    ClientRead {
+        id: assignmentList
+        client: root.client
+        name: "equalizer.outputs"
+        active: root.asked
+        onLoadingChanged: root.showOutputs()
+    }
+
+    ClientRead {
+        id: deviceList
+        client: root.client
+        name: "devices.registered"
+        active: root.asked
+        held: equalizerModel.outputsBusy
+        onRowsChanged: equalizerModel.devices = deviceList.rows
+        onLoadingChanged: root.showOutputs()
     }
 
     EqualizerPlayback {
@@ -158,65 +212,6 @@ FocusScope {
         }
     }
 
-    // ---- Request helpers ----
-
-    function callGet(path, callback) {
-        if (!root.hasApi) {
-            callback(root.bridgeFailure());
-            return;
-        }
-        if (typeof root.api.get === "function") root.api.get(path, callback);
-        else root.api.request("GET", path, {}, {}, callback);
-    }
-
-    function callPost(path, body, callback) {
-        if (!root.hasApi) {
-            callback(root.bridgeFailure());
-            return;
-        }
-        if (typeof root.api.post === "function") root.api.post(path, body || {}, callback);
-        else root.api.request("POST", path, body || {}, {}, callback);
-    }
-
-    function callPut(path, body, callback) {
-        if (!root.hasApi) {
-            callback(root.bridgeFailure());
-            return;
-        }
-        if (typeof root.api.put === "function") root.api.put(path, body || {}, callback);
-        else root.api.request("PUT", path, body || {}, {}, callback);
-    }
-
-    function callRemove(path, callback) {
-        if (!root.hasApi) {
-            callback(root.bridgeFailure());
-            return;
-        }
-        if (typeof root.api.remove === "function") root.api.remove(path, {}, callback);
-        else if (typeof root.api.del === "function") root.api.del(path, {}, callback);
-        else root.api.request("DELETE", path, {}, {}, callback);
-    }
-
-    function bridgeFailure() {
-        return {
-            ok: false, status: 0, data: null,
-            error: "The desktop API bridge is not connected.",
-            errorCode: "bridge_unavailable", errorReason: "", retryAfterSeconds: 0, networkError: true
-        };
-    }
-
-    function describeError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.status) return fallback + " (status " + response.status + ").";
-        return fallback;
-    }
-
-    function unwrapData(response) {
-        const body = response ? response.data : null;
-        if (body && typeof body === "object" && !Array.isArray(body) && body.data !== undefined) return body.data;
-        return body;
-    }
-
     // ---- What is heard ----
 
     /** Fills the editor with the audible settings: a held draft, the profile in use, or the saved ones. */
@@ -237,17 +232,59 @@ FocusScope {
 
     /** Takes over account settings that this page loaded or stored, or that the engine reloaded. */
     function adoptSaved(payload, version) {
-        equalizerModel.accountPayload = equalizerModel.normalizePayload(payload, equalizerModel.defaultSettings());
+        equalizerModel.accountPayload = payload;
         equalizerModel.version = version;
+        root.accountVersion = version;
         if (root.audioSettings) root.audioSettings.setSaved(payload, version);
     }
 
     function followSaved() {
         const settings = root.audioSettings;
-        if (!equalizerModel.prefsLoaded || equalizerModel.saving || settings.savedVersion === equalizerModel.version) return;
+        if (!equalizerModel.prefsLoaded || equalizerModel.saving || settings.savedVersion === root.accountVersion) return;
         equalizerModel.prefsEmpty = false;
-        root.adoptSaved(settings.saved, settings.savedVersion);
+        root.adoptSaved(equalizerModel.completeSettings(settings.saved), settings.savedVersion);
         root.showHeardSettings();
+    }
+
+    /** Takes over what the server has saved, or what it said to the last save. */
+    function followPreferences() {
+        const state = preferences.state;
+        if (state === null) return;
+        equalizerModel.saving = state.saving;
+        if (state.saving) {
+            equalizerModel.hasConflict = false;
+            equalizerModel.saveError = "";
+            equalizerModel.statusMessage = "Saving audio preferences…";
+        }
+        if (state.loading || state.saving) return;
+        const error = state.failure === null ? "" : state.failure.message;
+        const sent = state.conflict === null ? root.sent : null;
+        if (state.conflict === null) root.sent = null;
+        if (sent !== null && error.length > 0) {
+            equalizerModel.saveError = error;
+            equalizerModel.statusMessage = "";
+            return;
+        }
+        // Another account signed in, or there was no answer yet.
+        if (!state.loaded) root.reading = true;
+        if (root.reading) equalizerModel.prefsError = error;
+        if (!state.loaded || error.length > 0) return;
+
+        if (root.reading || sent !== null || state.version > root.accountVersion) {
+            root.reading = false;
+            root.adoptSaved(state.payload, state.version);
+            equalizerModel.prefsLoaded = true;
+            equalizerModel.prefsEmpty = state.empty;
+            if (sent !== null) {
+                root.settleDraft(sent);
+                equalizerModel.statusMessage = "Audio preferences saved.";
+            } else {
+                equalizerModel.statusMessage = state.empty ? "No saved audio preferences yet. Showing defaults."
+                    : "Loaded audio preferences (revision " + state.version + ").";
+                root.showHeardSettings();
+            }
+        }
+        if (state.conflict !== null) root.meetConflict(state.conflict);
     }
 
     function meetConflict(version) {
@@ -273,99 +310,50 @@ FocusScope {
         root.loadPreferences();
         root.loadProfiles();
         root.loadOutputs();
+        root.asked = true;
+        if (root.client !== null) return;
+        equalizerModel.accountPayload = equalizerModel.capturePayload();
+        equalizerModel.prefsLoaded = true;
+        equalizerModel.prefsEmpty = true;
+        equalizerModel.statusMessage = "Connect to load audio preferences.";
+        equalizerModel.profilesLoaded = true;
+        equalizerModel.profilesStatus = "Connect to load named EQ profiles.";
+        equalizerModel.outputsLoaded = true;
+        equalizerModel.outputsStatus = "Connect to load output assignments.";
     }
 
     function loadPreferences() {
-        equalizerModel.prefsLoading = true;
-        equalizerModel.prefsError = "";
+        root.reading = true;
         equalizerModel.saveError = "";
         equalizerModel.hasConflict = false;
-        if (!root.hasApi) {
-            equalizerModel.accountPayload = equalizerModel.defaultSettings();
-            equalizerModel.version = 0;
-            root.showHeardSettings();
-            equalizerModel.prefsLoading = false;
-            equalizerModel.prefsLoaded = true;
-            equalizerModel.prefsEmpty = true;
-            equalizerModel.statusMessage = "Connect to load audio preferences.";
-            return;
-        }
-        root.callGet("/api/user/audio-preferences/", function(response) {
-            equalizerModel.prefsLoading = false;
-            if (response && response.ok && response.status === 204) {
-                equalizerModel.accountPayload = equalizerModel.defaultSettings();
-                equalizerModel.version = 0;
-                root.showHeardSettings();
-                equalizerModel.prefsLoaded = true;
-                equalizerModel.prefsEmpty = true;
-                equalizerModel.statusMessage = "No saved audio preferences yet. Showing defaults.";
-                return;
-            }
-            if (!response || !response.ok) {
-                equalizerModel.prefsError = root.describeError(response, "The audio preferences could not be loaded.");
-                return;
-            }
-            const entry = root.unwrapData(response);
-            if (!entry || !equalizerModel.isObject(entry.payload)) {
-                equalizerModel.prefsError = "The server returned invalid audio preferences.";
-                return;
-            }
-            const version = Number(entry.version);
-            root.adoptSaved(entry.payload, isFinite(version) && version >= 0 ? version : 0);
-            equalizerModel.prefsLoaded = true;
-            equalizerModel.prefsEmpty = false;
-            equalizerModel.prefsError = "";
-            equalizerModel.statusMessage = "Loaded audio preferences (revision " + equalizerModel.version + ").";
-            root.showHeardSettings();
-        });
+        if (preferences.state !== null && preferences.state.conflict !== null) actions.call("settings.audio.adopt");
+        else preferences.refresh();
     }
 
     function savePreferences() {
         if (equalizerModel.saving) return;
-        if (!root.hasApi) {
-            equalizerModel.saveError = "The desktop API bridge is not connected.";
+        if (equalizerModel.hasConflict) {
+            root.meetConflict(equalizerModel.conflictVersion);
             return;
         }
-        const payload = equalizerModel.capturePayload();
-        const validation = equalizerModel.validatePayload(payload);
-        if (validation.length > 0) {
-            equalizerModel.saveError = validation;
-            root.eqValidationError = validation;
-            return;
-        }
-        root.eqValidationError = "";
-        if (equalizerModel.activeProfileId.length > 0) {
-            root.saveCurrentSettingsToProfile(equalizerModel.activeProfileId);
-            return;
-        }
-        root.putPreferences(payload, equalizerModel.version);
+        if (equalizerModel.activeProfileId.length > 0) root.saveCurrentSettingsToProfile(equalizerModel.activeProfileId);
+        else root.sendPreferences(false);
     }
 
-    function putPreferences(payload, expectedVersion) {
-        equalizerModel.saving = true;
-        equalizerModel.saveError = "";
-        equalizerModel.statusMessage = "Saving audio preferences…";
-        root.callPut("/api/user/audio-preferences/", { payload: payload, version: expectedVersion }, function(response) {
-            equalizerModel.saving = false;
-            if (response && response.ok) {
-                const entry = root.unwrapData(response);
-                root.adoptSaved(entry && equalizerModel.isObject(entry.payload) ? entry.payload : payload,
-                                entry && isFinite(Number(entry.version)) ? Number(entry.version) : expectedVersion + 1);
-                root.settleDraft(payload);
-                equalizerModel.statusMessage = "Audio preferences saved.";
-                return;
-            }
-            if (response && response.status === 409) {
-                const details = response.data && response.data.error && response.data.error.details
-                    ? response.data.error.details : {};
-                const current = Number(details.currentVersion);
-                root.meetConflict(isFinite(current) ? current : 0);
-                return;
-            }
-            equalizerModel.saveError = root.describeError(response,
-                "The audio preferences could not be saved. Your changes are kept for retry.");
-            equalizerModel.statusMessage = "";
+    function sendPreferences(overwrite) {
+        const payload = equalizerModel.capturePayload();
+        root.sent = payload;
+        root.eqValidationError = "";
+        actions.call("equalizer.save", { settings: payload, overwrite: overwrite }, function(reply) {
+            if (reply.ok) return;
+            root.sent = null;
+            root.refuseSettings(reply);
         });
+    }
+
+    function refuseSettings(reply) {
+        equalizerModel.saveError = reply.error;
+        root.eqValidationError = reply.code === "settings_invalid" ? reply.error : "";
     }
 
     /** Drops the draft that `stored` came from, or keeps it when it was edited while the request ran. */
@@ -379,9 +367,7 @@ FocusScope {
     }
 
     function overwriteConflict() {
-        equalizerModel.version = equalizerModel.conflictVersion;
-        equalizerModel.hasConflict = false;
-        root.savePreferences();
+        root.sendPreferences(true);
     }
 
     function useServerConflict() {
@@ -428,35 +414,41 @@ FocusScope {
             return false;
         }
         root.filterError = "";
-        const patch = {};
-        patch[field] = value;
-        equalizerModel.updateFilter(index, patch);
+        equalizerModel.updateFilter(index, { [field]: value });
         return true;
     }
 
     // ---- Profiles ----
 
     function loadProfiles() {
-        equalizerModel.profilesLoading = true;
-        equalizerModel.profilesError = "";
         equalizerModel.profilesStatus = "";
-        if (!root.hasApi) {
-            equalizerModel.profiles = [];
-            equalizerModel.profilesLoading = false;
-            equalizerModel.profilesLoaded = true;
-            equalizerModel.profilesStatus = "Connect to load named EQ profiles.";
-            return;
+        profileList.retry();
+    }
+
+    function showProfiles() {
+        equalizerModel.profiles = profileList.rows;
+        equalizerModel.profilesLoaded = true;
+    }
+
+    function showProfile(profile) {
+        equalizerModel.profiles = equalizerModel.profiles.map(function(item) {
+            return item.publicId === profile.publicId ? profile : item;
+        });
+    }
+
+    function profileOf(id) {
+        for (const profile of equalizerModel.profiles) {
+            if (profile.publicId === id) return profile;
         }
-        root.callGet("/api/user/eq-profiles/", function(response) {
-            equalizerModel.profilesLoading = false;
-            if (!response || !response.ok) {
-                equalizerModel.profilesError = root.describeError(response, "The EQ profiles could not be loaded.");
-                return;
-            }
-            const entry = root.unwrapData(response);
-            equalizerModel.profiles = entry && Array.isArray(entry.profiles) ? entry.profiles : [];
-            equalizerModel.profilesLoaded = true;
-            equalizerModel.profilesError = "";
+        return null;
+    }
+
+    /** Runs an operation on the profiles, and calls `done(reply)` with its answer. */
+    function changeProfiles(name, parameters, done) {
+        equalizerModel.profilesBusy = true;
+        actions.call(name, parameters, function(reply) {
+            equalizerModel.profilesBusy = false;
+            done(reply);
         });
     }
 
@@ -470,38 +462,14 @@ FocusScope {
     }
 
     function createProfile() {
-        let name = "";
-        try {
-            name = equalizerModel.validateProfileName(root.newProfileName);
-        } catch (error) {
-            root.profileFormError = error.message;
-            return;
-        }
-        const validation = equalizerModel.validatePayload(equalizerModel.capturePayload());
-        if (validation.length > 0) {
-            root.profileFormError = validation;
-            return;
-        }
         root.profileFormError = "";
-        equalizerModel.profilesBusy = true;
-        const icon = equalizerModel.profileIcons.indexOf(root.newProfileIcon) >= 0 ? root.newProfileIcon : "custom";
-        root.callPost("/api/user/eq-profiles/", {
-            name: name,
-            icon: icon,
-            payload: equalizerModel.capturePayload()
-        }, function(response) {
-            equalizerModel.profilesBusy = false;
-            if (!response || !response.ok) {
-                root.profileFormError = root.describeError(response, "The profile could not be created. Your form is kept for retry.");
-                return;
-            }
-            const profile = root.unwrapData(response);
-            if (!profile || !profile.publicId) {
-                root.profileFormError = "The server returned an invalid profile.";
-                return;
-            }
-            equalizerModel.profiles = equalizerModel.profiles.concat([profile]);
-            equalizerModel.profilesStatus = "Profile \"" + String(profile.name || name) + "\" created.";
+        root.changeProfiles("equalizer.createProfile", {
+            name: root.newProfileName, icon: root.newProfileIcon, settings: equalizerModel.capturePayload()
+        }, function(reply) {
+            root.profileFormError = reply.error;
+            if (!reply.ok) return;
+            equalizerModel.profiles = equalizerModel.profiles.concat([reply.value]);
+            equalizerModel.profilesStatus = "Profile \"" + reply.value.name + "\" created.";
             root.newProfileName = "";
             root.newProfileIcon = "custom";
             root.showCreateProfileForm = false;
@@ -509,48 +477,24 @@ FocusScope {
     }
 
     function saveCurrentSettingsToProfile(id) {
-        if (!root.hasApi) {
-            equalizerModel.profilesStatus = "The desktop API bridge is not connected.";
-            return;
-        }
-        let profile = null;
-        for (let i = 0; i < equalizerModel.profiles.length; ++i) {
-            if (equalizerModel.profiles[i].publicId === id) profile = equalizerModel.profiles[i];
-        }
+        const profile = root.profileOf(id);
         if (!profile) {
             equalizerModel.saveError = "This profile is not in your account any more. Create a new one to keep the changes.";
             return;
         }
         const payload = equalizerModel.capturePayload();
-        const validation = equalizerModel.validatePayload(payload);
-        if (validation.length > 0) {
-            equalizerModel.profilesStatus = validation;
-            return;
-        }
-        equalizerModel.profilesBusy = true;
-        root.callPut("/api/user/eq-profiles/" + encodeURIComponent(id), {
-            payload: payload,
-            baselineRevision: profile.version
-        }, function(response) {
-            equalizerModel.profilesBusy = false;
-            if (!response || !response.ok) {
-                equalizerModel.profilesStatus = root.describeError(response,
-                    "The profile could not be saved. Your draft is kept for retry.");
-                if (equalizerModel.activeProfileId === id) equalizerModel.saveError = equalizerModel.profilesStatus;
+        root.eqValidationError = "";
+        root.changeProfiles("equalizer.saveProfile", {
+            publicId: id, baselineRevision: profile.version, settings: payload
+        }, function(reply) {
+            const isActive = equalizerModel.activeProfileId === id;
+            equalizerModel.profilesStatus = reply.ok ? reply.value.message : reply.error;
+            if (!reply.ok) {
+                if (isActive) root.refuseSettings(reply);
                 return;
             }
-            const updated = root.unwrapData(response);
-            if (updated && updated.publicId) {
-                equalizerModel.profiles = equalizerModel.profiles.map(function(item) {
-                    return item.publicId === id ? updated : item;
-                });
-                equalizerModel.profilesStatus = updated.superseded === true
-                    ? "Saved as revision " + updated.version + "; another change had updated this profile."
-                    : "Saved current settings to \"" + String(updated.name) + "\" (revision " + updated.version + ").";
-            } else {
-                equalizerModel.profilesStatus = "Profile saved.";
-            }
-            if (equalizerModel.activeProfileId === id) {
+            root.showProfile(reply.value.profile);
+            if (isActive) {
                 if (root.audioSettings) root.audioSettings.useProfile(id, payload);
                 root.settleDraft(payload);
                 equalizerModel.statusMessage = equalizerModel.profilesStatus;
@@ -574,65 +518,31 @@ FocusScope {
 
     function saveProfileMetadata() {
         if (root.editingProfileId.length === 0) return;
-        let name = "";
-        try {
-            name = equalizerModel.validateProfileName(root.editProfileName);
-        } catch (error) {
-            root.editProfileError = error.message;
-            return;
-        }
         root.editProfileError = "";
-        equalizerModel.profilesBusy = true;
-        const id = root.editingProfileId;
-        const icon = equalizerModel.profileIcons.indexOf(root.editProfileIcon) >= 0 ? root.editProfileIcon : "custom";
-        root.callPut("/api/user/eq-profiles/" + encodeURIComponent(id), { name: name, icon: icon }, function(response) {
-            equalizerModel.profilesBusy = false;
-            if (!response || !response.ok) {
-                root.editProfileError = root.describeError(response, "The profile details could not be saved.");
-                return;
-            }
-            const updated = root.unwrapData(response);
-            if (updated && updated.publicId) {
-                equalizerModel.profiles = equalizerModel.profiles.map(function(item) {
-                    return item.publicId === id ? updated : item;
-                });
-            }
+        root.changeProfiles("equalizer.editProfile", {
+            publicId: root.editingProfileId, name: root.editProfileName, icon: root.editProfileIcon
+        }, function(reply) {
+            root.editProfileError = reply.error;
+            if (!reply.ok) return;
+            root.showProfile(reply.value);
             equalizerModel.profilesStatus = "Profile details saved.";
             root.editingProfileId = "";
         });
     }
 
     function activateProfile(id) {
-        if (!root.hasApi) {
-            equalizerModel.profilesStatus = "The desktop API bridge is not connected.";
-            return;
-        }
-        let profile = null;
-        for (let i = 0; i < equalizerModel.profiles.length; ++i) {
-            if (equalizerModel.profiles[i].publicId === id) profile = equalizerModel.profiles[i];
-        }
+        const profile = root.profileOf(id);
         if (!profile) return;
-        equalizerModel.profilesBusy = true;
-        root.callPost("/api/user/eq-profiles/" + encodeURIComponent(id) + "/activate", {}, function(response) {
-            equalizerModel.profilesBusy = false;
-            if (!response || !response.ok) {
-                equalizerModel.profilesStatus = root.describeError(response, "The profile could not be activated.");
-                return;
-            }
-            const decoded = equalizerModel.decodeProfilePayload(profile.payload, equalizerModel.accountPayload);
-            if (!decoded) {
-                equalizerModel.profilesStatus = "This profile contains settings this version cannot apply. You can still export it.";
-                return;
-            }
+        root.changeProfiles("equalizer.activateProfile", { profile: profile }, function(reply) {
+            equalizerModel.profilesStatus = reply.ok ? reply.value.message : reply.error;
+            if (!reply.ok || reply.value.settings === null) return;
             if (root.audioSettings) {
-                root.audioSettings.useProfile(id, decoded);
+                root.audioSettings.useProfile(id, reply.value.settings);
                 root.audioSettings.discardDraft();
             }
             root.showHeardSettings();
-            equalizerModel.statusMessage = "Profile \"" + String(profile.name)
+            equalizerModel.statusMessage = "Profile \"" + profile.name
                 + "\" applied locally; account audio preferences unchanged.";
-            equalizerModel.profilesStatus = "Activated \"" + String(profile.name)
-                + "\" and applied it to local playback. Account preferences were not changed.";
         });
     }
 
@@ -666,16 +576,10 @@ FocusScope {
     function deleteProfile(id) {
         const target = String(id === undefined ? root.pendingDeleteProfileId : id);
         if (target.length === 0) return;
-        if (!root.hasApi) {
-            root.deleteProfileError = "The desktop API bridge is not connected.";
-            return;
-        }
-        equalizerModel.profilesBusy = true;
-        root.callRemove("/api/user/eq-profiles/" + encodeURIComponent(target), function(response) {
-            equalizerModel.profilesBusy = false;
-            if (!response || !response.ok) {
-                root.deleteProfileError = root.describeError(response, "The profile could not be deleted.");
-                equalizerModel.profilesStatus = root.deleteProfileError;
+        root.changeProfiles("equalizer.deleteProfile", { publicId: target }, function(reply) {
+            root.deleteProfileError = reply.error;
+            if (!reply.ok) {
+                equalizerModel.profilesStatus = reply.error;
                 if (root.deleteViaDialog) {
                     Qt.callLater(function() { root.deleteProfileDialogOpen = true; });
                 }
@@ -693,7 +597,6 @@ FocusScope {
             root.refreshOutputProfiles();
             root.deleteProfileDialogOpen = false;
             root.pendingDeleteProfileId = "";
-            root.deleteProfileError = "";
         });
     }
 
@@ -716,9 +619,9 @@ FocusScope {
             root.importProfileError = message;
             if (viaDialog) Qt.callLater(function() { root.importDialogOpen = true; });
         };
-        const fallback = String(root.importProfileName).trim().length > 0 ? root.importProfileName : "Imported profile";
         root.importProfileError = "";
-        root.storeImportedProfile(root.importProfileText, fallback, fail, function() { root.importDialogOpen = false; });
+        root.storeImportedProfile(root.importProfileText, root.importProfileName, fail,
+                                  function() { root.importDialogOpen = false; });
     }
 
     function importProfileFile(file) {
@@ -735,32 +638,13 @@ FocusScope {
     }
 
     function storeImportedProfile(text, fallbackName, fail, done) {
-        let parsed = null;
-        try {
-            parsed = equalizerModel.parseImportText(text, fallbackName);
-        } catch (error) {
-            fail(error.message);
-            return;
-        }
-        if (!root.hasApi) {
-            fail("The desktop API bridge is not connected.");
-            return;
-        }
-        equalizerModel.profilesBusy = true;
-        const body = { name: parsed.name, icon: parsed.icon };
-        // The server validates only current settings and keeps older ones as they are.
-        body[equalizerModel.hasOwn(parsed.payload, "schemaVersion") ? "payload" : "archivedLegacyPayload"] = parsed.payload;
-        root.callPost("/api/user/eq-profiles/", body, function(response) {
-            equalizerModel.profilesBusy = false;
-            if (!response || !response.ok) {
-                fail(root.describeError(response, "The profile could not be imported."));
+        root.changeProfiles("equalizer.importProfile", { text: text, name: fallbackName }, function(reply) {
+            if (!reply.ok) {
+                fail(reply.error);
                 return;
             }
-            const profile = root.unwrapData(response);
-            if (profile && profile.publicId) {
-                equalizerModel.profiles = equalizerModel.profiles.concat([profile]);
-                equalizerModel.profilesStatus = "Imported \"" + String(profile.name || parsed.name) + "\".";
-            }
+            equalizerModel.profiles = equalizerModel.profiles.concat([reply.value]);
+            equalizerModel.profilesStatus = "Imported \"" + reply.value.name + "\".";
             done();
         });
     }
@@ -779,28 +663,17 @@ FocusScope {
         root.buildExportText();
     }
 
-    function currentExportProfile() {
-        for (let i = 0; i < equalizerModel.profiles.length; ++i) {
-            if (equalizerModel.profiles[i].publicId === root.exportProfileId) return equalizerModel.profiles[i];
-        }
-        return null;
-    }
-
     function buildExportText() {
-        const profile = root.currentExportProfile();
-        root.exportError = "";
+        const profile = root.profileOf(root.exportProfileId);
         root.exportText = "";
-        if (!profile) {
-            root.exportError = "No profile is selected.";
-            return;
-        }
-        try {
-            root.exportText = root.exportFormat === "apo"
-                ? equalizerModel.exportApoCorrection(profile)
-                : equalizerModel.exportBaanderProfile(profile);
-        } catch (error) {
-            root.exportError = error.message;
-        }
+        root.exportError = profile ? "" : "No profile is selected.";
+        if (!profile) return;
+        actions.call("equalizer.exportProfile", { profile: profile, format: root.exportFormat }, function(reply) {
+            root.exportError = reply.error;
+            if (!reply.ok) return;
+            root.exportText = reply.value.text;
+            root.exportFile = reply.value.fileName;
+        });
     }
 
     function closeExportDialog() {
@@ -808,15 +681,9 @@ FocusScope {
         root.exportStatus = "";
     }
 
-    function exportFileName() {
-        const profile = root.currentExportProfile();
-        return String(profile ? profile.name : "Profile").replace(/[\\/:*?"<>|\r\n]/g, "_")
-            + (root.exportFormat === "apo" ? ".txt" : ".json");
-    }
-
     function chooseExportFile() {
         exportFileDialog.defaultSuffix = root.exportFormat === "apo" ? "txt" : "json";
-        exportFileDialog.selectedFile = exportFileDialog.currentFolder + "/" + encodeURIComponent(root.exportFileName());
+        exportFileDialog.selectedFile = exportFileDialog.currentFolder + "/" + encodeURIComponent(root.exportFile);
         exportFileDialog.open();
     }
 
@@ -851,46 +718,25 @@ FocusScope {
     // ---- Output assignments ----
 
     function loadOutputs() {
-        equalizerModel.outputsLoading = true;
-        equalizerModel.outputsError = "";
-        if (!root.hasApi) {
-            equalizerModel.devices = [];
-            equalizerModel.assignments = [];
-            equalizerModel.outputsLoading = false;
-            equalizerModel.outputsLoaded = true;
-            equalizerModel.outputsStatus = "Connect to load output assignments.";
-            return;
-        }
-        let pending = 2;
-        let firstError = "";
-        const finish = function() {
-            pending -= 1;
-            if (pending > 0) return;
-            equalizerModel.outputsLoading = false;
-            if (firstError.length > 0) {
-                equalizerModel.outputsError = firstError;
-            } else {
-                equalizerModel.outputsLoaded = true;
-                equalizerModel.outputsError = "";
-            }
-        };
-        root.callGet("/api/user/eq-output-assignments/", function(response) {
-            if (!response || !response.ok) {
-                if (firstError.length === 0) firstError = root.describeError(response, "The output assignments could not be loaded.");
-            } else {
-                const entry = root.unwrapData(response);
-                equalizerModel.assignments = entry && Array.isArray(entry.assignments) ? entry.assignments : [];
-            }
-            finish();
-        });
-        root.callGet("/api/devices", function(response) {
-            if (!response || !response.ok) {
-                if (firstError.length === 0) firstError = root.describeError(response, "The registered devices could not be loaded.");
-            } else {
-                const list = root.unwrapData(response);
-                equalizerModel.devices = Array.isArray(list) ? list : [];
-            }
-            finish();
+        assignmentList.retry();
+        deviceList.retry();
+    }
+
+    function showOutputs() {
+        if (assignmentList.loading || deviceList.loading) return;
+        if (assignmentList.errorMessage.length > 0 || deviceList.errorMessage.length > 0) return;
+        equalizerModel.assignments = assignmentList.rows;
+        equalizerModel.outputsLoaded = true;
+    }
+
+    /** Runs an operation on the outputs, and calls `done(reply)` with its answer. */
+    function changeOutputs(name, parameters, done) {
+        root.outputError = "";
+        equalizerModel.outputsBusy = true;
+        actions.call(name, parameters, function(reply) {
+            equalizerModel.outputsBusy = false;
+            root.outputError = reply.error;
+            if (reply.ok) done(reply.value);
         });
     }
 
@@ -937,116 +783,49 @@ FocusScope {
         root.outputError = "";
     }
 
-    /** Adds this computer to the account's devices, and calls back with its public ID. */
+    /** Adds this computer to the account's devices, and calls back when it is one of them. */
     function registerThisDevice(callback) {
         const systems = { linux: "Linux", osx: "macOS", windows: "Windows" };
         const name = "Bånder on " + (systems[Qt.platform.os] || Qt.platform.os);
-        root.callPost("/api/devices", { deviceId: root.audioOutputs.deviceId, name: name }, function(response) {
-            if (!response || !response.ok) {
-                callback("", root.describeError(response, "This computer could not be added to your devices."));
-                return;
-            }
-            root.callGet("/api/devices", function(response) {
-                const list = response && response.ok ? root.unwrapData(response) : null;
-                if (Array.isArray(list)) equalizerModel.devices = list;
-                callback(root.thisDevice ? String(root.thisDevice.publicId) : "",
-                         root.describeError(response, "This computer could not be added to your devices."));
-            });
+        root.changeOutputs("devices.register", { deviceId: root.audioOutputs.deviceId, name: name }, function(added) {
+            equalizerModel.devices = added.devices;
+            root.outputFormDeviceId = String(added.device.publicId);
+            callback();
         });
     }
 
     function assignOutput() {
-        const deviceId = String(root.outputFormDeviceId || "").trim();
-        const outputKey = String(root.outputFormOutputKey || "").trim();
-        const label = String(root.outputFormLabel || "").trim();
-        const profileId = String(root.outputFormProfileId || "").trim();
-        if (deviceId.length === 0) {
-            root.outputError = "Choose a registered device before assigning an output.";
-            return;
-        }
-        if (outputKey.length === 0 || outputKey.length > 255) {
-            root.outputError = "Output key must contain 1–255 characters.";
-            return;
-        }
-        if (label.length === 0 || label.length > 255) {
-            root.outputError = "Output name must contain 1–255 characters.";
-            return;
-        }
-        if (profileId.length === 0) {
-            root.outputError = "Choose a profile before assigning an output.";
-            return;
-        }
-        if (!root.hasApi) {
-            root.outputError = "The desktop API bridge is not connected.";
-            return;
-        }
-        root.outputError = "";
-        equalizerModel.outputsBusy = true;
-        if (deviceId === root.thisDeviceOption) {
-            root.registerThisDevice(function(publicId, error) {
-                equalizerModel.outputsBusy = false;
-                if (publicId.length === 0) {
-                    root.outputError = error;
-                    return;
-                }
-                root.outputFormDeviceId = publicId;
-                root.assignOutput();
+        const output = {
+            outputKey: root.outputFormOutputKey, label: root.outputFormLabel, profilePublicId: root.outputFormProfileId
+        };
+        const form = Object.assign({ devicePublicId: root.outputFormDeviceId }, output);
+        if (root.outputFormDeviceId === root.thisDeviceOption) {
+            actions.call("equalizer.checkOutput", form, function(reply) {
+                root.outputError = reply.error;
+                if (reply.ok) root.registerThisDevice(root.assignOutput);
             });
             return;
         }
         const editingId = root.outputEditingId;
-        const finish = function(response) {
-            equalizerModel.outputsBusy = false;
-            if (!response || !response.ok) {
-                root.outputError = root.describeError(response,
-                    "The assignment could not be saved. Your selection is still available; try again.");
-                return;
-            }
-            const saved = root.unwrapData(response);
-            if (saved && saved.publicId) {
-                if (editingId.length > 0) {
-                    equalizerModel.assignments = equalizerModel.assignments.map(function(item) {
-                        return item.publicId === editingId ? saved : item;
-                    });
-                } else {
-                    equalizerModel.assignments = equalizerModel.assignments.filter(function(item) {
-                        return !(item.devicePublicId === saved.devicePublicId && item.outputKey === saved.outputKey);
-                    }).concat([saved]);
-                }
-            }
+        const finish = function(saved) {
+            equalizerModel.assignments = editingId.length > 0
+                ? equalizerModel.assignments.map(function(item) { return item.publicId === editingId ? saved : item; })
+                : equalizerModel.assignments.filter(function(item) {
+                    return !(item.devicePublicId === saved.devicePublicId && item.outputKey === saved.outputKey);
+                }).concat([saved]);
             equalizerModel.outputsStatus = "Output assignment saved.";
             root.outputEditingId = "";
             root.refreshOutputProfiles();
         };
         if (editingId.length > 0) {
-            root.callPut("/api/user/eq-output-assignments/" + encodeURIComponent(editingId), {
-                outputKey: outputKey,
-                label: label,
-                profilePublicId: profileId
-            }, finish);
+            root.changeOutputs("equalizer.changeOutput", Object.assign({ publicId: editingId }, output), finish);
         } else {
-            root.callPost("/api/user/eq-output-assignments/", {
-                devicePublicId: deviceId,
-                outputKey: outputKey,
-                label: label,
-                profilePublicId: profileId
-            }, finish);
+            root.changeOutputs("equalizer.assignOutput", form, finish);
         }
     }
 
     function deleteOutputAssignment(id) {
-        if (!root.hasApi) {
-            root.outputError = "The desktop API bridge is not connected.";
-            return;
-        }
-        root.outputError = "";
-        equalizerModel.outputsBusy = true;
-        root.callRemove("/api/user/eq-output-assignments/" + encodeURIComponent(id), function(response) {
-            equalizerModel.outputsBusy = false;
-            if (!response || !response.ok) {
-                root.outputError = root.describeError(response, "The output assignment could not be removed.");
-                return;
-            }
+        root.changeOutputs("equalizer.removeOutput", { publicId: id }, function() {
             equalizerModel.assignments = equalizerModel.assignments.filter(function(item) {
                 return item.publicId !== id;
             });
@@ -1057,10 +836,8 @@ FocusScope {
     }
 
     function profileName(profileId) {
-        for (let i = 0; i < equalizerModel.profiles.length; ++i) {
-            if (equalizerModel.profiles[i].publicId === profileId) return String(equalizerModel.profiles[i].name || "");
-        }
-        return "Unavailable profile";
+        const profile = root.profileOf(profileId);
+        return profile ? String(profile.name || "") : "Unavailable profile";
     }
 
     function deviceName(devicePublicId) {

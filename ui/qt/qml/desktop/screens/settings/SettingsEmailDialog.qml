@@ -7,7 +7,7 @@ import Baander.Desktop.Components
 Popup {
     id: root
 
-    property var api: null
+    property var client: null
     property var auth: null
     property bool busy: false
     property string errorText: ""
@@ -47,8 +47,6 @@ Popup {
         root.errorText = ""
         root.busy = false
         emailField.text = root.auth && root.auth.email ? String(root.auth.email) : ""
-        passwordField.text = ""
-        totpField.text = ""
         root.open()
         Qt.callLater(function() { emailField.focusInput() })
     }
@@ -57,52 +55,34 @@ Popup {
 
     function submit() {
         if (root.busy) return
-        const email = String(emailField.text).trim()
-        if (email.length === 0 || email.indexOf("@") <= 0) {
-            root.errorText = "Enter a valid email address."
-            return
-        }
-        if (!root.hasPassword) {
-            root.errorText = "Passkey confirmation is not available in the desktop client. Use the web app to change this account's email."
-            return
-        }
-        const password = String(passwordField.text)
-        if (password.length === 0) {
-            root.errorText = "Enter your current password."
-            return
-        }
-        const body = { email: email, currentPassword: password }
-        if (root.totpEnabled) {
-            const code = String(totpField.text).trim()
-            if (code.length === 0) {
-                root.errorText = "Enter the authentication code from your authenticator app."
-                return
-            }
-            body.totpCode = code
-        }
-        if (!root.api || typeof root.api.put !== "function") {
-            root.errorText = "The desktop API bridge is not connected."
-            return
-        }
         root.busy = true
         root.errorText = ""
-        root.api.put("/api/auth/me/email", body, function(response) {
+        actions.call("account.changeEmail", {
+            email: emailField.text, currentPassword: passwordField.text, totpCode: totpField.text
+        }, reply => {
             root.busy = false
-            if (!response || !response.ok) {
-                root.errorText = response && response.error && String(response.error).length > 0
-                    ? String(response.error) : "Failed to change email."
-                passwordField.text = ""
-                totpField.text = ""
+            if (!reply.ok) {
+                root.errorText = reply.error
+                // The server has seen them.
+                if (reply.status > 0) root.forgetProof()
                 return
             }
-            const message = response.data && response.data.data && response.data.data.message
-                ? String(response.data.data.message)
-                : "Check the new address for a link to confirm the change."
-            if (root.auth && typeof root.auth.refreshProfile === "function") root.auth.refreshProfile()
             root.close()
-            root.saved(message)
+            root.saved(reply.value.message)
             root.changed()
         })
+    }
+
+    function forgetProof() {
+        passwordField.text = ""
+        totpField.text = ""
+    }
+
+    onClosed: root.forgetProof()
+
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
     contentItem: DesktopScrollArea {

@@ -1,6 +1,7 @@
 #include "playback/music_engine.h"
 
 #include "../playback/music_fixture.h"
+#include "scripted_client.h"
 
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -49,13 +50,19 @@ private slots:
         controller.playbackQueue = &fixture.queue;
         QQmlEngine qml;
         qml.rootContext()->setContextProperty(u"testController"_s, &controller);
+        qmlRegisterType<baander::desktop::test::ScriptedClient>("Baander.Test", 1, 0, "ScriptedClient");
         QQmlComponent component(&qml);
         component.setData(R"(
             import QtQuick
             import Baander.Desktop.Screens
+            import Baander.Test
             Window {
                 width: 1200; height: 900; visible: true
-                EqualizerPage { objectName: "page"; controller: testController; api: null }
+                ScriptedClient {
+                    id: nothingSaved
+                    server: ({ request: (method, path, body, query, callback) => callback({ ok: true, status: 204, data: null }) })
+                }
+                EqualizerPage { objectName: "page"; controller: testController; client: nothingSaved }
             }
         )", QUrl());
         const std::unique_ptr<QObject> window(component.create());

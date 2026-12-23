@@ -161,6 +161,8 @@ TestCase {
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
+
     Component {
         id: pageComponent
         EqualizerPage {
@@ -262,16 +264,16 @@ TestCase {
         const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem, {
             handlers: baseHandlers(overrides)
         });
+        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+        tryCompare(client, "current", true);
         const controller = sharedController
             || createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, {
-            api: api,
+            client: client,
             controller: controller,
             auth: ({ authenticated: true })
         });
-        wait(0);
-        wait(0);
-        return { api: api, controller: controller, page: page };
+        return { api: api, client: client, controller: controller, page: page };
     }
 
     function findNamed(item, name) {
@@ -380,7 +382,6 @@ TestCase {
         compare(errorState.visible, true);
         mode = "empty";
         errorState.retryButton.activate();
-        wait(0);
         tryVerify(function() { return model.prefsLoaded && !model.prefsLoading; });
         compare(model.prefsEmpty, true);
         compare(model.version, 0);
@@ -389,9 +390,9 @@ TestCase {
         compare(model.dirty, false);
         compare(findNamed(page, "equalizerPrefsErrorState").visible, false);
 
-        // A page created without an API bridge does not call into undefined and stays usable.
+        // A page created without a client does not call into undefined and stays usable.
         const bare = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, {
-            api: null, controller: null, autoLoad: true
+            client: null, controller: null, autoLoad: true
         });
         wait(0);
         wait(0);
@@ -441,8 +442,9 @@ TestCase {
         model.bands = model.bands.slice(0, 9);
         const putBefore = callsMatching(f.api, "PUT", "/api/user/audio-preferences/");
         page.savePreferences();
-        wait(0);
-        verify(model.saveError.length > 0);
+        tryVerify(function() { return model.saveError.length > 0; });
+        compare(page.eqValidationError, model.saveError);
+        wait(20);
         compare(callsMatching(f.api, "PUT", "/api/user/audio-preferences/"), putBefore);
     }
 
@@ -464,7 +466,7 @@ TestCase {
         model.applyPreset("ROCK");
         compare(findNamed(page, "equalizerSaveButton").enabled, true);
         findNamed(page, "equalizerSaveButton").activate();
-        wait(0);
+        tryCompare(model, "dirty", false);
         compare(putBodies.length, 1);
         compare(putBodies[0].version, 4);
         compare(putBodies[0].payload.schemaVersion, 1);
@@ -485,8 +487,7 @@ TestCase {
         acceptWrite = false;
         model.setMasterGain(2.5);
         page.savePreferences();
-        wait(0);
-        verify(model.hasConflict);
+        tryCompare(model, "hasConflict", true);
         compare(model.conflictVersion, 7);
         const conflictCard = findNamed(page, "equalizerConflictCard");
         verify(conflictCard.visible);
@@ -494,7 +495,7 @@ TestCase {
         acceptWrite = true;
         const overwrite = findNamed(page, "equalizerOverwriteButton");
         overwrite.activate();
-        wait(0);
+        tryCompare(model, "dirty", false);
         compare(putBodies.length, 3);
         compare(putBodies[2].version, 7);
         compare(putBodies[2].payload.masterGain, 2.5);
@@ -521,7 +522,7 @@ TestCase {
         compare(model.filters[0].type, "peaking");
         model.updateFilter(0, { enabled: true, type: "peaking", frequency: 1000, gain: 6, q: 1.4 });
         compare(model.filters[0].frequency, 1000);
-        const gainAtCenter = model.responseDb(1000, 48000);
+        const gainAtCenter = model.responseDb([1000])[0];
         verify(Math.abs(gainAtCenter - 6) < 0.15);
         model.updateFilter(0, { type: "lowshelf", frequency: 100, gain: 4, q: 0.7 });
         compare(model.filters[0].type, "lowshelf");
@@ -586,7 +587,7 @@ TestCase {
         model.setLoudnessContourEnabled(false);
         model.setMasterGain(3.5);
         page.savePreferences();
-        wait(0);
+        tryCompare(model, "dirty", false);
         const call = lastCall(f.api, "PUT", "/api/user/audio-preferences/");
         compare(call.body.payload.compressionEnabled, true);
         compare(call.body.payload.compressorThreshold, -18);
@@ -634,11 +635,10 @@ TestCase {
         compare(model.dirty, true);
 
         findNamed(page, "equalizerApplyAButton").activate();
-        wait(0);
+        tryCompare(model, "dirty", false);
         compare(putBodies.length, 1);
         compare(putBodies[0].payload.masterGain, 3);
         compare(model.activeSlot, "A");
-        compare(model.dirty, false);
 
         // Comparing by ear stores nothing.
         findNamed(page, "equalizerToggleCompareButton").activate();
@@ -703,12 +703,12 @@ TestCase {
         page.toggleCreateProfileForm();
         page.newProfileName = "   ";
         page.createProfile();
-        verify(page.profileFormError.length > 0);
+        tryVerify(function() { return page.profileFormError.length > 0; });
         compare(callsMatching(f.api, "POST", "/api/user/eq-profiles/"), 0);
         page.newProfileName = "Travel";
         page.newProfileIcon = "car";
         page.createProfile();
-        wait(0);
+        tryCompare(model, "profilesBusy", false);
         compare(callsMatching(f.api, "POST", "/api/user/eq-profiles/"), 1);
         compare(postBodies[0].name, "Travel");
         compare(postBodies[0].icon, "car");
@@ -719,7 +719,7 @@ TestCase {
         // Save current settings into a profile with baseline revision.
         model.setMasterGain(5);
         page.saveCurrentSettingsToProfile("profile-1");
-        wait(0);
+        tryCompare(model, "profilesBusy", false);
         compare(putBodies.length, 1);
         compare(putBodies[0].body.payload.masterGain, 5);
         compare(putBodies[0].body.baselineRevision, 2);
@@ -730,7 +730,7 @@ TestCase {
         page.editProfileName = "Studio headphones";
         page.editProfileIcon = "monitor";
         page.saveProfileMetadata();
-        wait(0);
+        tryCompare(model, "profilesBusy", false);
         compare(putBodies.length, 2);
         compare(putBodies[1].body.name, "Studio headphones");
         compare(putBodies[1].body.icon, "monitor");
@@ -738,7 +738,7 @@ TestCase {
 
         // Activate applies the profile and persists it for the Qt engine.
         page.activateProfile("profile-1");
-        wait(0);
+        tryCompare(model, "profilesBusy", false);
         compare(callsMatching(f.api, "POST", "/api/user/eq-profiles/profile-1/activate"), 1);
         compare(model.activeProfileId, "profile-1");
         compare(model.masterGain, 5);
@@ -750,7 +750,6 @@ TestCase {
         compare(f.controller.musicEngine.heardMasterGain, 5);
 
         page.useAccountSettings();
-        wait(0);
         compare(model.activeProfileId, "");
         compare(model.masterGain, -1.5);
         compare(model.dirty, false);
@@ -767,7 +766,7 @@ TestCase {
         page.cancelDeleteProfile();
         compare(page.deleteProfileDialogOpen, false);
         page.deleteProfile("profile-2");
-        wait(0);
+        tryCompare(model, "profilesBusy", false);
         compare(callsMatching(f.api, "DELETE", "/api/user/eq-profiles/profile-2"), 1);
         compare(model.profiles.length, 2);
 
@@ -779,35 +778,40 @@ TestCase {
         page.openImportDialog();
         page.importProfileText = documentText;
         page.importProfile();
-        wait(0);
+        tryCompare(model, "profilesBusy", false);
         compare(callsMatching(f.api, "POST", "/api/user/eq-profiles/"), 2);
         compare(postBodies[1].name, "Imported HP");
         compare(postBodies[1].icon, "headphones");
         compare(postBodies[1].payload.eqMode, "parametric");
         compare(page.importDialogOpen, false);
 
-        // Import Equalizer APO text and rejection of malformed input.
-        const parsed = page.model.parseImportText("Preamp: -3 dB\nFilter 1: ON PK Fc 1000 Hz Gain 4 dB Q 1.2\n", "APO");
-        compare(parsed.name, "APO");
-        compare(parsed.icon, "custom");
-        compare(parsed.payload.eqMode, "parametric");
-        compare(parsed.payload.preampDb, -3);
-        compare(parsed.payload.filters.length, 1);
-        compare(parsed.payload.filters[0].type, "peaking");
+        // Malformed input is refused.
         page.importProfileText = "not a profile";
         page.importProfile();
-        wait(0);
-        verify(page.importProfileError.length > 0);
+        tryVerify(function() { return page.importProfileError.length > 0; });
         compare(callsMatching(f.api, "POST", "/api/user/eq-profiles/"), 2);
 
+        // Import Equalizer APO text.
+        page.importProfileName = "APO";
+        page.importProfileText = "Preamp: -3 dB\nFilter 1: ON PK Fc 1000 Hz Gain 4 dB Q 1.2\n";
+        page.importProfile();
+        tryCompare(model, "profilesBusy", false);
+        compare(postBodies[2].name, "APO");
+        compare(postBodies[2].icon, "custom");
+        compare(postBodies[2].payload.eqMode, "parametric");
+        compare(postBodies[2].payload.preampDb, -3);
+        compare(postBodies[2].payload.filters.length, 1);
+        compare(postBodies[2].payload.filters[0].type, "peaking");
+
         // Export Bånder JSON and APO correction, including unsupported format errors.
-        const baanderDoc = JSON.parse(page.model.exportBaanderProfile(model.profiles[0]));
+        page.openExportDialog("profile-1", "baander");
+        const baanderDoc = JSON.parse(page.exportText);
         compare(baanderDoc.format, "baander-eq-profile");
         compare(baanderDoc.name, "Studio headphones");
         compare(baanderDoc.settings.schemaVersion, 1);
-        const apo = page.model.exportApoCorrection(model.profiles[2]);
-        verify(apo.indexOf("Preamp:") >= 0);
-        verify(apo.indexOf("Filter 1: ON PK") >= 0);
+        page.openExportDialog(model.profiles[2].publicId, "apo");
+        verify(page.exportText.indexOf("Preamp:") >= 0);
+        verify(page.exportText.indexOf("Filter 1: ON PK") >= 0);
         page.openExportDialog("profile-1", "baander");
         compare(page.exportDialogOpen, true);
         verify(page.exportText.indexOf("baander-eq-profile") >= 0);
@@ -874,7 +878,7 @@ TestCase {
         page.editProfileName = "Renamed locally";
         page.editProfileIcon = "tv";
         page.saveProfileMetadata();
-        wait(0);
+        tryCompare(model, "profilesBusy", false);
         compare(model.profiles[0].name, "Renamed locally");
         compare(model.accountPayload.masterGain, -2);
         compare(engine.heardMasterGain, -2);
@@ -886,7 +890,7 @@ TestCase {
             settings: audioSettings({ masterGain: 4, preset: "JAZZ" })
         });
         page.importProfile();
-        wait(0);
+        tryCompare(model, "profilesBusy", false);
         compare(model.profiles.length, 2);
         compare(model.accountPayload.masterGain, -2);
         compare(engine.heardMasterGain, -2);
@@ -902,7 +906,7 @@ TestCase {
         // Activation validates with the server, applies locally to the editor and engine,
         // and leaves the remembered account payload and server preferences untouched.
         page.activateProfile("profile-local");
-        wait(0);
+        tryCompare(model, "profilesBusy", false);
         compare(activateCount, 1);
         compare(accountPutCount, 0);
         compare(model.activeProfileId, "profile-local");
@@ -920,7 +924,7 @@ TestCase {
         compare(engine.heardMasterGain, 9);
         compare(engine.audioSettings.profile.masterGain, 7);
         page.savePreferences();
-        wait(0);
+        tryCompare(model, "profilesBusy", false);
         compare(accountPutCount, 0);
         compare(model.profiles[0].payload.masterGain, 9);
         compare(model.activeProfileId, "profile-local");
@@ -932,7 +936,6 @@ TestCase {
         model.setMasterGain(10);
         compare(model.dirty, true);
         page.useAccountSettings();
-        wait(0);
         compare(model.activeProfileId, "");
         compare(model.masterGain, -2);
         compare(model.preset, "FLAT");
@@ -996,12 +999,12 @@ TestCase {
         page.outputFormLabel = "";
         page.outputFormProfileId = "profile-1";
         page.assignOutput();
-        verify(page.outputError.indexOf("Output name") >= 0);
+        tryVerify(function() { return page.outputError.indexOf("Output name") >= 0; });
         compare(postBodies.length, 0);
 
         page.outputFormLabel = "Desk speakers";
         page.assignOutput();
-        wait(0);
+        tryCompare(model, "outputsBusy", false);
         compare(postBodies.length, 1);
         compare(postBodies[0].devicePublicId, "device-1");
         compare(postBodies[0].outputKey, "output:desk");
@@ -1015,7 +1018,7 @@ TestCase {
         compare(page.outputFormOutputKey, "default");
         page.outputFormLabel = "Renamed speakers";
         page.assignOutput();
-        wait(0);
+        tryCompare(model, "outputsBusy", false);
         compare(putBodies.length, 1);
         compare(putBodies[0].label, "Renamed speakers");
         compare(putBodies[0].profilePublicId, "profile-1");
@@ -1023,7 +1026,7 @@ TestCase {
         compare(model.assignments[0].label, "Renamed speakers");
 
         page.deleteOutputAssignment("assign-1");
-        wait(0);
+        tryCompare(model, "outputsBusy", false);
         compare(callsMatching(f.api, "DELETE", "/api/user/eq-output-assignments/assign-1"), 1);
         compare(model.assignments.length, 1);
         verify(model.outputsStatus.indexOf("removed") >= 0);
@@ -1037,11 +1040,9 @@ TestCase {
         // Failure state with retry.
         failOutputs = true;
         page.loadOutputs();
-        wait(0);
         tryVerify(function() { return model.outputsError.length > 0 && !model.outputsLoading; });
         failOutputs = false;
         findNamed(page, "equalizerOutputsErrorState").retryButton.activate();
-        wait(0);
         tryVerify(function() { return model.outputsError.length === 0 && model.outputsLoaded; });
     }
 
@@ -1112,6 +1113,64 @@ TestCase {
         compare(model.activeProfileId, "");
         compare(model.masterGain, 8);
         compare(model.dirty, false);
+    }
+
+    function test_an_unsaved_change_meets_a_save_from_another_device() {
+        let stored = { payload: audioSettings(), version: 4 };
+        const puts = [];
+        const f = createPage({
+            "GET /api/user/audio-preferences/": function() { return testCase.okResponse(stored); },
+            "PUT /api/user/audio-preferences/": function(path, body) {
+                puts.push(body);
+                stored = { payload: body.payload, version: body.version + 1 };
+                return testCase.okResponse(stored);
+            }
+        });
+        const model = f.page.model;
+        tryVerify(function() { return model.prefsLoaded; });
+        model.setMasterGain(4);
+        stored = { payload: audioSettings({ masterGain: 8 }), version: 9 };
+        f.client.change(["preferences"]);
+        tryCompare(model, "hasConflict", true);
+        compare(model.conflictVersion, 9);
+        compare(model.masterGain, 4);
+        // Nothing is saved until the person has chosen.
+        f.page.savePreferences();
+        wait(20);
+        compare(puts.length, 0);
+
+        findNamed(f.page, "equalizerOverwriteButton").activate();
+        tryCompare(model, "dirty", false);
+        compare(puts.length, 1);
+        compare(puts[0].version, 9);
+        compare(puts[0].payload.masterGain, 4);
+        compare(model.version, 10);
+
+        model.setMasterGain(5);
+        stored = { payload: audioSettings({ masterGain: 8 }), version: 12 };
+        f.client.change(["preferences"]);
+        tryCompare(model, "hasConflict", true);
+        findNamed(f.page, "equalizerUseServerButton").activate();
+        tryCompare(model, "hasConflict", false);
+        tryCompare(model, "masterGain", 8);
+        compare(model.version, 12);
+        compare(model.dirty, false);
+        compare(puts.length, 1);
+    }
+
+    function test_a_refused_save_keeps_the_edits() {
+        const f = createPage({
+            "PUT /api/user/audio-preferences/": function() { return testCase.errorResponse(500, "The disk is full."); }
+        });
+        const model = f.page.model;
+        tryVerify(function() { return model.prefsLoaded; });
+        model.setMasterGain(4);
+        f.page.savePreferences();
+        tryCompare(model, "saveError", "The disk is full.");
+        compare(model.masterGain, 4);
+        compare(model.dirty, true);
+        compare(model.prefsError, "");
+        compare(findNamed(f.page, "equalizerSaveButton").enabled, true);
     }
 
     function test_a_band_slider_moves_with_the_mouse() {
@@ -1202,8 +1261,8 @@ TestCase {
         tryVerify(function() { return page.model.profilesLoaded; });
         const folder = StandardPaths.writableLocation(StandardPaths.TempLocation) + "/";
         page.openExportDialog("profile-1", "baander");
-        compare(page.exportFileName(), "Desk _ evening.json");
-        const file = folder + Date.now() + "-" + encodeURIComponent(page.exportFileName());
+        compare(page.exportFile, "Desk _ evening.json");
+        const file = folder + Date.now() + "-" + encodeURIComponent(page.exportFile);
         page.saveExportFile(file);
         compare(page.exportError, "");
         verify(page.exportStatus.indexOf("evening.json") >= 0);
@@ -1214,16 +1273,18 @@ TestCase {
         page.closeExportDialog();
 
         page.importProfileFile(file);
+        tryCompare(page.model, "profilesBusy", false);
         compare(page.importFileError, "");
         compare(posts.length, 1);
         compare(posts[0].name, "Desk / evening");
         compare(posts[0].icon, "monitor");
-        compare(JSON.stringify(posts[0].payload), JSON.stringify(settings));
+        compare(posts[0].payload, settings);
 
         // A correction file has no name of its own.
         const correction = folder + Date.now() + "-correction.txt";
         verify(page.files.writeText(correction, "Preamp: -3 dB\nFilter 1: ON PK Fc 1000 Hz Gain 4 dB Q 1.2\n").ok);
         page.importProfileFile(correction);
+        tryCompare(page.model, "profilesBusy", false);
         compare(posts.length, 2);
         verify(posts[1].name.endsWith("-correction"));
         compare(posts[1].payload.filters.length, 1);
@@ -1234,6 +1295,7 @@ TestCase {
             format: "baander-eq-profile", schemaVersion: 1, name: "Old", icon: "custom", settings: { masterGain: 3 }
         })).ok);
         page.importProfileFile(archived);
+        tryCompare(page.model, "profilesBusy", false);
         compare(posts.length, 3);
         compare(posts[2].archivedLegacyPayload.masterGain, 3);
         compare(posts[2].payload, undefined);
@@ -1241,13 +1303,13 @@ TestCase {
         const invalid = folder + Date.now() + "-invalid.txt";
         verify(page.files.writeText(invalid, "Preamp: -3 dB\nReverb: ON\n").ok);
         page.importProfileFile(invalid);
-        verify(page.importFileError.indexOf("Line 2") >= 0);
+        tryVerify(function() { return page.importFileError.indexOf("Line 2") >= 0; });
         verify(findNamed(page, "equalizerImportFileError").visible);
         page.importProfileFile(folder + "does-not-exist.json");
         verify(page.importFileError.length > 0);
         verify(page.files.writeText(invalid, "x".repeat(70000)).ok);
         page.importProfileFile(invalid);
-        verify(page.importFileError.indexOf("64 KiB") >= 0);
+        tryVerify(function() { return page.importFileError.indexOf("64 KiB") >= 0; });
         compare(posts.length, 3);
     }
 
@@ -1292,18 +1354,23 @@ TestCase {
         outputBox.optionSelected("pipewire/speakers");
         compare(page.outputFormOutputKey, "pipewire/speakers");
         compare(page.outputFormLabel, "Speakers");
+        page.assignOutput();
+        tryVerify(function() { return page.outputError.indexOf("Choose a profile") >= 0; });
+        compare(callsMatching(f.api, "POST", "/api/devices"), 0);
         page.outputFormProfileId = "profile-1";
         page.assignOutput();
-        compare(posts.length, 1);
+        tryVerify(function() { return posts.length === 1; });
+        tryCompare(page.model, "outputsBusy", false);
         compare(posts[0].devicePublicId, "device-9");
         compare(posts[0].outputKey, "pipewire/speakers");
         compare(outputs.refreshCount, 1);
         compare(callsMatching(f.api, "POST", "/api/devices"), 1);
 
         page.assignOutput();
+        tryCompare(outputs, "refreshCount", 2);
         compare(callsMatching(f.api, "POST", "/api/devices"), 1);
         page.deleteOutputAssignment("assign-1");
-        compare(outputs.refreshCount, 3);
+        tryCompare(outputs, "refreshCount", 3);
     }
 
     function test_the_visualizer_shows_the_measured_signal() {

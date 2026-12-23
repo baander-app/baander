@@ -11,6 +11,7 @@ add_executable(baander_client_tests
     app/personal_client_test.cpp
     app/registry_test.cpp
     app/search_names_test.cpp
+    app/settings_names_test.cpp
     auth/account_session_test.cpp
     auth/device_flow_test.cpp
     auth/device_identity_test.cpp
@@ -84,6 +85,10 @@ add_executable(baander_client_tests
     playback/song_lookup_test.cpp
     playback/track_sources_test.cpp
     playback/video_title_test.cpp
+    settings/account_test.cpp
+    settings/equalizer_files_test.cpp
+    settings/equalizer_test.cpp
+    settings/sidebar_test.cpp
 )
 target_link_libraries(baander_client_tests PRIVATE baander::client)
 target_include_directories(baander_client_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ../src)
