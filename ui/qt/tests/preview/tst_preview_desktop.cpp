@@ -1,4 +1,4 @@
-#include "preview_installation.h"
+#include "preview_account.h"
 #include "preview_origin.h"
 
 #include "app/app_controller.h"
@@ -6,6 +6,7 @@
 #include "desktop/desktop_downloads.h"
 #include "desktop/desktop_live.h"
 
+#include <QBuffer>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QImage>
@@ -18,35 +19,13 @@ using namespace Qt::StringLiterals;
 using namespace baander;
 using namespace baander::desktop;
 using namespace desktop_test;
+using preview_test::Installation;
 using preview_test::kTimeoutMs;
 using preview_test::openPreview;
 
 namespace {
 
 const QString kFilm = u"Qt Check Film"_s;
-
-/** An installation that asks the server directly as well. */
-struct Installation : preview_test::Installation
-{
-    using preview_test::Installation::Installation;
-
-    core::ApiResponse request(const QByteArray &method, const QString &path, const QJsonObject &body = {})
-    {
-        core::ApiRequest request;
-        request.method = method;
-        request.path = path;
-        if (!body.isEmpty()) {
-            request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
-            request.contentType = "application/json";
-        }
-        auto answer = std::make_shared<std::optional<core::ApiResponse>>();
-        auth->apiClient()->send(request, [answer](const core::ApiResponse &response) { *answer = response; });
-        waitUntil([&] { return answer->has_value(); }, kTimeoutMs);
-        return answer->value_or(core::ApiResponse{});
-    }
-
-    QJsonValue data(const QString &path) { return request("GET", path).json.object().value(u"data"_s); }
-};
 
 bool announced(const QSignalSpy &changed, const QString &family)
 {
@@ -449,6 +428,75 @@ private slots:
         QVERIFY(first_->request("DELETE", u"/api/downloads/"_s + id).ok);
     }
 
+    /** No screen shows the downloads: the client reads their list by itself and fetches the finished file. */
+    void aConvertedDownloadArrivesByItselfWithItsTracksAndItsCover()
+    {
+        if (film_.isEmpty()) QSKIP("The preview has no film named Qt Check Film; see ui/qt/README.md.");
+        using client::Json;
+        const QString movieId = film_.value(u"publicId"_s).toString();
+        const std::string videoId = core::toCore(film_.value(u"defaultVideoPublicId"_s).toString());
+        Installation administrator(origin_);
+        QVERIFY2(administrator.signIn(u"admin"_s), qPrintable(administrator.auth->errorMessage()));
+        const QString poster = u"/api/movies/"_s + movieId + u"/artwork/poster"_s;
+        const auto removePoster = qScopeGuard([&] { administrator.request("DELETE", poster); });
+        const core::ApiResponse uploaded = administrator.send("POST", poster, posterForm(), "multipart/form-data; boundary=qtcheck");
+        QVERIFY2(uploaded.ok, uploaded.body.constData());
+
+        preview_test::Account member(origin_, u"user"_s);
+        QVERIFY2(member.signedIn, qPrintable(member.installation.auth->errorMessage()));
+        // The first download registers the computer.
+        const auto forgetDevice = qScopeGuard([&] {
+            for (const QJsonValue &device : member.installation.data(u"/api/devices"_s).toArray()) {
+                if (device.toObject().value(u"deviceId"_s).toString() != member.downloads.deviceId()) continue;
+                member.installation.request("DELETE", u"/api/devices/"_s + device.toObject().value(u"publicId"_s).toString());
+            }
+        });
+        const auto choices = member.call("downloads.choices", Json::object({{"video", videoId}}));
+        QVERIFY(choices.has_value());
+        Json audio = Json::array();
+        for (const Json &track : choices->value["audioTracks"].items()) audio.append(track["streamIndex"]);
+        Json subtitles = Json::array();
+        for (const Json &track : choices->value["subtitleTracks"].items()) subtitles.append(track["key"]);
+        const Json change = Json::object({{"original", false}, {"videoCodec", "h264"}, {"qualityLevel", 1}, {"audioStreams", audio}, {"subtitles", subtitles}});
+        const auto form = member.call("downloads.form", Json::object({{"choices", choices->value}, {"change", change}}));
+        QVERIFY(form.has_value());
+        QVERIFY2(form->value["selection"].isObject(), form->value.dump().c_str());
+        const auto created = member.call("downloads.create", Json::object({
+            {"video", videoId}, {"selection", form->value["selection"]}, {"title", core::toCore(kFilm)}, {"titleKind", "movie"}, {"titleId", core::toCore(movieId)},
+        }));
+        QVERIFY2(created.has_value(), created.has_value() ? "" : created.error().message.c_str());
+        const std::string id = created->value["id"].string();
+        const auto deleteDownload = qScopeGuard([&] { std::ignore = member.call("downloads.delete", Json::object({{"downloadId", id}})); });
+
+        const auto stored = [&] { return member.downloads.download(core::toQt(id)); };
+        QTRY_COMPARE_WITH_TIMEOUT(stored().value(u"status"_s).toString(), u"ready"_s, 240'000);
+        QCOMPARE(stored().value(u"original"_s).toBool(), false);
+        QCOMPARE(stored().value(u"fileName"_s).toString(), u"Qt Check Film (2020).mp4"_s);
+        QFile file(stored().value(u"path"_s).toString());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray contents = file.readAll();
+        const QString path = u"/api/downloads/"_s + core::toQt(id);
+        QCOMPARE(QString::fromLatin1(QCryptographicHash::hash(contents, QCryptographicHash::Sha256).toHex()),
+                 member.installation.data(path).toObject().value(u"sha256"_s).toString());
+        QTRY_COMPARE_WITH_TIMEOUT(member.installation.data(path).toObject().value(u"state"_s).toString(), u"fetched"_s, kTimeoutMs);
+        QVERIFY2(contents.contains("covr"), "The file has no cover.");
+        QVERIFY2(contents.contains("\xA9nam"), "The file has no title.");
+
+        app::AppController controller(appOptions(member.installation));
+        controller.videoEngine().setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s}});
+        controller.setDesktopMode(true);
+        controller.playDownload(stored());
+        QTRY_VERIFY2_WITH_TIMEOUT(controller.videoEngine().position() > 0.5, qPrintable(controller.videoError()), kTimeoutMs);
+        const auto languages = [](const QVariantList &tracks) {
+            QStringList found;
+            for (const QVariant &track : tracks) found << track.toMap().value(u"language"_s).toString();
+            return found;
+        };
+        QCOMPARE(languages(controller.videoSession().audioTracks()), (QStringList{u"eng"_s, u"dan"_s}));
+        QCOMPARE(languages(controller.videoSession().subtitleTracks()), QStringList{u"eng"_s});
+        QCOMPARE(controller.videoSession().chapters().size(), 2);
+    }
+
 private:
     /** An installation's player on its own live connection. */
     struct Player
@@ -468,6 +516,19 @@ private:
         DesktopLive live;
         std::unique_ptr<app::AppController> controller;
     };
+
+    /** A form that uploads a picture named `image`. */
+    static QByteArray posterForm()
+    {
+        QImage picture(200, 300, QImage::Format_RGB32);
+        picture.fill(Qt::darkCyan);
+        QByteArray png;
+        QBuffer buffer(&png);
+        buffer.open(QIODevice::WriteOnly);
+        picture.save(&buffer, "PNG");
+        return "--qtcheck\r\nContent-Disposition: form-data; name=\"image\"; filename=\"poster.png\"\r\nContent-Type: image/png\r\n\r\n"
+            + png + "\r\n--qtcheck--\r\n";
+    }
 
     static app::AppOptions appOptions(const Installation &installation)
     {

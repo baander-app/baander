@@ -1,9 +1,5 @@
-#include "preview_installation.h"
+#include "preview_account.h"
 #include "preview_origin.h"
-
-#include "desktop/desktop_client.h"
-#include "desktop/desktop_downloads.h"
-#include "desktop/desktop_live.h"
 
 #include <QTest>
 #include <QUuid>
@@ -15,46 +11,10 @@
 using namespace Qt::StringLiterals;
 using namespace baander;
 using client::Json;
+using preview_test::Account;
 using preview_test::kTimeoutMs;
 
 namespace {
-
-/** An account that is signed in on the preview, with the names of its client. */
-struct Account
-{
-    Account(const QUrl &server, const QString &name)
-        : installation(server)
-        , signedIn(installation.signIn(name))
-        , live(installation.auth.get())
-        , downloads(installation.auth.get(), {.defaultFolder = installation.directory.filePath(u"Videos"_s), .deviceCapabilities = [] {
-            return QVariantMap{
-                {u"containers"_s, QStringList{u"mp4"_s, u"matroska"_s}},
-                {u"videoCodecs"_s, QStringList{u"h264"_s, u"hevc"_s, u"av1"_s}},
-                {u"audioCodecs"_s, QStringList{u"aac"_s, u"flac"_s, u"opus"_s}},
-                {u"maxBitDepth"_s, 10},
-                {u"screenClass"_s, u"desktop"_s},
-            };
-        }})
-        , names(installation.auth.get(), &live, &downloads, nullptr)
-    {}
-
-    client::NamedOutcome call(const char *name, Json parameters = Json::object())
-    {
-        std::optional<client::NamedOutcome> outcome;
-        const client::Connection running = names.registry().call(name, {.parameters = std::move(parameters)}, [&outcome](client::NamedOutcome answer) {
-            outcome = std::move(answer);
-        });
-        desktop_test::waitUntil([&] { return outcome.has_value(); }, kTimeoutMs);
-        if (!outcome) return std::unexpected(client::failure("no_answer", "There was no answer."));
-        return std::move(*outcome);
-    }
-
-    preview_test::Installation installation;
-    bool signedIn;
-    desktop::DesktopLive live;
-    desktop::DesktopDownloads downloads;
-    desktop::DesktopClient names;
-};
 
 /** moc reads raw strings like code and misses the class when one holds two slashes or a digraph such as `<` before `%`. */
 QString text(const char *json) { return QString::fromUtf8(json); }
@@ -467,7 +427,12 @@ private slots:
 
     void aMemberKeepsFavorites()
     {
+        QStringList missing;
         for (const std::string kind : {"song", "album", "artist", "movie"}) {
+            if (!ids_.contains(QString::fromStdString(kind))) {
+                missing << QString::fromStdString(kind) + u's';
+                continue;
+            }
             const Json id = ids_[QString::fromStdString(kind)].toStdString();
             const Json item = Json::object({{"kind", kind}, {"publicId", id}});
             for (const bool favorite : {true, false}) {
@@ -482,12 +447,14 @@ private slots:
                 QCOMPARE(std::ranges::contains(list->value["rows"].items(), id, [](const Json &row) { return row["publicId"]; }), favorite);
             }
         }
+        if (!missing.isEmpty()) QSKIP(qPrintable(u"The preview has no %1."_s.arg(missing.join(u" and no "_s))));
     }
 
     void aMemberKeepsAPlaylist()
     {
         const auto songs = member_->call("library.songs", json(text(R"({"limit": 3})")));
         VERIFY_CALL(songs);
+        if (songs->value["rows"].items().size() < 2) QSKIP("The preview has fewer than two songs.");
         const Json first = songs->value["rows"].at(0)["publicId"];
         const Json second = songs->value["rows"].at(1)["publicId"];
         const auto created = member_->call("playlists.create", Json::object({{"name", unique().toStdString()}, {"songIds", Json::array({first})}}));
@@ -599,6 +566,7 @@ private slots:
     /** The draft saves by itself; its news tell when the server has the edit. */
     void anEditOfASong()
     {
+        if (!ids_.contains(u"song"_s)) QSKIP("The preview has no songs.");
         std::vector<Json> news;
         const client::Connection heard = administrator_->names.registry().watch("metadata.news", {}, [&news](const client::NamedOutcome &outcome) {
             if (outcome) news.push_back(outcome->value);
@@ -643,6 +611,7 @@ private slots:
 
     void aRoomAndItsParty()
     {
+        if (!ids_.contains(u"song"_s)) QSKIP("The preview has no songs.");
         const auto room = administrator_->call("party.createRoom", Json::object({{"name", unique().toStdString()}}));
         VERIFY_CALL(room);
         const Json roomId = room->value["publicId"];

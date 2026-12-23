@@ -19,8 +19,6 @@ In this order (2026-12-23):
    calibration and measurements, then U21, which ends the plan. The quality levels are
    set. The finished files of the software encoders, the start and yield times and the
    Dolby Vision conversion are still to be measured.
-   Open beside them: a run of the desktop client against a real server for the subtitles,
-   tags, covers and background fetching that converted downloads have gained.
 2. U11 of the [test runner
    consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
    job selection in `ci.yaml`. It waits for a passing scheduled full run and for a third
@@ -111,8 +109,6 @@ Seen before and not reproduced:
   `worker-chromium` (run 49071018087).
 - `WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`:
   a lock timeout with ten local lanes.
-- `MediaWorkerRunnerTest::testSerialAudioJobsReuseOneSlotWithIncreasingLaunchGenerations`
-  launches 65 PHP children against a 10-second deadline and fails under host load.
 - `AudioTranscodeStreamTest::testEachSupportedFormatProducesItsCodec` failed in a local
   CI run before 2026-11-28; not rerun.
 - Frontend coverage run 45653910522: four `waitFor` failures in three files. CI runs

@@ -426,9 +426,11 @@ playlist and the other must hear of it, and also of a song that `admin@baander.t
 plays a film and a song through mpv without a picture or sound, checks the position and the play that the server
 recorded, moves a song from one installation to the other and back, has the member follow a party that the
 administrator hosts, and downloads the film and verifies its checksum.
-It plays that file signed out and expects the film to be marked as watched after the next sign-in. It removes its
-playlist, download, device and position and restores the song's title again. The film tests skip unless the preview
-has this film:
+It plays that file signed out and expects the film to be marked as watched after the next sign-in. It also gives the
+film a poster and prepares a converted download with every audio and subtitle track. No screen is open: the client has
+to fetch the finished file by itself, and the file must hold the poster, the title, the tracks and the chapters. The
+preview needs `transcode.enabled` for that. The test removes its playlist, downloads, device, position and poster and
+restores the song's title again. The film tests skip unless the preview has this film:
 
 ```sh
 make exec cmd="sh ui/qt/tests/preview/make-check-film.sh /storage/media/qt-check"
