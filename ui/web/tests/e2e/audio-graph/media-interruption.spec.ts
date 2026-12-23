@@ -57,7 +57,6 @@ interface MediaEventRecord {
 interface MediaState {
   events: MediaEventRecord[]
   now: number
-  openedAt: number
   lastAdvanceAt: number
   time: number
   maxTime: number
@@ -343,7 +342,6 @@ function installMediaProbe(): void {
       return {
         events: [...events],
         now: performance.now(),
-        openedAt,
         lastAdvanceAt,
         time: audio.currentTime,
         maxTime,
@@ -493,7 +491,7 @@ for (const engine of [chromium, firefox, webkit]) {
         if (testCase.cut === 'clean') {
           continue
         }
-        const afterCut = settled.events.filter(event => event.at > beforeCut.now - beforeCut.openedAt)
+        const afterCut = settled.events.slice(beforeCut.events.length)
         expect.soft(
           afterCut.some(event => event.type === 'error' || event.type === 'waiting' || event.type === 'stalled'),
           `${testCase.id} reported an error or a stall`,
@@ -535,14 +533,14 @@ for (const engine of [chromium, firefox, webkit]) {
       // WebKit resets currentTime to 0 on a network error, then pauses.
       await server.goDown()
       const interrupted = await Promise.all(pages.map(async (page, index) => {
-        const since = playing[index].now - playing[index].openedAt
-        const isSignal = (event: MediaEventRecord) => event.at > since
-          && ['error', 'waiting', 'stalled', 'ended'].includes(event.type)
-        const signalled = await waitFor(page, current => current.events.some(isSignal), 10_000)
+        // The event log only grows, and WebKit can report the reset within the clock tick of the cut.
+        const signal = (current: MediaState) => current.events.slice(playing[index].events.length)
+          .find(event => ['error', 'waiting', 'stalled', 'ended'].includes(event.type))
+        const signalled = await waitFor(page, current => signal(current) !== undefined, 10_000)
         await page.evaluate(() => window.mediaProbe.pause())
 
         return {
-          signal: signalled.events.find(isSignal)?.type ?? 'none',
+          signal: signal(signalled)?.type ?? 'none',
           error: signalled.error,
           elementTime: round(signalled.time),
           saved: signalled.maxTime,
