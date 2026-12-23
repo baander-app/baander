@@ -13,9 +13,10 @@ use InvalidArgumentException;
  * encoder takes as `-global_quality`, which counts to 255 for AV1 and to 51 for H.264. A lower value
  * means a higher quality on every scale here.
  *
- * libx264's steps of three around its default CRF 23 define the levels. Each other encoder has the
- * values whose mean VMAF over the calibration titles comes closest to libx264's at the same level;
- * scripts/download-calibration measures them. An encoder without values makes no quality downloads.
+ * libx264's steps of three around its default CRF 23 define the levels. Each other encoder's mean VMAF
+ * over the calibration titles lies within 1.1 points of libx264's at the same level, which
+ * scripts/download-calibration measures. Closing that gap at the two highest levels would take
+ * libsvtav1 45% and 72% more bits than libx264. An encoder without values makes no quality downloads.
  */
 final class QualityLevels
 {
@@ -30,7 +31,7 @@ final class QualityLevels
         'libx264' => [29, 26, 23, 20, 17],
         'libx265' => [29, 26, 23, 19, 16],
         'libsvtav1' => [44, 36, 28, 20, 15],
-        'libvvenc' => [38, 35, 32, 29, 26],
+        'libvvenc' => [32, 30, 27, 25, 23],
         'h264_vaapi' => [28, 25, 22, 19, 17],
         'av1_vaapi' => [123, 99, 71, 47, 30],
     ];

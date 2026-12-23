@@ -16,8 +16,9 @@ In this order (2026-12-23):
 
 1. Offline downloads with quality control
    ([plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)): U20, the
-   calibration and measurements, then U21, which ends the plan. The quality levels are set
-   from three of the five calibration titles so far, and VVC keeps its documented default.
+   calibration and measurements, then U21, which ends the plan. The quality levels are
+   set. The finished files of the software encoders, the start and yield times and the
+   Dolby Vision conversion are still to be measured.
    Open beside them: a run of the desktop client against a real server for the subtitles,
    tags, covers and background fetching that converted downloads have gained, and
    burned-in subtitles on a VAAPI encoder in a test.
