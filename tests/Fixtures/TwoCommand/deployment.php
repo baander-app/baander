@@ -70,6 +70,10 @@ const COST_TRACK_SECONDS = 600;
 const LOAD_VIDEO = '/media/source/load-1080p.mkv';
 const LOAD_VIDEO_SECONDS = 120;
 const LOAD_TRACK_SECONDS = 600;
+// How often a native client renews its stream; the expiry of abandoned sessions counts missed renewals.
+const RENEWAL_SECONDS = 30;
+// Longer than the browser checkpoints between two phases may take.
+const KEEP_PLAYING_SECONDS = 600;
 
 function ensure(bool $condition, string $message): void
 {
@@ -995,6 +999,17 @@ if ($mode === 'prepare') {
     $result = ['attachments' => count($requests), 'uniqueSessions' => array_unique($sessions) |> count(...), 'video' => videoEvidence($decoded), 'dash' => $dash, 'signedDeliveryExpiry' => $expiry, 'audioBytes' => strlen($audio->body), 'audioSeconds' => $audioSeconds, 'audioWorkerBoot' => $audioRow['worker_boot_id'], 'imageStatus' => $converted->status(), 'recommendationStatus' => $recommendation->status()];
 } elseif ($mode === 'dash') {
     $result = verifyDash($client(), state());
+} elseif ($mode === 'keep-playing') {
+    $state = state(); $auth = $client();
+    $renewals = intdiv(KEEP_PLAYING_SECONDS, RENEWAL_SECONDS);
+    for ($renewal = 0; $renewal < $renewals; ++$renewal) {
+        $signed = twoCommandExchange($auth, '/api/stream/sign', 'POST', [
+            'requestId' => $state['requestId'], 'jobIds' => [$state['job']], 'path' => '/api/transcode/' . $state['video'] . '/master.m3u8', 'refresh' => true,
+        ])->complete();
+        ensure($signed->status() === 200, 'Stream renewal failed: ' . $signed->body);
+        sleep(RENEWAL_SECONDS);
+    }
+    $result = ['renewals' => $renewals];
 } elseif (in_array($mode, ['seek-paused', 'resume', 'pause-absent', 'cancel'], true)) {
     $state = state(); $auth = $client();
     if ($mode === 'seek-paused' || $mode === 'pause-absent') {

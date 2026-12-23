@@ -264,6 +264,9 @@ final readonly class OperatorScenario
             static fn(array $process): bool => str_ends_with($process['arguments'][0], 'ffmpeg') && in_array('/media/source/video.mkv', $process['arguments'], true),
         );
         $this->qualification->expect(count($video) === 1, 'Concurrent attachments must have exactly one actual video encoder');
+        // Replacing the web container ends this player; until then the browser checkpoints outlast
+        // the 150 seconds without a renewal that end a native client's session.
+        $this->qualification->docker(['exec', '--detach', $s->webName, 'php', 'tests/Fixtures/TwoCommand/deployment.php', 'keep-playing']);
         $this->qualification->checkpoint('attached');
         if ($this->qualification->configuration->browserControls) {
             $this->qualification->checkpoint('client-controls');
