@@ -1017,15 +1017,19 @@ TestCase {
             "GET /api/devices/dev-1/download-presets": ok(envelope([{ id: "p-1", name: "Travel", isDefault: true }]))
         });
         verify(menuIds(host.menu).indexOf("download") < 0);
-        host.menu.downloads = createTemporaryObject(fakeDownloadsComponent, testCase);
+        const service = createTemporaryObject(fakeDownloadsComponent, testCase);
+        host.menu.client.downloads = service;
+        host.menu.downloads = service;
         host.menu.menu.close();
         tryCompare(host.menu.menu, "visible", false);
         host.menu.openAt(host, 20, 30);
+        tryVerify(() => menuIds(host.menu).indexOf("downloadPreset") >= 0);
         const ids = menuIds(host.menu);
         compare(ids.slice(ids.indexOf("download"), ids.indexOf("download") + 2), ["download", "downloadPreset"]);
         compare(host.menu.download.target(), row.target);
         host.menu.trigger("download");
         tryCompare(host.menu.download.dialog, "opened", true);
+        tryVerify(() => host.api.requestsFor("POST", "/api/downloads/choices").length === 1);
         compare(host.api.requestsFor("POST", "/api/downloads/choices")[0].body.video, row.target.videoId);
         host.menu.download.dialog.close();
     }

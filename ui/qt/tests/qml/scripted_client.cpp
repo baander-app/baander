@@ -1,8 +1,11 @@
 #include "scripted_client.h"
 
+#include "scripted_downloads.h"
+
 #include "core/bridge/convert.h"
 #include "core/bridge/qt_loop_host.h"
 #include "desktop/client_script.h"
+#include "baander/client/app/download_names.h"
 #include "baander/client/app/server_names.h"
 #include "baander/client/auth/session_store.h"
 
@@ -120,6 +123,15 @@ void ScriptedClient::setServer(const QJSValue &server)
 {
     server_ = server;
     emit serverChanged();
+}
+
+void ScriptedClient::setDownloads(const QJSValue &downloads)
+{
+    downloadService_ = downloads;
+    // The names before go with the files that they ask.
+    const auto before = std::exchange(downloads_, std::make_unique<ScriptedDownloads>(downloads));
+    client::addDownloadNames(registry_, core::appLoop(), session_.api(), live_, *downloads_, downloads_->device());
+    emit downloadsChanged();
 }
 
 void ScriptedClient::setFamilies(const QStringList &families)

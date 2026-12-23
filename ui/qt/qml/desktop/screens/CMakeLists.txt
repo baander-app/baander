@@ -1,4 +1,3 @@
-set_source_files_properties(downloads/DownloadText.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_library(desktop_screens STATIC)
 qt_add_qml_module(desktop_screens
     URI Baander.Desktop.Screens
@@ -158,10 +157,8 @@ qt_add_qml_module(desktop_screens
         settings/DesktopPreferencesSync.qml
         downloads/DownloadActions.qml
         downloads/DownloadDialog.qml
-        downloads/DownloadRequests.qml
         downloads/DownloadRow.qml
         downloads/DownloadsPage.qml
-        downloads/DownloadText.qml
         downloads/PresetPicker.qml
         party/PartyInvitationsPage.qml
         party/PartyRoomsPage.qml

@@ -101,10 +101,10 @@ void AccountDownloads::show(std::optional<DownloadAccount> account)
     refresh();
 }
 
-const DownloadRow *AccountDownloads::find(std::string_view downloadId) const
+const DownloadRow *LocalDownloads::find(std::string_view downloadId) const
 {
-    const auto found = std::ranges::find(rows_, downloadId, &DownloadRow::downloadId);
-    return found == rows_.end() ? nullptr : &*found;
+    const auto found = std::ranges::find(rows(), downloadId, &DownloadRow::downloadId);
+    return found == rows().end() ? nullptr : &*found;
 }
 
 void AccountDownloads::rememberTitle(std::string_view downloadId, DownloadTitle title)

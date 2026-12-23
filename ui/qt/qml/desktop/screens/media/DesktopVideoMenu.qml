@@ -206,7 +206,7 @@ Item {
 
     DownloadActions {
         id: downloadHelper
-        api: root.api
+        client: root.client
         downloads: root.downloads
         videoId: root.video ? String(root.video.publicId) : ""
         title: String((root.item && root.item.fileName) || root.title)

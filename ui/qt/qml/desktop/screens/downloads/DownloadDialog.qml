@@ -6,13 +6,13 @@ import Baander.Desktop.Components
 /**
  * Starts the download of one video: resolution, codec, rate, audio and HDR as the server offers them
  * to this computer, with the reason of every refused choice, a size estimate that follows the
- * selection, and the device's presets. Any change by hand leaves the preset in use.
+ * selection, and the device's presets. What the choices mean is the client core's `downloads.form`.
  */
 Popup {
     id: root
     objectName: "downloadDialog"
 
-    property DownloadRequests requests: null
+    property var client: null
     property string videoId: ""
     /** `title`, `titleKind` and `titleId`, kept with the download for its file name and offline progress. */
     property var title: ({})
@@ -24,66 +24,48 @@ Popup {
     property string choicesError: ""
     property var choices: null
 
-    property bool original: false
-    property string resolution: ""
-    property string videoCodec: ""
-    property string rateMode: "quality"
-    property int qualityLevel: 3
-    property string bitrateText: "8"
-    property string sizeText: "2"
-    property bool keepHdr: false
-    property var audioStreams: []
-    property string subtitleKey: ""
-    property bool burnIn: false
-    property string presetId: ""
+    readonly property var noForm: ({
+        form: { original: false, resolution: "", videoCodec: "", qualityLevel: 3, bitrateText: "", sizeText: "", keepHdr: false,
+                audioStreams: [], subtitleKey: "", burnIn: false, presetId: "" },
+        rateMode: "quality", originalAvailable: false, originalNote: "", hdrAvailable: false, hdrNote: "", qualityLevels: [],
+        resolutionsNotes: [], codecsNotes: [], rateModesNotes: [], problem: "", selection: null, presetChoices: null
+    })
+    /** The form as the core describes it. */
+    property var described: root.noForm
+    /** Its options. Each is set anew only when it changes, so that a control keeps its focus. */
+    property var resolutions: []
+    property var codecs: []
+    property var rateModes: []
+    property var audioTracks: []
+    property var subtitles: []
 
-    /** `idle`, `loading`, `ready` or `error`; while loading, `estimate` holds the queue position or progress. */
-    property string estimateState: "idle"
-    property string estimateError: ""
-    property var estimate: null
+    readonly property var form: root.described.form
+    readonly property string resolution: root.form.resolution
+    readonly property string videoCodec: root.form.videoCodec
+    readonly property var audioStreams: root.form.audioStreams
+    readonly property string presetId: root.form.presetId
+
+    /** `idle`, `loading`, `ready` or `error`. */
+    readonly property string estimateState: !estimate.active ? "idle" : estimate.loading ? "loading"
+        : estimate.errorMessage.length > 0 ? "error" : "ready"
+    /** How far the estimate of this selection is, or its result. */
+    readonly property var estimated: root.estimateState === "idle" || !estimate.state || estimate.state.loading !== estimate.loading
+        ? null : estimate.state.value
 
     property bool starting: false
     property string errorText: ""
     /** Counts the requests whose earlier answers no longer matter. */
     property int choicesSerial: 0
-    property int estimateSerial: 0
 
-    readonly property var codecEntry: root.choices
-        ? root.choices.codecs.find(entry => entry.codec === root.videoCodec) || null : null
-    readonly property var rateModeChoices: root.codecEntry
-        ? (root.keepHdr ? root.codecEntry.hdr.rateModes : root.codecEntry.rateModes) : []
-    /** The chosen rate mode, or the first one the codec and HDR choice allow. */
-    readonly property string effectiveRateMode: {
-        const allowed = root.rateModeChoices.filter(entry => entry.available);
-        if (allowed.length === 0 || allowed.some(entry => entry.mode === root.rateMode)) return root.rateMode;
-        return allowed[0].mode;
-    }
-    readonly property var subtitle: root.choices
-        ? root.choices.subtitleTracks.find(track => track.key === root.subtitleKey) || null : null
-    /** Why the selection cannot be sent yet. */
-    readonly property string selectionProblem: root.findProblem()
-    readonly property var selection: root.buildSelection()
-    readonly property string selectionKey: root.selection ? JSON.stringify(root.selection) : ""
-    readonly property var presetChoices: root.buildPresetChoices()
-    readonly property string targetDeviceId: root.otherDeviceId || (root.requests ? root.requests.deviceId : "")
-    readonly property var deviceOptions: {
-        const others = root.requests ? root.requests.devices.filter(device => device.publicId !== root.requests.deviceId) : [];
-        return [{ label: "This computer", value: "" }].concat(others.map(
-            device => ({ label: String(device.name || device.publicId), value: String(device.publicId) })));
-    }
-    readonly property double freeBytes: root.requests && root.requests.downloads ? root.requests.downloads.freeBytes : -1
-    readonly property double estimatedBytes: root.estimateState === "ready" && root.estimate
-        && root.estimate.estimatedBytes !== null ? Number(root.estimate.estimatedBytes) : -1
+    readonly property var deviceOptions: [{ label: "This computer", value: "" }].concat(
+        presetPicker.devices.filter(device => !device.isThis).map(device => ({ label: device.name, value: device.publicId })))
     readonly property bool canStart: root.choicesState === "ready" && !root.starting
-        && (root.presetId.length > 0 || root.selection !== null)
+        && (root.presetId.length > 0 || root.described.selection !== null)
 
     readonly property alias presets: presetPicker
     readonly property alias resolutionBox: resolutionBox
     readonly property alias audioRepeater: audioRepeater
     readonly property alias startButton: startButton
-
-    /** The server created the download `row`. */
-    signal started(var row)
 
     parent: Overlay.overlay
     modal: true
@@ -101,25 +83,21 @@ Popup {
         radius: DesktopTheme.radius.xl
     }
 
-    onClosed: {
-        root.choicesSerial += 1;
-        root.dropEstimate();
-    }
-    onSelectionKeyChanged: root.requestEstimate(400)
+    onClosed: root.choicesSerial += 1
 
     /**
-     * Opens for `target`, which holds `videoId`, `title`, `titleKind` and `titleId`. `reason` is the
-     * server's code when it refused to start the download from a preset.
+     * Opens for `target`, which holds `videoId`, `title`, `titleKind` and `titleId`. `problem` says why the
+     * server refused to start the download from a preset.
      */
-    function openFor(target, reason) {
+    function openFor(target, problem) {
         root.videoId = String(target.videoId);
         root.title = { title: target.title || "", titleKind: target.titleKind || "", titleId: target.titleId || "" };
         root.otherDeviceId = "";
         root.choices = null;
+        root.described = root.noForm;
         root.starting = false;
-        root.errorText = reason ? DownloadText.reason(reason) + "." : "";
+        root.errorText = problem;
         root.open();
-        presetPicker.load();
         root.loadChoices();
     }
 
@@ -127,253 +105,80 @@ Popup {
     function loadChoices() {
         const serial = ++root.choicesSerial;
         if (!root.choices) root.choicesState = "loading";
-        const body = { video: root.videoId, device: root.requests.downloads.deviceCapabilities() };
-        root.requests.http.post("/api/downloads/choices", body, function(response) {
+        actions.call("downloads.choices", { video: root.videoId }, function(answer) {
             if (serial !== root.choicesSerial) return;
-            if (!root.requests.http.ok(response)) {
+            if (!answer.ok) {
                 if (root.choices) return;
-                root.choicesError = DownloadText.failure(response, "Could not load the download choices.");
+                root.choicesError = answer.error;
                 root.choicesState = "error";
                 return;
             }
-            const first = root.choices === null;
-            root.choices = root.requests.http.payload(response);
+            const kept = root.choices ? { form: root.form } : {};
+            root.choices = answer.value;
+            root.describe(kept);
             root.choicesState = "ready";
-            if (first) root.selectDefaults();
         });
     }
 
-    function selectDefaults() {
-        const offered = root.choices.resolutions.filter(entry => entry.available);
-        const resolution = offered.find(entry => entry.id === "1080p") || offered.find(entry => entry.id === "source")
-            || offered[offered.length - 1] || root.choices.resolutions[0];
-        const codec = root.choices.codecs.find(entry => entry.available) || root.choices.codecs[0];
-        root.original = false;
-        root.resolution = resolution ? String(resolution.id) : "";
-        root.videoCodec = codec ? String(codec.codec) : "";
-        root.rateMode = "quality";
-        root.qualityLevel = 3;
-        root.bitrateText = "8";
-        root.sizeText = "2";
-        root.keepHdr = false;
-        root.audioStreams = root.streamsFor([]);
-        root.subtitleKey = "";
-        root.burnIn = false;
-        root.presetId = "";
-    }
-
-    /** One track per language, its default one first; without a match the title's default track. */
-    function streamsFor(languages) {
-        const tracks = root.choices.audioTracks;
-        const chosen = languages.map(language => tracks.find(track => track.default && track.language === language)
-                || tracks.find(track => track.language === language))
-            .filter(track => !!track).map(track => track.streamIndex);
-        if (chosen.length > 0) return chosen;
-        const fallback = tracks.find(track => track.default) || tracks[0];
-        return fallback ? [fallback.streamIndex] : [];
-    }
-
-    /** The resolution at or below a preset's that the source and the member's limit allow. */
-    function atCeiling(wanted) {
-        const tiers = root.choices.resolutions.filter(entry => entry.id !== "source");
-        const source = root.choices.resolutions.find(entry => entry.id === "source");
-        const ceiling = tiers.findIndex(entry => entry.id === wanted);
-        const lower = tiers.slice(0, ceiling < 0 ? tiers.length : ceiling + 1).reverse();
-        const wholeFrame = ceiling < 0 || tiers[ceiling].reason === "above_source";
-        const fitting = (wholeFrame && source ? [source] : []).concat(lower)
-            .find(entry => entry.reason !== "above_source" && entry.reason !== "user_cap");
-        return String(fitting ? fitting.id : wanted);
-    }
-
-    /** Shows what the server makes of a preset for this video; its HDR applies to HDR sources only. */
-    function applyPreset(preset) {
-        const wanted = preset.choices;
-        const codec = root.choices.codecs.find(entry => entry.codec === wanted.videoCodec);
-        const subtitle = wanted.subtitleLanguage
-            ? root.choices.subtitleTracks.find(track => track.language === wanted.subtitleLanguage) : null;
-        root.original = false;
-        root.resolution = root.atCeiling(wanted.resolution);
-        root.videoCodec = wanted.videoCodec;
-        root.rateMode = wanted.rateMode;
-        if (wanted.rateMode === "quality") root.qualityLevel = wanted.rateValue;
-        else if (wanted.rateMode === "bitrate") root.bitrateText = String(wanted.rateValue / 1e6);
-        else root.sizeText = String(wanted.rateValue / Math.pow(1024, 3));
-        root.keepHdr = wanted.keepHdr === true && !!codec && codec.hdr.available;
-        root.audioStreams = root.streamsFor(wanted.audioLanguages);
-        root.subtitleKey = subtitle ? String(subtitle.key) : "";
-        root.burnIn = wanted.burnInSubtitles === true;
-        root.presetId = String(preset.id);
-        root.errorText = "";
-    }
-
-    function decimal(text) {
-        // A decimal comma is what several keyboards type.
-        return Number(String(text).trim().replace(",", "."));
-    }
-
-    function rateValue() {
-        if (root.effectiveRateMode === "quality") return root.qualityLevel;
-        if (root.effectiveRateMode === "bitrate") return Math.round(root.decimal(root.bitrateText) * 1e6);
-        return Math.round(root.decimal(root.sizeText) * Math.pow(1024, 3));
-    }
-
-    /** `hint`, or the server's reason when it offers none of `entries`. */
-    function unavailable(entries, hint) {
-        const refused = entries.length > 0 && !entries.some(entry => entry.available);
-        return refused ? DownloadText.reason(entries[0].reason) + "." : hint;
-    }
-
-    function findProblem() {
-        if (!root.choices || root.original) return "";
-        const resolution = root.choices.resolutions.find(entry => entry.id === root.resolution);
-        if (!resolution || !resolution.available) return root.unavailable(root.choices.resolutions, "Choose another resolution.");
-        const codec = root.codecEntry && (root.keepHdr ? root.codecEntry.hdr : root.codecEntry);
-        if (!codec || !codec.available) return root.unavailable(root.choices.codecs, "Choose another video codec.");
-        if (!root.rateModeChoices.some(entry => entry.available)) return root.unavailable(root.rateModeChoices, "");
-        if (!(root.rateValue() >= 1)) return "Enter a number above 0.";
-        if (root.choices.audioTracks.length > 0 && root.audioStreams.length === 0) return "Choose at least one audio track.";
-        return "";
-    }
-
-    function buildSelection() {
-        if (!root.choices || root.selectionProblem.length > 0) return null;
-        if (root.original) return root.choices.original.available ? { original: true } : null;
-        return {
-            original: false,
-            resolution: root.resolution,
-            videoCodec: root.videoCodec,
-            rateMode: root.effectiveRateMode,
-            rateValue: root.rateValue(),
-            audioStreams: root.audioStreams.slice().sort((left, right) => left - right),
-            keepHdr: root.keepHdr
-        };
-    }
-
-    function buildPresetChoices() {
-        if (!root.selection || root.selection.original) return null;
-        const languages = [];
-        for (const stream of root.selection.audioStreams) {
-            const track = root.choices.audioTracks.find(entry => entry.streamIndex === stream);
-            if (track && track.language && languages.indexOf(track.language) < 0) languages.push(track.language);
-        }
-        return {
-            resolution: root.selection.resolution,
-            videoCodec: root.selection.videoCodec,
-            rateMode: root.selection.rateMode,
-            rateValue: root.selection.rateValue,
-            audioLanguages: languages,
-            subtitleLanguage: root.subtitle ? root.subtitle.language : null,
-            burnInSubtitles: root.burnIn,
-            keepHdr: root.selection.keepHdr
-        };
-    }
-
-    function dropEstimate() {
-        root.estimateSerial += 1;
-        estimateTimer.stop();
-        root.estimateState = "idle";
-        root.estimate = null;
-    }
-
-    /** Waits `delay` first, so a number being typed asks once. */
-    function requestEstimate(delay) {
-        root.dropEstimate();
-        if (!root.visible || root.selection === null) return;
-        root.estimateState = "loading";
-        estimateTimer.schedule(delay, function() {
-            const body = {
-                video: root.videoId, device: root.requests.downloads.deviceCapabilities(), selection: root.selection
-            };
-            root.requests.http.post("/api/downloads/estimates", body, root.estimateAnswer(root.estimateSerial));
-        });
-    }
-
-    function estimateAnswer(serial) {
-        return function(response) {
-            if (serial !== root.estimateSerial) return;
-            const answer = root.requests.http.payload(response);
-            if (answer && answer.state === "ready") {
-                root.estimate = answer;
-                root.estimateState = "ready";
-            } else if (answer && (answer.state === "queued" || answer.state === "running")) {
-                root.estimate = answer;
-                estimateTimer.schedule(1000, function() {
-                    root.requests.http.get("/api/downloads/estimates/" + encodeURIComponent(answer.id), {}, root.estimateAnswer(serial));
-                });
-            } else {
-                root.estimateError = answer && answer.reason ? DownloadText.reason(answer.reason) + "."
-                    : DownloadText.failure(response, "The size could not be estimated.");
-                root.estimateState = "error";
+    /** `parameters` of `downloads.form` beside the choices. */
+    function describe(parameters) {
+        actions.call("downloads.form", Object.assign({ choices: root.choices }, parameters), function(answer) {
+            if (!answer.ok) return;
+            root.described = answer.value;
+            for (const name of ["resolutions", "codecs", "rateModes", "audioTracks", "subtitles"]) {
+                if (JSON.stringify(root[name]) !== JSON.stringify(answer.value[name])) root[name] = answer.value[name];
             }
-        };
+        });
     }
 
-    function estimateText() {
-        if (root.estimateState === "error") return root.estimateError;
-        if (root.estimateState === "ready") {
-            return "Estimated size: " + DownloadText.bytes(root.estimate.estimatedBytes);
-        }
-        if (!root.estimate) return "Estimating the size…";
-        return root.estimate.state === "queued"
-            ? "Waiting for a slot… Position " + (root.estimate.queuePosition || 1)
-            : "Measuring sample encodes… " + (root.estimate.progressPercent || 0) + "%";
-    }
+    /** Takes other values for members of the form. A preset is no longer in use then, unless `values` names one. */
+    function change(values) { root.describe({ form: root.form, change: values }); }
 
     function start() {
         if (!root.canStart) return;
         root.starting = true;
         root.errorText = "";
         const opened = root.choicesSerial;
-        const title = root.title;
-        const request = Object.assign({ video: root.videoId, deviceId: root.otherDeviceId },
-                                      root.presetId.length > 0 ? { presetId: root.presetId } : { selection: root.selection });
-        root.requests.withDevice(function(deviceId) {
-            if (deviceId.length === 0) {
-                root.refuse(opened, null, "Could not register this computer for downloads. Try again.");
+        const chosen = root.presetId.length > 0 ? { presetId: root.presetId } : { selection: root.described.selection };
+        const request = Object.assign({ video: root.videoId, deviceId: root.otherDeviceId }, root.title, chosen);
+        actions.call("downloads.create", request, function(answer) {
+            if (!answer.ok) {
+                root.refuse(opened, answer);
                 return;
             }
-            if (request.deviceId.length === 0) request.deviceId = deviceId;
-            root.requests.create(request, title, function(response) {
-                if (!root.requests.http.ok(response)) {
-                    root.refuse(opened, response, "Could not start the download. Try again.");
-                    return;
-                }
-                root.started(root.requests.http.payload(response));
-                if (opened === root.choicesSerial) root.close();
-            });
+            root.created(answer.value);
+            if (opened === root.choicesSerial) root.close();
         });
     }
 
+    /** Says that a file is being prepared, or why it could not be fetched. */
+    function created(download) {
+        if (download.message.length > 0) DesktopToasts.show(download.message, download.problem ? "error" : "success");
+    }
+
     /** Shows a failed start in the dialog, or in a toast when the dialog has closed or shows another title. */
-    function refuse(opened, response, fallback) {
+    function refuse(opened, answer) {
         if (opened !== root.choicesSerial) {
-            root.requests.report(response || {}, fallback);
+            DesktopToasts.refused(answer);
             return;
         }
         root.starting = false;
-        root.errorText = DownloadText.failure(response, fallback);
+        root.errorText = answer.error;
         // The server's choices may have changed since they were read.
-        if (response && response.errorReason) root.loadChoices();
+        if (answer.reason.length > 0) root.loadChoices();
     }
 
-    Timer {
-        id: estimateTimer
-        property var task: null
-
-        function schedule(delay, task) {
-            estimateTimer.task = task;
-            estimateTimer.interval = delay;
-            estimateTimer.restart();
-        }
-
-        onTriggered: estimateTimer.task()
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
-    /** One button per option, `{ value, label, reason }`, and one line per reason for the refused ones. */
+    /** One button per option, `{ value, label, available }`, and one line per reason for the refused ones. */
     component ChoiceButtons: Column {
         id: group
         property string label: ""
         property var options: []
+        property var notes: []
         property string value: ""
         property string objectPrefix: ""
         signal chosen(string value)
@@ -399,25 +204,18 @@ Popup {
                     text: modelData.label
                     size: "sm"
                     variant: group.value === modelData.value && enabled ? "primary" : "outline"
-                    enabled: !modelData.reason
+                    enabled: modelData.available
                     onClicked: group.chosen(modelData.value)
                 }
             }
         }
 
-        RefusedChoices { options: group.options }
+        RefusedChoices { lines: group.notes }
     }
 
     component RefusedChoices: Column {
         id: refused
-        property var options: []
-        readonly property var lines: {
-            const byReason = {};
-            for (const option of refused.options) {
-                if (option.reason) byReason[option.reason] = (byReason[option.reason] || []).concat([option.label]);
-            }
-            return Object.keys(byReason).map(reason => byReason[reason].join(", ") + ": " + DownloadText.reason(reason));
-        }
+        property var lines: []
         width: parent ? parent.width : 0
         visible: refused.lines.length > 0
         spacing: 2
@@ -462,17 +260,16 @@ Popup {
         color: DesktopTheme.color.border
     }
 
-    /** `entries` of the choices for ChoiceButtons and RefusedChoices. */
-    function describe(entries, label) {
-        return entries.map(entry => ({
-            value: String(entry.id || entry.codec || entry.mode),
-            label: label(entry),
-            reason: entry.available ? "" : String(entry.reason || "server_cannot_encode")
-        }));
-    }
-
     contentItem: FocusScope {
         focus: true
+
+        ClientRead {
+            id: estimate
+            client: root.client
+            name: "downloads.estimate"
+            parameters: ({ video: root.videoId, selection: root.described.selection })
+            active: root.visible && root.described.selection !== null
+        }
 
         Column {
             id: header
@@ -559,8 +356,7 @@ Popup {
                         chosen: root.otherDeviceId
                         onOptionSelected: function(value) {
                             root.otherDeviceId = value;
-                            root.presetId = "";
-                            presetPicker.load();
+                            root.change({});
                         }
                     }
 
@@ -578,25 +374,20 @@ Popup {
                             objectName: "downloadOriginal"
                             width: parent.width
                             text: "Original file"
-                            chosen: root.original
-                            enabled: root.choices !== null && root.choices.original.available
-                            onToggled: function(checked) {
-                                root.original = checked;
-                                root.presetId = "";
-                            }
+                            chosen: root.form.original
+                            enabled: root.described.originalAvailable
+                            onToggled: function(checked) { root.change({ original: checked }); }
                         }
 
                         Note {
                             objectName: "downloadOriginalNote"
-                            text: root.choices === null ? "" : root.choices.original.available
-                                ? "The source file untouched, with all of its tracks."
-                                : DownloadText.reason(root.choices.original.reason)
+                            text: root.described.originalNote
                         }
                     }
 
                     Column {
                         width: parent.width
-                        visible: !root.original
+                        visible: !root.form.original
                         spacing: 16
 
                         Divider {}
@@ -610,33 +401,22 @@ Popup {
                                 objectName: "downloadResolution"
                                 width: parent.width
                                 label: "Resolution"
-                                options: root.choices === null ? [] : root.choices.resolutions.map(entry => ({
-                                    label: DownloadText.resolution(entry), value: String(entry.id), disabled: !entry.available
-                                }))
+                                options: root.resolutions.map(
+                                    entry => ({ label: entry.label, value: entry.value, disabled: !entry.available }))
                                 chosen: root.resolution
-                                onOptionSelected: function(value) {
-                                    root.resolution = value;
-                                    root.presetId = "";
-                                }
+                                onOptionSelected: function(value) { root.change({ resolution: value }); }
                             }
 
-                            RefusedChoices {
-                                options: root.choices === null ? []
-                                    : root.describe(root.choices.resolutions, entry => entry.id === "source" ? "Source" : entry.id)
-                            }
+                            RefusedChoices { lines: root.described.resolutionsNotes }
                         }
 
                         ChoiceButtons {
                             label: "Video codec"
                             objectPrefix: "downloadCodec-"
-                            options: root.choices === null ? []
-                                : root.describe(root.choices.codecs, entry => DownloadText.codec(entry.codec))
+                            options: root.codecs
+                            notes: root.described.codecsNotes
                             value: root.videoCodec
-                            onChosen: function(value) {
-                                root.videoCodec = value;
-                                root.keepHdr = false;
-                                root.presetId = "";
-                            }
+                            onChosen: function(value) { root.change({ videoCodec: value }); }
                         }
 
                         Column {
@@ -647,70 +427,55 @@ Popup {
                                 objectName: "downloadKeepHdr"
                                 width: parent.width
                                 text: "Keep HDR"
-                                chosen: root.keepHdr
-                                enabled: root.codecEntry !== null && root.codecEntry.hdr.available
-                                onToggled: function(checked) {
-                                    root.keepHdr = checked;
-                                    root.presetId = "";
-                                }
+                                chosen: root.form.keepHdr
+                                enabled: root.described.hdrAvailable
+                                onToggled: function(checked) { root.change({ keepHdr: checked }); }
                             }
 
                             Note {
                                 objectName: "downloadHdrNote"
-                                visible: root.codecEntry !== null && !root.codecEntry.hdr.available
-                                text: visible ? (root.codecEntry.hdr.reason === "above_source"
-                                    ? "The source has no HDR" : DownloadText.reason(root.codecEntry.hdr.reason)) : ""
+                                visible: text.length > 0
+                                text: root.described.hdrNote
                             }
                         }
 
                         ChoiceButtons {
                             label: "Rate"
                             objectPrefix: "downloadRateMode-"
-                            options: root.describe(root.rateModeChoices, entry => DownloadText.rateModeLabels[entry.mode] || entry.mode)
-                            value: root.effectiveRateMode
-                            onChosen: function(value) {
-                                root.rateMode = value;
-                                root.presetId = "";
-                            }
+                            options: root.rateModes
+                            notes: root.described.rateModesNotes
+                            value: root.described.rateMode
+                            onChosen: function(value) { root.change({ rateMode: value }); }
                         }
 
                         ChoiceList {
                             objectName: "downloadQuality"
                             width: Math.min(240, parent.width)
-                            visible: root.effectiveRateMode === "quality"
+                            visible: root.described.rateMode === "quality"
                             label: "Quality level"
-                            options: DownloadText.qualityLevels
-                            chosen: String(root.qualityLevel)
-                            onOptionSelected: function(value) {
-                                root.qualityLevel = Number(value);
-                                root.presetId = "";
-                            }
+                            options: root.described.qualityLevels
+                            chosen: String(root.form.qualityLevel)
+                            onOptionSelected: function(value) { root.change({ qualityLevel: Number(value) }); }
                         }
 
                         DesktopTextField {
                             objectName: "downloadBitrate"
                             width: Math.min(240, parent.width)
-                            visible: root.effectiveRateMode === "bitrate"
+                            visible: root.described.rateMode === "bitrate"
                             label: "Average bitrate in Mbps"
                             inputMethodHints: Qt.ImhFormattedNumbersOnly
-                            text: root.bitrateText
-                            onTextChanged: if (text !== root.bitrateText) {
-                                root.bitrateText = text;
-                                root.presetId = "";
-                            }
+                            text: root.form.bitrateText
+                            onTextChanged: if (root.choices && text !== root.form.bitrateText) root.change({ bitrateText: text })
                         }
 
                         DesktopTextField {
                             objectName: "downloadSize"
                             width: Math.min(240, parent.width)
-                            visible: root.effectiveRateMode === "size"
+                            visible: root.described.rateMode === "size"
                             label: "Target size in GB"
                             inputMethodHints: Qt.ImhFormattedNumbersOnly
-                            text: root.sizeText
-                            onTextChanged: if (text !== root.sizeText) {
-                                root.sizeText = text;
-                                root.presetId = "";
-                            }
+                            text: root.form.sizeText
+                            onTextChanged: if (root.choices && text !== root.form.sizeText) root.change({ sizeText: text })
                         }
 
                         Divider {}
@@ -728,56 +493,46 @@ Popup {
 
                             Repeater {
                                 id: audioRepeater
-                                model: root.choices === null ? [] : root.choices.audioTracks
+                                model: root.audioTracks
                                 delegate: Choice {
                                     objectName: "downloadAudio-" + modelData.streamIndex
                                     width: parent.width
-                                    text: DownloadText.audioTrack(modelData)
+                                    text: modelData.label
                                     chosen: root.audioStreams.indexOf(modelData.streamIndex) >= 0
                                     onToggled: function(checked) {
                                         const others = root.audioStreams.filter(stream => stream !== modelData.streamIndex);
-                                        root.audioStreams = checked ? others.concat([modelData.streamIndex]) : others;
-                                        root.presetId = "";
+                                        root.change({ audioStreams: checked ? others.concat([modelData.streamIndex]) : others });
                                     }
                                 }
                             }
 
                             Note {
-                                visible: root.choices !== null && root.choices.audioTracks.length === 0
+                                visible: root.audioTracks.length === 0
                                 text: "The video has no audio track."
                             }
                         }
 
                         Column {
                             width: parent.width
-                            visible: root.choices !== null && root.choices.subtitleTracks.length > 0
+                            visible: root.subtitles.length > 0
                             spacing: 6
 
                             ChoiceList {
                                 objectName: "downloadSubtitle"
                                 width: parent.width
                                 label: "Subtitles"
-                                options: [{ label: "None", value: "" }].concat(root.choices === null ? []
-                                    : root.choices.subtitleTracks.map(
-                                        track => ({ label: DownloadText.subtitleTrack(track), value: String(track.key) })))
-                                chosen: root.subtitleKey
-                                onOptionSelected: function(value) {
-                                    root.subtitleKey = value;
-                                    root.burnIn = root.subtitle !== null && (root.burnIn || root.subtitle.delivery === "burn_in");
-                                    root.presetId = "";
-                                }
+                                options: root.subtitles
+                                chosen: root.form.subtitleKey
+                                onOptionSelected: function(value) { root.change({ subtitleKey: value }); }
                             }
 
                             Choice {
                                 objectName: "downloadBurnIn"
                                 width: parent.width
                                 text: "Burn in subtitles"
-                                chosen: root.burnIn
-                                enabled: root.subtitle !== null
-                                onToggled: function(checked) {
-                                    root.burnIn = checked;
-                                    root.presetId = "";
-                                }
+                                chosen: root.form.burnIn
+                                enabled: root.form.subtitleKey.length > 0
+                                onToggled: function(checked) { root.change({ burnIn: checked }); }
                             }
 
                             Note {
@@ -797,7 +552,7 @@ Popup {
                             objectName: "downloadEstimate"
                             width: parent.width
                             visible: root.estimateState !== "idle"
-                            text: visible ? root.estimateText() : ""
+                            text: root.estimateState === "error" ? estimate.errorMessage : root.estimated ? root.estimated.text : ""
                             typeRole: DesktopTheme.text.bodySm
                             color: root.estimateState === "error" ? DesktopTheme.color.destructive : DesktopTheme.color.popoverForeground
                             fit: "wrap"
@@ -805,18 +560,15 @@ Popup {
 
                         Note {
                             objectName: "downloadEstimateQuality"
-                            visible: root.estimateState === "ready" && !!root.estimate.quality
-                            text: visible ? "Quality score " + Number(root.estimate.quality.meanScore).toFixed(1)
-                                + ", 5th percentile " + Number(root.estimate.quality.lowScore).toFixed(1)
-                                + " · " + root.estimate.quality.samples + " samples · " + root.estimate.quality.model
-                                + (root.estimate.quality.basis === "sdr_approximation" ? " · an SDR approximation of the HDR picture" : "") : ""
+                            visible: text.length > 0
+                            text: root.estimated ? root.estimated.qualityText : ""
                         }
 
                         DesktopText {
                             objectName: "downloadSpaceWarning"
                             width: parent.width
-                            visible: root.otherDeviceId.length === 0 && root.freeBytes >= 0 && root.estimatedBytes > root.freeBytes
-                            text: "This is larger than the free space in the downloads folder (" + DownloadText.bytes(root.freeBytes) + ")."
+                            visible: root.otherDeviceId.length === 0 && text.length > 0
+                            text: root.estimated ? root.estimated.spaceText : ""
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.warning
                             fit: "wrap"
@@ -828,7 +580,7 @@ Popup {
                             text: "Estimate again"
                             size: "sm"
                             variant: "ghost"
-                            onClicked: root.requestEstimate(0)
+                            onClicked: estimate.retry()
                         }
                     }
 
@@ -837,13 +589,17 @@ Popup {
                     PresetPicker {
                         id: presetPicker
                         width: parent.width
-                        requests: root.requests
+                        client: root.client
+                        active: root.visible
                         otherDeviceId: root.otherDeviceId
-                        choices: root.presetChoices
+                        choices: root.described.presetChoices
                         activeId: root.presetId
-                        onApplied: function(preset) { root.applyPreset(preset); }
-                        onSaved: function(preset) { root.presetId = String(preset.id); }
-                        onRemoved: function(id) { if (root.presetId === id) root.presetId = ""; }
+                        onApplied: function(preset) {
+                            root.errorText = "";
+                            root.describe({ form: root.form, preset: preset });
+                        }
+                        onSaved: function(preset) { root.change({ presetId: preset.id }); }
+                        onRemoved: function(id) { if (root.presetId === id) root.change({}); }
                     }
                 }
             }
@@ -863,7 +619,7 @@ Popup {
                 objectName: "downloadError"
                 width: parent.width - 40
                 visible: text.length > 0
-                text: root.errorText || (root.presetId.length === 0 ? root.selectionProblem : "")
+                text: root.errorText || (root.presetId.length === 0 ? root.described.problem : "")
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.destructive
                 fit: "wrap"

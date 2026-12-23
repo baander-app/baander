@@ -175,7 +175,8 @@ qt_add_executable(tst_fonts typography/tst_fonts.cpp)
 target_link_libraries(tst_fonts PRIVATE typographycore Qt6::Test Qt6::Gui)
 add_test(NAME tst_fonts COMMAND tst_fonts)
 
-qt_add_executable(tst_qml qml/tst_qml.cpp qml/facts.h qml/scripted_client.cpp qml/scripted_client.h)
+qt_add_executable(tst_qml qml/tst_qml.cpp qml/facts.h qml/scripted_client.cpp qml/scripted_client.h
+    qml/scripted_downloads.cpp qml/scripted_downloads.h)
 target_link_libraries(tst_qml PRIVATE playback desktop typographycore themeplugin typographyplugin componentsplugin screensplugin desktop_themeplugin desktop_componentsplugin desktop_shellplugin desktop_screensplugin Qt6::Quick Qt6::QuickTest)
 # The key of the client core's own tests signs the requests of ScriptedClient.
 target_include_directories(tst_qml PRIVATE "${PROJECT_SOURCE_DIR}/../../packages/baander-client-core/tests")
@@ -196,7 +197,8 @@ target_link_libraries(tst_now_playing_integration
 set_target_properties(tst_now_playing_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_now_playing_integration COMMAND tst_now_playing_integration)
 
-qt_add_executable(tst_equalizer_integration qml/tst_equalizer_integration.cpp qml/scripted_client.cpp qml/scripted_client.h)
+qt_add_executable(tst_equalizer_integration qml/tst_equalizer_integration.cpp qml/scripted_client.cpp qml/scripted_client.h
+    qml/scripted_downloads.cpp qml/scripted_downloads.h)
 target_link_libraries(tst_equalizer_integration
     PRIVATE desktop_themeplugin desktop_componentsplugin desktop_screensplugin typographyplugin desktop core playback
     Qt6::Quick Qt6::QuickControls2 Qt6::Test)
@@ -240,7 +242,7 @@ add_test(NAME tst_download_transfers COMMAND tst_download_transfers)
 
 qt_add_executable(tst_desktop_downloads desktop/tst_desktop_downloads.cpp desktop/desktop_test_helpers.h
     downloads/transfer_server.h)
-target_link_libraries(tst_desktop_downloads PRIVATE desktop core Qt6::Test Qt6::Qml)
+target_link_libraries(tst_desktop_downloads PRIVATE desktop core Qt6::Test)
 add_test(NAME tst_desktop_downloads COMMAND tst_desktop_downloads)
 
 find_program(BAANDER_DBUS_RUN_SESSION NAMES dbus-run-session)

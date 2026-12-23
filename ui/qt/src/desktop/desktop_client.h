@@ -5,16 +5,17 @@
 namespace baander::desktop {
 
 class DesktopAuthController;
+class DesktopDownloads;
 class DesktopLive;
 
-/** What the signed-in desktop account can read and do. */
+/** What the signed-in desktop account can read and do, and the downloads it has on this computer. */
 class DesktopClient : public ClientNames
 {
     Q_OBJECT
 
 public:
-    /** Both have to outlive it. */
-    DesktopClient(DesktopAuthController *auth, DesktopLive *live, QObject *parent = nullptr);
+    /** All of them have to outlive it. */
+    DesktopClient(DesktopAuthController *auth, DesktopLive *live, DesktopDownloads *downloads, QObject *parent = nullptr);
     ~DesktopClient() override;
 };
 

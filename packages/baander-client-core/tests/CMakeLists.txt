@@ -17,6 +17,7 @@ add_executable(baander_client_tests
     api/tokens_test.cpp
     app/admin_operations_names_test.cpp
     app/admin_people_names_test.cpp
+    app/download_names_test.cpp
     app/library_names_test.cpp
     app/music_names_test.cpp
     app/personal_client_test.cpp
@@ -41,9 +42,14 @@ add_executable(baander_client_tests
     base/url_test.cpp
     c/services_test.cpp
     downloads/account_downloads_test.cpp
+    downloads/download_form_test.cpp
+    downloads/download_list_test.cpp
+    downloads/download_rows_test.cpp
     downloads/manifest_test.cpp
     downloads/offline_progress_test.cpp
     downloads/paths_test.cpp
+    downloads/presets_test.cpp
+    downloads/requests_test.cpp
     downloads/transfers_test.cpp
     library/catalog_test.cpp
     library/favorites_test.cpp

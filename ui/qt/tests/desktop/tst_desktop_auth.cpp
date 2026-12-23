@@ -1,5 +1,6 @@
 #include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_client.h"
+#include "desktop/desktop_downloads.h"
 #include "desktop/desktop_live.h"
 
 #include "desktop_test_helpers.h"
@@ -126,7 +127,8 @@ private slots:
         });
         const auto controller = fixture.controller();
         DesktopLive live(controller.get());
-        const DesktopClient names(controller.get(), &live);
+        DesktopDownloads downloads(controller.get(), {.defaultFolder = fixture.directory.filePath(u"Videos"_s)});
+        const DesktopClient names(controller.get(), &live, &downloads);
         baander::client::Json state;
         const auto watching = names.registry().watch("settings.audio", {}, [&state](const baander::client::NamedOutcome &outcome) {
             if (outcome) state = outcome->value;

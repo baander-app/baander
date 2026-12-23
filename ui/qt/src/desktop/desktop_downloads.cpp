@@ -39,7 +39,7 @@ QVariant accountMap(const client::DownloadAccount &account)
     };
 }
 
-QVariant rowMap(const client::DownloadRow &row)
+QVariantMap rowMap(const client::DownloadRow &row)
 {
     return QVariantMap{
         {QStringLiteral("downloadId"), toQt(row.downloadId)},
@@ -61,15 +61,6 @@ QVariant rowMap(const client::DownloadRow &row)
     };
 }
 
-client::DownloadTitle titleFrom(const QVariantMap &title)
-{
-    return {
-        .kind = toCore(title.value(QStringLiteral("titleKind")).toString()),
-        .id = toCore(title.value(QStringLiteral("titleId")).toString()),
-        .name = toCore(title.value(QStringLiteral("title")).toString()),
-    };
-}
-
 } // namespace
 
 DesktopDownloads::DesktopDownloads(DesktopAuthController *auth, DesktopDownloadsOptions options, QObject *parent)
@@ -85,13 +76,6 @@ DesktopDownloads::DesktopDownloads(DesktopAuthController *auth, DesktopDownloads
     if (!options_.reveal) options_.reveal = showInFileManager;
     scope_.connect(core_.accountChanged, [this] { emit accountChanged(); });
     scope_.connect(core_.accountsChanged, [this] { emit accountsChanged(); });
-    scope_.connect(core_.rowsChanged, [this] { emit downloadsChanged(); });
-    scope_.connect(core_.folderChanged, [this] { emit folderChanged(); });
-    scope_.connect(core_.storageChanged, [this] { emit storageChanged(); });
-    scope_.connect(core_.progressed, [this](const std::string &downloadId, std::int64_t received, std::int64_t size) {
-        emit transferProgress(toQt(downloadId), received, size);
-    });
-    scope_.connect(core_.confirmed, [this](const std::string &downloadId) { emit fetchConfirmed(toQt(downloadId)); });
     scope_.connect(core_.progressDropped, [this](const std::string &videoId) { emit progressDropped(toQt(videoId)); });
     connect(auth_, &DesktopAuthController::authenticatedChanged, this, &DesktopDownloads::followMember);
     // The profile of a stored session can bring the member's id later.
@@ -111,16 +95,6 @@ QVariantList DesktopDownloads::accounts() const
     return listToQt(core_.accounts(), accountMap);
 }
 
-QVariantList DesktopDownloads::downloads() const
-{
-    return listToQt(core_.rows(), rowMap);
-}
-
-QString DesktopDownloads::folder() const
-{
-    return toQt(core_.folder());
-}
-
 void DesktopDownloads::selectAccount(const QString &serverOrigin, const QString &userId)
 {
     const auto server = urlToCore(QUrl(serverOrigin));
@@ -130,40 +104,21 @@ void DesktopDownloads::selectAccount(const QString &serverOrigin, const QString 
 QVariantMap DesktopDownloads::download(const QString &downloadId) const
 {
     const client::DownloadRow *row = core_.find(toCore(downloadId));
-    return row ? rowMap(*row).toMap() : QVariantMap();
+    return row ? rowMap(*row) : QVariantMap();
 }
 
-QString DesktopDownloads::deviceName() const
+client::DownloadDevice DesktopDownloads::device() const
 {
     const QString host = QSysInfo::machineHostName();
-    return host.isEmpty() ? QStringLiteral("Bånder") : QStringLiteral("Bånder on %1").arg(host);
-}
-
-QVariantMap DesktopDownloads::deviceCapabilities() const
-{
-    return options_.deviceCapabilities ? options_.deviceCapabilities() : QVariantMap();
-}
-
-void DesktopDownloads::rememberTitle(const QString &downloadId, const QVariantMap &title)
-{
-    core_.rememberTitle(toCore(downloadId), titleFrom(title));
-}
-
-QVariantMap DesktopDownloads::titleOf(const QString &downloadId) const
-{
-    const auto title = core_.titleOf(toCore(downloadId));
-    if (!title) return {};
-    return {
-        {QStringLiteral("titleKind"), toQt(title->kind)},
-        {QStringLiteral("titleId"), toQt(title->id)},
-        {QStringLiteral("title"), toQt(title->name)},
+    client::DownloadDevice device{
+        .id = toCore(device_.id()),
+        .name = toCore(host.isEmpty() ? QStringLiteral("Bånder") : QStringLiteral("Bånder on %1").arg(host)),
+        .capabilities = {},
     };
-}
-
-bool DesktopDownloads::startTransfer(const QVariantMap &download, const QVariantMap &title)
-{
-    return done(core_.start(jsonToCore(QJsonObject::fromVariantMap(download)),
-                            title.isEmpty() ? std::nullopt : std::optional(titleFrom(title))));
+    if (const auto capabilities = options_.deviceCapabilities) {
+        device.capabilities = [capabilities] { return jsonToCore(QJsonObject::fromVariantMap(capabilities())); };
+    }
+    return device;
 }
 
 void DesktopDownloads::pause(const QString &downloadId)
@@ -174,11 +129,6 @@ void DesktopDownloads::pause(const QString &downloadId)
 bool DesktopDownloads::resume(const QString &downloadId)
 {
     return done(core_.resume(toCore(downloadId)));
-}
-
-bool DesktopDownloads::remove(const QString &downloadId)
-{
-    return done(core_.remove(toCore(downloadId)));
 }
 
 bool DesktopDownloads::reveal(const QString &downloadId)

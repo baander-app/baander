@@ -86,7 +86,6 @@ FocusScope {
                 id: downloadsPage
                 objectName: "signedOutDownloadsPage"
                 controller: root.controller
-                api: root.api
                 onSignInRequested: root.downloadsOpen = false
                 Component.onCompleted: focusInitial()
             }

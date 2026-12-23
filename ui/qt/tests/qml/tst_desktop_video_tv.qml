@@ -594,7 +594,9 @@ TestCase {
 
         const button = findChild(page, "episodeDownloadButton");
         verify(!button.visible);
-        page.menu.downloads = createTemporaryObject(fakeDownloadsComponent, testCase);
+        const service = createTemporaryObject(fakeDownloadsComponent, testCase);
+        page.client.downloads = service;
+        page.menu.downloads = service;
         verify(button.visible);
         button.activate();
         tryCompare(page.menu.download.dialog, "opened", true);

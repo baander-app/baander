@@ -1,0 +1,271 @@
+#include "baander/client/downloads/download_list.h"
+
+#include "downloads/download_requests_fixture.h"
+
+using namespace baander::client;
+using namespace baander::client::test;
+
+namespace {
+
+struct Fixture : DownloadRequestsFixture
+{
+    void open()
+    {
+        list.setShown(true);
+        list.open();
+    }
+    /** Answers the read that is on its way. */
+    void read(const Json &downloads)
+    {
+        REQUIRE(asked() == "GET /api/devices");
+        answer(Json::array({thisDevice(), tablet()}));
+        REQUIRE(asked() == "GET /api/downloads");
+        answer(downloads);
+    }
+    /** `a saved, b queued` */
+    std::string rows() const
+    {
+        std::string all;
+        for (const Json &row : list.state().rows) all += (all.empty() ? "" : ", ") + row["id"].string() + ' ' + row["state"].string();
+        return all;
+    }
+    int reads() { return asked("/api/downloads"); }
+
+    DownloadRequests::Done heard()
+    {
+        return [this](std::expected<Json, Failure> outcome) { last = std::move(outcome); };
+    }
+
+    DownloadRequests requests{clock.loop, api, local, device};
+    DownloadList list{clock.loop, api, live, local, requests};
+    std::optional<std::expected<Json, Failure>> last;
+};
+
+} // namespace
+
+TEST_CASE_FIXTURE(Fixture, "local and server downloads of one title form one row and a deleted one disappears at once")
+{
+    local.files = {localDownload("old", "ready"), localDownload("a", "ready")};
+    open();
+    // The files here do not wait for the server.
+    CHECK(list.state().loading);
+    CHECK(rows() == "a saved, old saved");
+    read(Json::array({serverDownload("b", "queued"), readyDownload("a", Json::object({{"state", "fetched"}}))}));
+    CHECK_FALSE(list.state().loading);
+    CHECK(rows() == "b queued, a saved, old saved");
+    CHECK(list.state().value["devices"].size() == 2);
+
+    list.remove("a", heard());
+    CHECK(rows() == "b queued, old saved");
+    CHECK(local.calls == std::vector<std::string>{"remove a"});
+    CHECK(asked() == "DELETE /api/downloads/a");
+    answer(serverDownload("a", "released"));
+    CHECK(last->has_value());
+    CHECK(rows() == "b queued, old saved");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a download whose deletion the server refuses comes back and is not fetched again")
+{
+    local.files = {localDownload("a", "transferring")};
+    open();
+    read(Json::array({readyDownload("a")}));
+    list.remove("a", heard());
+    CHECK(rows().empty());
+    refuse(503, "", "Try later.");
+    CHECK(last->error().message == "Try later.");
+    CHECK(rows() == "a toFetch");
+    list.refresh();
+    read(Json::array({readyDownload("a")}));
+    CHECK(local.calls == std::vector<std::string>{"remove a"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "a file that cannot be deleted keeps its row and the server's copy")
+{
+    local.files = {localDownload("a", "ready")};
+    open();
+    read(Json::array({readyDownload("a")}));
+    local.refusal = failure("file_busy", "The file is in use.");
+    const auto before = http.count();
+    list.remove("a", heard());
+    CHECK(last->error().message == "The file is in use.");
+    CHECK(http.count() == before);
+    CHECK(rows() == "a saved");
+}
+
+TEST_CASE_FIXTURE(Fixture, "what the server has let go of needs no request")
+{
+    local.files = {localDownload("a", "missing"), localDownload("b", "ready")};
+    open();
+    read(Json::array({serverDownload("a", "expired")}));
+    const auto before = http.count();
+    list.remove("a", heard());
+    list.remove("b", heard());
+    CHECK(http.count() == before);
+    CHECK(rows().empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a finished download of this device is fetched once")
+{
+    goLive();
+    open();
+    read(Json::array({serverDownload("a", "preparing"), readyDownload("b", Json::object({{"device", "dev-2"}})), serverDownload("c", "fetched")}));
+    CHECK(local.calls.empty());
+    change("downloads");
+    clock.advance(std::chrono::seconds(3));
+    read(Json::array({readyDownload("a")}));
+    CHECK(local.calls == std::vector<std::string>{"start a"});
+    change("downloads");
+    clock.advance(std::chrono::seconds(3));
+    read(Json::array({readyDownload("a")}));
+    CHECK(local.calls == std::vector<std::string>{"start a"});
+    CHECK(list.state().value["problem"] == Json(""));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a file that could not be fetched by itself says why")
+{
+    local.refusal = failure("folder_missing", "The folder is gone.");
+    open();
+    read(Json::array({readyDownload("a")}));
+    CHECK(list.state().value["problem"] == Json("The folder is gone."));
+    CHECK(rows() == "a toFetch");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a failed read is told once and later ones keep the rows")
+{
+    local.files = {localDownload("old", "ready")};
+    open();
+    refuse(503, "", "Downloads are not available.");
+    CHECK(list.state().failure->message == "Downloads are not available.");
+    CHECK(rows() == "old saved");
+    list.retry();
+    CHECK(list.state().loading);
+    CHECK_FALSE(list.state().failure);
+    read(Json::array({serverDownload("a", "queued")}));
+    list.refresh();
+    CHECK_FALSE(list.state().loading);
+    refuse(503);
+    CHECK_FALSE(list.state().failure);
+    CHECK(list.state().outdated);
+    CHECK(rows() == "a queued, old saved");
+}
+
+TEST_CASE_FIXTURE(Fixture, "signed out the files here stay and the server is not asked")
+{
+    local.isOnline = false;
+    local.files = {localDownload("a", "ready")};
+    open();
+    CHECK(http.count() == 0);
+    CHECK_FALSE(list.state().loading);
+    CHECK(rows() == "a saved");
+
+    local.isOnline = true;
+    local.accountChanged();
+    read(Json::array({serverDownload("b", "queued")}));
+    CHECK(rows() == "b queued, a saved");
+
+    local.isOnline = false;
+    local.accountChanged();
+    CHECK(rows() == "a saved");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a queue is looked at again while a download waits in it")
+{
+    goLive();
+    open();
+    read(Json::array({serverDownload("a", "queued")}));
+    const int before = reads();
+    pass(std::chrono::seconds(31));
+    read(Json::array({serverDownload("a", "preparing")}));
+    CHECK(reads() == before + 1);
+    pass(std::chrono::minutes(2));
+    CHECK(reads() == before + 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a confirmed file changes the server's row")
+{
+    open();
+    read(Json::array({readyDownload("a")}));
+    local.confirmed("a");
+    read(Json::array({serverDownload("a", "fetched")}));
+    CHECK(reads() == 2);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a retry of a changed source is another download with the same title")
+{
+    local.titles["a"] = {.kind = "movie", .id = "movie-1", .name = "Night Signal"};
+    open();
+    read(Json::array({serverDownload("a", "failed", Json::object({{"reason", "source_changed"}}))}));
+    list.prepareAgain("a", heard());
+    CHECK(list.state().rows[0]["busy"] == Json(true));
+    CHECK(asked() == "POST /api/downloads/a/retry");
+    SUBCASE("which the server makes")
+    {
+        answer(serverDownload("b", "queued"), 201);
+        CHECK(rows() == "b queued");
+        CHECK(list.state().rows[0]["title"] == Json("Night Signal"));
+        CHECK(**last == Json::object({{"id", "b"}}));
+    }
+    SUBCASE("which the server refuses")
+    {
+        refuse(409, "not_retryable");
+        CHECK(last->error().message == "This download cannot be retried.");
+        CHECK(rows() == "a failed");
+        CHECK(list.state().rows[0]["busy"] == Json(false));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "an answer that is older than a change does not take it back")
+{
+    open();
+    read(Json::array({serverDownload("a", "failed")}));
+    list.refresh();
+    auto &older = http.last();
+    list.prepareAgain("a", heard());
+    older.answer(200, Json::object({{"data", Json::array({thisDevice()})}}));
+    CHECK(asked() == "POST /api/downloads/a/retry");
+    answer(serverDownload("a", "queued"));
+    CHECK(rows() == "a queued");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a transfer goes on with the server's address where there is one")
+{
+    local.files = {localDownload("a", "failed"), localDownload("b", "failed"), localDownload("c", "paused")};
+    open();
+    read(Json::array({readyDownload("a"), serverDownload("b", "expired")}));
+    for (const char *id : {"a", "b", "c"}) CHECK(list.fetch(id));
+    CHECK(local.calls == std::vector<std::string>{"start a", "resume b", "resume c"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "a new download is in the list at once")
+{
+    open();
+    read(Json::array());
+    requests.create(*Json::parse(R"({"video": "video-1", "selection": {"original": true}})"), heard());
+    answer(readyDownload("a"), 201);
+    CHECK(rows() == "a toFetch");
+    // Creating it has started its transfer already.
+    CHECK(local.calls == std::vector<std::string>{"start a"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "a hidden row is there again when the list is opened again")
+{
+    open();
+    read(Json::array({serverDownload("a", "expired")}));
+    list.hide("a");
+    CHECK(rows().empty());
+    list.close();
+    list.open();
+    read(Json::array({serverDownload("a", "expired")}));
+    CHECK(rows() == "a expired");
+}
+
+TEST_CASE_FIXTURE(Fixture, "nothing is read for a list that nobody watches")
+{
+    open();
+    read(Json::array());
+    list.setShown(false);
+    list.close();
+    local.accountChanged();
+    local.confirmed("a");
+    CHECK(reads() == 1);
+}

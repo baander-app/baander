@@ -184,7 +184,7 @@ int main(int argc, char *argv[])
     };
     baander::desktop::DesktopDownloads desktopDownloads(&authController, {.deviceCapabilities = deviceCapabilities});
     baander::desktop::DesktopLive desktopLive(&authController);
-    baander::desktop::DesktopClient desktopClient(&authController, &desktopLive);
+    baander::desktop::DesktopClient desktopClient(&authController, &desktopLive, &desktopDownloads);
 
     QString modeError;
     const QString cliMode = baander::app::UiModeStore::parseCliMode(application.arguments(), nullptr, &modeError);

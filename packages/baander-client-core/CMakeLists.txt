@@ -25,6 +25,7 @@ add_library(baander-client STATIC
     src/api/tokens.cpp
     src/app/admin_operations_names.cpp
     src/app/admin_people_names.cpp
+    src/app/download_names.cpp
     src/app/favorite_names.cpp
     src/app/library_names.cpp
     src/app/live_names.cpp
@@ -62,9 +63,16 @@ add_library(baander-client STATIC
     src/c/platform_player.cpp
     src/c/platform_services.cpp
     src/downloads/account_downloads.cpp
+    src/downloads/download_estimate.cpp
+    src/downloads/download_form.cpp
+    src/downloads/download_list.cpp
+    src/downloads/download_rows.cpp
+    src/downloads/download_text.cpp
     src/downloads/manifest.cpp
     src/downloads/offline_progress.cpp
     src/downloads/paths.cpp
+    src/downloads/presets.cpp
+    src/downloads/requests.cpp
     src/downloads/transfers.cpp
     src/library/catalog.cpp
     src/library/favorites.cpp

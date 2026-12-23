@@ -20,6 +20,8 @@
 
 namespace baander::desktop::test {
 
+class ScriptedDownloads;
+
 /**
  * The client core over a server that a QML test writes in JavaScript, so a page test covers the names, the
  * routes behind them and how their answers are read. `server` has the functions of the `DesktopApi` fakes:
@@ -31,6 +33,8 @@ class ScriptedClient : public ClientNames, private client::Http, private client:
 {
     Q_OBJECT
     Q_PROPERTY(QJSValue server READ server WRITE setServer NOTIFY serverChanged)
+    /** The files of this computer, which ScriptedDownloads describes. Without it there are no `downloads` names. */
+    Q_PROPERTY(QJSValue downloads READ downloads WRITE setDownloads NOTIFY downloadsChanged)
     /** What the account may follow. */
     Q_PROPERTY(QStringList families READ families WRITE setFamilies NOTIFY familiesChanged)
     /** What the server says of the account that is signed in, over an administrator with a password. */
@@ -49,6 +53,8 @@ public:
 
     QJSValue server() const { return server_; }
     void setServer(const QJSValue &server);
+    QJSValue downloads() const { return downloadService_; }
+    void setDownloads(const QJSValue &downloads);
     QStringList families() const { return families_; }
     void setFamilies(const QStringList &families);
 
@@ -64,6 +70,7 @@ public:
 
 signals:
     void serverChanged();
+    void downloadsChanged();
     void familiesChanged();
     void accountChanged();
     void accountReadsChanged();
@@ -80,6 +87,8 @@ private:
     client::Json accountData() const;
 
     QJSValue server_;
+    QJSValue downloadService_;
+    std::unique_ptr<ScriptedDownloads> downloads_;
     QStringList families_;
     bool connects_ = true;
     std::shared_ptr<Connection> connection_;

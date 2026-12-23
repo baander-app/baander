@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -39,7 +40,7 @@ TestCase {
                 callback(answer || refused(404, "", "Unexpected " + method + " " + path));
             }
 
-            function getWithQuery(path, query, callback) { respond("GET", path, null, callback); }
+            function get(path, callback) { respond("GET", path, null, callback); }
             function post(path, body, callback) { respond("POST", path, body, callback); }
             function patch(path, body, callback) { respond("PATCH", path, body, callback); }
             function remove(path, body, callback) { respond("DELETE", path, body, callback); }
@@ -66,11 +67,13 @@ TestCase {
             property string deviceName: "Bånder on desk"
             property var titles: ({})
             property var calls: []
+            /** The function that answers false. */
+            property string refuses: ""
 
             signal transferProgress(string downloadId, double receivedBytes, double sizeBytes)
             signal fetchConfirmed(string downloadId)
 
-            function log(name, argument) { calls = calls.concat([{ name: name, argument: argument }]); return true; }
+            function log(name, argument) { calls = calls.concat([{ name: name, argument: argument }]); return name !== refuses; }
             function called(name) { return calls.filter(call => call.name === name).map(call => call.argument); }
             function deviceCapabilities() { return { containers: ["mp4"], videoCodecs: ["h264"], screenClass: "desktop" }; }
             function download(id) { return downloads.find(entry => entry.downloadId === id) || {}; }
@@ -93,15 +96,7 @@ TestCase {
         }
     }
 
-    Component {
-        id: fakeLiveComponent
-        QtObject {
-            property bool ready: true
-            property var families: ["downloads"]
-            signal changed(var families)
-            function isFamily(family) { return families.indexOf(family) >= 0; }
-        }
-    }
+    Component { id: clientComponent; ScriptedClient { families: ["downloads"] } }
 
     Component {
         id: fakeControllerComponent
@@ -123,6 +118,9 @@ TestCase {
     Component { id: actionsComponent; DownloadActions {} }
 
     property var toasts: null
+    /** The server of the page or menu that a test opened last, and the client that asks it. */
+    property var api: null
+    property var client: null
 
     function init() {
         toasts = createTemporaryObject(toastHostComponent, testCase);
@@ -244,24 +242,37 @@ TestCase {
         return api;
     }
 
+    /** Signs in on a server with these routes, and gives the files of this computer. */
+    function connect(changes, downloadsProperties) {
+        const downloads = create(fakeDownloadsComponent, downloadsProperties || {});
+        testCase.api = createApi(changes);
+        testCase.client = create(clientComponent, { server: testCase.api, downloads: downloads });
+        tryCompare(testCase.client, "current", true);
+        return downloads;
+    }
+
     function openPage(changes, downloadsProperties, pageProperties) {
-        const page = create(pageComponent, Object.assign({
-            api: createApi(changes),
-            downloads: create(fakeDownloadsComponent, downloadsProperties || {})
-        }, pageProperties || {}));
-        compare(page.listState, page.downloads.online ? "ready" : page.listState);
+        const downloads = connect(changes, downloadsProperties);
+        const page = create(pageComponent, Object.assign({ client: testCase.client, downloads: downloads }, pageProperties || {}));
+        tryCompare(page, "listState", "ready");
         return page;
+    }
+
+    function createActions(changes, downloadsProperties) {
+        const downloads = connect(changes, downloadsProperties);
+        return create(actionsComponent, {
+            client: testCase.client, downloads: downloads,
+            videoId: "video-1", title: "Night Signal", titleKind: "movie", titleId: "movie-1"
+        });
     }
 
     /** Opens the dialog of one movie as its menu does. */
     function openDialog(changes, downloadsProperties) {
-        const actions = create(actionsComponent, {
-            api: createApi(changes),
-            downloads: create(fakeDownloadsComponent, downloadsProperties || {}),
-            videoId: "video-1", title: "Night Signal", titleKind: "movie", titleId: "movie-1"
-        });
+        const actions = createActions(changes, downloadsProperties);
         actions.trigger("download");
         tryCompare(actions.dialog, "opened", true);
+        tryVerify(() => actions.dialog.choicesState !== "loading");
+        tryVerify(() => part(actions.dialog, "presetStatus").text !== "Loading presets…");
         return actions;
     }
 
@@ -281,6 +292,16 @@ TestCase {
         const button = part(parent, name);
         verify(button.enabled, name + " is enabled");
         button.clicked();
+    }
+
+    /** Waits until the server has been asked this often, and answers the last request. */
+    function asked(method, path, times) {
+        tryVerify(() => testCase.api.count(method, path) === times, 5000, method + " " + path + " " + times + " times");
+        return testCase.api.sent(method, path)[times - 1];
+    }
+
+    function tryNames(names, expected) {
+        tryVerify(() => names().join() === expected.join(), 5000, expected.join());
     }
 
     function refusals(dialog) {
@@ -338,7 +359,7 @@ TestCase {
         const row = rowOf(page, "a");
         compare(findChild(row, "downloadRowState").text, data.state);
         compare(findChild(row, "downloadRowStatus").text, data.status);
-        compare(row.actions.map(action => action[0]), data.actions);
+        compare(row.actions.map(action => action.name), data.actions);
     }
 
     function test_the_member_s_own_cancelled_downloads_and_released_files_are_not_listed() {
@@ -348,48 +369,48 @@ TestCase {
         ]) });
         compare(page.rowIds, ["c"]);
         press(rowOf(page, "c"), "downloadAction-dismiss");
-        compare(page.rowIds, []);
+        tryCompare(page, "rowIds", []);
         verify(findChild(page, "downloadsEmpty").visible);
     }
 
     function test_a_finished_download_of_this_computer_starts_its_transfer_once() {
-        const live = create(fakeLiveComponent);
         let rows = [serverRow("a", "preparing"), readyRow("b", { device: "dev-2" })];
         const page = openPage({ "GET /api/downloads": () => ok(rows) });
-        for (const child of page.children) if (child.newerAvailable !== undefined) child.live = live;
         compare(page.downloads.called("startTransfer"), []);
 
         rows = [readyRow("a"), rows[1]];
-        live.changed(["downloads"]);
+        testCase.client.change(["downloads"]);
         tryVerify(() => page.downloads.called("startTransfer").length === 1);
         compare(page.downloads.called("startTransfer"), ["a"]);
 
-        const reads = page.api.count("GET", "/api/downloads");
-        live.changed(["downloads"]);
-        tryVerify(() => page.api.count("GET", "/api/downloads") > reads);
+        const reads = testCase.api.count("GET", "/api/downloads");
+        testCase.client.change(["downloads"]);
+        tryVerify(() => testCase.api.count("GET", "/api/downloads") > reads);
         compare(page.downloads.called("startTransfer"), ["a"]);
     }
 
     function test_progress_reaches_the_row_without_rebuilding_it() {
         const page = openPage({ "GET /api/downloads": ok([readyRow("a")]) }, { downloads: [localEntry("a", "transferring")] });
         const row = rowOf(page, "a");
+        const pause = part(row, "downloadAction-pause");
         page.downloads.transferProgress("a", 805306368, 1073741824);
-        compare(findChild(row, "downloadRowStatus").text, "768.0 MB of 1.0 GB");
+        tryCompare(findChild(row, "downloadRowStatus"), "text", "768.0 MB of 1.0 GB");
+        compare(part(row, "downloadAction-pause"), pause);
         page.downloads.downloads = [localEntry("a", "ready", { receivedBytes: 1073741824 })];
-        compare(findChild(row, "downloadRowState").text, "On this computer");
+        tryCompare(findChild(row, "downloadRowState"), "text", "On this computer");
         compare(rowOf(page, "a"), row);
     }
 
     function test_sizes_folder_and_free_space_follow_the_service() {
         const page = openPage();
-        const value = name => findChild(findChild(page, name), "factValue").text;
-        compare(value("downloadFolder"), "/home/member/Downloads/Bånder");
-        compare(value("downloadTotal"), "1.5 GB");
-        compare(value("downloadFree"), "10.0 GB");
+        const value = name => findChild(findChild(page, name), "factValue");
+        tryCompare(value("downloadFolder"), "text", "/home/member/Downloads/Bånder");
+        compare(value("downloadTotal").text, "1.5 GB");
+        compare(value("downloadFree").text, "10.0 GB");
         page.downloads.totalBytes = 0;
         page.downloads.freeBytes = -1;
-        compare(value("downloadTotal"), "0 B");
-        compare(value("downloadFree"), "Unknown");
+        tryCompare(value("downloadTotal"), "text", "0 B");
+        compare(value("downloadFree").text, "Unknown");
     }
 
     function test_the_chosen_folder_goes_to_the_service() {
@@ -430,11 +451,14 @@ TestCase {
         tryCompare(page.deleteDialog, "opened", true);
         verify(page.deleteDialog.message.indexOf("Night Signal") >= 0);
         compare(page.downloads.called("remove"), []);
-        compare(page.api.count("DELETE", "/api/downloads/a"), 0);
+        compare(testCase.api.count("DELETE", "/api/downloads/a"), 0);
 
         page.deleteDialog.accept();
         compare(page.downloads.called("remove"), ["a"]);
-        compare(page.api.count("DELETE", "/api/downloads/a"), 1);
+        tryCompare(page, "rowIds", []);
+        asked("DELETE", "/api/downloads/a", 1);
+        // Its answer does not bring the row back.
+        wait(50);
         compare(page.rowIds, []);
         compare(page.downloads.called("startTransfer"), []);
     }
@@ -445,10 +469,21 @@ TestCase {
         }, { downloads: [localEntry("a", "transferring")] });
         press(rowOf(page, "a"), "downloadAction-delete");
         page.deleteDialog.accept();
-        compare(toasts.shown, [{ text: "Try later.", kind: "error" }]);
-        page.fetch(null);
+        tryCompare(toasts, "shown", [{ text: "Try later.", kind: "error" }]);
+        tryCompare(page, "rowIds", ["a"]);
+        const reads = testCase.api.count("GET", "/api/downloads");
+        press(page, "downloadRefresh");
+        asked("GET", "/api/downloads", reads + 1);
+        tryCompare(page, "listState", "ready");
         compare(page.downloads.called("startTransfer"), []);
         compare(findChild(rowOf(page, "a"), "downloadRowState").text, "Ready to save");
+    }
+
+    function test_a_finished_file_that_cannot_be_saved_says_so() {
+        const downloads = connect({ "GET /api/downloads": ok([readyRow("a")]) }, { refuses: "startTransfer" });
+        create(pageComponent, { client: testCase.client, downloads: downloads });
+        tryCompare(toasts, "shown", [{ text: "The test refuses startTransfer.", kind: "error" }]);
+        compare(downloads.called("startTransfer"), ["a"]);
     }
 
     function test_a_retry_of_a_changed_source_keeps_the_title() {
@@ -458,21 +493,21 @@ TestCase {
         }, { titles: { a: { title: "Night Signal", titleKind: "movie", titleId: "movie-1" } } });
         compare(findChild(rowOf(page, "a"), "downloadRowTitle").text, "Night Signal");
         press(rowOf(page, "a"), "downloadAction-retry");
-        compare(page.rowIds, ["b"]);
+        tryCompare(page, "rowIds", ["b"]);
         compare(findChild(rowOf(page, "b"), "downloadRowTitle").text, "Night Signal");
     }
 
     function test_signed_out_the_files_on_this_computer_stay_listed() {
         const page = openPage({}, { online: false, downloads: [localEntry("a", "ready")] });
-        compare(page.api.requests.length, 0);
+        compare(testCase.api.requests.length, 0);
         compare(page.rowIds, ["a"]);
-        compare(rowOf(page, "a").actions.map(action => action[0]), ["play", "reveal", "delete"]);
+        compare(rowOf(page, "a").actions.map(action => action.name), ["play", "reveal", "delete"]);
         verify(findChild(page, "downloadsOffline").visible);
         press(rowOf(page, "a"), "downloadAction-delete");
         compare(page.deleteDialog.message, "“Night Signal” is deleted from this computer.");
         page.deleteDialog.accept();
         compare(page.downloads.called("remove"), ["a"]);
-        compare(page.api.requests.length, 0);
+        compare(testCase.api.requests.length, 0);
     }
 
     function test_play_hands_the_file_to_the_player_data() {
@@ -503,7 +538,7 @@ TestCase {
         press(chooser, "downloadAccount-1");
         compare(page.downloads.called("selectAccount"), ["bob"]);
         page.downloads.downloads = [localEntry("b", "ready")];
-        compare(page.rowIds, ["b"]);
+        tryCompare(page, "rowIds", ["b"]);
         verify(part(page, "downloadStorage").visible);
         // The other account stays one press away.
         verify(chooser.visible);
@@ -545,18 +580,19 @@ TestCase {
     function test_a_failed_read_can_be_repeated_and_a_filter_shows_one_device() {
         let fail = true;
         const page = openPage({}, {}, {});
-        page.api.routes = routes({
+        testCase.api.routes = routes({
             "GET /api/devices": ok([thisDevice, tablet]),
             "GET /api/downloads": () => fail ? refused(503, "", "Downloads are not available.")
                 : ok([serverRow("a", "queued"), serverRow("b", "queued", { device: "dev-2" })])
         });
         press(page, "downloadRefresh");
-        verify(findChild(page, "downloadsError").visible);
-        compare(page.listError, "Downloads are not available.");
+        const problem = findChild(page, "downloadsError");
+        tryCompare(problem, "visible", true);
+        compare(problem.message, "Downloads are not available.");
         fail = false;
-        findChild(page, "downloadsError").retryRequested();
-        verify(!findChild(page, "downloadsError").visible);
-        compare(page.rowIds, ["a", "b"]);
+        problem.retryRequested();
+        tryCompare(page, "rowIds", ["a", "b"]);
+        verify(!problem.visible);
         const filter = findChild(page, "downloadDeviceFilter");
         compare(filter.options.map(option => option.label), ["All devices", "Bånder on desk (this computer)", "Tablet"]);
         filter.selectIndex(2);
@@ -568,7 +604,7 @@ TestCase {
         findChild(page, "downloadVideoId").text = " video-9 ";
         press(page, "downloadVideoButton");
         tryCompare(page.dialog, "opened", true);
-        compare(page.api.sent("POST", "/api/downloads/choices")[0].body.video, "video-9");
+        compare(asked("POST", "/api/downloads/choices", 1).body.video, "video-9");
     }
 
     // The dialog
@@ -576,7 +612,7 @@ TestCase {
     function test_refused_choices_show_the_server_s_reason() {
         const actions = openDialog({ "POST /api/downloads/choices": ok(choices({ original: { available: false, reason: "disc_title" } })) });
         const dialog = actions.dialog;
-        compare(actions.api.sent("POST", "/api/downloads/choices")[0].body,
+        compare(testCase.api.sent("POST", "/api/downloads/choices")[0].body,
                 { video: "video-1", device: actions.downloads.deviceCapabilities() });
         compare(refusals(dialog), ["1440p, 4K: This option is larger than the source",
                                    "AV1: This device cannot play this choice"]);
@@ -596,7 +632,7 @@ TestCase {
         });
         const dialog = actions.dialog;
         tryCompare(dialog, "estimateState", "ready");
-        compare(actions.api.sent("POST", "/api/downloads/estimates")[0].body.selection, {
+        compare(testCase.api.sent("POST", "/api/downloads/estimates")[0].body.selection, {
             original: false, resolution: "1080p", videoCodec: "h264", rateMode: "quality", rateValue: 3, audioStreams: [1], keepHdr: false
         });
         compare(part(dialog, "downloadEstimate").text, "Estimated size: 1.0 GB");
@@ -610,10 +646,10 @@ TestCase {
         compare(dialog.estimateState, "loading");
         tryCompare(dialog, "estimateState", "ready");
         // One request for all of the changes above.
-        compare(actions.api.count("POST", "/api/downloads/estimates"), 2);
+        compare(testCase.api.count("POST", "/api/downloads/estimates"), 2);
 
         press(dialog, "downloadStart");
-        const body = actions.api.sent("POST", "/api/downloads")[0].body;
+        const body = asked("POST", "/api/downloads", 1).body;
         compare(body.video, "video-1");
         compare(body.deviceId, "dev-1");
         compare(body.device, actions.downloads.deviceCapabilities());
@@ -632,8 +668,12 @@ TestCase {
         const actions = openDialog({ "POST /api/downloads": ok(readyRow("new"), 201) });
         part(actions.dialog, "downloadOriginal").toggle();
         press(actions.dialog, "downloadStart");
-        compare(actions.api.sent("POST", "/api/downloads")[0].body.selection, { original: true });
+        compare(asked("POST", "/api/downloads", 1).body.selection, { original: true });
+        tryVerify(() => actions.downloads.called("startTransfer").length === 1);
         compare(actions.downloads.called("startTransfer"), ["new"]);
+        // The file is on its way, so there is nothing to say.
+        tryCompare(actions.dialog, "opened", false);
+        compare(toasts.shown, []);
     }
 
     function test_an_incomplete_selection_says_what_is_missing_data() {
@@ -687,7 +727,7 @@ TestCase {
         } });
         dialog = actions.dialog;
         press(dialog, "downloadStart");
-        compare(toasts.shown, [{ text: "You already have as many active downloads as your limit allows.", kind: "error" }]);
+        tryCompare(toasts, "shown", [{ text: "You already have as many active downloads as your limit allows.", kind: "error" }]);
         actions.trigger("download");
         verify(!dialog.starting);
         compare(part(dialog, "downloadError").text, "");
@@ -713,12 +753,13 @@ TestCase {
         verify(!dialog.startButton.enabled);
         answer = ok(choices());
         part(dialog, "downloadChoicesError").retryRequested();
+        tryCompare(dialog, "choicesState", "ready");
         part(dialog, "downloadResolution").selectIndex(2);
         press(dialog, "downloadStart");
-        compare(part(dialog, "downloadError").text, "You already have as many active downloads as your limit allows.");
+        tryCompare(part(dialog, "downloadError"), "text", "You already have as many active downloads as your limit allows.");
         verify(dialog.opened);
         // The choices were read again, and the selection stayed.
-        compare(actions.api.count("POST", "/api/downloads/choices"), 3);
+        asked("POST", "/api/downloads/choices", 3);
         compare(dialog.resolution, "720p");
     }
 
@@ -729,10 +770,10 @@ TestCase {
             "POST /api/devices": () => { registered = true; return ok({ message: "Registered." }); },
             "POST /api/downloads": ok(serverRow("new", "queued"), 201)
         });
-        compare(actions.api.count("POST", "/api/devices"), 0);
+        compare(testCase.api.count("POST", "/api/devices"), 0);
         press(actions.dialog, "downloadStart");
-        compare(actions.api.sent("POST", "/api/devices")[0].body, { deviceId: deviceUuid, name: "Bånder on desk" });
-        compare(actions.api.sent("POST", "/api/downloads")[0].body.deviceId, "dev-1");
+        compare(asked("POST", "/api/devices", 1).body, { deviceId: deviceUuid, name: "Bånder on desk" });
+        compare(asked("POST", "/api/downloads", 1).body.deviceId, "dev-1");
     }
 
     function test_a_download_can_be_prepared_for_another_device() {
@@ -744,9 +785,10 @@ TestCase {
         const box = part(actions.dialog, "downloadDeviceBox");
         verify(box.visible);
         box.selectIndex(1);
-        compare(actions.dialog.presets.presets.map(entry => entry.name), ["Travel"]);
+        tryNames(() => actions.dialog.presets.presets.map(entry => entry.name), ["Travel"]);
         press(actions.dialog, "downloadStart");
-        compare(actions.api.sent("POST", "/api/downloads")[0].body.deviceId, "dev-2");
+        compare(asked("POST", "/api/downloads", 1).body.deviceId, "dev-2");
+        tryCompare(actions.dialog, "opened", false);
         compare(actions.downloads.called("startTransfer"), []);
     }
 
@@ -766,15 +808,18 @@ TestCase {
         compare(dialog.audioStreams, [2]);
         verify(part(dialog, "downloadAudio-2").checked);
         press(dialog, "downloadStart");
-        let body = actions.api.sent("POST", "/api/downloads")[0].body;
+        let body = asked("POST", "/api/downloads", 1).body;
         compare(body.presetId, "p-1");
         compare(body.selection, undefined);
+        tryCompare(dialog, "opened", false);
 
         actions.trigger("download");
+        tryCompare(dialog, "choicesState", "ready");
+        tryCompare(dialog.presets, "presetIds", ["p-1"]);
         press(part(dialog, "preset-p-1"), "presetUse");
         part(dialog, "downloadBitrate").text = "3";
         press(dialog, "downloadStart");
-        body = actions.api.sent("POST", "/api/downloads")[1].body;
+        body = asked("POST", "/api/downloads", 2).body;
         compare(body.presetId, undefined);
         compare(body.selection.rateValue, 3000000);
     }
@@ -790,7 +835,7 @@ TestCase {
         });
         const dialog = actions.dialog;
         const names = () => dialog.presets.presets.map(entry => entry.name + (entry.isDefault ? "*" : ""));
-        const mutations = () => actions.api.requests.filter(
+        const mutations = () => testCase.api.requests.filter(
             request => request.method !== "GET" && request.path.indexOf(presetsPath) === 0);
 
         part(dialog, "downloadSubtitle").selectIndex(2);
@@ -799,14 +844,14 @@ TestCase {
         part(dialog, "presetName").text = " Small ";
         part(dialog, "presetMakeDefault").toggle();
         press(dialog, "presetSave");
-        compare(mutations().length, 1);
+        tryVerify(() => mutations().length === 1);
         compare(mutations()[0].body, {
             name: "Small", isDefault: true, choices: {
                 resolution: "1080p", videoCodec: "h264", rateMode: "quality", rateValue: 3, audioLanguages: ["en"],
                 subtitleLanguage: "de", burnInSubtitles: true, keepHdr: false
             }
         });
-        compare(names(), ["Travel", "Small*"]);
+        tryNames(names, ["Travel", "Small*"]);
         compare(dialog.presetId, "p-2");
         compare(part(dialog, "presetName").text, "");
 
@@ -815,18 +860,18 @@ TestCase {
         compare(part(row, "presetRenameField").text, "Travel");
         part(row, "presetRenameField").text = "Trip";
         press(row, "presetRenameSave");
+        tryNames(names, ["Trip", "Small*"]);
         compare(mutations()[1].body, { name: "Trip" });
-        compare(names(), ["Trip", "Small*"]);
 
         press(row, "presetDefault");
+        tryNames(names, ["Trip*", "Small"]);
         compare(mutations()[2].body, { isDefault: true });
-        compare(names(), ["Trip*", "Small"]);
 
         press(part(dialog, "preset-p-2"), "presetDelete");
+        tryNames(names, ["Trip*"]);
         compare(mutations().length, 4);
-        compare(names(), ["Trip*"]);
         compare(dialog.presetId, "");
-        compare(actions.api.count("GET", presetsPath), 1);
+        compare(testCase.api.count("GET", presetsPath), 1);
     }
 
     function test_presets_that_cannot_be_read_can_be_read_again() {
@@ -837,7 +882,7 @@ TestCase {
         compare(part(dialog, "presetStatus").text, "Could not load the presets.");
         fail = false;
         press(dialog, "presetReload");
-        compare(dialog.presets.presetIds, ["p-1"]);
+        tryCompare(dialog.presets, "presetIds", ["p-1"]);
         verify(!part(dialog, "presetStatus").visible);
     }
 
@@ -850,7 +895,7 @@ TestCase {
         const dialog = actions.dialog;
         part(dialog, "presetName").text = "Travel";
         press(dialog, "presetSave");
-        compare(part(dialog, "presetName").errorText, "A preset with that name already exists.");
+        tryCompare(part(dialog, "presetName"), "errorText", "A preset with that name already exists.");
         part(dialog, "presetName").text = "Trave";
         compare(part(dialog, "presetName").errorText, "");
 
@@ -858,18 +903,16 @@ TestCase {
         press(row, "presetRename");
         part(row, "presetRenameField").text = "Travel";
         press(row, "presetRenameSave");
-        compare(part(row, "presetRenameField").errorText, "A preset with that name already exists.");
+        tryCompare(part(row, "presetRenameField"), "errorText", "A preset with that name already exists.");
         verify(row.editing);
     }
 
     // The menu
 
     function openActions(changes) {
-        const actions = create(actionsComponent, {
-            api: createApi(changes), downloads: create(fakeDownloadsComponent),
-            videoId: "video-1", title: "Night Signal", titleKind: "movie", titleId: "movie-1"
-        });
+        const actions = createActions(changes);
         actions.prepare();
+        tryVerify(() => actions.entries.length === 2);
         return actions;
     }
 
@@ -880,13 +923,13 @@ TestCase {
         });
         compare(actions.entries.map(entry => entry.label), ["Download…", "Download with Travel"]);
         actions.trigger("downloadPreset");
-        const sent = actions.api.sent("POST", "/api/downloads");
-        compare(sent.length, 1);
-        compare(sent[0].body.presetId, "p-2");
-        compare(sent[0].body.deviceId, "dev-1");
+        const body = asked("POST", "/api/downloads", 1).body;
+        compare(body.presetId, "p-2");
+        compare(body.deviceId, "dev-1");
+        tryVerify(() => toasts.shown.length === 1);
         compare(actions.dialog, null);
         compare(actions.downloads.titles["new"].titleId, "movie-1");
-        compare(toasts.shown.length, 1);
+        compare(testCase.api.count("POST", "/api/downloads"), 1);
     }
 
     function test_a_refused_preset_opens_the_dialog_with_the_reason() {
@@ -895,14 +938,14 @@ TestCase {
             "POST /api/downloads": refused(409, "device_cannot_decode")
         });
         actions.trigger("downloadPreset");
-        tryCompare(actions.dialog, "opened", true);
+        tryVerify(() => actions.dialog !== null && actions.dialog.opened);
         compare(part(actions.dialog, "downloadError").text, "This device cannot play this choice.");
-        compare(actions.dialog.choicesState, "ready");
+        tryCompare(actions.dialog, "choicesState", "ready");
         compare(toasts.shown, []);
     }
 
     function test_without_the_download_service_there_is_no_entry() {
-        const actions = create(actionsComponent, { api: create(fakeApiComponent), downloads: null, videoId: "video-1" });
+        const actions = create(actionsComponent, { downloads: null, videoId: "video-1" });
         compare(actions.entries, []);
     }
 }

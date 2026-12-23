@@ -2,6 +2,7 @@
 #include "preview_origin.h"
 
 #include "desktop/desktop_client.h"
+#include "desktop/desktop_downloads.h"
 #include "desktop/desktop_live.h"
 
 #include <QTest>
@@ -25,7 +26,16 @@ struct Account
         : installation(server)
         , signedIn(installation.signIn(name))
         , live(installation.auth.get())
-        , names(installation.auth.get(), &live)
+        , downloads(installation.auth.get(), {.defaultFolder = installation.directory.filePath(u"Videos"_s), .deviceCapabilities = [] {
+            return QVariantMap{
+                {u"containers"_s, QStringList{u"mp4"_s, u"matroska"_s}},
+                {u"videoCodecs"_s, QStringList{u"h264"_s, u"hevc"_s, u"av1"_s}},
+                {u"audioCodecs"_s, QStringList{u"aac"_s, u"flac"_s, u"opus"_s}},
+                {u"maxBitDepth"_s, 10},
+                {u"screenClass"_s, u"desktop"_s},
+            };
+        }})
+        , names(installation.auth.get(), &live, &downloads)
     {}
 
     client::NamedOutcome call(const char *name, Json parameters = Json::object())
@@ -42,6 +52,7 @@ struct Account
     preview_test::Installation installation;
     bool signedIn;
     desktop::DesktopLive live;
+    desktop::DesktopDownloads downloads;
     desktop::DesktopClient names;
 };
 
@@ -188,6 +199,9 @@ private slots:
         one("sidebar.sections", u"sections"_s, text(R"({"mediaType": "music"})"));
         row("equalizer.profiles", u"publicId name"_s);
         row("equalizer.outputs");
+        row("downloads.list", u"id title stateText actions"_s);
+        one("downloads.storage", u"folder storedText freeText"_s);
+        one("downloads.presets", u"devices defaultPreset"_s);
 
         adminRow("admin.users", u"publicId label roleLabels"_s);
         adminRow("admin.settings", u"key"_s);
@@ -465,6 +479,53 @@ private slots:
         const auto unset = member_->call("viewing.setWatched", mark.set("watched", false));
         VERIFY_CALL(unset);
         QCOMPARE(watchedEpisodes(), before);
+    }
+
+    void aMemberDownloadsAMovie()
+    {
+        const auto shown = member_->call("movies.movie", Json::object({{"movieId", ids_[u"movie"_s].toStdString()}}));
+        VERIFY_CALL(shown);
+        const Json movie = shown->value["value"];
+        const Json video = movie["playsVideoId"];
+        const auto choices = member_->call("downloads.choices", Json::object({{"video", video}}));
+        VERIFY_CALL(choices);
+        const auto form = member_->call("downloads.form", Json::object({{"choices", choices->value}, {"change", json(text(R"({"original": false, "videoCodec": "h264"})"))}}));
+        VERIFY_CALL(form);
+        QVERIFY2(form->value["selection"].isObject(), form->value.dump().c_str());
+        const auto estimate = member_->call("downloads.estimate", Json::object({{"video", video}, {"selection", form->value["selection"]}}));
+        VERIFY_CALL(estimate);
+        QVERIFY2(!estimate->value["value"]["text"].string().empty(), estimate->value.dump().c_str());
+
+        const auto created = member_->call("downloads.create", Json::object({
+            {"video", video}, {"selection", form->value["selection"]}, {"title", movie["title"]}, {"titleKind", "movie"}, {"titleId", movie["publicId"]},
+        }));
+        VERIFY_CALL(created);
+        const Json id = created->value["id"];
+        const auto rowOf = [&]() -> Json {
+            const auto list = member_->call("downloads.list");
+            const auto rows = list ? list->value["rows"].items() : Json::Array();
+            const auto found = std::ranges::find(rows, id, [](const Json &row) { return row["id"]; });
+            return found == rows.end() ? Json() : *found;
+        };
+        const Json listed = rowOf();
+        QCOMPARE(listed["title"].string(), movie["title"].string());
+
+        const auto preset = member_->call("downloads.savePreset", Json::object({{"name", unique().toStdString()}, {"isDefault", false}, {"choices", form->value["presetChoices"]}}));
+        VERIFY_CALL(preset);
+        const Json presetId = preset->value["id"];
+        const std::string renamed = unique().toStdString();
+        const auto changed = member_->call("downloads.changePreset", Json::object({{"presetId", presetId}, {"name", renamed}}));
+        VERIFY_CALL(changed);
+        const auto presets = member_->call("downloads.presets");
+        VERIFY_CALL(presets);
+        QVERIFY2(std::ranges::contains(presets->value["rows"].items(), Json(renamed), [](const Json &row) { return row["name"]; }), presets->value.dump().c_str());
+        const auto deletedPreset = member_->call("downloads.deletePreset", Json::object({{"presetId", presetId}}));
+        VERIFY_CALL(deletedPreset);
+
+        const auto deleted = member_->call("downloads.delete", Json::object({{"downloadId", id}}));
+        VERIFY_CALL(deleted);
+        const Json rest = rowOf();
+        QVERIFY2(rest.isNull() || rest["state"].string() == "cancelled" || rest["state"].string() == "released", rest.dump().c_str());
     }
 
     void aCollectionOfMovies()

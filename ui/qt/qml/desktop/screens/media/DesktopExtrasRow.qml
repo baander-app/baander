@@ -9,7 +9,7 @@ Item {
     property string title: "Extras"
     /** The movie or series, which names a downloaded extra. */
     property string ownerTitle: ""
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var downloads: typeof desktopDownloads !== "undefined" ? desktopDownloads : null
     /** The extra whose menu is open or was opened last. */
     property var menuExtra: null
@@ -46,7 +46,7 @@ Item {
 
     DownloadActions {
         id: downloadHelper
-        api: root.api
+        client: root.client
         downloads: root.downloads
         videoId: root.menuExtra ? String(root.menuExtra.videoPublicId || root.menuExtra.publicId || "") : ""
         title: root.menuExtra ? [root.ownerTitle, root.menuExtra.fullName].filter(part => part.length > 0).join(" · ") : ""

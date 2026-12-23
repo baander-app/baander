@@ -8,7 +8,6 @@
 
 #include <QCryptographicHash>
 #include <QFile>
-#include <QJSEngine>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -16,6 +15,7 @@ using namespace Qt::StringLiterals;
 using namespace baander::desktop;
 using namespace desktop_test;
 using namespace baander::core;
+namespace client = baander::client;
 
 namespace {
 
@@ -85,20 +85,25 @@ struct Device : Fixture {
     }
 };
 
-QVariantMap serverRow(const QString &id = kDownload)
+client::Json serverRow(const QString &id = kDownload)
 {
-    return {
+    return jsonToCore(QJsonObject{
         {u"id"_s, id},
         {u"video"_s, u"video_000000000000001"_s},
         {u"state"_s, u"ready"_s},
         {u"transferUrl"_s, u"/api/downloads/%1/file?chain=chain&token=token"_s.arg(id)},
         {u"sha256"_s, checksum()},
         {u"fileBytes"_s, double(kFile.size())},
-        {u"selection"_s, QVariantMap{{u"original"_s, false}}},
-    };
+        {u"selection"_s, QJsonObject{{u"original"_s, false}}},
+    });
 }
 
-const QVariantMap kTitle{{u"title"_s, u"A Film"_s}, {u"titleKind"_s, u"movie"_s}, {u"titleId"_s, u"movie_000000000000001"_s}};
+const client::DownloadTitle kTitle{.kind = "movie", .id = "movie_000000000000001", .name = "A Film"};
+
+bool start(DesktopDownloads &downloads, const QString &id = kDownload)
+{
+    return downloads.core().start(serverRow(id), kTitle).has_value();
+}
 
 bool waitReady(const DesktopDownloads &downloads, const QString &id = kDownload)
 {
@@ -131,20 +136,21 @@ private slots:
         QVERIFY(login(*auth));
         {
             DesktopDownloads downloads(auth.get(), device.downloadOptions());
-            QSignalSpy confirmed(&downloads, &DesktopDownloads::fetchConfirmed);
+            int confirmed = 0;
+            const client::Connection counting = downloads.core().confirmed.connect([&confirmed](const std::string &) { ++confirmed; });
             QCOMPARE(downloads.account(), (QVariantMap{{u"serverOrigin"_s, server.http.baseUrl().toString()}, {u"userId"_s, kAlice}}));
             QVERIFY(downloads.isOnline());
 
-            QVERIFY(downloads.startTransfer(serverRow(), kTitle));
+            QVERIFY(start(downloads));
             QVERIFY(waitReady(downloads));
-            QTRY_COMPARE(confirmed.size(), 1);
+            QTRY_COMPARE(confirmed, 1);
 
             const QVariantMap entry = downloads.download(kDownload);
             QCOMPARE(entry.value(u"title"_s).toString(), u"A Film"_s);
             QCOMPARE(entry.value(u"path"_s).toString(), device.folder() + u"/A Film.mp4"_s);
             QVERIFY(!entry.contains(u"url"_s));
-            QCOMPARE(downloads.totalBytes(), kFile.size());
-            QCOMPARE(downloads.freeBytes(), 1'000'000);
+            QCOMPARE(downloads.core().storedBytes(), kFile.size());
+            QCOMPARE(downloads.core().freeBytes(), 1'000'000);
 
             const auto fetched = server.sent("/fetched");
             QCOMPARE(fetched.size(), 1);
@@ -167,14 +173,14 @@ private slots:
         QVERIFY(login(*auth));
         {
             DesktopDownloads downloads(auth.get(), device.downloadOptions());
-            downloads.rememberTitle(kDownload, kTitle);
-            QVERIFY(downloads.downloads().isEmpty());
+            downloads.core().rememberTitle(toCore(kDownload), kTitle);
+            QVERIFY(downloads.core().rows().empty());
             QVERIFY(downloads.accounts().isEmpty());
         }
         DesktopDownloads downloads(auth.get(), device.downloadOptions());
-        QCOMPARE(downloads.titleOf(kDownload), kTitle);
-        QVERIFY(downloads.titleOf(u"download_000000000002"_s).isEmpty());
-        QVERIFY(downloads.startTransfer(serverRow()));
+        QVERIFY(downloads.core().titleOf(toCore(kDownload)) == kTitle);
+        QVERIFY(!downloads.core().titleOf("download_000000000002"));
+        QVERIFY(downloads.core().start(serverRow()));
         QVERIFY(waitReady(downloads));
         const QVariantMap entry = downloads.download(kDownload);
         QCOMPARE(entry.value(u"title"_s).toString(), u"A Film"_s);
@@ -183,19 +189,24 @@ private slots:
 
         QVERIFY(logout(*auth));
         QVERIFY(login(*auth, u"bob@baander.app"_s));
-        QVERIFY(downloads.titleOf(kDownload).isEmpty());
+        QVERIFY(!downloads.core().titleOf(toCore(kDownload)));
     }
 
-    void deviceCapabilitiesComeFromTheOption()
+    void thisComputerSaysWhatItPlaysNow()
     {
         Server server;
         Device device(server.http.baseUrl());
         auto auth = device.controller();
         DesktopDownloadsOptions options = device.downloadOptions();
-        options.deviceCapabilities = [] { return QVariantMap{{u"screenClass"_s, u"desktop"_s}}; };
+        QString screen = u"desktop"_s;
+        options.deviceCapabilities = [&screen] { return QVariantMap{{u"screenClass"_s, screen}}; };
         DesktopDownloads downloads(auth.get(), options);
-        QCOMPARE(downloads.deviceCapabilities(), (QVariantMap{{u"screenClass"_s, u"desktop"_s}}));
-        QVERIFY(!downloads.deviceName().isEmpty());
+        const client::DownloadDevice computer = downloads.device();
+        QCOMPARE(toQt(computer.id), DeviceIdentity(device.dataDirectory).id());
+        QVERIFY(!computer.name.empty());
+        QCOMPARE(computer.capabilities()["screenClass"].string(), "desktop");
+        screen = u"television"_s;
+        QCOMPARE(computer.capabilities()["screenClass"].string(), "television");
     }
 
     void offlineProgressWaitsForItsOwnAccount()
@@ -206,7 +217,7 @@ private slots:
         QVERIFY(login(*auth));
         DesktopDownloads downloads(auth.get(), device.downloadOptions());
         QSignalSpy accountChanged(&downloads, &DesktopDownloads::accountChanged);
-        QVERIFY(downloads.startTransfer(serverRow(), kTitle));
+        QVERIFY(start(downloads));
         QVERIFY(waitReady(downloads));
         QVERIFY(waitUntil([&] { return server.sent("/fetched").size() == 1; }));
 
@@ -214,7 +225,7 @@ private slots:
         QVERIFY(!accountChanged.isEmpty());
         QVERIFY(!downloads.isOnline());
         QCOMPARE(downloads.account().value(u"userId"_s).toString(), kAlice);
-        QCOMPARE(downloads.downloads().size(), 1);
+        QCOMPARE(downloads.core().rows().size(), 1);
         const QDateTime before = QDateTime::currentDateTimeUtc();
         QVERIFY(downloads.reportProgress(kDownload, 61.5, u"pause"_s));
         const QDateTime after = QDateTime::currentDateTimeUtc();
@@ -222,7 +233,7 @@ private slots:
         QVERIFY(login(*auth, u"bob@baander.app"_s));
         QCOMPARE(downloads.account().value(u"userId"_s).toString(), kBob);
         QVERIFY(downloads.isOnline());
-        QVERIFY(downloads.downloads().isEmpty());
+        QVERIFY(downloads.core().rows().empty());
         QCOMPARE(downloads.accounts().size(), 1);
         QTest::qWait(100);
         QVERIFY(server.sent("/progress").isEmpty());
@@ -257,16 +268,17 @@ private slots:
         QSignalSpy failed(&downloads, &DesktopDownloads::actionFailed);
         QSignalSpy dropped(&downloads, &DesktopDownloads::progressDropped);
         QVERIFY(downloads.account().isEmpty());
-        QVERIFY(!downloads.startTransfer(serverRow()));
-        QCOMPARE(failed.size(), 1);
-        QCOMPARE(failed.first().first().toString(), u"Sign in to fetch this download."_s);
+        const auto refused = downloads.core().start(serverRow());
+        QVERIFY(!refused);
+        QCOMPARE(refused.error().message, "Sign in to fetch this download.");
+        QVERIFY(failed.isEmpty());
 
         QVERIFY(login(*auth));
-        QVERIFY(downloads.startTransfer(serverRow(), kTitle));
+        QVERIFY(start(downloads));
         QVERIFY(waitReady(downloads));
         QVERIFY(logout(*auth));
         QVERIFY(login(*auth, u"bob@baander.app"_s));
-        QVERIFY(downloads.startTransfer(serverRow(u"download_000000000002"_s), kTitle));
+        QVERIFY(start(downloads, u"download_000000000002"_s));
         QVERIFY(waitReady(downloads, u"download_000000000002"_s));
         QVERIFY(downloads.reportProgress(u"download_000000000002"_s, 5, u"pause"_s));
         QTRY_COMPARE(dropped.size(), 1);
@@ -274,11 +286,11 @@ private slots:
 
         QVERIFY(logout(*auth));
         QVERIFY(downloads.account().isEmpty());
-        QVERIFY(downloads.downloads().isEmpty());
+        QVERIFY(downloads.core().rows().empty());
         QCOMPARE(downloads.accounts().size(), 2);
         downloads.selectAccount(server.http.baseUrl().toString(), kAlice);
         QCOMPARE(downloads.account().value(u"userId"_s).toString(), kAlice);
-        QCOMPARE(downloads.downloads().size(), 1);
+        QCOMPARE(downloads.core().rows().size(), 1);
         QVERIFY(!downloads.download(kDownload).isEmpty());
         QVERIFY(downloads.download(u"download_000000000002"_s).isEmpty());
     }
@@ -291,20 +303,21 @@ private slots:
         QVERIFY(login(*auth));
         DesktopDownloads downloads(auth.get(), device.downloadOptions());
         QSignalSpy failed(&downloads, &DesktopDownloads::actionFailed);
-        QSignalSpy changed(&downloads, &DesktopDownloads::folderChanged);
-        QVERIFY(downloads.startTransfer(serverRow(), kTitle));
+        int changed = 0;
+        const client::Connection counting = downloads.core().folderChanged.connect([&changed] { ++changed; });
+        QVERIFY(start(downloads));
         QVERIFY(waitReady(downloads));
 
         const QString other = device.directory.filePath(u"My 50% films"_s);
         QVERIFY(downloads.setFolder(QUrl::fromLocalFile(other)));
-        QCOMPARE(downloads.folder(), other);
-        QCOMPARE(changed.size(), 1);
+        QCOMPARE(toQt(downloads.core().folder()), other);
+        QCOMPARE(changed, 1);
         QVERIFY(QDir(other).isEmpty());
-        QVERIFY(downloads.startTransfer(serverRow(u"download_000000000002"_s), kTitle));
+        QVERIFY(start(downloads, u"download_000000000002"_s));
         QVERIFY(waitReady(downloads, u"download_000000000002"_s));
         QCOMPARE(downloads.download(u"download_000000000002"_s).value(u"path"_s).toString(), other + u"/A Film.mp4"_s);
         QCOMPARE(downloads.download(kDownload).value(u"path"_s).toString(), device.folder() + u"/A Film.mp4"_s);
-        QCOMPARE(downloads.totalBytes(), 2 * kFile.size());
+        QCOMPARE(downloads.core().storedBytes(), 2 * kFile.size());
         QVERIFY(failed.isEmpty());
 
         // Below a file rather than in a read-only folder, because CI runs as root.
@@ -314,7 +327,7 @@ private slots:
             QVERIFY(!downloads.setFolder(unusable));
             QCOMPARE(failed.size(), 1);
             QVERIFY(!failed.first().first().toString().isEmpty());
-            QCOMPARE(downloads.folder(), other);
+            QCOMPARE(toQt(downloads.core().folder()), other);
         }
     }
 
@@ -326,7 +339,7 @@ private slots:
         QVERIFY(login(*auth));
         DesktopDownloads downloads(auth.get(), device.downloadOptions());
         QSignalSpy failed(&downloads, &DesktopDownloads::actionFailed);
-        QVERIFY(downloads.startTransfer(serverRow(), kTitle));
+        QVERIFY(start(downloads));
         QVERIFY(waitReady(downloads));
         const QString path = downloads.download(kDownload).value(u"path"_s).toString();
         QVERIFY(downloads.reveal(kDownload));
@@ -335,7 +348,7 @@ private slots:
         QVERIFY(QFile::rename(path, path + u".away"_s));
         downloads.refresh();
         QCOMPARE(downloads.download(kDownload).value(u"status"_s).toString(), u"missing"_s);
-        QCOMPARE(downloads.totalBytes(), 0);
+        QCOMPARE(downloads.core().storedBytes(), 0);
         QVERIFY(!downloads.reveal(kDownload));
         QCOMPARE(failed.size(), 1);
         QCOMPARE(device.revealed.size(), 1);
@@ -343,14 +356,15 @@ private slots:
         downloads.refresh();
         QCOMPARE(downloads.download(kDownload).value(u"status"_s).toString(), u"ready"_s);
 
-        QSignalSpy storage(&downloads, &DesktopDownloads::storageChanged);
-        QVERIFY(downloads.remove(kDownload));
-        QTRY_VERIFY(downloads.downloads().isEmpty());
+        int storage = 0;
+        const client::Connection counting = downloads.core().storageChanged.connect([&storage] { ++storage; });
+        QVERIFY(downloads.core().remove(toCore(kDownload)));
+        QTRY_VERIFY(downloads.core().rows().empty());
         QVERIFY(!QFile::exists(path));
-        QCOMPARE(downloads.totalBytes(), 0);
-        QCOMPARE(storage.size(), 1);
-        QVERIFY(!downloads.remove(kDownload));
-        QCOMPARE(failed.size(), 2);
+        QCOMPARE(downloads.core().storedBytes(), 0);
+        QCOMPARE(storage, 1);
+        QVERIFY(!downloads.core().remove(toCore(kDownload)));
+        QCOMPARE(failed.size(), 1);
     }
 
     void arrivingBytesDoNotReplaceTheList()
@@ -363,17 +377,17 @@ private slots:
             QtPrivateStorage storage(device.dataDirectory);
             QtFiles disk;
             QtLog log;
-            baander::client::DownloadManifest manifest(appLoop(), storage, disk, log, toCore(device.folder()));
-            baander::client::DownloadEntry entry;
+            client::DownloadManifest manifest(appLoop(), storage, disk, log, toCore(device.folder()));
+            client::DownloadEntry entry;
             entry.downloadId = toCore(kDownload);
             entry.folder = toCore(device.folder());
             entry.fileName = "A Film.mp4";
             entry.url = toCore(files.origin().resolved(QUrl(u"/file"_s)).toString());
             entry.sha256 = QCryptographicHash::hash(files.content, QCryptographicHash::Sha256).toHex().toStdString();
-            entry.status = baander::client::DownloadStatus::Paused;
+            entry.status = client::DownloadStatus::Paused;
             entry.sizeBytes = files.content.size();
             QVERIFY(QDir().mkpath(device.folder()));
-            QVERIFY(manifest.put(*baander::client::downloadAccount(*urlToCore(files.origin()), toCore(kAlice)), entry));
+            QVERIFY(manifest.put(*client::downloadAccount(*urlToCore(files.origin()), toCore(kAlice)), entry));
         }
         DesktopDownloads downloads(auth.get(), device.downloadOptions());
         QVERIFY(downloads.resume(kDownload));
@@ -381,45 +395,23 @@ private slots:
         QVERIFY(waitUntil([&] { return QFileInfo(device.folder() + u"/A Film.mp4.part"_s).size() == 100'000; }));
         QTest::qWait(300);
 
-        QSignalSpy rows(&downloads, &DesktopDownloads::downloadsChanged);
-        QSignalSpy progress(&downloads, &DesktopDownloads::transferProgress);
-        qint64 shown = 0;
-        qsizetype replaced = -1;
-        connect(&downloads, &DesktopDownloads::transferProgress, this, [&] {
-            shown = downloads.download(kDownload).value(u"receivedBytes"_s).toLongLong();
-            replaced = rows.size();
-        }, Qt::SingleShotConnection);
+        int rows = 0;
+        const client::Connection counting = downloads.core().rowsChanged.connect([&rows] { ++rows; });
+        struct Progress { std::string id; std::int64_t received; std::int64_t size; qint64 shown; int replaced; };
+        std::optional<Progress> first;
+        const client::Connection following = downloads.core().progressed.connect([&](const std::string &id, std::int64_t received, std::int64_t size) {
+            if (!first) first = Progress{id, received, size, downloads.download(kDownload).value(u"receivedBytes"_s).toLongLong(), rows};
+        });
         files.release();
-        QTRY_VERIFY(!progress.isEmpty());
-        QCOMPARE(progress.first().at(0).toString(), kDownload);
-        QVERIFY(progress.first().at(1).toLongLong() > 100'000);
-        QCOMPARE(progress.first().at(2).toLongLong(), 400'000);
-        QCOMPARE(shown, progress.first().at(1).toLongLong());
-        QCOMPARE(replaced, 0);
+        QTRY_VERIFY(first);
+        QCOMPARE(toQt(first->id), kDownload);
+        QVERIFY(first->received > 100'000);
+        QCOMPARE(first->size, 400'000);
+        QCOMPARE(first->shown, first->received);
+        QCOMPARE(first->replaced, 0);
         QVERIFY(waitReady(downloads));
-        QCOMPARE(downloads.totalBytes(), 400'000);
+        QCOMPARE(downloads.core().storedBytes(), 400'000);
         QVERIFY(files.requests.first().headers.value("authorization").isEmpty());
-    }
-
-    void acceptsAServerRowFromJavaScript()
-    {
-        Server server;
-        Device device(server.http.baseUrl());
-        auto auth = device.controller();
-        QVERIFY(login(*auth));
-        DesktopDownloads downloads(auth.get(), device.downloadOptions());
-        QJSEngine engine;
-        QJSEngine::setObjectOwnership(&downloads, QJSEngine::CppOwnership);
-        engine.globalObject().setProperty(u"desktopDownloads"_s, engine.newQObject(&downloads));
-        const QString row = QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(serverRow())).toJson());
-        const QJSValue started = engine.evaluate(
-            u"desktopDownloads.startTransfer(%1, {title: 'A Film', titleKind: 'movie', titleId: 'movie_000000000000001'})"_s.arg(row));
-        QVERIFY2(started.toBool(), qPrintable(started.toString()));
-        QVERIFY(waitReady(downloads));
-        QCOMPARE(engine.evaluate(u"desktopDownloads.downloads[0].sizeBytes"_s).toInt(), kFile.size());
-        QCOMPARE(engine.evaluate(u"desktopDownloads.totalBytes + 1"_s).toInt(), kFile.size() + 1);
-        QCOMPARE(engine.evaluate(u"desktopDownloads.deviceId"_s).toString(),
-                 baander::core::DeviceIdentity(device.dataDirectory).id());
     }
 };
 

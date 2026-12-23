@@ -5,7 +5,9 @@ import Baander.Desktop.Components
 /** The download presets of one device: use, rename, make the default, delete, and save the dialog's choices. */
 Column {
     id: root
-    property DownloadRequests requests: null
+    property var client: null
+    /** Reads the presets, and the account's devices with them, each time it becomes true. */
+    property bool active: false
     /** The device whose presets are shown; empty for this computer. */
     property string otherDeviceId: ""
     /** The choices a new preset saves; null while they cannot be saved. */
@@ -13,17 +15,14 @@ Column {
     /** The preset the dialog uses now. */
     property string activeId: ""
 
-    property var presets: []
+    readonly property var presets: list.loading ? [] : list.rows
+    readonly property var devices: list.value ? list.value.devices : []
     /** The list's model; a changed preset keeps its row and the keyboard focus in it. */
     property var presetIds: []
-    /** `loading`, `ready` or `error`. */
-    property string listState: "ready"
-    property bool busy: false
     property string editingId: ""
     property string actionError: ""
-    property int serial: 0
 
-    readonly property string deviceId: root.otherDeviceId || (root.requests ? root.requests.deviceId : "")
+    readonly property alias busy: actions.busy
     readonly property alias repeater: presetRepeater
 
     signal applied(var preset)
@@ -37,104 +36,56 @@ Column {
         if (ids.join() !== root.presetIds.join()) root.presetIds = ids;
     }
 
-    /** Reads the presets, and for this computer the account's devices first. */
-    function load() {
-        const serial = ++root.serial;
-        root.presets = [];
-        root.editingId = "";
-        root.actionError = "";
-        root.listState = "loading";
-        if (root.otherDeviceId.length > 0) {
-            root.loadPresets(serial);
-            return;
-        }
-        root.requests.loadDevices(function(response) {
-            if (serial !== root.serial) return;
-            if (!root.requests.http.ok(response)) root.listState = "error";
-            // A computer that is not registered yet has no presets.
-            else if (root.deviceId.length === 0) root.listState = "ready";
-            else root.loadPresets(serial);
-        });
-    }
-
-    function loadPresets(serial) {
-        root.requests.http.get(root.requests.presetsPath(root.deviceId), {}, function(response) {
-            if (serial !== root.serial) return;
-            if (root.requests.http.ok(response)) root.presets = root.requests.http.arrayOf(root.requests.http.payload(response));
-            root.listState = root.requests.http.ok(response) ? "ready" : "error";
-        });
-    }
-
-    function path(preset) {
-        return root.requests.presetsPath(root.deviceId) + "/" + encodeURIComponent(preset.id);
-    }
-
-    /** Puts a saved preset into the list; the server keeps one default per device. */
-    function adopt(preset) {
-        const known = root.presets.some(entry => entry.id === preset.id);
-        const next = root.presets.map(entry => entry.id === preset.id ? preset
-            : (preset.isDefault ? Object.assign({}, entry, { isDefault: false }) : entry));
-        root.presets = known ? next : next.concat([preset]);
-    }
-
     function save() {
         const name = nameField.text.trim();
         if (root.busy || name.length === 0 || root.choices === null) return;
-        root.busy = true;
         nameField.errorText = "";
-        const body = { name: name, isDefault: defaultBox.checked, choices: root.choices };
-        const send = function(deviceId) {
-            if (deviceId.length === 0) {
-                root.busy = false;
-                nameField.errorText = "Could not register this computer for downloads. Try again.";
+        const preset = { deviceId: root.otherDeviceId, name: name, isDefault: defaultBox.checked, choices: root.choices };
+        actions.call("downloads.savePreset", preset, function(answer) {
+            if (!answer.ok) {
+                nameField.errorText = answer.error;
                 return;
             }
-            root.requests.http.post(root.requests.presetsPath(deviceId), body, function(response) {
-                root.busy = false;
-                if (!root.requests.http.ok(response)) {
-                    nameField.errorText = DownloadText.failure(response, "Could not save the preset. Try again.");
-                    return;
-                }
-                nameField.text = "";
-                defaultBox.checked = false;
-                const preset = root.requests.http.payload(response);
-                root.adopt(preset);
-                root.saved(preset);
-            });
-        };
-        if (root.otherDeviceId.length > 0) send(root.otherDeviceId);
-        else root.requests.withDevice(send);
+            nameField.text = "";
+            defaultBox.checked = false;
+            root.saved(answer.value);
+        });
     }
 
     /** `failed` takes the message of a refused change. */
     function update(preset, change, failed) {
         if (root.busy) return;
-        root.busy = true;
         root.actionError = "";
-        root.requests.http.patch(root.path(preset), change, function(response) {
-            root.busy = false;
-            if (!root.requests.http.ok(response)) {
-                failed(DownloadText.failure(response, "Could not change the preset. Try again."));
-                return;
-            }
-            root.editingId = "";
-            root.adopt(root.requests.http.payload(response));
+        actions.call("downloads.changePreset", Object.assign({ deviceId: root.otherDeviceId, presetId: preset.id }, change), function(answer) {
+            if (answer.ok) root.editingId = "";
+            else failed(answer.error);
         });
     }
 
     function remove(preset) {
         if (root.busy) return;
-        root.busy = true;
         root.actionError = "";
-        root.requests.http.remove(root.path(preset), function(response) {
-            root.busy = false;
-            if (!root.requests.http.ok(response) && response.status !== 404) {
-                root.actionError = DownloadText.failure(response, "Could not delete the preset. Try again.");
-                return;
-            }
-            root.presets = root.presets.filter(entry => entry.id !== preset.id);
-            root.removed(String(preset.id));
+        actions.call("downloads.deletePreset", { deviceId: root.otherDeviceId, presetId: preset.id }, function(answer) {
+            if (answer.ok) root.removed(preset.id);
+            else root.actionError = answer.error;
         });
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
+    ClientRead {
+        id: list
+        client: root.client
+        name: "downloads.presets"
+        parameters: ({ deviceId: root.otherDeviceId })
+        active: root.active
+        onLoadingChanged: if (list.loading) {
+            root.editingId = "";
+            root.actionError = "";
+        }
     }
 
     DesktopText {
@@ -150,23 +101,23 @@ Column {
         visible: text.length > 0
         text: {
             if (root.actionError.length > 0) return root.actionError;
-            if (root.listState === "loading") return "Loading presets…";
-            if (root.listState === "error") return "Could not load the presets.";
-            return root.presets.length === 0 ? "No presets saved yet." : "";
+            if (list.loading) return "Loading presets…";
+            if (list.errorMessage.length > 0) return list.errorMessage;
+            return list.empty ? "No presets saved yet." : "";
         }
         typeRole: DesktopTheme.text.bodySm
-        color: root.actionError.length > 0 || root.listState === "error"
+        color: root.actionError.length > 0 || list.errorMessage.length > 0
             ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
         fit: "wrap"
     }
 
     DesktopButton {
         objectName: "presetReload"
-        visible: root.listState === "error"
+        visible: list.errorMessage.length > 0
         text: "Load presets again"
         size: "sm"
         variant: "ghost"
-        onClicked: root.load()
+        onClicked: list.retry()
     }
 
     Repeater {

@@ -392,17 +392,18 @@ private slots:
         });
         QVERIFY2(created.ok, created.body.constData());
         const QString id = created.json.object().value(u"data"_s).toObject().value(u"id"_s).toString();
-        QVariantMap row;
+        QJsonObject row;
         QTRY_VERIFY_WITH_TIMEOUT([&] {
-            row = first_->data(u"/api/downloads/"_s + id).toObject().toVariantMap();
+            row = first_->data(u"/api/downloads/"_s + id).toObject();
             return row.value(u"state"_s) == u"ready"_s;
         }(), 120'000);
 
-        QSignalSpy confirmed(&downloads, &DesktopDownloads::fetchConfirmed);
-        QVERIFY(downloads.startTransfer(row, {{u"title"_s, kFilm}, {u"titleKind"_s, u"movie"_s},
-                                              {u"titleId"_s, movieId}}));
+        int confirmed = 0;
+        const client::Connection counting = downloads.core().confirmed.connect([&confirmed](const std::string &) { ++confirmed; });
+        QVERIFY(downloads.core().start(core::jsonToCore(row),
+                                       client::DownloadTitle{.kind = "movie", .id = core::toCore(movieId), .name = core::toCore(kFilm)}));
         QTRY_COMPARE_WITH_TIMEOUT(downloads.download(id).value(u"status"_s).toString(), u"ready"_s, 60'000);
-        QTRY_COMPARE_WITH_TIMEOUT(confirmed.size(), 1, kTimeoutMs);
+        QTRY_COMPARE_WITH_TIMEOUT(confirmed, 1, kTimeoutMs);
 
         QFile file(downloads.download(id).value(u"path"_s).toString());
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -438,7 +439,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(watched(), kTimeoutMs);
         QVERIFY(setUnwatched());
 
-        QVERIFY(downloads.remove(id));
+        QVERIFY(downloads.core().remove(core::toCore(id)));
         QVERIFY(first_->request("DELETE", u"/api/downloads/"_s + id).ok);
     }
 

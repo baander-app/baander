@@ -4,10 +4,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * The member's downloads: rows of `GET /api/downloads` joined with the files on this computer, the
- * downloads folder and its space. A download of this computer that the server has finished starts
- * its transfer by itself. Signed out, or with the server unreachable, the files here stay listed
- * and play; when several accounts have files here, a signed-out page asks whose to show.
+ * The member's downloads: those of the server joined with the files on this computer, the downloads
+ * folder and its space. Signed out, or with the server unreachable, the files here stay listed and
+ * play; when several accounts have files here, a signed-out page asks whose to show.
  */
 FocusScope {
     id: root
@@ -16,40 +15,33 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property string routeName: "downloads"
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
+    /** The files of this computer, for what concerns no server. */
     property var downloads: typeof desktopDownloads !== "undefined" ? desktopDownloads : null
 
-    property var serverRows: []
     /** `loading`, `ready` or `error`; an error keeps the rows that were read before. */
-    property string listState: "loading"
-    property string listError: ""
+    readonly property string listState: list.loading ? "loading" : list.errorMessage.length > 0 ? "error" : "ready"
     /** The device whose downloads are listed; empty for all of them. */
     property string shownDeviceId: ""
-    /** IDs of rows with a request of this page under way, and of rows hidden until the page opens again. */
-    property var busyIds: []
-    property var hiddenIds: []
-    /** Downloads whose transfer this page has started or whose file it has deleted: neither starts by itself. */
-    property var settledIds: ({})
-    property int generation: 0
     property var deleteTarget: null
-    readonly property bool cancelling: root.deleteTarget !== null
-        && ["queued", "preparing", "paused"].indexOf(root.deleteTarget.view) >= 0
+    readonly property bool cancelling: root.deleteTarget !== null && root.deleteTarget.cancels
 
     readonly property bool online: root.downloads !== null && root.downloads.online
     readonly property bool accountShown: root.downloads !== null && root.downloads.account.userId !== undefined
     readonly property bool accountChoice: !root.online && root.downloads !== null && root.downloads.accounts.length > 1
-    readonly property var localRows: root.downloads !== null ? root.downloads.downloads : []
-    readonly property var rows: root.joinRows()
+    // The files here are listed while the first answer is on its way too.
+    readonly property var rows: (list.state ? list.state.rows : [])
+        .filter(row => root.shownDeviceId.length === 0 || row.deviceId === root.shownDeviceId)
     /** The list's model holds IDs only, so a changed row keeps its delegate and focus. */
     property var rowIds: []
     /** Row data by ID. Rows that have left the list stay here, because their delegates outlive them. */
     property var rowsById: ({})
-    readonly property var deviceOptions: [{ label: "All devices", value: "" }].concat(client.devices.map(device => ({
-        label: String(device.name || device.publicId) + (device.publicId === client.deviceId ? " (this computer)" : ""),
-        value: String(device.publicId)
-    })))
+    readonly property var deviceOptions: [{ label: "All devices", value: "" }].concat(
+        (list.state ? list.state.value.devices : []).map(
+            device => ({ label: device.name + (device.isThis ? " (this computer)" : ""), value: device.publicId })))
+    /** Why a file that was ready could not be fetched by itself. */
+    readonly property string problem: list.state ? list.state.value.problem : ""
 
-    readonly property alias client: client
     readonly property alias dialog: downloadDialog
     readonly property alias deleteDialog: deleteDialog
     readonly property alias rowRepeater: rowRepeater
@@ -64,187 +56,34 @@ FocusScope {
         for (const row of root.rows) byId[row.id] = row;
         root.rowsById = byId;
         const ids = root.rows.map(row => row.id);
-        if (liveReload.differs(root.rowIds, ids)) root.rowIds = ids;
+        if (ids.join() !== root.rowIds.join()) root.rowIds = ids;
     }
-    onOnlineChanged: if (root.online) root.load()
-    Component.onCompleted: root.load()
+    onProblemChanged: if (root.problem.length > 0) DesktopToasts.error(root.problem)
+    Component.onCompleted: if (root.downloads) root.downloads.refresh()
 
     function focusInitial() { root.forceActiveFocus(); }
 
     function load() {
         if (root.downloads) root.downloads.refresh();
-        if (!root.online) {
-            root.listState = "ready";
-            return;
-        }
-        root.listState = "loading";
-        root.fetch(null);
-    }
-
-    /** With `done`, the read keeps what is shown when it fails. */
-    function fetch(done) {
-        const generation = ++root.generation;
-        client.loadDevices(function(devices) {
-            client.http.get("/api/downloads", {}, function(response) {
-                if (generation !== root.generation) {
-                    if (done) done(false);
-                    return;
-                }
-                const failed = [devices, response].find(answer => !client.http.ok(answer));
-                if (failed) {
-                    if (!done || root.listState !== "ready") {
-                        root.listError = DownloadText.failure(failed, "Try again.");
-                        root.listState = "error";
-                    }
-                    if (done) done(false);
-                    return;
-                }
-                const answer = client.http.arrayOf(client.http.payload(response));
-                if (liveReload.differs(root.serverRows, answer)) root.serverRows = answer;
-                root.listState = "ready";
-                root.startFinished();
-                if (done) done(true);
-            });
-        });
-    }
-
-    /** Fetches each file the server has finished for this computer, once. */
-    function startFinished() {
-        if (!root.online) return;
-        for (const row of root.serverRows) {
-            if (row.state !== "ready" || !client.fetchable(row) || root.settledIds[row.id]
-                || root.downloads.download(row.id).downloadId) continue;
-            root.settledIds[row.id] = true;
-            root.downloads.startTransfer(row, {});
-        }
-    }
-
-    function viewOf(server, local) {
-        const state = server ? server.state : "";
-        if (local && local.status === "ready") return "saved";
-        if (["queued", "preparing", "paused", "failed"].indexOf(state) >= 0) return state;
-        if (local) {
-            return { transferring: "transferring", paused: "transferPaused", failed: "transferFailed", missing: "missing" }[local.status];
-        }
-        if (state === "ready" || state === "fetched") return server.device === client.deviceId ? "toFetch" : "elsewhere";
-        return state;
-    }
-
-    function titleOf(server, local, id) {
-        const kept = root.downloads ? root.downloads.titleOf(id) : {};
-        if (kept.title) return kept.title;
-        if (local) return local.title;
-        return server.video ? "Video " + server.video : "A deleted video";
-    }
-
-    /** What the person has removed needs no row: their cancelled downloads and files fetched before. */
-    function isGone(row) {
-        return !row.local && (row.view === "released" || (row.view === "cancelled" && row.server.reason === "member"));
-    }
-
-    function joinRows() {
-        const locals = {};
-        for (const entry of root.localRows) locals[entry.downloadId] = entry;
-        const known = {};
-        const rows = (root.online ? root.serverRows : []).map(function(server) {
-            const local = locals[server.id] || null;
-            known[server.id] = true;
-            const device = server.device === client.deviceId ? null : client.devices.find(entry => entry.publicId === server.device);
-            return {
-                id: String(server.id), server: server, local: local, view: root.viewOf(server, local),
-                title: root.titleOf(server, local, server.id),
-                deviceName: server.device === client.deviceId ? "" : String(device ? device.name : "another device")
-            };
-        });
-        for (let i = root.localRows.length - 1; i >= 0; --i) {
-            const local = root.localRows[i];
-            if (known[local.downloadId]) continue;
-            rows.push({
-                id: String(local.downloadId), server: null, local: local, view: root.viewOf(null, local),
-                title: root.titleOf(null, local, local.downloadId), deviceName: ""
-            });
-        }
-        return rows.filter(row => !root.isGone(row) && root.hiddenIds.indexOf(row.id) < 0
-            && (root.shownDeviceId.length === 0
-                || (row.server ? row.server.device : client.deviceId) === root.shownDeviceId));
-    }
-
-    function setBusy(id, busy) {
-        root.busyIds = root.busyIds.filter(entry => entry !== id).concat(busy ? [id] : []);
-    }
-
-    /** Sends one change of a server row; `done` takes the row as the server answers it. */
-    function change(id, send, fallback, done) {
-        root.setBusy(id, true);
-        // An answer to a read that began before would bring the old row back.
-        root.generation += 1;
-        send(function(response) {
-            root.setBusy(id, false);
-            if (!client.http.ok(response)) {
-                client.report(response, fallback);
-                return;
-            }
-            const row = client.http.payload(response);
-            if (row && row.id) root.adopt(row);
-            if (done) done(row);
-        });
-    }
-
-    function adopt(row) {
-        const known = root.serverRows.some(entry => entry.id === row.id);
-        root.serverRows = known ? root.serverRows.map(entry => entry.id === row.id ? row : entry) : [row].concat(root.serverRows);
-        root.startFinished();
+        list.retry();
     }
 
     function act(row, action) {
-        if (action === "play") root.controller.playDownload(row.local);
+        if (action === "play") root.controller.playDownload(root.downloads.download(row.id));
         else if (action === "pause") root.downloads.pause(row.id);
         else if (action === "resume") root.downloads.resume(row.id);
         else if (action === "reveal") root.downloads.reveal(row.id);
-        else if (action === "fetch") root.downloads.startTransfer(row.server, {});
-        else if (action === "retryTransfer") root.retryTransfer(row);
-        else if (action === "retry") root.retry(row);
-        else if (action === "dismiss") root.hiddenIds = root.hiddenIds.concat([row.id]);
+        else if (action === "fetch" || action === "retryTransfer") root.change("downloads.fetch", row.id);
+        else if (action === "retry") root.change("downloads.retry", row.id);
+        else if (action === "dismiss") root.change("downloads.hide", row.id);
         else if (action === "delete") {
             root.deleteTarget = row;
             deleteDialog.open();
         }
     }
 
-    /** The server's row has a transfer URL of this sign-in, where the entry's may be refused. */
-    function retryTransfer(row) {
-        if (row.server && client.fetchable(row.server)) root.downloads.startTransfer(row.server, {});
-        else root.downloads.resume(row.id);
-    }
-
-    function retry(row) {
-        const path = "/api/downloads/" + encodeURIComponent(row.id) + "/retry";
-        root.change(row.id, done => client.http.post(path, {}, done), "Could not start the download again.", function(next) {
-            // A source that changed is prepared as a new download.
-            if (!next || next.id === row.id) return;
-            root.downloads.rememberTitle(String(next.id), root.downloads.titleOf(row.id));
-            root.hiddenIds = root.hiddenIds.concat([row.id]);
-        });
-    }
-
-    function deleteDownload(row) {
-        root.settledIds[row.id] = true;
-        if (row.local && !root.downloads.remove(row.id)) return;
-        const kept = row.server && ["queued", "preparing", "paused", "ready", "fetched"].indexOf(row.server.state) >= 0;
-        if (!kept) {
-            if (row.server) root.hiddenIds = root.hiddenIds.concat([row.id]);
-            return;
-        }
-        root.change(row.id, done => client.http.remove("/api/downloads/" + encodeURIComponent(row.id), done),
-                    "The server still keeps its copy. Try to delete it again.", null);
-    }
-
-    function deleteMessage(row) {
-        if (!row) return "";
-        if (root.cancelling) return "The server stops preparing “" + row.title + "”.";
-        if (!row.local) return "The server deletes its copy of “" + row.title + "”.";
-        return "“" + row.title + "” " + (row.view === "missing" ? "leaves the list" : "is deleted from this computer")
-            + (row.server ? ", and the server deletes its copy." : ".");
+    function change(name, id) {
+        actions.call(name, { downloadId: id }, answer => { if (!answer.ok) DesktopToasts.refused(answer); });
     }
 
     function openByVideoId() {
@@ -252,25 +91,21 @@ FocusScope {
         if (id.length > 0) downloadDialog.openFor({ videoId: id }, "");
     }
 
-    DownloadRequests {
-        id: client
-        api: root.api
-        downloads: root.downloads
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
-    DesktopLiveReload {
-        id: liveReload
-        families: ["downloads"]
-        // The server does not announce a changed queue position.
-        sampleInterval: root.serverRows.some(row => row.state === "queued") ? 30000 : 0
-        held: !root.online || root.busyIds.length > 0
-        reload: done => root.fetch(done)
+    ClientRead {
+        id: list
+        client: root.client
+        name: "downloads.list"
     }
 
-    Connections {
-        target: root.downloads
-        ignoreUnknownSignals: true
-        function onFetchConfirmed() { root.fetch(null); }
+    ClientWatch {
+        id: storage
+        client: root.client
+        name: "downloads.storage"
     }
 
     component Fact: Column {
@@ -394,7 +229,7 @@ FocusScope {
                         objectName: "downloadFolder"
                         width: parent.width
                         label: "Folder"
-                        value: root.downloads ? root.downloads.folder : ""
+                        value: storage.state ? storage.state.folder : ""
                         mono: true
                     }
 
@@ -406,14 +241,14 @@ FocusScope {
                             objectName: "downloadTotal"
                             width: 120
                             label: "Total size"
-                            value: root.downloads ? DownloadText.bytes(root.downloads.totalBytes) : ""
+                            value: storage.state ? storage.state.storedText : ""
                         }
 
                         Fact {
                             objectName: "downloadFree"
                             width: 120
                             label: "Free space"
-                            value: root.downloads ? DownloadText.bytes(root.downloads.freeBytes) : ""
+                            value: storage.state ? storage.state.freeText : ""
                         }
 
                         DesktopButton {
@@ -453,7 +288,7 @@ FocusScope {
                 height: Math.max(150, implicitHeight)
                 visible: root.listState === "error"
                 title: "Could not load your downloads"
-                message: root.listError
+                message: list.errorMessage
                 onRetryRequested: root.load()
             }
 
@@ -491,8 +326,6 @@ FocusScope {
                         objectName: "download-" + modelData
                         width: parent.width
                         download: root.rowsById[modelData]
-                        downloads: root.downloads
-                        busy: root.busyIds.indexOf(modelData) >= 0
                         onRequested: function(action) { root.act(download, action); }
                     }
                 }
@@ -529,20 +362,18 @@ FocusScope {
 
     DownloadDialog {
         id: downloadDialog
-        requests: client
-        onStarted: function(row) { root.adopt(row); }
+        client: root.client
     }
 
     DesktopDialog {
         id: deleteDialog
         objectName: "downloadDeleteDialog"
         title: root.cancelling ? "Cancel this download?" : "Delete this download?"
-        message: root.deleteMessage(root.deleteTarget)
+        message: root.deleteTarget ? root.deleteTarget.deleteText : ""
         confirmText: root.cancelling ? "Cancel download" : "Delete"
         cancelText: "Keep it"
         danger: true
-        // The download may have gone on while the dialog was open.
-        onAccepted: root.deleteDownload(root.rowsById[root.deleteTarget.id])
+        onAccepted: root.change("downloads.delete", root.deleteTarget.id)
     }
 
     FolderDialog {

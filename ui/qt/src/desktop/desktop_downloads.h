@@ -7,6 +7,7 @@
 #include "desktop/desktop_auth_controller.h"
 
 #include "baander/client/downloads/account_downloads.h"
+#include "baander/client/downloads/requests.h"
 
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -26,16 +27,16 @@ struct DesktopDownloadsOptions {
     baander::core::QtFiles::FreeSpace freeSpace = baander::core::QtFiles::availableBytes;
     /** Shows a finished file in the file manager. */
     std::function<void(const QString &path)> reveal;
-    /** What this computer plays, as a download request's `device`. */
+    /** What this computer plays, as a download request's `device`. Read each time, because screens come and go. */
     std::function<QVariantMap()> deviceCapabilities;
     /** How long an undelivered fetch confirmation or progress report waits for the next attempt. */
     std::chrono::milliseconds retryInterval = std::chrono::minutes(1);
 };
 
 /**
- * The client core's AccountDownloads for QML, with the files of this computer. Every member works on
- * the shown account, except startTransfer() and sync(), which belong to the signed-in account, and
- * reportProgress(), which finds the account that owns the file.
+ * The client core's AccountDownloads with the files of this computer, and for QML what concerns no server:
+ * whose downloads are shown, their transfers and their folder. The lists and the requests are names of
+ * DesktopClient. reportProgress() finds the account that owns the file; everything else works on the shown one.
  *
  * An invokable that returns false has emitted actionFailed() with a message for the person.
  */
@@ -48,71 +49,36 @@ class DesktopDownloads : public QObject
     Q_PROPERTY(bool online READ isOnline NOTIFY accountChanged)
     /** Accounts with downloads or undelivered progress on this device, each `{serverOrigin, userId}`. */
     Q_PROPERTY(QVariantList accounts READ accounts NOTIFY accountsChanged)
-    /**
-     * The shown account's entries, oldest first: `downloadId`, `videoPublicId`, `titleKind`,
-     * `titleId`, `title`, `path`, `fileName`, `folder`, `original`, `status` (`transferring`,
-     * `paused`, `ready`, `failed`, or `missing` when a finished file is no longer in its folder),
-     * `pauseReason` (`user`, `low_space`, `interrupted`), `failure` (a code of the core's
-     * `transfer_failure`), `sizeBytes`, `receivedBytes`, `createdAt` and `updatedAt`. An
-     * entry that is `transferring` with every byte received is being verified. Bytes that arrive
-     * change the values but do not emit downloadsChanged, so a list keeps its delegates; a row
-     * follows transferProgress().
-     */
-    Q_PROPERTY(QVariantList downloads READ downloads NOTIFY downloadsChanged)
-    /** Where new downloads go. */
-    Q_PROPERTY(QString folder READ folder NOTIFY folderChanged)
-    /** Bytes the shown account's downloads take on the disk. */
-    Q_PROPERTY(qint64 totalBytes READ totalBytes NOTIFY storageChanged)
-    /** Free bytes in the folder, -1 when unknown. */
-    Q_PROPERTY(qint64 freeBytes READ freeBytes NOTIFY storageChanged)
-    /** This installation's ID for registering it as a device. */
-    Q_PROPERTY(QString deviceId READ deviceId CONSTANT)
-    /** The name it registers under, which the member can change in the settings. */
-    Q_PROPERTY(QString deviceName READ deviceName CONSTANT)
 
 public:
     explicit DesktopDownloads(DesktopAuthController *auth, DesktopDownloadsOptions options = {},
                               QObject *parent = nullptr);
 
+    client::AccountDownloads &core() { return core_; }
+    const client::AccountDownloads &core() const { return core_; }
+
     QVariantMap account() const;
     bool isOnline() const { return core_.online(); }
     QVariantList accounts() const;
-    QVariantList downloads() const;
-    QString folder() const;
-    qint64 totalBytes() const { return core_.storedBytes(); }
-    qint64 freeBytes() const { return core_.freeBytes().value_or(-1); }
+    /** This installation's ID for registering it as a device. */
     QString deviceId() const { return device_.id(); }
-    QString deviceName() const;
+    /** This computer as one of the member's devices. */
+    client::DownloadDevice device() const;
 
     /** Shows one of `accounts` while nobody is signed in, until a sign-in or sign-out shows the default again. */
     Q_INVOKABLE void selectAccount(const QString &serverOrigin, const QString &userId);
 
-    /** The shown account's entry, or an empty map. */
+    /**
+     * What the player needs to know of the shown account's file, or an empty map: `downloadId`,
+     * `videoPublicId`, `titleKind`, `titleId`, `title`, `path`, `fileName`, `folder`, `original`, `status`,
+     * `pauseReason`, `failure`, `sizeBytes`, `receivedBytes`, `createdAt` and `updatedAt` of the core's
+     * DownloadRow.
+     */
     Q_INVOKABLE QVariantMap download(const QString &downloadId) const;
 
-    /** Read on each call, because screens can be connected and removed. */
-    Q_INVOKABLE QVariantMap deviceCapabilities() const;
-
-    /**
-     * Keeps `title`, `titleKind` and `titleId` of a download that the signed-in account has just
-     * created: the server's row names only the video, and the file may be ready hours later.
-     */
-    Q_INVOKABLE void rememberTitle(const QString &downloadId, const QVariantMap &title);
-    /** What rememberTitle() keeps for a download of the shown account, or an empty map. */
-    Q_INVOKABLE QVariantMap titleOf(const QString &downloadId) const;
-
-    /**
-     * Fetches the file of a download as `GET /api/downloads` answers it, in state `ready` or
-     * `fetched`. For an entry that exists it continues with the answer's transfer URL, which is how
-     * a transfer refused after a new sign-in goes on. `title` holds `title`, `titleKind` and
-     * `titleId`, by default what rememberTitle() keeps; what it leaves out stays as the entry has it.
-     */
-    Q_INVOKABLE bool startTransfer(const QVariantMap &download, const QVariantMap &title = {});
     Q_INVOKABLE void pause(const QString &downloadId);
     /** Continues with the transfer URL the entry has. */
     Q_INVOKABLE bool resume(const QString &downloadId);
-    /** Deletes the file and the entry on this device; the server's copy is the caller's to delete. */
-    Q_INVOKABLE bool remove(const QString &downloadId);
     Q_INVOKABLE bool reveal(const QString &downloadId);
     /** Stores later downloads in a local folder; files that exist stay where they are. */
     Q_INVOKABLE bool setFolder(const QUrl &folder);
@@ -132,12 +98,6 @@ public:
 signals:
     void accountChanged();
     void accountsChanged();
-    void downloadsChanged();
-    void folderChanged();
-    void storageChanged();
-    void transferProgress(const QString &downloadId, qint64 receivedBytes, qint64 sizeBytes);
-    /** The server marked the download as fetched, so its row there changed. */
-    void fetchConfirmed(const QString &downloadId);
     /** The server refused a progress report for good, such as for a deleted video. */
     void progressDropped(const QString &videoPublicId);
     void actionFailed(const QString &message);

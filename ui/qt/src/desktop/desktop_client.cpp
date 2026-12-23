@@ -2,16 +2,20 @@
 
 #include "core/bridge/qt_loop_host.h"
 #include "desktop/desktop_auth_controller.h"
+#include "desktop/desktop_downloads.h"
 #include "desktop/desktop_live.h"
 
+#include "baander/client/app/download_names.h"
 #include "baander/client/app/server_names.h"
 
 namespace baander::desktop {
 
-DesktopClient::DesktopClient(DesktopAuthController *auth, DesktopLive *live, QObject *parent)
+DesktopClient::DesktopClient(DesktopAuthController *auth, DesktopLive *live, DesktopDownloads *downloads, QObject *parent)
     : ClientNames(parent)
 {
-    client::addServerNames(registry_, core::appLoop(), auth->session(), live->updates());
+    client::AccountSession &session = auth->session();
+    client::addServerNames(registry_, core::appLoop(), session, live->updates());
+    client::addDownloadNames(registry_, core::appLoop(), session.api(), live->updates(), downloads->core(), downloads->device());
 }
 
 DesktopClient::~DesktopClient()

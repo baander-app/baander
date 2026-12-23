@@ -764,11 +764,13 @@ TestCase {
         verify(!findChild(page.extrasRow, "extraMenuButton").visible);
 
         const service = createTemporaryObject(fakeDownloadsComponent, testCase);
+        page.client.downloads = service;
         page.menu.downloads = service;
         page.extrasRow.downloads = service;
         page.selectedVideoId = "video-2";
         verify(button.visible);
         button.activate();
+        tryVerify(() => chosenVideos(page).length === 1);
         compare(chosenVideos(page), ["video-2"]);
         page.menu.download.dialog.close();
 
@@ -779,6 +781,7 @@ TestCase {
         compare(target.title, "Arrival · Title 3 (1:00)");
         compare(target.titleKind, "extra");
         compare(target.titleId, "extra-1");
+        tryVerify(() => chosenVideos(page).length === 2);
         compare(chosenVideos(page), ["video-2", "extra-video-1"]);
         page.extrasRow.download.dialog.close();
     }
