@@ -14,16 +14,14 @@ verification.
 
 In this order (2026-12-23):
 
-1. Get [master CI](#master-ci) passing again. Its image builds again since 2026-12-23;
-   the jobs behind it have not all passed in one run yet.
-2. Offline downloads with quality control
+1. Offline downloads with quality control
    ([plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)): U20, the
    calibration and measurements, then U21, the docs. Open beside them: the stored
    encoder pin leaves out the tone-map path (a deviation from KTD21); the operator guide
    does not describe the Vulkan devices downloads use; the desktop smoke run (`yarn
    test:smoke`) and a browser run have not covered the download service, page and
    offline player (U17 to U19).
-3. U11 of the [test runner
+2. U11 of the [test runner
    consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
    job selection in `ci.yaml`. It waits for a passing scheduled full run and for a third
    replay (`php scripts/test.php select --replay 50`) once the newest 50 push runs all
@@ -82,11 +80,10 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 49895830430 on `433ad31e4` (2026-12-16). Until
-2026-12-23 the CI image did not build, and every job that needs it was skipped. Of the runs
-since then, 51332600660 on `b00dc67b1` came furthest: only `qt-client-quality`, with one of
-166 tests, and `build-and-push` failed. `master` has a fix for both; a run that passes every
-job is still missing. Open beside that:
+The last run that passed every job is 51345125417 on `ac380c8e6` (2026-12-23). Its
+`build-and-push` passed on the third attempt: the first push to a repository name creates the
+package on GitHub, and the next write a moment later was denied, once for `baander-worker` and
+once for `baander-operator`. Open:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
@@ -95,16 +92,17 @@ job is still missing. Open beside that:
   digest that `qt-client-quality` and `qt-release.yaml` pin has to be renewed or mirrored
   before March 2027.
 - The Qt Media Prefix workflow: the Windows job passes on `master`. The macOS job passed in
-  run 51283339305 on a branch whose fix has not landed: a change under `docker/ffmpeg/`
-  gives the Linux prefix a new cache key and rebuilds the image for over an hour.
+  run 51283339305 on a branch with the fix that is now on `master`, and has not run there
+  yet. GitHub cancels a macOS job that finds no runner, as it did both macOS jobs of the
+  Client core workflow in run 51345124436.
 
 Open from earlier runs:
 
 - `web-runtime-drills` (run 49852262924 on `398d70e8e`): "The health monitor did not
   report PostgreSQL unhealthy while it was stopped." `e32931ec7` bounds the connect that
   caused it at 10 s. The hold never occurred in 24 local runs, so only CI runs without
-  the failure confirm the fix; runs 49895830430, 50025639622 and 50554944593 passed the
-  job.
+  the failure confirm the fix; runs 49895830430, 50025639622, 50554944593 and
+  51345125417 passed the job.
 - The CI failures of the lock-wait tests in runs 49822643091 and 50025639622 have no
   verified cause, because neither run recorded its blocker.
 
@@ -704,6 +702,11 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   timing, and whether 64 MiB covers real final collections.
 - **Log agent without the in-memory tier.** On hosts with less than 8 GiB each record is a
   commit of its own and costs about 109 KB of writes. A small tier there would batch them.
+- **An idle preview logs all the time.** `DoctrineLiveChangeProjector::project()` runs about
+  four times a second, and a development kernel logs each of its six statements at debug
+  level: about 25 records a second, each about 14 KB of writes in the log agent's index,
+  which comes to about 30 GB a day for a running preview. The persistent instance does not log
+  them.
 - **Warnings logged twice.** `messenger:consume` and the `app:serve` master process may
   write each warning twice to the container stream, once through `stdout` and once
   through `console`. Inferred from the configuration; no preview checked them.
