@@ -60,7 +60,6 @@ public:
     bool offer(const PlaybackIntent &intent);
 
     bool hasControl() const { return authority_.hasControl(); }
-    void setPartyControl(bool granted) { authority_.setPartyControl(granted); }
 
 signals:
     void ownerChanged();

@@ -89,10 +89,6 @@ public:
     void setTokens(const TokenPair &tokens);
     TokenPair tokens() const { return tokensToQt(client_.tokens()); }
 
-    /** Refreshes as the first-party client does, not with the OAuth grant. */
-    void setFirstPartyRefresh(bool enabled);
-
-    void setDpopNonce(const QString &nonce);
     QString dpopNonce() const;
 
     void send(const ApiRequest &request, Callback callback);
@@ -100,12 +96,8 @@ public:
     void postJson(const QString &path, const QJsonObject &body, Callback callback);
     void postJson(const QString &path, const QJsonObject &body,
                   const QList<QPair<QByteArray, QByteArray>> &headers, Callback callback);
-    void putJson(const QString &path, const QJsonObject &body, Callback callback);
     /** Asks whether the server takes requests, with no account needed. */
     void checkLive(std::function<void(bool live)> done);
-
-    /** Posts parameters to the OAuth token endpoint with a DPoP proof and no access token or ath. */
-    void tokenRequest(const QJsonObject &parameters, Callback callback);
 
     client::ApiClient &coreClient() { return client_; }
 

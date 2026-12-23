@@ -275,7 +275,6 @@ TestCase {
                 record("setBoxRefreshRateMatching", String(enabled));
                 boxRefreshRateMatching = enabled;
             }
-            function toggleBoxRefreshRateMatching() { setBoxRefreshRateMatching(!boxRefreshRateMatching); }
             function openMovieDetail(id) { record("openMovieDetail", id); }
             function reloadMovieDetail() { record("reloadMovieDetail"); }
             function openSeriesDetail(id) { record("openSeriesDetail", id); }
@@ -284,7 +283,6 @@ TestCase {
             function refreshTvHome() { record("refreshTvHome"); }
             function refreshMovies() { record("refreshMovies"); }
             function refreshSeries() { record("refreshSeries"); }
-            function refreshViewing() { record("refreshViewing"); }
             function playMovieVideo(id, start) { record("playMovieVideo", id); }
             function playEpisodeVideo(id, start) { record("playEpisodeVideo", id); }
             function playViewingItem(item) { record("playViewingItem", item ? item.videoId : ""); }

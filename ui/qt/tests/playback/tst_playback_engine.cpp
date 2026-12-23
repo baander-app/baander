@@ -1,6 +1,7 @@
 #include "playback/video_playback_engine.h"
 
 #include "core/api_client.h"
+#include "core/box_config.h"
 #include "core/file_key_store.h"
 
 #include "../core/local_http_server.h"
@@ -534,7 +535,7 @@ private slots:
         const BoxConfig boxConfig = BoxConfig::load(configFile.fileName());
         QVERIFY(boxConfig.isValid());
         QVERIFY(!boxConfig.refreshRateMatching());
-        fixture.engine.applyBoxConfig(boxConfig);
+        fixture.engine.setRefreshRateMatchingEnabled(boxConfig.refreshRateMatching());
         QVERIFY(!fixture.engine.refreshRateMatchingEnabled());
         QStringList commands;
         fixture.engine.setRefreshRateRunner([&](const QStringList &arguments) {

@@ -29,11 +29,6 @@ DesktopServerConfig::DesktopServerConfig(const QString &settingsFile, QObject *p
 
 DesktopServerConfig::~DesktopServerConfig() = default;
 
-QString DesktopServerConfig::settingsFilePath() const
-{
-    return settings_ ? settings_->fileName() : QString();
-}
-
 QString DesktopServerConfig::defaultServerUrl()
 {
     const QString environment = qEnvironmentVariable("BAANDER_SERVER_URL").trimmed();

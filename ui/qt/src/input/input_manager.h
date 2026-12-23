@@ -49,11 +49,6 @@ public:
     /** Maps a gamepad button transition onto the normalized key set and injects a press. */
     void handleGamepadButton(GamepadButton button, bool pressed);
 
-    CecWakeSender &cecWake() { return cecWake_; }
-    const CecWakeSender &cecWake() const { return cecWake_; }
-    GamepadSource *gamepadSource() const { return gamepad_.get(); }
-    bool isStarted() const { return started_; }
-
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:

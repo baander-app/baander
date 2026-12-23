@@ -10,6 +10,8 @@ namespace baander::client {
 namespace {
 
 constexpr seconds kLiveTimeout{5};
+/** A token that expires within this time is refreshed. */
+constexpr seconds kRefreshLeeway{30};
 
 bool isRedirect(int status)
 {
@@ -126,7 +128,7 @@ ApiClient::RequestPtr ApiClient::find(RequestId id) const
 bool ApiClient::tokensNeedRefresh() const
 {
     if (tokens_.refreshToken.empty()) return false;
-    return tokens_.accessToken.empty() || !tokens_.expiresAt || *tokens_.expiresAt <= loop_.wallNow() + refreshLeeway_;
+    return tokens_.accessToken.empty() || !tokens_.expiresAt || *tokens_.expiresAt <= loop_.wallNow() + kRefreshLeeway;
 }
 
 void ApiClient::dispatch(const RequestPtr &request)

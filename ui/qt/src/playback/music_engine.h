@@ -88,8 +88,6 @@ public:
 
     bool startQueue(const QVariantList &tracks, int index, double position, bool paused);
     void mirrorQueue(const QVariantList &tracks, int index, bool playing);
-    void endMirror(bool keepShown) { playback_.endMirror(keepShown); }
-    void dropStart() { playback_.dropStart(); }
 
     void loadPartyTrack(const QString &party, const QVariantMap &track, double position);
     void endParty(bool restore) { playback_.endParty(restore); }
@@ -127,7 +125,6 @@ public:
     Q_INVOKABLE bool removeFromQueue(int index) { return playback_.removeFromQueue(index); }
     Q_INVOKABLE bool moveInQueue(int from, int to) { return playback_.moveInQueue(from, to); }
     Q_INVOKABLE void clearQueue() { playback_.clearQueue(); }
-    bool applyQueueEdit(const QVariantList &tracks, int currentIndex);
     int currentIndex() const { return playback_.currentIndex(); }
     QVariantMap currentTrack() const;
     QString outputMode() const { return bitPerfect() ? QStringLiteral("bit-perfect") : QStringLiteral("processed"); }

@@ -306,7 +306,6 @@ public:
     Q_INVOKABLE void openBoxSettings();
     Q_INVOKABLE void closeBoxSettings();
     Q_INVOKABLE void setBoxRefreshRateMatching(bool enabled);
-    Q_INVOKABLE void toggleBoxRefreshRateMatching();
 
     Q_INVOKABLE void openMovieDetail(const QString &publicId);
     Q_INVOKABLE void reloadMovieDetail();
@@ -316,7 +315,6 @@ public:
     Q_INVOKABLE void refreshTvHome();
     Q_INVOKABLE void refreshMovies();
     Q_INVOKABLE void refreshSeries();
-    Q_INVOKABLE void refreshViewing();
     Q_INVOKABLE void playMovieVideo(const QString &videoId, double startSeconds);
     Q_INVOKABLE void playEpisodeVideo(const QString &videoId, double startSeconds);
     Q_INVOKABLE void playViewingItem(const QVariantMap &item);
@@ -351,7 +349,6 @@ public:
      * TV member. A change stops playback, because media and progress belong to one account.
      */
     void setDesktopMode(bool desktop);
-    bool desktopMode() const { return desktopMode_; }
     /** The API client of that account, whose media this app shows and plays. */
     core::ApiClient *mediaApi() const;
 
@@ -363,12 +360,7 @@ public:
     core::PinStore &pinStore() { return pinStore_; }
     core::KeyStorage &keyStorage() { return keyStorage_; }
     core::MemberLiveSessions &liveSessions() { return liveSessions_; }
-    core::ActiveMember &activeMember() { return activeMember_; }
-    core::MemberPickerModel &pickerModel() { return pickerModel_; }
-    core::MemberSettingsModel &settingsModel() { return settingsModel_; }
     core::SendArbitrator &sendArbitrator() { return sendArbitrator_; }
-    core::WatchTogether &watchTogether() { return watchTogether_; }
-    core::WatchTogetherReporter &watchTogetherReporter() { return togetherReporter_; }
     core::PlaybackQueue &playbackQueue() { return playbackQueue_; }
     core::CatalogHomeModel &homeModel() { return homeModel_; }
     core::CatalogGridModel &gridModel() { return gridModel_; }
@@ -384,7 +376,6 @@ public:
     playback::PartyPlayback &party() { return *party_; }
     /** Follows the desktop account's party on the live connection. */
     client::PartyClient &partyClient() { return partyClient_.coreClient(); }
-    input::InputManager &inputManager() { return *input_; }
     const AppOptions &options() const { return options_; }
 
 signals:
@@ -409,7 +400,6 @@ signals:
     void videoErrorChanged();
     void railPinChanged();
     void nowPlayingRequested();
-    void wakeRequested();
     void shutdownChanged();
     void shutdownFinished();
 

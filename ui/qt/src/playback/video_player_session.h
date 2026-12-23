@@ -12,10 +12,6 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-namespace baander::core {
-class WatchTogetherReporter;
-}
-
 namespace baander::playback {
 
 class VideoPlayerSession : public QObject
@@ -66,7 +62,6 @@ public:
 
     void setApiClient(core::ApiClient *api);
     core::ApiClient *apiClient() const { return api_; }
-    void setWatchTogetherReporter(core::WatchTogetherReporter *reporter);
     void setCountdownDurationMs(int milliseconds) { session_.setCountdownDuration(client::milliseconds(milliseconds)); }
 
     void open(const VideoPlaybackRequest &request);
@@ -134,7 +129,6 @@ signals:
     void noticeChanged();
     void informationChanged();
     void resumedAtChanged();
-    void nextEpisodeStarted(const QString &episodeId, const QString &videoId, const QString &title);
 
 private:
     void sessionChanged(const client::VideoSessionChange &change);

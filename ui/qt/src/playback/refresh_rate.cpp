@@ -2,11 +2,10 @@
 
 #include <QProcess>
 #include <QRegularExpression>
-#include <QSet>
 
-#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace baander::playback {
 
@@ -94,37 +93,6 @@ QList<OutputInfo> parseKscreenDoctorOutput(const QString &text)
     return outputs;
 }
 
-std::optional<OutputMode> closestOutputMode(const OutputInfo &output, double videoFrameRate)
-{
-    if (!std::isfinite(videoFrameRate) || videoFrameRate <= 0) return std::nullopt;
-    int currentWidth = 0;
-    int currentHeight = 0;
-    for (const OutputMode &mode : output.modes) {
-        if (mode.id == output.currentModeId) {
-            currentWidth = mode.width;
-            currentHeight = mode.height;
-            break;
-        }
-    }
-    std::optional<OutputMode> best;
-    double bestDifference = std::numeric_limits<double>::max();
-    for (const OutputMode &mode : output.modes) {
-        if (!std::isfinite(mode.rateHz) || mode.rateHz <= 0) continue;
-        const double difference = std::abs(mode.rateHz - videoFrameRate) / videoFrameRate;
-        if (difference > RefreshRateController::kMaxRelativeDifference + 1e-12) continue;
-        const bool closer = difference < bestDifference - 1e-12;
-        const bool sameDifference = std::abs(difference - bestDifference) <= 1e-12;
-        const bool sameResolution = mode.width == currentWidth && mode.height == currentHeight;
-        const bool betterTie = sameDifference && sameResolution
-            && !(best->width == currentWidth && best->height == currentHeight);
-        if (!best || closer || betterTie) {
-            best = mode;
-            bestDifference = difference;
-        }
-    }
-    return best;
-}
-
 CommandResult runKscreenDoctor(const QStringList &arguments)
 {
     CommandResult result;
@@ -150,125 +118,6 @@ CommandResult runKscreenDoctor(const QStringList &arguments)
             : errorOutput;
     }
     return result;
-}
-
-RefreshRateController::RefreshRateController(CommandRunner runner)
-    : runner_(runner ? std::move(runner)
-                     : CommandRunner([](const QStringList &arguments) { return runKscreenDoctor(arguments); }))
-{
-}
-
-void RefreshRateController::setRunner(CommandRunner runner)
-{
-    runner_ = runner ? std::move(runner)
-                     : CommandRunner([](const QStringList &arguments) { return runKscreenDoctor(arguments); });
-}
-
-CommandResult RefreshRateController::run(const QStringList &arguments) const
-{
-    if (!runner_) {
-        CommandResult result;
-        result.error = QStringLiteral("No kscreen-doctor runner is configured.");
-        return result;
-    }
-    return runner_(arguments);
-}
-
-QList<OutputInfo> RefreshRateController::outputs(QString *error) const
-{
-    const CommandResult result = run({QStringLiteral("-o")});
-    if (!result.succeeded()) {
-        if (error != nullptr) {
-            *error = result.error.isEmpty()
-                ? QStringLiteral("kscreen-doctor -o failed with status %1.").arg(result.exitCode)
-                : result.error;
-        }
-        return {};
-    }
-    QList<OutputInfo> parsed = parseKscreenDoctorOutput(result.standardOutput);
-    if (parsed.isEmpty() && error != nullptr) *error = QStringLiteral("kscreen-doctor reported no outputs.");
-    return parsed;
-}
-
-std::optional<RefreshRatePlan> RefreshRateController::plan(double videoFrameRate,
-                                                          const QString &outputName,
-                                                          QString *error) const
-{
-    if (!std::isfinite(videoFrameRate) || videoFrameRate <= 0) {
-        if (error != nullptr) *error = QStringLiteral("The video frame rate is invalid.");
-        return std::nullopt;
-    }
-    const QList<OutputInfo> available = outputs(error);
-    if (available.isEmpty()) return std::nullopt;
-
-    const OutputInfo *chosen = nullptr;
-    if (!outputName.isEmpty()) {
-        for (const OutputInfo &output : available) {
-            if (output.name.compare(outputName, Qt::CaseInsensitive) == 0) {
-                chosen = &output;
-                break;
-            }
-        }
-        if (chosen == nullptr) {
-            if (error != nullptr) *error = QStringLiteral("Output %1 is not listed by kscreen-doctor.").arg(outputName);
-            return std::nullopt;
-        }
-    } else {
-        for (const OutputInfo &output : available) {
-            if (!output.currentModeId.isEmpty()) {
-                chosen = &output;
-                break;
-            }
-        }
-        if (chosen == nullptr) chosen = &available.first();
-    }
-
-    const auto previous = std::find_if(chosen->modes.cbegin(), chosen->modes.cend(),
-                                       [&chosen](const OutputMode &mode) { return mode.id == chosen->currentModeId; });
-    if (previous == chosen->modes.cend()) {
-        if (error != nullptr) {
-            *error = QStringLiteral("Output %1 has no known current mode.").arg(chosen->name);
-        }
-        return std::nullopt;
-    }
-    const auto target = closestOutputMode(*chosen, videoFrameRate);
-    if (!target) return std::nullopt;
-
-    RefreshRatePlan result;
-    result.outputName = chosen->name;
-    result.previous = *previous;
-    result.target = *target;
-    return result;
-}
-
-bool RefreshRateController::switchTo(const RefreshRatePlan &plan, QString *error) const
-{
-    if (!plan.needsSwitch()) return true;
-    const CommandResult result = run({QStringLiteral("output.%1.mode.%2").arg(plan.outputName, plan.target.id)});
-    if (!result.succeeded()) {
-        if (error != nullptr) {
-            *error = result.error.isEmpty()
-                ? QStringLiteral("kscreen-doctor could not switch to mode %1.").arg(plan.target.id)
-                : result.error;
-        }
-        return false;
-    }
-    return true;
-}
-
-bool RefreshRateController::restore(const RefreshRatePlan &plan, QString *error) const
-{
-    if (!plan.needsSwitch()) return true;
-    const CommandResult result = run({QStringLiteral("output.%1.mode.%2").arg(plan.outputName, plan.previous.id)});
-    if (!result.succeeded()) {
-        if (error != nullptr) {
-            *error = result.error.isEmpty()
-                ? QStringLiteral("kscreen-doctor could not restore mode %1.").arg(plan.previous.id)
-                : result.error;
-        }
-        return false;
-    }
-    return true;
 }
 
 } // namespace baander::playback

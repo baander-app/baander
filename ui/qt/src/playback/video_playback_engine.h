@@ -1,6 +1,5 @@
 #pragma once
 
-#include "core/box_config.h"
 #include "core/bridge/convert.h"
 #include "core/playback_authority.h"
 #include "playback/display_mode_controller.h"
@@ -127,10 +126,8 @@ public:
 
     void setOutputCapabilities(const OutputCapabilities &capabilities);
     void setRefreshRateMatchingEnabled(bool enabled);
-    void applyBoxConfig(const core::BoxConfig &config) { setRefreshRateMatchingEnabled(config.refreshRateMatching()); }
     bool refreshRateMatchingEnabled() const { return refreshRateMatchingEnabled_; }
     void setRefreshRateRunner(CommandRunner runner);
-    void setDisplayModeController(std::unique_ptr<DisplayModeController> controller);
     void setDisplayId(const QString &displayId);
     QString displayId() const { return displayId_; }
     /** A video that plays goes on in the other output. Without a possible native window it stays in the render context. */
@@ -229,8 +226,6 @@ public:
                                          const QStringList &fontKeys = {}, const QString &title = {},
                                          const QString &language = {});
     bool presentationActive() const { return video_.isPresentation(); }
-    /** A title of a disc that its menu chose, which plays with the menu's own track choice. */
-    bool isDiscTitle() const { return video_.request().discTitle; }
     int presentationSequence() const { return video_.presentationNumber(); }
     bool presentationLoop() const { return video_.presentationLoops(); }
     /** Whether the title is a file on this device, for which the engine asks and tells the server nothing. */
@@ -247,7 +242,6 @@ signals:
     void informationLineChanged();
     void tracksChanged();
     void qualityTierChanged();
-    void qualityTierFallback(const QString &requestedTier);
     void deliveryChanged();
     void errorOccurred(const QString &message);
     /** The selected sidecar subtitle could not be shown; playback continues without it. */

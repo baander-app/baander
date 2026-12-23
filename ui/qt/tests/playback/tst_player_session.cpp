@@ -695,7 +695,7 @@ private slots:
         reporter.setApiResolver([&fixture](const QString &memberId) -> ApiClient * {
             return memberId == u"member-b"_s ? &fixture.apiB : &fixture.api;
         });
-        fixture.session.setWatchTogetherReporter(&reporter);
+        fixture.session.coreSession().setWatchTogether(&reporter.coreReporter());
         fixture.session.setCountdownDurationMs(400);
         fixture.session.open(episodeRequest());
         QTRY_COMPARE(fixture.session.state(), u"ready"_s);

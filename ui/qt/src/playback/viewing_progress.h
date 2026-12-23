@@ -37,8 +37,6 @@ public:
     void seek(double positionSeconds) { progress_.report("seek", positionSeconds, now()); }
     void ended(double positionSeconds) { progress_.report("end", positionSeconds, now()); }
 
-    /** Forgets the queued reports and the answer still on its way; the next ones go to another account. */
-    void discardPending() { progress_.discardPending(); }
     client::ViewingProgress &coreProgress() { return progress_; }
     int pendingCount() const { return static_cast<int>(progress_.pending().size()); }
 

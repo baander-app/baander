@@ -3,9 +3,9 @@
 #include "system_probe_factories.h"
 
 #include "core/identity.h"
+#include "playback/display_mode_controller.h"
 #include "playback/mpv_player.h"
 #include "playback/output_capabilities.h"
-#include "playback/refresh_rate.h"
 
 #ifdef BAANDER_QT_QUALIFY_HAVE_LIBAV
 extern "C" {
@@ -234,23 +234,26 @@ public:
             return observation;
         }
 
-        playback::RefreshRateController controller(runner_);
-        QString error;
-        const std::optional<playback::RefreshRatePlan> plan = controller.plan(24000.0 / 1001.0, {}, &error);
-        if (!plan) {
+        constexpr double kFilmRate = 24000.0 / 1001.0;
+        playback::KScreenDisplayModeController controller(runner_);
+        const QList<playback::DisplayMode> modes = controller.availableModes({});
+        const auto previous = std::ranges::find_if(modes, &playback::DisplayMode::isCurrent);
+        const std::optional<playback::DisplayMode> target = playback::DisplayModeController::matchMode(modes, kFilmRate);
+        if (previous == modes.end() || !target) {
             observation.refreshCycleVerified = false;
-            observation.detail = QStringLiteral("No 23.976 Hz mode could be selected: %1").arg(error);
+            observation.detail = QStringLiteral("No 23.976 Hz mode could be selected.");
             return observation;
         }
-        if (!rateNear(plan->previous.rateHz, 60.0, 0.001) || !rateNear(plan->target.rateHz, 24000.0 / 1001.0, 0.0005)) {
+        if (!rateNear(previous->refreshHz, 60.0, 0.001) || !rateNear(target->refreshHz, kFilmRate, 0.0005)) {
             observation.refreshCycleVerified = false;
             observation.detail = QStringLiteral("Expected a 60 Hz current mode and a 23.976 Hz target; selected %1 Hz -> %2 Hz.")
-                                     .arg(plan->previous.rateHz, 0, 'f', 3)
-                                     .arg(plan->target.rateHz, 0, 'f', 3);
+                                     .arg(previous->refreshHz, 0, 'f', 3)
+                                     .arg(target->refreshHz, 0, 'f', 3);
             return observation;
         }
 
-        if (!controller.switchTo(*plan, &error)) {
+        QString error;
+        if (!controller.switchToRefreshRate({}, kFilmRate, playback::DisplayModeController::kMaxRelativeDifference, nullptr, &error)) {
             const playback::CommandResult afterFailure = runKscreen({QStringLiteral("-o")});
             if (afterFailure.succeeded()) {
                 bool observedHdr = false;
@@ -266,7 +269,7 @@ public:
         const playback::CommandResult at23976 = runKscreen({QStringLiteral("-o")});
         if (!at23976.succeeded()) {
             QString restoreError;
-            controller.restore(*plan, &restoreError);
+            controller.restoreOriginalMode({}, &restoreError);
             observation.kwinOutputState = initialState;
             observation.hdrActive = false;
             observation.refreshCycleVerified = false;
@@ -278,10 +281,10 @@ public:
         bool hdr23 = false;
         const QString state23 = describeKwinOutputState(at23976.standardOutput, &hdr23);
         const double rate23 = currentOutputRate(at23976.standardOutput);
-        const bool at23976Rate = rateNear(rate23, plan->target.rateHz, playback::RefreshRateController::kMaxRelativeDifference);
+        const bool at23976Rate = rateNear(rate23, target->refreshHz, playback::DisplayModeController::kMaxRelativeDifference);
 
         QString restoreError;
-        const bool restored = controller.restore(*plan, &restoreError);
+        const bool restored = controller.restoreOriginalMode({}, &restoreError);
         bool hdr60 = false;
         bool at60Rate = false;
         QString state60 = QStringLiteral("not observed");
@@ -289,8 +292,8 @@ public:
             const playback::CommandResult at60 = runKscreen({QStringLiteral("-o")});
             if (at60.succeeded()) {
                 state60 = describeKwinOutputState(at60.standardOutput, &hdr60);
-                at60Rate = rateNear(currentOutputRate(at60.standardOutput), plan->previous.rateHz,
-                                    playback::RefreshRateController::kMaxRelativeDifference);
+                at60Rate = rateNear(currentOutputRate(at60.standardOutput), previous->refreshHz,
+                                    playback::DisplayModeController::kMaxRelativeDifference);
             } else {
                 restoreError = at60.error;
             }
@@ -301,18 +304,18 @@ public:
         observation.refreshCycleVerified = at23976Rate && hdr23 && restored && at60Rate && hdr60;
         if (!restored) {
             observation.detail = QStringLiteral("Restore to %1 Hz failed: %2")
-                                     .arg(plan->previous.rateHz, 0, 'f', 3)
+                                     .arg(previous->refreshHz, 0, 'f', 3)
                                      .arg(restoreError);
         } else if (!observation.refreshCycleVerified) {
             QStringList issues;
             if (!at23976Rate) issues.append(QStringLiteral("output was not at 23.976 Hz"));
             if (!hdr23) issues.append(QStringLiteral("HDR10 was off at 23.976 Hz"));
-            if (!at60Rate) issues.append(QStringLiteral("output did not restore the %1 Hz mode").arg(plan->previous.rateHz, 0, 'f', 3));
+            if (!at60Rate) issues.append(QStringLiteral("output did not restore the %1 Hz mode").arg(previous->refreshHz, 0, 'f', 3));
             if (!hdr60) issues.append(QStringLiteral("HDR10 was off after restoring the mode"));
             observation.detail = QStringLiteral("Refresh-rate switch check failed: %1").arg(issues.join(QStringLiteral("; ")));
         } else {
             observation.detail = QStringLiteral("Switched to 23.976 Hz and restored the %1 Hz mode.")
-                                     .arg(plan->previous.rateHz, 0, 'f', 3);
+                                     .arg(previous->refreshHz, 0, 'f', 3);
         }
         return observation;
     }

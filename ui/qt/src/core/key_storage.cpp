@@ -174,11 +174,4 @@ std::shared_ptr<DpopKey> KeyStorage::loadKey(const QString &keyId, KeyBackend re
     return valueOr(storage_.load(keyRef(keyId, recordedBackend)), error);
 }
 
-bool KeyStorage::removeKey(const QString &keyId, KeyBackend backend, QString *error)
-{
-    const auto removed = storage_.remove(keyRef(keyId, backend));
-    if (error != nullptr) *error = removed ? QString() : toQt(removed.error());
-    return removed.has_value();
-}
-
 } // namespace baander::core

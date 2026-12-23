@@ -47,7 +47,6 @@ public:
     std::shared_ptr<DpopKey> createKey(const QString &keyId, KeyBackend *chosenBackend = nullptr,
                                        QString *error = nullptr);
     std::shared_ptr<DpopKey> loadKey(const QString &keyId, KeyBackend recordedBackend, QString *error = nullptr);
-    bool removeKey(const QString &keyId, KeyBackend backend, QString *error = nullptr);
 
 private:
     /** A key store of this app as the core asks for it. */

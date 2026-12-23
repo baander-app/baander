@@ -141,16 +141,6 @@ void ApiClient::setTokens(const TokenPair &tokens)
     client_.setTokens(tokensToCore(tokens));
 }
 
-void ApiClient::setFirstPartyRefresh(bool enabled)
-{
-    client_.setTokenShape(enabled ? client::TokenShape::FirstParty : client::TokenShape::OAuth);
-}
-
-void ApiClient::setDpopNonce(const QString &nonce)
-{
-    client_.setNonce(toCore(nonce));
-}
-
 QString ApiClient::dpopNonce() const
 {
     return toQt(client_.nonce());
@@ -180,21 +170,9 @@ void ApiClient::postJson(const QString &path, const QJsonObject &body, const Hea
     send(jsonRequest("POST", path, body, headers), std::move(callback));
 }
 
-void ApiClient::putJson(const QString &path, const QJsonObject &body, Callback callback)
-{
-    send(jsonRequest("PUT", path, body), std::move(callback));
-}
-
 void ApiClient::checkLive(std::function<void(bool live)> done)
 {
     client_.checkLive(std::move(done));
-}
-
-void ApiClient::tokenRequest(const QJsonObject &parameters, Callback callback)
-{
-    client_.requestToken(jsonToCore(parameters), [callback = std::move(callback)](const client::ApiAnswer &answer) {
-        callback(responseToQt(answer));
-    });
 }
 
 } // namespace baander::core

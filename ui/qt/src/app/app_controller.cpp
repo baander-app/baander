@@ -117,10 +117,7 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     inputOptions.cecDeviceFactory = options_.cecDeviceFactory;
     inputOptions.gamepadSourceFactory = options_.gamepadSourceFactory;
     input_ = std::make_unique<input::InputManager>(inputOptions);
-    scope_.connect(sendArbitrator_.core().wanted, [this] {
-        input_->sendWake();
-        emit wakeRequested();
-    });
+    scope_.connect(sendArbitrator_.core().wanted, [this] { input_->sendWake(); });
     scope_.connect(sendArbitrator_.core().pinChanged, [this] { emit railPinChanged(); });
     scope_.connect(titleAccess_.changed, [this] { emit creditWarningChanged(); });
     togetherReporter_.setQueue([this](const QString &memberId, const QString &path, const QJsonObject &body) {
@@ -341,11 +338,6 @@ void AppController::setBoxRefreshRateMatching(bool enabled)
     boxSettingsStatusMessage_ = enabled ? QStringLiteral("Refresh-rate matching is on.")
                                         : QStringLiteral("Refresh-rate matching is off.");
     emit boxSettingsChanged();
-}
-
-void AppController::toggleBoxRefreshRateMatching()
-{
-    setBoxRefreshRateMatching(!boxRefreshRateMatching_);
 }
 
 bool AppController::musicPlaying() const
@@ -799,7 +791,6 @@ void AppController::showPages(client::TitlePages::Part part)
     else if (part == Part::OpenSeries && !pages.openSeries().series.isNull()) household_->look("series", pages.openSeries().id);
 }
 
-void AppController::refreshViewing() { titlePages_.loadPages(); }
 void AppController::refreshMoviesHome() { titlePages_.loadMoviesHome(); }
 void AppController::refreshTvHome() { titlePages_.loadSeriesHome(); }
 void AppController::refreshMovies() { titlePages_.loadMovies(); }

@@ -285,7 +285,6 @@ void VideoPlaybackEngine::setAudioOffsetMs(int milliseconds)
 
 void VideoPlaybackEngine::videoChanged(const client::VideoChange &change)
 {
-    if (!change.refusedQuality.empty()) emit qualityTierFallback(core::toQt(change.refusedQuality));
     if (change.state) emit stateChanged();
     if (change.paused) emit pausedChanged();
     if (change.quality) emit qualityTierChanged();
@@ -456,12 +455,6 @@ void VideoPlaybackEngine::setRefreshRateRunner(CommandRunner runner)
 {
     restoreRefreshRate();
     displayModeController_ = std::make_unique<KScreenDisplayModeController>(std::move(runner));
-}
-
-void VideoPlaybackEngine::setDisplayModeController(std::unique_ptr<DisplayModeController> controller)
-{
-    restoreRefreshRate();
-    displayModeController_ = std::move(controller);
 }
 
 bool VideoPlaybackEngine::choosesScreen() const

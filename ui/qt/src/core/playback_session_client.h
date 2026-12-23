@@ -96,8 +96,6 @@ public:
     QString activeName() const { return toQt(session_.activeName()); }
     QString remoteKind() const { return toQt(session_.remoteKind()); }
     QString videoTitle() const { return toQt(session_.videoTitle()); }
-    /** The picture of a video on the other device; empty until it is known and without one. */
-    QString videoArtworkUrl() const { return toQt(session_.videoArtworkUrl()); }
     bool isPlaying() const { return session_.isPlaying(); }
     double position() const { return session_.position(); }
     double duration() const { return session_.duration(); }

@@ -26,7 +26,6 @@ public:
     QString serverUrl() const { return serverUrl_; }
     QUrl baseUrl() const { return QUrl(serverUrl_); }
     bool hasServer() const { return !serverUrl_.isEmpty(); }
-    QString settingsFilePath() const;
 
     /**
      * Validates and saves an http/https base URL with no path, query, credentials or fragment.

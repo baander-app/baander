@@ -51,7 +51,6 @@ public:
     void setPromptVisible(bool visible);
     bool hidden() const { return hidden_; }
     Q_INVOKABLE void setHidden(bool hidden);
-    Q_INVOKABLE void toggleHidden() { setHidden(!hidden_); }
     QString scope() const { return scope_; }
     void setScope(const QString &scope);
 

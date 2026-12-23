@@ -71,7 +71,6 @@ public:
     void setOAuthClient(std::string clientId) { clientId_ = std::move(clientId); }
     /** The endpoint that refreshes is the one that gave the tokens, and it answers in the same shape. */
     void setTokenShape(TokenShape shape) { shape_ = shape; }
-    TokenShape tokenShape() const { return shape_; }
 
     /** Another key means another account: nothing the earlier one started is sent or stored under it. */
     void setKey(std::shared_ptr<DpopKey> key);
@@ -82,10 +81,6 @@ public:
 
     void setNonce(std::string nonce) { nonce_ = std::move(nonce); }
     const std::string &nonce() const { return nonce_; }
-
-    /** Refreshes a token that expires within this time. */
-    void setRefreshLeeway(seconds leeway) { refreshLeeway_ = leeway; }
-    seconds refreshLeeway() const { return refreshLeeway_; }
 
     /** For requests that name none, refreshes included. */
     void setInactivityTimeout(milliseconds timeout) { inactivityTimeout_ = timeout; }
@@ -131,7 +126,6 @@ private:
     std::shared_ptr<DpopKey> key_;
     Tokens tokens_;
     std::string nonce_;
-    seconds refreshLeeway_{30};
     milliseconds inactivityTimeout_{0};
 
     RequestId lastRequest_ = 0;

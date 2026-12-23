@@ -232,6 +232,17 @@ private slots:
         QVERIFY(error.contains(u"No display mode matches"_s));
         QVERIFY(!controller.switchToRefreshRate(u"DP-2"_s, -1.0, 0.0005, nullptr, &error));
         QCOMPARE(error, u"The video frame rate is invalid."_s);
+        const auto refusing = [&runner](const QStringList &arguments) {
+            CommandResult result = runner(arguments);
+            if (arguments != QStringList{QStringLiteral("-o")}) {
+                result.exitCode = 1;
+                result.error = u"mode refused"_s;
+            }
+            return result;
+        };
+        KScreenDisplayModeController refused(refusing);
+        QVERIFY(!refused.switchToRefreshRate(u"DP-2"_s, 24.0, 0.0005, nullptr, &error));
+        QCOMPARE(error, u"mode refused"_s);
     }
 
     void fakeControllerFeedsEngineAndRestoresOnShutdown()

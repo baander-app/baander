@@ -35,8 +35,6 @@ public:
 
     void start() { socket_.start(); }
     void stop() { socket_.stop(); }
-    /** Replaces the socket with one on a new ticket; an open socket reports `disconnected()` first. */
-    void reconnectNow() { socket_.reconnectNow(); }
     bool isConnected() const { return socket_.isConnected(); }
     bool send(const QJsonObject &message);
     QString origin() const;

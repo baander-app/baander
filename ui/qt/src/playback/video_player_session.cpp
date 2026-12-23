@@ -1,7 +1,6 @@
 #include "playback/video_player_session.h"
 
 #include "core/bridge/qt_loop_host.h"
-#include "core/watch_together_reporter.h"
 
 #include "baander/client/media/playback_information.h"
 
@@ -43,11 +42,6 @@ void VideoPlayerSession::setApiClient(core::ApiClient *api)
     disconnect(apiDestroyed_);
     session_.setApiClient(api == nullptr ? nullptr : &api->coreClient());
     if (api != nullptr) apiDestroyed_ = connect(api, &QObject::destroyed, this, [this] { setApiClient(nullptr); });
-}
-
-void VideoPlayerSession::setWatchTogetherReporter(core::WatchTogetherReporter *reporter)
-{
-    session_.setWatchTogether(reporter == nullptr ? nullptr : &reporter->coreReporter());
 }
 
 void VideoPlayerSession::open(const VideoPlaybackRequest &request)
@@ -93,10 +87,6 @@ void VideoPlayerSession::startOver()
 
 void VideoPlayerSession::sessionChanged(const client::VideoSessionChange &change)
 {
-    if (change.nextEpisode) {
-        emit nextEpisodeStarted(core::toQt(change.nextEpisode->episodeId), core::toQt(change.nextEpisode->videoId),
-                                core::toQt(change.nextEpisode->title));
-    }
     if (change.state) {
         emit stateChanged();
         emit errorMessageChanged();
