@@ -11,7 +11,7 @@ TEST_CASE("a sidebar without sections is the default one of its medium")
     CHECK(defaultSidebar("music").at(1)["items"].at(0)["config"]["route"] == Json("/music/albums"));
     CHECK(defaultSidebar("ebooks") == *Json::parse(R"([{"id": "ebooks-quick-jump", "label": "Quick Jump", "type": "navigation", "items": [
         {"id": "ebooks-home", "type": "page_link", "label": "Home", "icon": "home", "config": {"route": "/ebooks"}}]}])"));
-    CHECK(defaultSidebar("tv").at(2)["type"] == Json("tv-libraries"));
+    CHECK(defaultSidebar("tv").at(1)["items"].at(0)["config"]["route"] == Json("/tv/shows"));
     CHECK(defaultSidebar("radio") == defaultSidebar("music"));
 
     CHECK(sidebarOf(Json(), "tv") == defaultSidebar("tv"));

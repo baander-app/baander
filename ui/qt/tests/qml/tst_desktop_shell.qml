@@ -278,6 +278,34 @@ TestCase {
         verify(musicItems.indexOf("/music/radio") >= 0);
     }
 
+    function test_the_sidebar_lists_the_tv_libraries_beside_the_saved_sections() {
+        const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
+            controller: createTemporaryObject(fakeControllerComponent, testCase),
+            uiMode: createTemporaryObject(fakeUiModeComponent, testCase),
+            auth: ({ authenticated: true }),
+            client: createTemporaryObject(clientComponent, testCase, { server: {
+                request: (method, path, body, query, callback) => callback({
+                    ok: true, status: 200,
+                    data: path.endsWith("/api/libraries")
+                        ? { data: [{ publicId: "orbit", name: "Orbit", type: "tv_show" }, { publicId: "archive", name: "Archive", type: "tv_show" }] }
+                        : { data: { sections: path.endsWith("/tv") ? [{ id: "tv-library", label: "Library", type: "navigation", items: [
+                            { id: "tv-shows", type: "page_link", label: "Shows", icon: "disc", config: { route: "/tv/shows" } }] }] : [] } }
+                })
+            } })
+        });
+        const labels = () => shell.sidebar.sections.map(section => section.items.map(item => item.label).join());
+        verify(!labels().includes("Orbit,Archive"));
+
+        shell.router.switchMedia("tv");
+        tryVerify(() => labels().includes("Orbit,Archive"));
+        compare(labels(), ["Shows", "Orbit,Archive"]);
+
+        shell.navigate("/tv/shows?library=archive");
+        compare(shell.sidebar.activeNavRoute, "/tv/shows?library=archive");
+        shell.navigate("/tv/shows");
+        compare(shell.sidebar.activeNavRoute, "/tv/shows");
+    }
+
     function test_sidebar_scroll_resets_when_media_changes() {
         const sections = [];
         for (let i = 0; i < 12; ++i) {

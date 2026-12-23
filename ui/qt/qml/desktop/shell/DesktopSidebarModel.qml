@@ -5,6 +5,7 @@ import Baander.Desktop.Screens
 /**
  * What the sidebar lists for each media type: the sections the account has saved, or the default ones. A media
  * type is read when it is first shown, and stays until `reload`. A read that failed is made again on the next visit.
+ * Television also has the member's libraries.
  */
 Item {
     id: root
@@ -29,8 +30,18 @@ Item {
         podcasts: "podcasts", concerts: "concerts", ebooks: "ebooks"
     })
 
+    /** Nobody can customize this section, so it stands beside those that the server stores. */
+    readonly property var tvLibraries: ({
+        id: "tv-member-libraries", label: "TV libraries", type: "navigation",
+        items: librariesRead.rows.map(library => ({
+            id: library.publicId, type: "page_link", label: library.name, icon: "tv",
+            config: { route: "/tv/shows?library=" + encodeURIComponent(library.publicId), library: library.publicId }
+        }))
+    })
+
     function sectionsFor(media) {
-        return root.loaded[media] || root.defaults[media] || []
+        const sections = root.loaded[media] || root.defaults[media] || []
+        return media === "tv" && root.tvLibraries.items.length > 0 ? [...sections, root.tvLibraries] : sections
     }
 
     function load(media) {
@@ -86,6 +97,13 @@ Item {
             }
             root.defaults = defaults
         }
+    }
+
+    ClientRead {
+        id: librariesRead
+        client: root.client
+        name: "series.libraries"
+        active: root.visible && root.mediaMode === "tv"
     }
 
     ClientRead {

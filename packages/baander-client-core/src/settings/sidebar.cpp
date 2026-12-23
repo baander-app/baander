@@ -76,7 +76,6 @@ Json tvSidebar()
         section("tv-library", "Library", "navigation", {
             page("tv-shows", "Shows", "browse", "/tv/shows"),
         }),
-        section("tv-member-libraries", "TV libraries", "tv-libraries", {}),
     });
 }
 

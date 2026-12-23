@@ -759,7 +759,8 @@ media type, and a compact caption-link footer with Party rooms, Downloads, Setti
 and the TV mode action; it collapses to a 56 px icon rail. Under `/admin` the sidebar switches to the Admin menu
 (Overview, Library, Security, Media, Radio and Analytics, plus Parties, Logs, Spans and Settings for super admins)
 with a Back to app link back to the active media root; the search field, media switcher and app footer links are
-hidden there. Below the sections `DesktopRecentItems` lists the five items of the media type that were played
+hidden there. Television also lists the member's TV libraries, each a link to its shows, beside the stored
+sections. Below the sections `DesktopRecentItems` lists the five items of the media type that were played
 last and follows the live `activity` family; the server keeps recents for music and movies only. When the saved
 sidebar configuration cannot be read, a notice above the default sections says why. Search and
 `DesktopRouter.searchPath()` navigate to `/search?q=...&scope=<media>`.

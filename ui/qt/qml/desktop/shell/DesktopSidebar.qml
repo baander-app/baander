@@ -122,7 +122,9 @@ Rectangle {
             const items = list[s].items || [];
             for (let i = 0; i < items.length; ++i) {
                 const route = sidebarModel.routeForItem(items[i]);
-                if (root.routeMatches(route, path) && route.length > best.length) best = route;
+                const library = items[i].config && items[i].config.library;
+                const matches = library ? path === "/tv/shows" && root.router.query.library === library : root.routeMatches(route, path);
+                if (matches && route.length > best.length) best = route;
             }
         }
         return best;
