@@ -29,6 +29,7 @@ FocusScope {
     property string pendingDeleteRoomName: ""
 
     readonly property alias header: header
+    readonly property alias invitationsButton: invitationsButton
     readonly property alias newRoomInput: newRoomInput
     readonly property alias createRoomButton: createRoomButton
     readonly property alias roomsRepeater: roomsRepeater
@@ -108,9 +109,7 @@ FocusScope {
         }
     }
 
-    function roomLink(room) {
-        return "/party/rooms/" + encodeURIComponent(room && room.publicId ? String(room.publicId) : "");
-    }
+    function openInvitations() { root.router.navigate("/party/invitations"); }
 
     anchors.fill: parent
     focus: false
@@ -148,12 +147,28 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 16
 
-            ExtrasPageHeader {
-                id: header
+            Item {
                 width: parent.width
-                title: "Party Rooms"
-                subtitle: "Named rooms you own, with a permanent link for parties."
-                iconName: "party"
+                height: header.height
+
+                ExtrasPageHeader {
+                    id: header
+                    width: parent.width - invitationsButton.width - 12
+                    title: "Party rooms"
+                    subtitle: "A room gives a group that meets again one permanent link. Everyone invited to one of its parties joins the later ones straight from the link."
+                    iconName: "party"
+                }
+
+                DesktopButton {
+                    id: invitationsButton
+                    objectName: "partyOpenInvitations"
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Party invitations"
+                    size: "sm"
+                    variant: "secondary"
+                    onClicked: root.openInvitations()
+                }
             }
 
             DesktopCard {
@@ -292,11 +307,13 @@ FocusScope {
                     model: root.rooms
 
                     delegate: Rectangle {
+                        id: roomCard
                         readonly property var roomData: modelData
                         readonly property string roomId: roomData && roomData.publicId ? String(roomData.publicId) : ""
                         readonly property bool renaming: root.renamingRoomId === roomId
                         readonly property bool busy: root.pendingRoomId === roomId
                         readonly property alias roomMembers: membersRead.rows
+                        readonly property alias linkField: linkField
                         width: parent.width
                         height: roomColumn.implicitHeight + 24
                         radius: DesktopTheme.radius.lg
@@ -413,12 +430,13 @@ FocusScope {
                                 }
                             }
 
-                            DesktopText {
+                            PartyLinkField {
+                                id: linkField
                                 width: parent.width
-                                text: "Room link: " + root.roomLink(roomData)
-                                typeRole: DesktopTheme.text.caption
-                                color: DesktopTheme.color.mutedForeground
-                                elide: Text.ElideMiddle
+                                client: root.client
+                                roomId: roomCard.roomId
+                                label: "Room link"
+                                accessibleName: "Copy the link of " + roomData.name
                             }
 
                             Column {
@@ -484,7 +502,7 @@ FocusScope {
         id: deleteDialog
         objectName: "partyDeleteRoomDialog"
         title: "Delete " + root.pendingDeleteRoomName + "?"
-        message: "The room and its ended parties, including their recaps, are deleted. A party running in the room plays on without it."
+        message: "Its link stops working, and the recaps of its past parties are deleted with it. A party running in the room plays on without it."
         confirmText: "Delete room"
         cancelText: "Cancel"
         danger: true

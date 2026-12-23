@@ -25,6 +25,7 @@ FocusScope {
     readonly property alias errorState: errorState
     readonly property alias emptyState: emptyState
     readonly property alias loadingSpinner: loadingSpinner
+    readonly property alias entry: entry
 
     function focusInitial() { root.forceActiveFocus(); }
 
@@ -34,32 +35,39 @@ FocusScope {
         const partyId = invitation && invitation.partyId ? String(invitation.partyId) : "";
         if (partyId.length === 0 || root.pendingPartyId.length > 0) return;
         root.actionError = "";
+        root.lastErrorReason = "";
         root.pendingPartyId = partyId;
-        actions.call("party.join", { publicId: partyId }, function(reply) {
-            root.pendingPartyId = "";
-            root.lastErrorReason = reply.reason;
-            if (!reply.ok) {
-                root.actionError = "Could not join the party: " + reply.error;
-                invitationsRead.refresh();
-                return;
-            }
-            if (root.controller && root.controller.party) root.controller.party.enter(partyId);
-            if (root.router && typeof root.router.navigate === "function") {
-                root.router.navigate("/party/" + encodeURIComponent(partyId));
-            }
-        });
+        entry.join(partyId);
+    }
+
+    function openParty(partyId) {
+        root.pendingPartyId = "";
+        if (root.router && typeof root.router.navigate === "function") {
+            root.router.navigate("/party/" + encodeURIComponent(partyId));
+        }
+    }
+
+    function showRefusal(answer) {
+        root.pendingPartyId = "";
+        root.lastErrorReason = answer.reason;
+        root.actionError = "Could not join the party: " + answer.error;
+        invitationsRead.refresh();
     }
 
     ClientRead {
         id: invitationsRead
         client: root.client
         name: "party.invitations"
-        held: actions.busy
+        held: entry.busy
     }
 
-    ClientActions {
-        id: actions
+    PartyEntry {
+        id: entry
         client: root.client
+        controller: root.controller
+        onEntered: partyId => root.openParty(partyId)
+        onRefused: answer => root.showRefusal(answer)
+        onCancelled: root.pendingPartyId = ""
     }
 
     anchors.fill: parent
@@ -83,8 +91,8 @@ FocusScope {
             ExtrasPageHeader {
                 id: header
                 width: parent.width
-                title: "Party Invitations"
-                subtitle: "Party invitations waiting for your answer."
+                title: "Party invitations"
+                subtitle: "Parties that a host has invited you to."
                 iconName: "party"
             }
 
@@ -133,7 +141,7 @@ FocusScope {
                 height: Math.max(160, implicitHeight)
                 visible: root.state === "ready" && root.invitations.length === 0
                 iconName: "party"
-                title: "No party invitations right now."
+                title: "You have no party invitations."
                 description: "When a host invites you to a running party, it appears here."
             }
 

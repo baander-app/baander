@@ -79,6 +79,12 @@ FocusScope {
         root.loadPreview(true);
     }
 
+    /** An unreadable date is an empty string. */
+    function endedText(iso) {
+        const day = dates.day(iso);
+        return day.length > 0 ? "Ended " + day + ", " + new Date(iso).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) : "";
+    }
+
     function openRooms() {
         if (root.router && typeof root.router.navigate === "function") {
             root.router.navigate("/party/rooms");
@@ -88,6 +94,8 @@ FocusScope {
     anchors.fill: parent
     focus: false
     activeFocusOnTab: true
+
+    SettingsDates { id: dates }
 
     ClientRead {
         id: roomRead
@@ -142,10 +150,9 @@ FocusScope {
             title: root.recapMode ? "Party recap"
                 : (root.room && root.room.name ? String(root.room.name) : "Party room")
             subtitle: root.recapMode
-                ? "What an ended party in this room played and skipped."
+                ? "What the party played, and who added it."
                 : (root.room
-                    ? "Owned by " + String(root.room.ownerName || "Unknown")
-                        + " · " + root.room.statusLabel
+                    ? root.room.ownerName + "’s room · " + root.room.statusLabel
                     : "A permanent party room link.")
             iconName: "party"
         }
@@ -177,7 +184,8 @@ FocusScope {
             DesktopButton {
                 id: refreshButton
                 objectName: "partyRoomRefresh"
-                visible: !root.recapMode
+                // The party itself has one.
+                visible: !root.recapMode && !standingPanel.takesPart
                 text: "Refresh"
                 iconName: "refresh"
                 size: "sm"
@@ -271,14 +279,14 @@ FocusScope {
 
                                 DesktopText {
                                     width: parent.width
-                                    text: root.room ? "Owned by " + String(root.room.ownerName || "Unknown") : ""
+                                    text: root.room ? root.room.ownerName + "’s room" : ""
                                     typeRole: DesktopTheme.text.bodySm
                                     color: DesktopTheme.color.mutedForeground
                                 }
 
                                 DesktopText {
                                     width: parent.width
-                                    text: "No party is running in this room right now. Its link keeps working; the next party started here appears on this page."
+                                    text: "No party is on right now. This page shows the next one as soon as it starts."
                                     typeRole: DesktopTheme.text.bodySm
                                     color: DesktopTheme.color.foreground
                                     wrapMode: Text.WordWrap
@@ -290,7 +298,7 @@ FocusScope {
                                     objectName: "partyRoomOwnerHint"
                                     width: parent.width
                                     visible: root.ownedRoom && root.mayHost
-                                    text: "You own this room. Start a party from a movie, episode, song or album and choose this room to open it here."
+                                    text: "To start a party here, choose Start a watch party in a room or Start a jam in a room from the menu of a movie, an episode, a song or an album."
                                     typeRole: DesktopTheme.text.bodySm
                                     color: DesktopTheme.color.mutedForeground
                                     wrapMode: Text.WordWrap
@@ -309,6 +317,7 @@ FocusScope {
                     visible: root.roomRunning
                     client: root.client
                     controller: root.controller
+                    router: root.router
                     preview: root.roomParty
                     onReloadRequested: root.loadPreview(true)
                     onRecapRequested: function(partyId, endedByAdministrator) {
@@ -408,8 +417,7 @@ FocusScope {
 
                                 DesktopText {
                                     width: parent.width
-                                    text: pastData && pastData.endedAt
-                                        ? "Ended " + String(pastData.endedAt) : ""
+                                    text: root.endedText(pastData.endedAt)
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                     elide: Text.ElideRight
@@ -417,7 +425,7 @@ FocusScope {
 
                                 DesktopButton {
                                     objectName: "partyRoomRecapButton-" + (pastData ? String(pastData.publicId || "") : "")
-                                    text: "Show recap"
+                                    text: "See what played"
                                     size: "sm"
                                     variant: "secondary"
                                     onClicked: root.showRecap(pastData)

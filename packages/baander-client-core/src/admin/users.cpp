@@ -61,8 +61,9 @@ std::expected<Json, Failure> newUser(const Json &form)
     if (email.empty() || name.empty() || characterCount(password) < kShortestPassword) {
         return refused("Email, name and a password of at least 8 characters are required.");
     }
-    const Json roles = form["roles"].empty() ? Json::array({"ROLE_USER"}) : form["roles"];
-    return Json::object({{"email", email}, {"name", name}, {"password", password}, {"roles", roles}});
+    Json roles = form["roles"];
+    if (roles.empty()) roles = Json::array({"ROLE_USER"});
+    return Json::object({{"email", email}, {"name", name}, {"password", password}, {"roles", std::move(roles)}});
 }
 
 std::expected<Json, Failure> newGuest(const Json &form)

@@ -4,6 +4,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -25,6 +26,7 @@ TestCase {
             property int fullscreenCalls: 0
             function requestLeavePlayer() { leaveCalls += 1; }
             function retryVideoPlayback() { retryCalls += 1; }
+            property QtObject party: null
             property int playFeatureCalls: 0
             function playDiscFeature() { playFeatureCalls += 1; }
 
@@ -95,6 +97,9 @@ TestCase {
                 ]
                 property string selectedQualityKey: "auto"
                 property bool playsLocalFile: false
+                property string titleKind: "movie"
+                property string videoId: ""
+                property string episodeId: ""
                 property string qualityMessage: ""
                 property string deliveryKind: "original"
                 property bool sourceQualityAvailable: false
@@ -815,5 +820,73 @@ TestCase {
         controller.videoEngine.waiting = {};
         verify(!overlay.waitingScreen.visible);
         tryVerify(function() { return !overlay.chromeVisible; }, 2000);
+    }
+
+    Component { id: clientComponent; ScriptedClient {} }
+
+    Component {
+        id: partyComponent
+        QtObject {
+            property string sessionId: ""
+            property bool connected: true
+            property bool playsHere: true
+            property string mode: "following"
+            function enter(id) { sessionId = id }
+            function follow(id) { sessionId = id }
+        }
+    }
+
+    function test_a_film_becomes_a_watch_party_whose_link_opens_beside_it() {
+        const party = {
+            publicId: "friday", kind: "watch_party", hostUserId: "user_anna", controlShared: false, waitForEveryone: false,
+            playbackState: "playing", revision: 1, isActive: true, roomId: null, roomName: null, stateDeadlineKind: null,
+            stateDeadlineAt: null, serverTime: new Date().toISOString(), currentItem: null, queue: [],
+            members: [{ publicId: "m-1", userId: "user_anna", displayName: "Anna", role: "host", state: "following", syncHealth: "in_sync", loaded: true }]
+        };
+        const reads = {
+            "/api/user/settings": [{ key: "party.may_host", value: true }], "/api/party/sessions/": [party],
+            "/api/party/sessions/friday": party, "/api/party/sessions/friday/requests/": []
+        };
+        const started = [];
+        const client = createTemporaryObject(clientComponent, testCase, { server: {
+            request: (method, path, body, query, callback) => {
+                if (method === "POST" && path === "/api/party/sessions/") {
+                    started.push(body);
+                    callback({ ok: true, status: 201, data: { data: party } });
+                } else {
+                    callback(reads[path] !== undefined ? { ok: true, status: 200, data: { data: reads[path] } } : { ok: false, status: 404, error: "Not found" });
+                }
+            }
+        } });
+        tryCompare(client, "current", true);
+        const controller = makeController(testCase.Window.window.contentItem);
+        controller.party = createTemporaryObject(partyComponent, testCase);
+        controller.videoSession.videoId = "video-1";
+        const overlay = makeOverlay(controller);
+        const controls = overlay.partyControls;
+        controls.client = client;
+        tryCompare(controls.inviteButton.button, "visible", true);
+        verify(!controls.chip.visible);
+
+        mouseMove(overlay, 200, 200);
+        verify(waitForPolish(testCase.Window.window));
+        mouseClick(controls.inviteButton.button);
+        tryCompare(overlay, "panel", "party");
+        compare(started, [{ kind: "watch_party", playback: { current: { type: "video", id: "video-1" }, position: 30, queue: [] } }]);
+        client.followParty();
+        const panel = findChild(overlay, "desktopPlayerParty");
+        tryCompare(panel, "state", "ready");
+        tryCompare(panel.inviteCard.link, "address", "https://music.baander.app/party/friday");
+        verify(!controls.inviteButton.visible);
+        compare(controls.chip.text, "1");
+        verify(overlay.sidePanel.visible);
+        verify(panel.height > 200);
+
+        controls.chip.clicked();
+        compare(overlay.panel, "");
+        controls.chip.clicked();
+        compare(overlay.panel, "party");
+        client.tellParty({ type: "party.notice", sessionId: "friday", notice: "party_ended" });
+        tryCompare(overlay, "panel", "");
     }
 }

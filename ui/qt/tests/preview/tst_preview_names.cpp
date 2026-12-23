@@ -665,11 +665,17 @@ private slots:
         VERIFY_CALL(session);
         const Json &shown = session->value["value"];
         QVERIFY2(shown["isHost"].boolean() && shown["hasControl"].boolean() && shown["kindLabel"].string() == "Jam", shown.dump().c_str());
+        const auto countdown = administrator_->call("party.countdown", party);
+        VERIFY_CALL(countdown);
+        QVERIFY2(countdown->value["value"].isNull(), countdown->value.dump().c_str());
 
         const auto preview = member_->call("party.preview", party);
         VERIFY_CALL(preview);
         const auto asked = member_->call("party.askToJoin", party);
         VERIFY_CALL(asked);
+        const auto waiting = member_->call("party.preview", party);
+        VERIFY_CALL(waiting);
+        QVERIFY2(!waiting->value["value"]["hint"].string().empty(), waiting->value.dump().c_str());
         const auto requests = administrator_->call("party.joinRequests", party);
         VERIFY_CALL(requests);
         QCOMPARE(requests->value["rows"].size(), std::size_t(1));

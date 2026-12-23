@@ -151,7 +151,7 @@ flowchart LR
 
 ### Sequencing
 
-Phase 1 (U1 to U3) fixes defects and adds the shared helpers. Phase 2 (U4 to U7) delivers offline downloads. Phase 3 (U8 to U11) adds live updates, destinations and parties. Phase 4 (U12, U13) is desktop integration. Phase 5 (U14 to U21) covers the remaining surfaces and can run in parallel where files do not overlap. U22 closes the plan. U1 to U10 and U12 to U21 have landed. U24 starts after phase 2 of the [client core plan](2026-12-22-2250-feat-shared-client-core-plan.md) and U11 after that plan's U25, so that neither is written twice. The lead owns `AppController`, `main.cpp`, `api-routes.json` and the CMake lists while units run in parallel.
+Phase 1 (U1 to U3) fixes defects and adds the shared helpers. Phase 2 (U4 to U7) delivers offline downloads. Phase 3 (U8 to U11) adds live updates, destinations and parties. Phase 4 (U12, U13) is desktop integration. Phase 5 (U14 to U21) covers the remaining surfaces and can run in parallel where files do not overlap. U22 closes the plan. U1 to U21 have landed. U24 starts after phase 2 of the [client core plan](2026-12-22-2250-feat-shared-client-core-plan.md), so that it is not written twice. The lead owns `AppController`, `main.cpp`, `api-routes.json` and the CMake lists while units run in parallel.
 
 ---
 

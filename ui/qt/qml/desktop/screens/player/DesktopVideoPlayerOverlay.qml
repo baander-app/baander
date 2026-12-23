@@ -33,7 +33,7 @@ FocusScope {
      * the screen: a compositor gives no way to lay these controls over a window beside the app.
      */
     readonly property bool windowable: !root.engine || root.engine.usesRenderContext !== false
-    /** The open side panel: settings, chapters, or empty for none. */
+    /** The open side panel: settings, chapters, party, or empty for none. */
     property string panel: ""
     /** The look of text subtitles on this device: small, normal or large, and a dark box behind them. */
     property string subtitleSize: "normal"
@@ -71,12 +71,13 @@ FocusScope {
         }
         return "";
     }
-    /** What went wrong beside a title that keeps playing. */
+    /** What went wrong, or happened in the party, beside a title that keeps playing. */
     readonly property string playbackNotice: {
         if (root.discMenu !== null && root.discMenu.lostDuringTitle === true) {
             return "The disc menu stopped working. Close the player, then open the disc menu again.";
         }
-        return root.session && root.session.notice !== undefined ? String(root.session.notice) : "";
+        const notice = root.session && root.session.notice !== undefined ? String(root.session.notice) : "";
+        return notice.length > 0 ? notice : partyControls.notice;
     }
     readonly property string creditWarning: root.controller && root.controller.playbackCreditWarning !== undefined
         ? String(root.controller.playbackCreditWarning) : ""
@@ -221,6 +222,7 @@ FocusScope {
     readonly property alias qualityNoticeText: qualityNoticeLabel
     readonly property alias playbackNoticeText: playbackNoticeLabel
     readonly property alias discMenuButton: discMenuControl
+    readonly property alias partyControls: partyControls
     readonly property alias discPopupButton: discPopupControl
     readonly property alias streamModeBadge: streamModeBadgeItem
     readonly property alias skipIntroButton: skipIntroControl
@@ -590,6 +592,10 @@ FocusScope {
             root.closePanel();
             return;
         }
+        root.openPanel(name);
+    }
+
+    function openPanel(name) {
         root.panel = name;
         root.noteActivity();
         sidePanelItem.forceActiveFocus();
@@ -1174,6 +1180,21 @@ FocusScope {
                             function onClosed() { root.scheduleChromeHide(); }
                         }
 
+                        PartyPlayerControls {
+                            id: partyControls
+                            anchors.verticalCenter: parent.verticalCenter
+                            controller: root.controller
+                            active: root.active
+                            // A title that a disc menu started belongs to the disc.
+                            offered: !root.discTitlePlaying && !root.discMenuVisible
+                            session: root.session
+                            position: root.position
+                            panelOpen: root.panel === "party"
+                            onEntered: root.openPanel("party")
+                            onPanelRequested: root.togglePanel("party")
+                            onCurrentChanged: if (current === null && root.panel === "party") root.closePanel()
+                        }
+
                         DesktopIconButton {
                             id: fullscreenControl
                             objectName: "desktopPlayerFullscreen"
@@ -1221,7 +1242,7 @@ FocusScope {
             anchors.bottomMargin: DesktopTheme.space.sm
             maximumHeight: consoleBar.y - headerBar.height - 2 * DesktopTheme.space.sm
             visible: root.panel.length > 0
-            title: root.panel === "chapters" ? "Chapters" : "Settings"
+            title: root.panel === "chapters" ? "Chapters" : root.panel === "party" ? "Party" : "Settings"
             onCloseRequested: root.closePanel()
 
             DesktopPlayerSettings {
@@ -1243,8 +1264,25 @@ FocusScope {
                 onChapterChosen: function(start) { root.chooseChapter(start); }
             }
 
+            // The panel of the party scrolls by itself, so it takes the height that the side panel leaves.
+            Item {
+                width: parent.width
+                height: Math.max(0, sidePanelItem.maximumHeight - 80)
+                visible: root.panel === "party"
+
+                PartySessionPanel {
+                    id: partyPanel
+                    objectName: "desktopPlayerParty"
+                    client: partyControls.client
+                    controller: root.controller
+                    sessionId: root.panel === "party" && partyControls.current !== null ? partyControls.current.publicId : ""
+                    onSessionLeft: root.closePanel()
+                    onEnded: root.closePanel()
+                }
+            }
+
             Row {
-                visible: root.informationState === "failed"
+                visible: root.informationState === "failed" && root.panel !== "party"
                 spacing: DesktopTheme.space.sm
 
                 DesktopText {

@@ -121,7 +121,6 @@ TestCase {
         id: partyComponent
         QtObject {
             property bool playsHere: false
-            property var pendingStart: ({})
             signal message(string text, string kind)
             signal refused(string reason, string message)
         }
@@ -208,12 +207,9 @@ TestCase {
         compare(bar.positionLabel.text, "0:12");
         compare(bar.playPauseButton.iconName, "pause");
 
-        party.pendingStart = { title: "Arrival", kind: "video", addable: false };
-        party.pendingStart = {};
         party.message("Only the host can skip while shared control is off.", "info");
         party.refused("party_full", "This party is full.");
-        compare(toasts.messages, ["info: Leave the party to play Arrival.",
-                                  "info: Only the host can skip while shared control is off.",
+        compare(toasts.messages, ["info: Only the host can skip while shared control is off.",
                                   "error: This party is full."]);
         DesktopToasts.host = null;
     }

@@ -155,8 +155,10 @@ add_library(baander-client STATIC
     src/members/watch_together.cpp
     src/members/watch_together_reporter.cpp
     src/party/parties.cpp
+    src/party/party_attendance.cpp
     src/party/party_client.cpp
     src/party/party_clock.cpp
+    src/party/party_countdown.cpp
     src/party/party_entry.cpp
     src/party/party_playback.cpp
     src/party/party_view.cpp

@@ -6,6 +6,7 @@
 #include "baander/client/base/scope.h"
 #include "baander/client/live/live_socket.h"
 #include "baander/client/live/live_updates.h"
+#include "baander/client/party/party_client.h"
 
 #include "support/fake_keys.h"
 #include "support/fake_storage.h"
@@ -67,6 +68,10 @@ public:
 
     /** Tells of a change in these families, which are read again a moment later. */
     Q_INVOKABLE void change(const QStringList &families);
+    /** Takes part in parties, as an application that plays them does. It asks the server which party that is. */
+    Q_INVOKABLE void followParty();
+    /** What the live session says of a party, such as `{ type: "party.notice", sessionId, notice }`. */
+    Q_INVOKABLE void tellParty(const QVariantMap &message);
 
 signals:
     void serverChanged();
@@ -102,6 +107,7 @@ private:
     client::AccountSession session_;
     client::LiveSocket socket_;
     client::LiveUpdates live_;
+    client::PartyClient party_;
     client::Scope scope_;
 };
 

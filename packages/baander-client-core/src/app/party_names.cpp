@@ -6,6 +6,8 @@
 #include "baander/client/base/url.h"
 #include "baander/client/library/named_routes.h"
 #include "baander/client/party/parties.h"
+#include "baander/client/party/party_attendance.h"
+#include "baander/client/party/party_countdown.h"
 #include "baander/client/party/party_entry.h"
 #include "baander/client/party/party_view.h"
 #include "baander/client/party/reasons.h"
@@ -29,6 +31,8 @@ using Refusal = std::optional<Failure>;
 /** Refuses an operation, or makes its parameters what the server takes. */
 using Check = std::function<Refusal(Json &parameters)>;
 
+/** What the server takes of a queue that a party starts from. */
+constexpr std::size_t kLongestQueue = 500;
 /** The server finds nobody for a shorter one. */
 constexpr std::size_t kShortestSearch = 2;
 
@@ -40,6 +44,8 @@ struct Services
     LiveUpdates &live;
     NamedRoutes routes;
     std::shared_ptr<Parties> parties;
+    /** The party that the account takes part in; null for a client that follows none. */
+    PartyClient *followed;
 
     /** A read whose refusals have their sentence. `gone` replaces the one for data that does not exist, where it is given. */
     void read(std::string name, ResourceRequest request, std::string gone = {}, ReadRules rules = {})
@@ -53,6 +59,7 @@ struct Services
         routes.read(std::move(name), std::move(request), std::move(rules));
     }
 
+    /** `message` is empty for a change that the party shows by itself. */
     void write(std::string name, std::string method, std::string path, std::string message, Check check = {},
                std::function<void(Failure &)> refused = explainPartyFailure)
     {
@@ -109,13 +116,13 @@ void addReads(Services &services, AccountSession &session)
         .path = "/api/party/sessions/{publicId}/preview",
         .describeValue = describePartyPreview,
         .sampleEvery = kPartyRefresh,
-    }, "The party link does not exist or the party has ended.");
+    }, "This party link does not work. Ask the host to send it again.");
     services.read("party.joinRequests", {.path = "/api/party/sessions/{publicId}/requests/", .sampleEvery = kPartyRefresh});
     services.read("party.sentInvitations", {.path = "/api/party/sessions/{publicId}/invitations/", .sampleEvery = kPartyRefresh});
     services.read("party.recap", {
         .path = "/api/party/sessions/{publicId}/recap",
         .rowsIn = "items",
-        .describeRow = describeRecapItem,
+        .describeRow = describePartyItem,
         .describeValue = labelKind,
     }, {}, {.complete = [](Json &state, const Json &) {
         const bool canSave = state["value"]["kind"].string() == "jam" && !state["rows"].empty();
@@ -127,7 +134,7 @@ void addReads(Services &services, AccountSession &session)
         .path = "/api/party/rooms/{publicId}/preview",
         .describeValue = describePartyRoom,
         .sampleEvery = kPartyRefresh,
-    }, "No party room has that link.");
+    }, "This room link does not work. Ask the room’s owner to send it again.");
     services.read("party.roomMembers", {.path = "/api/party/rooms/{publicId}/members"});
     services.read("party.roomRecaps", {.path = "/api/party/rooms/{publicId}/recaps", .describeRow = labelKind, .sampleEvery = kPartyRefresh});
 
@@ -141,6 +148,11 @@ void addReads(Services &services, AccountSession &session)
         },
         .dependsOn = {&session.profileChanged},
     });
+}
+
+NamedOutcome partyMissing()
+{
+    return std::unexpected(failure("missing_parameter", "The parameter publicId is missing."));
 }
 
 /** One watch of a party. It tells each state once. */
@@ -160,7 +172,7 @@ void addSession(const Services &services)
     services.names.addState("party.session", [services](const NamedCall &call, const Registry::Report &report) {
         const std::string party = partyOf(call.parameters);
         if (party.empty()) {
-            report(std::unexpected(failure("missing_parameter", "The parameter publicId is missing.")));
+            report(partyMissing());
             return Connection();
         }
         auto watch = std::make_shared<PartyWatch>(services, party);
@@ -174,6 +186,73 @@ void addSession(const Services &services)
         };
         watch->scope.connect(watch->view.changed, tell);
         if (call.commands) watch->scope.connect(*call.commands, [watch = watch.get()](WatchCommand command) { watch->view.tell(command); });
+        Connection connection([watch]() mutable { watch.reset(); });
+        tell();
+        return connection;
+    });
+}
+
+/** One watch of what the account takes part in. */
+struct AttendanceWatch
+{
+    AttendanceWatch(const Services &services, PartyClient &followed)
+        : parties(services.parties), attendance(services.loop, services.api, services.live, *parties, followed) {}
+
+    std::shared_ptr<Parties> parties;
+    PartyAttendance attendance;
+    std::optional<Json> told;
+    Scope scope;
+};
+
+void addAttendance(const Services &services)
+{
+    services.names.addState("party.current", [services](const NamedCall &, const Registry::Report &report) {
+        if (services.followed == nullptr) {
+            report(NamedReply{});
+            return Connection();
+        }
+        auto watch = std::make_shared<AttendanceWatch>(services, *services.followed);
+        const auto tell = [watch = watch.get(), report] {
+            Json brief = watch->attendance.brief();
+            if (watch->told == brief) return;
+            watch->told = brief;
+            report(NamedReply{.value = std::move(brief)});
+        };
+        watch->scope.connect(watch->attendance.changed, tell);
+        Connection connection([watch]() mutable { watch.reset(); });
+        tell();
+        return connection;
+    });
+    services.names.addState("party.news", [services](const NamedCall &, const Registry::Report &report) {
+        if (services.followed == nullptr) return Connection();
+        auto watch = std::make_shared<AttendanceWatch>(services, *services.followed);
+        watch->scope.connect(watch->attendance.happened, [report](const Json &news) { report(NamedReply{.value = news}); });
+        return Connection([watch]() mutable { watch.reset(); });
+    });
+}
+
+/** One watch of a countdown. */
+struct CountdownWatch
+{
+    CountdownWatch(const Services &services, std::string party)
+        : parties(services.parties), countdown(services.loop, *parties, std::move(party)) {}
+
+    std::shared_ptr<Parties> parties;
+    PartyCountdown countdown;
+    Scope scope;
+};
+
+void addCountdown(const Services &services)
+{
+    services.names.addState("party.countdown", [services](const NamedCall &call, const Registry::Report &report) {
+        const std::string party = partyOf(call.parameters);
+        if (party.empty()) {
+            report(partyMissing());
+            return Connection();
+        }
+        auto watch = std::make_shared<CountdownWatch>(services, party);
+        const auto tell = [watch = watch.get(), report] { report(NamedReply{.value = watch->countdown.state()}); };
+        watch->scope.connect(watch->countdown.changed, tell);
         Connection connection([watch]() mutable { watch.reset(); });
         tell();
         return connection;
@@ -260,6 +339,7 @@ void addEntries(const Services &services)
         const Json &playing = parameters["playback"]["current"]["type"];
         parameters.set("kind", partyKindFor((playing.isString() ? playing : parameters["type"]).string()));
         if (!playing.isString()) nameItem(parameters);
+        else if (parameters["playback"]["queue"].size() > kLongestQueue) parameters.member("playback").member("queue").mutableItems().resize(kLongestQueue);
         return jsonRequest("POST", "/api/party/sessions/", parameters);
     });
 }
@@ -325,7 +405,7 @@ void addTimelineOperations(Services &services)
     };
     const std::string party = "/api/party/sessions/{publicId}";
     const auto steer = [&](std::string name, const char *action, Check check) {
-        services.write(std::move(name), "POST", party + "/commands", "Party updated.", once([action, check = std::move(check)](Json &parameters) {
+        services.write(std::move(name), "POST", party + "/commands", "", once([action, check = std::move(check)](Json &parameters) {
             parameters.set("action", action);
             return check(parameters);
         }));
@@ -385,9 +465,11 @@ void addRoomOperations(Services &services)
 void addPartyNames(Registry &names, Loop &loop, AccountSession &session, LiveUpdates &live, PartyClient *followed)
 {
     ApiClient &api = session.api();
-    Services services{names, loop, api, live, NamedRoutes(names, loop, api, live), std::make_shared<Parties>(session, followed)};
+    Services services{names, loop, api, live, NamedRoutes(names, loop, api, live), std::make_shared<Parties>(session, followed), followed};
     addReads(services, session);
     addSession(services);
+    addAttendance(services);
+    addCountdown(services);
     addChoices(services);
     addEntries(services);
     addMemberOperations(services);

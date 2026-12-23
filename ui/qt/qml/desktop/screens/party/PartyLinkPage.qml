@@ -92,8 +92,8 @@ FocusScope {
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             title: root.recapMode ? "Party recap" : "Party"
-            subtitle: root.recapMode ? "What the party played and added."
-                : "Join from the party link, wait for the host, or read the ended recap."
+            subtitle: root.recapMode ? "What the party played, and who added it."
+                : standingPanel.takesPart ? "" : "Join from the party link, wait for the host, or see what played."
             iconName: "party"
         }
 
@@ -116,7 +116,8 @@ FocusScope {
             DesktopButton {
                 id: refreshButton
                 objectName: "partyLinkRefresh"
-                visible: !root.recapMode
+                // The party itself has one.
+                visible: !root.recapMode && !standingPanel.takesPart
                 text: "Refresh"
                 iconName: "refresh"
                 size: "sm"
@@ -168,6 +169,7 @@ FocusScope {
             visible: root.state === "ready" && root.preview !== null && !root.recapMode
             client: root.client
             controller: root.controller
+            router: root.router
             preview: root.preview
             onReloadRequested: root.loadPreview(true)
             onRecapRequested: function(partyId, endedByAdministrator) {

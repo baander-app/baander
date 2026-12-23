@@ -646,4 +646,39 @@ TestCase {
         compare(toasts.toastModel.get(0).toastText, "Second");
         tryCompare(toasts, "count", 0, 2000);
     }
+
+    function test_the_shell_leads_back_to_the_party_and_shows_what_it_played() {
+        const party = {
+            publicId: "friday", kind: "jam", hostUserId: "bo", controlShared: false, waitForEveryone: false,
+            playbackState: "playing", revision: 1, isActive: true, roomId: null, roomName: null, stateDeadlineKind: null,
+            stateDeadlineAt: null, serverTime: new Date().toISOString(), currentItem: null, queue: [],
+            members: [{ publicId: "m-1", userId: "user_anna", displayName: "Anna", role: "member", state: "following", loaded: true }]
+        };
+        const f = createShell();
+        const reads = {
+            "/api/party/sessions/": [party], "/api/party/sessions/friday": party,
+            "/api/party/sessions/friday/preview": { publicId: "friday", kind: "jam", hostDisplayName: "Bo", status: "member" }
+        };
+        const client = f.shell.client;
+        client.server = {
+            request: (method, path, body, query, callback) => callback(reads[path] !== undefined
+                ? { ok: true, status: 200, data: { data: reads[path] } } : { ok: false, status: 404, error: "Not found" })
+        };
+        tryCompare(client, "current", true);
+        client.followParty();
+        const chip = f.shell.nowPlayingBar.partyChip;
+        tryCompare(chip, "visible", true);
+        verify(waitForPolish(testCase.Window.window));
+        mouseClick(chip);
+        tryCompare(f.shell.router, "path", "/party/friday");
+        verify(!chip.visible);
+
+        f.shell.navigate("/music/albums");
+        tryCompare(chip, "visible", true);
+        client.tellParty({ type: "party.notice", sessionId: "friday", notice: "party_ended" });
+        tryCompare(f.shell.partyPresence.recapDialog, "opened", true);
+        compare(f.shell.router.path, "/music/albums");
+        verify(!chip.visible);
+        f.shell.partyPresence.recapDialog.close();
+    }
 }

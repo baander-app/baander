@@ -1,6 +1,7 @@
 #include "baander/client/media/download_capabilities.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace baander::client {
 
@@ -23,6 +24,8 @@ Json downloadCapabilities(const DestinationCapabilities &player, const std::vect
     const Json tenBit = decoded({"hevc", "av1", "vvc"});
     const bool dolbyVision = display.nativeOutput && decodes("hevc");
     const int frame = std::max(display.longestPixels, kSmallestFrame);
+    Json dolbyVisionProfiles = Json::array();
+    if (dolbyVision) dolbyVisionProfiles = Json::array({5, 7, 8});
     return Json::object({
         {"containers", all(player.containers)},
         {"videoCodecs", decoded(player.videoCodecs)},
@@ -34,7 +37,7 @@ Json downloadCapabilities(const DestinationCapabilities &player, const std::vect
         {"tenBitVideoCodecs", tenBit},
         {"pqVideoCodecs", tenBit},
         {"hlgVideoCodecs", tenBit},
-        {"dolbyVisionProfiles", dolbyVision ? Json::array({5, 7, 8}) : Json::array()},
+        {"dolbyVisionProfiles", std::move(dolbyVisionProfiles)},
         {"hdrDisplay", display.nativeOutput && display.hdr},
         {"screenClass", display.longestPoints >= kLargeScreenPoints ? "tv_2160p" : "desktop"},
     });

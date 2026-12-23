@@ -142,8 +142,11 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 | `devices.registered`, `devices.signedIn`, `devices.companions` | Lists |
 | `sidebar.sections` | `sections` of the sidebar for `mediaType`, the default ones while the server has none |
 | `equalizer.profiles`, `equalizer.outputs` | Lists of the sound profiles, and of the outputs that use one |
-| `party.session` | The party `publicId`: what the server says, and for this account `kindLabel`, `hostName`, `isHost`, `hasControl`, `me`, `steppedOut`, `current`, `waiting`, `canStart`, `canCancelCountdown` and `readyCheck` (`ready`, `of`, `starting`, or null). Each of `members` has `isSelf`, `stateLabel`, `mayBecomeHost` and `mayBeRemoved` |
-| `party.preview` | The party `publicId` as its link shows it, with `status`, `kindLabel`, `hostLine` and `message` |
+| `party.session` | The party `publicId`: what the server says, and for this account `kindLabel`, `hostName`, `isHost`, `hasControl`, `me`, `steppedOut`, `current`, `waiting`, `canStart`, `canCancelCountdown` and `readyCheck` (`ready`, `of`, `everyoneReady`, `starting` and `text`, or null). Each of `members` has `isSelf`, `stateLabel`, `mayBecomeHost` and `mayBeRemoved`, and each item of the queue `mark` and `addedByLine` |
+| `party.countdown` | The countdown of the party `publicId` to its next item, or null: `title`, `seconds` and `text`, by the server's clock |
+| `party.current` | The party the account takes part in, or null: `publicId`, `kind`, `roomId`, the number of `members` and of `requests` to join it, and both as a `label` |
+| `party.news` | What happens in that party: `kind`, `publicId` and `text`. An `event` is a small change, for a screen reader for example, a `request` waits for the host, a `notice` concerns everybody, after a `farewell` the account has no part in the party any more, and a party that has `ended`, which can be `byAdministrator`, has a recap. It reports nothing before the first one |
+| `party.preview` | The party `publicId` as its link shows it, with `status`, `kindLabel`, `hostLine`, `message` and `hint` |
 | `party.invitations` | A list of the account's invitations, with `kindLabel` and `hostLine` |
 | `party.joinRequests`, `party.sentInvitations` | Lists of who asked to join the party `publicId`, and of who was invited to it |
 | `party.recap` | What the party `publicId` played, with `mark` and `addedByLine`; `value` has `kindLabel` and `canSave` |
@@ -357,7 +360,7 @@ another account signs in.
 | `intros.checkCorrection` | `noIntro`, or `startSeconds` and `endSeconds` (numbers or text) | the correction to send |
 | `intros.correct` | `libraryId`, `seasonId`, `episodeId`, `placementId`, and what `intros.checkCorrection` takes | `saved`, `message`, `intro`. After a refusal by the server `intro` is what it has now, or null, and `gone` says that the file is no longer one of the episode |
 | `party.choices` | `type` of a song, album, movie or episode | what its menu offers: `kind`, `kindLabel`, `mayHost`, `rooms`, and `addTo`, the party to add it to or an empty string |
-| `party.start` | `type`, `id`, `videoId`, or `playback` with `current`, `position` and `queue`; `roomId`, `maxMembers`, `leaveOther` | `publicId`, `message` |
+| `party.start` | `type`, `id`, `videoId`, or `playback` with `current`, `position` and `queue`, of which the first 500 items count; `roomId`, `maxMembers`, `leaveOther` | `publicId`, `message` |
 | `party.join` | `publicId`, `deviceId`, `leaveOther` | `publicId`, `message` |
 | `party.link` | `publicId` of a party, or `roomId` | `address` |
 | `party.end`, `party.leave`, `party.askToJoin`, `party.cancelRequest`, `party.stepOut`, `party.return` | `publicId` | `message` |

@@ -55,6 +55,11 @@ bool Parties::isFollowed(std::string_view party) const
     return followed_ != nullptr && !party.empty() && followed_->isConnected() && followed_->sessionId() == party && !followed_->state().isNull();
 }
 
+std::optional<WallTime> Parties::serverNow() const
+{
+    return followed_ == nullptr ? std::nullopt : followed_->serverNow();
+}
+
 Json Parties::described(std::string_view party) const
 {
     Json known = state(party);

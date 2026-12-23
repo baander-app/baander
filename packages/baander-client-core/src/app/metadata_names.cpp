@@ -73,8 +73,9 @@ std::expected<Json, Failure> withoutBody(const Json &)
 /** The new members of an album or artist with another picture. */
 Json withCover(const Json &parameters, const Json &data)
 {
-    const auto url = data["url"].maybeString();
-    return Json::object({{"publicId", parameters["publicId"]}, {"coverImage", url ? Json::object({{"url", *url}}) : Json()}});
+    Json cover;
+    if (const auto url = data["url"].maybeString()) cover = Json::object({{"url", *url}});
+    return Json::object({{"publicId", parameters["publicId"]}, {"coverImage", std::move(cover)}});
 }
 
 void addCovers(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &api)

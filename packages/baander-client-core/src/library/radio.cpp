@@ -215,8 +215,8 @@ void RadioChanges::updateStations(const std::string &country, const std::string 
 
 void RadioChanges::star(const std::string &station, bool starred, Report report)
 {
-    ApiRequest request = starred ? jsonRequest("POST", "/api/radio/starred", Json::object({{"stationId", station}}))
-                                 : deletionOf("/api/radio/starred/" + percentEncoded(station));
+    ApiRequest request = deletionOf("/api/radio/starred/" + percentEncoded(station));
+    if (starred) request = jsonRequest("POST", "/api/radio/starred", Json::object({{"stationId", station}}));
     stars.send(std::move(request), "The starred stations could not be changed.", std::move(report));
 }
 

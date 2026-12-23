@@ -106,6 +106,15 @@ TEST_CASE("the queue is told apart into what plays and what waits")
     const Json idle = seenBy("bo", jam().set("currentItem", {}));
     CHECK(idle["current"].isNull());
     CHECK(texts(idle["waiting"], "publicId") == Texts{"one", "two", "four"});
+
+    Json added = jam();
+    Json::Array &queue = added.member("queue").mutableItems();
+    queue[1].set("mediaId", "song").set("addedBy", "bo").set("addedByName", "Bo");
+    queue[2].set("mediaId", {}).set("addedBy", {}).set("addedByName", "Di");
+    const Json seen = seenBy("bo", added);
+    CHECK(seen["current"]["addedByLine"] == Json("Added by Bo"));
+    CHECK(seen["waiting"].at(0)["addedByLine"] == Json("Added by Di, a former member"));
+    CHECK(seen["waiting"].at(0)["mark"] == Json("Unavailable"));
 }
 
 TEST_CASE("the ready check counts the members who have loaded the item that has not begun")
@@ -115,9 +124,14 @@ TEST_CASE("the ready check counts the members who have loaded the item that has 
 
     const Json waiting = seenBy("anna", jam().set("playbackState", "stopped"));
     CHECK(waiting["canStart"] == Json(true));
-    CHECK(waiting["readyCheck"] == json(R"({"ready": 1, "of": 2, "starting": false})"));
+    CHECK(waiting["readyCheck"] == json(R"({"ready": 1, "of": 2, "everyoneReady": false, "starting": false, "text": "1 of 2 ready"})"));
+    CHECK(texts(waiting["members"], "stateLabel") == Texts{"Ready", "Loading…", "Away"});
     const Json starting = seenBy("anna", jam().set("playbackState", "stopped").set("stateDeadlineKind", "item_start"));
     CHECK(starting["readyCheck"]["starting"] == Json(true));
+    CHECK(starting["readyCheck"]["text"] == Json("Starting once everyone has loaded…"));
+    Json loaded = jam().set("playbackState", "stopped");
+    loaded.member("members").mutableItems()[1].set("loaded", true);
+    CHECK(seenBy("anna", loaded)["readyCheck"]["everyoneReady"] == Json(true));
 
     // Between two episodes the party counts down instead.
     const Json countdown = seenBy("anna", jam().set("playbackState", "stopped").set("stateDeadlineKind", "countdown"));
@@ -135,26 +149,29 @@ TEST_CASE("the preview of a party tells a person where they stand")
         describePartyPreview(preview);
         return preview["message"].string();
     };
-    CHECK(told(R"({"status": "invited"})") == "You have been invited to this party.");
-    CHECK(told(R"({"status": "can_ask"})") == "This party is running. Ask the host to let you in.");
-    CHECK(told(R"({"status": "requested", "hostDisplayName": "Anna"})") == "Waiting for Anna to answer your request.");
-    CHECK(told(R"({"status": "requested", "hostDisplayName": null})") == "Waiting for the host to answer your request.");
-    CHECK(told(R"({"status": "barred", "barSource": "declined_by_host"})") == "The host declined your request to join this party.");
-    CHECK(told(R"({"status": "barred", "barSource": "removed_by_host"})") == "The host removed you from this party.");
-    CHECK(told(R"({"status": "barred", "barSource": "removed_by_administrator"})") == "An administrator removed you from this party.");
+    CHECK(told(R"({"status": "invited"})") == "You are invited. Join to play along from where the party is now.");
+    CHECK(told(R"({"status": "can_ask"})") == "Ask the host to let you in.");
+    CHECK(told(R"({"status": "requested", "hostDisplayName": "Anna"})") == "Waiting for Anna…");
+    CHECK(told(R"({"status": "requested", "hostDisplayName": null})") == "Waiting for the host…");
+    CHECK(told(R"({"status": "barred", "barSource": "declined_by_host"})") == "The host declined your request to join. Ask the host to invite you by name.");
+    CHECK(told(R"({"status": "barred", "barSource": "removed_by_host"})") == "The host removed you from the party. Ask the host to invite you again.");
+    CHECK(told(R"({"status": "barred", "barSource": "removed_by_administrator"})") == "An administrator removed you from the party. Ask an administrator before you join again.");
     CHECK(told(R"({"status": "ended"})") == "This party has ended.");
     CHECK(told(R"({"status": "ended", "endedByAdministrator": true})") == "An administrator ended this party.");
     CHECK(told(R"({"status": "member"})").empty());
+    Json requested = json(R"({"status": "requested"})");
+    describePartyPreview(requested);
+    CHECK(requested["hint"].string().starts_with("The host sees your request"));
 
     Json preview = json(R"({"status": "invited", "kind": "watch_party", "hostDisplayName": "Anna"})");
     describePartyPreview(preview);
     CHECK(preview["kindLabel"] == Json("Watch party"));
     CHECK(preview["hostLine"] == Json("Hosted by Anna"));
     describePartyPreview(preview.set("hostDisplayName", {}));
-    CHECK(preview["hostLine"] == Json("The party has no host"));
+    CHECK(preview["hostLine"] == Json("Nobody hosts this party right now."));
     Json invitation = json(R"({"kind": "jam", "hostDisplayName": null})");
     describePartyInvitation(invitation);
-    CHECK(invitation["hostLine"] == Json("Host not named"));
+    CHECK(invitation["hostLine"] == Json("Nobody hosts it right now"));
 }
 
 TEST_CASE("a room says whether its party runs")
@@ -162,14 +179,14 @@ TEST_CASE("a room says whether its party runs")
     Json room = json(R"({"status": "running", "party": {"kind": "jam", "hostDisplayName": "Anna", "status": "member"}})");
     describePartyRoom(room);
     CHECK(room["running"] == Json(true));
-    CHECK(room["statusLabel"] == Json("Party running"));
+    CHECK(room["statusLabel"] == Json("A party is on"));
     CHECK(room["party"]["hostLine"] == Json("Hosted by Anna"));
     Json owned = json(R"({"runningPartyId": "party"})");
     describePartyRoom(owned);
-    CHECK(owned["statusLabel"] == Json("Party running"));
+    CHECK(owned["statusLabel"] == Json("A party is on"));
     Json idle = json(R"({"runningPartyId": null, "party": null})");
     describePartyRoom(idle);
-    CHECK(idle["statusLabel"] == Json("Waiting for the next party"));
+    CHECK(idle["statusLabel"] == Json("Waiting for a party"));
     CHECK(idle["party"].isNull());
 }
 
@@ -178,8 +195,8 @@ TEST_CASE("only an account with the permission may host")
     const Json allowed = json(R"([{"key": "other", "value": false}, {"key": "party.may_host", "value": true}])");
     Account account;
     CHECK(hostingRefusal(account, allowed.items()).empty());
-    CHECK(hostingRefusal(account, json(R"([{"key": "party.may_host", "value": false}])").items()) == "You may not host parties.");
-    CHECK(hostingRefusal(account, {}) == "You may not host parties.");
+    CHECK(hostingRefusal(account, json(R"([{"key": "party.may_host", "value": false}])").items()) == "You may not host parties. Ask an administrator for permission, or join a party someone else hosts.");
+    CHECK(hostingRefusal(account, {}) == "You may not host parties. Ask an administrator for permission, or join a party someone else hosts.");
     account.guest = true;
     CHECK(hostingRefusal(account, allowed.items()) == "Guest accounts cannot host parties.");
 }
@@ -192,17 +209,19 @@ TEST_CASE("the kind of a party follows from what it plays")
     CHECK(partyKindFor("episode") == "watch_party");
 }
 
-TEST_CASE("an item of a recap says what became of it and who added it")
+TEST_CASE("an item of a party says what became of it and who added it")
 {
     const auto line = [](const char *text) {
         Json item = json(text);
-        describeRecapItem(item);
+        describePartyItem(item);
         return item["mark"].string() + "|" + item["addedByLine"].string();
     };
     CHECK(line(R"({"state": "played", "mediaId": "song", "addedBy": "bo", "addedByName": "Bo"})") == "|Added by Bo");
-    CHECK(line(R"({"state": "skipped", "mediaId": "song", "addedBy": null, "addedByName": "Bo"})") == "Skipped|Added by a former member");
+    CHECK(line(R"({"state": "skipped", "mediaId": "song", "addedBy": null, "addedByName": "Bo"})") == "Skipped|Added by Bo, a former member");
     CHECK(line(R"({"state": "skipped", "mediaId": null, "addedBy": null, "addedByName": null})") == "Unavailable|");
 
     CHECK(savedRecapMessage(json(R"({"saved": [1], "unavailable": []})")) == "Saved 1 song as a playlist.");
-    CHECK(savedRecapMessage(json(R"({"saved": [1, 2], "unavailable": [3]})")) == "Saved 2 songs as a playlist. 1 unavailable.");
+    CHECK(savedRecapMessage(json(R"({"saved": [1], "unavailable": [2, 3]})"))
+          == "Saved 1 song as a playlist. 2 songs are not in your libraries, so the playlist leaves them out.");
+    CHECK(savedRecapMessage(json(R"({"saved": [1, 2], "unavailable": [3]})")) == "Saved 2 songs as a playlist. 1 song is not in your libraries, so the playlist leaves it out.");
 }

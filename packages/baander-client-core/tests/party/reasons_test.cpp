@@ -37,7 +37,7 @@ TEST_CASE("a failure without a refusal keeps the server's words")
         explainPartyFailure(failure);
         return failure.message;
     };
-    CHECK(told("Party partyFriday is full.", "party_full", true) == "This party is full.");
+    CHECK(told("Party partyFriday is full.", "party_full", true) == "The party is full. Try again when someone leaves.");
     CHECK(told("The item is no longer waiting.", "", true) == "The item is no longer waiting.");
     CHECK(told("The moon is closed.", "party_on_the_moon", true) == "The moon is closed.");
     CHECK(told("The server answered with status 500.", "", false) == kPartyFailure);

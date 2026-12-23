@@ -1,23 +1,19 @@
 #include "baander/client/party/recap.h"
 
-namespace baander::client {
+#include "baander/client/library/media_facts.h"
 
-void describeRecapItem(Json &item)
-{
-    const char *mark = item["state"].string() == "skipped" ? "Skipped" : "";
-    item.set("mark", item["mediaId"].isNull() ? "Unavailable" : mark);
-    const std::string name = item["addedByName"].string();
-    const std::string adder = item["addedBy"].isNull() ? "a former member" : name;
-    item.set("addedByLine", name.empty() ? std::string() : "Added by " + adder);
-}
+#include <cstdint>
+
+namespace baander::client {
 
 std::string savedRecapMessage(const Json &saved)
 {
-    const std::size_t songs = saved["saved"].size();
-    const std::size_t unavailable = saved["unavailable"].size();
-    std::string message = "Saved " + std::to_string(songs) + (songs == 1 ? " song" : " songs") + " as a playlist.";
-    if (unavailable > 0) message += " " + std::to_string(unavailable) + " unavailable.";
-    return message;
+    const auto songs = [](const Json &list) { return countText(static_cast<std::int64_t>(list.size()), "song", "songs"); };
+    std::string message = "Saved " + songs(saved["saved"]) + " as a playlist.";
+    const Json &leftOut = saved["unavailable"];
+    if (leftOut.empty()) return message;
+    const bool one = leftOut.size() == 1;
+    return message + " " + songs(leftOut) + (one ? " is" : " are") + " not in your libraries, so the playlist leaves " + (one ? "it" : "them") + " out.";
 }
 
 } // namespace baander::client

@@ -14,6 +14,11 @@ QtObject {
         if (root.host) root.host.notify(text, kind);
     }
 
+    /** A toast with a button named `actionText`, which calls `action`. */
+    function offer(text, actionText, action) {
+        if (root.host) root.host.notify(text, "info", actionText, action);
+    }
+
     function success(text) { root.show(text, "success"); }
     function error(text) { root.show(text, "error"); }
 

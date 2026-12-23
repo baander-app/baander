@@ -9,20 +9,20 @@ namespace baander::client {
 namespace {
 
 constexpr auto kSentences = std::to_array<std::pair<std::string_view, std::string_view>>({
-    {"party_ended", "This party has ended."},
-    {"party_full", "This party is full."},
-    {"party_join_declined", "The host declined your request to join this party."},
-    {"party_removed_by_host", "The host removed you from this party."},
-    {"party_removed_by_administrator", "An administrator removed you from this party."},
-    {"parties_switched_off", "Parties are switched off on this server."},
-    {"party_concurrent_limit", "The server's party limit has been reached."},
+    {"party_ended", "The party has ended. Ask the host to start a new one."},
+    {"party_full", "The party is full. Try again when someone leaves."},
+    {"party_join_declined", "The host declined your request to join. Ask the host to invite you by name."},
+    {"party_removed_by_host", "The host removed you from the party. Ask the host to invite you again."},
+    {"party_removed_by_administrator", "An administrator removed you from the party. Ask an administrator before you join again."},
+    {"parties_switched_off", "Parties are switched off on this server. Ask an administrator to switch them on."},
+    {"party_concurrent_limit", "As many parties as this server allows are running. Try again when one ends."},
     {"party_no_stream_free", "No stream is free for this party. Try again when another member stops playing."},
-    {"party_may_not_host", "You may not host parties."},
-    {"party_queue_full", "The party queue is full."},
-    {"party_in_another_party", "You already take part in another party."},
-    {"party_not_invited", "You need an invitation to join this party."},
-    {"party_invitee_removed_by_administrator", "An administrator removed this user from the party."},
-    {"party_room_busy", "A party is already running in this room."},
+    {"party_may_not_host", "You may not host parties. Ask an administrator for permission, or join a party someone else hosts."},
+    {"party_queue_full", "The party’s queue is full. Ask the host to remove items before you add more."},
+    {"party_in_another_party", "You are in another party. Leave it first, then try again."},
+    {"party_not_invited", "You are not invited to this party. Ask to join, and the host can let you in."},
+    {"party_invitee_removed_by_administrator", "An administrator removed this person from the party, so they cannot be invited back. Ask an administrator."},
+    {"party_room_busy", "A party is already running in this room. End it before you start another."},
 });
 
 } // namespace

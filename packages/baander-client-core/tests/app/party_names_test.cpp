@@ -13,6 +13,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -143,6 +144,26 @@ struct Client
         return count;
     }
 
+    /** Opens the live connection of a client that follows the party. */
+    void followLive(const Json &state)
+    {
+        socket.start();
+        clock.settle();
+        asked("POST", "/api/ws/tickets").answer(201, test::LiveFixture::ticketAnswer());
+        webSocket.last().open();
+        asked("GET", std::string(kSessions)).answer(200, data(json(R"([{"publicId": "friday"}])")));
+        askedOfParty("GET").answer(200, data(state));
+        REQUIRE_FALSE(party.state().isNull());
+    }
+    void push(const Json &state)
+    {
+        webSocket.last().receive(Json::object({{"type", "party.state"}, {"sessionId", "friday"}, {"party", state}}));
+    }
+    void notice(const char *notice)
+    {
+        webSocket.last().receive(Json::object({{"type", "party.notice"}, {"sessionId", "friday"}, {"notice", notice}}));
+    }
+
     /** Watches the party until its state is known. */
     std::shared_ptr<Heard> see(const Json &state)
     {
@@ -209,32 +230,26 @@ TEST_CASE("a party that is not followed live is read every five seconds while it
 
     const auto once = client.call("party.session", Client::id());
     client.askedOfParty("GET").answer(403, refusal("party_removed_by_host"));
-    CHECK(once->failure() == "The host removed you from this party.");
+    CHECK(once->failure() == "The host removed you from the party. Ask the host to invite you again.");
     CHECK(client.watch("party.session")->failure() == "The parameter publicId is missing.");
 }
 
 TEST_CASE("a party that the client follows comes from the live connection")
 {
     Client client("anna", false, true);
-    client.socket.start();
-    client.clock.settle();
-    client.asked("POST", "/api/ws/tickets").answer(201, test::LiveFixture::ticketAnswer());
-    client.webSocket.last().open();
-    client.asked("GET", std::string(kSessions)).answer(200, data(json(R"([{"publicId": "friday"}])")));
-    client.askedOfParty("GET").answer(200, data(jam()));
-    REQUIRE(client.party.state()["revision"] == Json(4));
+    client.followLive(jam());
 
     const auto seen = client.watch("party.session", Client::id());
     CHECK(seen->value()["value"]["revision"] == Json(4));
     client.clock.advance(20s);
     CHECK(client.requests("GET", "/api/party/sessions/friday") == 1);
-    client.webSocket.last().receive(Json::object({{"type", "party.state"}, {"sessionId", "friday"}, {"party", jam(5)}}));
+    client.push(jam(5));
     CHECK(seen->value()["value"]["revision"] == Json(5));
 
     // What is not live is read, at once when the live connection has gone.
     const auto requests = client.watch("party.joinRequests", Client::id());
     client.askedOfParty("GET", "/requests/").answer(200, data(Json::array()));
-    client.webSocket.last().receive(json(R"({"type": "party.notice", "sessionId": "friday", "notice": "join_requested"})"));
+    client.notice("join_request");
     client.clock.advance(500ms);
     client.askedOfParty("GET", "/requests/").answer(200, data(json(R"([{"userId": "dee", "displayName": "Dee"}])")));
     CHECK(requests->value()["rows"].size() == 1);
@@ -256,12 +271,12 @@ TEST_CASE("each state about parties is read from its place")
     };
     const Place places[] = {
         {"party.invitations", "{}", "/api/party/sessions/invitations", R"([{"publicId": "friday", "kind": "jam", "hostDisplayName": "Anna"}])", "Hosted by Anna"},
-        {"party.preview", R"({"publicId": "friday"})", "/api/party/sessions/friday/preview", R"({"publicId": "friday", "status": "invited"})", "You have been invited to this party."},
+        {"party.preview", R"({"publicId": "friday"})", "/api/party/sessions/friday/preview", R"({"publicId": "friday", "status": "invited"})", "You are invited. Join to play along from where the party is now."},
         {"party.joinRequests", R"({"publicId": "friday"})", "/api/party/sessions/friday/requests/", R"([{"userId": "dee"}])", "dee"},
         {"party.sentInvitations", R"({"publicId": "friday"})", "/api/party/sessions/friday/invitations/", R"([{"userId": "dee"}])", "dee"},
         {"party.recap", R"({"publicId": "friday"})", "/api/party/sessions/friday/recap", R"({"kind": "jam", "items": [{"mediaId": null, "state": "played"}]})", "Unavailable"},
-        {"party.rooms", "{}", "/api/party/rooms", R"([{"publicId": "den", "runningPartyId": null}])", "Waiting for the next party"},
-        {"party.room", R"({"publicId": "den"})", "/api/party/rooms/den/preview", R"({"status": "running", "party": {"kind": "jam"}})", "Party running"},
+        {"party.rooms", "{}", "/api/party/rooms", R"([{"publicId": "den", "runningPartyId": null}])", "Waiting for a party"},
+        {"party.room", R"({"publicId": "den"})", "/api/party/rooms/den/preview", R"({"status": "running", "party": {"kind": "jam"}})", "A party is on"},
         {"party.roomMembers", R"({"publicId": "den"})", "/api/party/rooms/den/members", R"([{"userId": "bo"}])", "bo"},
         {"party.roomRecaps", R"({"publicId": "den"})", "/api/party/rooms/den/recaps", R"([{"kind": "watch_party"}])", "Watch party"},
         {"party.hosting", "{}", "/api/user/settings", R"([{"key": "party.may_host", "value": true}])", R"("mayHost":true)"},
@@ -294,16 +309,16 @@ TEST_CASE("a refused read says why")
     Client client;
     const auto preview = client.watch("party.preview", Client::id());
     client.askedOfParty("GET", "/preview").answer(404, refusal("", "Not found."));
-    CHECK(preview->value()["failure"]["message"] == Json("The party link does not exist or the party has ended."));
+    CHECK(preview->value()["failure"]["message"] == Json("This party link does not work. Ask the host to send it again."));
     const auto room = client.watch("party.room", json(R"({"publicId": "den"})"));
     client.asked("GET", "/api/party/rooms/den/preview").answer(404, refusal("", "Not found."));
-    CHECK(room->value()["failure"]["message"] == Json("No party room has that link."));
+    CHECK(room->value()["failure"]["message"] == Json("This room link does not work. Ask the room’s owner to send it again."));
     const auto rooms = client.watch("party.rooms");
     client.asked("GET", "/api/party/rooms").answer(403, refusal("parties_switched_off"));
-    CHECK(rooms->value()["failure"]["message"] == Json("Parties are switched off on this server."));
+    CHECK(rooms->value()["failure"]["message"] == Json("Parties are switched off on this server. Ask an administrator to switch them on."));
     const auto recap = client.watch("party.recap", Client::id());
     client.askedOfParty("GET", "/recap").answer(500);
-    CHECK(recap->value()["failure"]["message"] == Json("The party request failed."));
+    CHECK(recap->value()["failure"]["message"] == Json("That did not work. Check your connection and try again."));
 }
 
 TEST_CASE("a person without the hosting permission is offered no party to host")
@@ -311,7 +326,7 @@ TEST_CASE("a person without the hosting permission is offered no party to host")
     Client member;
     const auto hosting = member.watch("party.hosting");
     member.asked("GET", "/api/user/settings").answer(200, data(json(R"([{"key": "party.may_host", "value": false}])")));
-    CHECK(hosting->value()["value"] == json(R"({"mayHost": false, "guest": false, "refusal": "You may not host parties."})"));
+    CHECK(hosting->value()["value"] == json(R"({"mayHost": false, "guest": false, "refusal": "You may not host parties. Ask an administrator for permission, or join a party someone else hosts."})"));
 
     const auto choices = member.call("party.choices", json(R"({"type": "song"})"));
     member.asked("GET", std::string(kSessions)).answer(200, data(Json::array()));
@@ -321,7 +336,7 @@ TEST_CASE("a person without the hosting permission is offered no party to host")
     CHECK(choices->value()["rooms"].empty());
     const auto refused = member.call("party.start", json(R"({"type": "song", "id": "s"})"));
     member.asked("POST", std::string(kSessions)).answer(403, refusal("party_may_not_host"));
-    CHECK(refused->failure() == "You may not host parties.");
+    CHECK(refused->failure() == "You may not host parties. Ask an administrator for permission, or join a party someone else hosts.");
 
     // A guest never may, so nobody is asked.
     Client guest("gus", true);
@@ -356,7 +371,7 @@ TEST_CASE("joining while in another party reports that first and joins after lea
     Client client("bo");
     const auto refused = client.call("party.join", Client::id());
     client.askedOfParty("POST", "/join").answer(409, refusal("party_in_another_party"));
-    CHECK(refused->failure() == "You already take part in another party.");
+    CHECK(refused->failure() == "You are in another party. Leave it first, then try again.");
     CHECK(refused->outcomes.back().error().reason == "party_in_another_party");
     CHECK(client.requests("POST", "/api/party/sessions/old/leave") == 0);
 
@@ -374,7 +389,7 @@ TEST_CASE("joining while in another party reports that first and joins after lea
     const auto stuck = client.call("party.join", Client::with(R"({"leaveOther": true})"));
     client.asked("GET", std::string(kSessions)).answer(200, data(json(R"([{"publicId": "old"}, {"publicId": "friday"}])")));
     client.asked("POST", "/api/party/sessions/old/leave").answer(500);
-    CHECK(stuck->failure() == "The party request failed.");
+    CHECK(stuck->failure() == "That did not work. Check your connection and try again.");
     CHECK(client.requests("POST", "/api/party/sessions/friday/join") == 2);
 }
 
@@ -393,6 +408,162 @@ TEST_CASE("a party starts from an item, in a room, or from what plays")
     client.asked("GET", std::string(kSessions)).answer(200, data(Json::array()));
     CHECK(client.asked("POST", std::string(kSessions)).json()
           == json(R"({"kind": "jam", "playback": {"current": {"type": "song", "id": "s"}, "position": 12.5, "queue": []}})"));
+}
+
+TEST_CASE("the party that an account takes part in is known in brief, with who asks to join its own")
+{
+    Client host("anna", false, true);
+    const auto current = host.watch("party.current");
+    CHECK(current->value().isNull());
+    host.followLive(jam().set("roomId", "den"));
+    CHECK(current->value()["label"] == Json("Open the party, 3 members"));
+    host.askedOfParty("GET", "/requests/").answer(200, data(json(R"([{"userId": "dee", "displayName": "Dee"}])")));
+    CHECK(current->value() == json(R"({
+        "publicId": "friday", "kind": "jam", "roomId": "den", "members": 3, "requests": 1,
+        "label": "Open the party, 3 members, 1 person asks to join"
+    })"));
+
+    // Notices of requests that came while the connection was down were heard by nobody.
+    host.webSocket.last().close();
+    host.clock.advance(2s);
+    host.asked("POST", "/api/ws/tickets").answer(201, test::LiveFixture::ticketAnswer());
+    host.webSocket.last().open();
+    host.clock.advance(500ms);
+    host.askedOfParty("GET", "/requests/").answer(200, data(json(R"([{"userId": "dee"}, {"userId": "eve"}])")));
+    CHECK(current->value()["label"] == Json("Open the party, 3 members, 2 people ask to join"));
+    host.notice("party_ended");
+    host.clock.settle();
+    CHECK(current->value().isNull());
+
+    Client member("bo", false, true);
+    const auto joined = member.watch("party.current");
+    member.followLive(jam());
+    CHECK(joined->value()["members"] == Json(3));
+    CHECK(member.requests("GET", "/api/party/sessions/friday/requests/") == 0);
+    // Nobody can ask for a client that follows no party.
+    CHECK(Client().call("party.current")->value().isNull());
+}
+
+TEST_CASE("what happens in the party is told as it happens")
+{
+    Client client("anna", false, true);
+    const auto news = client.watch("party.news");
+    const auto told = [&client, &news] {
+        client.clock.settle();
+        std::vector<std::string> texts;
+        for (const NamedOutcome &outcome : news->outcomes) texts.push_back(outcome->value["kind"].string() + ": " + outcome->value["text"].string());
+        news->outcomes.clear();
+        return texts;
+    };
+    const auto gone = [&client](const char *user, const char *reason) {
+        client.webSocket.last().receive(Json::object({
+            {"type", "party.member_event"}, {"sessionId", "friday"}, {"userId", user}, {"action", "leave"}, {"reason", reason},
+        }));
+    };
+    using Texts = std::vector<std::string>;
+    client.followLive(jam());
+    client.askedOfParty("GET", "/requests/").answer(200, data(json(R"([{"userId": "dee", "displayName": "Dee"}])")));
+    // Who was there and who had asked before is no news.
+    CHECK(told() == Texts{});
+
+    client.notice("join_request");
+    client.clock.advance(500ms);
+    client.askedOfParty("GET", "/requests/").answer(200, data(json(R"([{"userId": "dee", "displayName": "Dee"}, {"userId": "eve", "displayName": "Eve"}])")));
+    CHECK(told() == Texts{"request: Eve asks to join the party."});
+
+    Json party = jam(5);
+    party.member("members").append(json(R"({"userId": "eve", "displayName": "Eve", "state": "following"})"));
+    party.member("members").mutableItems()[1].set("state", "stepped_out");
+    client.push(party);
+    CHECK(told() == Texts{"event: Bo stepped out.", "event: Eve joined the party."});
+    client.push(party.set("revision", 6));
+    CHECK(told() == Texts{});
+
+    gone("eve", "removed");
+    gone("bo", "left");
+    client.push(jam(7).set("members", Json::array()));
+    gone("cy", "removed_by_administrator");
+    gone("anna", "left");
+    gone("somebody", "left");
+    CHECK(told() == Texts{"event: Eve was removed from the party.", "event: Bo left the party.",
+                          "notice: An administrator removed Cy from the party."});
+
+    client.notice("removed");
+    CHECK(told() == Texts{"farewell: The host removed you from the party. Ask the host to invite you again."});
+    client.notice("declined");
+    client.notice("access_ended");
+    client.notice("invited");
+    CHECK(told() == Texts{"farewell: The host declined your request to join. Ask the host to invite you by name.",
+                          "farewell: Your account was disabled, so you are no longer in the party. Ask an administrator to enable it."});
+}
+
+TEST_CASE("a party that ends is told with its recap")
+{
+    Client client("bo", false, true);
+    const auto news = client.watch("party.news");
+    client.followLive(jam());
+    client.notice("party_ended_by_administrator");
+    client.clock.settle();
+    CHECK(news->value() == json(R"({"kind": "ended", "publicId": "friday", "text": "An administrator ended the party.", "byAdministrator": true})"));
+    client.notice("party_ended");
+    client.clock.settle();
+    CHECK(news->value()["text"] == Json("The party has ended."));
+    CHECK(news->value()["byAdministrator"] == Json(false));
+}
+
+TEST_CASE("a countdown to the next item counts by the server's clock")
+{
+    Client client("anna", false, true);
+    client.followLive(jam());
+    // The server is a day ahead.
+    const auto serverNow = [&client] { return client.clock.loop.wallNow() + 24h; };
+    client.clock.settle();
+    const std::vector<Json> &sent = client.webSocket.last().sent;
+    const auto asked = std::ranges::find_if(sent, [](const Json &message) { return message["type"].string() == "party.time"; });
+    REQUIRE(asked != sent.end());
+    client.webSocket.last().receive(Json::object({{"type", "party.time"}, {"clientTime", (*asked)["clientTime"]}, {"serverTime", isoTime(serverNow())}}));
+
+    const auto countdown = client.watch("party.countdown", Client::id());
+    CHECK(countdown->value().isNull());
+    const auto news = client.watch("party.news");
+    Json party = jam(5).set("stateDeadlineKind", "countdown").set("stateDeadlineAt", isoTime(serverNow() + 2500ms));
+    party.set("queue", json(R"([
+        {"publicId": "one", "state": "queued", "mediaId": "song-1", "title": "One"},
+        {"publicId": "two", "state": "queued", "mediaId": null, "title": "Two"},
+        {"publicId": "three", "state": "queued", "mediaId": "song-3", "title": "Three"}
+    ])"));
+    client.push(party);
+    client.clock.settle();
+    CHECK(countdown->value() == json(R"({"title": "Three", "seconds": 3, "text": "Starts in 3 seconds"})"));
+    CHECK(news->value()["text"] == Json("Three starts in 3 seconds."));
+    client.clock.advance(499ms);
+    CHECK(countdown->value()["seconds"] == Json(3));
+    client.clock.advance(1ms);
+    CHECK(countdown->value()["seconds"] == Json(2));
+    client.clock.advance(1s);
+    CHECK(countdown->value()["text"] == Json("Starts in 1 second"));
+    client.clock.advance(10s);
+    CHECK(countdown->value()["seconds"] == Json(0));
+    const auto reports = countdown->outcomes.size();
+    client.clock.advance(1min);
+    CHECK(countdown->outcomes.size() == reports);
+
+    client.push(jam(6).set("stateDeadlineKind", {}));
+    CHECK(countdown->value().isNull());
+    CHECK(client.watch("party.countdown")->failure() == "The parameter publicId is missing.");
+}
+
+TEST_CASE("a party that starts from the queue takes the 500 items after the present one")
+{
+    Client client;
+    Json queue = Json::array();
+    for (int i = 0; i < 600; ++i) queue.append(Json::object({{"type", "song"}, {"id", std::to_string(i)}}));
+    client.call("party.start", Json::object({{"playback", Json::object({
+        {"current", json(R"({"type": "song", "id": "s"})")}, {"position", 1}, {"queue", std::move(queue)},
+    })}}));
+    const Json sent = client.asked("POST", std::string(kSessions)).json()["playback"]["queue"];
+    REQUIRE(sent.size() == 500);
+    CHECK(sent.at(499)["id"] == Json("499"));
 }
 
 TEST_CASE("each operation asks the server at its place and has a message")
@@ -417,11 +588,11 @@ TEST_CASE("each operation asks the server at its place and has a message")
         {"party.withdrawInvitation", R"({"publicId": "friday", "userId": "dee"})", "DELETE", "/api/party/sessions/friday/invitations/dee", "", "Invitation withdrawn."},
         {"party.removeMember", R"({"publicId": "friday", "userId": "bo"})", "DELETE", "/api/party/sessions/friday/members/bo", "", "Member removed."},
         {"party.transferHost", R"({"publicId": "friday", "userId": "bo"})", "POST", "/api/party/sessions/friday/members/transfer-host", R"({"newHostUserId": "bo"})", "Host role transferred."},
-        {"party.startItem", R"({"publicId": "friday"})", "POST", "/api/party/sessions/friday/commands", R"({"action": "start"})", "Party updated."},
-        {"party.skipItem", R"({"publicId": "friday"})", "POST", "/api/party/sessions/friday/commands", R"({"action": "skip"})", "Party updated."},
-        {"party.cancelCountdown", R"({"publicId": "friday"})", "POST", "/api/party/sessions/friday/commands", R"({"action": "cancel_countdown"})", "Party updated."},
-        {"party.shareControl", R"({"publicId": "friday", "enabled": true})", "POST", "/api/party/sessions/friday/commands", R"({"action": "set_shared_control", "enabled": true})", "Party updated."},
-        {"party.waitForEveryone", R"({"publicId": "friday", "enabled": false})", "POST", "/api/party/sessions/friday/commands", R"({"action": "set_wait_for_everyone", "enabled": false})", "Party updated."},
+        {"party.startItem", R"({"publicId": "friday"})", "POST", "/api/party/sessions/friday/commands", R"({"action": "start"})", ""},
+        {"party.skipItem", R"({"publicId": "friday"})", "POST", "/api/party/sessions/friday/commands", R"({"action": "skip"})", ""},
+        {"party.cancelCountdown", R"({"publicId": "friday"})", "POST", "/api/party/sessions/friday/commands", R"({"action": "cancel_countdown"})", ""},
+        {"party.shareControl", R"({"publicId": "friday", "enabled": true})", "POST", "/api/party/sessions/friday/commands", R"({"action": "set_shared_control", "enabled": true})", ""},
+        {"party.waitForEveryone", R"({"publicId": "friday", "enabled": false})", "POST", "/api/party/sessions/friday/commands", R"({"action": "set_wait_for_everyone", "enabled": false})", ""},
         {"party.stepOut", R"({"publicId": "friday"})", "POST", "/api/party/sessions/friday/step-out", "{}", "Stepped out of the party."},
         {"party.return", R"({"publicId": "friday"})", "POST", "/api/party/sessions/friday/return", "{}", "Following the party again."},
         {"party.addItem", R"({"publicId": "friday", "type": "song", "id": "s"})", "POST", "/api/party/sessions/friday/queue", R"({"item": {"type": "song", "id": "s"}})", "Added to the party."},
@@ -542,7 +713,7 @@ TEST_CASE("a name is wanted for a room and for a playlist")
     auto &request = client.askedOfParty("POST", "/recap/playlist");
     CHECK(request.json() == json(R"({"name": "Friday"})"));
     request.answer(201, data(json(R"({"playlistId": "p", "saved": ["one"], "unavailable": ["two"]})")));
-    CHECK(saved->value()["message"] == Json("Saved 1 song as a playlist. 1 unavailable."));
+    CHECK(saved->value()["message"] == Json("Saved 1 song as a playlist. 1 song is not in your libraries, so the playlist leaves it out."));
     CHECK(saved->value()["playlistId"] == Json("p"));
     const auto full = client.call("party.saveRecap", Client::with(R"({"name": "Friday"})"));
     client.askedOfParty("POST", "/recap/playlist").answer(409, refusal("playlist_limit"));

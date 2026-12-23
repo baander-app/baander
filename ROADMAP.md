@@ -17,8 +17,7 @@ In this order (2026-12-22):
 1. The [shared client core](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md):
    a C++ library without Qt that holds the domain rules of the Qt client, so that a
    SwiftUI app for Apple TV and later native clients use the same ones (owner,
-   2026-12-22). The Qt client's party dialogs and windowed film player follow on top
-   of it.
+   2026-12-22). The Qt client's windowed film player follows on top of it.
 2. Get [master CI](#master-ci) passing again. Its `build` job has failed since
    `46f822ab3`, so no backend, browser or drill job has run on GitHub since then.
 3. Offline downloads with quality control
@@ -297,9 +296,8 @@ Server:
   inside that window.
 - The acting super admin of an administrator end or removal is recorded only in the
   log.
-- A member with no following device renews no lease and shows as away after 60 s. Every
-  web join and start claims a device at once; the Qt desktop client sends no `deviceId`
-  when it joins, starts or returns, so its members reach this.
+- A member with no following device renews no lease and shows as away after 60 s. The web
+  app and the Qt client claim a device as soon as they join or start a party.
 - Not built: a way for an invitee to decline an invitation, and a cap on invitations
   per party.
 - `WebSocketController::handlePartyJoin` tests for the base `NotFoundException`,
@@ -805,10 +803,9 @@ features the Electron desktop app has and the Qt client lacks. Open:
   mode: a member picker, pairing by code and optional PINs (owner, 2026-12-23). It has no
   plan yet; its player adapter comes first, because the core's player interface has only
   met libmpv.
-- Desktop parity: the party dialogs (U11 of the parity plan), a film player that draws
-  inside the window on KDE (U24), and the close-out with its reviews and documentation
-  (U22). Until the party dialogs land, Electron stays the desktop app for running a
-  party.
+- Desktop parity: a film player that draws inside the window on KDE (U24 of the parity
+  plan), and the close-out with its reviews and documentation (U22). A jam between the Qt
+  client and a browser has been run on one computer; a film party has not.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
   attached, as the [TV box guide](docs-book/part-1-operator-guide/tv-box/README.md)
   describes. HDR output, hardware decoding, passthrough, bit-perfect audio, CEC,

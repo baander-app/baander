@@ -8,7 +8,7 @@ FocusScope {
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string sessionId: ""
     property bool endedByAdministrator: false
-    property string playlistName: "Party recap"
+    property string playlistName: ""
 
     readonly property string state: root.sessionId.length === 0 ? "idle"
         : recapRead.loading ? "loading" : root.recap !== null ? "ready" : "error"
@@ -29,6 +29,8 @@ FocusScope {
     readonly property alias closeButton: closeButton
     readonly property alias errorState: errorState
     readonly property alias itemsRepeater: itemsRepeater
+    /** What the panel takes to show all of it. */
+    readonly property real contentHeight: content.y + content.implicitHeight
 
     signal closeRequested()
 
@@ -57,7 +59,7 @@ FocusScope {
         actions.call("party.saveRecap", { publicId: root.sessionId, name: name }, function(reply) {
             root.pendingAction = "";
             if (!reply.ok) {
-                root.actionError = reply.code === "name_missing" ? reply.error : "Could not save the playlist: " + reply.error;
+                root.actionError = reply.code === "name_missing" ? reply.error : "The playlist could not be saved: " + reply.error;
                 return;
             }
             root.savedResult = reply.value;
@@ -70,11 +72,15 @@ FocusScope {
         return root.savedResult !== null && root.savedResult.unavailable.indexOf(item.publicId) >= 0 ? "Unavailable" : item.mark;
     }
 
+    SettingsDates { id: dates }
+
     ClientRead {
         id: recapRead
         client: root.client
         name: root.sessionId.length > 0 ? "party.recap" : ""
         parameters: ({ publicId: root.sessionId })
+        // A name that the person has begun stays.
+        onDataChanged: if (root.recap !== null && root.playlistName.length === 0) root.playlistName = "Jam on " + dates.day(root.recap.endedAt)
     }
 
     ClientActions {
@@ -95,6 +101,7 @@ FocusScope {
         anchors.fill: parent
 
         Column {
+            id: content
             x: 24
             y: 20
             width: Math.max(0, parent.width - 48)
@@ -103,7 +110,7 @@ FocusScope {
             DesktopText {
                 id: titleText
                 width: parent.width
-                text: root.endedByAdministrator ? "Party ended by an administrator" : "Party recap"
+                text: root.endedByAdministrator ? "An administrator ended the party." : "The party has ended."
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.foreground
                 elide: Text.ElideRight
@@ -120,7 +127,7 @@ FocusScope {
                 width: parent.width
                 height: Math.max(160, implicitHeight)
                 visible: root.state === "error"
-                title: "Could not load the recap"
+                title: "What played could not be loaded."
                 message: root.errorMessage
                 onRetryRequested: root.reload()
             }
@@ -174,8 +181,15 @@ FocusScope {
 
                 DesktopText {
                     width: parent.width
+                    text: "What played"
+                    typeRole: DesktopTheme.text.label
+                    color: DesktopTheme.color.mutedForeground
+                }
+
+                DesktopText {
+                    width: parent.width
                     visible: root.items.length === 0
-                    text: "The party's recap is empty."
+                    text: "Nothing played in this party."
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -276,7 +290,7 @@ FocusScope {
             DesktopButton {
                 id: closeButton
                 objectName: "partyRecapCloseButton"
-                text: "Close recap"
+                text: "Close"
                 size: "sm"
                 variant: "ghost"
                 onClicked: root.closeRequested()
@@ -286,5 +300,8 @@ FocusScope {
         }
     }
 
-    onSessionIdChanged: root.forget()
+    onSessionIdChanged: {
+        root.forget();
+        root.playlistName = "";
+    }
 }

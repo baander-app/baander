@@ -1,17 +1,20 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * A party session's stage, members, join requests, queue and host/playback controls. Whether this
- * device plays the party, and stepping out, coming back and leaving here, go through the party
- * playback of `controller.party`, which holds the players.
+ * A party for one of its members: what plays and what comes next, who is there, its link, and what the
+ * host decides. Whether this device plays the party, and stepping out, coming back and leaving here, go
+ * through the party playback of `controller.party`, which holds the players.
  */
 FocusScope {
     id: root
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var controller: null
+    /** Opens the party's room and the media to add; null where the panel lies over a player. */
+    property var router: null
     property string sessionId: ""
     /** Plays the party shown here on this device; null while the account follows another party or none. */
     readonly property var playback: root.controller && root.controller.party && root.sessionId.length > 0
@@ -32,7 +35,7 @@ FocusScope {
     property string followedId: ""
     readonly property alias joinRequests: requestsRead.rows
     readonly property string requestsError: requestsRead.errorMessage.length > 0 ? requestsRead.errorMessage
-        : sessionRead.outdated || requestsRead.outdated ? "Refresh failed: The party request failed." : ""
+        : requestsRead.refreshError
 
     readonly property bool isHost: root.party !== null && root.party.isHost
     readonly property bool hasControl: root.party !== null && root.party.hasControl
@@ -41,9 +44,21 @@ FocusScope {
     readonly property var currentQueueItem: root.party !== null ? root.party.current : null
     readonly property var me: root.party !== null ? root.party.me : null
     readonly property string hostName: root.party !== null ? root.party.hostName : ""
+    readonly property var readyCheck: root.party !== null ? root.party.readyCheck : null
+    /** Until the next item starts by itself; null while nothing counts down. */
+    readonly property var countdown: root.party !== null ? countdownWatch.state : null
+    /** The state is the one from before the connection dropped. */
+    readonly property bool reconnecting: root.playback !== null && root.playback.connected !== true
+    readonly property bool mayPlayHere: root.playback !== null
+        && (root.playback.mode === "standby" || root.playback.mode === "elsewhere")
+    readonly property bool maySkip: root.currentQueueItem !== null && root.hasControl
+    readonly property bool wide: root.width >= 900
+    /** What waits for a yes: `title`, `message`, `confirm`, `danger` and the function `run`. */
+    property var question: null
 
     readonly property alias headerTitle: titleText
     readonly property alias refreshButton: refreshButton
+    readonly property alias roomLink: roomLink
     readonly property alias sharedControlSwitch: sharedControlSwitch
     readonly property alias waitEveryoneSwitch: waitEveryoneSwitch
     readonly property alias endPartyButton: endPartyButton
@@ -52,9 +67,11 @@ FocusScope {
     readonly property alias returnButton: returnButton
     readonly property alias playHereButton: playHereButton
     readonly property alias skipButton: skipButton
-    readonly property alias queueRepeater: queueRepeater
-    readonly property alias membersRepeater: membersRepeater
+    readonly property alias inviteCard: inviteCard
+    readonly property alias queueList: queueList
+    readonly property alias membersList: membersList
     readonly property alias requestsRepeater: requestsRepeater
+    readonly property alias confirmDialog: confirmDialog
     readonly property alias errorState: errorState
     readonly property alias loadingSpinner: loadingSpinner
 
@@ -69,12 +86,14 @@ FocusScope {
         requestsRead.refresh();
     }
 
-    /** `pending` names the control that waits for the answer. */
-    function act(pending, name, parameters, done) {
+    /** `pending` names the control that waits for the answer. `answered` runs after a refusal too, `done` does not. */
+    function act(pending, name, parameters, done, answered) {
         root.pendingAction = pending;
         actions.call(name, Object.assign({ publicId: root.sessionId }, parameters), function(reply) {
             root.pendingAction = "";
             root.actionError = reply.error;
+            root.showSwitches();
+            if (answered) answered();
             if (!reply.ok) return;
             root.notice = reply.value.message;
             if (done) done();
@@ -86,6 +105,48 @@ FocusScope {
     function transferHost(userId) { root.act("host:" + userId, "party.transferHost", { userId: userId }); }
     function removeMember(userId) { root.act("remove:" + userId, "party.removeMember", { userId: userId }); }
     function endParty() { root.act("end", "party.end", {}, root.ended); }
+
+    function ask(question) {
+        root.question = question;
+        confirmDialog.open();
+    }
+
+    function askMakeHost(member) {
+        root.ask({
+            title: "Make " + member.displayName + " the host?",
+            message: member.displayName + " will steer the party, and you will no longer host it.",
+            confirm: "Make host",
+            danger: false,
+            run: () => root.transferHost(member.userId)
+        });
+    }
+
+    function askRemove(member) {
+        root.ask({
+            title: "Remove " + member.displayName + " from the party?",
+            message: member.displayName + " cannot rejoin or ask to join this party unless you invite them by name.",
+            confirm: "Remove",
+            danger: true,
+            run: () => root.removeMember(member.userId)
+        });
+    }
+
+    function askEnd() {
+        root.ask({
+            title: "End the party?",
+            message: "Playback stops for everyone, and every member sees what played.",
+            confirm: "End party",
+            danger: true,
+            run: root.endParty
+        });
+    }
+
+    /** A switch keeps the value it was set to, also when the party refuses it. */
+    function showSwitches() {
+        if (root.party === null) return;
+        sharedControlSwitch.checked = root.party.controlShared === true;
+        waitEveryoneSwitch.checked = root.party.waitForEveryone === true;
+    }
 
     function setSharedControl(enabled) { root.act("set_shared_control", "party.shareControl", { enabled: enabled }); }
     function setWaitForEveryone(enabled) { root.act("set_wait_for_everyone", "party.waitForEveryone", { enabled: enabled }); }
@@ -133,11 +194,15 @@ FocusScope {
     }
 
     function moveWaitingItem(itemId, delta) {
-        const index = root.waitingItems.findIndex(item => item.publicId === itemId);
-        const next = index + delta;
-        if (index < 0 || next < 0 || next >= root.waitingItems.length) return;
-        root.act("move:" + itemId, "party.moveItem", { itemId: itemId, index: next });
+        const index = queueList.shown.findIndex(item => item.publicId === itemId);
+        queueList.move(index, index + delta);
     }
+
+    function moveItem(itemId, index) {
+        root.act("move:" + itemId, "party.moveItem", { itemId: itemId, index: index }, null, queueList.settle);
+    }
+
+    function addToQueue() { root.router.navigate(root.party.kind === "jam" ? "/music/albums" : "/movies"); }
 
     function removeQueueItem(itemId) { root.act("remove-queue:" + itemId, "party.removeItem", { itemId: itemId }); }
 
@@ -152,6 +217,8 @@ FocusScope {
         if (!root.party) return;
         root.recapRequested(root.sessionId, root.party.endedByAdministrator === true);
     }
+
+    onPartyChanged: root.showSwitches()
 
     anchors.fill: parent
     focus: false
@@ -175,9 +242,26 @@ FocusScope {
         held: actions.busy
     }
 
+    ClientWatch {
+        id: countdownWatch
+        client: root.client
+        name: root.sessionId.length > 0 ? "party.countdown" : ""
+        parameters: ({ publicId: root.sessionId })
+    }
+
     ClientActions {
         id: actions
         client: root.client
+    }
+
+    component Message: DesktopText {
+        property bool failed: false
+        width: parent.width
+        visible: text.length > 0
+        typeRole: DesktopTheme.text.bodySm
+        color: failed ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
     }
 
     Rectangle {
@@ -185,15 +269,49 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
+    // Stays in view, because the control it answers may be far down the page.
+    Column {
+        id: messages
+        x: 24
+        y: 12
+        width: Math.max(0, parent.width - 48)
+        spacing: 4
+
+        Message {
+            objectName: "partySessionActionError"
+            text: root.actionError
+            failed: true
+        }
+
+        Message {
+            objectName: "partyRefreshError"
+            text: sessionRead.outdated ? sessionRead.refreshError : ""
+            failed: true
+        }
+
+        Message {
+            objectName: "partySessionNotice"
+            text: root.actionError.length === 0 ? root.notice : ""
+        }
+
+        Message {
+            objectName: "partyReconnecting"
+            text: root.reconnecting ? "Reconnecting… This is the party as it was when the connection dropped." : ""
+        }
+    }
+
     DesktopScrollArea {
         id: scroll
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: messages.bottom
+        anchors.bottom: parent.bottom
 
         Column {
             x: 24
-            y: 20
+            y: 8
             width: Math.max(0, parent.width - 48)
-            spacing: 14
+            spacing: 16
 
             RowLayout {
                 width: parent.width
@@ -202,7 +320,7 @@ FocusScope {
                 Column {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    spacing: 3
+                    spacing: 2
 
                     DesktopText {
                         id: titleText
@@ -216,18 +334,20 @@ FocusScope {
                     DesktopText {
                         width: parent.width
                         visible: root.party !== null
-                        text: {
-                            if (!root.party) return "";
-                            const parts = [];
-                            if (root.hostName.length > 0) parts.push("Hosted by " + root.hostName);
-                            if (root.party.roomId) parts.push("Room: " + String(root.party.roomName || root.party.roomId));
-                            parts.push("Revision " + String(root.party.revision !== undefined ? root.party.revision : 0));
-                            return parts.join(" · ");
-                        }
+                        text: root.hostName.length > 0 ? "Hosted by " + root.hostName : "Nobody hosts this party right now."
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
+                        elide: Text.ElideRight
+                    }
+
+                    DesktopTextLink {
+                        id: roomLink
+                        objectName: "partyRoomLink"
+                        width: Math.min(implicitWidth, parent.width)
+                        visible: root.party !== null && !!root.party.roomId && !!root.party.roomName
+                        enabled: root.router !== null
+                        text: visible ? "Room: " + root.party.roomName : ""
+                        onClicked: root.router.navigate("/party/rooms/" + encodeURIComponent(root.party.roomId))
                     }
                 }
 
@@ -260,537 +380,398 @@ FocusScope {
                 onRetryRequested: sessionRead.retry()
             }
 
-            Rectangle {
-                objectName: "partySessionActionError"
+            DesktopCard {
                 width: parent.width
-                height: actionErrorLabel.implicitHeight + 18
-                visible: root.actionError.length > 0
-                radius: DesktopTheme.radius.md
-                color: DesktopTheme.color.secondary
-                border.width: 1
-                border.color: DesktopTheme.color.destructive
+                title: "Asking to join"
+                visible: root.isHost && (root.joinRequests.length > 0 || root.requestsError.length > 0)
 
-                DesktopText {
-                    id: actionErrorLabel
-                    anchors.fill: parent
-                    anchors.margins: 9
-                    text: root.actionError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
-                }
-            }
-
-            Rectangle {
-                objectName: "partySessionNotice"
-                width: parent.width
-                height: noticeLabel.implicitHeight + 18
-                visible: root.notice.length > 0
-                radius: DesktopTheme.radius.md
-                color: DesktopTheme.color.secondary
-                border.width: 1
-                border.color: DesktopTheme.color.border
-
-                DesktopText {
-                    id: noticeLabel
-                    anchors.fill: parent
-                    anchors.margins: 9
-                    text: root.notice
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.foreground
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
-                }
-            }
-
-            Column {
-                width: parent.width
-                spacing: 14
-                visible: root.state === "ready" && root.party !== null
-
-                DesktopCard {
+                Column {
                     width: parent.width
-                    title: "Now playing"
+                    spacing: 8
 
-                    Column {
-                        width: parent.width
-                        spacing: 6
+                    Message {
+                        text: root.requestsError
+                        failed: true
+                    }
 
-                        DesktopText {
-                            width: parent.width
-                            text: {
-                                if (!root.party) return "";
-                                const item = root.currentQueueItem;
-                                if (item) return String(item.title || "Current item");
-                                if (root.party.currentItem) return String(root.party.currentItem.publicId || "Current item");
-                                return "Nothing is queued yet.";
-                            }
-                            typeRole: DesktopTheme.text.subtitle
-                            color: DesktopTheme.color.foreground
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
+                    Repeater {
+                        id: requestsRepeater
+                        model: root.joinRequests
 
-                        DesktopText {
-                            width: parent.width
-                            text: root.party
-                                ? String(root.party.playbackState || "stopped")
-                                    + (root.party.stateDeadlineKind ? " · " + String(root.party.stateDeadlineKind) : "")
-                                : ""
-                            typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
-
-                        DesktopText {
-                            objectName: "partyPlaysWhere"
-                            width: parent.width
-                            visible: playHereButton.visible
-                            text: root.playback !== null && root.playback.mode === "elsewhere"
-                                ? "The party is playing on another of your devices."
-                                : "The party is not playing on any of your devices."
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.mutedForeground
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
-
-                        Flow {
+                        delegate: RowLayout {
+                            readonly property var requestData: modelData
+                            readonly property string requestUserId: String(requestData.userId || "")
                             width: parent.width
                             spacing: 8
 
-                            DesktopButton {
-                                id: playHereButton
-                                objectName: "partyPlayHereButton"
-                                text: "Play here"
-                                size: "sm"
-                                variant: "primary"
-                                visible: root.playback !== null
-                                    && (root.playback.mode === "standby" || root.playback.mode === "elsewhere")
-                                enabled: root.playback !== null && root.playback.connected === true
-                                onClicked: root.playback.playHere()
+                            DesktopText {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: String(requestData.displayName || requestUserId)
+                                typeRole: DesktopTheme.text.bodySm
+                                color: DesktopTheme.color.foreground
+                                elide: Text.ElideRight
                             }
 
                             DesktopButton {
-                                id: skipButton
-                                objectName: "partySkipButton"
-                                text: "Skip"
+                                objectName: "partyAdmit-" + requestUserId
+                                text: "Admit"
                                 size: "sm"
-                                variant: "secondary"
-                                visible: root.currentQueueItem !== null
-                                enabled: root.hasControl && root.pendingAction.length === 0
-                                onClicked: root.skipItem()
+                                variant: "primary"
+                                enabled: root.pendingAction.length === 0
+                                onClicked: root.admitRequest(requestUserId)
                             }
 
                             DesktopButton {
-                                objectName: "partyStartButton"
-                                text: "Start"
+                                objectName: "partyDecline-" + requestUserId
+                                text: "Decline"
                                 size: "sm"
-                                variant: "primary"
-                                visible: root.party !== null && root.party.canStart
-                                enabled: root.hasControl && root.pendingAction.length === 0
-                                onClicked: root.startItem()
+                                variant: "ghost"
+                                enabled: root.pendingAction.length === 0
+                                onClicked: root.declineRequest(requestUserId)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Flow {
+                width: parent.width
+                spacing: 16
+                visible: root.party !== null
+
+                Column {
+                    width: root.wide ? Math.floor((parent.width - 16) * 0.58) : parent.width
+                    spacing: 16
+
+                    DesktopCard {
+                        objectName: "partyCountdownCard"
+                        width: parent.width
+                        title: "Next item"
+                        visible: root.countdown !== null
+
+                        RowLayout {
+                            width: parent.width
+                            spacing: 8
+
+                            Column {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 2
+
+                                DesktopText {
+                                    width: parent.width
+                                    text: root.countdown !== null ? root.countdown.title : ""
+                                    typeRole: DesktopTheme.text.body
+                                    color: DesktopTheme.color.foreground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+
+                                DesktopText {
+                                    objectName: "partyCountdownText"
+                                    width: parent.width
+                                    text: root.countdown !== null ? root.countdown.text : ""
+                                    typeRole: DesktopTheme.text.caption
+                                    color: DesktopTheme.color.mutedForeground
+                                }
                             }
 
                             DesktopButton {
                                 objectName: "partyCancelCountdownButton"
-                                text: "Cancel countdown"
+                                text: "Cancel"
                                 size: "sm"
-                                variant: "ghost"
-                                visible: root.party !== null && root.party.canCancelCountdown
-                                enabled: root.hasControl && root.pendingAction.length === 0
+                                variant: "outline"
+                                visible: root.hasControl
+                                enabled: root.pendingAction.length === 0
                                 onClicked: root.cancelCountdown()
                             }
                         }
                     }
-                }
 
-                DesktopCard {
-                    width: parent.width
-                    title: "Members"
-
-                    Column {
+                    DesktopCard {
+                        objectName: "partyReadyCard"
                         width: parent.width
-                        spacing: 8
+                        title: "Ready check"
+                        visible: root.readyCheck !== null
 
-                        Repeater {
-                            id: membersRepeater
-                            model: root.members
+                        Column {
+                            id: ready
+                            readonly property bool starting: root.readyCheck !== null && root.readyCheck.starting
+                            readonly property bool everyoneReady: root.readyCheck !== null && root.readyCheck.everyoneReady
+                            width: parent.width
+                            spacing: 8
 
-                            delegate: Rectangle {
-                                readonly property var memberData: modelData
-                                readonly property string memberUserId: memberData && memberData.userId ? String(memberData.userId) : ""
-                                readonly property bool self: memberData.isSelf
+                            Message {
+                                objectName: "partyReadyText"
+                                text: root.readyCheck !== null ? root.readyCheck.text : ""
+                            }
+
+                            Message { text: root.hasControl ? "" : "Waiting for the host to start." }
+
+                            Flow {
                                 width: parent.width
-                                height: memberRow.implicitHeight + 16
-                                radius: DesktopTheme.radius.md
-                                color: DesktopTheme.color.secondary
+                                spacing: 8
+                                visible: root.hasControl
 
-                                RowLayout {
-                                    id: memberRow
-                                    x: 10
-                                    y: 8
-                                    width: parent.width - 20
-                                    spacing: 8
+                                DesktopButton {
+                                    objectName: "partyStartButton"
+                                    text: ready.starting ? "Start now" : "Start"
+                                    size: "sm"
+                                    variant: "primary"
+                                    enabled: root.pendingAction.length === 0 && (ready.starting || ready.everyoneReady)
+                                    onClicked: root.startItem()
+                                }
 
-                                    Column {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.alignment: Qt.AlignVCenter
-                                        spacing: 2
-
-                                        RowLayout {
-                                            width: parent.width
-                                            spacing: 6
-
-                                            DesktopText {
-                                                Layout.fillWidth: true
-                                                Layout.minimumWidth: 0
-                                                Layout.alignment: Qt.AlignVCenter
-                                                text: memberData ? String(memberData.displayName || "Member") : "Member"
-                                                typeRole: DesktopTheme.text.bodySm
-                                                fontWeight: 500
-                                                color: DesktopTheme.color.foreground
-                                                elide: Text.ElideRight
-                                            }
-
-                                            DesktopBadge {
-                                                Layout.alignment: Qt.AlignVCenter
-                                                visible: memberData && memberData.role === "host"
-                                                text: "Host"
-                                                variant: "secondary"
-                                            }
-
-                                            DesktopBadge {
-                                                Layout.alignment: Qt.AlignVCenter
-                                                visible: self
-                                                text: "You"
-                                                variant: "outline"
-                                            }
-                                        }
-
-                                        DesktopText {
-                                            width: parent.width
-                                            text: memberData.stateLabel
-                                            visible: text.length > 0
-                                            typeRole: DesktopTheme.text.caption
-                                            color: DesktopTheme.color.mutedForeground
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    Row {
-                                        Layout.alignment: Qt.AlignVCenter
-                                        spacing: 6
-
-                                        DesktopButton {
-                                            visible: self && root.steppedOut
-                                            text: "Return to party"
-                                            size: "sm"
-                                            variant: "primary"
-                                            enabled: root.pendingAction.length === 0
-                                            onClicked: root.returnToParty()
-                                        }
-
-                                        DesktopButton {
-                                            visible: memberData.mayBeRemoved
-                                            text: "Make host"
-                                            size: "sm"
-                                            variant: "ghost"
-                                            enabled: memberData.mayBecomeHost && root.pendingAction.length === 0
-                                            onClicked: root.transferHost(memberUserId)
-                                        }
-
-                                        DesktopButton {
-                                            visible: memberData.mayBeRemoved
-                                            text: "Remove"
-                                            size: "sm"
-                                            variant: "destructive"
-                                            enabled: root.pendingAction.length === 0
-                                            onClicked: root.removeMember(memberUserId)
-                                        }
-                                    }
+                                DesktopButton {
+                                    objectName: "partyStartAnywayButton"
+                                    text: "Start anyway"
+                                    size: "sm"
+                                    variant: "outline"
+                                    visible: !ready.starting && !ready.everyoneReady
+                                    enabled: root.pendingAction.length === 0
+                                    onClicked: root.startItem()
                                 }
                             }
                         }
                     }
-                }
 
-                DesktopCard {
-                    width: parent.width
-                    title: "Join requests"
-                    visible: root.isHost
-
-                    Column {
+                    DesktopCard {
                         width: parent.width
-                        spacing: 8
+                        title: "Now playing"
 
-                        DesktopText {
+                        Column {
                             width: parent.width
-                            visible: root.requestsError.length > 0
-                            text: root.requestsError
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
+                            spacing: 8
 
-                        DesktopText {
-                            width: parent.width
-                            visible: root.joinRequests.length === 0 && root.requestsError.length === 0
-                            text: "No pending requests."
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.mutedForeground
-                        }
-
-                        Repeater {
-                            id: requestsRepeater
-                            model: root.joinRequests
-
-                            delegate: RowLayout {
-                                readonly property var requestData: modelData
-                                readonly property string requestUserId: requestData && requestData.userId ? String(requestData.userId) : ""
+                            Column {
                                 width: parent.width
+                                spacing: 2
+
+                                DesktopText {
+                                    width: parent.width
+                                    text: root.currentQueueItem !== null ? String(root.currentQueueItem.title || "") : "Nothing is playing yet."
+                                    typeRole: DesktopTheme.text.body
+                                    color: DesktopTheme.color.foreground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+
+                                DesktopText {
+                                    objectName: "partyCurrentFacts"
+                                    readonly property var item: root.currentQueueItem || ({})
+                                    width: parent.width
+                                    visible: text.length > 0
+                                    text: [item.mark, item.subtitle, item.addedByLine].filter(part => part).join(" · ")
+                                    typeRole: DesktopTheme.text.caption
+                                    color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+                            }
+
+                            Message {
+                                objectName: "partyPlaysWhere"
+                                visible: root.mayPlayHere
+                                text: root.playback !== null && root.playback.mode === "elsewhere"
+                                    ? "The party is playing on another of your devices."
+                                    : "The party is not playing on any of your devices."
+                            }
+
+                            Flow {
+                                width: parent.width
+                                spacing: 8
+                                visible: root.mayPlayHere || root.maySkip
+
+                                DesktopButton {
+                                    id: playHereButton
+                                    objectName: "partyPlayHereButton"
+                                    text: "Play here"
+                                    size: "sm"
+                                    variant: "primary"
+                                    visible: root.mayPlayHere
+                                    enabled: root.playback !== null && root.playback.connected === true
+                                    onClicked: root.playback.playHere()
+                                }
+
+                                DesktopButton {
+                                    id: skipButton
+                                    objectName: "partySkipButton"
+                                    text: "Skip"
+                                    size: "sm"
+                                    variant: "outline"
+                                    visible: root.maySkip
+                                    enabled: root.pendingAction.length === 0
+                                    onClicked: root.skipItem()
+                                }
+                            }
+                        }
+                    }
+
+                    DesktopCard {
+                        width: parent.width
+                        title: "Queue"
+
+                        Column {
+                            width: parent.width
+                            spacing: 8
+
+                            PartyQueueList {
+                                id: queueList
+                                width: parent.width
+                                height: implicitHeight
+                                visible: count > 0
+                                items: root.waitingItems
+                                editable: root.isHost
+                                busy: root.pendingAction.length > 0
+                                onMoveRequested: (itemId, index) => root.moveItem(itemId, index)
+                                onRemoveRequested: itemId => root.removeQueueItem(itemId)
+                            }
+
+                            Row {
+                                visible: queueList.count === 0
                                 spacing: 8
 
                                 DesktopText {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    Layout.alignment: Qt.AlignVCenter
-                                    text: requestData ? String(requestData.displayName || requestUserId) : ""
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "Nothing is queued."
                                     typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
+                                    color: DesktopTheme.color.mutedForeground
                                 }
 
                                 DesktopButton {
-                                    objectName: "partyAdmit-" + requestUserId
-                                    Layout.alignment: Qt.AlignVCenter
-                                    text: "Admit"
-                                    size: "sm"
-                                    variant: "primary"
-                                    enabled: root.pendingAction.length === 0
-                                    onClicked: root.admitRequest(requestUserId)
-                                }
-
-                                DesktopButton {
-                                    objectName: "partyDecline-" + requestUserId
-                                    Layout.alignment: Qt.AlignVCenter
-                                    text: "Decline"
+                                    objectName: "partyAddToQueue"
+                                    text: "Add to party"
                                     size: "sm"
                                     variant: "ghost"
-                                    enabled: root.pendingAction.length === 0
-                                    onClicked: root.declineRequest(requestUserId)
+                                    visible: root.router !== null
+                                    onClicked: root.addToQueue()
                                 }
                             }
                         }
                     }
                 }
 
-                DesktopCard {
-                    width: parent.width
-                    title: "Queue"
+                Column {
+                    width: root.wide ? parent.width - 16 - Math.floor((parent.width - 16) * 0.58) : parent.width
+                    spacing: 16
 
-                    Column {
+                    PartyInviteCard {
+                        id: inviteCard
+                        width: parent.width
+                        client: root.client
+                        partyId: root.sessionId
+                        isHost: root.isHost
+                    }
+
+                    DesktopCard {
+                        width: parent.width
+                        title: "People"
+
+                        PartyMembersList {
+                            id: membersList
+                            width: parent.width
+                            members: root.members
+                            busy: root.pendingAction.length > 0
+                            steppedOut: root.steppedOut
+                            onHostRequested: member => root.askMakeHost(member)
+                            onRemoveRequested: member => root.askRemove(member)
+                            onReturnRequested: root.returnToParty()
+                        }
+                    }
+
+                    DesktopCard {
+                        width: parent.width
+                        title: "Controls"
+                        visible: root.isHost
+
+                        Column {
+                            width: parent.width
+                            spacing: 16
+
+                            Column {
+                                width: parent.width
+                                spacing: 4
+
+                                DesktopSwitch {
+                                    id: sharedControlSwitch
+                                    objectName: "partySharedControlSwitch"
+                                    text: "Everyone controls playback"
+                                    enabled: root.pendingAction.length === 0
+                                    onToggled: function(checked) { root.setSharedControl(checked); }
+                                }
+
+                                Message { text: "While this is on, anyone’s pause, seek or skip steers the party for everyone." }
+                            }
+
+                            Column {
+                                width: parent.width
+                                spacing: 4
+
+                                DesktopSwitch {
+                                    id: waitEveryoneSwitch
+                                    objectName: "partyWaitEveryoneSwitch"
+                                    text: "Wait for everyone"
+                                    enabled: root.pendingAction.length === 0
+                                    onToggled: function(checked) { root.setWaitForEveryone(checked); }
+                                }
+
+                                Message { text: "Playback holds for up to 30 seconds while a member buffers." }
+                            }
+
+                            DesktopButton {
+                                id: endPartyButton
+                                objectName: "partyEndButton"
+                                text: "End party"
+                                size: "sm"
+                                variant: "destructive"
+                                enabled: root.pendingAction.length === 0
+                                onClicked: root.askEnd()
+                            }
+                        }
+                    }
+
+                    Message {
+                        objectName: "partySharedNote"
+                        text: !root.isHost && root.party !== null && root.party.controlShared === true
+                            ? "Everyone controls playback, so your pause, seek or skip steers the party for everyone." : ""
+                    }
+
+                    Flow {
                         width: parent.width
                         spacing: 8
 
-                        DesktopText {
-                            width: parent.width
-                            visible: root.currentQueueItem !== null
-                            text: root.currentQueueItem
-                                ? "Now: " + String(root.currentQueueItem.title || "")
-                                : ""
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.foreground
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
-
-                        DesktopText {
-                            width: parent.width
-                            visible: root.waitingItems.length === 0
-                            text: "The queue has no waiting items."
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.mutedForeground
-                        }
-
-                        Repeater {
-                            id: queueRepeater
-                            model: root.waitingItems
-
-                            delegate: Rectangle {
-                                readonly property var itemData: modelData
-                                readonly property string itemId: itemData && itemData.publicId ? String(itemData.publicId) : ""
-                                width: parent.width
-                                height: queueRow.implicitHeight + 14
-                                radius: DesktopTheme.radius.md
-                                color: DesktopTheme.color.secondary
-
-                                RowLayout {
-                                    id: queueRow
-                                    x: 10
-                                    y: 7
-                                    width: parent.width - 20
-                                    spacing: 6
-
-                                    Column {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.alignment: Qt.AlignVCenter
-                                        spacing: 2
-
-                                        DesktopText {
-                                            width: parent.width
-                                            text: itemData ? String(itemData.title || "Item") : "Item"
-                                            typeRole: DesktopTheme.text.bodySm
-                                            color: DesktopTheme.color.foreground
-                                            elide: Text.ElideRight
-                                        }
-
-                                        DesktopText {
-                                            width: parent.width
-                                            visible: itemData && itemData.subtitle && String(itemData.subtitle).length > 0
-                                            text: itemData && itemData.subtitle ? String(itemData.subtitle) : ""
-                                            typeRole: DesktopTheme.text.caption
-                                            color: DesktopTheme.color.mutedForeground
-                                            elide: Text.ElideRight
-                                        }
-
-                                        DesktopText {
-                                            width: parent.width
-                                            visible: itemData && itemData.mediaId === null
-                                            text: "Unavailable"
-                                            typeRole: DesktopTheme.text.caption
-                                            color: DesktopTheme.color.destructive
-                                        }
-                                    }
-
-                                    Row {
-                                        Layout.alignment: Qt.AlignVCenter
-                                        spacing: 4
-                                        visible: root.isHost
-
-                                        DesktopButton {
-                                            text: "Up"
-                                            size: "sm"
-                                            variant: "ghost"
-                                            enabled: root.pendingAction.length === 0
-                                            onClicked: root.moveWaitingItem(itemId, -1)
-                                        }
-
-                                        DesktopButton {
-                                            text: "Down"
-                                            size: "sm"
-                                            variant: "ghost"
-                                            enabled: root.pendingAction.length === 0
-                                            onClicked: root.moveWaitingItem(itemId, 1)
-                                        }
-
-                                        DesktopButton {
-                                            text: "Remove"
-                                            size: "sm"
-                                            variant: "destructive"
-                                            enabled: root.pendingAction.length === 0
-                                            onClicked: root.removeQueueItem(itemId)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                DesktopCard {
-                    width: parent.width
-                    title: "Host controls"
-                    visible: root.isHost
-
-                    Column {
-                        width: parent.width
-                        spacing: 10
-
-                        Flow {
-                            width: parent.width
-                            spacing: 12
-
-                            DesktopSwitch {
-                                id: sharedControlSwitch
-                                objectName: "partySharedControlSwitch"
-                                text: "Shared control"
-                                checked: root.party !== null && root.party.controlShared === true
-                                enabled: root.pendingAction.length === 0
-                                onToggled: function(checked) { root.setSharedControl(checked); }
-                            }
-
-                            DesktopSwitch {
-                                id: waitEveryoneSwitch
-                                objectName: "partyWaitEveryoneSwitch"
-                                text: "Wait for everyone"
-                                checked: root.party !== null && root.party.waitForEveryone === true
-                                enabled: root.pendingAction.length === 0
-                                onToggled: function(checked) { root.setWaitForEveryone(checked); }
-                            }
+                        DesktopButton {
+                            id: stepOutButton
+                            objectName: "partyStepOutButton"
+                            text: "Step out"
+                            size: "sm"
+                            variant: "secondary"
+                            visible: !root.steppedOut
+                            enabled: root.pendingAction.length === 0
+                            onClicked: root.stepOut()
                         }
 
                         DesktopButton {
-                            id: endPartyButton
-                            objectName: "partyEndButton"
-                            text: "End party"
+                            id: returnButton
+                            objectName: "partyReturnButton"
+                            text: "Back to the party"
                             size: "sm"
-                            variant: "destructive"
+                            variant: "primary"
+                            visible: root.steppedOut
                             enabled: root.pendingAction.length === 0
-                            onClicked: root.endParty()
+                            onClicked: root.returnToParty()
                         }
-                    }
-                }
 
-                DesktopText {
-                    width: parent.width
-                    visible: !root.isHost && root.party !== null && root.party.controlShared === true
-                    text: "Playback control is shared; every member can steer or step out."
-                    typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
-                }
-
-                Flow {
-                    width: parent.width
-                    spacing: 8
-
-                    DesktopButton {
-                        id: stepOutButton
-                        objectName: "partyStepOutButton"
-                        text: "Step out"
-                        size: "sm"
-                        variant: "secondary"
-                        visible: !root.steppedOut
-                        enabled: root.pendingAction.length === 0
-                        onClicked: root.stepOut()
-                    }
-
-                    DesktopButton {
-                        id: returnButton
-                        objectName: "partyReturnButton"
-                        text: "Return to party"
-                        size: "sm"
-                        variant: "primary"
-                        visible: root.steppedOut
-                        enabled: root.pendingAction.length === 0
-                        onClicked: root.returnToParty()
-                    }
-
-                    DesktopButton {
-                        id: leaveButton
-                        objectName: "partyLeaveButton"
-                        text: "Leave party"
-                        size: "sm"
-                        variant: "ghost"
-                        enabled: root.pendingAction.length === 0
-                        onClicked: root.leaveParty()
+                        DesktopButton {
+                            id: leaveButton
+                            objectName: "partyLeaveButton"
+                            text: "Leave party"
+                            size: "sm"
+                            variant: "ghost"
+                            enabled: root.pendingAction.length === 0
+                            onClicked: root.leaveParty()
+                        }
                     }
                 }
             }
@@ -799,7 +780,19 @@ FocusScope {
         }
     }
 
+    DesktopDialog {
+        id: confirmDialog
+        objectName: "partyConfirmDialog"
+        parent: Overlay.overlay
+        title: root.question !== null ? root.question.title : ""
+        message: root.question !== null ? root.question.message : ""
+        confirmText: root.question !== null ? root.question.confirm : ""
+        danger: root.question !== null && root.question.danger
+        onAccepted: root.question.run()
+    }
+
     onSessionIdChanged: {
+        confirmDialog.close();
         root.actionError = "";
         root.notice = "";
         root.followedId = "";

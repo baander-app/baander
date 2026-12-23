@@ -2,35 +2,56 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Stacked toast notifications anchored to the top-right of the desktop shell. */
+/** Stacked toast notifications anchored to the top-right of the desktop shell. One can offer an action. */
 Item {
     id: root
     property int maxToasts: 4
     property int toastDuration: 4000
+    /** One with a button leaves the time to reach it. */
+    property int offerDuration: 8000
     readonly property alias toastModel: toastModel
     readonly property int count: toastModel.count
+    /** The function of each toast's button by the toast's key. A ListModel holds no functions. */
+    property var actions: ({})
+    property int lastKey: 0
 
-    function notify(text, kind) {
+    /** `action` runs when the person presses the button named `actionText`. */
+    function notify(text, kind, actionText, action) {
         const message = String(text === undefined || text === null ? "" : text);
         if (message.length === 0) return;
-        while (toastModel.count >= root.maxToasts) toastModel.remove(0);
+        while (toastModel.count >= root.maxToasts) root.dismissAt(0);
+        root.lastKey += 1;
+        if (action) root.actions[root.lastKey] = action;
         toastModel.append({
+            toastKey: root.lastKey,
             toastText: message,
-            toastKind: kind !== undefined && kind !== null ? String(kind) : "info"
+            toastKind: kind !== undefined && kind !== null ? String(kind) : "info",
+            toastAction: action ? String(actionText) : ""
         });
     }
 
     function dismissAt(index) {
-        if (index >= 0 && index < toastModel.count) toastModel.remove(index);
+        if (index < 0 || index >= toastModel.count) return;
+        delete root.actions[toastModel.get(index).toastKey];
+        toastModel.remove(index);
     }
 
     function dismiss(text) {
         for (let i = toastModel.count - 1; i >= 0; --i) {
-            if (toastModel.get(i).toastText === text) toastModel.remove(i);
+            if (toastModel.get(i).toastText === text) root.dismissAt(i);
         }
     }
 
-    function clear() { toastModel.clear(); }
+    function act(index) {
+        const action = root.actions[toastModel.get(index).toastKey];
+        root.dismissAt(index);
+        action();
+    }
+
+    function clear() {
+        toastModel.clear();
+        root.actions = {};
+    }
 
     ListModel {
         id: toastModel
@@ -59,7 +80,7 @@ Item {
                 z: 1000
 
                 Timer {
-                    interval: root.toastDuration
+                    interval: toastAction.length > 0 ? root.offerDuration : root.toastDuration
                     running: true
                     onTriggered: root.dismissAt(index)
                 }
@@ -78,8 +99,8 @@ Item {
                 Row {
                     id: toastContent
                     x: 14
-                    y: 8
-                    width: parent.width - 48
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: actionButton.x - 8 - x
                     spacing: 8
 
                     DesktopIcon {
@@ -103,7 +124,20 @@ Item {
                     }
                 }
 
+                DesktopButton {
+                    id: actionButton
+                    objectName: "desktopToastAction"
+                    x: closeButton.x - (visible ? width + 4 : 0)
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: toastAction.length > 0
+                    text: toastAction
+                    size: "sm"
+                    variant: "outline"
+                    onClicked: root.act(index)
+                }
+
                 DesktopIconButton {
+                    id: closeButton
                     anchors.right: parent.right
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter

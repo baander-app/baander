@@ -11,6 +11,7 @@ FocusScope {
     id: root
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var controller: null
+    property var router: null
     property var preview: null
 
     property string actionError: ""
@@ -21,11 +22,15 @@ FocusScope {
     /** Why the user is not taking part, or what they can do about it. */
     readonly property string message: root.preview ? String(root.preview.message) : ""
 
+    /** The user takes part, so the panel shows the party itself. */
+    readonly property bool takesPart: root.status === "member" && root.preview !== null
+
     readonly property alias joinButton: joinButton
     readonly property alias askButton: askButton
     readonly property alias cancelRequestButton: cancelRequestButton
     readonly property alias showRecapButton: showRecapButton
     readonly property alias sessionPanel: sessionPanel
+    readonly property alias entry: entry
 
     signal reloadRequested()
     signal recapRequested(string partyId, bool endedByAdministrator)
@@ -59,10 +64,10 @@ FocusScope {
     }
 
     function joinParty() {
-        const id = root.partyId();
-        root.act("join", "party.join", "Could not join the party", function() {
-            if (root.controller && root.controller.party) root.controller.party.enter(id);
-        });
+        root.pendingAction = "join";
+        root.actionError = "";
+        root.notice = "";
+        entry.join(root.partyId());
     }
 
     function askToJoin() { root.act("ask", "party.askToJoin", "Could not ask to join"); }
@@ -83,6 +88,18 @@ FocusScope {
         client: root.client
     }
 
+    PartyEntry {
+        id: entry
+        client: root.client
+        controller: root.controller
+        onEntered: root.pendingAction = ""
+        onCancelled: root.pendingAction = ""
+        onRefused: answer => {
+            root.pendingAction = "";
+            root.actionError = "Could not join the party: " + answer.error;
+        }
+    }
+
     anchors.fill: parent
     focus: false
     activeFocusOnTab: true
@@ -90,9 +107,10 @@ FocusScope {
     PartySessionPanel {
         id: sessionPanel
         anchors.fill: parent
-        visible: root.status === "member" && root.preview !== null
+        visible: root.takesPart
         client: root.client
         controller: root.controller
+        router: root.router
         sessionId: root.status === "member" ? root.partyId() : ""
         onSessionLeft: root.partyLeft()
         onEnded: root.reloadRequested()
@@ -262,9 +280,11 @@ FocusScope {
 
                     DesktopText {
                         width: parent.width
-                        text: "The request lapses after 15 minutes."
-                        typeRole: DesktopTheme.text.caption
+                        text: root.preview !== null && root.preview.hint ? root.preview.hint : ""
+                        typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
 
                     DesktopButton {
@@ -315,7 +335,7 @@ FocusScope {
                         id: showRecapButton
                         objectName: "partyShowRecapButton"
                         visible: root.preview !== null && root.preview.recap === true
-                        text: "Show recap"
+                        text: "See what played"
                         size: "sm"
                         variant: "secondary"
                         onClicked: root.requestRecap()

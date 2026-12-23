@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import Baander.Desktop.Screens
 
 /**
  * Bottom now-playing bar bound to the shared PlaybackQueue, MusicEngine and VideoPlaybackEngine
@@ -12,6 +13,9 @@ import Baander.Desktop.Components
 Rectangle {
     id: root
     property var controller: null
+    property var client: null
+    /** PartyPresence of the shell. */
+    property var partyPresence: null
 
     readonly property alias playbackState: playback
     property alias playPauseButton: playPauseButton
@@ -32,11 +36,14 @@ Rectangle {
     property alias destinationMenu: destinationMenu
     property alias radioStatus: radioStatus
     property alias stopRadioButton: stopRadioButton
+    property alias inviteButton: inviteButton
+    property alias partyChip: partyChip
 
     signal queueRequested()
     signal lyricsRequested()
     signal fullscreenRequested()
     signal contextToggleRequested()
+    signal partyRequested(string partyId)
 
     implicitHeight: DesktopTheme.layout.nowPlayingBarHeight
     height: implicitHeight
@@ -66,10 +73,6 @@ Rectangle {
         target: playback.party
         function onMessage(text, kind) { DesktopToasts.show(text, kind) }
         function onRefused(reason, message) { DesktopToasts.error(message) }
-        function onPendingStartChanged() {
-            const title = String(playback.party.pendingStart.title || "")
-            if (title.length > 0) DesktopToasts.show("Leave the party to play " + title + ".", "info")
-        }
     }
 
     function togglePlayPause() { playback.togglePlayPause() }
@@ -78,6 +81,17 @@ Rectangle {
     function seekTo(seconds) { playback.seekTo(seconds) }
     function setVolume(level) { playback.setVolume(level) }
     function toggleMute() { playback.toggleMute() }
+
+    /** The song that plays here, its position and the songs after it, as `party.start` takes them. */
+    function songsForParty() {
+        const song = track => ({ type: "song", id: String(track.publicId || track.songId || "") })
+        const next = playback.currentIndex < 0 ? [] : playback.queueTracks.slice(playback.currentIndex + 1)
+        return {
+            current: song(playback.track),
+            position: playback.position,
+            queue: next.map(song).filter(item => item.id.length > 0)
+        }
+    }
 
     Item {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -329,6 +343,25 @@ Rectangle {
                 }
 
                 Item { width: 4; height: 1 }
+
+                PartyChip {
+                    id: partyChip
+                    anchors.verticalCenter: parent.verticalCenter
+                    party: root.partyPresence && !root.partyPresence.onScreen ? root.partyPresence.current : null
+                    onClicked: root.partyRequested(partyChip.party.publicId)
+                }
+
+                PartyInviteButton {
+                    id: inviteButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    client: root.client
+                    controller: root.controller
+                    offered: playback.party !== null && playback.party.sessionId === "" && playback.trackId.length > 0
+                        && !playback.remote && !playback.videoActive && !playback.radio
+                    readPlayback: root.songsForParty
+                    onEntered: partyId => root.partyRequested(partyId)
+                    onRefused: answer => DesktopToasts.refused(answer)
+                }
 
                 DesktopPlaybackDestinationMenu {
                     id: destinationMenu

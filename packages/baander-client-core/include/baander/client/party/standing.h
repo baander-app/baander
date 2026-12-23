@@ -2,7 +2,9 @@
 
 #include "baander/client/auth/account_session.h"
 #include "baander/client/base/json.h"
+#include "baander/client/base/time.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -16,16 +18,25 @@ std::string_view partyKindLabel(std::string_view kind);
 /** Why this account may not host a party, by its settings as the server lists them; empty when it may. */
 std::string hostingRefusal(const Account &account, const Json::Array &settings);
 
+/** Adds to an item of a party's queue or recap a `mark` for one that was skipped or is gone, and an `addedByLine`. */
+void describePartyItem(Json &item);
+
+/** The first item that waits and can be played; null without one. */
+const Json &nextPartyItem(const Json &party);
+/** When the countdown to that item ends; nothing while none runs. */
+std::optional<WallTime> partyCountdownEnd(const Json &party);
+
 /**
  * Adds to the server's state of a party what it means to this account: `kindLabel`, `hostName`,
  * `isHost`, `hasControl`, `me` and `steppedOut`; the `current` item of the queue and those that are
- * `waiting`; `canStart` and `canCancelCountdown`. While the party waits for its members before an item,
- * `readyCheck` counts the `ready` ones `of` those who follow, and says whether it is `starting`.
+ * `waiting`, as describePartyItem() leaves them; `canStart` and `canCancelCountdown`. While the party waits
+ * for its members before an item, `readyCheck` counts the `ready` ones `of` those who follow, and says whether
+ * `everyoneReady` is and whether it is `starting`, with a `text`.
  * Every member has `isSelf`, a `stateLabel`, and `mayBecomeHost` and `mayBeRemoved` by this account.
  */
 void describeParty(Json &party, const Account &account);
 
-/** Adds `kindLabel`, `hostLine` and, for every status that has one, a `message` to a party's preview. */
+/** Adds `kindLabel`, `hostLine` and, for every status that has one, a `message` and a `hint` to a party's preview. */
 void describePartyPreview(Json &preview);
 /** Adds `kindLabel` and `hostLine` to an invitation to a party. */
 void describePartyInvitation(Json &invitation);

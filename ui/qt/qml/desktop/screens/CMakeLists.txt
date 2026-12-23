@@ -163,6 +163,16 @@ qt_add_qml_module(desktop_screens
         party/PartySessionPanel.qml
         party/PartyStandingPanel.qml
         party/PartyRecapPanel.qml
+        party/PartyChip.qml
+        party/PartyEntry.qml
+        party/PartyInviteButton.qml
+        party/PartyInviteCard.qml
+        party/PartyLinkField.qml
+        party/PartyMembersList.qml
+        party/PartyPlayerControls.qml
+        party/PartyPresence.qml
+        party/PartyQueueList.qml
+        party/PartyRecapDialog.qml
         admin/ops/OpsPage.qml
         admin/ops/OpsFormat.qml
         admin/ops/OpsNotice.qml

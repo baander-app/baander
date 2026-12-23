@@ -93,10 +93,11 @@ ScriptedClient::ScriptedClient(QObject *parent)
     , session_(core::appLoop(), *this, *this, storage_, keyStorage_, log_)
     , socket_(core::appLoop(), session_.api(), *this)
     , live_(core::appLoop(), session_.api(), socket_)
+    , party_(core::appLoop())
 {
     health_.setInterval(5000);
     connect(&health_, &QTimer::timeout, this, [this] { tell("live.health", {}); });
-    client::addServerNames(registry_, core::appLoop(), session_, live_);
+    client::addServerNames(registry_, core::appLoop(), session_, live_, &party_);
     scope_.connect(live_.stateChanged, [this] { emit currentChanged(); });
     const client::Url address = *client::Url::parse("https://music.baander.app");
     const auto key = keys_.create("key");
@@ -117,6 +118,7 @@ ScriptedClient::~ScriptedClient()
     emit ending();
     // The names go before the session that they ask.
     registry_ = client::Registry();
+    party_.detach();
 }
 
 void ScriptedClient::setServer(const QJSValue &server)
@@ -160,6 +162,17 @@ client::Json ScriptedClient::accountData() const
 void ScriptedClient::change(const QStringList &families)
 {
     tell("live.changed", families);
+}
+
+void ScriptedClient::followParty()
+{
+    party_.attach(session_.api(), session_.account().id, socket_);
+}
+
+void ScriptedClient::tellParty(const QVariantMap &message)
+{
+    const auto connection = connection_;
+    if (connection && !connection->ended) std::function(connection->handlers.received)(parametersToCore(message).dump());
 }
 
 std::unique_ptr<client::HttpCall> ScriptedClient::start(client::HttpRequest request, client::HttpHandlers handlers)

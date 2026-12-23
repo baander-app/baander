@@ -172,7 +172,7 @@ TestCase {
         tryVerify(() => page.state === "ready" && page.invitations.length === 1);
         const loadsBefore = invitationLoads;
         page.joinInvitation(page.invitations[0]);
-        tryCompare(page, "actionError", "Could not join the party: This party has ended.");
+        tryCompare(page, "actionError", "Could not join the party: The party has ended. Ask the host to start a new one.");
         compare(page.lastErrorReason, "party_ended");
         tryVerify(() => invitationLoads > loadsBefore);
         compare(router.navigations.length, 1);
@@ -281,7 +281,7 @@ TestCase {
         verify(!refused.createRoomButton.visible);
         const created = asked(api, "POST", "/api/party/rooms").length;
         refused.createRoom("No Permission");
-        compare(refused.actionError, "You may not host parties.");
+        compare(refused.actionError, "You may not host parties. Ask an administrator for permission, or join a party someone else hosts.");
 
         mayHost = true;
         const guest = create(roomsComponent, { client: createClient(api, "guest-1", true), router: router });
@@ -555,8 +555,8 @@ TestCase {
         tryCompare(panel, "isHost", true);
         compare(panel.state, "ready");
         compare(panel.hasControl, true);
-        compare(panel.membersRepeater.count, 3);
-        compare(panel.queueRepeater.count, 2);
+        compare(panel.membersList.count, 3);
+        compare(panel.queueList.count, 2);
         tryCompare(panel.requestsRepeater, "count", 1);
         verify(panel.sharedControlSwitch !== null);
         verify(panel.endPartyButton !== null);
@@ -566,7 +566,7 @@ TestCase {
         tryVerify(() => panel.party.controlShared);
         compare(command("set_shared_control").enabled, true);
         verify(String(command("set_shared_control").requestId).length > 0);
-        compare(panel.notice, "Party updated.");
+        compare(panel.notice, "");
 
         panel.setWaitForEveryone(true);
         tryVerify(() => command("set_wait_for_everyone") !== undefined);
@@ -645,8 +645,10 @@ TestCase {
         const panel = memberPanel(playback);
         verify(panel.playHereButton.visible);
         compare(findChild(panel, "partyPlaysWhere").text, "The party is playing on another of your devices.");
+        verify(!findChild(panel, "partyReconnecting").visible);
         playback.connected = false;
         verify(!panel.playHereButton.enabled);
+        verify(findChild(panel, "partyReconnecting").visible);
         playback.connected = true;
 
         panel.playHereButton.clicked();

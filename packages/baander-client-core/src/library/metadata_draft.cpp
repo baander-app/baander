@@ -80,13 +80,17 @@ Json toJson(const MetadataDraftState &state)
     for (const MetadataSection &section : form->sections) {
         for (const MetadataField &field : section.fields) {
             const Json &value = state.value(field.name);
-            fields.set(std::string(field.name), field.readOnly
-                ? Json::object({{"text", form->text(field.name, value)}})
-                : Json::object({{"value", value},
-                                {"locked", state.isLocked(field.name)},
-                                // Some fields are missing from every answer.
-                                {"placeholder", state.stored.contains(field.name) ? field.placeholder : "Saved value not shown"},
-                                {"problem", state.problem(field.name)}}));
+            Json shown = Json::object();
+            if (field.readOnly) {
+                shown.set("text", form->text(field.name, value));
+            } else {
+                shown.set("value", value);
+                shown.set("locked", state.isLocked(field.name));
+                // Some fields are missing from every answer.
+                shown.set("placeholder", state.stored.contains(field.name) ? field.placeholder : "Saved value not shown");
+                shown.set("problem", state.problem(field.name));
+            }
+            fields.set(std::string(field.name), std::move(shown));
             if (field.lockable || state.isLocked(field.name)) locks.append(named(field.name));
         }
     }

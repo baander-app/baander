@@ -814,8 +814,8 @@ downloads, the owner's `extraEntries`, and for a movie Favorites and collections
 `openAt(source, x, y)`; its `isWatched`, `favorite` and `busy` also drive the buttons of the detail pages, and
 `loadFavorite(done)` lets a live read keep the shown favorite when it fails. The party entries come
 from `DesktopPartyActions`: Start a jam/watch party, room submenu and Add to party when following a matching
-party; a guest gets Add to party only. `MusicListHeader` drives the browse list columns with sortable headers and a right-click
-column visibility checklist rendered by `MusicListRow`. `DesktopWatchedMenu` opens on right-click for the
+party; a guest gets Add to party only. Starting one while in another party asks first.
+`MusicListHeader` drives the browse list columns with sortable headers and a right-click column visibility checklist rendered by `MusicListRow`. `DesktopWatchedMenu` opens on right-click for the
 series header and season tabs, and `DesktopTabs` forwards per-tab right-clicks through `tabContextRequested`. `MusicColumnBrowser` follows the web ColumnBrowserView: three
 equal columns with an All row at the top of each, 32 px rows, album cover thumbnails and right-aligned
 secondary labels, a draggable splitter above the songs section, and the fixed Songs header with the web
@@ -1093,10 +1093,9 @@ other pages are open. It takes the most reliable stream first and the next one w
 after 30 seconds, and starts and stops the server's radio session. Pages and the player bar reach it through
 `DesktopRadio`. Podcasts, Concerts and
 Ebooks have recent-item home pages on `activity.recent` because the server has no richer media endpoints.
-Party invitations, rooms and session pages cover previews, joining, requests, host controls, queue skip/move/remove,
-step out/return, leave and recap playlist saving; the pages refresh by polling and manual reload, and host
-invitation search/revoke is not exposed. Starting or joining a party plays it on this computer, as
-[Party playback](#party-playback) describes. Dead sidebar routes for podcasts, concerts, ebooks
+Party invitations, rooms and session pages cover previews, joining, requests, host controls, the queue, stepping out,
+leaving and saving a recap as a playlist; [Party screens](#party-screens) describes them. Starting or joining a party
+plays it on this computer, as [Party playback](#party-playback) describes. Dead sidebar routes for podcasts, concerts, ebooks
 and music recommendations were removed from the default schemas and router; unhandled paths redirect to `/music`.
 
 The `/downloads` page joins the rows of `GET /api/downloads` with the files that `desktopDownloads` holds on this
@@ -1221,6 +1220,33 @@ own and recovers nothing.
 `tst_playback_session_client` covers the protocol against `FakePlaybackServer`, `tst_desktop_destinations` the
 engines behind it, and `tst_desktop_playback_destinations.qml` the menu and the bar.
 
+### Party screens
+
+What a page shows of a party, and every sentence about it, comes from the `party.*` names of the client core, whose
+README lists them. The screens are in `qml/desktop/screens/party`:
+
+- `PartySessionPanel` is a running party for a member: the ready check with its count, the countdown, what plays and
+  who added it, the queue, the people and, for the host, join requests, controls and confirmations. The page of the
+  party link, the page of a room and the video player show the same panel.
+- `PartyQueueList` lets the host drag an item or move it with the arrow keys on its handle. The list shows the new
+  order at once and goes back to the party's when the server refuses it.
+- `PartyInviteCard` holds the link of the party, which every member can copy, and for the host the search that
+  invites a person by name. `PartyLinkField` also shows the link of a room on the rooms page.
+- Every page and menu joins or starts a party through `PartyEntry`, which then plays it here. When the account is in
+  another party, it asks, and then leaves that party and enters this one in one operation of the client core.
+- `PartyInviteButton` ("Invite people") starts a party from what plays: in the player bar with the song, its position
+  and the songs after it, in the video player with the title and its position. A radio stream, a file on this computer,
+  a title that a disc menu started and playback on another device have no such button.
+- `PartyPresence` belongs to the shell. It tells who joined or left through the screen reader, shows a toast with
+  "Show" for a join request, says why the account was removed, and opens `PartyRecapDialog` when the party ends. The
+  dialog leaves the page below it as it was. `PartyPresence` also asks what to do with a start that the party holds:
+  leave the party and play it, add it to the party, or neither.
+- `PartyChip` in the player bar leads back to the party while another page is open, with the number of members and of
+  open requests.
+
+`tst_desktop_party_session.qml` covers the panel, `tst_desktop_party_entry.qml` the ways into a party and the shell,
+and `tst_desktop_extras_party.qml` the pages.
+
 ### Party playback
 
 The rules of a party are in the client core, below `packages/baander-client-core/src/party`. `PartyPlayback`
@@ -1251,8 +1277,8 @@ the viewing history.
 While the party plays here, `PartyPlayback` owns playback as `Party`. Play, pause, seek and skip become commands to
 the party. A member without control steps out instead and goes on alone until `backToParty()`; a skip is refused with
 a message. The start of anything else, a downloaded film included, is held as `pendingStart` until
-`resolvePendingStart()` answers it. A party left without a connection is left here at once, so the film can play, and
-on the server with the next connection.
+`resolvePendingStart()` answers it, which a dialog of the shell asks for. A party left without a connection is left here
+at once, so the film can play, and on the server with the next connection.
 
 The client core's `party_client_test`, `party_clock_test` and `party_playback_test` cover the protocol, the clock and
 the sync loop, and its `music_playback_test` the party's music. `tst_party_sync` covers what QML sees of them, and

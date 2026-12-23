@@ -29,6 +29,8 @@ class ClientRead : public ClientWatch
     Q_PROPERTY(QString moreError READ moreError NOTIFY progressChanged)
     /** Why there is nothing to show. */
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY failureChanged)
+    /** The code of that failure, for a page that shows one of them in another way. */
+    Q_PROPERTY(QString failureCode READ failureCode NOTIFY failureChanged)
     /** It is gone, or the account may not see it. */
     Q_PROPERTY(bool notFound READ isNotFound NOTIFY failureChanged)
     Q_PROPERTY(bool denied READ isDenied NOTIFY failureChanged)
@@ -56,6 +58,7 @@ public:
     bool isLoadingMore() const { return shown_["loadingMore"].boolean(); }
     QString moreError() const;
     QString errorMessage() const;
+    QString failureCode() const;
     bool isNotFound() const { return failure_["status"].integer() == 404; }
     bool isDenied() const { return failure_["status"].integer() == 403; }
     bool isEmpty() const;

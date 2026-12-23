@@ -87,6 +87,7 @@ export const ICONS = {
   trash: 'trash-2',
   'trending-up': 'trending-up',
   tv: 'tv',
+  'user-plus': 'user-plus',
   users: 'users',
   volume: 'volume-2',
   warning: 'triangle-alert',

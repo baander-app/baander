@@ -8,7 +8,7 @@
 namespace baander::client {
 
 /** What to say when a request about a party fails and nobody says why. */
-constexpr const char *kPartyFailure = "The party request failed.";
+constexpr const char *kPartyFailure = "That did not work. Check your connection and try again.";
 
 /** The sentence for a code by which the server's party rules refuse something; nothing for any other code. */
 std::optional<std::string_view> partyRefusal(std::string_view reason);

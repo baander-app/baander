@@ -5,6 +5,7 @@
 #include "baander/client/base/json.h"
 #include "baander/client/base/scope.h"
 #include "baander/client/base/signal.h"
+#include "baander/client/base/time.h"
 #include "baander/client/party/party_client.h"
 
 #include <map>
@@ -37,6 +38,8 @@ public:
     void forget(const std::string &party);
     /** The live connection keeps the state of this party current. */
     bool isFollowed(std::string_view party) const;
+    /** The server's clock, by which a party's times count; nothing before the live connection knows it. */
+    std::optional<WallTime> serverNow() const;
 
     // Why the account may not do this in the party; nothing also for one that has not been seen.
     /** Says that only the host can do it, `end the party` for example. */

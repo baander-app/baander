@@ -46,6 +46,7 @@ FocusScope {
     property alias preferencesSync: preferencesSync
     property alias liveOutage: liveOutage
     property alias spotlight: spotlight
+    property alias partyPresence: partyPresence
     readonly property var playback: nowPlayingBar.playbackState
     readonly property bool isSuperAdmin: {
         const auth = root.auth;
@@ -85,6 +86,13 @@ FocusScope {
     DesktopNotificationCenter {
         id: notificationCenter
         client: root.client
+    }
+
+    PartyPresence {
+        id: partyPresence
+        client: root.client
+        controller: root.controller
+        router: router
     }
 
     DesktopLiveOutage {
@@ -185,10 +193,10 @@ FocusScope {
         }
     }
 
-    function notify(text, kind) {
+    function notify(text, kind, actionText, action) {
         const message = String(text === undefined || text === null ? "" : text);
         if (message.length === 0) return;
-        toasts.notify(message, kind);
+        toasts.notify(message, kind, actionText, action);
         root.notificationRequested(message);
     }
 
@@ -495,6 +503,9 @@ FocusScope {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         controller: root.controller
+        client: root.client
+        partyPresence: partyPresence
+        onPartyRequested: partyId => partyPresence.openParty(partyId)
         onQueueRequested: root.showContextTab("queue")
         onLyricsRequested: root.showContextTab("lyrics")
         onContextToggleRequested: root.toggleContextPanel()

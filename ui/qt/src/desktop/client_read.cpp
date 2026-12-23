@@ -1,5 +1,6 @@
 #include "desktop/client_read.h"
 
+#include "core/bridge/convert.h"
 #include "desktop/client_script.h"
 
 namespace baander::desktop {
@@ -39,6 +40,11 @@ QString ClientRead::refreshError() const
 QString ClientRead::errorMessage() const
 {
     return failureText(failure_);
+}
+
+QString ClientRead::failureCode() const
+{
+    return core::toQt(failure_["code"].string());
 }
 
 bool ClientRead::isEmpty() const

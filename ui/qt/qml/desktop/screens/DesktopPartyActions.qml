@@ -6,7 +6,7 @@ import Baander.Desktop.Components
  * a room submenu when they own party rooms, and Add to party while following a party of
  * the same kind. Asks what applies on prepare(). Results show as toasts.
  */
-QtObject {
+Item {
     id: root
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var router: null
@@ -27,7 +27,7 @@ QtObject {
     readonly property string followedPartyId: root.choices !== null ? root.choices.addTo : ""
     property int generation: 0
 
-    readonly property ClientActions actions: ClientActions { client: root.client }
+    readonly property alias entry: entry
 
     signal changed()
 
@@ -43,7 +43,7 @@ QtObject {
         root.changed();
         if (!root.loading) return;
         const generation = root.generation;
-        root.actions.call("party.choices", { type: root.targetType }, function(reply) {
+        actions.call("party.choices", { type: root.targetType }, function(reply) {
             if (generation !== root.generation) return;
             root.loading = false;
             root.loaded = true;
@@ -62,7 +62,7 @@ QtObject {
             if (root.rooms.length > 0) {
                 out.push({
                     id: "partyStartInRoom",
-                    label: "Start " + party + " in room",
+                    label: "Start " + party + " in a room",
                     submenu: root.rooms.map(room => ({ id: "partyRoom:" + room.publicId, label: String(room.name || "Party room") })),
                     enabled: available
                 });
@@ -84,24 +84,20 @@ QtObject {
     }
 
     function startParty(roomId) {
-        root.actions.call("party.start", root.withItem(roomId.length > 0 ? { roomId: roomId } : {}), function(reply) {
-            if (!reply.ok) {
-                DesktopToasts.error(reply.error);
-                return;
-            }
-            const partyId = reply.value.publicId;
-            if (root.choices !== null) root.choices = Object.assign({}, root.choices, { addTo: partyId });
-            root.changed();
-            if (root.controller && root.controller.party) root.controller.party.enter(partyId);
-            if (root.router && typeof root.router.navigate === "function") {
-                root.router.navigate("/party/" + encodeURIComponent(partyId));
-            }
-        });
+        entry.start(root.withItem(roomId.length > 0 ? { roomId: roomId } : {}));
+    }
+
+    function openParty(partyId) {
+        if (root.choices !== null) root.choices = Object.assign({}, root.choices, { addTo: partyId });
+        root.changed();
+        if (root.router && typeof root.router.navigate === "function") {
+            root.router.navigate("/party/" + encodeURIComponent(partyId));
+        }
     }
 
     function addToParty() {
         if (root.followedPartyId.length === 0) return;
-        root.actions.call("party.addItem", root.withItem({ publicId: root.followedPartyId }), function(reply) {
+        actions.call("party.addItem", root.withItem({ publicId: root.followedPartyId }), function(reply) {
             if (reply.ok) DesktopToasts.success(reply.value.message);
             else DesktopToasts.error(reply.error);
         });
@@ -116,5 +112,18 @@ QtObject {
         } else if (value === "partyAdd") {
             root.addToParty();
         }
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
+    PartyEntry {
+        id: entry
+        client: root.client
+        controller: root.controller
+        onEntered: partyId => root.openParty(partyId)
+        onRefused: answer => DesktopToasts.refused(answer)
     }
 }
