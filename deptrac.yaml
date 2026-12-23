@@ -2765,6 +2765,7 @@ deptrac:
       - 'Shared Application'
 
     'Session Infrastructure':
+      - 'Session Companion Association Contract'
       - 'Session Device Ownership Contract'
       - 'Session Viewing Authority Contract'
       - 'Session Playback Client Presence Contract'
