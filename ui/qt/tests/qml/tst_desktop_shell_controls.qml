@@ -317,6 +317,7 @@ TestCase {
     function openQueue(f) {
         f.shell.showContextTab("queue");
         tryVerify(() => findChild(f.shell.contextPanel, "contextQueueRow-0") !== null);
+        verify(waitForPolish(testCase.Window.window));
         return f.shell.contextPanel;
     }
 
@@ -363,6 +364,7 @@ TestCase {
         const panel = openQueue(f);
         const list = panel.queueList.listView;
         list.positionViewAtIndex(40, ListView.Beginning);
+        verify(waitForPolish(testCase.Window.window));
         const before = list.contentY;
         verify(before > 0);
         const row = findChild(panel, "contextQueueRemove-42");

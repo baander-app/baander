@@ -543,7 +543,7 @@ TestCase {
         compare(row.subtitle, "Artist One · Album One");
         compare(row.detailText, "3 plays");
         compare(row.durationText, DesktopRelativeTime.format(now.toISOString()));
-        waitForItemPolished(row.parent);
+        verify(waitForPolish(testCase.Window.window));
         mouseDoubleClickSequence(row, 200, 20);
         compare(page.controller.playbackQueue.calls.length, 1);
         compare(page.controller.playbackQueue.calls[0].tracks[0].publicId, "song1");

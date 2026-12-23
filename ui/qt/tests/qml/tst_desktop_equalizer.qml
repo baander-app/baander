@@ -1182,9 +1182,9 @@ TestCase {
         model.resetEq();
         const slider = findNamed(page, "equalizerBandSlider-5");
         const flick = findNamed(page, "equalizerScrollArea").contentItem;
-        waitForRendering(page);
+        verify(waitForPolish(testCase.Window.window));
         flick.contentY = slider.mapToItem(flick.contentItem, 0, 0).y - 100;
-        waitForRendering(page);
+        verify(waitForPolish(testCase.Window.window));
         const handle = slider.control.handle;
         fuzzyCompare(handle.y + handle.height / 2, slider.height / 2, 1);
 
@@ -1208,11 +1208,11 @@ TestCase {
         model.setEqMode("parametric");
         model.updateFilter(0, { frequency: 1000, gain: 0 });
         model.addFilter();
-        wait(0);
+        verify(waitForPolish(testCase.Window.window));
         const curve = findNamed(page, "equalizerParametricCurve");
         const flick = findNamed(page, "equalizerScrollArea").contentItem;
         flick.contentY = curve.mapToItem(flick.contentItem, 0, 0).y - 100;
-        wait(0);
+        verify(waitForPolish(testCase.Window.window));
         let point = findNamed(curve, "equalizerPoint-0");
         verify(point !== null);
         verify(findNamed(curve, "equalizerPoint-1") !== null);
@@ -1232,7 +1232,7 @@ TestCase {
         // Dragging half a graph up is 12 dB of the 24 above the middle, and a decade is a third of the width.
         model.updateFilter(0, { frequency: 1000, gain: 0 });
         model.removeFilter(1);
-        wait(0);
+        verify(waitForPolish(testCase.Window.window));
         point = findNamed(curve, "equalizerPoint-0");
         const x = point.width / 2;
         const y = point.height / 2;

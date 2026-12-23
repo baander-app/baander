@@ -328,9 +328,10 @@ TestCase {
 
         const seriesHeader = findChild(page, "seriesHeaderArea");
         verify(seriesHeader !== null);
+        verify(waitForPolish(testCase.Window.window));
         mouseClick(seriesHeader, 40, 40, Qt.RightButton);
         settle(api);
-        compare(page.seriesWatchMenu.menu.opened, true);
+        tryCompare(page.seriesWatchMenu.menu, "opened", true);
         page.seriesWatchMenu.menu.triggerIndex(0);
         settle(api);
         compare(requestsFor(api, "PUT", "/api/activity/watched/series/series-1").length, 1);
@@ -581,6 +582,7 @@ TestCase {
 
         const headerArea = findChild(page, "episodeHeaderArea");
         verify(headerArea !== null);
+        verify(waitForPolish(testCase.Window.window));
         mouseClick(headerArea, 40, 40, Qt.RightButton);
         settle(api);
         tryCompare(page.menu.menu, "opened", true);

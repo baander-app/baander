@@ -503,7 +503,7 @@ TestCase {
             width: 752, height: 588, client: client, auth: auth
         });
         verify(host !== null);
-        wait(50);
+        verify(waitForPolish(testCase.Window.window));
         const search = findByProperty(host, "objectName", "spansSearch");
         const service = findByProperty(host, "objectName", "spansService");
         const status = findByProperty(host, "objectName", "spansStatus");
