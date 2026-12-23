@@ -69,6 +69,13 @@ public:
     virtual std::optional<DownloadTitle> titleOf(std::string_view downloadId) const = 0;
 
     /**
+     * The downloads that the person deleted while the server may have kept them, which are not fetched by
+     * themselves. Where nothing keeps them they are fetched again.
+     */
+    virtual DownloadIds deleted() const { return {}; }
+    virtual void setDeleted(DownloadIds /*downloadIds*/) {}
+
+    /**
      * Fetches the file of a download in the form of an item of `GET /api/downloads`, whose state is
      * `ready` or `fetched`. For an entry that exists it goes on with the address in it, as after a new
      * sign-in. Without a title it takes the remembered one.
@@ -76,7 +83,10 @@ public:
     virtual std::expected<void, Failure> start(const Json &download, std::optional<DownloadTitle> title = {}) = 0;
     /** Goes on by the address the entry has. */
     virtual std::expected<void, Failure> resume(std::string_view downloadId) = 0;
-    /** Deletes the file and the entry on this device. The server's copy is another matter. */
+    /**
+     * Deletes the file and the entry on this device. The server's copy is another matter. An unfinished one
+     * whose file has to be checked first stays in rows() until that is done.
+     */
     virtual std::expected<void, Failure> remove(std::string_view downloadId) = 0;
 
     /** Another account is shown, or online() has changed. */

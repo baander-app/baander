@@ -64,6 +64,8 @@ public:
 
     void rememberTitle(std::string_view downloadId, DownloadTitle title) override;
     std::optional<DownloadTitle> titleOf(std::string_view downloadId) const override;
+    DownloadIds deleted() const override;
+    void setDeleted(DownloadIds downloadIds) override;
 
     std::expected<void, Failure> start(const Json &download, std::optional<DownloadTitle> title = {}) override;
     void pause(std::string_view downloadId);

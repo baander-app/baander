@@ -46,8 +46,8 @@ std::string mediaExtension(std::string_view fileName, bool original);
  */
 std::string safeFileStem(const Files &files, std::string_view title);
 
-/** Paths in the form of Files::caseFolded, because macOS and Windows ignore case. */
-using UsedPaths = std::set<std::string, std::less<>>;
+/** Paths in the form of Files::caseFolded, because macOS and Windows ignore case. A path that two entries have is there twice. */
+using UsedPaths = std::multiset<std::string, std::less<>>;
 
 /** A name for a title that nothing in the folder has and no path in `used`, with a number after a duplicate title. */
 std::string chooseFileName(const Files &files, std::string_view folder, std::string_view title, std::string_view extension,

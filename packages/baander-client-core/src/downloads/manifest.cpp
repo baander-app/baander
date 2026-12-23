@@ -208,6 +208,19 @@ void DownloadManifest::putTitle(const DownloadAccount &account, std::string_view
     saveOrWarn();
 }
 
+DownloadIds DownloadManifest::deleted(const DownloadAccount &account) const
+{
+    const AccountState *found = find(account);
+    return found == nullptr ? DownloadIds() : found->deleted;
+}
+
+void DownloadManifest::setDeleted(const DownloadAccount &account, DownloadIds downloadIds)
+{
+    if (deleted(account) == downloadIds) return;
+    state(account).deleted = std::move(downloadIds);
+    saveOrWarn();
+}
+
 std::vector<ProgressReport> DownloadManifest::progress(const DownloadAccount &account) const
 {
     const AccountState *found = find(account);
@@ -253,7 +266,7 @@ const DownloadManifest::AccountState *DownloadManifest::find(const DownloadAccou
 DownloadManifest::AccountState &DownloadManifest::state(const DownloadAccount &account)
 {
     const auto found = std::ranges::find(accounts_, account, &AccountState::account);
-    return found == accounts_.end() ? accounts_.emplace_back(AccountState{.account = account, .entries = {}, .progress = {}, .titles = {}}) : *found;
+    return found == accounts_.end() ? accounts_.emplace_back(AccountState{.account = account, .entries = {}, .progress = {}, .titles = {}, .deleted = {}}) : *found;
 }
 
 void DownloadManifest::load()
@@ -294,6 +307,7 @@ bool DownloadManifest::read(const Json &stored)
         complete &= readList(item["downloads"], target.entries, [this](const Json &json) { return readEntry(json); });
         complete &= readList(item["progress"], target.progress, readReport);
         for (const auto &[id, title] : item["titles"].members()) target.titles.insert_or_assign(id, readTitle(title));
+        for (const Json &id : item["deleted"].items()) target.deleted.insert(id.string());
     }
     return complete;
 }
@@ -339,16 +353,22 @@ std::expected<void, std::string> DownloadManifest::save()
     if (unreadable_) return std::unexpected(*unreadable_);
     Json accounts = Json::array();
     for (const AccountState &state : accounts_) {
-        if (state.entries.empty() && state.progress.empty() && state.titles.empty()) continue;
+        if (state.entries.empty() && state.progress.empty() && state.titles.empty() && state.deleted.empty()) continue;
         Json titles = Json::object();
         for (const auto &[id, title] : state.titles) titles.set(id, toJson(title));
-        accounts.append(Json::object({
+        Json stored = Json::object({
             {"serverOrigin", state.account.serverOrigin},
             {"userId", state.account.userId},
             {"downloads", listOf(state.entries)},
             {"progress", listOf(state.progress)},
             {"titles", std::move(titles)},
-        }));
+        });
+        if (!state.deleted.empty()) {
+            Json deleted = Json::array();
+            for (const std::string &id : state.deleted) deleted.append(id);
+            stored.set("deleted", std::move(deleted));
+        }
+        accounts.append(std::move(stored));
     }
     const Json stored = Json::object({{"version", kVersion}, {"folder", folder_}, {"accounts", std::move(accounts)}});
     return storage_.write(kEntry, stored.dump());

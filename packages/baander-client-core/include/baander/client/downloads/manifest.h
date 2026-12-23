@@ -11,6 +11,7 @@
 #include <expected>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,6 +25,8 @@ enum class DownloadPause { None, User, LowSpace, Interrupted };
 std::string_view nameOf(DownloadStatus status);
 /** `user`, `low_space`, `interrupted`, or empty for None */
 std::string_view nameOf(DownloadPause pause);
+
+using DownloadIds = std::set<std::string, std::less<>>;
 
 struct DownloadTitle
 {
@@ -98,6 +101,10 @@ public:
     std::optional<DownloadTitle> title(const DownloadAccount &account, std::string_view downloadId) const;
     void putTitle(const DownloadAccount &account, std::string_view downloadId, DownloadTitle title);
 
+    /** Those that the person deleted while the server may have kept them. */
+    DownloadIds deleted(const DownloadAccount &account) const;
+    void setDeleted(const DownloadAccount &account, DownloadIds downloadIds);
+
     std::vector<ProgressReport> progress(const DownloadAccount &account) const;
     /** Replaces the report about the same video. */
     std::expected<void, std::string> putProgress(const DownloadAccount &account, const ProgressReport &report);
@@ -115,6 +122,7 @@ private:
         std::vector<DownloadEntry> entries;
         std::vector<ProgressReport> progress;
         std::map<std::string, DownloadTitle, std::less<>> titles;
+        DownloadIds deleted;
     };
 
     const AccountState *find(const DownloadAccount &account) const;

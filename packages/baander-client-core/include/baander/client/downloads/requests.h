@@ -36,9 +36,13 @@ class DownloadRequests
 {
 public:
     using Done = std::function<void(std::expected<Json, Failure>)>;
+    using Answered = std::function<void(const ApiAnswer &)>;
 
     /** The services and the downloads have to outlive it. */
     DownloadRequests(Loop &loop, ApiClient &api, LocalDownloads &local, DownloadDevice device);
+
+    /** Sends it for the account that is shown now. Once another one is, the answer is NotSent::AccountChanged. */
+    void send(ApiRequest request, Answered answered);
 
     /** The account's devices as they were read last, described. */
     const Json::Array &devices() const { return devices_; }
@@ -75,11 +79,8 @@ public:
     Signal<const std::string &, const std::string &> presetDeleted;
 
 private:
-    using Answered = std::function<void(const ApiAnswer &)>;
-
     /** Finds this device's public id, and registers it when the account does not know it. */
     void withDevice(std::function<void(std::expected<std::string, Failure>)> done);
-    void send(ApiRequest request, Answered answered);
     std::unexpected<Failure> refused(const ApiAnswer &answer, std::string_view otherwise) const;
     void ask(const std::string &deviceId, Json body, const DownloadTitle &title, Done done);
     /** Another account has nothing of the one before. */

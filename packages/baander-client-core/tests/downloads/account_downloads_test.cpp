@@ -147,6 +147,23 @@ TEST_CASE("the title of a queued download names its file after a restart")
     CHECK_FALSE(f.downloads->titleOf(kDownload));
 }
 
+TEST_CASE("a download that was deleted while signed out is remembered for its account")
+{
+    Fixture f;
+    f.signIn(kAlice);
+    f.fetch();
+    f.signOut();
+    CHECK(f.downloads->remove(kDownload));
+    f.downloads->setDeleted({kDownload});
+    f.clock.settle();
+    CHECK(f.downloads->deleted().empty());
+    f.restart();
+    f.signIn(kBob);
+    CHECK(f.downloads->deleted().empty());
+    f.signIn(kAlice);
+    CHECK(f.downloads->deleted() == DownloadIds{kDownload});
+}
+
 TEST_CASE("an undelivered confirmation is repeated each minute until the server takes it")
 {
     Fixture f;

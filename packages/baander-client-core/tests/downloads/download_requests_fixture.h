@@ -28,6 +28,8 @@ public:
         const auto title = titles.find(downloadId);
         return title == titles.end() ? std::nullopt : std::optional(title->second);
     }
+    DownloadIds deleted() const override { return deletedIds; }
+    void setDeleted(DownloadIds downloadIds) override { deletedIds = std::move(downloadIds); }
     std::expected<void, Failure> start(const Json &download, std::optional<DownloadTitle>) override { return act("start", download["id"].string()); }
     std::expected<void, Failure> resume(std::string_view downloadId) override { return act("resume", downloadId); }
     std::expected<void, Failure> remove(std::string_view downloadId) override
@@ -41,6 +43,7 @@ public:
     std::vector<DownloadRow> files;
     std::optional<std::int64_t> free = 10'737'418'240;
     std::map<std::string, DownloadTitle, std::less<>> titles;
+    DownloadIds deletedIds;
     /** The calls and their downloads, `start a` for example. */
     std::vector<std::string> calls;
     std::optional<Failure> refusal;

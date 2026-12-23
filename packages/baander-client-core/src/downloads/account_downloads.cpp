@@ -117,6 +117,16 @@ std::optional<DownloadTitle> AccountDownloads::titleOf(std::string_view download
     return shown_ ? manifest_.title(*shown_, downloadId) : std::nullopt;
 }
 
+DownloadIds AccountDownloads::deleted() const
+{
+    return shown_ ? manifest_.deleted(*shown_) : DownloadIds();
+}
+
+void AccountDownloads::setDeleted(DownloadIds downloadIds)
+{
+    if (shown_) manifest_.setDeleted(*shown_, std::move(downloadIds));
+}
+
 std::expected<void, Failure> AccountDownloads::start(const Json &download, std::optional<DownloadTitle> title)
 {
     if (!available()) return unavailable();

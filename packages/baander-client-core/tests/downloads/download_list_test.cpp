@@ -103,6 +103,97 @@ TEST_CASE_FIXTURE(Fixture, "what the server has let go of needs no request")
     CHECK(rows().empty());
 }
 
+TEST_CASE_FIXTURE(Fixture, "a download that is deleted before the server's list is there is deleted on the server too")
+{
+    local.files = {localDownload("a", "paused")};
+    open();
+    auto &reading = http.last();
+    SUBCASE("while the list is on its way") {}
+    SUBCASE("after its read has failed") { refuse(503); }
+    const bool isReading = reading.isOpen();
+    list.remove("a", heard());
+    CHECK(local.calls == std::vector<std::string>{"remove a"});
+    CHECK(rows().empty());
+    REQUIRE(asked() == "DELETE /api/downloads/a");
+    CHECK_FALSE(last);
+    SUBCASE("which the server does")
+    {
+        answer(serverDownload("a", "cancelled", Json::object({{"reason", "member"}})));
+        CHECK(last->has_value());
+        CHECK(rows().empty());
+    }
+    SUBCASE("which has never had it")
+    {
+        refuse(404);
+        CHECK(last->has_value());
+    }
+    SUBCASE("which refuses, and then the row comes back and is not fetched again")
+    {
+        refuse(503, "", "Try later.");
+        CHECK(last->error().message == "Try later.");
+        if (isReading) reading.answer(200, Json::object({{"data", Json::array({thisDevice()})}}));
+        else {
+            list.retry();
+            answer(Json::array({thisDevice()}));
+        }
+        answer(Json::array({readyDownload("a")}));
+        CHECK(rows() == "a toFetch");
+        CHECK(local.calls == std::vector<std::string>{"remove a"});
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a deleted download that the server still has is fetched again only when it is asked for")
+{
+    local.files = {localDownload("a", "ready")};
+    SUBCASE("after the server could not be told")
+    {
+        open();
+        read(Json::array({readyDownload("a")}));
+        list.remove("a", heard());
+        refuse(503);
+        list.close();
+    }
+    SUBCASE("after it was deleted while signed out")
+    {
+        local.isOnline = false;
+        open();
+        list.remove("a", heard());
+        CHECK(last->has_value());
+        CHECK(http.count() == 0);
+        list.close();
+        local.isOnline = true;
+    }
+    list.open();
+    read(Json::array({readyDownload("a")}));
+    CHECK(rows() == "a toFetch");
+    CHECK(local.calls == std::vector<std::string>{"remove a"});
+    CHECK(list.fetch("a"));
+    CHECK(local.calls == std::vector<std::string>{"remove a", "start a"});
+    CHECK(local.deletedIds.empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "deleted downloads are remembered until the server has let go of them")
+{
+    local.deletedIds = {"a", "b", "c", "d"};
+    open();
+    CHECK(local.deletedIds.size() == 4);
+    read(Json::array({readyDownload("a"), serverDownload("b", "cancelled"), serverDownload("c", "expired")}));
+    CHECK(local.deletedIds == DownloadIds{"a"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "the question before deleting tells of the server's copy when the list is not there yet")
+{
+    local.files = {localDownload("a", "ready")};
+    const auto question = [this] { return list.state().rows.at(0)["deleteText"].string(); };
+    open();
+    CHECK(question() == "“Night Signal” is deleted from this computer, and the server deletes its copy if it has one.");
+    read(Json::array());
+    CHECK(question() == "“Night Signal” is deleted from this computer.");
+    local.isOnline = false;
+    local.accountChanged();
+    CHECK(question() == "“Night Signal” is deleted from this computer.");
+}
+
 TEST_CASE_FIXTURE(Fixture, "a finished download of this device is fetched once")
 {
     goLive();
@@ -211,6 +302,20 @@ TEST_CASE_FIXTURE(Fixture, "a retry of a changed source is another download with
         CHECK(rows() == "a failed");
         CHECK(list.state().rows[0]["busy"] == Json(false));
     }
+}
+
+TEST_CASE_FIXTURE(Fixture, "an answer to an earlier account is not for the list of the next one")
+{
+    open();
+    read(Json::array({serverDownload("a", "failed")}));
+    list.prepareAgain("a", heard());
+    auto &retry = http.last();
+    local.accountChanged();
+    read(Json::array());
+    retry.answer(200, Json::object({{"data", serverDownload("a", "queued")}}));
+    CHECK(rows().empty());
+    REQUIRE_FALSE(last->has_value());
+    CHECK(last->error().code == "account_changed");
 }
 
 TEST_CASE_FIXTURE(Fixture, "an answer that is older than a change does not take it back")

@@ -55,6 +55,9 @@ struct TransferRequest
  * follows no redirect.
  *
  * A transfer that runs when this object goes keeps its part, and the manifest loads it as interrupted.
+ * The file gets its name before the entry is stored as ready, so an unfinished entry without a part can
+ * have the whole file. Its checksum decides that, before a request and before a deletion.
+ *
  * No signal is emitted before the call that caused it has returned.
  */
 class DownloadTransfers
@@ -71,7 +74,10 @@ public:
     /** Goes on with a paused or failed entry by the address it has. False without such an entry. */
     bool resume(const DownloadAccount &account, std::string_view downloadId);
     void pause(const DownloadAccount &account, std::string_view downloadId);
-    /** Deletes the entry and its file. False, with the entry kept, when the file cannot be deleted. */
+    /**
+     * Deletes the entry and its file. False, with the entry kept, when the file cannot be deleted. An entry
+     * whose file has to be checked first goes after the check, unless it is started or resumed until then.
+     */
     bool remove(const DownloadAccount &account, std::string_view downloadId);
 
     /** An entry was added or removed, or its status changed. */
@@ -83,6 +89,8 @@ private:
     {
         DownloadAccount account;
         DownloadEntry entry;
+        /** It only checks whether the file is the entry's, to delete both. */
+        bool removing = false;
         bool startedAgain = false;
         std::int64_t bytesSinceSpaceCheck = 0;
         MonotonicTime lastProgress{};
@@ -92,9 +100,18 @@ private:
         std::unique_ptr<FileDigest> digest;
     };
 
+    /** One that runs, not a deletion. */
     Transfer *find(const DownloadAccount &account, std::string_view downloadId);
+    /** Takes the place of a deletion that is on its way. */
+    Transfer &add(const DownloadAccount &account, DownloadEntry entry);
     void launch(const DownloadAccount &account, DownloadEntry entry);
+    /** Whether the file with the entry's name can be its own, by all but the checksum. */
+    bool mayBeFinished(const DownloadEntry &entry) const;
+    void removeFinished(Transfer &transfer);
+    /** Removes the entry only. */
+    void forget(const DownloadAccount &account, const std::string &downloadId);
     void request(Transfer &transfer);
+    void fetch(Transfer &transfer);
     void answered(Transfer &transfer, const HttpHead &head);
     void stored(Transfer &transfer, std::size_t bytes);
     void received(Transfer &transfer, const HttpResult &result);
@@ -105,9 +122,11 @@ private:
     /** Ends the request and the work on the file, and counts the bytes the partial file has. */
     void release(Transfer &transfer);
     // Each of these ends the transfer, which is gone after the call.
+    void endReady(Transfer &transfer);
     void endPaused(Transfer &transfer, DownloadPause reason);
     void endFailed(Transfer &transfer, std::string_view code);
     void end(Transfer &transfer);
+    void drop(Transfer &transfer);
     void save(Transfer &transfer);
 
     Loop &loop_;

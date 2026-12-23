@@ -169,8 +169,9 @@ std::string deleteText(std::string_view state, const KnownDownload &download)
     const std::string title = "“" + titleOf(download) + "”";
     if (isPrepared(state)) return "The server stops preparing " + title + '.';
     if (download.local == nullptr) return "The server deletes its copy of " + title + '.';
-    return title + (state == "missing" ? " leaves the list" : " is deleted from this computer")
-        + (download.server.isNull() ? "." : ", and the server deletes its copy.");
+    const std::string here = title + (state == "missing" ? " leaves the list" : " is deleted from this computer");
+    if (download.unread) return here + ", and the server deletes its copy if it has one.";
+    return here + (isKeptByServer(download.server) ? ", and the server deletes its copy." : ".");
 }
 
 } // namespace

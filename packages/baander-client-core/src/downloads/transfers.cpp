@@ -149,27 +149,63 @@ void DownloadTransfers::pause(const DownloadAccount &account, std::string_view d
 bool DownloadTransfers::remove(const DownloadAccount &account, std::string_view downloadId)
 {
     pause(account, downloadId);
-    const auto entry = manifest_.entry(account, downloadId);
-    if (!entry || !files_.remove(entry->status == DownloadStatus::Ready ? entry->path() : entry->partPath())) return false;
-    manifest_.remove(account, downloadId);
-    scope_.post(loop_, [this, account, id = entry->downloadId] { changed(account, id); });
+    auto entry = manifest_.entry(account, downloadId);
+    if (!entry) return false;
+    if (entry->status != DownloadStatus::Ready && mayBeFinished(*entry)) {
+        removeFinished(add(account, *std::move(entry)));
+        return true;
+    }
+    if (!files_.remove(entry->status == DownloadStatus::Ready ? entry->path() : entry->partPath())) return false;
+    forget(account, entry->downloadId);
     return true;
 }
 
 DownloadTransfers::Transfer *DownloadTransfers::find(const DownloadAccount &account, std::string_view downloadId)
 {
     const auto found = std::ranges::find_if(transfers_, [&](const std::unique_ptr<Transfer> &transfer) {
-        return transfer->entry.downloadId == downloadId && transfer->account == account;
+        return !transfer->removing && transfer->entry.downloadId == downloadId && transfer->account == account;
     });
     return found == transfers_.end() ? nullptr : found->get();
 }
 
-void DownloadTransfers::launch(const DownloadAccount &account, DownloadEntry entry)
+DownloadTransfers::Transfer &DownloadTransfers::add(const DownloadAccount &account, DownloadEntry entry)
 {
+    std::erase_if(transfers_, [&](const std::unique_ptr<Transfer> &transfer) {
+        return transfer->removing && transfer->entry.downloadId == entry.downloadId && transfer->account == account;
+    });
     auto transfer = std::make_unique<Transfer>();
     transfer->account = account;
     transfer->entry = std::move(entry);
-    request(*transfers_.emplace_back(std::move(transfer)));
+    return *transfers_.emplace_back(std::move(transfer));
+}
+
+void DownloadTransfers::launch(const DownloadAccount &account, DownloadEntry entry)
+{
+    request(add(account, std::move(entry)));
+}
+
+bool DownloadTransfers::mayBeFinished(const DownloadEntry &entry) const
+{
+    const std::string path = entry.path();
+    const std::int64_t size = files_.size(path).value_or(0);
+    return size > 0 && size == entry.sizeBytes && !files_.exists(entry.partPath()) && manifest_.usedPaths().count(files_.caseFolded(path)) == 1;
+}
+
+void DownloadTransfers::removeFinished(Transfer &transfer)
+{
+    transfer.removing = true;
+    transfer.digest = files_.sha256(transfer.entry.path(), [this, &transfer](const std::optional<std::string> &sha256) {
+        const DownloadEntry &entry = transfer.entry;
+        if (sha256 != entry.sha256 || files_.remove(entry.path())) forget(transfer.account, entry.downloadId);
+        else log_.warning("Could not delete the finished file of download " + entry.downloadId + '.');
+        drop(transfer);
+    });
+}
+
+void DownloadTransfers::forget(const DownloadAccount &account, const std::string &downloadId)
+{
+    manifest_.remove(account, downloadId);
+    scope_.post(loop_, [this, account, downloadId] { changed(account, downloadId); });
 }
 
 void DownloadTransfers::request(Transfer &transfer)
@@ -179,6 +215,18 @@ void DownloadTransfers::request(Transfer &transfer)
     entry.status = DownloadStatus::Transferring;
     entry.pause = DownloadPause::None;
     entry.failure.clear();
+    if (!mayBeFinished(entry)) return fetch(transfer);
+    entry.receivedBytes = entry.sizeBytes;
+    save(transfer);
+    transfer.digest = files_.sha256(entry.path(), [this, &transfer](const std::optional<std::string> &sha256) {
+        if (sha256 == transfer.entry.sha256) endReady(transfer);
+        else fetch(transfer);
+    });
+}
+
+void DownloadTransfers::fetch(Transfer &transfer)
+{
+    DownloadEntry &entry = transfer.entry;
     entry.receivedBytes = files_.size(entry.partPath()).value_or(0);
     save(transfer);
 
@@ -213,7 +261,7 @@ void DownloadTransfers::answered(Transfer &transfer, const HttpHead &head)
     if (otherFile && entry.receivedBytes > 0 && !std::exchange(transfer.startedAgain, true)) {
         release(transfer);
         discardPart(entry);
-        return request(transfer);
+        return fetch(transfer);
     }
 
     if (head.status == 206) {
@@ -293,9 +341,7 @@ void DownloadTransfers::verified(Transfer &transfer, const std::optional<std::st
     }
     if (!files_.rename(entry.partPath(), placed.path())) return endFailed(transfer, kStorageError);
     entry = std::move(placed);
-    entry.status = DownloadStatus::Ready;
-    entry.confirmationPending = true;
-    end(transfer);
+    endReady(transfer);
 }
 
 bool DownloadTransfers::lacksSpace(const DownloadEntry &entry) const
@@ -322,6 +368,13 @@ void DownloadTransfers::release(Transfer &transfer)
     transfer.entry.receivedBytes = files_.size(transfer.entry.partPath()).value_or(0);
 }
 
+void DownloadTransfers::endReady(Transfer &transfer)
+{
+    transfer.entry.status = DownloadStatus::Ready;
+    transfer.entry.confirmationPending = true;
+    end(transfer);
+}
+
 void DownloadTransfers::endPaused(Transfer &transfer, DownloadPause reason)
 {
     transfer.entry.status = DownloadStatus::Paused;
@@ -340,6 +393,11 @@ void DownloadTransfers::end(Transfer &transfer)
 {
     release(transfer);
     save(transfer);
+    drop(transfer);
+}
+
+void DownloadTransfers::drop(Transfer &transfer)
+{
     std::erase_if(transfers_, [&transfer](const std::unique_ptr<Transfer> &other) { return other.get() == &transfer; });
 }
 

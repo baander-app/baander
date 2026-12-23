@@ -21,6 +21,8 @@ struct KnownDownload
 {
     /** An item of `GET /api/downloads`, or null. */
     Json server;
+    /** It is null because the server's list has not been read, so that the server may have the download. */
+    bool unread = false;
     /** Null while the file is not here. */
     const DownloadRow *local = nullptr;
     /** The title it was asked for, when this device has kept it. */

@@ -59,7 +59,10 @@ public:
     std::expected<void, Failure> fetch(const std::string &downloadId);
     /** Lets the server prepare a failed download again. A source that has changed makes another download of it. */
     void prepareAgain(const std::string &downloadId, Done done);
-    /** Deletes the file here and the server's copy. The row is gone at once, and comes back when the server refuses. */
+    /**
+     * Deletes the file here and, signed in, the server's copy. The row is gone at once, and comes back when the
+     * server refuses. What the server still has after it is not fetched by itself any more.
+     */
     void remove(const std::string &downloadId, Done done);
     /** Hides the row until the list is opened again. */
     void hide(const std::string &downloadId);
@@ -77,6 +80,8 @@ private:
     /** A change that the server answers. The answer has the download as it is now. */
     void change(ApiRequest request, std::function<void(const ApiAnswer &)> answered);
     void adopt(const Json &download);
+    /** Also while the server has not told what it has. */
+    bool mayBeKeptByServer(std::string_view downloadId) const;
     void fetchFinished();
     void sample();
     void updateSchedule();
@@ -87,6 +92,8 @@ private:
     DownloadRequests &requests_;
 
     Json::Array downloads_;
+    /** Whether the server's list has been read since this one began. */
+    bool known_ = false;
     std::set<std::string, std::less<>> hidden_;
     std::set<std::string, std::less<>> busy_;
     /** Those that were fetched by themselves or deleted here: neither is fetched by itself again. */

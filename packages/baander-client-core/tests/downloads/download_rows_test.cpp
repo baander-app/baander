@@ -131,7 +131,7 @@ TEST_CASE("the question before deleting says what goes")
     CHECK(rowOf(readyDownload("a"), localDownload("a", "ready"))["deleteText"]
           == Json("“Night Signal” is deleted from this computer, and the server deletes its copy."));
     CHECK(rowOf(serverDownload("a", "expired"), localDownload("a", "missing"))["deleteText"]
-          == Json("“Night Signal” leaves the list, and the server deletes its copy."));
+          == Json("“Night Signal” leaves the list."));
 }
 
 TEST_CASE("a row does not tell the address of the file")

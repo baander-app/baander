@@ -113,6 +113,18 @@ struct TransferFixture
         server.send(bytes);
         transfers->pause(anna, kDownload);
     }
+    /** Fetches a file to its end and restarts the client, whose last state could not be stored. */
+    void quitBeforeReadyIsStored(std::string_view content)
+    {
+        REQUIRE(start(content));
+        server.serve(content);
+        storage.writeFailure = "No space left on device";
+        files.finishDigests();
+        storage.writeFailure.clear();
+        restart();
+        REQUIRE(entry().status == DownloadStatus::Paused);
+        REQUIRE(file(entry().path()) == content);
+    }
     DownloadEntry entry(std::string_view id = kDownload) const { return manifest->entry(anna, id).value_or(DownloadEntry()); }
     std::string file(const std::string &path) const
     {

@@ -58,6 +58,7 @@ void DownloadList::startAnew()
 {
     drop();
     downloads_.clear();
+    known_ = false;
     hidden_.clear();
     settled_.clear();
     problem_.clear();
@@ -105,10 +106,13 @@ ResourceState DownloadList::state() const
     state.outdated = outdated_;
     state.failure = failure_;
     state.value = Json::object({{"devices", requests_.devices()}, {"problem", problem_}});
+    const bool unread = !known_ && local_.online();
     const auto add = [&](const Json &server, const DownloadRow *local, const std::string &id) {
         if (hidden_.contains(id)) return;
         const auto title = local_.titleOf(id);
-        Json row = describeDownload({.server = server, .local = local, .title = title ? title->name : std::string()}, requests_.devices());
+        const KnownDownload download{
+            .server = server, .unread = unread && server.isNull(), .local = local, .title = title ? title->name : std::string()};
+        Json row = describeDownload(download, requests_.devices());
         if (!row.isNull()) state.rows.push_back(std::move(row.set("busy", busy_.contains(id))));
     };
     for (const Json &download : downloads_) {
@@ -150,9 +154,13 @@ void DownloadList::show(Json::Array downloads)
 {
     reading_ = 0;
     downloads_ = std::move(downloads);
+    known_ = true;
     loading_ = false;
     outdated_ = false;
     failure_.reset();
+    DownloadIds deleted = local_.deleted();
+    std::erase_if(deleted, [this](const std::string &id) { return !mayBeKeptByServer(id); });
+    local_.setDeleted(std::move(deleted));
     fetchFinished();
     sample();
     schedule_.ended(true);
@@ -181,11 +189,18 @@ void DownloadList::sample()
     schedule_.sampleEvery(queues ? kQueueSample : seconds(0));
 }
 
+bool DownloadList::mayBeKeptByServer(std::string_view downloadId) const
+{
+    const Json *download = find(downloadId);
+    return download == nullptr ? !known_ : isKeptByServer(*download);
+}
+
 void DownloadList::fetchFinished()
 {
+    const DownloadIds deleted = local_.deleted();
     for (const Json &download : downloads_) {
         const std::string id = download["id"].string();
-        if (download["state"].string() != "ready" || !requests_.canFetch(download) || local_.find(id) != nullptr) continue;
+        if (download["state"].string() != "ready" || !requests_.canFetch(download) || local_.find(id) != nullptr || deleted.contains(id)) continue;
         if (!settled_.insert(id).second) continue;
         if (const auto started = local_.start(download); !started) problem_ = started.error().message;
     }
@@ -208,7 +223,7 @@ void DownloadList::change(ApiRequest request, std::function<void(const ApiAnswer
     ++changes_;
     if (!loading_) drop();
     updateSchedule();
-    api_.send(std::move(request), scope_.callback([this, answered = std::move(answered)](const ApiAnswer &answer) {
+    requests_.send(std::move(request), scope_.callback([this, answered = std::move(answered)](const ApiAnswer &answer) {
         --changes_;
         updateSchedule();
         answered(answer);
@@ -217,6 +232,9 @@ void DownloadList::change(ApiRequest request, std::function<void(const ApiAnswer
 
 std::expected<void, Failure> DownloadList::fetch(const std::string &downloadId)
 {
+    DownloadIds deleted = local_.deleted();
+    deleted.erase(downloadId);
+    local_.setDeleted(std::move(deleted));
     const Json *download = find(downloadId);
     // The server's address is of this sign-in, and the entry's may be of an earlier one.
     if (download != nullptr && (requests_.canFetch(*download) || local_.find(downloadId) == nullptr)) return local_.start(*download);
@@ -250,14 +268,20 @@ void DownloadList::remove(const std::string &downloadId, Done done)
     if (local_.find(downloadId) != nullptr) {
         if (const auto removed = local_.remove(downloadId); !removed) return done(std::unexpected(removed.error()));
     }
+    const bool mayBeKept = mayBeKeptByServer(downloadId);
+    if (mayBeKept) {
+        DownloadIds deleted = local_.deleted();
+        deleted.insert(downloadId);
+        local_.setDeleted(std::move(deleted));
+    }
     hide(downloadId);
-    const Json *download = find(downloadId);
-    if (download == nullptr || !isKeptByServer(*download)) return done(Json());
+    if (!mayBeKept || !local_.online()) return done(Json());
     change(deleteRequest(pathOf(downloadId)), [this, downloadId, done = std::move(done)](const ApiAnswer &answer) {
         if (answer.ok()) {
             adopt(answer.json()["data"]);
             return done(Json());
         }
+        if (answer.status == 404) return done(Json());
         hidden_.erase(downloadId);
         changed();
         done(std::unexpected(downloadFailure(failureOf(answer, loop_.wallNow()), "The server still keeps its copy. Try to delete it again.")));

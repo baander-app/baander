@@ -72,6 +72,19 @@ TEST_CASE("entries, titles and the folder survive a restart")
     CHECK_FALSE(f.manifest->title(f.bo, "queued"));
 }
 
+TEST_CASE("deleted downloads are kept for their account")
+{
+    Fixture f;
+    f.manifest->setDeleted(f.anna, {"one", "two"});
+    const int writes = f.storage.writes;
+    f.manifest->setDeleted(f.anna, {"one", "two"});
+    CHECK(f.storage.writes == writes);
+    f.restart();
+    CHECK(f.manifest->deleted(f.anna) == DownloadIds{"one", "two"});
+    CHECK(f.manifest->deleted(f.bo).empty());
+    CHECK(f.manifest->accounts().empty());
+}
+
 TEST_CASE("a manifest of an earlier client is read")
 {
     Fixture f;

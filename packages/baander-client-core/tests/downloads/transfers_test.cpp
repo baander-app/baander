@@ -503,6 +503,132 @@ TEST_CASE("removing a download ends its transfer and deletes only its file")
     CHECK_FALSE(f.transfers->remove(f.anna, kDownload));
 }
 
+TEST_CASE("a finished file of a client that quit before it stored the state is checked and not fetched again")
+{
+    TransferFixture f;
+    f.quitBeforeReadyIsStored(kFilm);
+    SUBCASE("when the transfer goes on") { CHECK(f.transfers->resume(f.anna, kDownload)); }
+    SUBCASE("when the server's address is new") { CHECK(f.start(kFilm)); }
+    CHECK(f.files.isHashing());
+    CHECK(f.entry().status == DownloadStatus::Transferring);
+    CHECK(f.entry().receivedBytes == 500);
+    f.files.finishDigests();
+    CHECK(f.http.count() == 1);
+    CHECK(f.entry().status == DownloadStatus::Ready);
+    CHECK(f.entry().confirmationPending);
+    CHECK(f.entry().path() == kPath);
+    CHECK(f.files.contents.size() == 1);
+}
+
+TEST_CASE("another file under the name of a download is not taken for it")
+{
+    TransferFixture f;
+    f.quitBeforeReadyIsStored(kFilm);
+    std::string other;
+    SUBCASE("of the same size")
+    {
+        other = content(500, 7);
+        f.files.contents[kPath] = other;
+        CHECK(f.transfers->resume(f.anna, kDownload));
+        CHECK(f.http.count() == 1);
+        f.files.finishDigests();
+    }
+    SUBCASE("of another size")
+    {
+        other = "mine";
+        f.files.contents[kPath] = other;
+        CHECK(f.transfers->resume(f.anna, kDownload));
+    }
+    REQUIRE(f.http.count() == 2);
+    CHECK(f.http.last().header("Range").empty());
+    CHECK(f.entry().receivedBytes == 0);
+    f.server.serve(kFilm);
+    f.files.finishDigests();
+    CHECK(f.entry().status == DownloadStatus::Ready);
+    CHECK(f.entry().fileName == "A Film (2).mp4");
+    CHECK(f.file(kPath) == other);
+}
+
+TEST_CASE("removing a download frees the finished file of a client that quit before it stored the state")
+{
+    TransferFixture f;
+    f.quitBeforeReadyIsStored(kFilm);
+    CHECK(f.transfers->remove(f.anna, kDownload));
+    CHECK(f.files.isHashing());
+    CHECK(f.files.exists(kPath));
+    SUBCASE("at once") {}
+    SUBCASE("in the next run when the client quits during the check")
+    {
+        f.restart();
+        CHECK(f.files.exists(kPath));
+        CHECK(f.transfers->remove(f.anna, kDownload));
+    }
+    SUBCASE("once when it is removed twice") { CHECK(f.transfers->remove(f.anna, kDownload)); }
+    f.clock.settle();
+    int changed = 0;
+    const Connection connection = f.transfers->changed.connect([&](const DownloadAccount &, const std::string &) { ++changed; });
+    f.files.finishDigests();
+    f.clock.settle();
+    CHECK(changed == 1);
+    CHECK(f.files.contents.empty());
+    CHECK(f.manifest->entries(f.anna).empty());
+    CHECK(f.http.count() == 1);
+}
+
+TEST_CASE("removing a download leaves a file that is not known to be its own")
+{
+    TransferFixture f;
+    SUBCASE("because its content is another")
+    {
+        f.quitBeforeReadyIsStored(kFilm);
+        f.files.contents[kPath] = content(500, 7);
+        CHECK(f.transfers->remove(f.anna, kDownload));
+        f.files.finishDigests();
+    }
+    SUBCASE("because the download still has its part")
+    {
+        f.startAndPause(kFilm, 200);
+        f.files.contents[kPath] = kFilm;
+        CHECK(f.transfers->remove(f.anna, kDownload));
+        CHECK_FALSE(f.files.isHashing());
+    }
+    SUBCASE("because another member's download has it")
+    {
+        f.quitBeforeReadyIsStored(kFilm);
+        DownloadEntry other = f.entry();
+        other.downloadId = "download_000000000002";
+        CHECK(f.manifest->put(memberOf("member_00000000000002"), other));
+        CHECK(f.transfers->remove(f.anna, kDownload));
+        CHECK_FALSE(f.files.isHashing());
+    }
+    CHECK(f.files.contents.size() == 1);
+    CHECK(f.files.exists(kPath));
+    CHECK(f.manifest->entries(f.anna).empty());
+}
+
+TEST_CASE("a download that is asked for again while its finished file is checked for removal keeps the file")
+{
+    TransferFixture f;
+    f.quitBeforeReadyIsStored(kFilm);
+    CHECK(f.transfers->remove(f.anna, kDownload));
+    REQUIRE(f.start(kFilm));
+    f.files.finishDigests();
+    CHECK(f.entry().status == DownloadStatus::Ready);
+    CHECK(f.file(kPath) == kFilm);
+    CHECK(f.http.count() == 1);
+}
+
+TEST_CASE("a finished file that cannot be deleted after its check keeps its entry")
+{
+    TransferFixture f;
+    f.quitBeforeReadyIsStored(kFilm);
+    CHECK(f.transfers->remove(f.anna, kDownload));
+    f.files.readOnly = true;
+    f.files.finishDigests();
+    CHECK(f.manifest->entries(f.anna).size() == 1);
+    CHECK(f.log.lines.back() == "Could not delete the finished file of download download_000000000001.");
+}
+
 TEST_CASE("a file that cannot be deleted keeps its entry")
 {
     TransferFixture f;
