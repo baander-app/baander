@@ -13,6 +13,7 @@ import argparse
 import ctypes
 import os
 import re
+import shlex
 import shutil
 import stat
 import struct
@@ -219,13 +220,14 @@ def require_files(prefix: Path, platform: str) -> dict[str, object]:
 
 
 def parse_buildconf(text: str) -> str:
+    """The configure options without the quotes that configure puts around a value such as '@rpath'."""
     lines = text.splitlines()
     for index, line in enumerate(lines):
         if "configuration:" not in line:
             continue
         rest = line.split("configuration:", 1)[1].strip()
         if rest:
-            return rest
+            return " ".join(shlex.split(rest))
         parts: list[str] = []
         for next_line in lines[index + 1:]:
             stripped = next_line.strip()
@@ -234,7 +236,7 @@ def parse_buildconf(text: str) -> str:
             if not stripped.startswith(("--", "'")):
                 break
             parts.append(stripped)
-        return " ".join(parts)
+        return " ".join(shlex.split(" ".join(parts)))
     return ""
 
 
