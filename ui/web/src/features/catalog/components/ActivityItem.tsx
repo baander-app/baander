@@ -91,7 +91,7 @@ export function ActivityItem({ entry }: ActivityItemProps) {
   const playTrack = usePlayerStore((s) => s.playTrack)
   const currentTrack = usePlayerStore((s) => s.currentTrack)
 
-  const isSelected = selectedId === entry.publicId
+  const isSelected = entry.songId !== null && selectedId === entry.songId
   const isPlaying = currentTrack?.publicId === entry.songId
 
   const title = entry.songTitle ?? entry.songId ?? 'Unknown'
@@ -99,7 +99,7 @@ export function ActivityItem({ entry }: ActivityItemProps) {
   const relativeTime = formatRelativeTime(timestamp)
 
   const handleClick = () => {
-    select(entry.publicId, 'song')
+    if (entry.songId) select(entry.songId, 'song')
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

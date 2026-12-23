@@ -6,11 +6,11 @@ import { resolveTheme } from '@/shared/theme/resolve-theme'
 const testTheme = resolveTheme('dark', 'violet')
 
 vi.mock('@/shared/api-client/gen/endpoints', () => ({
-  useGetAlbumIndex: () => ({
+  useGetAlbumIndex: (params: { sort?: string; order?: string }) => ({
     data: {
       data: [{
-        publicId: 'album-1',
-        title: 'Rammstein Live',
+        publicId: params.sort === 'added' && params.order === 'desc' ? 'newest-album' : 'album-1',
+        title: params.sort === 'added' && params.order === 'desc' ? 'Newest Live' : 'Rammstein Live',
         language: 'de',
         artists: [{ name: 'Rammstein', role: null }],
         coverImage: null,
@@ -80,6 +80,12 @@ function renderPage() {
 }
 
 describe('HomePage', () => {
+  it('shows the albums added last under Recently Added, and the others under Albums', () => {
+    renderPage()
+    const titles = screen.getAllByText(/ Live$/).map((title) => title.textContent)
+    expect(titles).toEqual(['Newest Live', 'Rammstein Live'])
+  })
+
   it('sets an album card title in the album language and its artist in the interface language', () => {
     renderPage()
     for (const title of screen.getAllByText('Rammstein Live')) {

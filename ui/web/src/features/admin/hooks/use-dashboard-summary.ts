@@ -36,8 +36,7 @@ export function useDashboardSummary() {
     totalJobs: statusOverview
       ? Object.values(statusOverview.counts).reduce((a, b) => a + b, 0)
       : 0,
-    pendingJobs:
-      statusOverview?.counts?.pending ?? statusOverview?.counts?.new ?? 0,
+    pendingJobs: statusOverview?.counts.queued ?? 0,
     workers: stats ? `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}` : '—',
   }
 

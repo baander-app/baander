@@ -71,6 +71,14 @@ describe('useActivityViewModel with the generated API client', () => {
     expect(api.history.get).toHaveLength(2)
   })
 
+  it('names the album that the server calls albumTitle', async () => {
+    const entry = { ...makeEntry('a'), albumTitle: 'Blue Train' }
+    api.onGet(firstUrl).reply(200, page([entry], 1))
+    const { result } = renderHook(() => useActivityViewModel({ limit: 2 }), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.groups).toHaveLength(1))
+    expect(result.current.groups[0].items[0].albumName).toBe('Blue Train')
+  })
+
   it('keeps paging after a short page while the total reports more rows', async () => {
     api.onGet(firstUrl).reply(200, page([makeEntry('a')], 3))
     api.onGet(nextUrl).reply(200, page([makeEntry('c')], 3, 2))

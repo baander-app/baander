@@ -1,6 +1,8 @@
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import React, { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Button } from '@/shared/components/ui/button'
 import { useAlbumDuplicates } from '../hooks/use-album-duplicates'
 import { useLibraries } from '@/features/library/hooks/use-libraries'
 import { Layers, Copy, CheckCircle2 } from 'lucide-react'
@@ -159,12 +161,23 @@ const StatCardSub = styled.p`
 export function AlbumDuplicatesPage() {
   const { data: libraries, isPending: librariesPending } = useLibraries()
   const [selectedLibraryId, setSelectedLibraryId] = useState<string | null>(null)
-  const { data: duplicateGroups, isPending: duplicatesPending, error, refetch } = useAlbumDuplicates(selectedLibraryId)
-  const isLoading = librariesPending || (selectedLibraryId !== null && duplicatesPending)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const albumId = searchParams.get('album')
+  const { data: duplicateGroups, isPending: duplicatesPending, error, refetch } = useAlbumDuplicates(selectedLibraryId, albumId)
+  const isLoading = albumId === null
+    ? librariesPending || (selectedLibraryId !== null && duplicatesPending)
+    : duplicatesPending
 
   // Auto-select first library if available and none selected
   if (libraries && libraries.length > 0 && selectedLibraryId === null) {
     setSelectedLibraryId(libraries[0].publicId)
+  }
+
+  const showAll = () => {
+    setSearchParams((params) => {
+      params.delete('album')
+      return params
+    }, { replace: true })
   }
 
   const totalDuplicates = duplicateGroups?.length ?? 0
@@ -173,7 +186,12 @@ export function AlbumDuplicatesPage() {
   return (
     <Container>
       <HeaderRow>
-        {libraries && libraries.length > 1 && (
+        {albumId !== null && (
+          <Button type="button" variant="secondary" size="sm" onClick={showAll}>
+            Show all duplicates
+          </Button>
+        )}
+        {albumId === null && libraries && libraries.length > 1 && (
           <LibrarySelect
             value={selectedLibraryId ?? ''}
             onChange={(e) => setSelectedLibraryId(e.target.value || null)}

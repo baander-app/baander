@@ -75,11 +75,16 @@ describe('ActivityItem', () => {
     expect(screen.getByText(/ago$/)).toBeInTheDocument()
   })
 
-  it('calls select on click', () => {
+  it('selects the song of the entry on click', () => {
     render(<ActivityItem entry={makeEntry()} />)
-    const item = screen.getByRole('listitem')
-    fireEvent.click(item)
-    expect(mockSelect).toHaveBeenCalledWith('p1', 'song')
+    fireEvent.click(screen.getByRole('listitem'))
+    expect(mockSelect).toHaveBeenCalledWith('song1', 'song')
+  })
+
+  it('selects nothing for an entry without a song', () => {
+    render(<ActivityItem entry={makeEntry({ songId: null })} />)
+    fireEvent.click(screen.getByRole('listitem'))
+    expect(mockSelect).not.toHaveBeenCalled()
   })
 
   it('plays song on Enter', () => {

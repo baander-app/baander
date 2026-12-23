@@ -406,19 +406,19 @@ function SectionSkeleton() {
 
 // ── Home Page ────────────────────────────────────────────
 
+function albumsOf(answer: unknown): AlbumSummary[] {
+  const response = answer as Record<string, unknown> | undefined
+  return asAlbumsFromItems(Array.isArray(response?.data) ? response.data : [])
+}
+
 export function HomePage() {
-  const { data: albumData, isPending: albumsLoading } = useGetAlbumIndex({ page: 1, limit: 20 })
+  const { data: albumData, isPending: albumsLoading } = useGetAlbumIndex({ page: 1, limit: 16 })
+  const { data: addedData, isPending: addedLoading } = useGetAlbumIndex({ page: 1, limit: 8, sort: 'added', order: 'desc' })
   const { data: activityData, isPending: activityLoading } = useGetActivityHistory({ limit: 10 })
   const { data: playlistData, isPending: playlistsLoading } = usePlaylistIndex()
 
-  const albums = useMemo(() => {
-    const response = albumData as Record<string, unknown> | undefined
-    const items = Array.isArray(response?.data) ? response.data : []
-    return asAlbumsFromItems(items)
-  }, [albumData])
-
-  const recentlyAdded = albums.slice(0, 8)
-  const allAlbums = albums.slice(0, 16)
+  const allAlbums = useMemo(() => albumsOf(albumData), [albumData])
+  const recentlyAdded = useMemo(() => albumsOf(addedData), [addedData])
 
   const recentlyPlayed = useMemo(() => asRecentItems(activityData), [activityData])
 
@@ -428,7 +428,7 @@ export function HomePage() {
   const { data: radioStations = [], isPending: radioLoading } = useStarredStations()
   const { songs: forYouSongs, isLoading: forYouLoading } = useForYouViewModel(12)
 
-  const isLoading = albumsLoading || activityLoading || playlistsLoading || radioLoading || forYouLoading
+  const isLoading = albumsLoading || addedLoading || activityLoading || playlistsLoading || radioLoading || forYouLoading
   const hasContent = recentlyAdded.length > 0 || recentlyPlayed.length > 0 || playlists.length > 0 || radioStations.length > 0 || forYouSongs.length > 0
 
   return (

@@ -126,7 +126,7 @@ export const adminLiveCoverage = [
       "'/api/genres/'",
     ],
     keyVariants: [
-      "[...DUPLICATES_KEY,libraryId];DUPLICATES_KEY=['admin-album-duplicates']",
+      "[...DUPLICATES_KEY,albumId===null?{libraryId}:{albumId}];DUPLICATES_KEY=['admin-album-duplicates']",
       "[...GENRES_KEY,{flat}];GENRES_KEY=['admin-genres']",
     ],
     dependentFamilies: [],
@@ -136,7 +136,7 @@ export const adminLiveCoverage = [
       "src/features/admin/api/album-duplicates-api.ts#AXIOS_INSTANCE.get:'/api/admin/albums/duplicates'",
       "src/features/admin/api/album-duplicates-api.ts#AXIOS_INSTANCE.get:apiPath`/api/albums/${albumPublicId}/duplicates`",
       "src/features/admin/api/genre-admin-api.ts#AXIOS_INSTANCE.get:'/api/genres/'",
-      "src/features/admin/hooks/use-album-duplicates.ts#useQuery:[...DUPLICATES_KEY,libraryId];DUPLICATES_KEY=['admin-album-duplicates']",
+      "src/features/admin/hooks/use-album-duplicates.ts#useQuery:[...DUPLICATES_KEY,albumId===null?{libraryId}:{albumId}];DUPLICATES_KEY=['admin-album-duplicates']",
       "src/features/admin/hooks/use-genre-admin.ts#useQuery:[...GENRES_KEY,{flat}];GENRES_KEY=['admin-genres']",
     ],
     coverageVerification: ["tests/live-updates/coverage.test.ts"],

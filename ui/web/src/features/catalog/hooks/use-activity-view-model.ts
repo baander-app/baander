@@ -68,7 +68,7 @@ export function useActivityViewModel({
           createdAt: entry.createdAt,
           songTitle: 'songTitle' in entry ? asString(entry.songTitle) || null : null,
           artistName: 'artistName' in entry ? asString(entry.artistName) || null : null,
-          albumName: 'albumName' in entry ? asString(entry.albumName) || null : null,
+          albumName: 'albumTitle' in entry ? asString(entry.albumTitle) || null : null,
         })
       }
     }
