@@ -1,9 +1,8 @@
 # Client Core
 
 `packages/baander-client-core` holds the rules that Bånder's native clients share. It is a
-C++23 library without Qt. The Qt client uses it today; the planned Apple TV app and later
-native clients use the same rules through a C interface. The rules still move from `ui/qt`
-into the library area by area, so both places hold client rules for now.
+C++23 library without Qt. The Qt client uses its classes directly; the planned Apple TV app
+and later native clients use the same rules through a C interface.
 
 ## What belongs in the core
 
@@ -435,13 +434,13 @@ address sanitizer then stops in such a loop when a test runs it.
 JSON is the core's own `Json`. Reading the wrong type gives the default and a missing member
 gives null, so an answer from the server can be read without a check at each step.
 
-## Moving a rule out of the Qt client
+## Moving a rule into the core
 
-1. Run the class's Qt tests. When the class does something on purpose that no test covers,
-   write that Qt test first.
+A rule can still turn up in QML or in a Qt class. It moves together with its tests:
+
+1. When the code does something on purpose that no test covers, write that Qt test first.
 2. Write the rule in the core, with its cases as doctest cases. They use the services in
    `tests/support` and move the clock by hand, so no test waits.
-3. Let the Qt class forward to the core. It keeps its name, properties and signals while QML
-   or other C++ uses it. Its Qt tests pass unchanged.
-4. Delete the Qt class when nothing uses it, and the Qt tests whose cases the core now has.
-   Name the core test in the commit.
+3. Call the core from the app. A Qt class stays only where QML or other C++ needs its
+   properties and signals, and it forwards to the core.
+4. Delete the Qt tests whose cases the core now has. Name the core test in the commit.

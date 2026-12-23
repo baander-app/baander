@@ -4,13 +4,17 @@ Bånder's native client, written in C++26 with Qt 6.12 Quick and built with CMak
 the 10-foot TV mode driven by a remote, and a resizable desktop window with the web app's layout. One process hosts
 both and switches live between them without restarting playback or live sessions.
 
+What the client asks of the server, how it reads the answers, and the rules of playback, members, parties and
+downloads are in the [client core](../../packages/baander-client-core/README.md), a C++ library without Qt. The
+classes here give the core its network, keys, files and players, and show its state to QML.
+
 ## Layers
 
 | Target and directory | Scope | Links |
 |---|---|---|
-| `core` (`src/core`) | API client, DPoP, key storage, sign-ins, socket, models, application identity | Qt Core |
+| `core` (`src/core`) | the client core's sign-ins, API client, members and live sessions as Qt types, its services in `bridge`, DPoP key stores, list models, application identity | `baander::client`, Qt Core, Qt Network, Qt WebSockets |
 | `desktop` (`src/desktop`) | Desktop-mode server settings, first-party auth/session controller, authenticated QML API bridge and live session | `core`, Qt Qml |
-| `playback` (`src/playback`) | libmpv video, music engine, delivery, refresh rate matching | `core` |
+| `playback` (`src/playback`) | the client core's music and video playback as Qt types, its players on libmpv, refresh rate matching | `core` |
 | `platform` (`src/platform`) | media controls, tray, application menu, single instance and display sleep, per operating system | `core`, Qt Widgets, Qt Network, Qt D-Bus |
 | `typographycore` (`src/typography`) | bundled Geist and Noto variable fonts loaded from Qt resources | Qt Gui |
 | `input` (`src/input`) | HDMI-CEC, gamepad and remote keys, delivered as Qt key events | Qt Gui |
@@ -376,6 +380,10 @@ directory per layer, such as `tests/core`, and Qt Quick Tests in `tests/qml`.
 
 A Qt Quick Test that reads a layout before the frame that computes it fails now and then on a busy machine. Run the
 tests with `QT_QPA_UPDATE_IDLE_TIME=100`, which holds every frame back by 100 ms, to make it fail each time.
+
+A QML `TestCase` is an invisible item. A page created inside it is invisible too: its `visible` bindings read
+false, and a check that something is hidden passes for the wrong reason. Give the page the window's
+`contentItem` as its parent, `testCase.Window.window.contentItem`.
 
 ### Preview-server integration tests
 

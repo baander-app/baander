@@ -12,22 +12,18 @@ verification.
 
 ## Next
 
-In this order (2026-12-22):
+In this order (2026-12-23):
 
-1. The [shared client core](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md):
-   a C++ library without Qt that holds the domain rules of the Qt client, so that a
-   SwiftUI app for Apple TV and later native clients use the same ones (owner,
-   2026-12-22).
-2. Get [master CI](#master-ci) passing again. Its image builds again since 2026-12-23;
+1. Get [master CI](#master-ci) passing again. Its image builds again since 2026-12-23;
    the jobs behind it have not all passed in one run yet.
-3. Offline downloads with quality control
+2. Offline downloads with quality control
    ([plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)): U20, the
    calibration and measurements, then U21, the docs. Open beside them: the stored
    encoder pin leaves out the tone-map path (a deviation from KTD21); the operator guide
    does not describe the Vulkan devices downloads use; the desktop smoke run (`yarn
    test:smoke`) and a browser run have not covered the download service, page and
    offline player (U17 to U19).
-4. U11 of the [test runner
+3. U11 of the [test runner
    consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
    job selection in `ci.yaml`. It waits for a passing scheduled full run and for a third
    replay (`php scripts/test.php select --replay 50`) once the newest 50 push runs all
@@ -87,11 +83,10 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 ## Master CI
 
 The last run that passed every job is 49895830430 on `433ad31e4` (2026-12-16). Until
-2026-12-23 the CI image did not build, and every job that needs it was skipped. With the
-pinned FFmpeg image those jobs run again. Run 51300482753 on `94458d6db` failed
-`production-image-arm64`, `static-checks`, `qt-client-quality`, both browser drills and the
-backend shards 1, 3, 5 and 6, on defects and outdated tests from that week. `master` has a
-fix for each; a run that passes every job with them is still missing. Open beside that:
+2026-12-23 the CI image did not build, and every job that needs it was skipped. Of the runs
+since then, 51332600660 on `b00dc67b1` came furthest: only `qt-client-quality`, with one of
+166 tests, and `build-and-push` failed. `master` has a fix for both; a run that passes every
+job is still missing. Open beside that:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
@@ -703,9 +698,10 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Workers, logs and runtime
 
-- **Log agent, not verified.** A running agent with the in-memory tier bound, across a
-  restart, and against real dockerd timing; whether 64 MiB covers real final
-  collections.
+- **Log agent, not verified.** The in-memory tier has run on the persistent instance since
+  2026-12-23, at about 0.3% of a CPU and 1 MB written in six minutes. Not checked: a restart
+  with a full tier, a search in the app for a record that is only in the tier, real dockerd
+  timing, and whether 64 MiB covers real final collections.
 - **Log agent without the in-memory tier.** On hosts with less than 8 GiB each record is a
   commit of its own and costs about 109 KB of writes. A small tier there would batch them.
 - **Warnings logged twice.** `messenger:consume` and the `app:serve` master process may
@@ -786,15 +782,8 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 ## Native Qt client
 
 The [10-foot mode plan](docs/plans/2026-12-17-1919-feat-qt-client-10-foot-mode-plan.md)
-stays open for its hardware checks, and the
-[desktop parity plan](docs/plans/2026-12-22-1725-feat-qt-desktop-parity-plan.md) for the
-features the Electron desktop app has and the Qt client lacks. Open:
+stays open for its hardware checks. Open:
 
-- Client core: the close-out with its review (U24 of the
-  [client core plan](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md)).
-- TV mode: "Resume" after a send that failed gives the TV back to the member before, but
-  starts nothing. It should go on with the title at the position the core keeps, and with
-  the queue for music.
 - Apple TV app: planned in Swift and SwiftUI on the client core, with its own adapters
   for networking, Keychain and `AVPlayer`. It is for a household, like the Qt client's TV
   mode: a member picker, pairing by code and optional PINs (owner, 2026-12-23). It has no
@@ -802,16 +791,31 @@ features the Electron desktop app has and the Qt client lacks. Open:
   met libmpv. The Swift package's `MediaPlaying` covers what every player does. Following
   items, equalizer, outputs, choice of tracks, subtitles, chapters and HDR reports are
   still missing there. Songs that the server encodes arrive as Opus in Ogg, and whether
-  `AVPlayer` plays those is not checked.
-- Desktop parity: the close-out with its reviews and documentation (U22 of the parity
-  plan). A jam between the Qt client and a browser has been run on one computer; a film
-  party has not, and HDR in full screen has not met an HDR screen.
+  `AVPlayer` plays those is not checked. The Kotlin and C# bindings of the core's C interface
+  wait for an app that needs them.
+- Not met outside the tests, for the features that came with parity to the Electron app and
+  with the client core:
+  - Between people and devices: a film party, requests to join, handing over the host role,
+    removing a member, a new order of the party's queue, stepping out and back in; a send
+    between two real devices; taking over playback on a sound card in use; pairing a
+    companion; disc menus and the household rules against a real server.
+  - Screen and sound: HDR in full screen on an HDR screen, the film window on X11, a switch
+    between desktop and TV mode during a film, an output that is unplugged, hardware media
+    keys, the tray and native file dialogs.
+  - The computer and its network: one that really sleeps, a proxy that ends idle
+    connections, a server address that redirects, keys in the macOS Keychain and in the
+    Windows store.
+- Passkeys: the client has no platform WebAuthn, so an account that has only a passkey needs
+  the web app, as with the Electron app.
+- `baander://` links only raise the window. No client reads what a link names yet, so what
+  one should open is undecided.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
   attached, as the [TV box guide](docs-book/part-1-operator-guide/tv-box/README.md)
   describes. HDR output, hardware decoding, passthrough, bit-perfect audio, CEC,
   gamepad, TPM and kiosk boot have not run on real hardware.
 - The macOS and Windows packages have not been built, signed, notarized or run on those
-  systems. There the player's check of certificates depends on a file with the system's
+  systems: the release workflow has never run, and CI compiles the client on Linux only.
+  There the player's check of certificates depends on a file with the system's
   roots that the client writes.
 
 ## Development environment and tooling

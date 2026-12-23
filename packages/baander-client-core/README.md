@@ -4,7 +4,7 @@ The rules Bånder's native clients share, as a C++23 library without Qt: how a r
 signed and answered, how a session ends, what plays next, what a member may do. The Qt
 client in `ui/qt` calls its C++ classes, and clients in other languages use its C interface
 or, in Swift, the package on top of it. The [developer guide](../../docs-book/part-2-developer-guide/development/client-core.md)
-explains the layers and how a rule moves here from `ui/qt`.
+explains the layers, how an app supplies its services and how to add an operation.
 
 ## Build and test
 
@@ -35,14 +35,13 @@ the Swift package and runs its tests.
 | `include/baander/client/live` | The live connection and what a change on the server makes stale |
 | `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
 | `include/baander/client/members` | The members of a shared device: their API clients and live sessions, who uses the device now, PINs, the choice of a member and signing one out, who watches together, and the progress reported for them |
-| `include/baander/client/admin` | What administrators enter for users, OAuth clients, libraries, genres and intros, checked by the server's rules, and what their rows and reports say |
+| `include/baander/client/admin` | The administration of the server: its logs, spans, settings, jobs, scheduler, diagnostics and figures, media, parties and radio stations; what administrators enter for users, OAuth clients, libraries, genres and intros, checked by the server's rules; and what the rows and reports say |
 | `include/baander/client/playback` | The music queue and its stored copy, music and video playback on the app's player, encoded streams, what a video player shows, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |
 | `include/baander/client/party` | The party the account takes part in: its state and requests, the server's clock, and playback that keeps to the party's position; what a party, a room and a recap show an account and let it do, and the sentence for each refusal |
 | `include/baander/client/downloads` | Downloads: names, the stored list, transfers, progress made offline, and what one account sees; what the server prepares, joined with the files of this computer, the choices and presets for it, and the estimate of its size |
 | `include/baander/client/settings` | What the settings pages and the equalizer's editor may change and send: checks, defaults, sidebars, profile files |
 | `include/baander/client/app` | The client of one person and the one of a household, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |
-| `include/baander/client/admin` | The administration of the server: its logs, spans, settings, jobs, scheduler, diagnostics and figures, media, parties and radio stations |
 | `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version; the edits of an album, artist, song or movie, matches with MusicBrainz and video providers, and duplicate albums |
 | `api-routes.json` | Each route the clients call, its method, the request fields they send and the response fields they read per status. A dotted field such as `data.artist.name` walks into nested objects and array items |
 | `src` | The implementation, in the same areas |

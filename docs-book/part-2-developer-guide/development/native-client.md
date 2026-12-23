@@ -5,8 +5,8 @@ and hosts two shells over the same `AppController`: a resizable desktop window w
 the web app's layout, and a full-screen TV shell driven by a remote. Switching shells
 changes which window is visible; playback, the queue, lyrics and live sessions stay in
 the process. The [client README](../../../ui/qt/README.md) describes the layers,
-engines, builds and packaging in detail. Rules that other native clients will share move
-into the [client core](client-core.md).
+engines, builds and packaging in detail. The rules that later native clients share with it
+are in the [client core](client-core.md), a C++ library without Qt.
 
 ## Build and start
 
@@ -29,10 +29,11 @@ when `BAANDER_TV_KIOSK=1` or the `baander-tv` session is set. `--help` and
 
 ## Shared engines
 
-`MusicEngine` drives the queue in libmpv with gapless prefetch and crossfade, and
-builds the member's custom DSP chain from the saved audio preferences so the
-desktop, TV shell and web player choose the same equalizer bands, parametric
-filters, dynamics, stereo width, crossfeed, loudness contour and normalisation.
+`MusicEngine` shows the client core's `MusicPlayback` to QML. The core keeps the queue and
+builds the member's custom DSP chain from the saved audio preferences, so the desktop, TV
+shell and web player choose the same equalizer bands, parametric filters, dynamics, stereo
+width, crossfeed, loudness contour and normalisation. `MpvMusicPlayer` plays what the core
+names in libmpv, with gapless prefetch and crossfade.
 `VideoPlaybackEngine` plays video through the client core's `VideoPlayback`, matches the
 display's refresh rate to the video and restores the previous rate when playback ends. A film
 in the desktop shell opens inside the app's window, drawn by `MpvVideoSurface` through a
@@ -95,5 +96,6 @@ containing a hyphen is marked as a prerelease. macOS signing uses optional
 `QT_MACOS_CERTIFICATE_P12`, `QT_MACOS_CERTIFICATE_PASSWORD`,
 `QT_MACOS_SIGN_IDENTITY`, `QT_MACOS_NOTARY_APPLE_ID`, `QT_MACOS_NOTARY_TEAM_ID` and
 `QT_MACOS_NOTARY_PASSWORD` secrets; without them the release job writes an ad-hoc
-signed, unnotarized DMG. The macOS and Windows packages are built and checked in CI
-but have not yet been signed or run through the box qualification on those systems.
+signed, unnotarized DMG. The workflow has not run yet: no macOS or Windows package has
+been built, signed or started. CI builds the media prefix on both systems and links and
+runs two test programs against it.
