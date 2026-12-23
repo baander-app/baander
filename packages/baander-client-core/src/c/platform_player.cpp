@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <utility>
 #include <variant>
 
@@ -79,11 +80,14 @@ std::int32_t numberOf(TrackKind kind)
 
 PlayerEnd endOf(double value)
 {
-    switch (static_cast<int>(value)) {
-    case BAANDER_END_FINISHED: return PlayerEnd::Finished;
-    case BAANDER_END_NO_OUTPUT: return PlayerEnd::NoOutput;
-    default: return PlayerEnd::Failed;
-    }
+    if (value == double{BAANDER_END_FINISHED}) return PlayerEnd::Finished;
+    return value == double{BAANDER_END_NO_OUTPUT} ? PlayerEnd::NoOutput : PlayerEnd::Failed;
+}
+
+/** 0 for one that is no sample rate, whose conversion would be undefined. */
+int sampleRateOf(double value)
+{
+    return value > 0 && value < std::numeric_limits<int>::max() ? static_cast<int>(value) : 0;
 }
 
 } // namespace
@@ -282,7 +286,7 @@ bool PlatformPlayer::report(std::int32_t event, std::int64_t id, double value)
     case BAANDER_ITEM_ENDED: return later(&PlayerHandlers::ended, of, endOf(value)), true;
     case BAANDER_ITEM_POSITION: return later(&PlayerHandlers::position, of, value), true;
     case BAANDER_ITEM_DURATION: return later(&PlayerHandlers::duration, of, value), true;
-    case BAANDER_ITEM_SAMPLE_RATE: return later(&PlayerHandlers::sampleRate, of, static_cast<int>(value)), true;
+    case BAANDER_ITEM_SAMPLE_RATE: return later(&PlayerHandlers::sampleRate, of, sampleRateOf(value)), true;
     case BAANDER_ITEM_PAUSED: return later(&PlayerHandlers::pauseChanged, of, value != 0), true;
     case BAANDER_ITEM_WAITING: return later(&PlayerHandlers::waitingChanged, of, value != 0), true;
     case BAANDER_ITEM_EXACTNESS: return later(&PlayerHandlers::exactnessChanged), true;

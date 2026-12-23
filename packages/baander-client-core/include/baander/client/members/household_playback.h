@@ -80,7 +80,7 @@ public:
      * while it sleeps. `done` follows the answers.
      */
     void suspend(std::function<void()> done);
-    /** The members can send playback to the device again. Nothing plays by itself. */
+    /** The members can send playback to the device again. What played before does not go on. */
     void resume();
 
 private:
@@ -97,6 +97,7 @@ private:
     void followMember();
     void followPlayers();
     std::optional<PlayingMedia> playing() const;
+    void goOn(const PlayingMedia &earlier);
 
     const Parts parts_;
     GatedPlaybackAdapter player_;

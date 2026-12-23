@@ -218,9 +218,8 @@ TEST_CASE_FIXTURE(Fixture, "A device that may not read its rights gets them with
     CHECK(webSocket.last().gone);
     CHECK(status() == "degraded");
     CHECK(changes.empty());
-    // Without a connection it asks over HTTP too. A refusal there does not begin a third connection.
-    REQUIRE(recoveries() == 2);
-    http.at(http.count() - 2).answer(403);
+    // One refusal tells it for good.
+    CHECK(recoveries() == 1);
     CHECK(ticketsAsked() == 2);
     giveTicket().open();
     subscription = std::string(32, 'c');
@@ -229,6 +228,15 @@ TEST_CASE_FIXTURE(Fixture, "A device that may not read its rights gets them with
     CHECK(changes == std::vector<Names>{{"catalog", "activity", "playlists", "libraries", "lyrics", "recommendations"}});
     clock.advance(14s);
     CHECK(webSocket.count() == 2);
+
+    tell("live.reset", {"catalog"}, 2);
+    CHECK(webSocket.last().gone);
+    clock.advance(5min);
+    CHECK(recoveries() == 1);
+    CHECK(status() == "degraded");
+    giveTicket().open();
+    tell("live.ready", families);
+    CHECK(status() == "current");
 }
 
 TEST_CASE_FIXTURE(Fixture, "Other rights after a loss also name the families they took away")
@@ -385,6 +393,30 @@ TEST_CASE_FIXTURE(Fixture, "A publication that is behind keeps the connection an
     CHECK(status() == "current");
     CHECK(changes.size() == 2);
     CHECK(webSocket.count() == 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "A device that may not read its rights keeps its connection while the publication is behind")
+{
+    becomeCurrent();
+    healthy = false;
+    tell("live.health");
+    for (int minute = 0; minute < 3; ++minute) {
+        for (int i = 0; i < 12; ++i) {
+            clock.advance(5s);
+            if (asked("/api/live/recovery") > 0 && http.last().target().ends_with("/recovery")) {
+                http.last().answer(403);
+                giveTicket().open();
+                tell("live.ready", families);
+            }
+            tell("live.health");
+        }
+    }
+    CHECK(status() == "degraded");
+    // The first refusal tells that only a subscription has them.
+    CHECK(recoveries() == 1);
+    CHECK(webSocket.count() == 2);
+    // Every 30 seconds the screens read what may have changed.
+    CHECK(changes.size() == 6);
 }
 
 TEST_CASE_FIXTURE(Fixture, "A listener may stop or destroy the session")

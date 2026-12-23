@@ -245,13 +245,13 @@ TEST_CASE_FIXTURE(Accepted, "an accepted send that does not play offers to go on
 {
     players["b"].refusal = "audio_codec_unsupported";
     accept();
-    const InterruptedPlayback film{.member = "a", .name = "a", .media = kMovie, .position = 42.5, .resumeText = "Resume a's movie"};
+    const InterruptedPlayback film{.member = "a", .name = "a", .playing = {.media = kMovie, .position = 42.5}, .resumeText = "Resume a's movie"};
     CHECK(sends->failure() == SendFailure{.name = "b", .message = "b's send could not be played (audio_codec_unsupported).", .interrupted = film});
     CHECK(answerTo("b") == "audio_codec_unsupported");
     CHECK(active.id() == "b");
     CHECK(resumed.empty());
 
-    SUBCASE("which gives the device back and starts nothing")
+    SUBCASE("which gives the device back")
     {
         CHECK(sends->resume());
         CHECK_FALSE(sends->failure());
@@ -314,7 +314,34 @@ TEST_CASE_FIXTURE(Fixture, "what a member started at the device is interrupted t
     clock.settle();
     REQUIRE(sends->failure()->interrupted);
     CHECK(*sends->failure()->interrupted
-          == InterruptedPlayback{.member = "a", .name = "a", .media = kEpisode, .position = 7, .resumeText = "Resume a's video"});
+          == InterruptedPlayback{.member = "a", .name = "a", .playing = {.media = kEpisode, .position = 7}, .resumeText = "Resume a's video"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "a member who had come in by a send owes their PIN also after going on with it")
+{
+    REQUIRE(pins.change("a", {}, "1357").ok());
+    send("a");
+    REQUIRE(plays("a"));
+    REQUIRE(sends->showsOnlyPlayer());
+    bool owes = true;
+    SUBCASE("which nobody entered") {}
+    SUBCASE("unless somebody entered it")
+    {
+        CHECK_FALSE(sends->leavePlayer());
+        REQUIRE(sends->enterPin("1357"));
+        owes = false;
+    }
+    players["b"].refusal = "media_unavailable";
+    send("b");
+    REQUIRE(sends->accept());
+    clock.settle();
+    REQUIRE(sends->failure()->interrupted);
+    CHECK(sends->resume());
+    clock.settle();
+    CHECK(active.id() == "a");
+    CHECK(resumed.size() == 1);
+    CHECK(sends->showsOnlyPlayer() == owes);
+    CHECK(sends->duePin().has_value() == owes);
 }
 
 TEST_CASE_FIXTURE(Fixture, "a question ends when nobody waits for its answer")

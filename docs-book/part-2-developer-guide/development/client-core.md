@@ -59,11 +59,16 @@ The player opens every other address itself, outside the app's network. It must 
 server's certificate and name as the app's network does, against the same roots. libmpv checks
 nothing unless the app turns the check on.
 
+The core takes only whole `http` and `https` addresses from the server and from a radio station. libmpv
+would also open a path on the device, or a device of its own such as `av://`.
+
 A video uses the same interface. The player reports the tracks and chapters it found in the
-file, whether it waits for data, and whether the picture is HDR. The core chooses the tracks by
-their stream index and hands over a subtitle file as bytes with a name and its fonts. A player
-that shows no subtitles gets a stream with the subtitle in its picture. The core asks for that
-stream again at the same position when the subtitle or its timing changes.
+file, whether it waits for data, and whether the picture is HDR. The core chooses the tracks of
+an original file by their stream index and hands over a subtitle file as bytes with a name and
+its fonts. A stream that the server made has one picture and one sound, numbered its own way,
+so another sound needs another stream. A player that shows no subtitles gets a stream with the
+subtitle in its picture. The core asks for such streams again at the same position when the
+sound, the subtitle or its timing changes, and when the member's API client is replaced.
 
 The core does not know where the picture goes. The screen, its refresh rate and the window or
 render context are the app's.
@@ -91,7 +96,9 @@ and gives `titleRequest()` to `VideoSession` when `changed` says that the disc s
 ## Watching together
 
 `WatchTogether` in `src/members` is the group of members who watch on a shared device.
-`WatchTogetherReporter` sends the progress of the member who started to the others.
+`WatchTogetherReporter` sends the progress of the member who started to the others. The device belongs
+to the starter's turn, so the group ends when the starter leaves it, signs out or has to approve the
+device again.
 
 `WatchTogetherAccess` asks the server for a title with the account of each member. `look()` is for the
 page of a title and `beforeStart()` for its start, which waits for the answers. `warning()` then names
@@ -116,7 +123,9 @@ other send is refused as busy. The question ends by itself when the server gives
 sender's sign-in ends.
 
 When an accepted send does not play, `failure()` says so. It also holds what the send interrupted, if
-something played. `resume()` gives the device back to that member and emits `resumed`, and starts nothing.
+something played. `resume()` gives the device back to that member and emits `resumed`, and
+`HouseholdPlayback` then goes on with the film, or with the queue and its song, at the last position. A
+member who had come in by a send and whose PIN nobody entered owes it again.
 
 A send does not ask for the sender's PIN, so it opens only the player, and `showsOnlyPlayer()` is true
 for a sender who has one. `duePin()` has that PIN as soon as nothing covers the sender's pages any more:
@@ -328,7 +337,7 @@ offers nobody to send to it.
 The token of a member comes from the device sign-in, and the server refuses it some routes that a
 person's own session may use. One is `/api/live/recovery`, which tells a client after a change of
 rights what it may follow. `LiveUpdates` opens a new connection when it is refused there, since a
-new subscription tells the same.
+new subscription tells the same. It then does not ask that route again until the next `start()`.
 
 ## One thread and one loop
 

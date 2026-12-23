@@ -248,6 +248,31 @@ TEST_CASE("what a member starts plays for their account, and ends with their tur
     CHECK(app.player.items.empty());
 }
 
+TEST_CASE("what a member plays ends with their sign-in")
+{
+    App app;
+    REQUIRE(app.call("members.choose", App::member("a")) == "done");
+    SUBCASE("a film")
+    {
+        REQUIRE(app.call("video.open", App::film()) == "done");
+        REQUIRE(app.plays("Heat"));
+    }
+    SUBCASE("music")
+    {
+        REQUIRE(app.call("queue.start", App::album()) == "done");
+        REQUIRE(app.plays("The song-1"));
+    }
+    app.servers.of("a").intercept = [](const FakePlaybackServer::Request &request) -> std::optional<Reply> {
+        if (request.path != "/api/oauth/token") return Reply{.status = 401, .body = Json::object()};
+        return Reply{.status = 400, .body = Json::object({{"error", "invalid_grant"}})};
+    };
+    CHECK(app.clock.advanceUntil([&] { return app.activeMember().empty(); }, 2min));
+    CHECK(app.player.items.empty());
+    CHECK(app.get("playback")["title"] == Json(""));
+    CHECK(app.get("video")["open"] == Json(false));
+    CHECK(app.get("queue")["tracks"].size() == 0);
+}
+
 TEST_CASE("every member sees the television as a device that plays, on one connection")
 {
     App app;
@@ -391,19 +416,24 @@ TEST_CASE("an accepted send that does not play offers what it interrupted")
     app.setPin("b", "2468");
     REQUIRE(app.call("members.choose", App::member("a")) == "done");
     Json interrupted;
+    std::string next;
     SUBCASE("a film that the member started here")
     {
         REQUIRE(app.call("video.open", App::film()) == "done");
         REQUIRE(app.plays("Heat"));
         app.player.playTo(100);
         interrupted = Json::object({{"member", "a"}, {"name", "a"}, {"position", 100.0}, {"resumeText", "Resume a's movie"}});
+        next = "Heat";
     }
     SUBCASE("music")
     {
         REQUIRE(app.call("queue.start", App::album()) == "done");
         REQUIRE(app.plays("The song-1"));
+        REQUIRE(app.call("playback.next") == "done");
+        REQUIRE(app.plays("The song-2"));
         app.player.playTo(12);
         interrupted = Json::object({{"member", "a"}, {"name", "a"}, {"position", 12.0}, {"resumeText", "Resume a's music"}});
+        next = "The song-2";
     }
     SUBCASE("nothing") {}
     app.send("b", Json::object({{"kind", "podcast"}, {"publicId", "podcast-1"}}));
@@ -412,16 +442,29 @@ TEST_CASE("an accepted send that does not play offers what it interrupted")
     CHECK(app.get("members.send")["failure"] == Json::object({
         {"name", "b"}, {"message", "b's send could not be played (media_unavailable)."}, {"interrupted", interrupted}}));
     CHECK(app.get("members.send")["pin"].isNull());
+    CHECK(app.player.items.empty());
 
     if (interrupted.isNull()) {
         CHECK(app.call("members.resumeInterrupted") == "not_possible");
     } else {
-        SUBCASE("which gives the television back and starts nothing")
+        SUBCASE("which goes on for its member where it was")
         {
             CHECK(app.call("members.resumeInterrupted") == "done");
             CHECK(app.activeMember() == "a");
             CHECK(app.get("members.send")["failure"].isNull());
-            CHECK(app.player.items.empty());
+            REQUIRE(app.plays(next));
+            CHECK(app.player.current().start == doctest::Approx(interrupted["position"].number()));
+            if (next == "Heat") {
+                CHECK(app.progress("b").empty());
+                app.player.playTo(130);
+                REQUIRE(app.call("playback.pause") == "done");
+                CHECK(app.progress("a").back() == "pause 130");
+                return;
+            }
+            const Json queue = app.get("queue");
+            CHECK(queue["tracks"] == App::album()["tracks"]);
+            CHECK(queue["index"] == Json(1));
+            CHECK(queue["name"] == Json("Arrival"));
             return;
         }
         SUBCASE("which somebody dismisses") { CHECK(app.call("members.dismissSendFailure") == "done"); }

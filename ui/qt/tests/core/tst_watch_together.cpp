@@ -51,7 +51,7 @@ private slots:
         group.setPlaybackActive(false);
         QVERIFY(group.lastError().isEmpty());
 
-        QVERIFY(group.leaveMember(u"member-a"_s));
+        QVERIFY(group.leaveMember(u"member-c"_s));
         QCOMPARE(members.size(), 2);
         QVERIFY(group.leaveMember(u"member-b"_s));
         QVERIFY(!group.isWatchingTogether());

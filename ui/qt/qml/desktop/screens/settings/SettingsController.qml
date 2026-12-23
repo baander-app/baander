@@ -16,7 +16,8 @@ Item {
     property var settingsMap: ({})
     readonly property alias settingsLoading: settingsRead.loading
     readonly property alias settingsError: settingsRead.errorMessage
-    readonly property bool settingsLoaded: !root.settingsLoading && root.settingsError.length === 0 && settingsRead.value !== null
+    readonly property bool settingsLoaded: root.settingsRevision > 0 && !root.settingsLoading && root.settingsError.length === 0
+    /** Counts the lists that were shown. */
     property int settingsRevision: 0
 
     property string themeMood: "dark"

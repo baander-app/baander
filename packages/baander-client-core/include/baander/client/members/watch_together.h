@@ -51,7 +51,7 @@ public:
 
     /** The starter cannot leave what plays with their account, but can end the group. */
     bool canLeave(std::string_view member) const;
-    /** Ends the group when one member would be left. The error is for the viewer. */
+    /** Ends the group when its starter leaves or one member would be left. The error is for the viewer. */
     std::expected<void, std::string> leave(std::string_view member);
 
     /** Whether the device plays something now. */
@@ -65,7 +65,7 @@ public:
 
 private:
     bool isPresent(std::string_view member) const;
-    /** Leaves these members in the group. */
+    /** Leaves these members in the group, which ends without its starter: the device is theirs. */
     void keep(std::vector<std::string> members);
 
     MemberStore &store_;

@@ -181,7 +181,7 @@ class AppController : public QObject
 
     Q_PROPERTY(QVariantMap nowPlaying READ nowPlaying NOTIFY nowPlayingChanged)
     Q_PROPERTY(bool playerOpen READ playerOpen NOTIFY playerOpenChanged)
-    Q_PROPERTY(QString playerTitle READ playerTitle NOTIFY playerOpenChanged)
+    Q_PROPERTY(QString playerTitle READ playerTitle NOTIFY playerTitleChanged)
     Q_PROPERTY(QString videoError READ videoError NOTIFY videoErrorChanged)
     Q_PROPERTY(QString playbackCreditWarning READ playbackCreditWarning NOTIFY creditWarningChanged)
     Q_PROPERTY(bool railPinPromptOpen READ railPinPromptOpen NOTIFY railPinChanged)
@@ -397,6 +397,7 @@ signals:
     void creditWarningChanged();
     void nowPlayingChanged();
     void playerOpenChanged();
+    void playerTitleChanged();
     void videoErrorChanged();
     void railPinChanged();
     void nowPlayingRequested();
@@ -505,7 +506,9 @@ private:
     QVariantList seriesEpisodes_;
     QVariantList seriesCredits_;
 
-    /** The error that videoErrorChanged() was emitted for. */
+    /** What the signals of the player were last emitted for. */
+    bool playerOpen_ = false;
+    QString playerTitle_;
     QString videoError_;
     client::Scope scope_;
 };

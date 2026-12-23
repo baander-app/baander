@@ -24,8 +24,8 @@ struct HouseholdPlaybackRules
  *   it may play, or null. `members.acceptSend` and `members.declineSend` answer it.
  * - `failure` with `name` and `message` when a send that was let in did not play, or null. Its `interrupted`
  *   has the `member`, `name`, `position` and `resumeText` of whoever was at something before, or is null.
- *   `members.dismissSendFailure` takes it away, and `members.resumeInterrupted` gives the device back to that
- *   member too. Nothing plays by itself then.
+ *   `members.dismissSendFailure` takes it away. `members.resumeInterrupted` also gives the device back to that
+ *   member and goes on with what they were at.
  * - `playerOnly`: whether the member who uses the device came in by a send and has a PIN that nobody has
  *   entered. The app then shows nothing of theirs but the player.
  * - `pin` with `member` and `name` while that PIN is due, or null. `members.unlock` takes it, and

@@ -357,6 +357,23 @@ TestCase {
         verify(g.page.autoSkipToggle.errorLabel.text.length > 0)
     }
 
+    function test_a_setting_the_server_does_not_list_offers_a_retry() {
+        let listed = [setting("video.autoplay_next_episode", true, null, true)]
+        const f = createPage(baseRoutes({ "GET /api/user/settings": function() { return ok({ data: listed }) } }))
+        const toggle = f.page.autoSkipToggle
+        verify(toggle.unavailable)
+        verify(toggle.retryButton.visible)
+        verify(!f.page.autoplayToggle.unavailable)
+        verify(f.page.subtitleDefaults.showLoadError)
+
+        listed = listed.concat(setting("video.auto_skip_intro", true, true, false))
+        toggle.retryButton.activate()
+        settle(f)
+        verify(!toggle.unavailable)
+        verify(!toggle.retryButton.visible)
+        compare(toggle.checked, true)
+    }
+
     function test_subtitle_defaults_save_language_and_reset() {
         let language = setting("video.subtitle_language", "source", null, "source")
         const routes = baseRoutes({

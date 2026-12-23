@@ -248,16 +248,13 @@ void SendArbitrator::fail(std::string_view reason)
 std::optional<InterruptedPlayback> SendArbitrator::playbackOf(const std::string &memberId) const
 {
     const auto member = members_.find(memberId);
-    const auto playing = playingOf(memberId);
+    auto playing = playingOf(memberId);
     if (!member || !playing) return std::nullopt;
+    playing->position = std::max(0.0, playing->position);
     const std::string &name = member->shownName();
-    return InterruptedPlayback{
-        .member = memberId,
-        .name = name,
-        .media = playing->media,
-        .position = std::max(0.0, playing->position),
-        .resumeText = "Resume " + name + "'s " + wordsFor(playing->media).own,
-    };
+    std::string resumeText = "Resume " + name + "'s " + wordsFor(playing->media).own;
+    return InterruptedPlayback{.member = memberId, .name = name, .playing = *std::move(playing), .resumeText = std::move(resumeText),
+                               .owesPin = unverified_ == memberId};
 }
 
 std::optional<PlayingMedia> SendArbitrator::playingOf(const std::string &memberId) const
@@ -286,7 +283,11 @@ bool SendArbitrator::resume()
     }
     auto dismiss = scope_.callback([this] { dismissFailure(); });
     active_.switchTo(failure_->interrupted->member, scope_.callback([this, playback = *failure_->interrupted](const std::optional<Failure> &failure) {
-        if (!failure) resumed(playback);
+        if (failure) return;
+        if (playback.owesPin && active_.id() == playback.member) unverified_ = playback.member;
+        auto check = scope_.callback([this] { checkPin(); });
+        resumed(playback);
+        check();
     }));
     dismiss();
     return true;

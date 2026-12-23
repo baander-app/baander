@@ -152,7 +152,8 @@ struct Box
         , arbitrator(fixture.store, active, sessions, fixture.pins, group)
     {
         scope.connect(arbitrator.core().resumed, [this](const baander::client::InterruptedPlayback &playback) {
-            resumed.append(toQt(playback.member + ' ' + playback.media["publicId"].string()) + u' ' + QString::number(playback.position));
+            resumed.append(toQt(playback.member + ' ' + playback.playing.media["publicId"].string()) + u' '
+                           + QString::number(playback.playing.position));
         });
         sessions.setWebSocketUrl(server.webSocketUrl());
         sessions.start();

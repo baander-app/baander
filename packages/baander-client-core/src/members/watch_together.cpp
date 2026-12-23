@@ -81,11 +81,9 @@ std::expected<void, std::string> WatchTogether::leave(std::string_view member)
 
 void WatchTogether::keep(std::vector<std::string> members)
 {
-    if (members.size() < 2) return end();
+    if (members.size() < 2 || !std::ranges::contains(members, starter_)) return end();
     members_ = std::move(members);
-    const bool starterLeft = !contains(starter_);
-    if (starterLeft) starter_ = members_.front();
-    changed({.members = true, .starter = starterLeft});
+    changed({.members = true});
 }
 
 void WatchTogether::setPlaying(bool playing)

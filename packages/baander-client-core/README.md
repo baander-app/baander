@@ -295,12 +295,12 @@ again after a failure.
 | `members.unlock` | `member`, `pin` | nothing. The member uses the device as after `members.choose`. A wrong PIN fails with `pin_wrong`; the fifth one in a row and all others for a minute fail with `pin_locked` |
 | `members.leave` | | nothing. Nobody uses the device then |
 | `members.acceptSend`, `members.declineSend` | | nothing. A yes ends what plays, and the device is the sender's |
-| `members.resumeInterrupted` | | nothing. The device goes back to the member whose playback a failed send ended. Nothing plays by itself |
+| `members.resumeInterrupted` | | nothing. The device goes back to the member whose playback a failed send ended, which goes on from its last position |
 | `members.dismissSendFailure` | | nothing. `failure` is null then |
 | `members.leavePlayer` | | nothing. It closes the video player and lets music go on. While `playerOnly` is true it fails with `pin_needed` instead, and `pin` is set |
 | `members.cancelPin` | | nothing. The player goes on, or the member's turn ends when none is open |
 | `together.start` | `members`, a list with `member` and, for those who have one, `pin`; `starter`, whose pages are shown, or the first one | nothing. A failure about one member has their id as its `reason` |
-| `together.leave`, `together.end` | `member` | nothing |
+| `together.leave`, `together.end` | `member` | nothing. A group without its starter ends |
 | `together.look` | `titleKind` and `titleId` of the page that is shown | nothing: `together` says who cannot see it |
 | `members.setPin` | `pin`, and `current` when there is one | nothing. It is the PIN of the member who uses the device |
 | `members.signOut` | `member` | nothing. The member's sign-in ends at the server, and what is stored of them goes |
@@ -409,7 +409,7 @@ again after a failure.
 | `downloads.fetch` | `downloadId` | nothing. It saves the file to this computer, or goes on with a failed transfer |
 | `downloads.hide` | `downloadId` | nothing. The row stays away until the next sign-in or the next time the list opens |
 | `downloads.retry` | `downloadId` | `id`, another one when the source has changed |
-| `downloads.delete` | `downloadId` | nothing. It deletes the file here and the server's copy |
+| `downloads.delete` | `downloadId` | nothing. It deletes the file here and the server's copy. Signed out it deletes only the file, and does not fetch by itself what the server still has |
 | `downloads.choices` | `video` | what the server offers this computer |
 | `downloads.form` | `choices`; `form` as it was, or nothing for a new one; `preset` to fill it, `change` with the members that a person changed | the form, see below, without asking the server |
 | `downloads.create` | `video`; `selection` or `presetId`; `deviceId` for another device; `title`, `titleKind`, `titleId` | `id`, `message` to show or an empty one, and whether it is a `problem`. This computer is registered with its first download |

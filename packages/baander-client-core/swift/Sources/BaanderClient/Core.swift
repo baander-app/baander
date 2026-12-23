@@ -17,7 +17,8 @@ final class Core {
     let player: (any MediaPlaying)?
     /// Nil once the client has ended.
     private(set) var client: OpaquePointer?
-    private var receivers: [Int64: Receiver] = [:]
+    /// What still waits: a call for its one answer, a watch for the failure that ends it.
+    private var receivers: [Int64: (receive: Receiver, isWatch: Bool)] = [:]
     private var keys: [Int64: any PrivateKey] = [:]
     private var fillings: [RequestID: Filling] = [:]
     private var wakeUp: Task<Void, Never>?
@@ -59,7 +60,7 @@ final class Core {
         wakeUp?.cancel()
         let left = receivers.values
         receivers = [:]
-        for receiver in left { receiver(.failure(.ended)) }
+        for receiver in left { receiver.receive(.failure(.ended)) }
     }
 
     func start(_ name: String, _ parameters: Data, watch: Bool, receiver: @escaping Receiver) -> Int64 {
@@ -70,7 +71,7 @@ final class Core {
         let id = Data(name.utf8).withBytes { name in
             parameters.withBytes { watch ? baander_client_watch(client, name, $0) : baander_client_call(client, name, $0) }
         }
-        receivers[id] = receiver
+        receivers[id] = (receiver, watch)
         return id
     }
 
@@ -86,7 +87,7 @@ final class Core {
                 }
             }
         }
-        receivers[id] = receiver
+        receivers[id] = (receiver, false)
         return id
     }
 
@@ -104,9 +105,10 @@ final class Core {
     func received(_ id: Int64, _ result: Result<Value, ClientFailure>) {
         if case .failure(let failure) = result {
             if id == 0 { services.log(failure.message) }
-            receivers.removeValue(forKey: id)?(result)
-        } else {
-            receivers[id]?(result)
+            receivers.removeValue(forKey: id)?.receive(result)
+        } else if let receiver = receivers[id] {
+            if !receiver.isWatch { receivers[id] = nil }
+            receiver.receive(result)
         }
     }
 

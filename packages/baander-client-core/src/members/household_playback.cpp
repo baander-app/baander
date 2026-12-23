@@ -42,6 +42,7 @@ HouseholdPlayback::HouseholdPlayback(const Parts &parts)
         step([this] { followMember(); });
     });
 
+    scope_.connect(parts_.sends.resumed, [this](const InterruptedPlayback &earlier) { goOn(earlier.playing); });
     scope_.connect(parts_.players.music.changed, [this](const MusicChange &change) {
         if (change.state) followPlayers();
     });
@@ -130,12 +131,32 @@ std::optional<PlayingMedia> HouseholdPlayback::playing() const
     const bool opens = players.videoSession.state() == VideoSession::State::Loading;
     if (opens || (isInUse(players.video.state()) && !players.video.isPresentation())) {
         return PlayingMedia{.media = videoMedia(title.videoId, title.titleKind, title.titleId),
-                            .position = opens ? title.startPosition : players.video.position()};
+                            .position = opens ? title.startPosition : players.video.position(),
+                            .video = title};
     }
     if (!isInUse(players.music.state()) || players.music.radio()) return std::nullopt;
     const std::string song = players.music.currentTrack()["publicId"].string();
     if (song.empty()) return std::nullopt;
-    return PlayingMedia{.media = Json::object({{"kind", "song"}, {"publicId", song}}), .position = players.music.position()};
+    return PlayingMedia{.media = Json::object({{"kind", "song"}, {"publicId", song}}),
+                        .position = players.music.position(),
+                        .queue = players.queue.state()};
+}
+
+void HouseholdPlayback::goOn(const PlayingMedia &earlier)
+{
+    if (!on_) return;
+    if (!earlier.video) {
+        const QueueState &queue = earlier.queue;
+        // The player keeps the name of a queue that is there already.
+        parts_.players.queue.restore(queue.sourceId, queue.sourceTitle, queue.tracks, queue.currentIndex);
+        parts_.players.music.startQueue(queue.tracks, queue.currentIndex, earlier.position, false);
+        return;
+    }
+    VideoRequest request = *earlier.video;
+    request.requestId.clear();
+    request.startPosition = earlier.position;
+    request.startPaused = false;
+    playVideo(request);
 }
 
 // What a member starts and leaves

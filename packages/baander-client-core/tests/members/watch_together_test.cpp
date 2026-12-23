@@ -106,17 +106,20 @@ TEST_CASE("the starter stays while something plays, and two are needed to go on"
     f.group.setPlaying(false);
     REQUIRE(f.group.start({"alice", "ben", "cara"}));
     f.takeChanges();
-    REQUIRE(f.group.leave("alice"));
-    CHECK(f.group.starter() == "ben");
-    CHECK(f.takeChanges() == std::vector{WatchTogetherChange{.members = true, .starter = true}});
-
     f.group.setPlaying(true);
+    REQUIRE(f.group.leave("ben"));
     f.takeChanges();
     REQUIRE(f.group.leave("cara"));
     CHECK_FALSE(f.group.isActive());
     CHECK(f.group.starter().empty());
     CHECK_FALSE(f.group.isPlaying());
     CHECK(f.takeChanges() == std::vector{kAll});
+
+    REQUIRE(f.group.start({"alice", "ben", "cara"}));
+    f.takeChanges();
+    REQUIRE(f.group.leave("alice"));
+    CHECK_FALSE(f.group.isActive());
+    CHECK(f.takeChanges() == std::vector{WatchTogetherChange{.members = true, .starter = true}});
     f.group.end();
     CHECK(f.takeChanges().empty());
 }
@@ -127,16 +130,28 @@ TEST_CASE("a member who is removed or has to approve the device again leaves the
     REQUIRE(f.group.start({"alice", "ben", "cara"}));
     f.group.setPlaying(true);
     f.takeChanges();
-    REQUIRE(f.store.setNeedsApproval("alice", true));
-    CHECK(f.group.members() == Names{"ben", "cara"});
-    CHECK(f.group.starter() == "ben");
+    REQUIRE(f.store.setNeedsApproval("ben", true));
+    CHECK(f.group.members() == Names{"alice", "cara"});
+    CHECK(f.group.starter() == "alice");
     CHECK(f.group.isPlaying());
-    CHECK(f.takeChanges() == std::vector{WatchTogetherChange{.members = true, .starter = true}});
-    REQUIRE(f.store.setNeedsApproval("alice", false));
+    CHECK(f.takeChanges() == std::vector{WatchTogetherChange{.members = true}});
+    REQUIRE(f.store.setNeedsApproval("ben", false));
     CHECK(f.takeChanges().empty());
-    REQUIRE(f.store.remove("cara"));
-    CHECK_FALSE(f.group.isActive());
-    CHECK(f.takeChanges() == std::vector{kAll});
+    SUBCASE("which ends when one is left")
+    {
+        REQUIRE(f.store.remove("cara"));
+        CHECK_FALSE(f.group.isActive());
+        CHECK(f.takeChanges() == std::vector{kAll});
+    }
+    SUBCASE("which ends without its starter")
+    {
+        REQUIRE(f.group.start({"alice", "ben", "cara"}));
+        f.group.setPlaying(true);
+        f.takeChanges();
+        REQUIRE(f.store.setNeedsApproval("alice", true));
+        CHECK_FALSE(f.group.isActive());
+        CHECK(f.takeChanges() == std::vector{kAll});
+    }
 }
 
 TEST_CASE("the starter's reports go out for the others who can open the title")

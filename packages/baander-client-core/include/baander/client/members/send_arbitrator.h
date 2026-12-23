@@ -9,6 +9,8 @@
 #include "baander/client/members/member_live_sessions.h"
 #include "baander/client/members/pin_store.h"
 #include "baander/client/members/watch_together.h"
+#include "baander/client/playback/playback_queue.h"
+#include "baander/client/playback/video_playback.h"
 
 #include <cstdint>
 #include <functional>
@@ -32,11 +34,17 @@ struct SendQuestion
     friend bool operator==(const SendQuestion &, const SendQuestion &) = default;
 };
 
-/** What plays on the device, in the playback protocol's form, and where it is. */
+/** What plays on the device and where it is. */
 struct PlayingMedia
 {
+    /** In the playback protocol's form. */
     Json media;
     double position = 0;
+    /** What starts it again: the request of a video, or the queue that the song is in. */
+    std::optional<VideoRequest> video{};
+    QueueState queue{};
+
+    friend bool operator==(const PlayingMedia &, const PlayingMedia &) = default;
 };
 
 /** What a member was at when another one took over. */
@@ -44,10 +52,11 @@ struct InterruptedPlayback
 {
     std::string member;
     std::string name;
-    Json media;
-    double position = 0;
+    PlayingMedia playing;
     /** What the choice to go on with it says. */
     std::string resumeText;
+    /** They had come in by a send themselves, and nobody has entered their PIN. */
+    bool owesPin = false;
 
     friend bool operator==(const InterruptedPlayback &, const InterruptedPlayback &) = default;
 };
@@ -133,7 +142,7 @@ public:
     Signal<> pinChanged;
     /** A send plays or asks now, so the screen has to be on. */
     Signal<> wanted;
-    /** The interrupted member uses the device again. Nothing plays by itself. */
+    /** The interrupted member uses the device again, so that what they were at can go on. */
     Signal<const InterruptedPlayback &> resumed;
 
 private:

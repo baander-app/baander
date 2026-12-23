@@ -1,4 +1,4 @@
-import BaanderClient
+@testable import BaanderClient
 import Foundation
 import Testing
 
@@ -69,6 +69,23 @@ struct BaanderClientTests {
         #expect(albums.rows.map(\.title) == ["Gold"])
         #expect(services.network.requests.last { $0.url.contains("/api/albums") }?.headers.contains { $0.name == "DPoP" } == true)
         #expect(services.keys.keys.count == 1)
+    }
+
+    @Test func aCallLeavesNothingBehind() async {
+        final class Screen {}
+        serve()
+        let core = Core(services: services, household: nil)
+        weak var left: Screen?
+        await withCheckedContinuation { answered in
+            let screen = Screen()
+            left = screen
+            _ = core.start("session", Data(), watch: false) { result in
+                withExtendedLifetime(screen) { #expect(throws: Never.self) { try result.get() } }
+                answered.resume()
+            }
+        }
+        #expect(left == nil)
+        core.end()
     }
 
     @Test func aWatchGivesThePresentValueAndEachChange() async throws {

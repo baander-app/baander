@@ -81,6 +81,8 @@ private:
         std::vector<std::string> pending;
         bool ready = false;
         bool degraded = false;
+        /** The route is closed to the token of an approved device, which learns its authority from a subscription only. */
+        bool recoveryRefused = false;
         milliseconds retryDelay = kFirstRetry;
     };
 
@@ -89,6 +91,7 @@ private:
     void receive(const Json &json);
     void recover();
     void recovered(const ApiAnswer &answer);
+    void subscribeAnew();
     void cancelRecovery();
     void accept(const LiveAuthority &authority);
     /** Emits the state when it has changed, then the affected families. */

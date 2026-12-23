@@ -46,6 +46,8 @@ LiveUpdates::LiveUpdates(Loop &loop, ApiClient &api, LiveSocket &socket)
     , fallback_(loop, [this] {
         if (state_.status == LiveStatus::Current) return;
         session_.degraded = true;
+        // The subscription keeps the authority current; what its hints have not named yet is read again.
+        if (session_.recoveryRefused && session_.ready && !session_.subscriptionId.empty()) return publish(session_.authority.families);
         recover();
     })
 {
@@ -141,6 +143,7 @@ void LiveUpdates::recover()
 {
     cancelRecovery();
     session_.ready = false;
+    if (session_.recoveryRefused) return subscribeAnew();
     recovery_ = api_.send(getRequest("/api/live/recovery"), sessionScope_.callback([this](const ApiAnswer &answer) { recovered(answer); }));
     publish();
 }
@@ -151,12 +154,22 @@ void LiveUpdates::recovered(const ApiAnswer &answer)
     const auto authority = answer.ok() ? parseLiveRecovery(answer.json()) : std::nullopt;
     if (authority) return accept(*authority);
     session_.degraded = true;
-    // The route is closed to the token of an approved device. A new subscription tells the same.
-    if (answer.status == 403 && socket_.isConnected()) return socket_.reconnectNow();
+    if (answer.status == 403) {
+        session_.recoveryRefused = true;
+        return subscribeAnew();
+    }
     // Up to twice the delay, so that the clients of a restarted server do not return at once.
     retry_.start(std::min<milliseconds>(kLongestRetry, session_.retryDelay + loop_.randomBelow(session_.retryDelay)));
     session_.retryDelay = std::min<milliseconds>(kLongestRetry, session_.retryDelay * 2);
     publish();
+}
+
+void LiveUpdates::subscribeAnew()
+{
+    session_.degraded = true;
+    // Without a connection the socket is getting one already.
+    if (socket_.isConnected()) socket_.reconnectNow();
+    else publish();
 }
 
 void LiveUpdates::cancelRecovery()

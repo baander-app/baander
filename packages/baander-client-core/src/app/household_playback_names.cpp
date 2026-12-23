@@ -29,7 +29,7 @@ Json sendOf(const SendArbitrator &sends)
             interrupted = Json::object({
                 {"member", earlier->member},
                 {"name", earlier->name},
-                {"position", earlier->position},
+                {"position", earlier->playing.position},
                 {"resumeText", earlier->resumeText},
             });
         }

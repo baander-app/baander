@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <stdexcept>
 
 using namespace baander::client;
@@ -564,6 +565,8 @@ TEST_CASE_FIXTURE(Fixture, "what the player reports arrives in the next run")
     report(BAANDER_ITEM_FRAME_RATE, 24);
     report(BAANDER_ITEM_HDR, 1);
     report(BAANDER_ITEM_PASSTHROUGH, 1);
+    report(BAANDER_ITEM_SAMPLE_RATE, std::numeric_limits<double>::quiet_NaN());
+    report(BAANDER_ITEM_ENDED, std::numeric_limits<double>::infinity());
     CHECK(report(0) == BAANDER_MISSING);
     CHECK(report(99) == BAANDER_MISSING);
     const std::array outputs{baander_audio_output{bytes("hdmi"), bytes("Television")}, baander_audio_output{bytes("usb"), bytes("Headphones")}};
@@ -580,7 +583,7 @@ TEST_CASE_FIXTURE(Fixture, "what the player reports arrives in the next run")
     CHECK(said == std::vector<std::string>{
         "started 7", "settled 7", "position 7 61", "duration 7 200", "sampleRate 7 44100", "pauseChanged 7 1", "waitingChanged 7 1",
         "exactnessChanged", "bufferWanted 7", "bufferGrew 7", "bufferFailed 7", "ended 7 0", "ended 7 1", "ended 7 2",
-        "buffered 7 90", "frameRate 7 24", "hdrChanged 7 1", "passthroughChanged 7 1", "hdmi=Television", "usb=Headphones", "contents 7"});
+        "buffered 7 90", "frameRate 7 24", "hdrChanged 7 1", "passthroughChanged 7 1", "sampleRate 7 0", "ended 7 1", "hdmi=Television", "usb=Headphones", "contents 7"});
     CHECK(contents == ItemContents{
         .audioTracks = {{.key = "1", .index = 1, .language = "en", .title = "Director", .codec = "aac", .channels = 6,
                          .isDefault = true, .isCommentary = true}},
@@ -592,7 +595,7 @@ TEST_CASE_FIXTURE(Fixture, "what the player reports arrives in the next run")
     app.client->player()->setHandlers({});
     report(BAANDER_ITEM_STARTED);
     app.run();
-    CHECK(said.size() == 21);
+    CHECK(said.size() == 23);
 }
 
 TEST_CASE_FIXTURE(Fixture, "a request fills a buffer of the player")

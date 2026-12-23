@@ -516,6 +516,8 @@ void AppController::setDesktopMode(bool desktop)
     // play as the desktop account.
     household_->setOn(!desktop);
     if (desktop) playForDesktop();
+    // The play history names the mode.
+    musicEngine_.setLocalPlayback(desktop);
     if (!desktop && activeMember_.hasActiveMember()) {
         homeModel_.reload();
         titlePages_.loadPages();
@@ -616,8 +618,14 @@ void AppController::connectPlayback()
     scope_.connect(nowPlaying_->changed, [this] { emit nowPlayingChanged(); });
     scope_.connect(playbackCommands_.musicStarted, [this] { emit nowPlayingRequested(); });
     scope_.connect(coordinator_->changed, [this] {
-        const bool newError = std::exchange(videoError_, videoError()) != videoError_;
-        emit playerOpenChanged();
+        const bool isOpen = playerOpen();
+        const QString title = playerTitle();
+        const QString error = videoError();
+        const bool newOpen = std::exchange(playerOpen_, isOpen) != isOpen;
+        const bool newTitle = std::exchange(playerTitle_, title) != title;
+        const bool newError = std::exchange(videoError_, error) != error;
+        if (newTitle) emit playerTitleChanged();
+        if (newOpen) emit playerOpenChanged();
         if (newError) emit videoErrorChanged();
     });
 }

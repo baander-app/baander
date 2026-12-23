@@ -52,7 +52,7 @@ public:
     QString failureSenderName() const { return toQt(failure().name); }
     QString failureMessage() const { return toQt(failure().message); }
     QString previousMemberName() const { return toQt(interrupted().name); }
-    double previousPosition() const { return interrupted().position; }
+    double previousPosition() const { return interrupted().playing.position; }
     /** Empty when nothing played before. */
     QString resumeText() const { return toQt(interrupted().resumeText); }
 
