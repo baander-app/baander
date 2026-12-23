@@ -29,10 +29,22 @@ std::size_t whiteSpaceAt(std::string_view text)
     return text.size() >= 3 && text.starts_with("\xE2\x80") && static_cast<unsigned char>(text[2]) <= 0x8A ? 3 : 0;
 }
 
+/** The bytes of a C1 control, or of one that changes the direction of the text and could show another extension. */
+std::size_t invisibleAt(std::string_view text)
+{
+    const auto byte = [text](std::size_t index) { return static_cast<unsigned char>(text[index]); };
+    if (text.size() >= 2 && byte(0) == 0xC2 && byte(1) >= 0x80 && byte(1) <= 0x9F) return 2;
+    if (text.size() < 3 || byte(0) != 0xE2) return 0;
+    const bool isEmbedding = byte(1) == 0x80 && byte(2) >= 0xAA && byte(2) <= 0xAE;
+    const bool isIsolate = byte(1) == 0x81 && byte(2) >= 0xA6 && byte(2) <= 0xA9;
+    return isEmbedding || isIsolate ? 3 : 0;
+}
+
 /** The bytes at the start of the text that become one space in a name. */
 std::size_t gapAt(std::string_view text)
 {
     if (isForbidden(text.front())) return 1;
+    if (const std::size_t length = invisibleAt(text); length > 0) return length;
     if (text.starts_with("..")) return std::min(text.find_first_not_of('.'), text.size());
     return whiteSpaceAt(text);
 }
@@ -93,11 +105,16 @@ std::string_view extensionOf(std::string_view fileName)
     return dot == std::string_view::npos ? std::string_view() : fileName.substr(dot + 1);
 }
 
-std::string mediaExtension(std::string_view fileName, bool original)
+std::string_view stemOf(std::string_view fileName)
 {
-    constexpr std::array<std::string_view, 5> kKnown{"mp4", "m4v", "mov", "mkv", "webm"};
+    return fileName.substr(0, fileName.rfind('.'));
+}
+
+std::string videoExtension(std::string_view fileName)
+{
+    constexpr std::array<std::string_view, 7> kContainers{"mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv"};
     const std::string extension = lowered(extensionOf(fileName));
-    return original && std::ranges::contains(kKnown, extension) ? extension : std::string(kKnown.front());
+    return std::ranges::contains(kContainers, extension) ? extension : std::string();
 }
 
 std::string safeFileStem(const Files &files, std::string_view title)

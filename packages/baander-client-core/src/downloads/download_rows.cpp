@@ -1,5 +1,6 @@
 #include "baander/client/downloads/download_rows.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/downloads/download_text.h"
 #include "baander/client/downloads/transfers.h"
 #include "baander/client/library/media_facts.h"
@@ -101,7 +102,7 @@ std::string statusText(std::string_view state, const Json &server, const Downloa
     if (state == "preparing") return stageText(server["stage"].string()) + " · " + std::to_string(server["progressPercent"].integer()) + '%';
     if (state == "paused") return downloadReason(reason.empty() ? "live_playback" : reason);
     if (state == "elsewhere") return "That device fetches the file itself";
-    if (state == "transferring") return receivedText(*local);
+    if (state == "transferring") return (local->failure.empty() ? "" : "Waiting for the connection at ") + receivedText(*local);
     if (state == "transferPaused") return pauseText(local->pauseReason) + (local->sizeBytes > 0 ? " at " + receivedText(*local) : "");
     if (state == "transferFailed") return transferFailureText(local->failure);
     if (state == "missing") return "The file is no longer in " + local->folder;
@@ -146,6 +147,7 @@ Json actionsOf(std::string_view state, const Json &server)
 std::string titleOf(const KnownDownload &download)
 {
     if (!download.title.empty()) return download.title;
+    if (std::string name = titleInItem(download.server).name; !name.empty()) return name;
     if (download.local != nullptr && !download.local->title.name.empty()) return download.local->title.name;
     const std::string video = download.local != nullptr ? download.local->videoId : download.server["video"].string();
     return video.empty() ? "A deleted video" : "Video " + video;
@@ -181,6 +183,21 @@ Json describeDevice(const Json &device, std::string_view installationId)
     const std::string id = device["publicId"].string();
     const std::string name = device["name"].string();
     return Json::object({{"publicId", id}, {"name", name.empty() ? id : name}, {"isThis", device["deviceId"].string() == installationId}});
+}
+
+DownloadTitle titleInItem(const Json &server)
+{
+    const Json &title = server["title"];
+    const std::string kind = title["kind"].string();
+    const std::string id = title["id"].string();
+    const auto season = maybeInt(title["seasonNumber"]);
+    const auto episode = maybeInt(title["episodeNumber"]);
+    const bool canBeReported = isOneOf(kind, {"movie", "episode", "extra"}) && isServerId(id);
+    return {
+        .kind = canBeReported ? kind : std::string(),
+        .id = canBeReported ? id : std::string(),
+        .name = dotted({title["series"].string(), season && episode ? episodeLabel(season, episode) : std::string(), title["name"].string()}),
+    };
 }
 
 bool isKeptByServer(const Json &server)

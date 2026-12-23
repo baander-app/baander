@@ -3,6 +3,8 @@
 #include "baander/client/api/fetch.h"
 #include "baander/client/base/text.h"
 
+#include <utility>
+
 namespace baander::client {
 
 namespace {
@@ -77,8 +79,11 @@ std::string label(const std::string &title, const std::string &language, const s
                   std::vector<std::string> details)
 {
     std::string name(trimmed(title));
-    if (name.empty()) name = uppered(trimmed(language));
+    std::string code = uppered(trimmed(language));
+    if (name.empty()) name = std::exchange(code, {});
     if (name.empty()) name = key;
+    // `und` is what a file says of a track whose language nobody stated.
+    if (!code.empty() && code != "UND" && code != uppered(name)) details.insert(details.begin(), std::move(code));
     details.insert(details.begin(), std::move(name));
     return join(details, " · ");
 }

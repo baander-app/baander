@@ -170,6 +170,26 @@ private slots:
         QCOMPARE(audio.value(u"channels"_s).toString(), u"7.1"_s);
     }
 
+    void theTracksOfAnMp4HaveTheirTitlesAndNoCover()
+    {
+        const auto name = [](const QString &text) { return QVariantMap{{u"handler_name"_s, u"SoundHandler"_s}, {u"name"_s, text}}; };
+        const QVariantList normalized = normalizeTrackList({
+            QVariantMap{{u"id"_s, 1}, {u"type"_s, u"video"_s}, {u"ff-index"_s, 4}, {u"codec"_s, u"mjpeg"_s},
+                        {u"image"_s, true}, {u"albumart"_s, true}},
+            QVariantMap{{u"id"_s, 2}, {u"type"_s, u"video"_s}, {u"ff-index"_s, 0}, {u"codec"_s, u"hevc"_s}, {u"selected"_s, true}},
+            QVariantMap{{u"id"_s, 1}, {u"type"_s, u"audio"_s}, {u"ff-index"_s, 1}, {u"metadata"_s, name(u"Comments"_s)}},
+            QVariantMap{{u"id"_s, 2}, {u"type"_s, u"audio"_s}, {u"ff-index"_s, 2}, {u"title"_s, u"Music"_s},
+                        {u"metadata"_s, name(u"Other"_s)}},
+            QVariantMap{{u"id"_s, 1}, {u"type"_s, u"sub"_s}, {u"ff-index"_s, 3},
+                        {u"metadata"_s, QVariantMap{{u"handler_name"_s, u"SubtitleHandler"_s}}}},
+        });
+        QStringList titles;
+        for (const QVariant &track : normalized) titles.append(track.toMap().value(u"title"_s).toString());
+        QCOMPARE(titles, (QStringList{QString(), u"Comments"_s, u"Music"_s, QString()}));
+        QCOMPARE(normalized.first().toMap().value(u"codec"_s).toString(), u"hevc"_s);
+        QCOMPARE(mpvTrackIdForStreamIndex(normalized, u"video"_s, 0), 2);
+    }
+
     void downloadsAreLimitedToWhatMpvDecodesAndTheDisplayShows()
     {
         const OutputCapabilities hdr{.compositorColorManagement = true, .vulkan = true};

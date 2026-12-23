@@ -142,7 +142,7 @@ movies, the sidebar, the layout and the theme, so those names fail there with it
 | `people.person`, `people.credits` | The person `personId`, and a list of the works of a `kind`, with `q` |
 | `viewing.continueWatching` | A list of what the member has begun, with `kind` for movies or episodes only. A row goes when its time runs out |
 | `viewing.upNext` | A list of the next episodes to watch |
-| `downloads.list` | The downloads of the server and the files of this computer, one row for both, see below. `value` has `devices`, each with `publicId`, `name` and `isThis`, and `problem`, a sentence when a finished file could not be fetched by itself. Offline it has the files of this computer |
+| `downloads.list` | The downloads of the server and the files of this computer, one row for both, see below. `value` has `devices`, each with `publicId`, `name` and `isThis`, and `problem`, a sentence when a finished file could not be fetched by itself. Offline it has the files of this computer. While an account is signed in, the core reads the list without a watch as well, to fetch what the server has finished for this computer |
 | `downloads.storage` | `folder`, `storedText`, `freeText` |
 | `downloads.presets` | The presets of the device `deviceId`, or of this computer without one. `value` has `devices` and the `defaultPreset`, or null |
 | `downloads.estimate` | For `video` and `selection`: `text`, `estimatedBytes`, `qualityText`, and `spaceText`, a sentence when the folder has no room for it. While it is `loading`, `text` says how far the server is |
@@ -233,7 +233,7 @@ hidden, and returns when the server refuses to delete it.
 | `state`, `stateText`, `statusText` | `queued`, `preparing`, `paused`, `failed`, `expired`, `cancelled`, `released`, `toFetch` or `elsewhere` for the server's part; `transferring`, `verifying`, `transferPaused`, `transferFailed`, `missing` or `saved` for the file here; its words, and what there is to say of it |
 | `failed`, `progress` | whether `statusText` is about a failure, and a number from 0 to 1, or null |
 | `factsText`, `addedAt`, `keptUntil` | its size, choices, quality and device, and two times; `keptUntil` is empty when the server names none |
-| `actions` | what can be done, each with `name` and `label`: `play`, `reveal`, `pause` and `resume` are the app's; `fetch`, `retryTransfer`, `retry`, `dismiss` and `delete` are the operations below |
+| `actions` | what can be done, each with `name` and `label`: `play`, `reveal` and `pause` are the app's; `fetch`, `resume` and `retryTransfer` are `downloads.fetch`; `retry`, `dismiss` and `delete` are the operations below |
 | `cancels`, `deleteText` | whether deleting it stops the server's work, and the sentence that asks before |
 | `busy` | whether an operation on it is on its way |
 
@@ -405,13 +405,13 @@ again after a failure.
 | `equalizer.checkOutput` | the same | nothing, or what `equalizer.assignOutput` would refuse |
 | `equalizer.removeOutput` | `publicId` | the server's answer |
 | `viewing.setWatched` | `kind` (`movie`, `episode`, `season` or `series`), `publicId`, `watched` | what the server answers. Every state that shows the title has the change at once |
-| `downloads.fetch` | `downloadId` | nothing. It saves the file to this computer, or goes on with a failed transfer |
+| `downloads.fetch` | `downloadId` | nothing. It saves the file to this computer, or goes on with a paused or failed transfer at the address that the server names now |
 | `downloads.hide` | `downloadId` | nothing. The row stays away until the next sign-in or the next time the list opens |
 | `downloads.retry` | `downloadId` | `id`, another one when the source has changed |
 | `downloads.delete` | `downloadId` | nothing. It deletes the file here and the server's copy. Signed out it deletes only the file, and does not fetch by itself what the server still has |
 | `downloads.choices` | `video` | what the server offers this computer |
 | `downloads.form` | `choices`; `form` as it was, or nothing for a new one; `preset` to fill it, `change` with the members that a person changed | the form, see below, without asking the server |
-| `downloads.create` | `video`; `selection` or `presetId`; `deviceId` for another device; `title`, `titleKind`, `titleId` | `id`, `message` to show or an empty one, and whether it is a `problem`. This computer is registered with its first download |
+| `downloads.create` | `video`; `selection` or `presetId`; `deviceId` for another device; `title`, `titleKind`, `titleId` | `id`, `message` to show or an empty one, and whether it is a `problem`. This computer is registered with its first download. The same request after one without an answer has its `requestId`, so that the server starts one download |
 | `downloads.savePreset` | `name`, `isDefault`, `choices` (the `presetChoices` of a form), `deviceId` for another device | the preset |
 | `downloads.changePreset` | `presetId`, `name` or `isDefault`, `deviceId` for another device | the preset |
 | `downloads.deletePreset` | `presetId`, `deviceId` for another device | nothing |
@@ -455,10 +455,11 @@ again after a failure.
 
 | Member | Value |
 |---|---|
-| `form` | the entries: `original`, `resolution`, `videoCodec`, `rateMode`, `qualityLevel`, `bitrateText`, `sizeText`, `keepHdr`, `audioStreams`, `subtitleKey`, `burnIn`, and `presetId` while a preset is in use. A change that does not name `presetId` empties it |
+| `form` | the entries: `original`, `resolution`, `videoCodec`, `rateMode`, `qualityLevel`, `bitrateText`, `sizeText`, `keepHdr`, `audioStreams`, `subtitles` (the keys of the tracks to put in the file, the default one first), `burnInSubtitle` (a key, or an empty text), and `presetId` while a preset is in use. A change that does not name `presetId` empties it |
 | `rateMode` | the one in use, which is another than the form's when the codec does not allow that |
-| `resolutions`, `codecs`, `rateModes`, `subtitles`, `qualityLevels` | options with `value`, `label` and `available`. `resolutionsNotes`, `codecsNotes` and `rateModesNotes` have a line for each reason why some are refused |
+| `resolutions`, `codecs`, `rateModes`, `qualityLevels`, `burnInTracks` | options with `value`, `label` and `available`. `burnInTracks` has every subtitle and begins with none; it is empty when the video has no subtitles. `resolutionsNotes`, `codecsNotes` and `rateModesNotes` have a line for each reason why some are refused |
 | `audioTracks` | each with `streamIndex` and `label` |
+| `subtitleTracks` | the text subtitles, each with `key` and `label`. `subtitleTracksNotes` names those that can only be burned in |
 | `originalAvailable`, `originalNote`, `hdrAvailable`, `hdrNote` | whether the choice can be made, and what to say of it |
 | `selection`, `problem` | what `downloads.create` and `downloads.estimate` take, or null and what is missing |
 | `presetChoices` | what a preset would save, or null |

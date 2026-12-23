@@ -71,9 +71,8 @@ FocusScope {
     function act(row, action) {
         if (action === "play") root.controller.playDownload(root.downloads.download(row.id));
         else if (action === "pause") root.downloads.pause(row.id);
-        else if (action === "resume") root.downloads.resume(row.id);
         else if (action === "reveal") root.downloads.reveal(row.id);
-        else if (action === "fetch" || action === "retryTransfer") root.change("downloads.fetch", row.id);
+        else if (["fetch", "resume", "retryTransfer"].includes(action)) root.change("downloads.fetch", row.id);
         else if (action === "retry") root.change("downloads.retry", row.id);
         else if (action === "dismiss") root.change("downloads.hide", row.id);
         else if (action === "delete") {

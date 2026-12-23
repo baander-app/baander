@@ -74,9 +74,11 @@ TEST_CASE("a timeline preview needs a ready sheet with frames")
     CHECK_FALSE(previewOf(Json(sheet).set("interval", 0)));
 }
 
-TEST_CASE("a track is called by its title, its language or its key")
+TEST_CASE("a track is called by its title and its language, or by its key")
 {
-    CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "dan", .title = " Dansk ", .codec = "aac", .channels = 6}) == "Dansk · AAC · 6 ch");
+    CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "dan", .title = " Dansk ", .codec = "aac", .channels = 6}) == "Dansk · DAN · AAC · 6 ch");
+    CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "und", .title = "Comments", .codec = "aac"}) == "Comments · AAC");
+    CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "eng", .title = "Eng", .codec = "aac"}) == "Eng · AAC");
     CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "pt-BR", .title = {}, .codec = {}, .channels = 2, .isDefault = false, .isCommentary = true})
           == "PT-BR · 2 ch · Commentary");
     CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "dan", .title = {}, .codec = {}}) == "DAN");
@@ -86,6 +88,8 @@ TEST_CASE("a track is called by its title, its language or its key")
     CHECK(subtitleTrackLabel(subtitle) == "XX");
     subtitle.isForced = subtitle.isSdh = true;
     CHECK(subtitleTrackLabel(subtitle) == "XX · Forced · SDH");
+    subtitle.title = "Signs";
+    CHECK(subtitleTrackLabel(subtitle) == "Signs · XX · Forced · SDH");
 }
 
 TEST_CASE("a sidecar's key is an x and 32 lower case hexadecimal digits")

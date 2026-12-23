@@ -7,6 +7,7 @@
 #include "baander/client/live/live_updates.h"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,9 @@ public:
     void follow(std::vector<std::string> families);
     /** Reads this often as well, for data whose changes the server does not announce; 0 ends that. */
     void sampleEvery(seconds interval);
+
+    /** From the start of one read to that of the next, half a second at first. A longer one is for data that no screen shows. */
+    void setDistance(milliseconds distance);
 
     void setShown(bool shown);
     bool isShown() const { return shown_; }
@@ -71,7 +75,9 @@ private:
     bool reading_ = false;
     bool newerHeld_ = false;
     int failures_ = 0;
-    /** When the next read may start. */
+    milliseconds distance_;
+    std::optional<MonotonicTime> lastStart_;
+    /** When the read after a failed one may start. */
     MonotonicTime earliest_{};
     Timer collect_;
     Timer sample_;

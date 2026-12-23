@@ -4,6 +4,7 @@
 #include "baander/client/base/url.h"
 #include "baander/client/downloads/download_rows.h"
 #include "baander/client/downloads/download_text.h"
+#include "baander/client/downloads/transfers.h"
 
 #include <algorithm>
 #include <map>
@@ -17,10 +18,20 @@ namespace {
 /** The server does not announce that a download has moved up in its queue. */
 constexpr seconds kQueueSample{30};
 constexpr seconds kPatience{30};
+/** Between two reads that no screen shows. The server tells of every percent of an encode. */
+constexpr seconds kUnseenDistance{30};
+constexpr milliseconds kShownDistance{500};
 
 std::string pathOf(const std::string &downloadId)
 {
     return "/api/downloads/" + percentEncoded(downloadId);
+}
+
+/** Whether neither the person nor a lack of space stopped the transfer. */
+bool wasInterrupted(const DownloadRow &local)
+{
+    return (local.status == "paused" && local.pauseReason == "interrupted")
+        || (local.status == "failed" && local.failure == transfer_failure::kNetworkError);
 }
 
 } // namespace
@@ -38,20 +49,17 @@ DownloadList::DownloadList(Loop &loop, ApiClient &api, LiveUpdates &live, LocalD
         if (requests_.canFetch(download)) settled_.insert(download["id"].string());
         adopt(download);
     });
+    // Unless a screen or a sign-in has begun by then.
+    scope_.post(loop, [this] {
+        if (lastRead_ == 0 && local_.online()) startAnew();
+    });
 }
 
 DownloadList::~DownloadList() = default;
 
 void DownloadList::open()
 {
-    ++screens_;
     startAnew();
-}
-
-void DownloadList::close()
-{
-    --screens_;
-    if (screens_ == 0) drop();
 }
 
 void DownloadList::startAnew()
@@ -71,20 +79,21 @@ void DownloadList::startAnew()
 void DownloadList::retry()
 {
     failure_.reset();
-    loading_ = isRead();
+    loading_ = local_.online();
     if (loading_) read();
     changed();
 }
 
 void DownloadList::refresh()
 {
-    if (isRead()) read();
+    if (local_.online()) read();
 }
 
 void DownloadList::setShown(bool shown)
 {
     shown_ += shown ? 1 : -1;
     updateSchedule();
+    sample();
 }
 
 void DownloadList::setHeld(bool held)
@@ -95,7 +104,8 @@ void DownloadList::setHeld(bool held)
 
 void DownloadList::updateSchedule()
 {
-    schedule_.setShown(shown_ > 0 && local_.online());
+    schedule_.setDistance(shown_ > 0 ? kShownDistance : kUnseenDistance);
+    schedule_.setShown(local_.online());
     schedule_.setHeld(holds_ > 0 || changes_ > 0);
 }
 
@@ -140,13 +150,18 @@ void DownloadList::read()
     requests_.readDevices(scope_.callback([this, id](const std::optional<Failure> &failure) {
         if (id != reading_) return;
         if (failure) return fail(*failure);
-        ApiRequest request = getRequest("/api/downloads");
-        request.inactivityTimeout = kPatience;
-        api_.send(std::move(request), scope_.callback([this, id](const ApiAnswer &answer) {
-            if (id != reading_) return;
-            if (!answer.ok()) return fail(failureOf(answer, loop_.wallNow()));
-            show(answer.json()["data"].items());
-        }));
+        readDownloads(id);
+    }));
+}
+
+void DownloadList::readDownloads(int id)
+{
+    ApiRequest request = getRequest("/api/downloads");
+    request.inactivityTimeout = kPatience;
+    api_.send(std::move(request), scope_.callback([this, id](const ApiAnswer &answer) {
+        if (id != reading_) return;
+        if (!answer.ok()) return fail(failureOf(answer, loop_.wallNow()));
+        show(answer.json()["data"].items());
     }));
 }
 
@@ -185,7 +200,7 @@ void DownloadList::drop()
 
 void DownloadList::sample()
 {
-    const bool queues = std::ranges::any_of(downloads_, [](const Json &download) { return download["state"].string() == "queued"; });
+    const bool queues = shown_ > 0 && std::ranges::any_of(downloads_, [](const Json &download) { return download["state"].string() == "queued"; });
     schedule_.sampleEvery(queues ? kQueueSample : seconds(0));
 }
 
@@ -200,8 +215,10 @@ void DownloadList::fetchFinished()
     const DownloadIds deleted = local_.deleted();
     for (const Json &download : downloads_) {
         const std::string id = download["id"].string();
-        if (download["state"].string() != "ready" || !requests_.canFetch(download) || local_.find(id) != nullptr || deleted.contains(id)) continue;
-        if (!settled_.insert(id).second) continue;
+        if (!requests_.canFetch(download) || deleted.contains(id)) continue;
+        const DownloadRow *local = local_.find(id);
+        const bool isNew = local == nullptr && download["state"].string() == "ready" && settled_.insert(id).second;
+        if (!isNew && (local == nullptr || !wasInterrupted(*local))) continue;
         if (const auto started = local_.start(download); !started) problem_ = started.error().message;
     }
 }
@@ -213,7 +230,7 @@ void DownloadList::adopt(const Json &download)
     else *known = download;
     // The answer that is on its way may be older.
     if (reading_ != 0) read();
-    if (screens_ > 0) fetchFinished();
+    fetchFinished();
     sample();
     changed();
 }

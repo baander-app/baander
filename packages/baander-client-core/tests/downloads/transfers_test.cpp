@@ -267,6 +267,44 @@ TEST_CASE("low space pauses a transfer before its request, and it goes on when t
     CHECK(f.entry().status == DownloadStatus::Ready);
 }
 
+TEST_CASE("an answer that is longer than the file is refused at its first byte too many")
+{
+    TransferFixture f;
+    REQUIRE(f.start(kFilm));
+    f.server.last().head(200, {{"ETag", "\"one\""}});
+    f.server.rest = kFilm + "more";
+    f.server.send(500);
+    CHECK(f.entry().status == DownloadStatus::Transferring);
+    f.server.send(1);
+    CHECK(f.http.last().cancelled);
+    CHECK(f.entry().failure == transfer_failure::kHttpError);
+    CHECK(f.entry().receivedBytes == 0);
+    CHECK(f.files.contents.empty());
+}
+
+TEST_CASE("a file of unknown size needs room until the next look at the disk")
+{
+    constexpr std::int64_t kMegabyte = 1024 * 1024;
+    TransferFixture f;
+    TransferRequest request = requestFor(kFilm);
+    request.sizeBytes = 0;
+    f.files.free = 8 * kMegabyte - 1;
+    REQUIRE(f.transfers->start(f.anna, request));
+    f.server.last().head(200, {{"ETag", "\"one\""}});
+    CHECK(f.entry().pause == DownloadPause::LowSpace);
+    CHECK(f.files.contents.empty());
+
+    f.files.free = 8 * kMegabyte;
+    CHECK(f.transfers->resume(f.anna, kDownload));
+    f.server.last().head(200, {{"ETag", "\"one\""}});
+    f.server.rest = kFilm;
+    f.server.send(500);
+    f.server.finish();
+    f.files.finishDigests();
+    CHECK(f.entry().status == DownloadStatus::Ready);
+    CHECK(f.entry().sizeBytes == 500);
+}
+
 TEST_CASE("a size that only the answer tells is checked against the free space")
 {
     TransferFixture f;
@@ -320,35 +358,144 @@ TEST_CASE("a write that fails counts what the file has")
     CHECK(f.entry().receivedBytes == 210);
 }
 
-TEST_CASE("a lost connection keeps the bytes")
+TEST_CASE("a transfer that loses its connection goes on by itself after a pause")
 {
     TransferFixture f;
     REQUIRE(f.start(kFilm));
+    std::int64_t received = 0;
+    std::string_view cause = transfer_failure::kNetworkError;
+    milliseconds pause = 2s;
     SUBCASE("before the answer") { f.server.finish(HttpError::Unreachable); }
     SUBCASE("inside the body")
     {
+        received = 200;
         f.server.head(kFilm);
         f.server.send(200);
         f.server.finish(HttpError::Interrupted);
-        CHECK(f.entry().receivedBytes == 200);
     }
     SUBCASE("when the body ends early without an error")
     {
+        received = 200;
         f.server.head(kFilm);
         f.server.send(200);
         f.server.finish();
-        CHECK(f.entry().receivedBytes == 200);
     }
+    SUBCASE("while the server starts")
+    {
+        cause = transfer_failure::kHttpError;
+        f.server.last().head(503);
+    }
+    SUBCASE("while the server asks to wait")
+    {
+        cause = transfer_failure::kHttpError;
+        pause = 7s;
+        f.server.last().head(429, {{"Retry-After", "7"}});
+    }
+    CHECK(f.entry().status == DownloadStatus::Transferring);
+    CHECK(f.entry().failure == cause);
+    CHECK(f.entry().receivedBytes == received);
+    CHECK(f.files.open.empty());
+    CHECK_FALSE(f.files.isHashing());
+
+    f.clock.advance(pause - 1ms);
+    CHECK(f.http.count() == 1);
+    f.clock.advance(1ms);
+    REQUIRE(f.http.count() == 2);
+    CHECK(f.http.last().header("Range") == (received > 0 ? "bytes=200-" : ""));
+    f.server.serve(kFilm);
+    f.files.finishDigests();
+    CHECK(f.entry().status == DownloadStatus::Ready);
+    CHECK(f.entry().failure.empty());
+    CHECK(f.file(kPath) == kFilm);
+}
+
+TEST_CASE("the pauses of a transfer without a connection grow, and end with the first byte or after half an hour")
+{
+    TransferFixture f;
+    REQUIRE(f.start(kFilm));
+    const auto lose = [&f] { f.server.finish(HttpError::Unreachable); };
+    lose();
+    for (const auto pause : {2s, 4s, 8s, 16s, 32s, 60s, 60s}) {
+        const std::size_t before = f.http.count();
+        f.clock.advance(pause - 1ms);
+        CHECK(f.http.count() == before);
+        f.clock.advance(1ms);
+        REQUIRE(f.http.count() == before + 1);
+        lose();
+    }
+    f.clock.advance(60s);
+    f.server.head(kFilm);
+    f.server.send(1);
+    f.server.finish(HttpError::Interrupted);
+    const std::size_t before = f.http.count();
+    f.clock.advance(2s);
+    CHECK(f.http.count() == before + 1);
+
+    std::size_t attempts = 0;
+    for (lose(); f.entry().status == DownloadStatus::Transferring; ++attempts) {
+        REQUIRE(attempts < 100);
+        f.clock.advance(60s);
+        lose();
+    }
+    CHECK(attempts == 29);
     CHECK(f.entry().status == DownloadStatus::Failed);
     CHECK(f.entry().failure == transfer_failure::kNetworkError);
-    CHECK_FALSE(f.files.isHashing());
+    CHECK(f.entry().receivedBytes == 1);
+}
+
+TEST_CASE("a transfer that waits for its connection can be paused, deleted, or started at once")
+{
+    TransferFixture f;
+    REQUIRE(f.start(kFilm));
+    f.server.head(kFilm);
+    f.server.send(200);
+    f.server.finish(HttpError::Interrupted);
+    SUBCASE("paused")
+    {
+        f.transfers->pause(f.anna, kDownload);
+        CHECK(f.entry().pause == DownloadPause::User);
+        CHECK(f.entry().failure.empty());
+        f.clock.advance(5min);
+        CHECK(f.http.count() == 1);
+    }
+    SUBCASE("deleted")
+    {
+        CHECK(f.transfers->remove(f.anna, kDownload));
+        f.clock.advance(5min);
+        CHECK(f.http.count() == 1);
+        CHECK(f.files.contents.empty());
+        CHECK(f.manifest->entries(f.anna).empty());
+    }
+    SUBCASE("resumed")
+    {
+        CHECK(f.transfers->resume(f.anna, kDownload));
+        CHECK(f.http.count() == 2);
+    }
+    SUBCASE("started with a new address")
+    {
+        TransferRequest renewed = requestFor(kFilm);
+        renewed.url = "/api/downloads/" + kDownload + "/file?chain=new&token=new";
+        CHECK(f.transfers->start(f.anna, renewed));
+        REQUIRE(f.http.count() == 2);
+        CHECK(f.http.last().target().ends_with("chain=new&token=new"));
+        CHECK(f.http.last().header("Range") == "bytes=200-");
+        f.clock.advance(5min);
+        CHECK(f.http.count() == 2);
+    }
+    SUBCASE("stopped with the client")
+    {
+        f.restart();
+        CHECK(f.entry().pause == DownloadPause::Interrupted);
+        CHECK(f.entry().failure.empty());
+        CHECK(f.entry().receivedBytes == 200);
+    }
 }
 
 TEST_CASE("a refusal names its cause and stores no file")
 {
     const std::vector<std::pair<int, std::string_view>> causes{
         {403, transfer_failure::kUrlRefused}, {409, transfer_failure::kSourceChanged}, {410, transfer_failure::kReleased},
-        {500, transfer_failure::kHttpError},  {302, transfer_failure::kHttpError},     {204, transfer_failure::kHttpError}};
+        {404, transfer_failure::kHttpError},  {302, transfer_failure::kHttpError},     {204, transfer_failure::kHttpError}};
     for (const auto &[status, code] : causes) {
         CAPTURE(status);
         TransferFixture f;
@@ -403,9 +550,12 @@ TEST_CASE("a new address continues a refused transfer")
 {
     TransferFixture f;
     f.startAndPause(kFilm, 200);
-    CHECK(f.transfers->resume(f.anna, kDownload));
-    f.server.last().head(403);
-    CHECK(f.entry().failure == transfer_failure::kUrlRefused);
+    for (const auto &[status, code] : {std::pair(403, transfer_failure::kUrlRefused), std::pair(410, transfer_failure::kReleased)}) {
+        CHECK(f.transfers->resume(f.anna, kDownload));
+        f.server.last().head(status);
+        CHECK(f.entry().failure == code);
+        CHECK(f.file(kPath + ".part") == kFilm.substr(0, 200));
+    }
 
     TransferRequest renewed = requestFor(kFilm, "");
     renewed.title = {};
@@ -418,6 +568,23 @@ TEST_CASE("a new address continues a refused transfer")
     CHECK(f.entry().status == DownloadStatus::Ready);
     CHECK(f.entry().title == DownloadTitle{.kind = "movie", .id = "movie_000000000000001", .name = "A Film"});
     CHECK(f.manifest->entries(f.anna).size() == 1);
+}
+
+TEST_CASE("a file that was prepared again has a size of its own")
+{
+    const std::string prepared = content(700, 9);
+    TransferFixture f;
+    f.startAndPause(kFilm, 200);
+    TransferRequest request = requestFor(prepared);
+    request.sizeBytes = 0;
+    REQUIRE(f.transfers->start(f.anna, request));
+    f.server.last().head(200, {{"ETag", "\"two\""}});
+    f.server.rest = prepared;
+    f.server.send(700);
+    f.server.finish();
+    f.files.finishDigests();
+    CHECK(f.entry().status == DownloadStatus::Ready);
+    CHECK(f.entry().sizeBytes == 700);
 }
 
 TEST_CASE("a new checksum drops the bytes of the earlier file")
@@ -451,6 +618,36 @@ TEST_CASE("an original keeps the extension of its container")
     CHECK(escaped == "A Film.mkv");
     CHECK(nameFor(R"(attachment; filename="Tool.exe")") == "A Film.mp4");
     CHECK(nameFor("attachment") == "A Film.mp4");
+}
+
+TEST_CASE("a file has the server's name for it, as far as that is safe")
+{
+    const auto nameFor = [](std::string fileName, bool original, std::string disposition = "attachment") {
+        TransferFixture f;
+        TransferRequest request = requestFor(kFilm);
+        request.fileName = std::move(fileName);
+        request.original = original;
+        REQUIRE(f.transfers->start(f.anna, request));
+        CHECK(f.entry().folder == "/videos");
+        f.server.serve(kFilm, "\"one\"", {{"Content-Disposition", std::move(disposition)}});
+        f.files.finishDigests();
+        CHECK(f.entry().status == DownloadStatus::Ready);
+        CHECK(isFileName(f.entry().fileName));
+        return f.entry().fileName;
+    };
+    CHECK(nameFor("Mr. Robot - S01E02 - Ones.mkv", true) == "Mr. Robot - S01E02 - Ones.mkv");
+    CHECK(nameFor("Holiday.AVI", true) == "Holiday.avi");
+    CHECK(nameFor("Arrival (2016).mp4", false) == "Arrival (2016).mp4");
+    // A converted file is an MP4 file whatever its name says.
+    CHECK(nameFor("Arrival (2016).mkv", false) == "Arrival (2016).mp4");
+    CHECK(nameFor("Arrival (2016).mp4", true, R"(attachment; filename="film.mkv")") == "Arrival (2016).mkv");
+    CHECK(nameFor("../../.config/autostart/run.desktop", true) == "config autostart run.mp4");
+    CHECK(nameFor("C:\\Windows\\evil.exe", true) == "C Windows evil.mp4");
+    CHECK(nameFor(".bashrc.mkv", true) == "bashrc.mkv");
+    CHECK(nameFor("CON.mkv", true) == "download.mkv");
+    CHECK(nameFor("a\nb\x7f\u0085c.mkv", true) == "a b c.mkv");
+    CHECK(nameFor(std::string(300, 'a') + ".mkv", true) == std::string(200, 'a') + ".mkv");
+    for (const char *nameless : {"", ".mkv", "  .mp4"}) CHECK(nameFor(nameless, false) == "A Film.mp4");
 }
 
 TEST_CASE("titles give names of their own inside the folder")
@@ -658,9 +855,14 @@ TEST_CASE("a finished file is left alone, and one that is missing is fetched aga
     CHECK(f.entry().status == DownloadStatus::Ready);
 
     f.files.readOnly = false;
-    REQUIRE(f.start(kFilm));
+    f.manifest->putPosition(f.anna, kDownload, 90);
+    TransferRequest nameless = requestFor(kFilm);
+    nameless.title = {};
+    REQUIRE(f.transfers->start(f.anna, nameless));
     f.server.serve(kFilm);
     f.files.finishDigests();
+    CHECK(f.entry().title == requestFor(kFilm).title);
+    CHECK(f.entry().positionSeconds == 90);
     CHECK(f.entry().path() == kPath);
     CHECK(f.file(kPath) == kFilm);
 }

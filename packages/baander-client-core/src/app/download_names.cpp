@@ -34,7 +34,6 @@ public:
     {
         setShown(false);
         setHeld(false);
-        list_.close();
     }
     ListWatch(const ListWatch &) = delete;
     ListWatch &operator=(const ListWatch &) = delete;

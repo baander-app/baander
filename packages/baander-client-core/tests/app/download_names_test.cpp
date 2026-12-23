@@ -160,7 +160,7 @@ TEST_CASE_FIXTURE(Fixture, "a size is estimated a moment after the choice and fo
     auto dialog = watch("downloads.estimate", Json::object({{"video", "video-1"}, {"selection", selection}}));
     CHECK(dialog->value()["value"]["text"] == Json("Estimating the size…"));
     clock.advance(std::chrono::milliseconds(399));
-    CHECK(http.count() == 0);
+    CHECK(asked("/api/downloads/estimates") == 0);
     clock.advance(std::chrono::milliseconds(1));
     CHECK(asked() == "POST /api/downloads/estimates");
     CHECK(http.last().json() == *Json::parse(R"({"video": "video-1", "selection": {"original": true}, "device": {"screenClass": "desktop"}})"));
@@ -202,8 +202,21 @@ TEST_CASE_FIXTURE(Fixture, "a size is estimated a moment after the choice and fo
     {
         dialog->connection.disconnect();
         clock.advance(std::chrono::seconds(5));
-        CHECK(http.count() == 1);
+        CHECK(asked("/api/downloads/estimates/est-1") == 0);
     }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a choice that has no size says why")
+{
+    const auto refusalOf = [this](const char *reason) {
+        const auto dialog = watch("downloads.estimate", *Json::parse(R"({"video": "video-1", "selection": {"original": false}})"));
+        clock.advance(std::chrono::milliseconds(400));
+        REQUIRE(asked() == "POST /api/downloads/estimates");
+        refuse(422, reason);
+        return dialog->value()["failure"]["message"].string();
+    };
+    CHECK(refusalOf("rate_too_low") == "The target size or bitrate leaves no room for the video beside its audio.");
+    CHECK(refusalOf("duration_unknown") == "This choice needs the length of the video, which is unknown.");
 }
 
 TEST_CASE_FIXTURE(Fixture, "the storage is told in words")

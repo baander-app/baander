@@ -26,6 +26,7 @@
 #include <mpv/render.h>
 #endif
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 
@@ -81,8 +82,10 @@ QString makeFilm(const QTemporaryDir &directory)
     ffmpeg.setProcessChannelMode(QProcess::ForwardedErrorChannel);
     ffmpeg.start(QStringLiteral(BAANDER_QT_FFMPEG),
                  u"-v error -f lavfi -i testsrc2=s=320x180:r=24:d=6 -f lavfi -i sine=440:d=6 -f lavfi -i sine=880:d=6 "
-                 "-i first.srt -i second.srt -i chapters.txt -map 0:v -map 1:a -map 2:a -map 3:s -map 4:s "
-                 "-map_metadata 5 -map_chapters 5 -c:v mpeg4 -c:a aac -c:s mov_text "
+                 "-i first.srt -i second.srt -i chapters.txt -f lavfi -i color=red:s=64x96:r=1:d=1 "
+                 "-map 0:v -map 1:a -map 2:a -map 3:s -map 4:s -map 6:v "
+                 "-map_metadata 5 -map_chapters 5 -c:v:0 mpeg4 -c:v:1 mjpeg -disposition:v:1 attached_pic -c:a aac -c:s mov_text "
+                 "-metadata:s:a:1 title=Kommentar -metadata:s:s:1 title=Skilte "
                  "-metadata:s:a:0 language=eng -metadata:s:a:1 language=dan "
                  "-metadata:s:s:0 language=eng -metadata:s:s:1 language=dan film.mp4"_s.split(u' '));
     return ffmpeg.waitForFinished() && ffmpeg.exitCode() == 0 ? directory.filePath(u"film.mp4"_s) : QString();
@@ -473,6 +476,11 @@ private slots:
             }
             return QString();
         };
+        const auto labels = [](const QVariantList &tracks) {
+            QStringList names;
+            for (const QVariant &entry : tracks) names.append(entry.toMap().value(u"label"_s).toString());
+            return names;
+        };
         const auto keyOf = [](const QVariantList &tracks, const QString &language) {
             for (const QVariant &entry : tracks) {
                 const QVariantMap track = entry.toMap();
@@ -492,10 +500,13 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 5000);
         QTRY_COMPARE_WITH_TIMEOUT(session.informationState(), u"ready"_s, 5000);
         QTRY_COMPARE_WITH_TIMEOUT(playing(u"audio"_s), u"eng"_s, 5000);
-        QCOMPARE(session.audioTracks().size(), 2);
-        QCOMPARE(session.audioTracks().at(1).toMap().value(u"label"_s).toString(), u"DAN · AAC · 1 ch"_s);
+        QCOMPARE(labels(session.audioTracks()), (QStringList{u"ENG · AAC · 1 ch"_s, u"Kommentar · DAN · AAC · 1 ch"_s}));
+        // The film plays, not its cover.
+        QCOMPARE(player->propertyInt64(u"width"_s), 320LL);
+        QCOMPARE(std::ranges::count(player->tracks(), QVariant(u"video"_s),
+                                    [](const QVariant &track) { return track.toMap().value(u"type"_s); }), 1);
         QTRY_COMPARE(session.selectedAudioKey(), keyOf(session.audioTracks(), u"eng"_s));
-        QCOMPARE(session.subtitleTracks().size(), 2);
+        QCOMPARE(labels(session.subtitleTracks()), (QStringList{u"ENG"_s, u"Skilte · DAN"_s}));
         QCOMPARE(session.selectedSubtitleKey(), u"off"_s);
         QTRY_COMPARE(playing(u"sub"_s), QString());
         QCOMPARE(session.chapters(), (QVariantList{

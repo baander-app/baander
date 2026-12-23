@@ -234,7 +234,7 @@ private slots:
                  QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     }
 
-    void lostConnectionKeepsTheBytesForResume()
+    void aLostConnectionGoesOnWithTheRestByItself()
     {
         QTemporaryDir root;
         const QByteArray content = fileContent(500'000);
@@ -243,14 +243,14 @@ private slots:
         Client client(root, server);
         QVERIFY(client.start(content));
         QVERIFY(client.waitForPart(200'000));
+        server.holdAfter.reset();
         server.cut();
-        QVERIFY(client.waitWhileTransferring());
-        QCOMPARE(client.entry().failure, client::transfer_failure::kNetworkError);
+        QVERIFY(QTest::qWaitFor([&] { return client.entry().failure == client::transfer_failure::kNetworkError; }));
+        QVERIFY(client.entry().status == DownloadStatus::Transferring);
         QCOMPARE(client.entry().receivedBytes, 200'000);
 
-        server.holdAfter.reset();
-        QVERIFY(client.transfers.resume(client.account, kDownload));
         QVERIFY(client.waitWhileTransferring());
+        QCOMPARE(client.entry().failure, "");
         QCOMPARE(readFile(client.entry().path()), content);
         QCOMPARE(server.requests.last().headers.value("range"), "bytes=200000-");
     }

@@ -1121,21 +1121,25 @@ plays it on this computer, as [Party playback](#party-playback) describes. Dead 
 and music recommendations were removed from the default schemas and router; unhandled paths redirect to `/music`.
 
 The `/downloads` page joins the rows of `GET /api/downloads` with the files that `desktopDownloads` holds on this
-computer. A row shows the server's state until the file arrives and the transfer's state after that, with the actions
-of that state: cancel, save, pause, resume, try again, show in the file manager, delete. A download of this computer
-that the server has finished starts its transfer by itself, once, while the page is open. Deleting asks first, then
-removes the file and the server's copy. The card at the top shows the folder, the space the downloads take and the
-free space, and changes the folder for later downloads. While nobody is signed in, the page lists the files on this
-computer. When several accounts have files there, it asks whose to show.
+computer. A row shows the server's state until the file arrives and the transfer's state after that, with the actions of
+that state: cancel, save, pause, resume, try again, show in the file manager, delete. A download of this computer that
+the server has finished starts its transfer by itself, once, on any page. After a lost connection the transfer fetches
+the bytes that are missing, first after two seconds and then after longer pauses of up to a minute. One that quitting
+the app interrupted goes on when the app runs again and the account is signed in. A transfer that the member paused, or
+that stopped for lack of space, waits for "Resume". Deleting asks first, then removes the file and the server's copy.
+The card at the top shows the folder, the space the downloads take and the free space, and changes the folder for later
+downloads. While nobody is signed in, the page lists the files on this computer. When several accounts have files there,
+it asks whose to show.
 
-Play opens a finished file in the desktop video player through `AppController::playDownload(entry)`, which needs
-neither a server nor an account. `VideoPlaybackEngine` loads the file by its path, without a delivery or heartbeats,
-and `VideoPlayerSession` lists the audio tracks, subtitles and chapters that mpv finds in it. Playback starts at the
-beginning, and there is no quality to choose. The engine announces the position with `fileProgressed` after every 30
-seconds played, on pause and stop, and at the end. `main.cpp` passes it to `desktopDownloads.reportProgress()`, which
-keeps the newest report of each video with the time it was observed. The reports wait until the file's account is
-signed in and are never sent for another one. A network failure keeps a report. A refusal that cannot succeed later,
-such as 404 for a deleted video, drops it with a notice.
+Play opens a finished file in the desktop video player through `AppController::playDownload(entry)`, which needs neither
+a server nor an account. `VideoPlaybackEngine` loads the file by its path, without a delivery or heartbeats, and
+`VideoPlayerSession` lists the audio tracks, subtitles and chapters that mpv finds in it, each track with its title and
+language. The cover in the file is not a track. Playback goes on where this computer last stopped it, and from the
+beginning once the film has ended. There is no quality to choose. The engine announces the position with
+`fileProgressed` after every 30 seconds played, on pause and stop, and at the end. `main.cpp` passes it to
+`desktopDownloads.reportProgress()`, which keeps the newest report of each video with the time it was observed. The
+reports wait until the file's account is signed in and are never sent for another one. A network failure keeps a report.
+A refusal that cannot succeed later, such as 404 for a deleted video, drops it with a notice.
 
 At start `DesktopRoot` calls `desktopAuth.probeServer(done)` once, which sends `GET /live` and waits up to five
 seconds. If the server does not answer or is shutting down, the downloads page opens: in the shell for a signed-in
@@ -1144,10 +1148,11 @@ opens the same page.
 
 `DownloadDialog` starts a download. It offers the choices the server returns for this computer's capabilities
 (`desktopDownloads.deviceCapabilities()`: the codecs mpv decodes and the connected screens), with the server's reason
-below the refused ones, and asks for a new size estimate whenever the selection changes. `PresetPicker` in the dialog
-keeps the device's presets: use, save, rename, make the default, delete. Subtitle choices are stored in presets only,
-because the server adds no subtitles to a converted file. A computer registers itself as a device with its first
-download or preset; the dialog can also prepare a download for another device of the account.
+below the refused ones, and asks for a new size estimate whenever the selection changes. Several text subtitles can go
+into the file, and one subtitle, text or image, into the picture. `PresetPicker` in the dialog keeps the device's
+presets: use, save, rename, make the default, delete. The dialog sends the choices it shows, also those that a preset
+made. A computer registers itself as a device with its first download or preset; the dialog can also prepare a download
+for another device of the account.
 
 `DownloadActions` is what menus and pages use. It takes `videoId`, `title`, `titleKind` and `titleId`, supplies the
 menu `entries` "Download…" and "Download with" the default preset, and carries them out in `trigger(id)`; a preset the

@@ -1,5 +1,6 @@
 #include "baander/client/downloads/transfers.h"
 
+#include "baander/client/api/answer.h"
 #include "baander/client/base/text.h"
 
 #include <algorithm>
@@ -13,6 +14,10 @@ using namespace transfer_failure;
 
 constexpr std::int64_t kSpaceCheckBytes = 8 * 1024 * 1024;
 constexpr milliseconds kProgressInterval{250};
+constexpr milliseconds kFirstPause{2000};
+constexpr milliseconds kLongestPause{60'000};
+constexpr int kMostFailures = 30;
+constexpr std::string_view kConverted = "mp4";
 
 bool isSha256(std::string_view text)
 {
@@ -87,12 +92,14 @@ std::expected<void, Failure> DownloadTransfers::start(const DownloadAccount &acc
     if (downloadOrigin(url) != account.serverOrigin) {
         return refused("download_elsewhere", "The download address is not on this account's server.");
     }
+    endWaiting(account, request.downloadId);
     if (find(account, request.downloadId) != nullptr) return {};
 
     auto existing = manifest_.entry(account, request.downloadId);
+    DownloadEntry gone;
     if (existing && existing->status == DownloadStatus::Ready) {
         if (files_.size(existing->path())) return {};
-        existing.reset();
+        gone = *std::exchange(existing, std::nullopt);
     }
     const std::string folder = existing ? existing->folder : manifest_.folder();
     if (!files_.createFolder(folder)) {
@@ -102,7 +109,9 @@ std::expected<void, Failure> DownloadTransfers::start(const DownloadAccount &acc
     DownloadEntry entry = existing.value_or(DownloadEntry());
     if (!existing) {
         entry.downloadId = request.downloadId;
-        entry.title.name = request.videoId;
+        entry.title = gone.title;
+        entry.positionSeconds = gone.positionSeconds;
+        if (entry.title.name.empty()) entry.title.name = request.videoId;
         entry.folder = folder;
         entry.createdAt = loop_.wallNow();
     }
@@ -116,13 +125,19 @@ std::expected<void, Failure> DownloadTransfers::start(const DownloadAccount &acc
     entry.url = url.text();
     entry.original = request.original;
     // The part has bytes of a file that the server has prepared again since.
-    if (existing && existing->sha256 != sha256) discardPart(entry);
+    if (existing && existing->sha256 != sha256) {
+        discardPart(entry);
+        entry.sizeBytes = request.sizeBytes;
+    }
     entry.sha256 = sha256;
 
     if (!existing) {
         // Frees the name of a finished file that is gone.
         manifest_.remove(account, entry.downloadId);
-        entry.fileName = chooseFileName(files_, entry.folder, entry.title.name, mediaExtension({}, entry.original), manifest_.usedPaths());
+        const std::string_view named = trimmed(stemOf(request.fileName));
+        const std::string container = entry.original ? videoExtension(request.fileName) : std::string();
+        entry.fileName = chooseFileName(files_, entry.folder, named.empty() ? entry.title.name : named, container.empty() ? kConverted : container,
+                                        manifest_.usedPaths());
         if (const auto saved = manifest_.put(account, entry); !saved) {
             manifest_.remove(account, entry.downloadId);
             return refused("download_not_stored", saved.error());
@@ -134,6 +149,7 @@ std::expected<void, Failure> DownloadTransfers::start(const DownloadAccount &acc
 
 bool DownloadTransfers::resume(const DownloadAccount &account, std::string_view downloadId)
 {
+    endWaiting(account, downloadId);
     if (find(account, downloadId) != nullptr) return true;
     auto entry = manifest_.entry(account, downloadId);
     if (!entry || entry->status == DownloadStatus::Ready) return false;
@@ -166,6 +182,12 @@ DownloadTransfers::Transfer *DownloadTransfers::find(const DownloadAccount &acco
         return !transfer->removing && transfer->entry.downloadId == downloadId && transfer->account == account;
     });
     return found == transfers_.end() ? nullptr : found->get();
+}
+
+void DownloadTransfers::endWaiting(const DownloadAccount &account, std::string_view downloadId)
+{
+    Transfer *transfer = find(account, downloadId);
+    if (transfer != nullptr && transfer->next && transfer->next->isActive()) endPaused(*transfer, DownloadPause::Interrupted);
 }
 
 DownloadTransfers::Transfer &DownloadTransfers::add(const DownloadAccount &account, DownloadEntry entry)
@@ -231,7 +253,7 @@ void DownloadTransfers::fetch(Transfer &transfer)
     save(transfer);
 
     if (entry.receivedBytes > 0 && entry.receivedBytes == entry.sizeBytes) return verify(transfer);
-    if (lacksSpace(entry)) return endPaused(transfer, DownloadPause::LowSpace);
+    if (entry.sizeBytes > 0 && lacksSpace(entry)) return endPaused(transfer, DownloadPause::LowSpace);
     const auto url = Url::parse(entry.url);
     if (!url || downloadOrigin(*url) != transfer.account.serverOrigin) return endFailed(transfer, kUrlRefused);
 
@@ -272,18 +294,21 @@ void DownloadTransfers::answered(Transfer &transfer, const HttpHead &head)
     } else if (head.status == 200) {
         if (const auto length = wholeNumber(trimmed(headerValue(head.headers, "Content-Length"))); length && *length > 0) entry.sizeBytes = *length;
         if (entry.receivedBytes == 0 && entry.original) {
-            const std::string extension = mediaExtension(attachmentName(headerValue(head.headers, "Content-Disposition")), true);
-            if (extensionOf(entry.fileName) != extension) {
-                entry.fileName = chooseFileName(files_, entry.folder, entry.title.name, extension, manifest_.usedPaths());
+            const std::string extension = videoExtension(attachmentName(headerValue(head.headers, "Content-Disposition")));
+            if (!extension.empty() && extensionOf(entry.fileName) != extension) {
+                entry.fileName = chooseFileName(files_, entry.folder, stemOf(entry.fileName), extension, manifest_.usedPaths());
             }
         }
         // An earlier part must never be stored under the validator of this file.
         discardPart(entry);
         entry.etag = etag;
+    } else if (isTransientStatus(head.status)) {
+        return tryLater(transfer, kHttpError, retryAfterOf(head.headers, loop_.wallNow()));
     } else {
         return endFailed(transfer, refusalCode(head.status));
     }
 
+    entry.failure.clear();
     save(transfer);
     if (lacksSpace(entry)) return endPaused(transfer, DownloadPause::LowSpace);
     if (!transfer.file->open(entry.partPath(), entry.receivedBytes)) return endFailed(transfer, kStorageError);
@@ -295,6 +320,13 @@ void DownloadTransfers::stored(Transfer &transfer, std::size_t bytes)
 {
     DownloadEntry &entry = transfer.entry;
     entry.receivedBytes += static_cast<std::int64_t>(bytes);
+    transfer.failures = 0;
+    if (entry.sizeBytes > 0 && entry.receivedBytes > entry.sizeBytes) {
+        // It is not the file that was announced.
+        release(transfer);
+        discardPart(entry);
+        return endFailed(transfer, kHttpError);
+    }
     transfer.bytesSinceSpaceCheck += static_cast<std::int64_t>(bytes);
     if (transfer.bytesSinceSpaceCheck >= kSpaceCheckBytes) {
         transfer.bytesSinceSpaceCheck = 0;
@@ -315,7 +347,7 @@ void DownloadTransfers::received(Transfer &transfer, const HttpResult &result)
     if (result.error == HttpError::NotStored) {
         return lacksSpace(entry) ? endPaused(transfer, DownloadPause::LowSpace) : endFailed(transfer, kStorageError);
     }
-    if (result.error != HttpError::None || entry.receivedBytes < entry.sizeBytes) return endFailed(transfer, kNetworkError);
+    if (result.error != HttpError::None || entry.receivedBytes < entry.sizeBytes) return tryLater(transfer, kNetworkError);
     entry.sizeBytes = entry.receivedBytes;
     save(transfer);
     verify(transfer);
@@ -337,7 +369,7 @@ void DownloadTransfers::verified(Transfer &transfer, const std::optional<std::st
     DownloadEntry placed = entry;
     if (files_.exists(placed.path())) {
         // Another program took the name since the transfer started.
-        placed.fileName = chooseFileName(files_, placed.folder, placed.title.name, extensionOf(entry.fileName), manifest_.usedPaths());
+        placed.fileName = chooseFileName(files_, placed.folder, stemOf(entry.fileName), extensionOf(entry.fileName), manifest_.usedPaths());
     }
     if (!files_.rename(entry.partPath(), placed.path())) return endFailed(transfer, kStorageError);
     entry = std::move(placed);
@@ -346,7 +378,8 @@ void DownloadTransfers::verified(Transfer &transfer, const std::optional<std::st
 
 bool DownloadTransfers::lacksSpace(const DownloadEntry &entry) const
 {
-    const std::int64_t missing = entry.sizeBytes - entry.receivedBytes;
+    // While the size is unknown there has to be room until the next check.
+    const std::int64_t missing = entry.sizeBytes > 0 ? entry.sizeBytes - entry.receivedBytes : kSpaceCheckBytes;
     if (missing <= 0) return false;
     const auto free = files_.freeSpace(entry.folder);
     return free && *free < missing;
@@ -368,8 +401,21 @@ void DownloadTransfers::release(Transfer &transfer)
     transfer.entry.receivedBytes = files_.size(transfer.entry.partPath()).value_or(0);
 }
 
+void DownloadTransfers::tryLater(Transfer &transfer, std::string_view code, milliseconds atLeast)
+{
+    release(transfer);
+    if (transfer.failures == kMostFailures) return endFailed(transfer, code);
+    transfer.entry.failure = code;
+    save(transfer);
+    const milliseconds pause = std::min(kLongestPause, kFirstPause * (1 << std::min(transfer.failures, 5)));
+    ++transfer.failures;
+    transfer.next.emplace(loop_, [this, &transfer] { fetch(transfer); });
+    transfer.next->start(std::max(pause, atLeast));
+}
+
 void DownloadTransfers::endReady(Transfer &transfer)
 {
+    transfer.entry.failure.clear();
     transfer.entry.status = DownloadStatus::Ready;
     transfer.entry.confirmationPending = true;
     end(transfer);
@@ -379,6 +425,7 @@ void DownloadTransfers::endPaused(Transfer &transfer, DownloadPause reason)
 {
     transfer.entry.status = DownloadStatus::Paused;
     transfer.entry.pause = reason;
+    transfer.entry.failure.clear();
     end(transfer);
 }
 

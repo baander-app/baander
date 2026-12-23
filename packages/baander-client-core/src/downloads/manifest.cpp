@@ -64,6 +64,7 @@ Json toJson(const DownloadEntry &entry)
         .set("confirmationPending", entry.confirmationPending)
         .set("createdAt", isoTime(entry.createdAt))
         .set("updatedAt", isoTime(entry.updatedAt));
+    if (entry.positionSeconds > 0) stored.set("positionSeconds", entry.positionSeconds);
     return stored;
 }
 
@@ -184,6 +185,15 @@ void DownloadManifest::confirm(const DownloadAccount &account, std::string_view 
     auto stored = entry(account, downloadId);
     if (!stored || stored->sha256 != sha256) return;
     stored->confirmationPending = false;
+    update(account, *stored);
+    saveOrWarn();
+}
+
+void DownloadManifest::putPosition(const DownloadAccount &account, std::string_view downloadId, double seconds)
+{
+    auto stored = entry(account, downloadId);
+    if (!stored || stored->positionSeconds == seconds) return;
+    stored->positionSeconds = seconds;
     update(account, *stored);
     saveOrWarn();
 }
@@ -331,6 +341,7 @@ std::optional<DownloadEntry> DownloadManifest::readEntry(const Json &stored) con
         .receivedBytes = stored["receivedBytes"].integer(),
         .etag = stored["etag"].string(),
         .confirmationPending = stored["confirmationPending"].boolean(),
+        .positionSeconds = std::max(0.0, stored["positionSeconds"].number()),
         .createdAt = timeOf(stored["createdAt"]),
         .updatedAt = timeOf(stored["updatedAt"]),
     };
@@ -338,6 +349,7 @@ std::optional<DownloadEntry> DownloadManifest::readEntry(const Json &stored) con
     if (entry.status == DownloadStatus::Transferring) {
         entry.status = DownloadStatus::Paused;
         entry.pause = DownloadPause::Interrupted;
+        entry.failure.clear();
         entry.receivedBytes = files_.size(entry.partPath()).value_or(0);
     }
     return entry;

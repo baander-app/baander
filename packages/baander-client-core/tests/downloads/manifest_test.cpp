@@ -62,12 +62,15 @@ TEST_CASE("entries, titles and the folder survive a restart")
 {
     Fixture f;
     CHECK(f.manifest->folder() == "/videos");
-    CHECK(f.manifest->put(f.anna, entryNamed("one")));
+    DownloadEntry watched = entryNamed("one");
+    CHECK(f.manifest->put(f.anna, watched));
+    watched.positionSeconds = 61.5;
+    f.manifest->putPosition(f.anna, "one", 61.5);
     f.manifest->putTitle(f.anna, "queued", {.kind = "movie", .id = "movie_1", .name = "A Film"});
     CHECK(f.manifest->setFolder("/other"));
     f.restart();
     CHECK(f.manifest->folder() == "/other");
-    CHECK(f.manifest->entry(f.anna, "one") == entryNamed("one"));
+    CHECK(f.manifest->entry(f.anna, "one") == watched);
     CHECK(f.manifest->title(f.anna, "queued") == DownloadTitle{.kind = "movie", .id = "movie_1", .name = "A Film"});
     CHECK_FALSE(f.manifest->title(f.bo, "queued"));
 }

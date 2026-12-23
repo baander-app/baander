@@ -132,7 +132,7 @@ signals:
 /** Maps an FFmpeg stream index to mpv's track id in a `track-list` value; -1 when absent. */
 int mpvTrackIdForStreamIndex(const QVariantList &trackList, const QString &type, int streamIndex);
 int mpvStreamIndexForTrackId(const QVariantList &trackList, const QString &type, int trackId);
-/** Normalizes mpv's `track-list` maps into the fields a player screen shows. */
+/** Normalizes mpv's `track-list` maps into the fields a player screen shows, without the pictures attached to a file. */
 QVariantList normalizeTrackList(const QVariantList &raw);
 
 } // namespace baander::playback

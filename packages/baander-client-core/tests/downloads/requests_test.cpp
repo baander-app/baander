@@ -90,7 +90,7 @@ TEST_CASE_FIXTURE(Fixture, "a download is asked for with what this device plays,
     CHECK(local.titles.at("a") == DownloadTitle{.kind = "movie", .id = "movie-1", .name = "Night Signal"});
     CHECK(local.calls.empty());
     CHECK((*last)->at(0).isNull());
-    CHECK(**last == Json::object({{"id", "a"}, {"problem", false}, {"message", "“Night Signal” is being prepared. Open Downloads to save the file."}}));
+    CHECK(**last == Json::object({{"id", "a"}, {"problem", false}, {"message", "“Night Signal” is being prepared. The file is saved to this computer when it is ready."}}));
 }
 
 TEST_CASE_FIXTURE(Fixture, "a file that is ready is fetched at once")
@@ -120,7 +120,47 @@ TEST_CASE_FIXTURE(Fixture, "a download for another device needs no registration 
     CHECK_FALSE(http.last().json().contains("selection"));
     answer(readyDownload("a", Json::object({{"device", "dev-2"}})), 201);
     CHECK(local.calls.empty());
-    CHECK((**last)["message"] == Json("The download is being prepared. Open Downloads to save the file."));
+    CHECK((**last)["message"] == Json("The download is being prepared. The other device fetches the file itself."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a download that is asked for again after a lost answer is the same one")
+{
+    const auto requestId = [this] { return http.last().json()["requestId"].string(); };
+    create();
+    answer(Json::array({thisDevice()}));
+    const std::string first = requestId();
+    SUBCASE("because the connection broke") { http.last().fail(HttpError::Interrupted); }
+    SUBCASE("because the server was away") { refuse(503); }
+    CHECK_FALSE(last->has_value());
+    create(R"({"video": "video-2"})");
+    CHECK(requestId() != first);
+    create();
+    CHECK(requestId() == first);
+    answer(serverDownload("a", "queued"), 201);
+    create();
+    CHECK(requestId() != first);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a refused download is asked for anew, and so is one of another account")
+{
+    create();
+    answer(Json::array({thisDevice()}));
+    const std::string first = http.last().json()["requestId"].string();
+    SUBCASE("after a refusal")
+    {
+        refuse(422, "rate_too_low");
+        CHECK(message() == "The target size or bitrate leaves no room for the video beside its audio.");
+        create();
+    }
+    SUBCASE("after a sign-in")
+    {
+        http.last().fail(HttpError::Interrupted);
+        local.accountChanged();
+        create();
+        answer(Json::array({thisDevice()}));
+    }
+    REQUIRE(asked() == "POST /api/downloads");
+    CHECK(http.last().json()["requestId"].string() != first);
 }
 
 TEST_CASE_FIXTURE(Fixture, "a device that the server has forgotten is registered with the next download")

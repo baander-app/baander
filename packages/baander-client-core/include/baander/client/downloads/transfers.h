@@ -3,6 +3,7 @@
 #include "baander/client/api/failure.h"
 #include "baander/client/base/scope.h"
 #include "baander/client/base/signal.h"
+#include "baander/client/base/timer.h"
 #include "baander/client/downloads/manifest.h"
 #include "baander/client/platform/files.h"
 #include "baander/client/platform/http.h"
@@ -40,6 +41,8 @@ struct TransferRequest
     std::string videoId;
     /** What is empty in it stays as an existing entry has it. */
     DownloadTitle title;
+    /** What the server calls the file, with its extension. The file is named after the title without it. */
+    std::string fileName;
     /** Absolute, or a path on the account's server. */
     std::string url;
     std::string sha256;
@@ -54,6 +57,9 @@ struct TransferRequest
  * address is a capability, so a request carries no credentials, stays on the account's server and
  * follows no redirect.
  *
+ * A transfer that loses the connection, or whose server is away, goes on by itself after a pause. It fails
+ * when that has brought no byte for about half an hour.
+ *
  * A transfer that runs when this object goes keeps its part, and the manifest loads it as interrupted.
  * The file gets its name before the entry is stored as ready, so an unfinished entry without a part can
  * have the whole file. Its checksum decides that, before a request and before a deletion.
@@ -67,7 +73,8 @@ public:
 
     /**
      * Starts a new entry, or goes on with an existing one by this request's address and checksum. A
-     * transfer that runs and a finished file are left as they are. The failure's code is
+     * transfer that runs and a finished file are left as they are; one that waits for the connection
+     * goes on at once. The failure's code is
      * `download_not_ready`, `download_elsewhere` or `download_not_stored`.
      */
     std::expected<void, Failure> start(const DownloadAccount &account, const TransferRequest &request);
@@ -93,6 +100,10 @@ private:
         bool removing = false;
         bool startedAgain = false;
         std::int64_t bytesSinceSpaceCheck = 0;
+        /** Attempts that have brought no byte since the last one that did. */
+        int failures = 0;
+        /** Active while it waits for its next attempt. */
+        std::optional<Timer> next;
         MonotonicTime lastProgress{};
         /** Outlives the request that writes into it. */
         std::unique_ptr<FileWriter> file;
@@ -102,6 +113,8 @@ private:
 
     /** One that runs, not a deletion. */
     Transfer *find(const DownloadAccount &account, std::string_view downloadId);
+    /** Pauses one that waits for its next attempt, so that it can be started anew. */
+    void endWaiting(const DownloadAccount &account, std::string_view downloadId);
     /** Takes the place of a deletion that is on its way. */
     Transfer &add(const DownloadAccount &account, DownloadEntry entry);
     void launch(const DownloadAccount &account, DownloadEntry entry);
@@ -121,6 +134,8 @@ private:
     void discardPart(DownloadEntry &entry);
     /** Ends the request and the work on the file, and counts the bytes the partial file has. */
     void release(Transfer &transfer);
+    /** Waits for another attempt. After too many of them the transfer fails for this reason, and is gone. */
+    void tryLater(Transfer &transfer, std::string_view code, milliseconds atLeast = milliseconds(0));
     // Each of these ends the transfer, which is gone after the call.
     void endReady(Transfer &transfer);
     void endPaused(Transfer &transfer, DownloadPause reason);

@@ -147,6 +147,94 @@ TEST_CASE("the title of a queued download names its file after a restart")
     CHECK_FALSE(f.downloads->titleOf(kDownload));
 }
 
+TEST_CASE("a download that this screen has not asked for has the name and the title of the server's row")
+{
+    Fixture f;
+    f.signIn(kAlice);
+    f.downloads->rememberTitle("remembered", {.kind = "", .id = "", .name = "My Pilot"});
+    Json row = serverRow();
+    row.set("fileName", "Night Signal - S01E02 - Pilot.mkv").set("selection", Json::object({{"original", true}}));
+    row.set("title", *Json::parse(R"({"name": "Pilot", "kind": "episode", "id": "episode_0000000000001", "year": 2020, "series": "Night Signal",
+        "seasonNumber": 1, "episodeNumber": 2})"));
+    REQUIRE(f.downloads->start(row));
+    f.server.serve(kFile, "\"one\"", {{"Content-Disposition", "attachment"}});
+    f.files.finishDigests();
+    f.clock.settle();
+    const DownloadRow &saved = *f.downloads->find(kDownload);
+    CHECK(saved.path == "/videos/Night Signal - S01E02 - Pilot.mkv");
+    CHECK(saved.title == DownloadTitle{.kind = "episode", .id = "episode_0000000000001", .name = "Night Signal · S01 E02 · Pilot"});
+    CHECK(f.downloads->reportProgress(kDownload, 30, "pause"));
+    REQUIRE(f.asked("/progress").size() == 1);
+    CHECK(f.asked("/progress")[0]->json()["titleKind"] == Json("episode"));
+    CHECK(f.asked("/progress")[0]->json()["titleId"] == Json("episode_0000000000001"));
+
+    // What the screen remembered stays, and the row adds what it lacks.
+    row.set("id", "remembered");
+    REQUIRE(f.downloads->start(row));
+    f.clock.settle();
+    CHECK(f.downloads->find("remembered")->title == DownloadTitle{.kind = "episode", .id = "episode_0000000000001", .name = "My Pilot"});
+
+    // A title that is gone, or one that playback cannot be reported for.
+    for (const char *title : {"null", R"({"name": "", "kind": "disc", "id": "x"})", R"({"name": "", "kind": "movie", "id": "../x"})"}) {
+        row.set("id", "gone").set("title", *Json::parse(title)).set("fileName", {});
+        REQUIRE(f.downloads->start(row));
+        f.clock.settle();
+        CHECK(f.downloads->find("gone")->title == DownloadTitle{.kind = "", .id = "", .name = "video_000000000000001"});
+        CHECK(f.downloads->find("gone")->fileName == "video_000000000000001.mp4");
+        CHECK(f.downloads->remove("gone"));
+        f.clock.settle();
+    }
+}
+
+TEST_CASE("the place in a file is kept for its next playback, with or without a server")
+{
+    Fixture f;
+    f.signIn(kAlice);
+    f.fetch();
+    Json unknown = serverRow("unknown");
+    REQUIRE(f.downloads->start(unknown));
+    f.clock.settle();
+    int lists = 0;
+    const Connection connection = countedBy(lists, f.downloads->rowsChanged);
+    CHECK(f.downloads->reportProgress(kDownload, 2400, "pause"));
+    CHECK(f.downloads->find(kDownload)->positionSeconds == 2400);
+    CHECK(lists == 1);
+    // Its title is not known to the server, but the person goes on where they left it.
+    CHECK_FALSE(f.downloads->reportProgress("unknown", 90, "pause"));
+    CHECK(f.downloads->find("unknown")->positionSeconds == 90);
+
+    f.restart();
+    f.signIn(kAlice);
+    CHECK(f.downloads->find(kDownload)->positionSeconds == 2400);
+    CHECK(f.downloads->reportProgress(kDownload, 600, "pause"));
+    CHECK(f.downloads->find(kDownload)->positionSeconds == 600);
+    CHECK(f.downloads->reportProgress(kDownload, 7200, "end"));
+    CHECK(f.downloads->find(kDownload)->positionSeconds == 0);
+}
+
+TEST_CASE("a file that is prepared and fetched again during its confirmation is confirmed again")
+{
+    Fixture f;
+    f.signIn(kAlice);
+    f.fetch();
+    REQUIRE(f.asked("/fetched").size() == 1);
+    f.files.contents.clear();
+    const std::string prepared = "the bytes of another encode";
+    Json row = serverRow();
+    row.set("sha256", digestOf(prepared)).set("fileBytes", prepared.size());
+    REQUIRE(f.downloads->start(row));
+    f.server.serve(prepared, "\"two\"");
+    f.files.finishDigests();
+    f.clock.settle();
+    CHECK(f.asked("/fetched").size() == 1);
+    f.asked("/fetched")[0]->answer(200);
+    REQUIRE(f.asked("/fetched").size() == 2);
+    CHECK(f.asked("/fetched")[1]->json()["sha256"].string() == digestOf(prepared));
+    f.asked("/fetched")[1]->answer(200);
+    f.clock.advance(5min);
+    CHECK(f.asked("/fetched").size() == 2);
+}
+
 TEST_CASE("a download that was deleted while signed out is remembered for its account")
 {
     Fixture f;

@@ -79,9 +79,9 @@ public:
     void refresh();
 
     /**
-     * Keeps the place of an offline playback, observed now, and sends it when the file's account is
-     * signed in. The action is `pause` or `end`. False when the title behind the file is unknown, which
-     * the server needs.
+     * Keeps the place of an offline playback, observed now, for the next one, and sends it when the file's
+     * account is signed in. The action is `pause` or `end`. False when the title behind the file is
+     * unknown, which the server needs.
      */
     bool reportProgress(std::string_view downloadId, double positionSeconds, std::string_view action);
     /** Delivers what waits for the signed-in member now. */

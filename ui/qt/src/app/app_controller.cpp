@@ -868,6 +868,7 @@ void AppController::playDownload(const QVariantMap &download)
     request.title = text("title");
     request.localFile = text("path");
     request.downloadId = text("downloadId");
+    request.startPosition = download.value(QStringLiteral("positionSeconds")).toDouble();
     coordinator_->playVideo(request);
 }
 

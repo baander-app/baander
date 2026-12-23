@@ -52,7 +52,7 @@ struct DownloadEntry
     std::string sha256;
     DownloadStatus status = DownloadStatus::Transferring;
     DownloadPause pause = DownloadPause::None;
-    /** Why a failed transfer stopped, one of the codes in `transfer_failure`. */
+    /** One of the codes in `transfer_failure`: why a transfer failed, or what a running one waits to get over. */
     std::string failure;
     /** The size of the whole file, 0 while unknown. */
     std::int64_t sizeBytes = 0;
@@ -60,6 +60,8 @@ struct DownloadEntry
     std::string etag;
     /** The file is verified and the server has not yet answered that it was told. */
     bool confirmationPending = false;
+    /** Where the person stopped watching the file, 0 at its beginning and after its end. */
+    double positionSeconds = 0;
     WallTime createdAt{};
     WallTime updatedAt{};
 
@@ -95,9 +97,10 @@ public:
     void update(const DownloadAccount &account, const DownloadEntry &entry);
     /** The server knows that the file is here. An entry that is for another file by now stays unconfirmed. */
     void confirm(const DownloadAccount &account, std::string_view downloadId, std::string_view sha256);
+    void putPosition(const DownloadAccount &account, std::string_view downloadId, double seconds);
     void remove(const DownloadAccount &account, std::string_view downloadId);
 
-    /** The title a download was asked for, which the server's row does not have. */
+    /** The title a download was asked for, as the screen named it. */
     std::optional<DownloadTitle> title(const DownloadAccount &account, std::string_view downloadId) const;
     void putTitle(const DownloadAccount &account, std::string_view downloadId, DownloadTitle title);
 

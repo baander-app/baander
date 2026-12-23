@@ -22,11 +22,12 @@ namespace baander::client {
 
 /**
  * The downloads of the account that is shown: what the server has of them joined with the files on this
- * device. A download that the server has finished for this device is fetched by itself, once. Signed out,
- * or while the server does not answer, the files here stay listed.
+ * device. A download that the server has finished for this device is fetched by itself, once, and a transfer
+ * that the client's end or the network stopped goes on. Signed out, or while the server does not answer, the
+ * files here stay listed.
  *
- * Every screen shows the same list. It is read while one watches, and again when the server tells of a
- * change that one can see.
+ * Every screen shows the same list. It is read again when the server tells of a change: soon while a screen
+ * shows it, and now and then while none does, for the files to fetch.
  */
 class DownloadList
 {
@@ -35,9 +36,8 @@ public:
     DownloadList(Loop &loop, ApiClient &api, LiveUpdates &live, LocalDownloads &local, DownloadRequests &requests);
     ~DownloadList();
 
-    /** A screen watches the list from here to close(). It begins anew: what was hidden is there again. */
+    /** A screen begins to watch the list. It begins anew: what was hidden is there again. */
     void open();
-    void close();
     /** Each screen that watches says so once when it is shown, and once when it is not any more. */
     void setShown(bool shown);
     void setHeld(bool held);
@@ -69,10 +69,9 @@ public:
 
 private:
     const Json *find(std::string_view downloadId) const;
-    /** Whether there is a screen to read for, and a server to ask. */
-    bool isRead() const { return screens_ > 0 && local_.online(); }
     void startAnew();
     void read();
+    void readDownloads(int id);
     void show(Json::Array downloads);
     void fail(Failure failure);
     /** Ends the read that is on its way, whose answer may not know of a change. */
@@ -103,8 +102,7 @@ private:
     bool outdated_ = false;
     std::optional<Failure> failure_;
 
-    /** The screens that watch, those that are shown, and those that hold it. */
-    int screens_ = 0;
+    /** The screens that are shown, and those that hold it. */
     int shown_ = 0;
     int holds_ = 0;
     /** Changes that the server has not answered. */

@@ -10,6 +10,7 @@
 
 #include <expected>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -61,7 +62,8 @@ public:
      * Asks for the `video` with a `selection` or a `presetId`, for the device with the public id `deviceId`
      * or this one. `title`, `titleKind` and `titleId` are kept with it. A file that is ready is fetched at
      * once. Answers with its `id`, and with a `message` when there is something to say: that it is being
-     * prepared, or as a `problem` why the file cannot be fetched.
+     * prepared, or as a `problem` why the file cannot be fetched. The same request after a lost answer is
+     * for the same download.
      */
     void create(const Json &parameters, Done done);
 
@@ -92,6 +94,8 @@ private:
     DownloadDevice device_;
     Json::Array devices_;
     std::string deviceId_;
+    /** The request ids of the downloads that were asked for without an answer, by what was asked. */
+    std::map<std::string, std::string> unanswered_;
     /** Counts the accounts: the answer to an earlier one is not for this one. */
     int account_ = 0;
     Scope scope_;

@@ -16,6 +16,12 @@ bool isKeptByServer(const Json &server);
 /** Whether the file is ready there, also for a device that has fetched it before. */
 bool isReadyOnServer(const Json &server);
 
+/**
+ * The title in an item of `GET /api/downloads`, with the series and the place of an episode in its name.
+ * Kind and id are empty unless playback can be reported for them, and all of it when the title is gone.
+ */
+DownloadTitle titleInItem(const Json &server);
+
 /** A download that the server, this device or both know. */
 struct KnownDownload
 {
@@ -25,7 +31,7 @@ struct KnownDownload
     bool unread = false;
     /** Null while the file is not here. */
     const DownloadRow *local = nullptr;
-    /** The title it was asked for, when this device has kept it. */
+    /** The title it was asked for, when this device has kept it. Another one has the server's. */
     std::string title;
 };
 

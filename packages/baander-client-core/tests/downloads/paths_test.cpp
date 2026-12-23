@@ -59,10 +59,11 @@ TEST_CASE("a file name stays in its folder on every system")
 
 TEST_CASE("the extension is that of a known container")
 {
-    CHECK(mediaExtension("A Film.MKV", true) == "mkv");
-    CHECK(mediaExtension("A Film.mkv", false) == "mp4");
-    CHECK(mediaExtension("Tool.exe", true) == "mp4");
-    CHECK(mediaExtension("", true) == "mp4");
+    CHECK(videoExtension("A Film.MKV") == "mkv");
+    CHECK(videoExtension("Mr. Robot.avi") == "avi");
+    for (const char *name : {"Tool.exe", "A Film.mkv.desktop", "A Film", "mkv", ""}) CHECK_MESSAGE(videoExtension(name).empty(), name);
+    CHECK(stemOf("Mr. Robot.avi") == "Mr. Robot");
+    CHECK(stemOf("A Film") == "A Film");
 }
 
 TEST_CASE("a title becomes a name that every system accepts")
@@ -73,6 +74,10 @@ TEST_CASE("a title becomes a name that every system accepts")
     CHECK(stem("  ...  ") == "download");
     CHECK(stem("") == "download");
     CHECK(stem("A\tFilm\nin\x7fparts") == "A Film in parts");
+    CHECK(stem("A\u0080Film\u009B2J") == "A Film 2J");
+    CHECK(stem("A Film\u202E4pm") == "A Film 4pm");
+    CHECK(stem("A\u2066 Film\u2069") == "A Film");
+    CHECK(stem(".hidden") == "hidden");
     CHECK(stem("千と千尋の神隠し") == "千と千尋の神隠し");
 }
 

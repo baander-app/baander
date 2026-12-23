@@ -38,6 +38,7 @@ void DownloadRequests::forget()
     ++account_;
     devices_.clear();
     deviceId_.clear();
+    unanswered_.clear();
 }
 
 void DownloadRequests::send(ApiRequest request, Answered answered)
@@ -125,8 +126,12 @@ void DownloadRequests::create(const Json &parameters, Done done)
 
 void DownloadRequests::ask(const std::string &deviceId, Json body, const DownloadTitle &title, Done done)
 {
-    body.set("requestId", loop_.uuid()).set("deviceId", deviceId);
-    send(jsonRequest("POST", "/api/downloads", withCapabilities(std::move(body))), [this, title, done = std::move(done)](const ApiAnswer &answer) {
+    const std::string asked = body.set("deviceId", deviceId).dump();
+    body.set("requestId", unanswered_.try_emplace(asked, loop_.uuid()).first->second);
+    const bool isForThis = deviceId == deviceId_;
+    send(jsonRequest("POST", "/api/downloads", withCapabilities(std::move(body))),
+         [this, asked, isForThis, title, done = std::move(done)](const ApiAnswer &answer) {
+        if (!isTransientStatus(answer.status)) unanswered_.erase(asked);
         if (!answer.ok()) {
             const auto refusal = refused(answer, "Could not start the download. Try again.");
             // The next download registers it again.
@@ -143,7 +148,8 @@ void DownloadRequests::ask(const std::string &deviceId, Json body, const Downloa
             problem = !started;
             if (!started) message = started.error().message;
         } else {
-            message = (title.name.empty() ? "The download" : "“" + title.name + "”") + " is being prepared. Open Downloads to save the file.";
+            message = (title.name.empty() ? "The download" : "“" + title.name + "”") + " is being prepared. "
+                + (isForThis ? "The file is saved to this computer when it is ready." : "The other device fetches the file itself.");
         }
         created(download);
         done(Json::object({{"id", id}, {"message", std::move(message)}, {"problem", problem}}));

@@ -56,6 +56,8 @@ TEST_CASE("each state of a download has its words and actions")
         {readyDownload("a"), localDownload("a", "transferring"), "transferring", "Saving", "512.0 MB of 1.0 GB", "pause delete"},
         {readyDownload("a"), with(localDownload("a", "transferring"), [](DownloadRow &row) { row.receivedBytes = row.sizeBytes; }), "verifying", "Verifying", "", "delete"},
         {readyDownload("a"), with(localDownload("a", "transferring"), [](DownloadRow &row) { row.sizeBytes = 0; }), "transferring", "Saving", "512.0 MB", "pause delete"},
+        {readyDownload("a"), with(localDownload("a", "transferring"), [](DownloadRow &row) { row.failure = "network_error"; }), "transferring", "Saving",
+         "Waiting for the connection at 512.0 MB of 1.0 GB", "pause delete"},
         {readyDownload("a"), paused("user"), "transferPaused", "Paused", "Paused at 512.0 MB of 1.0 GB", "resume delete"},
         {readyDownload("a"), paused("low_space"), "transferPaused", "Paused", "Paused because the downloads folder is low on space at 512.0 MB of 1.0 GB", "resume delete"},
         {readyDownload("a"), with(localDownload("a", "failed"), [](DownloadRow &row) { row.failure = "checksum_mismatch"; }), "transferFailed", "Not saved",
@@ -88,6 +90,15 @@ TEST_CASE("a row names the title as well as it is known")
 {
     CHECK(rowOf(serverDownload("a", "queued"), {}, "Kept")["title"] == Json("Kept"));
     CHECK(rowOf(readyDownload("a"), localDownload("a", "ready"))["title"] == Json("Night Signal"));
+    const Json served = Json::object({{"title", *Json::parse(R"({"name": "Pilot", "kind": "episode", "id": "episode-1", "year": null, "series": "Night Signal",
+        "seasonNumber": 1, "episodeNumber": 2})")}});
+    CHECK(rowOf(serverDownload("a", "queued", served))["title"] == Json("Night Signal · S01 E02 · Pilot"));
+    CHECK(rowOf(serverDownload("a", "queued", served), {}, "Kept")["title"] == Json("Kept"));
+    CHECK(rowOf(readyDownload("a", served), localDownload("a", "ready"))["title"] == Json("Night Signal · S01 E02 · Pilot"));
+    const Json extra = Json::object({{"title", *Json::parse(R"({"name": "Trailer", "kind": "extra", "id": "placement-1", "year": null, "series": "Night Signal",
+        "seasonNumber": null, "episodeNumber": null})")}});
+    CHECK(rowOf(serverDownload("a", "queued", extra))["title"] == Json("Night Signal · Trailer"));
+    CHECK(rowOf(serverDownload("a", "queued", Json::object({{"title", {}}})))["title"] == Json("Video video-a"));
     CHECK(rowOf(serverDownload("a", "queued"))["title"] == Json("Video video-a"));
     CHECK(rowOf(serverDownload("a", "failed", Json::object({{"video", {}}})))["title"] == Json("A deleted video"));
 }

@@ -57,6 +57,26 @@ TEST_CASE_FIXTURE(Fixture, "the changes of one operation are one read")
     CHECK(reads == 1);
 }
 
+TEST_CASE_FIXTURE(Fixture, "data that no screen shows is read at a longer distance until one does")
+{
+    becomeCurrent();
+    change("playlists");
+    pass(100ms);
+    REQUIRE(reads == 1);
+    schedule.setDistance(30s);
+    schedule.ended(true);
+    change("playlists");
+    pass(29s);
+    CHECK(reads == 1);
+    SUBCASE("when the time has come") { pass(1s); }
+    SUBCASE("when a screen shows it")
+    {
+        schedule.setDistance(500ms);
+        pass(100ms);
+    }
+    CHECK(reads == 2);
+}
+
 TEST_CASE_FIXTURE(Fixture, "reads in a burst keep a distance and a change during a read leads to another")
 {
     becomeCurrent();

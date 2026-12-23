@@ -139,9 +139,10 @@ TestCase {
             stage: state === "preparing" ? "video" : null, reason: null, progressPercent: 0, queuePosition: null,
             selection: {
                 original: false, resolution: "1080p", videoCodec: "h264", rateMode: "quality", rateValue: 3,
-                audioStreams: [1], keepHdr: false
+                audioStreams: [1], subtitles: [], burnInSubtitle: null, keepHdr: false
             },
-            estimate: null, fileBytes: null, sha256: null, transferUrl: null,
+            title: { name: "Night Signal", kind: "movie", id: "movie-1", year: 2020, series: null, seasonNumber: null, episodeNumber: null },
+            fileName: "Night Signal (2020).mp4", estimate: null, fileBytes: null, sha256: null, transferUrl: null,
             createdAt: "2026-01-01T00:00:00Z", queuedAt: null, readyAt: null, fetchedAt: null, purgeAfter: null
         }, extra || {});
     }
@@ -157,7 +158,7 @@ TestCase {
             downloadId: id, videoPublicId: "video-" + id, titleKind: "movie", titleId: "movie-1", title: "Night Signal",
             path: "/home/member/Downloads/Bånder/Night Signal.mp4", fileName: "Night Signal.mp4",
             folder: "/home/member/Downloads/Bånder", original: false, status: status, pauseReason: "", failure: "",
-            sizeBytes: 1073741824, receivedBytes: 536870912, createdAt: "2026-01-02T00:00:00Z",
+            sizeBytes: 1073741824, receivedBytes: 536870912, positionSeconds: 0, createdAt: "2026-01-02T00:00:00Z",
             updatedAt: "2026-01-02T00:00:00Z"
         }, extra || {});
     }
@@ -200,9 +201,12 @@ TestCase {
                 { streamIndex: 2, codec: "ac3", channels: 6, language: "de", title: "German", default: false, action: "convert" }
             ],
             subtitleTracks: [
-                { key: "s-1", codec: "subrip", language: "en", title: "English", default: true, delivery: "soft", reason: null },
-                { key: "s-2", codec: "hdmv_pgs_subtitle", language: "de", title: "German", default: false, delivery: "burn_in",
-                  reason: "image_subtitle" }
+                { key: "s3", codec: "subrip", language: "en", title: "English", default: true, forced: false, sdh: false,
+                  delivery: "soft", reason: null },
+                { key: "s4", codec: "hdmv_pgs_subtitle", language: "de", title: "German", default: false, forced: false, sdh: false,
+                  delivery: "burn_in", reason: "image_subtitle" },
+                { key: "x5", codec: "subrip", language: "da", title: null, default: false, forced: false, sdh: true,
+                  delivery: "soft", reason: null }
             ]
         }, changes || {});
     }
@@ -438,8 +442,8 @@ TestCase {
         compare(page.downloads.called("pause"), ["a"]);
         compare(page.downloads.called("reveal"), ["c"]);
         // The server's row has a fresh transfer URL; without one the entry's own is tried.
-        compare(page.downloads.called("startTransfer"), ["d"]);
-        compare(page.downloads.called("resume"), ["b", "e"]);
+        compare(page.downloads.called("startTransfer"), ["b", "d"]);
+        compare(page.downloads.called("resume"), ["e"]);
     }
 
     function test_deleting_asks_first_and_removes_the_file_and_the_server_s_copy() {
@@ -483,7 +487,7 @@ TestCase {
         const downloads = connect({ "GET /api/downloads": ok([readyRow("a")]) }, { refuses: "startTransfer" });
         create(pageComponent, { client: testCase.client, downloads: downloads });
         tryCompare(toasts, "shown", [{ text: "The test refuses startTransfer.", kind: "error" }]);
-        compare(downloads.called("startTransfer"), ["a"]);
+        verify(downloads.called("startTransfer").every(id => id === "a"));
     }
 
     function test_a_retry_of_a_changed_source_keeps_the_title() {
@@ -615,7 +619,8 @@ TestCase {
         compare(testCase.api.sent("POST", "/api/downloads/choices")[0].body,
                 { video: "video-1", device: actions.downloads.deviceCapabilities() });
         compare(refusals(dialog), ["1440p, 4K: This option is larger than the source",
-                                   "AV1: This device cannot play this choice"]);
+                                   "AV1: This device cannot play this choice",
+                                   "de · German: Image subtitles can only be burned in"]);
         verify(!part(dialog, "downloadCodec-av1").enabled);
         verify(!part(dialog, "downloadOriginal").enabled);
         compare(part(dialog, "downloadOriginalNote").text, "Disc titles are always converted");
@@ -633,7 +638,8 @@ TestCase {
         const dialog = actions.dialog;
         tryCompare(dialog, "estimateState", "ready");
         compare(testCase.api.sent("POST", "/api/downloads/estimates")[0].body.selection, {
-            original: false, resolution: "1080p", videoCodec: "h264", rateMode: "quality", rateValue: 3, audioStreams: [1], keepHdr: false
+            original: false, resolution: "1080p", videoCodec: "h264", rateMode: "quality", rateValue: 3, audioStreams: [1],
+            subtitles: [], burnInSubtitle: null, keepHdr: false
         });
         compare(part(dialog, "downloadEstimate").text, "Estimated size: 1.0 GB");
 
@@ -643,6 +649,9 @@ TestCase {
         press(dialog, "downloadRateMode-size");
         part(dialog, "downloadSize").text = "1,5";
         part(dialog, "downloadAudio-2").toggle();
+        part(dialog, "downloadSubtitle-x5").toggle();
+        part(dialog, "downloadSubtitle-s3").toggle();
+        part(dialog, "downloadBurnIn").selectIndex(2);
         compare(dialog.estimateState, "loading");
         tryCompare(dialog, "estimateState", "ready");
         // One request for all of the changes above.
@@ -657,16 +666,42 @@ TestCase {
         verify(String(body.requestId).length === 36);
         compare(body.selection, {
             original: false, resolution: "720p", videoCodec: "hevc", rateMode: "size", rateValue: 1610612736,
-            audioStreams: [1, 2], keepHdr: true
+            audioStreams: [1, 2], subtitles: ["s3", "x5"], burnInSubtitle: "s4", keepHdr: true
         });
         tryCompare(dialog, "opened", false);
         compare(actions.downloads.titles["new"], { title: "Night Signal", titleKind: "movie", titleId: "movie-1" });
         compare(toasts.shown[0].kind, "success");
     }
 
+    function test_a_subtitle_is_in_the_file_or_in_the_picture() {
+        const dialog = openDialog().dialog;
+        compare(dialog.subtitleRepeater.count, 2);
+        verify(!findChild(dialog.contentItem, "downloadSubtitle-s4"));
+        compare(part(dialog, "downloadBurnIn").options.map(option => option.label),
+                ["None", "en · English · default", "de · German", "da · SDH"]);
+        part(dialog, "downloadSubtitle-s3").toggle();
+        verify(part(dialog, "downloadSubtitle-s3").checked);
+        part(dialog, "downloadBurnIn").selectIndex(1);
+        verify(!part(dialog, "downloadSubtitle-s3").checked);
+        part(dialog, "downloadSubtitle-s3").toggle();
+        compare(part(dialog, "downloadBurnIn").value, "");
+        compare(dialog.subtitles, ["s3"]);
+    }
+
+    function test_a_video_without_audio_can_be_converted() {
+        const dialog = openDialog({ "POST /api/downloads/choices": ok(choices({ audioTracks: [], subtitleTracks: [] })) }).dialog;
+        compare(part(dialog, "downloadError").text, "");
+        verify(dialog.startButton.enabled);
+        press(dialog, "downloadStart");
+        compare(asked("POST", "/api/downloads", 1).body.selection.audioStreams, []);
+    }
+
     function test_an_original_file_is_fetched_at_once() {
         const actions = openDialog({ "POST /api/downloads": ok(readyRow("new"), 201) });
+        part(actions.dialog, "downloadSubtitle-s3").toggle();
         part(actions.dialog, "downloadOriginal").toggle();
+        verify(!part(actions.dialog, "downloadSubtitle-s3").visible);
+        verify(!part(actions.dialog, "downloadBurnIn").visible);
         press(actions.dialog, "downloadStart");
         compare(asked("POST", "/api/downloads", 1).body.selection, { original: true });
         tryVerify(() => actions.downloads.called("startTransfer").length === 1);
@@ -801,16 +836,20 @@ TestCase {
         });
         const dialog = actions.dialog;
         press(part(dialog, "preset-p-1"), "presetUse");
-        // The server caps the preset's resolution at the source.
-        compare(dialog.resolution, "source");
+        // The preset's resolution is a ceiling, and this source has a tier's own frame.
+        compare(dialog.resolution, "1080p");
         compare(dialog.videoCodec, "hevc");
         compare(part(dialog, "downloadBitrate").text, "2.5");
         compare(dialog.audioStreams, [2]);
         verify(part(dialog, "downloadAudio-2").checked);
         press(dialog, "downloadStart");
         let body = asked("POST", "/api/downloads", 1).body;
-        compare(body.presetId, "p-1");
-        compare(body.selection, undefined);
+        // What the dialog shows is what is asked for.
+        compare(body.presetId, undefined);
+        compare(body.selection, {
+            original: false, resolution: "1080p", videoCodec: "hevc", rateMode: "bitrate", rateValue: 2500000, audioStreams: [2],
+            subtitles: [], burnInSubtitle: null, keepHdr: false
+        });
         tryCompare(dialog, "opened", false);
 
         actions.trigger("download");
@@ -820,7 +859,6 @@ TestCase {
         part(dialog, "downloadBitrate").text = "3";
         press(dialog, "downloadStart");
         body = asked("POST", "/api/downloads", 2).body;
-        compare(body.presetId, undefined);
         compare(body.selection.rateValue, 3000000);
     }
 
@@ -838,8 +876,7 @@ TestCase {
         const mutations = () => testCase.api.requests.filter(
             request => request.method !== "GET" && request.path.indexOf(presetsPath) === 0);
 
-        part(dialog, "downloadSubtitle").selectIndex(2);
-        verify(part(dialog, "downloadBurnIn").checked);
+        part(dialog, "downloadBurnIn").selectIndex(2);
         verify(!part(dialog, "presetSave").enabled);
         part(dialog, "presetName").text = " Small ";
         part(dialog, "presetMakeDefault").toggle();

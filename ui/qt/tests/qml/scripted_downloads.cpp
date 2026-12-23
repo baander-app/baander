@@ -40,6 +40,7 @@ client::DownloadRow rowFrom(const client::Json &entry)
         .failure = entry["failure"].string(),
         .sizeBytes = entry["sizeBytes"].integer(),
         .receivedBytes = entry["receivedBytes"].integer(),
+        .positionSeconds = entry["positionSeconds"].number(),
         .createdAt = client::parseIsoTime(entry["createdAt"].string()).value_or(client::WallTime()),
         .updatedAt = client::parseIsoTime(entry["updatedAt"].string()).value_or(client::WallTime()),
     };

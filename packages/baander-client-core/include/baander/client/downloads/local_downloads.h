@@ -29,11 +29,13 @@ struct DownloadRow
     std::string status;
     /** `user`, `low_space` or `interrupted` */
     std::string pauseReason;
-    /** One of the codes in `transfer_failure`. */
+    /** One of the codes in `transfer_failure`. While it is `transferring`, what it waits to get over. */
     std::string failure;
     std::int64_t sizeBytes = 0;
     /** 0 for a file that is missing. */
     std::int64_t receivedBytes = 0;
+    /** Where the person stopped watching it, 0 at its beginning and after its end. */
+    double positionSeconds = 0;
     WallTime createdAt{};
     WallTime updatedAt{};
 
@@ -62,8 +64,8 @@ public:
     virtual std::optional<std::int64_t> freeBytes() const = 0;
 
     /**
-     * Keeps the title of a download that the signed-in member has just asked for: the server's row names
-     * only the video, and the file may be ready hours later.
+     * Keeps the title of a download that the signed-in member has just asked for, as the screen named it. A
+     * download that was asked for elsewhere has the title of the server's row.
      */
     virtual void rememberTitle(std::string_view downloadId, DownloadTitle title) = 0;
     virtual std::optional<DownloadTitle> titleOf(std::string_view downloadId) const = 0;
@@ -78,7 +80,7 @@ public:
     /**
      * Fetches the file of a download in the form of an item of `GET /api/downloads`, whose state is
      * `ready` or `fetched`. For an entry that exists it goes on with the address in it, as after a new
-     * sign-in. Without a title it takes the remembered one.
+     * sign-in. Without a title it takes the remembered one, and what that lacks from the item.
      */
     virtual std::expected<void, Failure> start(const Json &download, std::optional<DownloadTitle> title = {}) = 0;
     /** Goes on by the address the entry has. */

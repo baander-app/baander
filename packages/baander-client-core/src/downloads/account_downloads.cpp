@@ -1,6 +1,9 @@
 #include "baander/client/downloads/account_downloads.h"
 
+#include "baander/client/downloads/download_rows.h"
+
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace baander::client {
@@ -45,6 +48,7 @@ DownloadRow rowOf(const DownloadEntry &entry, const Files &files)
         .failure = entry.failure,
         .sizeBytes = entry.sizeBytes,
         .receivedBytes = missing ? 0 : entry.receivedBytes,
+        .positionSeconds = entry.positionSeconds,
         .createdAt = entry.createdAt,
         .updatedAt = entry.updatedAt,
     };
@@ -134,10 +138,18 @@ std::expected<void, Failure> AccountDownloads::start(const Json &download, std::
     if (!account) return refused("signed_out", "Sign in to fetch this download.");
     const std::string downloadId = download["id"].string();
     if (!title) title = manifest_.title(*account, downloadId);
+    DownloadTitle named = title.value_or(DownloadTitle());
+    const DownloadTitle served = titleInItem(download);
+    if (named.name.empty()) named.name = served.name;
+    if (named.kind.empty() || named.id.empty()) {
+        named.kind = served.kind;
+        named.id = served.id;
+    }
     return transfers_.start(*account, {
         .downloadId = downloadId,
         .videoId = download["video"].string(),
-        .title = title.value_or(DownloadTitle()),
+        .title = std::move(named),
+        .fileName = download["fileName"].string(),
         .url = download["transferUrl"].string(),
         .sha256 = download["sha256"].string(),
         .original = download["selection"]["original"].boolean(),
@@ -213,10 +225,12 @@ bool AccountDownloads::reportProgress(std::string_view downloadId, double positi
     const auto owner = ownerOf(downloadId);
     if (!owner) return false;
     const DownloadEntry entry = *manifest_.entry(*owner, downloadId);
+    manifest_.putPosition(*owner, downloadId, action != "end" && std::isfinite(positionSeconds) ? std::max(0.0, positionSeconds) : 0);
     const WatchedTitle title{.videoId = entry.videoId, .titleKind = entry.title.kind, .titleId = entry.title.id, .sourceGeneration = {}};
-    if (!progress_.add(*owner, progressReport(title, action, positionSeconds, loop_.wallNow()))) return false;
-    if (owner == signedIn()) sync();
-    return true;
+    const bool kept = progress_.add(*owner, progressReport(title, action, positionSeconds, loop_.wallNow()));
+    if (kept && owner == signedIn()) sync();
+    refresh();
+    return kept;
 }
 
 void AccountDownloads::sync()
@@ -307,6 +321,8 @@ void AccountDownloads::confirm(const DownloadAccount &account, const DownloadEnt
             return;
         }
         manifest_.confirm(account, id, sha256);
+        // It has been fetched anew while the server answered about the earlier file.
+        if (const auto stored = manifest_.entry(account, id); current && stored && stored->confirmationPending) confirm(account, *stored);
         if (delivery == Delivery::Accepted) confirmed(id);
     }));
 }

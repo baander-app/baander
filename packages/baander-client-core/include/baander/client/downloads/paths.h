@@ -35,12 +35,15 @@ bool isFileName(std::string_view name);
 std::string pathIn(std::string_view folder, std::string_view fileName);
 /** The part of a file name after its last dot. */
 std::string_view extensionOf(std::string_view fileName);
+/** The part before its last dot. */
+std::string_view stemOf(std::string_view fileName);
 
-/** `mp4`, or the extension of an original when it is one of a known container. */
-std::string mediaExtension(std::string_view fileName, bool original);
+/** The extension in lower case when it is that of a video container, else empty. */
+std::string videoExtension(std::string_view fileName);
 
 /**
- * A title as a file name without extension, which Linux, macOS and Windows accept. It has at most 200
+ * A title or the stem of a name that the server gives, as a file name without extension, which Linux, macOS
+ * and Windows accept. It is no hidden file and shows its characters in their order. It has at most 200
  * bytes, and so at most 200 UTF-16 units, of the 255 that file systems allow: the rest is for the number
  * of a duplicate, the extension and `.part`.
  */
@@ -49,7 +52,7 @@ std::string safeFileStem(const Files &files, std::string_view title);
 /** Paths in the form of Files::caseFolded, because macOS and Windows ignore case. A path that two entries have is there twice. */
 using UsedPaths = std::multiset<std::string, std::less<>>;
 
-/** A name for a title that nothing in the folder has and no path in `used`, with a number after a duplicate title. */
+/** A name for a title or a stem that nothing in the folder has and no path in `used`, with a number after a duplicate title. */
 std::string chooseFileName(const Files &files, std::string_view folder, std::string_view title, std::string_view extension,
                            const UsedPaths &used);
 

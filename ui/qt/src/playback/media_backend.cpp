@@ -58,7 +58,10 @@ QVariantList normalizeTrackList(const QVariantList &raw)
     for (const QVariant &entry : raw) {
         const QVariantMap track = entry.toMap();
         const QString type = track.value(QStringLiteral("type")).toString();
-        if (type.isEmpty()) continue;
+        if (type.isEmpty() || track.value(QStringLiteral("albumart")).toBool()) continue;
+        // An MP4 names its tracks in `name`, which mpv does not take as their title.
+        QVariant title = track.value(QStringLiteral("title"));
+        if (title.toString().isEmpty()) title = track.value(QStringLiteral("metadata")).toMap().value(QStringLiteral("name"));
         QVariantMap normalized;
         normalized.insert(QStringLiteral("id"), track.value(QStringLiteral("id")));
         normalized.insert(QStringLiteral("type"), normalizedType(type));
@@ -66,7 +69,7 @@ QVariantList normalizeTrackList(const QVariantList &raw)
         normalized.insert(QStringLiteral("ff-index"), track.value(QStringLiteral("ff-index")));
         normalized.insert(QStringLiteral("codec"), track.value(QStringLiteral("codec")));
         normalized.insert(QStringLiteral("decoder"), track.value(QStringLiteral("decoder")));
-        normalized.insert(QStringLiteral("title"), track.value(QStringLiteral("title")));
+        normalized.insert(QStringLiteral("title"), title);
         normalized.insert(QStringLiteral("lang"), track.value(QStringLiteral("lang")));
         normalized.insert(QStringLiteral("language"), track.value(QStringLiteral("lang")));
         normalized.insert(QStringLiteral("selected"), track.value(QStringLiteral("selected")).toBool());

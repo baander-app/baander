@@ -92,9 +92,11 @@ void describeDownloadStorage(Json &storage)
 void describeDownload(Json &download)
 {
     const std::string state = download["state"].string();
+    // A download that has ended holds no storage.
+    const double size = download["sizeBytes"].number();
     download.set("ownerText", dotted({download["userName"].maybeString().value_or("—"), download["userId"].string(), "device " + download["device"].string()}));
     download.set("stateText", dotted({labelIn(kDownloadStates, state), labelIn(kDownloadReasons, download["reason"].string()),
-                                      bytesText(download["sizeBytes"].number()), secondsText(download["ageSeconds"].number()) + " old"}));
+                                      size > 0 ? bytesText(size) : std::string(), secondsText(download["ageSeconds"].number()) + " old"}));
     download.set("canDiscard", std::ranges::contains(kDiscardable, state));
 }
 

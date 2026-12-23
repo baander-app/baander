@@ -4,9 +4,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Starts the download of one video: resolution, codec, rate, audio and HDR as the server offers them
- * to this computer, with the reason of every refused choice, a size estimate that follows the
- * selection, and the device's presets. What the choices mean is the client core's `downloads.form`.
+ * Starts the download of one video: resolution, codec, rate, audio, subtitles and HDR as the server
+ * offers them to this computer, with the reason of every refused choice, a size estimate that follows
+ * the selection, and the device's presets. What the choices mean is the client core's `downloads.form`.
  */
 Popup {
     id: root
@@ -26,9 +26,9 @@ Popup {
 
     readonly property var noForm: ({
         form: { original: false, resolution: "", videoCodec: "", qualityLevel: 3, bitrateText: "", sizeText: "", keepHdr: false,
-                audioStreams: [], subtitleKey: "", burnIn: false, presetId: "" },
+                audioStreams: [], subtitles: [], burnInSubtitle: "", presetId: "" },
         rateMode: "quality", originalAvailable: false, originalNote: "", hdrAvailable: false, hdrNote: "", qualityLevels: [],
-        resolutionsNotes: [], codecsNotes: [], rateModesNotes: [], problem: "", selection: null, presetChoices: null
+        resolutionsNotes: [], codecsNotes: [], rateModesNotes: [], subtitleTracksNotes: [], problem: "", selection: null, presetChoices: null
     })
     /** The form as the core describes it. */
     property var described: root.noForm
@@ -37,12 +37,14 @@ Popup {
     property var codecs: []
     property var rateModes: []
     property var audioTracks: []
-    property var subtitles: []
+    property var subtitleTracks: []
+    property var burnInTracks: []
 
     readonly property var form: root.described.form
     readonly property string resolution: root.form.resolution
     readonly property string videoCodec: root.form.videoCodec
     readonly property var audioStreams: root.form.audioStreams
+    readonly property var subtitles: root.form.subtitles
     readonly property string presetId: root.form.presetId
 
     /** `idle`, `loading`, `ready` or `error`. */
@@ -59,12 +61,12 @@ Popup {
 
     readonly property var deviceOptions: [{ label: "This computer", value: "" }].concat(
         presetPicker.devices.filter(device => !device.isThis).map(device => ({ label: device.name, value: device.publicId })))
-    readonly property bool canStart: root.choicesState === "ready" && !root.starting
-        && (root.presetId.length > 0 || root.described.selection !== null)
+    readonly property bool canStart: root.choicesState === "ready" && !root.starting && root.described.selection !== null
 
     readonly property alias presets: presetPicker
     readonly property alias resolutionBox: resolutionBox
     readonly property alias audioRepeater: audioRepeater
+    readonly property alias subtitleRepeater: subtitleRepeater
     readonly property alias startButton: startButton
 
     parent: Overlay.overlay
@@ -125,7 +127,7 @@ Popup {
         actions.call("downloads.form", Object.assign({ choices: root.choices }, parameters), function(answer) {
             if (!answer.ok) return;
             root.described = answer.value;
-            for (const name of ["resolutions", "codecs", "rateModes", "audioTracks", "subtitles"]) {
+            for (const name of ["resolutions", "codecs", "rateModes", "audioTracks", "subtitleTracks", "burnInTracks"]) {
                 if (JSON.stringify(root[name]) !== JSON.stringify(answer.value[name])) root[name] = answer.value[name];
             }
         });
@@ -134,13 +136,13 @@ Popup {
     /** Takes other values for members of the form. A preset is no longer in use then, unless `values` names one. */
     function change(values) { root.describe({ form: root.form, change: values }); }
 
+    /** Sends what the dialog shows, also of a preset: the server might make something else of it by now. */
     function start() {
         if (!root.canStart) return;
         root.starting = true;
         root.errorText = "";
         const opened = root.choicesSerial;
-        const chosen = root.presetId.length > 0 ? { presetId: root.presetId } : { selection: root.described.selection };
-        const request = Object.assign({ video: root.videoId, deviceId: root.otherDeviceId }, root.title, chosen);
+        const request = Object.assign({ video: root.videoId, deviceId: root.otherDeviceId, selection: root.described.selection }, root.title);
         actions.call("downloads.create", request, function(answer) {
             if (!answer.ok) {
                 root.refuse(opened, answer);
@@ -514,30 +516,45 @@ Popup {
 
                         Column {
                             width: parent.width
-                            visible: root.subtitles.length > 0
-                            spacing: 6
+                            visible: root.burnInTracks.length > 0
+                            spacing: 8
 
-                            ChoiceList {
-                                objectName: "downloadSubtitle"
+                            DesktopText {
                                 width: parent.width
-                                label: "Subtitles"
-                                options: root.subtitles
-                                chosen: root.form.subtitleKey
-                                onOptionSelected: function(value) { root.change({ subtitleKey: value }); }
+                                text: "Subtitles in the file"
+                                typeRole: DesktopTheme.text.label
+                                color: DesktopTheme.color.mutedForeground
                             }
 
-                            Choice {
+                            Repeater {
+                                id: subtitleRepeater
+                                model: root.subtitleTracks
+                                delegate: Choice {
+                                    objectName: "downloadSubtitle-" + modelData.key
+                                    width: parent.width
+                                    text: modelData.label
+                                    chosen: root.subtitles.indexOf(modelData.key) >= 0
+                                    onToggled: function(checked) {
+                                        const others = root.subtitles.filter(key => key !== modelData.key);
+                                        root.change({ subtitles: checked ? others.concat([modelData.key]) : others });
+                                    }
+                                }
+                            }
+
+                            RefusedChoices { lines: root.described.subtitleTracksNotes }
+
+                            ChoiceList {
                                 objectName: "downloadBurnIn"
                                 width: parent.width
-                                text: "Burn in subtitles"
-                                chosen: root.form.burnIn
-                                enabled: root.form.subtitleKey.length > 0
-                                onToggled: function(checked) { root.change({ burnIn: checked }); }
+                                label: "Burn in a subtitle"
+                                options: root.burnInTracks
+                                chosen: root.form.burnInSubtitle
+                                onOptionSelected: function(value) { root.change({ burnInSubtitle: value }); }
                             }
 
                             Note {
-                                objectName: "downloadSubtitleNote"
-                                text: "Saved with a preset only. The server does not add subtitles to a converted file yet; the original file keeps its own."
+                                objectName: "downloadBurnInNote"
+                                text: "It becomes part of the picture and cannot be turned off."
                             }
                         }
                     }
@@ -619,7 +636,7 @@ Popup {
                 objectName: "downloadError"
                 width: parent.width - 40
                 visible: text.length > 0
-                text: root.errorText || (root.presetId.length === 0 ? root.described.problem : "")
+                text: root.errorText || root.described.problem
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.destructive
                 fit: "wrap"

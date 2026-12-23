@@ -35,6 +35,9 @@ TEST_CASE("a download says whose it is, how far it is and whether it can be disc
     CHECK(download("paused", "live_playback")["stateText"] == Json("Paused · Paused for live playback · 2.0 KB · 3m 5s old"));
     CHECK(download("ready", nullptr)["stateText"] == Json("Ready · 2.0 KB · 3m 5s old"));
     CHECK(download("ready", nullptr)["canDiscard"].boolean());
+    Json ended = Json::object({{"state", "expired"}, {"sizeBytes", 0}, {"ageSeconds", 185}});
+    describeDownload(ended);
+    CHECK(ended["stateText"] == Json("Expired · 3m 5s old"));
     CHECK_FALSE(download("released", nullptr)["canDiscard"].boolean());
 }
 

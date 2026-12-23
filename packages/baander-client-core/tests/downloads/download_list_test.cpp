@@ -151,7 +151,6 @@ TEST_CASE_FIXTURE(Fixture, "a deleted download that the server still has is fetc
         read(Json::array({readyDownload("a")}));
         list.remove("a", heard());
         refuse(503);
-        list.close();
     }
     SUBCASE("after it was deleted while signed out")
     {
@@ -160,7 +159,6 @@ TEST_CASE_FIXTURE(Fixture, "a deleted download that the server still has is fetc
         list.remove("a", heard());
         CHECK(last->has_value());
         CHECK(http.count() == 0);
-        list.close();
         local.isOnline = true;
     }
     list.open();
@@ -297,8 +295,16 @@ TEST_CASE_FIXTURE(Fixture, "a retry of a changed source is another download with
     }
     SUBCASE("which the server refuses")
     {
-        refuse(409, "not_retryable");
-        CHECK(last->error().message == "This download cannot be retried.");
+        SUBCASE("for good")
+        {
+            refuse(409, "not_retryable");
+            CHECK(last->error().message == "This download cannot be retried.");
+        }
+        SUBCASE("because the rate no longer has room beside the audio")
+        {
+            refuse(409, "rate_too_low");
+            CHECK(last->error().message == "The target size or bitrate leaves no room for the video beside its audio.");
+        }
         CHECK(rows() == "a failed");
         CHECK(list.state().rows[0]["busy"] == Json(false));
     }
@@ -357,19 +363,61 @@ TEST_CASE_FIXTURE(Fixture, "a hidden row is there again when the list is opened 
     read(Json::array({serverDownload("a", "expired")}));
     list.hide("a");
     CHECK(rows().empty());
-    list.close();
     list.open();
     read(Json::array({serverDownload("a", "expired")}));
     CHECK(rows() == "a expired");
 }
 
-TEST_CASE_FIXTURE(Fixture, "nothing is read for a list that nobody watches")
+TEST_CASE_FIXTURE(Fixture, "a finished file is fetched while no screen shows the list")
 {
-    open();
-    read(Json::array());
-    list.setShown(false);
-    list.close();
+    clock.settle();
+    read(Json::array({serverDownload("a", "preparing")}));
+    goLive();
+    pass(std::chrono::seconds(40));
+    const int before = reads();
+    change("downloads");
+    clock.advance(std::chrono::seconds(1));
+    read(Json::array({readyDownload("a")}));
+    CHECK(reads() == before + 1);
+    CHECK(local.calls == std::vector<std::string>{"start a"});
+
+    // The server tells of every percent of an encode.
+    for (int percent = 0; percent < 20; ++percent) {
+        change("downloads");
+        pass(std::chrono::seconds(1));
+    }
+    CHECK(reads() == before + 1);
+    list.setShown(true);
+    clock.advance(std::chrono::milliseconds(100));
+    read(Json::array({readyDownload("a")}));
+    CHECK(reads() == before + 2);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a member who signs in gets the files that wait for this device")
+{
+    local.isOnline = false;
+    clock.settle();
+    CHECK(http.count() == 0);
+    local.isOnline = true;
     local.accountChanged();
-    local.confirmed("a");
-    CHECK(reads() == 1);
+    read(Json::array({readyDownload("a"), readyDownload("b", Json::object({{"device", "dev-2"}}))}));
+    CHECK(local.calls == std::vector<std::string>{"start a"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "a transfer goes on by itself only when neither the person nor the disk stopped it")
+{
+    const auto stopped = [](const char *id, const char *status, std::string pause, std::string failure = {}) {
+        DownloadRow row = localDownload(id, status);
+        row.pauseReason = std::move(pause);
+        row.failure = std::move(failure);
+        return row;
+    };
+    local.files = {stopped("quit", "paused", "interrupted"), stopped("lost", "failed", "", "network_error"), stopped("user", "paused", "user"),
+                   stopped("full", "paused", "low_space"), stopped("other", "failed", "", "checksum_mismatch"),
+                   stopped("gone", "paused", "interrupted"), localDownload("runs", "transferring")};
+    open();
+    Json downloads = Json::array({serverDownload("gone", "expired")});
+    for (const char *id : {"quit", "lost", "user", "full", "other", "runs"}) downloads.append(readyDownload(id));
+    read(downloads);
+    CHECK(local.calls == std::vector<std::string>{"start quit", "start lost"});
 }

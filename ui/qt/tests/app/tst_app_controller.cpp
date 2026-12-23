@@ -406,7 +406,7 @@ private slots:
         controller.musicEngine().setLoudnessMeasurer(nullptr);
         controller.setDesktopMode(true);
         QSignalSpy progressed(&controller.videoEngine(), &VideoPlaybackEngine::fileProgressed);
-        const QVariantMap download{
+        QVariantMap download{
             {u"downloadId"_s, u"dl_arrival"_s},
             {u"videoPublicId"_s, u"video-movie-arrival"_s},
             {u"titleKind"_s, u"movie"_s},
@@ -426,8 +426,10 @@ private slots:
         QCOMPARE(progressed.size(), 1);
         QCOMPARE(QVariantList(progressed.last()), (QVariantList{u"dl_arrival"_s, 60.0, u"pause"_s}));
 
+        download.insert(u"positionSeconds"_s, 60.0);
         controller.playDownload(download);
         QTRY_COMPARE(controller.videoEngine().state(), u"playing"_s);
+        QCOMPARE(controller.videoEngine().position(), 60.0);
         controller.videoEngine().seek(90);
         FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
         ApiClient api;

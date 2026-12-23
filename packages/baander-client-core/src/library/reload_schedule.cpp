@@ -24,6 +24,7 @@ ReloadSchedule::ReloadSchedule(Loop &loop, LiveUpdates &live, std::function<void
     : loop_(loop)
     , live_(live)
     , read_(std::move(read))
+    , distance_(kDistance)
     , collect_(loop, [this] { read_(); })
     , sample_(loop, [this] { expire(); })
 {
@@ -59,6 +60,13 @@ void ReloadSchedule::setHeld(bool held)
     update();
 }
 
+void ReloadSchedule::setDistance(milliseconds distance)
+{
+    if (std::exchange(distance_, distance) == distance) return;
+    collect_.stop();
+    update();
+}
+
 void ReloadSchedule::expire()
 {
     expired_ = true;
@@ -69,7 +77,8 @@ void ReloadSchedule::started(bool again)
 {
     if (again) expired_ = false;
     reading_ = true;
-    earliest_ = loop_.now() + kDistance;
+    lastStart_ = loop_.now();
+    earliest_ = {};
     update();
 }
 
@@ -100,8 +109,9 @@ bool ReloadSchedule::mayRead() const
 
 void ReloadSchedule::update()
 {
+    const MonotonicTime next = std::max(earliest_, lastStart_ ? *lastStart_ + distance_ : earliest_);
     if (!mayRead() || !expired_) collect_.stop();
-    else if (!collect_.isActive()) collect_.start(std::max(kCollect, std::chrono::ceil<milliseconds>(earliest_ - loop_.now())));
+    else if (!collect_.isActive()) collect_.start(std::max(kCollect, std::chrono::ceil<milliseconds>(next - loop_.now())));
 
     const bool mayAsk = families_.empty() || intersects(families_, live_.state().families);
     if (interval_ <= seconds(0) || !mayRead() || !mayAsk) sample_.stop();

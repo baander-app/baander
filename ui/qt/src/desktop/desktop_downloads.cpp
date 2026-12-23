@@ -48,6 +48,7 @@ QVariantMap rowMap(const client::DownloadRow &row)
         {QStringLiteral("failure"), toQt(row.failure)},
         {QStringLiteral("sizeBytes"), static_cast<qint64>(row.sizeBytes)},
         {QStringLiteral("receivedBytes"), static_cast<qint64>(row.receivedBytes)},
+        {QStringLiteral("positionSeconds"), row.positionSeconds},
         {QStringLiteral("createdAt"), timeToQt(row.createdAt)},
         {QStringLiteral("updatedAt"), timeToQt(row.updatedAt)},
     };

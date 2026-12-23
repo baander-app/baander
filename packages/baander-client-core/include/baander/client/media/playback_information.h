@@ -88,9 +88,9 @@ struct PlaybackInformation
 /** Reads the answer of `/api/videos/{id}/playback-information`. */
 std::optional<PlaybackInformation> readPlaybackInformation(const Json &answer);
 
-/** `Dansk · AAC · 6 ch`; the language code in capitals for a track without a title. */
+/** `Director’s comments · ENG · AAC · 6 ch`; without a title it begins with the language, and with neither with the key. */
 std::string audioTrackLabel(const AudioTrack &track);
-/** `English · Forced · SDH` */
+/** `Signs · ENG · Forced · SDH` */
 std::string subtitleTrackLabel(const SubtitleTrack &track);
 
 /** Whether a subtitle's key names a file next to the video: `x` and 32 hexadecimal digits. */
