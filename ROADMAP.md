@@ -98,13 +98,6 @@ fix for each; a run that passes every job with them is still missing. Open besid
   run 51283339305 on a branch whose fix has not landed: a change under `docker/ffmpeg/`
   gives the Linux prefix a new cache key and rebuilds the image for over an hour.
 
-These failed in run 50554944593 on `18f424344`, the last to reach them, and have not
-been rerun:
-
-- Lane `stack-2`: a ParaTest worker ended without a result file after all 508 tests.
-- `two-command-deployment` in `worker-chromium`: "Timed out waiting for resuming after
-  web-restart to decode from the recovered position".
-
 Open from earlier runs:
 
 - `web-runtime-drills` (run 49852262924 on `398d70e8e`): "The health monitor did not
@@ -792,8 +785,7 @@ stays open for its hardware checks, and the
 features the Electron desktop app has and the Qt client lacks. Open:
 
 - Client core: a household's client, which the Apple TV app will use, plays nothing yet,
-  neither what a member starts nor what is sent to it. One file of the Qt client still names
-  2 server routes (`node ui/qt/scripts/check-domain-routes.mjs`). The
+  neither what a member starts nor what is sent to it. The
   [client core plan](docs/plans/2026-12-22-2250-feat-shared-client-core-plan.md) has the
   rest (U24 and U27).
 - Apple TV app: planned in Swift and SwiftUI on the client core, with its own adapters
