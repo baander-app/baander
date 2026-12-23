@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Session;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
+use App\Session\Application\Port\CompanionAssociationInterface;
 use App\Session\Domain\Model\Device\Device;
 use App\Session\Domain\Repository\Device\DeviceRepositoryInterface;
 use App\Session\Infrastructure\DeviceAdapter;
@@ -74,6 +75,6 @@ final class DeviceRenameFailureTest extends TestCase
     {
         $security = $this->createStub(Security::class);
         $security->method('getUser')->willReturn(new SecurityUser($userId->toString(), 'user@baander.app', 'hash'));
-        return new DeviceController($security, new DeviceAdapter($devices));
+        return new DeviceController($security, new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class)));
     }
 }

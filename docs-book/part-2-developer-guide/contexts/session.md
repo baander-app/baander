@@ -30,7 +30,7 @@ Session uses `PlaybackCoordinator` instead of Messenger command handlers for ses
 | Interface | Implementation | Purpose |
 |-----------|---------------|---------|
 | `PlaybackCoordinationInterface` | `PlaybackCoordinator` | Apply controls (`load`, `play`, `pause`, `seek`, `stop`, `volume`, `queue`), endpoint registration, transfers, acknowledgements, observations, local recovery, close reports, overrides, snapshots, and reconciliation |
-| `DevicePortInterface` | `DeviceAdapter` | Register, list, rename, and forget devices |
+| `DevicePortInterface` | `DeviceAdapter` | Register, list, rename, and forget devices; forgetting the device a companion runs on revokes that companion |
 | `PlaybackStoreInterface` | `PlaybackStore` | Lock session state and persist destinations, incarnations, transfers, command intent, and request identity |
 | `PlaybackConnectionsInterface` | `PlaybackCommandRelay` | Bind authenticated WebSocket connections and replay changed complete snapshots and pending commands |
 | `ListeningSessionRepositoryInterface` | `ListeningSessionDoctrineRepository` | Persist `ListeningSession` aggregates |

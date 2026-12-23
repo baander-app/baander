@@ -86,6 +86,7 @@ final class ReferentialIntegrityTest extends TestCase
         'query_change_inbox.scope_id' => 'polymorphic with scope_kind; includes global wildcard and deletion invalidations that outlive the referenced row',
         'query_scope_revision.scope_id' => 'polymorphic with scope_kind; durable revision identity includes global wildcard and deleted scopes',
         'radio_stations.external_id' => 'external station directory identifier',
+        'receiver_playback_grants.media_public_id' => 'copy of the public_id of the song or video that media_kind names; a grant expires, and delivery finds the item again',
         'recommendations.source_id' => 'polymorphic with source_type',
         'recommendations.target_id' => 'polymorphic with target_type',
         'scheduler_occurrence_executions.attempt_id' => 'the attempt\'s own identifier',
@@ -113,6 +114,7 @@ final class ReferentialIntegrityTest extends TestCase
 
     /** Foreign keys whose rows are found without an index that leads with all their columns, and why. */
     private const UNINDEXED = [
+        'fk_companion_associations_device_id_user_id' => 'the unique constraint on device_id finds the single referencing row',
         'fk_scheduler_occurrence_executions_occurrence_id_job_id' => 'the primary key on occurrence_id finds the single referencing row',
         'fk_worker_deployment_creations_namespace_boot_id_daemon_id' => 'the namespace and boot primary key prefix finds at most the two checked control and execution units',
         'fk_worker_deployment_retirements_binding' => 'the namespace, boot and unit primary key finds the single referencing row before checking daemon and container identity',

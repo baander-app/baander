@@ -106,6 +106,17 @@ final readonly class CompanionAssociationCoordinator implements CompanionAssocia
         });
     }
 
+    public function revokeOnDevice(Uuid $owner, Uuid $deviceId): void
+    {
+        $companion = array_find(
+            $this->list($owner),
+            static fn(array $association): bool => $association['device_id'] === $deviceId->toString(),
+        );
+        if ($companion !== null) {
+            $this->revoke($owner, $companion['id']);
+        }
+    }
+
     public function authorize(string $companionId, #[\SensitiveParameter] string $credential): array
     {
         $association = $this->store->associationByCredential($companionId, hash('sha256', $credential));

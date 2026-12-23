@@ -6,8 +6,11 @@ namespace App\Tests\Integration;
 
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Session\Application\Port\CompanionAssociationInterface;
+use App\Session\Application\Port\DevicePortInterface;
+use App\Session\Application\Port\PlaybackStoreInterface;
 use App\Session\Infrastructure\Doctrine\Entity\PlaybackDestinationEntity;
 use App\Shared\Application\Exception\ConflictException;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\TestCase;
@@ -39,20 +42,8 @@ final class CompanionAssociationTest extends TestCase
             $this->addToAssertionCount(1);
         }
 
-        $destinationId = Uuid::generate();
         $destinationPublicId = (new PublicId())->toString();
-        $this->manager->persist(new PlaybackDestinationEntity(
-            $destinationId,
-            PublicId::fromString($destinationPublicId),
-            $owner,
-            Uuid::fromString($registered['deviceId']),
-            Uuid::generate(),
-            'Living room TV',
-            ['song', 'video', 'volume'],
-            new \DateTimeImmutable(),
-            'dlna',
-        ));
-        $this->manager->flush();
+        $this->receiver($owner, $registered['deviceId'], $destinationPublicId);
 
         $authority = $companions->authorizeDestination($registered['id'], $registered['credential'], $destinationPublicId);
         self::assertSame($owner->toString(), $authority['ownerId']);
@@ -70,5 +61,75 @@ final class CompanionAssociationTest extends TestCase
         self::assertSame([], $companions->list($owner));
         $this->expectException(ConflictException::class);
         $companions->authorize($registered['id'], $registered['credential']);
+    }
+
+    public function testForgettingTheDeviceEndsItsCompanionAndTheGrantsOfItsReceivers(): void
+    {
+        $owner = $this->createUser();
+        $container = $this->kernel->getContainer()->get('test.service_container');
+        $companions = $container->get(CompanionAssociationInterface::class);
+        $registered = $companions->register($companions->createPairingCode($owner)['code'], 'Living room');
+        $kept = $companions->register($companions->createPairingCode($owner)['code'], 'Kitchen');
+        $granted = $this->grant($owner, $this->receiver($owner, $registered['deviceId'], (new PublicId())->toString()));
+        $keptGrant = $this->grant($owner, $this->receiver($owner, $kept['deviceId'], (new PublicId())->toString()));
+
+        $devices = $container->get(DevicePortInterface::class);
+        $device = array_find($devices->getDevices($owner), static fn(array $device): bool => $device['deviceId'] === $registered['deviceId']);
+        self::assertNotNull($device);
+        $devices->forgetDevice($owner, PublicId::fromString($device['publicId']));
+
+        self::assertNull($companions->channelContext($registered['id']));
+        self::assertSame([$kept['id']], array_column($companions->list($owner), 'id'));
+        $connection = $this->manager->getConnection();
+        self::assertSame([$keptGrant], $connection->fetchFirstColumn(
+            'SELECT id FROM receiver_playback_grants WHERE user_id = :owner AND revoked_at IS NULL',
+            ['owner' => $owner->toString()],
+        ));
+        self::assertNotNull($connection->fetchOne('SELECT revoked_at FROM receiver_playback_grants WHERE id = :id', ['id' => $granted]));
+        $this->expectException(ConflictException::class);
+        $companions->authorize($registered['id'], $registered['credential']);
+    }
+
+    private function receiver(Uuid $owner, string $deviceId, string $publicId): Uuid
+    {
+        $id = Uuid::generate();
+        $this->manager->persist(new PlaybackDestinationEntity(
+            $id,
+            PublicId::fromString($publicId),
+            $owner,
+            Uuid::fromString($deviceId),
+            Uuid::generate(),
+            'Living room TV',
+            ['song', 'video', 'volume'],
+            new \DateTimeImmutable(),
+            'dlna',
+        ));
+        $this->manager->flush();
+
+        return $id;
+    }
+
+    private function grant(Uuid $owner, Uuid $destination): string
+    {
+        $container = $this->kernel->getContainer()->get('test.service_container');
+        $sessions = $container->get(PlaybackStoreInterface::class);
+        $container->get(TransactionPortInterface::class)->run(static function () use ($sessions, $owner): void {
+            $sessions->saveSession($sessions->lockSession($owner->toString()));
+        });
+        $id = Uuid::generate()->toString();
+        $this->manager->getConnection()->executeStatement(<<<'SQL'
+            INSERT INTO receiver_playback_grants
+                (id, user_id, session_id, destination_id, media_kind, media_public_id, delivery, token_hash, created_at, expires_at)
+            SELECT :id, user_id, id, :destination, 'song', :media, '{}', :hash, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + interval '5 minutes'
+              FROM listening_sessions WHERE user_id = :owner
+            SQL, [
+                'id' => $id,
+                'destination' => $destination->toString(),
+                'media' => (new PublicId())->toString(),
+                'hash' => hash('sha256', $id),
+                'owner' => $owner->toString(),
+            ]);
+
+        return $id;
     }
 }

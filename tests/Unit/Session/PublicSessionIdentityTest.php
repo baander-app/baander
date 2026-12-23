@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Session;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
+use App\Session\Application\Port\CompanionAssociationInterface;
 use App\Session\Domain\Model\Device\Device;
 use App\Session\Domain\Model\ListeningSession\ListeningSession;
 use App\Session\Domain\Model\Playback\PlaybackMedia;
@@ -28,7 +29,7 @@ final class PublicSessionIdentityTest extends TestCase
         $devices = $this->createMock(DeviceRepositoryInterface::class);
         $devices->expects(self::once())->method('findByUserId')->with($owner)->willReturn([$device]);
 
-        $listed = new DeviceAdapter($devices)->getDevices($owner)[0];
+        $listed = new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class))->getDevices($owner)[0];
 
         self::assertArrayNotHasKey('id', $listed);
         self::assertSame($device->getPublicId()->toString(), $listed['publicId']);
@@ -64,7 +65,7 @@ final class PublicSessionIdentityTest extends TestCase
         $devices->expects(self::never())->method('findByUserAndPublicId');
         $security = $this->createStub(Security::class);
         $security->method('getUser')->willReturn(new SecurityUser($owner->toString(), 'owner@baander.app', 'hash'));
-        $controller = new DeviceController($security, new DeviceAdapter($devices));
+        $controller = new DeviceController($security, new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class)));
         foreach ([$device->getId(), $device->getDeviceId()] as $identifier) {
             self::assertSame(400, $controller->rename($identifier->toString(), new RenameDeviceRequest('Renamed'))->getStatusCode());
             self::assertSame(400, $controller->forget($identifier->toString())->getStatusCode());
@@ -80,7 +81,7 @@ final class PublicSessionIdentityTest extends TestCase
         $devices->expects(self::once())->method('findByUserAndPublicId')->with($owner, $device->getPublicId())->willReturn($device);
         $devices->expects(self::once())->method('remove')->with($device);
 
-        new DeviceAdapter($devices)->forgetDevice($owner, $device->getPublicId());
+        new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class))->forgetDevice($owner, $device->getPublicId());
 
         self::assertSame($token, $device->getDeviceId());
     }
@@ -93,7 +94,7 @@ final class PublicSessionIdentityTest extends TestCase
         $devices->expects(self::once())->method('findByUserAndPublicId')->with($owner, $publicId)->willReturn(null);
         $devices->expects(self::never())->method('remove');
 
-        new DeviceAdapter($devices)->forgetDevice($owner, $publicId);
+        new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class))->forgetDevice($owner, $publicId);
     }
 
     public function testRegistrationRetainsTheExistingIdentityAndNameWhenOnlyTouched(): void
@@ -106,7 +107,7 @@ final class PublicSessionIdentityTest extends TestCase
         $devices->expects(self::once())->method('findByUserAndDevice')->with($owner, $token)->willReturn($device);
         $devices->expects(self::once())->method('save')->with($device);
 
-        new DeviceAdapter($devices)->registerDevice($owner, $token, '');
+        new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class))->registerDevice($owner, $token, '');
 
         self::assertSame($publicId, $device->getPublicId());
         self::assertSame('Speaker', $device->getName());
@@ -127,6 +128,6 @@ final class PublicSessionIdentityTest extends TestCase
             && $device->getPublicId()->toString() !== $token->toString(),
         ));
 
-        new DeviceAdapter($devices)->registerDevice($owner, $token, 'Speaker');
+        new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class))->registerDevice($owner, $token, 'Speaker');
     }
 }

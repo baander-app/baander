@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Session\Infrastructure;
 
 use App\Session\Application\Exception\DeviceNotFound;
+use App\Session\Application\Port\CompanionAssociationInterface;
 use App\Session\Application\Port\DevicePortInterface;
 use App\Session\Application\Port\DeviceOwnershipInterface;
 use App\Session\Domain\Model\Device\Device;
@@ -14,7 +15,10 @@ use App\Shared\Domain\Model\Uuid;
 
 final readonly class DeviceAdapter implements DevicePortInterface, DeviceOwnershipInterface
 {
-    public function __construct(private DeviceRepositoryInterface $deviceRepository) {}
+    public function __construct(
+        private DeviceRepositoryInterface $deviceRepository,
+        private CompanionAssociationInterface $companions,
+    ) {}
 
     public function ownsDevice(Uuid $userId, PublicId $deviceId): bool
     {
@@ -67,6 +71,8 @@ final readonly class DeviceAdapter implements DevicePortInterface, DeviceOwnersh
     {
         $device = $this->deviceRepository->findByUserAndPublicId($userId, $deviceId);
         if ($device !== null) {
+            // Its receivers hold grants of their own, which would outlive the association.
+            $this->companions->revokeOnDevice($userId, $device->getDeviceId());
             $this->deviceRepository->remove($device);
         }
     }

@@ -13,7 +13,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'receiver_playback_grants')]
 #[ORM\UniqueConstraint(name: 'uniq_receiver_playback_grants_token_hash', columns: ['token_hash'])]
 #[ORM\UniqueConstraint(name: 'uniq_receiver_playback_grants_renewal_token_hash', columns: ['renewal_token_hash'])]
-#[ORM\Index(name: 'idx_receiver_playback_grants_session_id_user_id', columns: ['session_id', 'user_id'])]
+#[ORM\Index(name: 'idx_receiver_playback_grants_user_id_session_id', columns: ['user_id', 'session_id'])]
 #[ORM\Index(name: 'idx_receiver_playback_grants_destination_id_user_id', columns: ['destination_id', 'user_id'])]
 #[ORM\Index(name: 'idx_receiver_playback_grants_expires_at', columns: ['expires_at'])]
 final class ReceiverPlaybackGrantEntity

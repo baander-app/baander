@@ -26,6 +26,9 @@ interface CompanionAssociationInterface
 
     public function revoke(Uuid $owner, string $companionId): void;
 
+    /** Revokes the companion that runs on this device, if one does. */
+    public function revokeOnDevice(Uuid $owner, Uuid $deviceId): void;
+
     /** @return array{ownerId:string,deviceId:string} */
     public function authorize(string $companionId, #[\SensitiveParameter] string $credential): array;
 
