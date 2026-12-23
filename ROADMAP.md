@@ -83,30 +83,23 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 ## Master CI
 
 The last run that passed every job is 49895830430 on `433ad31e4` (2026-12-16). Run
-51203521130 on `8c9b59ddc` (2026-12-23) failed these jobs, and its red `build` job
+51259638383 on `42d2abd48` (2026-12-23) failed these jobs, and its red `build` job
 skipped every job that needs the CI image:
 
 - `build` and `production-image`: the capability gate requires `libvvenc` since
-  `46f822ab3`, and the pinned FFmpeg image (`sha256:29a74416…`) lacks it. No newer image
-  can be pinned until the "Build FFmpeg Image" workflow passes. Run 51203521171 failed
-  twice: on amd64 `lv2plug.in` did not answer, and on arm64 the finished image's push
-  ended with "unknown blob", whose cause is unknown. Archives on small hosts now have a
-  second address, and the push is repeated without a new build. Neither change has run
-  on GitHub.
-- `production-image-arm64`: the pinned FFmpeg image has no ARM64 manifest.
-- `frontend-quality`: the desktop download tests start `ffmpeg`, which the job lacked. It
-  installs the package now and waits for a green run.
-- `qt-client-quality`: GitHub has no Qt media prefix cache until the "Build FFmpeg
-  Image" workflow above passes. `registry.opensuse.org` deletes Tumbleweed images after
-  about three months, so the digest that this job and `qt-release.yaml` pin has to be
-  renewed or mirrored before March 2027.
-- The Qt Media Prefix workflow (run 51203521250) on macOS and Windows. FFmpeg 8.1 does
-  not compile with Vulkan-Headers 1.4.370, which Homebrew and MSYS2 ship, and on Windows
-  the script deleted the source tree that it had just unpacked. Both are changed, with
-  FFmpeg's own fix for the first; neither system has built the prefix since.
-- The Public website workflow (run 51203521145): `/features/native-client/` was wider
-  than the viewport at 390 px, and the home page wrapped differently in the fallback
-  fonts. Both pages are changed and wait for a green run.
+  `46f822ab3`, and the pinned FFmpeg image (`sha256:29a74416…`) lacks it. "Build FFmpeg
+  Image" run 51256059886 built and pushed both architectures, but published no index of
+  them, because its last step checked the Qt media prefix in a container without
+  `libdrm`. That check is gone; the next green run gives the digest to pin.
+- `production-image-arm64`: the pinned FFmpeg image has no ARM64 manifest, which the
+  same digest solves.
+- `qt-client-quality`: GitHub has no Qt media prefix cache until that workflow passes. In
+  this run a package mirror timed out first; the job now refreshes up to three times.
+  `registry.opensuse.org` deletes Tumbleweed images after about three months, so the
+  digest that this job and `qt-release.yaml` pin has to be renewed or mirrored before
+  March 2027.
+- The Qt Media Prefix workflow: Windows passed in run 51263056241. The macOS job has not
+  run since the change, because GitHub had no free ARM64 machine for it, twice.
 
 These failed in run 50554944593 on `18f424344`, the last to reach them, and have not
 been rerun:
@@ -146,9 +139,10 @@ Seen before and not reproduced:
   active outside a coroutine (an ordinary lane at `8661c86ad`, seed 138315351). The
   earlier test that left the hook active is unidentified.
 - The registry's load smoke: `lookup failed for load-057: HTTP 503` in two of three
-  full runner-image release runs (four isolated runs passed), and "Registry workload
-  generated an unbounded request backlog." or "Normal latency exceeded release
-  threshold." at a host load of about 7.5. It needs a run on a quiet host.
+  full runner-image release runs (four isolated runs passed) and, for `load-033`, in
+  GitHub run 51259638383, and "Registry workload generated an unbounded request
+  backlog." or "Normal latency exceeded release threshold." at a host load of about 7.5.
+  It needs a run on a quiet host.
 - "Graceful drain lost committed response" in the registry's HTTP contract, twice, the
   second at a load of 8.6; reruns passed.
 - `useBaanderPlayer.test.ts` "restores a playing cursor in the last second through the
