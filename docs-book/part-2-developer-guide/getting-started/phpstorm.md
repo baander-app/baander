@@ -887,7 +887,7 @@ Run the tooling configuration from the command line on the files it covers.
 ### PHPStan
 
 `Settings → PHP → Quality Tools → PHPStan`: `vendor/bin/phpstan` with the
-configuration file `phpstan.dist.neon` and a memory limit of `1G`, as the Make
+configuration file `phpstan.dist.neon` and a memory limit of `2G`, as the Make
 target passes. The gate itself is
 `make phpstan PHPSTAN_OPTIONS='--no-progress <paths>'`, which runs in a disposable
 CI container ([Backend Runners and Coverage](../testing/backend-runners.md#static-analysis)).

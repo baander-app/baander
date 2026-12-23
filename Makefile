@@ -118,13 +118,13 @@ phpunit: ## Runs isolated backend tests with coverage (default budget 5400 s)
 paratest: ## Runs isolated backend tests with ParaTest
 	@$(TEST) run backend $(PARATEST_OPTIONS)
 
-PHPSTAN = php ./vendor/bin/phpstan analyse --memory-limit=1G $(PHPSTAN_OPTIONS)
+PHPSTAN = php ./vendor/bin/phpstan analyse --memory-limit=2G $(PHPSTAN_OPTIONS)
 
 phpstan: ## Runs PHPStan static analysis
 	@$(STATIC_CHECK) $(STATIC_IMAGE) -- $(PHPSTAN)
 
 phpstan-baseline: ## Generates PHPStan baseline for existing errors
-	@make exec-bash cmd="XDEBUG_MODE=off php ./vendor/bin/phpstan analyse --memory-limit=1G --generate-baseline phpstan-baseline.neon"
+	@make exec-bash cmd="XDEBUG_MODE=off php ./vendor/bin/phpstan analyse --memory-limit=2G --generate-baseline phpstan-baseline.neon"
 
 composer-normalize: ## Normalizes composer.json file content
 	@make exec cmd="composer normalize"
