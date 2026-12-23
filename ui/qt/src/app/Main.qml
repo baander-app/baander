@@ -14,6 +14,7 @@ import Baander.Desktop.Auth
 QtObject {
     id: app
     readonly property var controller: typeof appController !== "undefined" ? appController : null
+    readonly property var engine: app.controller && app.controller.videoEngine ? app.controller.videoEngine : null
     readonly property var overlay: typeof playbackOverlay !== "undefined" ? playbackOverlay : null
     readonly property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     readonly property bool desktopMode: app.uiMode ? String(app.uiMode.mode) === "desktop" : true
@@ -26,8 +27,15 @@ QtObject {
     property bool windowHidden: false
     property bool allowClose: false
     property bool shutdownInProgress: false
-    property bool playerFullscreen: false
     readonly property bool playerOpen: app.controller ? app.controller.playerOpen === true : false
+    readonly property bool playerCoversShell: app.desktopMode && app.playerOpen
+    /** The desktop player fills the screen. */
+    property bool playerFullscreen: false
+    /** In full screen the picture lies in mpv's own window; without one the app's window fills the screen. */
+    readonly property bool nativeFullscreen: app.engine !== null && app.engine.nativeWindowPossible === true
+    readonly property bool playerAboveNativeWindow: app.playerCoversShell && app.playerFullscreen && app.nativeFullscreen
+    /** What the app's window goes back to after a film that filled the screen in it. */
+    property int visibilityBeforeFilm: Window.Windowed
 
     /** Ends the application once playback has stopped. True when a window may already close. */
     function quit() {
@@ -35,6 +43,7 @@ QtObject {
                 && app.controller.shutdownComplete !== true) {
             if (!app.shutdownInProgress) {
                 app.shutdownInProgress = true;
+                shutdownLimit.start();
                 app.controller.shutdown();
             }
             return false;
@@ -50,9 +59,9 @@ QtObject {
 
     function showWindow() {
         app.windowHidden = false;
-        const window = !app.desktopMode ? tvWindowObject
-            : desktopWindowObject.visible ? desktopWindowObject : desktopPlayerWindowObject;
-        app.menu.activate(window);
+        // The app's window would rise above mpv's, while the controls stay on the screen.
+        app.menu.activate(!app.desktopMode ? tvWindowObject
+            : app.playerAboveNativeWindow ? desktopPlayerWindowObject : desktopWindowObject);
     }
 
     function finishShutdown() {
@@ -60,9 +69,50 @@ QtObject {
         Qt.quit();
     }
 
+    /** Playback has stopped. The server keeps a film's encoded session until it hears that it is over. */
+    function finishAfterRelease() {
+        if (app.engine === null || app.engine.releasing !== true) app.finishShutdown();
+    }
+
+    /** A server that does not answer keeps nobody from quitting. */
+    property Timer shutdownTimer: Timer {
+        id: shutdownLimit
+        interval: 5000
+        onTriggered: app.finishShutdown()
+    }
+
+    property QtObject releaseConnection: Connections {
+        target: app.controller && app.controller.shutdownComplete === true ? app.engine : null
+        ignoreUnknownSignals: true
+        function onReleased() { app.finishAfterRelease(); }
+    }
+
     function togglePlayerFullscreen() {
-        if (!app.playerOpen) return;
-        app.playerFullscreen = !app.playerFullscreen;
+        if (!app.playerCoversShell) return;
+        if (app.nativeFullscreen) {
+            app.playerFullscreen = !app.playerFullscreen;
+        } else if (app.playerFullscreen) {
+            desktopWindowObject.visibility = app.visibilityBeforeFilm === Window.FullScreen
+                ? Window.Windowed : app.visibilityBeforeFilm;
+        } else {
+            app.visibilityBeforeFilm = desktopWindowObject.visibility;
+            desktopWindowObject.visibility = Window.FullScreen;
+        }
+    }
+
+    /** Without mpv's own window the player fills the screen when the app's window does, whoever changed that. */
+    function followWindowVisibility() {
+        const visibility = desktopWindowObject.visibility;
+        if (!app.playerCoversShell || app.nativeFullscreen
+                || visibility === Window.Hidden || visibility === Window.Minimized) return;
+        app.playerFullscreen = visibility === Window.FullScreen;
+    }
+
+    /** The shell below also gives itself the focus while it is disabled, such as for another account. */
+    function focusPlayer() {
+        if (!app.playerCoversShell) return;
+        if (app.playerAboveNativeWindow) playerPlace.forceActiveFocus();
+        else desktopPlayerOverlay.focusInitial();
     }
 
     function toggleFullScreen() {
@@ -88,29 +138,42 @@ QtObject {
         value: app.desktopMode && !app.playerOpen && desktopRootObject.admitted
     }
 
-    // mpv draws the video in a window of its own, which would stay behind the hidden one.
+    // A film would play on out of view.
     property QtObject windowHideableBinding: Binding {
         target: app.menu
         property: "windowHideable"
         value: desktopWindowObject.visible && !app.playerOpen
     }
 
+    // The TV shell always has mpv's own window where there can be one.
+    property QtObject renderContextBinding: Binding {
+        target: app.engine
+        property: "usesRenderContext"
+        value: app.desktopMode && !app.playerFullscreen
+    }
+
     onDesktopModeChanged: {
         if (!app.desktopMode) app.playerFullscreen = false;
+    }
+
+    onPlayerCoversShellChanged: {
+        if (app.playerCoversShell) app.followWindowVisibility();
+        // The shell then gives the focus back to the item that had it.
+        else Qt.callLater(desktopRootObject.forceActiveFocus);
     }
 
     property QtObject shutdownConnection: Connections {
         target: app.controller
         ignoreUnknownSignals: true
-        function onShutdownFinished() { app.finishShutdown(); }
+        function onShutdownFinished() { app.finishAfterRelease(); }
         function onPlayerOpenChanged() {
-            const open = app.controller ? app.controller.playerOpen === true : false;
-            if (!open) {
+            if (!app.desktopMode || app.nativeFullscreen) {
                 app.playerFullscreen = false;
-            } else if (app.desktopMode) {
-                // Enter playback as a full-screen takeover so the transparent top-layer player
-                // window never spawns as a small window stacked over the app shell.
-                app.playerFullscreen = true;
+            } else if (app.controller.playerOpen === true) {
+                app.visibilityBeforeFilm = desktopWindowObject.visibility;
+            } else if (app.playerFullscreen) {
+                desktopWindowObject.visibility = app.visibilityBeforeFilm;
+                app.playerFullscreen = false;
             }
         }
     }
@@ -140,7 +203,8 @@ QtObject {
         height: DesktopTheme.layout.windowDefaultHeight
         minimumWidth: DesktopTheme.layout.windowMinWidth
         minimumHeight: DesktopTheme.layout.windowMinHeight
-        visible: app.desktopMode && !app.windowHidden && !(app.playerFullscreen && app.playerOpen)
+        // It stays below mpv's window: shown again, a compositor may put it in another place.
+        visible: app.desktopMode && !app.windowHidden
         title: Qt.application.displayName
         flags: app.customWindowChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
         color: DesktopTheme.color.background
@@ -178,6 +242,7 @@ QtObject {
             anchors.right: parent.right
             anchors.top: desktopTitleBar.bottom
             anchors.bottom: parent.bottom
+            enabled: !app.playerCoversShell
             controller: app.controller
             uiMode: app.uiMode
             authComponent: Component {
@@ -187,34 +252,49 @@ QtObject {
             }
         }
 
+        FocusScope {
+            id: playerPlace
+            objectName: "desktopPlayerPlace"
+            anchors.fill: desktopRootObject
+            visible: app.playerCoversShell
+            z: 50
+            // mpv's window has the keyboard in full screen, unless the user goes back to this one.
+            Keys.forwardTo: app.playerAboveNativeWindow ? [desktopPlayerOverlay] : []
+            onFocusChanged: if (!focus) Qt.callLater(app.focusPlayer)
+
+            Rectangle {
+                anchors.fill: parent
+                color: "black"
+            }
+
+            DesktopVideoPlayerOverlay {
+                id: desktopPlayerOverlay
+                objectName: "desktopVideoPlayer"
+                parent: app.playerAboveNativeWindow ? desktopPlayerWindowObject.contentItem : playerPlace
+                controller: app.controller
+                active: app.playerCoversShell
+                fullscreen: app.playerFullscreen
+                onFullscreenRequested: app.togglePlayerFullscreen()
+            }
+        }
+
+        onVisibilityChanged: app.followWindowVisibility()
         onClosing: function(close) { app.handleClosing(close); }
     }
 
+    /** The surface above mpv's own window, which holds the player in full screen. */
     property Window desktopPlayerWindow: Window {
         id: desktopPlayerWindowObject
         objectName: "desktopPlayerWindow"
-        readonly property bool expanded: app.playerFullscreen && app.playerOpen
-        readonly property var targetScreen: desktopWindowObject.screen
         screen: desktopWindowObject.screen
-        visible: app.desktopMode && app.playerOpen
+        visible: app.playerAboveNativeWindow
         title: Qt.application.displayName
         color: "transparent"
         flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-        x: expanded && targetScreen ? targetScreen.virtualX : desktopWindowObject.x
-        y: expanded && targetScreen ? targetScreen.virtualY : desktopWindowObject.y
-        width: expanded && targetScreen ? targetScreen.width : desktopWindowObject.width
-        height: expanded && targetScreen ? targetScreen.height : desktopWindowObject.height
-
-        DesktopVideoPlayerOverlay {
-            id: desktopPlayerOverlay
-            objectName: "desktopVideoPlayer"
-            anchors.fill: parent
-            controller: app.controller
-            targetWindow: desktopWindowObject
-            active: app.desktopMode && app.playerOpen
-            fullscreen: app.playerFullscreen
-            onFullscreenRequested: app.togglePlayerFullscreen()
-        }
+        x: Screen.virtualX
+        y: Screen.virtualY
+        width: Screen.width
+        height: Screen.height
 
         onClosing: function(close) {
             close.accepted = false;

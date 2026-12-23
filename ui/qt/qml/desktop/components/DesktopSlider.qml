@@ -5,7 +5,8 @@ import Baander.DesktopTheme
 /**
  * Slider styled for the desktop kit. Bind `value`; drag or keyboard changes emit `moved(real)`
  * and `committed(real)` on release (or immediately for keyboard steps). `pressed` is true while
- * dragging, and `control` exposes the underlying Controls Slider.
+ * dragging, and `control` exposes the underlying Controls Slider. A drag that ends without a release,
+ * because the slider was disabled, hidden or lost the pointer, commits with `canceled` set.
  */
 Item {
     id: root
@@ -18,6 +19,7 @@ Item {
 
     readonly property alias pressed: control.pressed
     readonly property alias hovered: control.hovered
+    readonly property alias canceled: pointer.canceled
     readonly property alias control: control
 
     signal moved(real value)
@@ -51,7 +53,17 @@ Item {
             }
         }
         onPressedChanged: {
-            if (!pressed) root.committed(value)
+            if (pressed) return
+            // The handler gets a release before the slider does, so that it still holds a lost point.
+            if (pointer.active) pointer.canceled = true
+            root.committed(value)
+        }
+
+        PointHandler {
+            id: pointer
+            property bool canceled: false
+            onActiveChanged: if (active) canceled = false
+            onCanceled: canceled = true
         }
 
         background: Rectangle {

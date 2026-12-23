@@ -30,7 +30,7 @@ public:
     using BackendFactory = std::function<std::unique_ptr<MediaBackend>()>;
     using Options = std::function<QMap<QString, QString>()>;
 
-    /** The options are asked for before each video. */
+    /** The options are asked for before each video and by changeOutput(). */
     explicit MpvVideoPlayer(Options options, QObject *parent = nullptr);
     ~MpvVideoPlayer() override;
 
@@ -39,6 +39,13 @@ public:
     /** Null before the first video. */
     MediaBackend *backend() const { return backend_.get(); }
 
+    /** mpv has a handle, for which a render context can be made. */
+    bool isPrepared() const { return prepared_; }
+    /**
+     * Asks for the options again and takes those that say where the picture goes. An open video goes on
+     * with its tracks, delays, speed and pause at the position it had.
+     */
+    void changeOutput();
     /** The display whose name this is, for a window of mpv's own. */
     void setScreen(const QString &name) { write(QStringLiteral("fs-screen-name"), name); }
     /** Styles text subtitles: `size` is small, normal or large, `background` a black box behind them. */
@@ -77,6 +84,8 @@ public:
     void dropBuffer(client::BufferId) override {}
 
 signals:
+    /** There is a handle, for the first time or after setBackend(). */
+    void prepared();
     /** An item is about to be opened. The frame rate is 0 when it is unknown. */
     void opening(double frameRate);
     /** The frame rate of an item that was opened without one, once. */
@@ -92,6 +101,7 @@ private:
     void listen();
     /** Writes the property now and to each handle that is still to come. */
     void write(const QString &property, const QString &value);
+    void writeOutput(const QMap<QString, QString> &options);
     void applySubtitleAppearance();
     /** Sends an event of the current item on. One that a command causes waits for the next turn of the event loop. */
     template<class... Arguments, class... Values>
@@ -109,6 +119,8 @@ private:
     BackendFactory factory_;
     std::unique_ptr<MediaBackend> backend_;
     bool prepared_ = false;
+    /** The value of mpv's `vo`. */
+    QString output_;
     client::PlayerHandlers handlers_;
     QMap<QString, QString> properties_;
     // The mpv properties of the chosen look, and the values they replaced.
@@ -120,10 +132,15 @@ private:
     qint64 entry_ = -1;
     /** mpv has opened the item, so that positions and pauses are its own. */
     bool opened_ = false;
+    /** Where a load or a seek under way will arrive. */
+    std::optional<double> target_;
     bool loops_ = false;
     /** The item came with a frame rate, and mpv has found one in its file. */
     bool frameRateGiven_ = false;
     bool frameRateSeen_ = false;
+    /** The video is in HDR, and so is what the output sends to the screen. */
+    bool sourceHdr_ = false;
+    bool targetHdr_ = false;
     /** What the core wants, or was told of. */
     bool paused_ = false;
     std::unique_ptr<QTemporaryDir> subtitle_;

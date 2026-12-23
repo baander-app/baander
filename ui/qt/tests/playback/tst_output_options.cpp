@@ -36,7 +36,8 @@ private slots:
         QCOMPARE(plan.options.value(u"cache-secs"_s), u"60"_s);
         QCOMPARE(plan.options.value(u"hwdec"_s), u"auto"_s);
         QVERIFY(!plan.options.contains(u"audio-spdif"_s));
-        QCOMPARE(informationLineHeadline(capabilities), u"HDR"_s);
+        QCOMPARE(informationLineHeadline(capabilities, true), u"HDR"_s);
+        QCOMPARE(informationLineHeadline(capabilities, false), u"SDR"_s);
     }
 
     void passthroughIsOnlyRequestedThroughAnExplicitOverride()
@@ -57,7 +58,7 @@ private slots:
         QCOMPARE(plan.dynamicRange, u"SDR"_s);
         QCOMPARE(plan.options.value(u"gpu-api"_s), u"vulkan"_s);
         QCOMPARE(plan.options.value(u"target-colorspace-hint"_s), u"no"_s);
-        const QString line = informationLineHeadline(capabilities);
+        const QString line = informationLineHeadline(capabilities, false);
         QVERIFY(line.contains(u"SDR"_s));
         QVERIFY(line.contains(u"compositor colour management unavailable"_s));
         QVERIFY(plan.sdrReason.contains(u"compositor colour management unavailable"_s));
@@ -72,7 +73,7 @@ private slots:
         QVERIFY(!plan.hdr);
         QCOMPARE(plan.options.value(u"gpu-api"_s), u"opengl"_s);
         QCOMPARE(plan.options.value(u"target-colorspace-hint"_s), u"no"_s);
-        QVERIFY(informationLineHeadline(capabilities).contains(u"Vulkan unavailable"_s));
+        QVERIFY(informationLineHeadline(capabilities, false).contains(u"Vulkan unavailable"_s));
     }
 
     void detectsKwinWaylandColorManagementAndVulkan()
@@ -104,7 +105,7 @@ private slots:
         QVERIFY(!desktop.compositorColorManagement);
     }
 
-    void renderContextPlanUsesLibmpvOpenGlAndHardwareInterop()
+    void renderContextPlanUsesLibmpvAndHardwareInterop()
     {
         OutputCapabilities capabilities;
         capabilities.compositorColorManagement = true;
@@ -113,7 +114,6 @@ private slots:
             buildRenderContextVideoMpvOptions(capabilities, {{u"audio-spdif"_s, u"ac3"_s}},
                                               u"/tmp/input.conf"_s);
         QCOMPARE(options.value(u"vo"_s), u"libmpv"_s);
-        QCOMPARE(options.value(u"gpu-api"_s), u"opengl"_s);
         QCOMPARE(options.value(u"hwdec"_s), u"auto-safe"_s);
         QCOMPARE(options.value(u"gpu-hwdec-interop"_s), u"auto"_s);
         QCOMPARE(options.value(u"target-colorspace-hint"_s), u"no"_s);

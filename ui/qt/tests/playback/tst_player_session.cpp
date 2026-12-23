@@ -661,6 +661,9 @@ private slots:
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         QTRY_VERIFY(fixture.engine.informationLine().contains(u"23.976 Hz"_s));
 
+        for (const QString &name : {u"video-params"_s, u"video-target-params"_s}) {
+            emit fixture.backend->propertyChanged(name, QVariantMap{{u"gamma"_s, u"pq"_s}});
+        }
         QCOMPARE(fixture.engine.outputRange(), u"HDR"_s);
         const QString line = fixture.engine.informationLine();
         QVERIFY2(line.contains(u"HDR"_s), qPrintable(line));

@@ -494,7 +494,8 @@ bool MpvPlayer::createRenderContext(mpv_render_param *params)
 {
 #ifdef BAANDER_QT_HAVE_MPV
     if (impl_ == nullptr || impl_->handle == nullptr || params == nullptr) return false;
-    if (impl_->renderContext.load() != nullptr) return true;
+    // mpv has one at a time, and it belongs to the graphics context that was current when it was made.
+    if (impl_->renderContext.load() != nullptr) return false;
     mpv_render_context *context = nullptr;
     const int result = mpv_render_context_create(&context, impl_->handle, params);
     if (result < 0 || context == nullptr) {

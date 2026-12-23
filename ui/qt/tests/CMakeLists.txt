@@ -86,6 +86,15 @@ target_include_directories(tst_playback_overlay PRIVATE "${CMAKE_CURRENT_SOURCE_
 target_link_libraries(tst_playback_overlay PRIVATE core playback Qt6::Test Qt6::Gui Qt6::Quick)
 add_test(NAME tst_playback_overlay COMMAND tst_playback_overlay)
 
+# Skips itself without OpenGL: start it by hand in a graphical session.
+qt_add_executable(tst_mpv_video_surface
+    app/tst_mpv_video_surface.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/mpv_video_surface.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/mpv_video_surface.h)
+set_target_properties(tst_mpv_video_surface PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+target_link_libraries(tst_mpv_video_surface PRIVATE core playback Qt6::Test Qt6::OpenGL Qt6::Quick)
+add_test(NAME tst_mpv_video_surface COMMAND tst_mpv_video_surface)
+
 qt_add_executable(tst_desktop_image_provider
     app/tst_desktop_image_provider.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/desktop_image_provider.cpp
@@ -408,7 +417,7 @@ endif()
 
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client tst_playback_queue tst_song_lookup
-    tst_watch_together tst_playback_overlay tst_desktop_image_provider tst_input_mapping tst_input_manager
+    tst_watch_together tst_playback_overlay tst_mpv_video_surface tst_desktop_image_provider tst_input_mapping tst_input_manager
     tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_engine_playback_adapter tst_ui_mode_store tst_desktop_integration tst_catalog_models
     tst_viewing_client tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration
     tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience

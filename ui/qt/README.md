@@ -51,18 +51,34 @@ applied with `sub-delay` and authored ASS styles are kept with `sub-ass-override
 leaves the video playing with a notice.
 
 The box capability profile declares Matroska, MP4, WebM, H.264, HEVC, AV1, VVC, ten-bit HDR and passthrough codecs
-(`ac3`, `eac3`, `dts`, `truehd`); disc titles request the `source` quality tier. On Linux, mpv runs in `NativeWindow` mode with `demuxer-max-bytes`
+(`ac3`, `eac3`, `dts`, `truehd`); disc titles request the `source` quality tier. mpv runs with `demuxer-max-bytes`
 set to 64 MiB, `cache-secs` set to 60 s so low-bitrate streams cache only one minute instead of the full byte cap,
-and `demuxer-max-back-bytes` at 8 MiB, `gpu-next` over Vulkan with `target-colorspace-hint`, and the Bånder app id
-and title. Without KWin colour management and Vulkan it plays SDR and says why in the information line. The app
-overlay uses LayerShellQt when available
-available (keyboard mode Exclusive while browsing and None during playback, with mpv's `input.conf` forwarding keys
-as `script-message`); without LayerShellQt it keeps the same state on a plain window. On macOS, Windows and Linux
-without LayerShellQt, `VideoPlaybackEngine` selects `RenderContext` mode: mpv uses `vo=libmpv` with
-`gpu-api=opengl`, `hwdec=auto-safe` and `gpu-hwdec-interop=auto`, and `MpvVideoSurface` (a `QQuickFramebufferObject`
-in the `Baander.Screens` QML module) draws the frames behind the TV and desktop player overlays. `main.cpp` sets
-`QQuickWindow::setGraphicsApi(OpenGL)` before creating the QML engine on those platforms, and the render-context
-hooks stay in the QML-free `playback` library so live desktop/TV switching does not restart mpv.
+and `demuxer-max-back-bytes` at 8 MiB. The app overlay uses LayerShellQt when available (keyboard mode Exclusive while
+browsing and None during playback, with mpv's `input.conf` forwarding keys as `script-message`); without LayerShellQt it
+keeps the same state on a plain window.
+
+`VideoPlaybackEngine` has two outputs and changes between them while a film plays:
+
+- **`NativeWindow`**: a window of mpv's own that fills the screen, `gpu-next` over Vulkan with
+  `target-colorspace-hint`, the Bånder app id and title. It shows HDR. Without KWin colour management it
+  plays SDR and says why in the information line. It needs LayerShellQt, because only a layer surface can hold the
+  controls above that window, and a Vulkan driver, because the bundled libplacebo has no OpenGL (`nativeWindowPossible`).
+- **`RenderContext`**: mpv uses `vo=libmpv` with `hwdec=auto-safe` and `gpu-hwdec-interop=auto`, and `MpvVideoSurface`
+  (a `QQuickFramebufferObject` in the `Baander.Screens` QML module) draws the frames behind the TV and desktop player
+  overlays, always in SDR. On macOS, Windows and Linux without LayerShellQt or Vulkan it is the only output. `main.cpp` sets
+  `QQuickWindow::setGraphicsApi(OpenGL)` before the first window on every platform.
+
+`Main.qml` sets `usesRenderContext`: true for the desktop shell unless its player fills the screen, false for the TV
+shell. mpv reopens only its video output when the property `vo` changes, so the file, the tracks, the timing and the
+pause state stay. It seeks relative to a position that the audio delay shifts, so `MpvVideoPlayer::changeOutput()` seeks
+to the position from before the change. The information line and `outputRange` say HDR only while mpv's own window sends
+an HDR film to an HDR screen.
+
+A render context belongs to the OpenGL context of one window and is made and freed on that window's render thread.
+mpv never draws into one that is gone: `vo` is `null` until `MpvVideoSurface` has a context, and becomes `null` again
+before the surface frees it, for a change of output as for a window that is hidden, closed or destroyed. The film's
+sound plays on, and the picture returns with the next context. The render-context hooks stay in the QML-free
+`playback` library.
 
 `MusicEngine` is the client core's `MusicPlayback` for QML. The core decides what plays, and `MpvMusicPlayer` plays
 it: the next two tracks are resolved and appended ahead with `gapless-audio` and `prefetch-playlist`, and mpv's
@@ -699,17 +715,23 @@ context property `uiModeController` exposes `mode`, `desktop`, `tv`, `setMode()`
 `Main.qml` owns three `Window` objects: `tvWindow` hosts the existing `AppRoot` and is attached to the
 `PlaybackOverlay`, `desktopWindow` hosts `DesktopRoot` as a resizable window with its own frameless title
 bar and system resize grips on Linux and Windows (macOS keeps the native frame and traffic lights), and
-`desktopPlayerWindow` is a transparent top-layer window that hosts `DesktopVideoPlayerOverlay` above mpv's
-full-screen video output while desktop playback is active. Playback opens as a full-screen takeover: `Main.qml`
-sets `playerFullscreen` when `playerOpen` starts in desktop mode, expands `desktopPlayerWindow` to the active
-screen's geometry and hides `desktopWindow`, so the transparent overlay never appears as a small window spawning
-over the shell. The full-screen button emits `fullscreenRequested` and toggles the overlay back to the shell-window
-geometry; it never puts `desktopWindow` into `FullScreen`, so the app shell cannot rise over the video. Leaving
-playback or switching to TV mode restores the shell window. The
-`desktop` property of `uiModeController` toggles the shell windows' `visible` state in place, so the `AppController`, member store,
-live sockets, queues, engines and desktop route history stay alive. Closing either shell window enters the same
-`handleClosing()` path, which calls `AppController::shutdown()` once, waits for `shutdownFinished`, and quits the
-process. The desktop shell's pinned sidebar footer has a "TV mode" action, and the TV box settings screen has a
+`desktopPlayerWindow` is a transparent top-layer window that holds the player's controls above mpv's own window.
+A film opens in `desktopWindow`: the one `DesktopVideoPlayerOverlay` lies in `desktopPlayerPlace`, below the title bar
+and above `DesktopRoot`, which is disabled with its shortcuts until the player closes. The full-screen button, F and
+the menu's "Full Screen" emit `fullscreenRequested`, and `Main.qml` flips `playerFullscreen`. With LayerShellQt, mpv
+then moves to its own window and the overlay's `parent` to `desktopPlayerWindow`, which takes the geometry of the
+screen; `desktopWindow` stays below at its size. Elsewhere `desktopWindow` itself becomes `FullScreen`, and goes back
+to its earlier visibility when the player leaves full screen or closes. The `desktop` property of `uiModeController`
+toggles the shell windows' `visible` state in place, so the `AppController`, member store, live sockets, queues, engines
+and desktop route history stay alive.
+
+Closing either shell window enters the same `handleClosing()` path, which calls `AppController::shutdown()` once and
+waits for `shutdownFinished`. The server keeps a film's encoded session until the client ends it, so `Main.qml` also
+waits while the engine is `releasing`, and quits the process after five seconds whatever is still open. `SIGTERM` and
+`SIGINT` take the same way: `TerminationSignals` turns the first of each into the "Quit" of `ApplicationMenu`. A second
+one ends the process at once. `QCoreApplication::quit()` on its own asks no window, so it stops nothing first.
+
+The desktop shell's pinned sidebar footer has a "TV mode" action, and the TV box settings screen has a
 "Switch to desktop mode" button and `switchToDesktop()`/`switchToTv()` hooks. The TV sign-in screen also offers
 "Switch to desktop mode" when the server is unreachable, sign-in failed or a different account approved the request;
 the 10-foot Left/Right keys move between its visible actions.
@@ -724,7 +746,7 @@ the 10-foot Left/Right keys move between its visible actions.
   and neither does a party whose host has not given this member control (`PlaybackAuthority::hasControl()`).
 - **Menus.** `ApplicationMenu` holds the commands once. The tray, the menu button of the title bar and, on macOS, the
   menu bar show them, and `Main.qml` carries out those that concern the window. The tray exists in desktop mode only.
-  Its "Show/Hide" does not hide the window during video, because mpv's own window would stay.
+  Its "Show/Hide" does not hide the window during video, which would play on out of view.
 - **Single instance.** The first process holds `app.baander.lock` and listens on `app.baander.socket` in the user's
   runtime directory (on Windows and macOS in the local data directory). A later start asks it to show its window and
   exits with 0, or with 1 when it gets no answer within 10 seconds. Only the compositor's activation token crosses the
@@ -788,6 +810,7 @@ previous, next and repeat.
 `DesktopToastOverlay` shows dismissible toasts, each for four seconds. Pages, menus and helpers raise one through the
 `DesktopToasts` singleton, which `DesktopShell` hosts: `failure(response, fallback)` shows the server's message of a
 failed `desktopApi` response, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client.
+While the video player is open they appear above it, in `DesktopToasts.layer`.
 
 `DesktopShortcuts` holds the keyboard shortcuts, with the web client's keys, and `DesktopShortcutsOverlay` lists them
 (`?` or `F1`). The shell runs a plain key when nothing with focus has accepted it and no text field has focus, so a
@@ -1043,12 +1066,11 @@ its rename dialog holds a typed name, the dialog asks which name to keep.
 The Movies, TV, People and Search routes implement discovery/browse/lists and detail pages with genres, people,
 collections and franchises, favorites, recently watched, directors, series seasons/episodes, credits, extras,
 watched/loved/resume actions, collection editing, intro-segment reads and global search across movie/global results
-plus album/artist/song music results. `desktopPlayerWindow` hosts `DesktopVideoPlayerOverlay` and
-`DesktopDiscMenuOverlay` over the shared AppController/video engine/session/disc-menu seam, attached as a
-LayerShellQt overlay on Wayland (and a frameless always-on-top window elsewhere), so movie, episode and disc
-playback keeps controls, progress, skip-intro and up-next behavior visible above mpv across route navigation.
-On Linux with LayerShellQt the mpv video output remains its own window and the Qt overlay provides the controls,
-status and disc-menu layer; on render-context platforms the same overlay hosts `MpvVideoSurface` below its chrome.
+plus album/artist/song music results. `DesktopVideoPlayerOverlay` and `DesktopDiscMenuOverlay` lie over the shared
+AppController/video engine/session/disc-menu seam, so movie, episode and disc playback keeps controls, progress,
+skip-intro and up-next behavior visible across route navigation. Inside the app's window the overlay draws the film
+with `MpvVideoSurface` below its chrome. In full screen on Linux with LayerShellQt the picture is mpv's own window, and
+the overlay, in a layer surface above it, has the controls, status and disc-menu layer.
 The chrome follows the web movie player layout. A card-colored header bar holds the close button, the title and,
 for a resumed title, a notice with Start Over. A card-colored footer console holds the current chapter, the
 information line, the time readout, the timeline, the transport, volume and full-screen controls, and the Chapters
@@ -1064,10 +1086,11 @@ subtitles keep their own look.
 While the player waits for a picture, `DesktopPlaybackWaiting` shows a spinner after half a second and a line that
 names the wait after three; the controls stay usable. Space or K plays and pauses, Left and Right skip ten seconds,
 Up and Down change the volume, M mutes and F toggles full screen. Escape closes an open panel, then leaves full
-screen, then closes the player. A film in mpv's own window, on Linux with LayerShellQt, always fills the screen: it has
-no full-screen button, and Escape closes the player. While video plays, the chrome hides after three seconds without pointer or keyboard
-activity; pointer movement or a forwarded key shows it again. It stays visible while playback is paused or waiting
-and while a panel is open. Error and disc-menu states replace it.
+screen, then closes the player. A film opens in the app's window on every platform, and going to full screen and back
+keeps its position, tracks, volume, speed, timing and pause state. While video plays, the chrome hides after three
+seconds without pointer or keyboard activity; pointer movement or a forwarded key shows it again. It stays visible while
+playback is paused or waiting and while a panel is open. Error and disc-menu states replace it. A drag on the timeline
+that ends without a release, because the player closed or moved to the other window, does not seek.
 
 The movie, TV and people pages read through `ClientRead` and write through `ClientActions`, by the names in the
 [client core's README](../../packages/baander-client-core/README.md). The rows carry the words a page shows, such as a
@@ -1289,7 +1312,10 @@ the sync loop, and its `music_playback_test` the party's music. `tst_party_sync`
 
 `tst_ui_mode_store` covers defaults, persistence, CLI override and invalid input; `tst_desktop_integration` loads
 `Main.qml` with a real `AppController`, switches TV/desktop live and checks member, queue, volume, route and live
-session state plus persisted mode, and checks that closing either window requests one shutdown. `tst_qml` adds
+session state plus persisted mode, and checks that closing either window requests one shutdown, that a film goes to full
+screen and back, and that a signal releases its encoded session. `tst_mpv` changes the output of a running film through
+mpv's software renderer. `tst_mpv_video_surface` hides, changes and destroys the window that mpv draws in. It needs
+OpenGL, which the offscreen platform lacks, so `ctest` skips it: run the program in a graphical session. `tst_qml` adds
 `tst_desktop_theme.qml`, `tst_desktop_components.qml`, `tst_desktop_router.qml`, `tst_desktop_root.qml`,
 `tst_desktop_shell.qml` (shell layout, media selector, navigation, footer, context panel, now-playing bar, toasts
 and every route manifest entry), `tst_desktop_shell_controls.qml` (shortcuts, quick search, queue edits, details,

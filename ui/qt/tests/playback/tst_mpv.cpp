@@ -22,6 +22,10 @@
 #include <QTest>
 #include <QUrl>
 
+#ifdef BAANDER_QT_HAVE_MPV
+#include <mpv/render.h>
+#endif
+
 #include <cmath>
 #include <memory>
 
@@ -269,10 +273,12 @@ private slots:
         QVERIFY2(player.initialize(mpvTestOptions(inputConf), &error), qPrintable(error));
         QVERIFY(player.load(server.url(), 0.0, true));
         QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 5000);
-        for (const QString &key : {u"LEFT"_s, u"k"_s, u"m"_s, u"f"_s}) {
+        const QMap<QString, QString> names{{u"LEFT"_s, u"left"_s}, {u"k"_s, u"k"_s}, {u"m"_s, u"m"_s},
+                                           {u"f"_s, u"f"_s}, {u"MOUSE_MOVE"_s, u"pointer"_s}};
+        for (const auto &[key, name] : names.asKeyValueRange()) {
             messageArgs.clear();
             QVERIFY(player.command({u"keypress"_s, key}));
-            QTRY_COMPARE_WITH_TIMEOUT(messageArgs, QStringList{key.toLower()}, 3000);
+            QTRY_COMPARE_WITH_TIMEOUT(messageArgs, QStringList{name}, 3000);
             QCOMPARE(messageName, u"key"_s);
         }
         player.stop();
@@ -524,6 +530,113 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"error"_s, 5000);
         QCOMPARE(engine.errorMessage(), u"The offline file could not be played."_s);
         QCOMPARE(progressed.last().at(2).toString(), u"pause"_s);
+    }
+
+    void aFilmMovesBetweenOutputsInTheOpenFile()
+    {
+#ifndef BAANDER_QT_HAVE_MPV
+        QSKIP("libmpv is not built into this client.", SkipSingle);
+#else
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString film = makeFilm(directory);
+        QVERIFY(!film.isEmpty());
+
+        VideoPlaybackEngine engine;
+        auto backend = std::make_unique<MpvPlayer>();
+        MpvPlayer *player = backend.get();
+        engine.setBackend(std::move(backend));
+        engine.setMpvOptionOverrides({{u"ao"_s, u"null"_s}});
+        engine.setUsesRenderContext(true);
+
+        // The software renderer needs no graphics context, and mpv cannot tell it from a window's.
+        constexpr int width = 320;
+        constexpr int height = 180;
+        QImage picture(width, height, QImage::Format_RGB32);
+        int size[] = {width, height};
+        size_t stride = static_cast<size_t>(picture.bytesPerLine());
+        char format[] = "bgr0";
+        mpv_render_param frame[] = {
+            {MPV_RENDER_PARAM_SW_SIZE, size},
+            {MPV_RENDER_PARAM_SW_FORMAT, format},
+            {MPV_RENDER_PARAM_SW_STRIDE, &stride},
+            {MPV_RENDER_PARAM_SW_POINTER, picture.bits()},
+            {MPV_RENDER_PARAM_INVALID, nullptr},
+        };
+        const auto makeContext = [&engine] {
+            mpv_render_param params[] = {
+                {MPV_RENDER_PARAM_API_TYPE, const_cast<char *>(MPV_RENDER_API_TYPE_SW)},
+                {MPV_RENDER_PARAM_INVALID, nullptr},
+            };
+            if (!engine.createRenderContext(params)) return false;
+            engine.setRenderContextReady(true);
+            return true;
+        };
+        connect(&engine, &VideoPlaybackEngine::renderContextLeft, &engine, [&engine] { engine.destroyRenderContext(); });
+        connect(&engine, &VideoPlaybackEngine::renderUpdateRequested, &engine, [&] {
+            if (engine.renderFrame(frame)) engine.reportFlip();
+        });
+        const auto drawn = [&] { return picture.pixelColor(width / 2, height / 2).lightness() > 0 || picture.pixelColor(20, 20).lightness() > 0; };
+        const auto output = [player] { return player->propertyString(u"current-vo"_s); };
+
+        VideoPlaybackRequest request;
+        request.videoId = u"video-arrival"_s;
+        request.titleKind = u"movie"_s;
+        request.titleId = u"movie-arrival"_s;
+        request.localFile = film;
+        engine.play(request);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(output(), u"null"_s, 5000);
+        QVERIFY(makeContext());
+        QTRY_COMPARE_WITH_TIMEOUT(output(), u"libmpv"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(drawn(), 5000);
+
+        QVERIFY(engine.selectAudioTrack(2));
+        QVERIFY(engine.selectSubtitleTrack(4, u"danish"_s));
+        engine.setVolume(0.4);
+        engine.setSpeed(1.5);
+        engine.setAudioOffsetMs(300);
+        engine.setSubtitleOffsetMs(-200);
+        engine.seek(2);
+        engine.pause();
+        QTRY_VERIFY_WITH_TIMEOUT(!engine.isSettling() && std::abs(player->position() - 2) < 0.05, 5000);
+        const double position = player->position();
+        const QStringList names{u"aid"_s, u"sid"_s, u"volume"_s, u"speed"_s, u"audio-delay"_s, u"sub-delay"_s, u"pause"_s};
+        const auto values = [&] {
+            QStringList found;
+            for (const QString &name : names) found.append(player->propertyString(name));
+            return found;
+        };
+        const QStringList before = values();
+        QCOMPARE(before, (QStringList{u"2"_s, u"2"_s, u"40.000000"_s, u"1.500000"_s, u"0.300000"_s, u"-0.200000"_s, u"yes"_s}));
+        QSignalSpy loads(player, &MediaBackend::fileLoaded);
+        QSignalSpy ends(player, &MediaBackend::endFile);
+
+        for (int round = 0; round < 3; ++round) {
+            engine.setRenderContextReady(false);
+            QTRY_COMPARE_WITH_TIMEOUT(output(), u"null"_s, 5000);
+            picture.fill(Qt::black);
+            QVERIFY(makeContext());
+            QTRY_COMPARE_WITH_TIMEOUT(output(), u"libmpv"_s, 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(drawn(), 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(player->position(), position, 5000);
+            QCOMPARE(values(), before);
+        }
+        QCOMPARE(loads.size(), 0);
+        QCOMPARE(ends.size(), 0);
+
+        // The context goes before mpv has left it, as with a window that is destroyed. The film plays on.
+        engine.resume();
+        engine.destroyRenderContext();
+        engine.setRenderContextReady(false);
+        QTRY_VERIFY_WITH_TIMEOUT(player->position() > position + 0.3, 5000);
+        QCOMPARE(player->propertyString(u"vid"_s), u"1"_s);
+        QVERIFY(makeContext());
+        picture.fill(Qt::black);
+        QTRY_VERIFY_WITH_TIMEOUT(drawn(), 5000);
+        QCOMPARE(ends.size(), 0);
+        QCOMPARE(engine.state(), u"playing"_s);
+#endif
     }
 
     void aStreamedFilmEndsAndStartsAgain()

@@ -55,9 +55,11 @@ MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities,
 QMap<QString, QString> buildVideoMpvOptions(const OutputCapabilities &capabilities,
                                             const QMap<QString, QString> &overrides = {},
                                             const QString &inputConfPath = {});
+/** libmpv's render API takes the graphics API from its context, never from an option. */
 QMap<QString, QString> buildRenderContextVideoMpvOptions(const OutputCapabilities &capabilities,
                                                          const QMap<QString, QString> &overrides = {},
                                                          const QString &inputConfPath = {});
-QString informationLineHeadline(const OutputCapabilities &capabilities);
+/** The dynamic range of what mpv's own window shows, and why it cannot show HDR. */
+QString informationLineHeadline(const OutputCapabilities &capabilities, bool showsHdr);
 
 } // namespace baander::playback

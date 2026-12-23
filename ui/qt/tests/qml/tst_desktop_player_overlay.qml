@@ -512,27 +512,100 @@ TestCase {
         compare(controller.leaveCalls, 1);
     }
 
-    function test_a_picture_in_a_window_of_its_own_has_no_window_mode() {
+    function test_escape_leads_out_of_full_screen_before_it_ends_the_film() {
         const controller = makeController(testCase.Window.window.contentItem);
         const overlay = makeOverlay(controller);
-        overlay.fullscreen = true;
         const toggles = createTemporaryQmlObject(
             'import QtTest; SignalSpy { signalName: "fullscreenRequested" }', testCase);
         toggles.target = overlay;
-        verify(overlay.fullscreenButton.visible);
-        controller.videoEngine.clientMessage("key", ["f"]);
-        controller.videoEngine.clientMessage("key", ["escape"]);
-        compare(toggles.count, 2);
-        compare(controller.leaveCalls, 0);
-
-        controller.videoEngine.usesRenderContext = false;
-        verify(!overlay.fullscreenButton.visible);
-        controller.videoEngine.clientMessage("key", ["f"]);
-        compare(toggles.count, 2);
-        controller.videoEngine.clientMessage("key", ["escape"]);
-        compare(toggles.count, 2);
-        compare(controller.leaveCalls, 1);
+        // mpv's own window and the render context: the shell decides where the picture goes.
+        for (const drawn of [true, false]) {
+            toggles.clear();
+            controller.leaveCalls = 0;
+            controller.videoEngine.usesRenderContext = drawn;
+            overlay.fullscreen = false;
+            verify(overlay.fullscreenButton.visible);
+            mouseClick(overlay.fullscreenButton);
+            controller.videoEngine.clientMessage("key", ["f"]);
+            compare(toggles.count, 2);
+            overlay.fullscreen = true;
+            controller.videoEngine.clientMessage("key", ["f"]);
+            controller.videoEngine.clientMessage("key", ["escape"]);
+            compare(toggles.count, 4);
+            compare(controller.leaveCalls, 0);
+            overlay.fullscreen = false;
+            controller.videoEngine.clientMessage("key", ["escape"]);
+            compare(toggles.count, 4);
+            compare(controller.leaveCalls, 1);
+        }
     }
+
+    function test_space_pauses_after_a_click_on_the_full_screen_button() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        overlay.fullscreenRequested.connect(function() { overlay.fullscreen = !overlay.fullscreen; });
+        mouseClick(overlay.fullscreenButton);
+        verify(overlay.fullscreen);
+        tryVerify(function() { return !overlay.fullscreenButton.activeFocus; });
+        verify(overlay.activeFocus);
+        keyClick(Qt.Key_Space);
+        compare(controller.videoEngine.toggleCalls, 1);
+        verify(overlay.fullscreen);
+    }
+
+    function test_moving_the_pointer_over_mpv_only_shows_the_controls() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        overlay.chromeAutoHideMs = 30;
+        controller.videoEngine.paused = false;
+        tryVerify(function() { return !overlay.chromeVisible; }, 2000);
+        const volume = controller.videoEngine.volume;
+        controller.videoEngine.clientMessage("key", ["pointer"]);
+        verify(overlay.chromeVisible);
+        compare(controller.videoEngine.volume, volume);
+        compare(controller.videoEngine.toggleCalls, 0);
+    }
+
+    function test_a_drag_that_is_taken_away_does_not_skip() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        const slider = overlay.seekSlider;
+        const middle = slider.height / 2;
+        const touch = touchEvent(slider);
+        touch.press(1, slider, slider.width * 0.25, middle).commit();
+        touch.move(1, slider, slider.width * 0.5, middle).commit();
+        touch.move(1, slider, slider.width * 0.75, middle).commit();
+        verify(slider.pressed);
+        // The window closes under the finger, as it does when the film moves to the other one.
+        slider.enabled = false;
+        tryVerify(function() { return !slider.pressed; });
+        touch.release(1, slider, slider.width * 0.75, middle).commit();
+        compare(controller.videoEngine.seekCalls, 0);
+        slider.enabled = true;
+        touch.press(2, slider, slider.width * 0.5, middle).commit();
+        touch.release(2, slider, slider.width * 0.5, middle).commit();
+        compare(controller.videoEngine.seekCalls, 1);
+        verify(Math.abs(controller.videoEngine.lastSeek - 60) < 2);
+    }
+
+    function test_toasts_and_tooltips_appear_above_the_open_player() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        const layer = findChild(overlay, "desktopPlayerToasts");
+        compare(DesktopToasts.layer, layer);
+        verify(DesktopTooltipLayer.host !== null);
+        verify(layer.z > overlay.chromeLayer.z);
+        const stack = createTemporaryObject(toastOverlayComponent, testCase.Window.window.contentItem);
+        stack.notify("Saved to playlist", "success");
+        const toast = findChild(layer, "desktopToast");
+        tryVerify(function() { return findChild(layer, "desktopToast") !== null; });
+        controller.playerOpen = false;
+        tryCompare(DesktopToasts, "layer", null);
+        compare(DesktopTooltipLayer.host, null);
+        compare(findChild(layer, "desktopToast"), null);
+    }
+
+    Component { id: toastOverlayComponent; DesktopToastOverlay { anchors.fill: parent } }
 
     function test_chrome_auto_hides_while_playing_and_returns_on_activity() {
         const controller = makeController(testCase.Window.window.contentItem);

@@ -88,7 +88,10 @@ void EncodedSession::release()
     ApiRequest request;
     request.method = "DELETE";
     request.path = "/api/transcode/sessions/" + percentEncoded(sessionId);
-    api_->send(std::move(request), [](const ApiAnswer &) {});
+    ++releasing_;
+    api_->send(std::move(request), releases_.callback([this](const ApiAnswer &) {
+        if (--releasing_ == 0 && events_.released) events_.released();
+    }));
 }
 
 void EncodedSession::sign()

@@ -52,7 +52,8 @@ bool hasVulkanIcd(const QStringList &directories)
 
 bool defaultVulkanLoaderAvailable()
 {
-    QLibrary library(QStringLiteral("vulkan"));
+    // The name without the version belongs to the development files.
+    QLibrary library(QStringLiteral("vulkan"), 1);
     if (!library.load()) return false;
     const bool loaded = library.resolve("vkGetInstanceProcAddr") != nullptr;
     library.unload();
@@ -130,10 +131,10 @@ QString defaultMpvInputConfPath()
     return QString::fromUtf8(qgetenv("BAANDER_QT_INPUT_CONF"));
 }
 
-QString informationLineHeadline(const OutputCapabilities &capabilities)
+QString informationLineHeadline(const OutputCapabilities &capabilities, bool showsHdr)
 {
-    if (capabilities.hdrAvailable()) return QStringLiteral("HDR");
-    return QStringLiteral("SDR · %1").arg(capabilities.sdrReasons().join(QStringLiteral(" · ")));
+    if (showsHdr) return QStringLiteral("HDR");
+    return (QStringList{QStringLiteral("SDR")} + capabilities.sdrReasons()).join(QStringLiteral(" · "));
 }
 
 MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities, const QString &inputConfPath)
@@ -194,7 +195,6 @@ QMap<QString, QString> buildRenderContextVideoMpvOptions(const OutputCapabilitie
     MpvOutputPlan plan = buildMpvOutputPlan(capabilities, inputConfPath);
     plan.options.remove(QStringLiteral("gpu-context"));
     plan.options.insert(QStringLiteral("vo"), QStringLiteral("libmpv"));
-    plan.options.insert(QStringLiteral("gpu-api"), QStringLiteral("opengl"));
     plan.options.insert(QStringLiteral("hwdec"), QStringLiteral("auto-safe"));
     plan.options.insert(QStringLiteral("gpu-hwdec-interop"), QStringLiteral("auto"));
     plan.options.insert(QStringLiteral("target-colorspace-hint"), QStringLiteral("no"));

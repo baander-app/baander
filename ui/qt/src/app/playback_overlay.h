@@ -16,14 +16,15 @@ namespace baander::app {
 /**
  * The Bånder QML overlay above mpv's own fullscreen video window. On a LayerShellQt-capable
  * compositor it attaches the window as an overlay layer with an exclusive zone of -1; its
- * keyboard mode is Exclusive while browsing and None while video plays, so mpv's window
- * takes keys and the overlay only draws. Without LayerShellQt it still tracks the same state
- * and window visibility so the app runs on a desktop.
+ * keyboard mode is Exclusive while browsing and None while video plays there, so mpv's window
+ * takes keys and the overlay only draws. A film in the render context leaves the keys here.
+ * Without LayerShellQt it still tracks the same state and window visibility so the app runs on a desktop.
  */
 class PlaybackOverlay : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString keyboardMode READ keyboardModeString NOTIFY keyboardModeChanged)
+    /** Video plays in mpv's own window. */
     Q_PROPERTY(bool playing READ playing WRITE setPlaying NOTIFY playingChanged)
     Q_PROPERTY(bool promptVisible READ promptVisible WRITE setPromptVisible NOTIFY promptVisibleChanged)
     Q_PROPERTY(bool hidden READ hidden WRITE setHidden NOTIFY hiddenChanged)

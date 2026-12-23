@@ -1,5 +1,8 @@
 #include "app/playback_overlay.h"
 
+#include "core/api_client.h"
+#include "playback/video_playback_engine.h"
+
 #include <QSignalSpy>
 #include <QTest>
 
@@ -47,6 +50,27 @@ private slots:
         overlay.setPlaying(true);
         QCOMPARE(overlay.keyboardMode(), KeyboardMode::Exclusive);
         overlay.setPromptVisible(false);
+        QCOMPARE(overlay.keyboardMode(), KeyboardMode::None);
+    }
+
+    void aFilmTakesTheKeysOnlyInAWindowOfItsOwn()
+    {
+        baander::core::ApiClient api;
+        VideoPlaybackEngine engine;
+        engine.setApiClient(&api);
+        engine.setNativeWindowPossible(true);
+        engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::NativeWindow);
+        PlaybackOverlay overlay;
+        overlay.bindEngine(&engine);
+        VideoPlaybackRequest request;
+        request.videoId = u"video-arrival"_s;
+        engine.play(request);
+        QCOMPARE(engine.state(), u"negotiating"_s);
+        QCOMPARE(overlay.keyboardMode(), KeyboardMode::None);
+
+        engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::RenderContext);
+        QCOMPARE(overlay.keyboardMode(), KeyboardMode::Exclusive);
+        engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::NativeWindow);
         QCOMPARE(overlay.keyboardMode(), KeyboardMode::None);
     }
 };

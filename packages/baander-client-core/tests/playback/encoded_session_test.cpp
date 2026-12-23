@@ -28,6 +28,7 @@ struct Fixture : test::ApiFixture
             .preparing = [this](const std::string &stage) { events.push_back("preparing " + stage); },
             .expired = [this](const Failure &, bool proven) { events.push_back(proven ? "expired proven" : "expired"); },
             .failed = [this](const Failure &failure) { events.push_back("failed " + failure.message); reason = failure.reason; },
+            .released = [this] { events.push_back("released"); },
         });
         session->setApiClient(&api);
     }
@@ -272,6 +273,33 @@ TEST_CASE("a stream that plays keeps its session alive until it is released")
     const std::size_t sent = f.http.count();
     f.clock.advance(1h);
     CHECK(f.http.count() == sent);
+}
+
+TEST_CASE("a released session is over once the server has answered to it")
+{
+    Fixture f;
+    f.start();
+    CHECK_FALSE(f.session->isReleasing());
+    f.session->release();
+    REQUIRE(f.released());
+    const std::size_t first = f.http.count() - 1;
+    CHECK(f.session->isReleasing());
+
+    SUBCASE("and so is each of several")
+    {
+        f.start();
+        f.session->release();
+        f.http.at(first).answer(200);
+        CHECK(f.session->isReleasing());
+        CHECK(f.events.empty());
+    }
+    SUBCASE("also when the server cannot be reached") {}
+    f.http.last().fail(HttpError::Unreachable);
+    CHECK_FALSE(f.session->isReleasing());
+    CHECK(f.events == Events{"released"});
+
+    f.session->release();
+    CHECK_FALSE(f.session->isReleasing());
 }
 
 TEST_CASE("a session that the server has ended says why")

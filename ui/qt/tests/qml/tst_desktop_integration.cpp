@@ -1,6 +1,7 @@
 #include "app_test_fixture.h"
 
 #include "app/playback_overlay.h"
+#include "app/termination_signals.h"
 #include "app/ui_mode_store.h"
 #include "platform/application_menu.h"
 
@@ -17,6 +18,10 @@
 #include <QScopedPointer>
 #include <QTemporaryDir>
 #include <QTest>
+
+#ifdef Q_OS_UNIX
+#include <csignal>
+#endif
 
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
 Q_IMPORT_QML_PLUGIN(Baander_ComponentsPlugin)
@@ -74,6 +79,9 @@ class EngineStub : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+    Q_PROPERTY(bool nativeWindowPossible MEMBER nativeWindowPossible CONSTANT)
+    Q_PROPERTY(bool usesRenderContext MEMBER usesRenderContext NOTIFY renderModeChanged)
+    Q_PROPERTY(bool releasing MEMBER releasing NOTIFY released)
 public:
     explicit EngineStub(QObject *parent = nullptr) : QObject(parent) {}
     bool paused() const { return paused_; }
@@ -85,8 +93,13 @@ public:
     }
 
     int toggles = 0;
+    bool nativeWindowPossible = true;
+    bool usesRenderContext = false;
+    bool releasing = false;
 
 signals:
+    void renderModeChanged();
+    void released();
     void pausedChanged();
     void finished();
     void clientMessage(const QString &name, const QStringList &args);
@@ -187,6 +200,19 @@ public:
         emit playerOpenChanged();
     }
 
+    Q_INVOKABLE void requestLeavePlayer()
+    {
+        ++leaveCalls;
+        setPlayerOpen(false);
+    }
+
+    void finishShutdown()
+    {
+        shutdownComplete_ = true;
+        emit stateChanged();
+        emit shutdownFinished();
+    }
+
     Q_INVOKABLE void shutdown()
     {
         if (shuttingDown_) return;
@@ -196,12 +222,14 @@ public:
     }
 
     int shutdownCalls = 0;
+    int leaveCalls = 0;
     QObject *engine = nullptr;
     QObject *menu = nullptr;
 
 signals:
     void stateChanged();
     void playerOpenChanged();
+    void shutdownFinished();
 
 private:
     bool shuttingDown_ = false;
@@ -213,6 +241,51 @@ bool isVisible(QObject *object)
 {
     return object != nullptr && object->property("visible").toBool();
 }
+
+/** The windows of Main.qml over an AppController or its stand-in. */
+struct ClientWindows
+{
+    explicit ClientWindows(QObject *controller)
+    {
+        engine.rootContext()->setContextProperty(u"appController"_s, controller);
+        engine.rootContext()->setContextProperty(u"playbackOverlay"_s, &overlay);
+        engine.rootContext()->setContextProperty(u"uiModeController"_s, &uiMode);
+        engine.rootContext()->setContextProperty(u"desktopAuth"_s, &auth);
+        engine.rootContext()->setContextProperty(u"applicationMenu"_s, &menu);
+        QObject::connect(&engine, &QQmlEngine::quit, qApp, &QCoreApplication::quit, Qt::QueuedConnection);
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(BAANDER_QT_MAIN_QML_PATH)));
+        root.reset(component.create());
+        if (root == nullptr) qFatal("%s", qPrintable(component.errorString()));
+        tv = window("tvWindow");
+        desktop = window("desktopWindow");
+        player = window("desktopPlayerWindow");
+        controls = desktop->findChild<QQuickItem *>(u"desktopVideoPlayer"_s);
+        if (controls == nullptr) qFatal("The desktop window has no player.");
+    }
+
+    QQuickWindow *window(const char *name) const { return qobject_cast<QQuickWindow *>(root->property(name).value<QObject *>()); }
+    /** Opens the player and waits for the keyboard to be its own. */
+    bool openPlayer(ShutdownControllerStub &controller)
+    {
+        controller.setPlayerOpen(true);
+        desktop->requestActivate();
+        return QTest::qWaitFor([this] { return controls->hasActiveFocus(); });
+    }
+    QObject *shell() const { return root->findChild<QObject *>(u"desktopRoot"_s)->property("shell").value<QObject *>(); }
+
+    QTemporaryDir directory;
+    AuthStub auth;
+    OverlayStub overlay;
+    FakeMediaPlayer media;
+    ApplicationMenu menu{&media};
+    UiModeStore uiMode{QDir(directory.path()).filePath(u"desktop.ini"_s), QString(), QProcessEnvironment()};
+    QQmlEngine engine;
+    QScopedPointer<QObject> root;
+    QQuickWindow *tv = nullptr;
+    QQuickWindow *desktop = nullptr;
+    QQuickWindow *player = nullptr;
+    QQuickItem *controls = nullptr;
+};
 
 } // namespace
 
@@ -350,112 +423,174 @@ private slots:
         Q_UNUSED(tvWindow);
     }
 
-    void desktopPlayerWindowFollowsPlaybackAboveTheShell()
+    void aFilmOpensInTheWindowAndFillsTheScreenOnRequest()
     {
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
+        EngineStub engine;
         ShutdownControllerStub controller;
-        AuthStub auth;
-        OverlayStub overlay;
-        QProcessEnvironment desktopEnv;
-        UiModeStore uiMode(QDir(directory.path()).filePath(u"desktop.ini"_s), QString(), desktopEnv);
-        QQmlEngine engine;
-        engine.rootContext()->setContextProperty(u"appController"_s, &controller);
-        engine.rootContext()->setContextProperty(u"playbackOverlay"_s, &overlay);
-        engine.rootContext()->setContextProperty(u"uiModeController"_s, &uiMode);
-        engine.rootContext()->setContextProperty(u"desktopAuth"_s, &auth);
-        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(BAANDER_QT_MAIN_QML_PATH)));
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        QScopedPointer<QObject> root(component.create());
-        QVERIFY2(root != nullptr, qPrintable(component.errorString()));
-        auto *desktopWindow = qobject_cast<QQuickWindow *>(root->property("desktopWindow").value<QObject *>());
-        auto *playerWindow = qobject_cast<QQuickWindow *>(root->property("desktopPlayerWindow").value<QObject *>());
-        QVERIFY(desktopWindow != nullptr);
-        QVERIFY(playerWindow != nullptr);
-        QTest::qWait(50);
-        QVERIFY(desktopWindow->isVisible());
-        QVERIFY(!playerWindow->isVisible());
-        QVERIFY(playerWindow->flags().testFlag(Qt::FramelessWindowHint));
-        QVERIFY(playerWindow->flags().testFlag(Qt::WindowStaysOnTopHint));
-        QObject *overlayItem = playerWindow->findChild<QObject *>(u"desktopVideoPlayer"_s);
-        QVERIFY(overlayItem != nullptr);
-        QObject *videoSurface = playerWindow->findChild<QObject *>(u"desktopPlayerVideoSurface"_s);
-        QVERIFY(videoSurface != nullptr);
-        QVERIFY(videoSurface->property("z").toDouble() < 0);
-        QVERIFY(!videoSurface->property("visible").toBool());
-        QCOMPARE(playerWindow->color().alpha(), 0);
+        controller.engine = &engine;
+        ClientWindows client(&controller);
+        QTRY_VERIFY(client.desktop->isVisible());
+        QVERIFY(engine.usesRenderContext);
+        QVERIFY(client.player->flags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(client.player->flags().testFlag(Qt::WindowStaysOnTopHint));
+        QCOMPARE(client.player->color().alpha(), 0);
+        auto *place = client.desktop->findChild<QQuickItem *>(u"desktopPlayerPlace"_s);
+        QVERIFY(!place->isVisible());
 
-        controller.setPlayerOpen(true);
-        QTRY_VERIFY_WITH_TIMEOUT(playerWindow->isVisible(), 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(!desktopWindow->isVisible(), 2000);
-        QTRY_COMPARE_WITH_TIMEOUT(playerWindow->width(), playerWindow->screen()->geometry().width(), 2000);
-        QTRY_COMPARE_WITH_TIMEOUT(playerWindow->height(), playerWindow->screen()->geometry().height(), 2000);
-        QObject *desktopRoot = root->findChild<QObject *>(u"desktopRoot"_s);
-        QVERIFY(desktopRoot != nullptr);
-        QObject *shell = desktopRoot->property("shell").value<QObject *>();
-        QVERIFY(shell != nullptr);
-        QVERIFY(QMetaObject::invokeMethod(shell, "navigate",
-                                          Q_ARG(QVariant, QVariant(QStringLiteral("/movies/browse")))));
-        QTest::qWait(20);
-        QVERIFY(playerWindow->isVisible());
+        QVERIFY(client.openPlayer(controller));
+        QVERIFY(place->isVisible());
+        QCOMPARE(client.controls->window(), client.desktop);
+        QVERIFY(!client.player->isVisible());
+        QVERIFY(engine.usesRenderContext);
+        auto *surface = client.controls->findChild<QQuickItem *>(u"desktopPlayerVideoSurface"_s);
+        QVERIFY(surface != nullptr);
+        QVERIFY(surface->isVisible());
+        QObject *titleBar = client.root->findChild<QObject *>(u"desktopTitleBar"_s);
+        QVERIFY(titleBar->property("visible").toBool());
 
+        // The shell below takes neither the pointer nor the keys, but goes on with what it does.
+        QVERIFY(!client.root->findChild<QQuickItem *>(u"desktopRoot"_s)->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(client.shell(), "navigate", Q_ARG(QVariant, u"/movies/browse"_s)));
+        QVERIFY(QMetaObject::invokeMethod(client.shell(), "focusInitial"));
+        QVERIFY(place->isVisible());
+        QTRY_VERIFY(client.controls->hasActiveFocus());
+
+        // mpv's own window fills the screen, below the controls, and the app's window stays as it is.
+        const QSize size = client.desktop->size();
+        QTest::keyClick(client.desktop, Qt::Key_F);
+        QTRY_VERIFY(client.player->isVisible());
+        QVERIFY(!engine.usesRenderContext);
+        QCOMPARE(client.controls->window(), client.player);
+        QVERIFY(!surface->isVisible());
+        QTRY_COMPARE(client.player->size(), client.player->screen()->size());
+        QVERIFY(client.desktop->isVisible());
+        QCOMPARE(client.desktop->visibility(), QWindow::Windowed);
+
+        // Its keys arrive through mpv.
+        emit engine.clientMessage(u"key"_s, {u"escape"_s});
+        QTRY_VERIFY(!client.player->isVisible());
+        QVERIFY(engine.usesRenderContext);
+        QCOMPARE(client.controls->window(), client.desktop);
+        QCOMPARE(client.desktop->size(), size);
+        client.desktop->requestActivate();
+        QTRY_VERIFY(client.controls->hasActiveFocus());
+        QVERIFY(controller.playerOpen());
+        QCOMPARE(controller.leaveCalls, 0);
+
+        QTest::keyClick(client.desktop, Qt::Key_Escape);
+        QCOMPARE(controller.leaveCalls, 1);
+        QVERIFY(!place->isVisible());
+        QVERIFY(client.root->findChild<QQuickItem *>(u"desktopRoot"_s)->isEnabled());
+
+        // A film that ends in full screen leaves nothing of it behind.
+        QVERIFY(client.openPlayer(controller));
+        QTest::keyClick(client.desktop, Qt::Key_F);
+        QTRY_VERIFY(client.player->isVisible());
         controller.setPlayerOpen(false);
-        QTRY_VERIFY_WITH_TIMEOUT(!playerWindow->isVisible(), 2000);
-        QVERIFY(desktopWindow->isVisible());
+        QTRY_VERIFY(!client.player->isVisible());
+        QVERIFY(!client.root->property("playerFullscreen").toBool());
+        QVERIFY(client.desktop->isVisible());
+        QVERIFY(engine.usesRenderContext);
     }
 
-    void playerFullscreenStartsExpandedAndTogglesBackWithoutShellFullScreen()
+    void withoutAWindowOfMpvsTheAppsWindowFillsTheScreen()
     {
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
+        EngineStub engine;
+        engine.nativeWindowPossible = false;
         ShutdownControllerStub controller;
-        AuthStub auth;
-        OverlayStub overlay;
-        QProcessEnvironment desktopEnv;
-        UiModeStore uiMode(QDir(directory.path()).filePath(u"desktop.ini"_s), QString(), desktopEnv);
-        QQmlEngine engine;
-        engine.rootContext()->setContextProperty(u"appController"_s, &controller);
-        engine.rootContext()->setContextProperty(u"playbackOverlay"_s, &overlay);
-        engine.rootContext()->setContextProperty(u"uiModeController"_s, &uiMode);
-        engine.rootContext()->setContextProperty(u"desktopAuth"_s, &auth);
-        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(BAANDER_QT_MAIN_QML_PATH)));
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        QScopedPointer<QObject> root(component.create());
-        QVERIFY2(root != nullptr, qPrintable(component.errorString()));
-        auto *desktopWindow = qobject_cast<QQuickWindow *>(root->property("desktopWindow").value<QObject *>());
-        auto *playerWindow = qobject_cast<QQuickWindow *>(root->property("desktopPlayerWindow").value<QObject *>());
-        QVERIFY(desktopWindow != nullptr);
-        QVERIFY(playerWindow != nullptr);
-        controller.setPlayerOpen(true);
-        QTRY_VERIFY_WITH_TIMEOUT(playerWindow->isVisible(), 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(root->property("playerFullscreen").toBool(), 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(!desktopWindow->isVisible(), 2000);
-        QTRY_COMPARE_WITH_TIMEOUT(playerWindow->width(), playerWindow->screen()->geometry().width(), 2000);
-        QTRY_COMPARE_WITH_TIMEOUT(playerWindow->height(), playerWindow->screen()->geometry().height(), 2000);
-        QVERIFY(desktopWindow->visibility() != QWindow::FullScreen);
-        QObject *overlayItem = playerWindow->findChild<QObject *>(u"desktopVideoPlayer"_s);
-        QVERIFY(overlayItem != nullptr);
+        controller.engine = &engine;
+        ClientWindows client(&controller);
+        QTRY_VERIFY(client.desktop->isVisible());
+        QVERIFY(client.openPlayer(controller));
+        QTest::keyClick(client.desktop, Qt::Key_F);
+        QTRY_COMPARE(client.desktop->visibility(), QWindow::FullScreen);
+        QTRY_VERIFY(client.controls->property("fullscreen").toBool());
+        QCOMPARE(client.controls->window(), client.desktop);
+        QVERIFY(!client.player->isVisible());
 
-        QVERIFY(QMetaObject::invokeMethod(overlayItem, "toggleFullscreen"));
-        QTRY_VERIFY_WITH_TIMEOUT(!root->property("playerFullscreen").toBool(), 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(desktopWindow->isVisible(), 2000);
-        QTRY_COMPARE_WITH_TIMEOUT(playerWindow->width(), desktopWindow->width(), 2000);
-        QVERIFY(desktopWindow->visibility() != QWindow::FullScreen);
-        QVERIFY(QMetaObject::invokeMethod(overlayItem, "toggleFullscreen"));
-        QTRY_VERIFY_WITH_TIMEOUT(root->property("playerFullscreen").toBool(), 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(!desktopWindow->isVisible(), 2000);
+        // The window manager's own way out counts too.
+        client.desktop->showNormal();
+        QTRY_VERIFY(!client.controls->property("fullscreen").toBool());
+        QTest::keyClick(client.desktop, Qt::Key_F);
+        QTRY_VERIFY(client.controls->property("fullscreen").toBool());
+        QTest::keyClick(client.desktop, Qt::Key_Escape);
+        QTRY_COMPARE(client.desktop->visibility(), QWindow::Windowed);
+        QCOMPARE(controller.leaveCalls, 0);
 
+        QTest::keyClick(client.desktop, Qt::Key_F);
+        QTRY_COMPARE(client.desktop->visibility(), QWindow::FullScreen);
         controller.setPlayerOpen(false);
-        QTRY_VERIFY_WITH_TIMEOUT(!playerWindow->isVisible(), 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(desktopWindow->isVisible(), 2000);
-        QVERIFY(!root->property("playerFullscreen").toBool());
+        QTRY_COMPARE(client.desktop->visibility(), QWindow::Windowed);
+        QVERIFY(!client.root->property("playerFullscreen").toBool());
+
+        // A shell that filled the screen before the film does so after it.
+        client.desktop->showFullScreen();
+        controller.setPlayerOpen(true);
+        QTRY_VERIFY(client.controls->property("fullscreen").toBool());
+        controller.setPlayerOpen(false);
+        QTest::qWait(20);
+        QCOMPARE(client.desktop->visibility(), QWindow::FullScreen);
+    }
+
+    void theShortcutsOfACoveredShellRest()
+    {
+        EngineStub engine;
+        ShutdownControllerStub controller;
+        controller.engine = &engine;
+        ClientWindows client(&controller);
+        QTRY_VERIFY(client.desktop->isVisible());
+        const auto shortcuts = [&] {
+            int enabled = 0;
+            for (QObject *object : client.shell()->children()) {
+                if (object->inherits("QQuickShortcut") && object->property("enabled").toBool()) ++enabled;
+            }
+            return enabled;
+        };
+        const int before = shortcuts();
+        QVERIFY(before > 0);
+        controller.setPlayerOpen(true);
+        QCOMPARE(shortcuts(), 0);
+        controller.setPlayerOpen(false);
+        QCOMPARE(shortcuts(), before);
+    }
+
+    void aSwitchOfTheShellDuringAFilmTakesTheOutputOfThatShell()
+    {
+        EngineStub engine;
+        ShutdownControllerStub controller;
+        controller.engine = &engine;
+        ClientWindows client(&controller);
+        QVERIFY(client.openPlayer(controller));
+        QVERIFY(engine.usesRenderContext);
+        client.uiMode.switchToTv();
+        QTRY_VERIFY(client.tv->isVisible());
+        QVERIFY(!engine.usesRenderContext);
+        QVERIFY(!client.player->isVisible());
+        client.uiMode.switchToDesktop();
+        QTRY_VERIFY(client.desktop->isVisible());
+        QVERIFY(engine.usesRenderContext);
+        client.desktop->requestActivate();
+        QTRY_VERIFY(client.controls->hasActiveFocus());
+        QTest::keyClick(client.desktop, Qt::Key_F);
+        QTRY_VERIFY(client.player->isVisible());
+        client.uiMode.switchToTv();
+        QTRY_VERIFY(!client.player->isVisible());
+        QVERIFY(!engine.usesRenderContext);
+        client.uiMode.switchToDesktop();
+        QTRY_VERIFY(client.desktop->isVisible());
+        QVERIFY(!client.player->isVisible());
+        QVERIFY(engine.usesRenderContext);
+        QCOMPARE(controller.leaveCalls, 0);
+        QVERIFY(controller.playerOpen());
     }
 
     void theMenuHidesShowsAndSteersTheWindow()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
+        EngineStub video;
         ShutdownControllerStub controller;
+        controller.engine = &video;
         AuthStub auth;
         OverlayStub overlay;
         FakeMediaPlayer player;
@@ -497,14 +632,19 @@ private slots:
         menu.trigger(u"fullScreen"_s);
         QTRY_COMPARE(desktopWindow->visibility(), QWindow::Windowed);
 
-        // The video has a window of its own, which the menu cannot hide with this one.
+        // A film would play on out of view.
         controller.setPlayerOpen(true);
-        QTRY_VERIFY(!desktopWindow->isVisible());
         QVERIFY(!menu.isWindowHideable());
         QVERIFY(!menu.isSettingsReachable());
+        auto *playerWindow = qobject_cast<QQuickWindow *>(root->property("desktopPlayerWindow").value<QObject *>());
         menu.trigger(u"fullScreen"_s);
-        QTRY_VERIFY(desktopWindow->isVisible());
+        QTRY_VERIFY(playerWindow->isVisible());
         QVERIFY(!menu.isWindowHideable());
+        QTRY_VERIFY(!playerWindow->isActive());
+        emit menu.showRequested();
+        QTRY_VERIFY(playerWindow->isActive());
+        menu.trigger(u"fullScreen"_s);
+        QTRY_VERIFY(!playerWindow->isVisible());
         controller.setPlayerOpen(false);
         QTRY_VERIFY(menu.isWindowHideable());
 
@@ -593,6 +733,109 @@ private slots:
         QTest::qWait(10);
         QCOMPARE(controller.shutdownCalls, 1);
     }
+
+    void quittingWaitsForTheServerToHearOfTheEndButNotForLong()
+    {
+        for (const bool answers : {true, false}) {
+            EngineStub engine;
+            engine.releasing = true;
+            ShutdownControllerStub controller;
+            controller.engine = &engine;
+            ClientWindows client(&controller);
+            QObject *limit = client.root->property("shutdownTimer").value<QObject *>();
+            QVERIFY(limit->property("interval").toInt() <= 5000);
+            if (!answers) limit->setProperty("interval", 200);
+            QTRY_VERIFY(client.desktop->isVisible());
+            QSignalSpy quit(&client.engine, &QQmlEngine::quit);
+
+            client.desktop->close();
+            QCOMPARE(controller.shutdownCalls, 1);
+            controller.finishShutdown();
+            QTest::qWait(50);
+            QCOMPARE(quit.size(), 0);
+            if (answers) {
+                engine.releasing = false;
+                emit engine.released();
+            }
+            QTRY_COMPARE(quit.size(), 1);
+        }
+    }
+
+#ifdef Q_OS_UNIX
+    void aSignalEndsTheClientOnceItsEncodedSessionIsReleased()
+    {
+        for (const int signal : {SIGTERM, SIGINT}) {
+            QTemporaryDir directory;
+            seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+            FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+            QStringList released;
+            int signs = 0;
+            server.extraHandler = [&](const LocalHttpServer::Request &request) {
+                const QString requestId = QJsonDocument::fromJson(request.body).object().value(u"requestId"_s).toString();
+                if (request.path == u"/api/stream/delivery"_s) {
+                    return jsonResponse(200, QJsonObject{
+                        {u"kind"_s, u"encoded"_s}, {u"url"_s, QJsonValue::Null}, {u"requestId"_s, requestId}, {u"jobId"_s, u"job-1"_s},
+                        {u"selection"_s, QJsonObject{{u"container"_s, u"mp4"_s}, {u"transport"_s, u"hls"_s},
+                                                     {u"videoStreamIndex"_s, 0}, {u"audioStreamIndex"_s, 1}}}});
+                }
+                if (request.path == u"/api/stream/sign"_s) {
+                    ++signs;
+                    return jsonResponse(200, QJsonObject{
+                        {u"url"_s, u"https://media.baander.app/api/transcode/video/master.m3u8?set=job-1.1&exp=4102444800&sig=sig"_s},
+                        {u"requestId"_s, requestId}, {u"jobId"_s, u"job-1"_s}, {u"jobIds"_s, QJsonArray{u"job-1"_s}},
+                        {u"sessionId"_s, u"session-1"_s}, {u"generation"_s, 1}, {u"revision"_s, 1}, {u"position"_s, 0},
+                        {u"startTime"_s, 0}, {u"duration"_s, 3600}, {u"ready"_s, true}, {u"status"_s, u"running"_s},
+                        {u"renditionSet"_s, u"job-1.1"_s}, {u"preparationStage"_s, QJsonValue::Null}});
+                }
+                if (request.method == "DELETE") {
+                    released.append(QString::fromUtf8(request.path));
+                    return noContent();
+                }
+                return mediaFixtureHandler(request);
+            };
+            AppController controller(fixtureOptions(directory.path(), server));
+            controller.musicEngine().setLoudnessMeasurer(nullptr);
+            controller.activateMember(u"member-a"_s);
+            QTRY_COMPARE_WITH_TIMEOUT(controller.route(), u"shell"_s, 5000);
+            controller.openMovieDetail(u"movie-arrival"_s);
+            QTRY_VERIFY_WITH_TIMEOUT(!controller.movieDetail().isEmpty(), 5000);
+            controller.playMovieVideo(u"video-movie-arrival"_s, 0);
+            QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
+            QCOMPARE(released, QStringList());
+            QCOMPARE(signs, 1);
+
+            ClientWindows client(&controller);
+            QTRY_VERIFY(client.desktop->isVisible());
+            baander::app::TerminationSignals termination;
+            connect(&termination, &baander::app::TerminationSignals::received, &client.menu, &ApplicationMenu::quitRequested);
+            QTimer::singleShot(0, qApp, [signal] { raise(signal); });
+            QElapsedTimer elapsed;
+            elapsed.start();
+            QCOMPARE(QCoreApplication::exec(), 0);
+            QCOMPARE(released, QStringList{u"/api/transcode/sessions/session-1"_s});
+            QVERIFY(elapsed.elapsed() < 4000);
+            QCOMPARE(controller.videoEngine().state(), u"idle"_s);
+        }
+    }
+
+    void aSecondSignalIsTheSystemsAgain()
+    {
+        struct sigaction action = {};
+        {
+            baander::app::TerminationSignals termination;
+            QSignalSpy received(&termination, &baander::app::TerminationSignals::received);
+            raise(SIGTERM);
+            QCOMPARE(received.size(), 0);
+            QTRY_COMPARE(received.size(), 1);
+            sigaction(SIGTERM, nullptr, &action);
+            QVERIFY(action.sa_handler == SIG_DFL);
+            sigaction(SIGINT, nullptr, &action);
+            QVERIFY(action.sa_handler != SIG_DFL);
+        }
+        sigaction(SIGINT, nullptr, &action);
+        QVERIFY(action.sa_handler == SIG_DFL);
+    }
+#endif
 };
 
 QTEST_MAIN(DesktopIntegrationTest)

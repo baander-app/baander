@@ -43,6 +43,8 @@ public:
          */
         std::function<void(const Failure &, bool proven)> expired;
         std::function<void(const Failure &)> failed;
+        /** The server has answered to the end of every session, or cannot be reached. */
+        std::function<void()> released{};
     };
 
     EncodedSession(Loop &loop, Events events);
@@ -57,8 +59,10 @@ public:
     void moveTo(double position, bool paused);
     /** Tells the server that the viewer paused or went on here. */
     void setPaused(bool paused, double position);
-    /** Ends the session at the server. No event follows. */
+    /** Ends the session at the server. Only `released` follows. */
     void release();
+    /** The server has yet to answer to the end of a session. A program that quits before may leave it running. */
+    bool isReleasing() const { return releasing_ > 0; }
 
     /** open() was called, and nothing has ended the session. */
     bool isOpen() const { return request_.has_value(); }
@@ -90,12 +94,14 @@ private:
     bool movePending_ = false;
     bool moving_ = false;
     bool proven_ = false;
+    int releasing_ = 0;
 
     Timer poll_;
     Timer heartbeat_;
     /** The one request that prepares the stream. */
     Scope preparation_;
     Scope heartbeats_;
+    Scope releases_;
 };
 
 } // namespace baander::client

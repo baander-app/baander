@@ -124,7 +124,8 @@ std::expected<void, std::string> MpvVideoPlayer::prepare()
     if (!backend_->initialize(options, &error)) {
         return std::unexpected(error.isEmpty() ? "The playback backend could not be initialized." : core::toCore(error));
     }
-    if (!std::exchange(prepared_, true)) {
+    const bool first = !std::exchange(prepared_, true);
+    if (first) {
         listen();
         for (const char *property : {"demuxer-cache-time", "paused-for-cache", "video-target-params"}) {
             backend_->observeProperty(QString::fromLatin1(property));
@@ -132,11 +133,42 @@ std::expected<void, std::string> MpvVideoPlayer::prepare()
         for (auto it = properties_.cbegin(); it != properties_.cend(); ++it) backend_->setPropertyString(it.key(), it.value());
     }
     // The handle outlives a video and ignores later options.
-    for (const QString &name : {QStringLiteral("hwdec"), QStringLiteral("fs-screen-name")}) {
-        if (options.contains(name)) write(name, options.value(name));
-    }
+    if (options.contains(QStringLiteral("fs-screen-name"))) setScreen(options.value(QStringLiteral("fs-screen-name")));
+    writeOutput(options);
     applySubtitleAppearance();
+    if (first) emit prepared();
     return {};
+}
+
+void MpvVideoPlayer::changeOutput()
+{
+    if (!prepared_) return;
+    const Command command(commanded_, true);
+    const QString before = output_;
+    const double position = target_.value_or(backend_->position());
+    writeOutput(options_());
+    if (output_ == before || !opened_) return;
+    // mpv keeps the file open, but seeks to where the sound is without a picture: off by the audio
+    // delay, and at the end of the file before it.
+    target_ = position;
+    backend_->seek(position);
+}
+
+void MpvVideoPlayer::writeOutput(const QMap<QString, QString> &options)
+{
+    const QString output = options.value(QStringLiteral("vo"));
+    const auto openOutput = [&] {
+        if (output.isEmpty()) return;
+        output_ = output;
+        backend_->setPropertyString(QStringLiteral("vo"), output);
+    };
+    const bool closes = output == QStringLiteral("null");
+    if (closes) openOutput();
+    for (const QString &name : {QStringLiteral("hwdec"), QStringLiteral("gpu-hwdec-interop"), QStringLiteral("target-colorspace-hint")}) {
+        if (options.contains(name)) backend_->setPropertyString(name, options.value(name));
+    }
+    // An output reads the others when it opens.
+    if (!closes) openOutput();
 }
 
 void MpvVideoPlayer::listen()
@@ -157,6 +189,7 @@ void MpvVideoPlayer::listen()
         tell(&client::PlayerHandlers::pauseChanged, paused);
     });
     connect(backend, &MediaBackend::playbackRestarted, this, [this] {
+        target_.reset();
         if (opened_) tell(&client::PlayerHandlers::settled);
     });
     connect(backend, &MediaBackend::fileLoaded, this, &MpvVideoPlayer::fileLoaded);
@@ -192,6 +225,8 @@ std::expected<void, std::string> MpvVideoPlayer::open(const client::PlayerItem &
     loops_ = item.loops;
     frameRateGiven_ = item.frameRate > 0;
     frameRateSeen_ = false;
+    sourceHdr_ = targetHdr_ = false;
+    target_ = item.start;
     emit opening(item.frameRate);
     write(QStringLiteral("loop-file"), loops_ ? QStringLiteral("inf") : QStringLiteral("no"));
     if (!backend_->load(core::toQt(item.url), item.start, paused)) return std::unexpected("mpv could not load the delivered media.");
@@ -228,6 +263,7 @@ void MpvVideoPlayer::seek(client::ItemId id, double seconds)
 {
     if (!isCurrent(id)) return;
     const Command command(commanded_, true);
+    target_ = seconds;
     backend_->seek(seconds);
 }
 
@@ -403,9 +439,12 @@ void MpvVideoPlayer::propertyChanged(const QString &name, const QVariant &value)
         tell(&client::PlayerHandlers::buffered, std::isfinite(until) ? std::max(0.0, until) : 0.0);
     } else if (name == QStringLiteral("paused-for-cache")) {
         tell(&client::PlayerHandlers::waitingChanged, value.toBool());
-    } else if (name == QStringLiteral("video-target-params")) {
+    } else if (name == QStringLiteral("video-params") || name == QStringLiteral("video-target-params")) {
         const QString transfer = value.toMap().value(QStringLiteral("gamma")).toString();
-        tell(&client::PlayerHandlers::hdrChanged, transfer == QStringLiteral("pq") || transfer == QStringLiteral("hlg"));
+        // mpv sends SDR in the HDR format of a screen that is in HDR.
+        (name == QStringLiteral("video-params") ? sourceHdr_ : targetHdr_)
+            = transfer == QStringLiteral("pq") || transfer == QStringLiteral("hlg");
+        tell(&client::PlayerHandlers::hdrChanged, sourceHdr_ && targetHdr_);
     } else if (name == QStringLiteral("audio-out-params")) {
         const QString format = value.toMap().value(QStringLiteral("format")).toString();
         tell(&client::PlayerHandlers::passthroughChanged, format.startsWith(QStringLiteral("spdif")));

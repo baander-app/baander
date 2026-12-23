@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Stacked toast notifications anchored to the top-right of the desktop shell. One can offer an action. */
+/** Stacked toast notifications anchored to the top-right of the desktop shell, or of what covers it. One can offer an action. */
 Item {
     id: root
     property int maxToasts: 4
@@ -59,6 +59,8 @@ Item {
     }
 
     Column {
+        id: stack
+        parent: DesktopToasts.layer !== null ? DesktopToasts.layer : root
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.topMargin: 12
@@ -71,7 +73,7 @@ Item {
             delegate: Rectangle {
                 id: toastCard
                 objectName: "desktopToast"
-                width: Math.min(380, Math.max(200, root.width - 24))
+                width: Math.min(380, Math.max(200, stack.parent.width - 24))
                 height: Math.max(44, toastContent.implicitHeight + 16)
                 radius: DesktopTheme.radius.md
                 color: DesktopTheme.color.popover

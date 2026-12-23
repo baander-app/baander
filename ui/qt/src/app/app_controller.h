@@ -351,7 +351,7 @@ public:
     void setDesktopMode(bool desktop);
     bool desktopMode() const { return desktopMode_; }
 
-    void shutdown();
+    Q_INVOKABLE void shutdown();
 
     // Test and composition accessors.
     core::DeviceFlow &deviceFlow() { return deviceFlow_; }

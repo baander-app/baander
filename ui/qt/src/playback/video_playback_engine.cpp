@@ -138,7 +138,7 @@ VideoPlaybackEngine::VideoPlaybackEngine(QObject *parent)
     , video_(core::appLoop(), player_, reporter_.coreProgress(), DestinationCapabilities::tvBox())
 {
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-    renderMode_ = VideoRenderMode::RenderContext;
+    setNativeWindowPossible(false);
 #endif
     connect(&player_, &MpvVideoPlayer::opening, this, &VideoPlaybackEngine::beginRefreshRateSwitch);
     connect(&player_, &MpvVideoPlayer::frameRateFound, this, &VideoPlaybackEngine::beginRefreshRateSwitch);
@@ -150,6 +150,7 @@ VideoPlaybackEngine::VideoPlaybackEngine(QObject *parent)
     connect(&player_, &MpvVideoPlayer::statisticsChanged, this, &VideoPlaybackEngine::informationLineChanged);
     connect(&player_, &MpvVideoPlayer::clientMessage, this, &VideoPlaybackEngine::clientMessage);
     connect(&player_, &MpvVideoPlayer::renderUpdateRequested, this, &VideoPlaybackEngine::renderUpdateRequested);
+    connect(&player_, &MpvVideoPlayer::prepared, this, &VideoPlaybackEngine::renderUpdateRequested);
     scope_.connect(video_.changed, [this](const client::VideoChange &change) { videoChanged(change); });
 }
 
@@ -295,6 +296,7 @@ void VideoPlaybackEngine::videoChanged(const client::VideoChange &change)
     if (change.buffered) emit bufferedUntilChanged();
     if (change.waiting) emit waitingChanged();
     if (change.volume) emit volumeChanged();
+    if (change.output) emit informationLineChanged();
     if (change.fileProgress) {
         emit fileProgressed(core::toQt(change.fileProgress->downloadId), change.fileProgress->position,
                             change.fileProgress->ended ? QStringLiteral("end") : QStringLiteral("pause"));
@@ -304,6 +306,7 @@ void VideoPlaybackEngine::videoChanged(const client::VideoChange &change)
     if (change.finished) emit finished();
     if (change.endedPresentation) emit presentationEnded(*change.endedPresentation);
     if (change.failedPresentation) emit presentationFailed(*change.failedPresentation);
+    if (change.released) emit released();
 }
 
 QString VideoPlaybackEngine::deliveryKind() const
@@ -330,11 +333,11 @@ QVariantMap VideoPlaybackEngine::waiting() const
 QMap<QString, QString> VideoPlaybackEngine::mpvOptions()
 {
     outputCaps_ = injectedCapabilities_ ? *injectedCapabilities_ : detectOutputCapabilities();
-    outputPlan_ = buildMpvOutputPlan(outputCaps_, inputConfPath_);
     emit informationLineChanged();
-    QMap<QString, QString> options = renderMode_ == VideoRenderMode::RenderContext
-        ? buildRenderContextVideoMpvOptions(outputCaps_, mpvOverrides_, inputConfPath_)
-        : buildVideoMpvOptions(outputCaps_, mpvOverrides_, inputConfPath_);
+    QMap<QString, QString> options = usesRenderContext()
+        ? buildRenderContextVideoMpvOptions(*outputCaps_, mpvOverrides_, inputConfPath_)
+        : buildVideoMpvOptions(*outputCaps_, mpvOverrides_, inputConfPath_);
+    if (output_ == Output::None) options.insert(QStringLiteral("vo"), QStringLiteral("null"));
     if (!hardwareDecoding_) options.insert(QStringLiteral("hwdec"), QStringLiteral("no"));
     if (choosesScreen()) options.insert(QStringLiteral("fs-screen-name"), displayId_);
     return options;
@@ -344,26 +347,64 @@ void VideoPlaybackEngine::setOutputCapabilities(const OutputCapabilities &capabi
 {
     injectedCapabilities_ = capabilities;
     outputCaps_ = capabilities;
-    outputPlan_ = buildMpvOutputPlan(outputCaps_, inputConfPath_);
     emit informationLineChanged();
+}
+
+void VideoPlaybackEngine::setNativeWindowPossible(bool possible)
+{
+    if (nativeWindowPossible_ == possible) return;
+    nativeWindowPossible_ = possible;
+    const VideoRenderMode before = renderMode_;
+    if (!possible) setRenderMode(VideoRenderMode::RenderContext);
+    if (renderMode_ == before) emit renderModeChanged();
 }
 
 void VideoPlaybackEngine::setRenderMode(VideoRenderMode mode)
 {
+    if (!nativeWindowPossible_) mode = VideoRenderMode::RenderContext;
     if (renderMode_ == mode) return;
     renderMode_ = mode;
+    updateOutput();
     emit renderModeChanged();
     emit informationLineChanged();
 }
 
+void VideoPlaybackEngine::setRenderContextReady(bool ready)
+{
+    if (ready && !usesRenderContext()) return;
+    if (renderContextReady_ != ready) {
+        renderContextReady_ = ready;
+        updateOutput();
+    }
+    if (!ready) emit renderContextLeft();
+}
+
+void VideoPlaybackEngine::updateOutput()
+{
+    if (usesRenderContext()) return setOutput(renderContextReady_ ? Output::RenderContext : Output::None);
+    if (output_ == Output::NativeWindow) return;
+    // Freeing a context that mpv still draws into would end the video track.
+    setOutput(Output::None);
+    renderContextReady_ = false;
+    emit renderContextLeft();
+    setOutput(Output::NativeWindow);
+}
+
+void VideoPlaybackEngine::setOutput(Output output)
+{
+    if (output_ == output) return;
+    output_ = output;
+    player_.changeOutput();
+}
+
 bool VideoPlaybackEngine::createRenderContext(mpv_render_param *params)
 {
-    return usesRenderContext() && player_.backend() != nullptr && player_.backend()->createRenderContext(params);
+    return wantsRenderContext() && player_.backend()->createRenderContext(params);
 }
 
 bool VideoPlaybackEngine::renderFrame(mpv_render_param *params)
 {
-    return usesRenderContext() && player_.backend() != nullptr && player_.backend()->renderFrame(params);
+    return player_.backend() != nullptr && player_.backend()->renderFrame(params);
 }
 
 void VideoPlaybackEngine::reportFlip()
@@ -373,19 +414,28 @@ void VideoPlaybackEngine::reportFlip()
 
 void VideoPlaybackEngine::destroyRenderContext()
 {
-    if (player_.backend() != nullptr) player_.backend()->destroyRenderContext();
+    if (player_.backend() == nullptr) return;
+    // A window that is destroyed takes its context along before anything else hears of it.
+    if (output_ == Output::RenderContext) player_.backend()->setPropertyString(QStringLiteral("vo"), QStringLiteral("null"));
+    player_.backend()->destroyRenderContext();
+}
+
+bool VideoPlaybackEngine::showsHdr() const
+{
+    return !usesRenderContext() && outputCaps_ && outputCaps_->hdrAvailable() && video_.isHdr();
 }
 
 QString VideoPlaybackEngine::outputRange() const
 {
-    return outputPlan_.dynamicRange.isEmpty() ? outputCaps_.dynamicRange() : outputPlan_.dynamicRange;
+    return showsHdr() ? QStringLiteral("HDR") : QStringLiteral("SDR");
 }
 
 QString VideoPlaybackEngine::informationLine() const
 {
-    if (outputPlan_.dynamicRange.isEmpty() && !injectedCapabilities_) return {};
+    if (!outputCaps_) return {};
     QStringList parts;
-    parts.append(informationLineHeadline(outputCaps_));
+    // The render context has eight bits in the colours of the window, whatever the screen can show.
+    parts.append(usesRenderContext() ? outputRange() : informationLineHeadline(*outputCaps_, showsHdr()));
     if (!player_.decoder().isEmpty()) parts.append(QStringLiteral("decoder %1").arg(player_.decoder()));
     if (refreshRateHz_ > 0) parts.append(QStringLiteral("%1 Hz").arg(refreshRateHz_, 0, 'f', 3));
     parts.append(QStringLiteral("%1 dropped frames").arg(player_.droppedFrames()));

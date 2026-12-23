@@ -193,8 +193,11 @@ TEST_CASE("an encoded stream is signed, and its duration is the server's")
     CHECK(f.video->bufferedUntil() == 0);
 
     f.video->stop();
+    CHECK(f.video->isReleasing());
     f.run();
     CHECK(f.releases == Actions{"session-1"});
+    CHECK_FALSE(f.video->isReleasing());
+    CHECK(f.changes.back().released);
     CHECK(f.state() == "idle");
     CHECK(f.player.items.empty());
 }

@@ -8,6 +8,8 @@ import QtQuick
 QtObject {
     id: root
     property var host: null
+    /** Something that covers the shell, also from another window; the toasts lie in it while it is set. */
+    property Item layer: null
 
     /** `kind` is `info`, `success`, `warning` or `error`. */
     function show(text, kind) {

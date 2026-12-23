@@ -34,10 +34,11 @@ builds the member's custom DSP chain from the saved audio preferences so the
 desktop, TV shell and web player choose the same equalizer bands, parametric
 filters, dynamics, stereo width, crossfeed, loudness contour and normalisation.
 `VideoPlaybackEngine` plays video through the client core's `VideoPlayback`, matches the
-display's refresh rate to the video and restores the previous rate when playback ends. On macOS,
-Windows and Linux without LayerShellQt it renders through `MpvVideoSurface` using a
-libmpv OpenGL render context; on the Linux TV box the overlay uses LayerShellQt and
-mpv's native output window. `LyricsModel` shows the lyrics that the client core reads and
+display's refresh rate to the video and restores the previous rate when playback ends. A film
+in the desktop shell opens inside the app's window, drawn by `MpvVideoSurface` through a
+libmpv OpenGL render context. In full screen and in the TV shell, Linux uses mpv's native
+output window with the controls in a LayerShellQt overlay; macOS, Windows and Linux without
+LayerShellQt keep the render context. `LyricsModel` shows the lyrics that the client core reads and
 parses, and the active line for the current playback position. The Qt music engine exposes no audio samples,
 FFT bins or RMS levels to the visualizer; `DesktopVisualizer` draws the configured
 equalizer response and playback state and labels live analysis modes unavailable.

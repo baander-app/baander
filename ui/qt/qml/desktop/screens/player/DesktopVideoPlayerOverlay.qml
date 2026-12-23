@@ -9,16 +9,17 @@ import Baander.Screens
  * Desktop video playback surface. Bound to the shared AppController's VideoPlaybackEngine,
  * VideoPlayerSession and DiscMenuClient, it renders the player chrome and all controls:
  * play/pause, the timeline, volume, fullscreen, chapters, track and subtitle settings, the resume
- * notice, Skip Intro, Up Next countdown, disc menus, waiting and error/retry. The actual video is
- * drawn by mpv's own output window; this layer is the desktop counterpart of the TV PlayerScreen
- * and stays at shell level so playback persists across navigation.
+ * notice, Skip Intro, Up Next countdown, disc menus, waiting and error/retry.
+ *
+ * Inside the app's window the picture is drawn here, below the controls. In full screen it may lie in
+ * a window of mpv's own instead: a compositor gives a client no way to lay these controls over such a
+ * window unless it fills the screen, so Main.qml then moves this item to a surface above it.
  */
 FocusScope {
     id: root
     objectName: "desktopVideoPlayerOverlay"
 
     property var controller: typeof appController !== "undefined" ? appController : null
-    property var targetWindow: null
     property var engine: root.controller && root.controller.videoEngine !== undefined
         ? root.controller.videoEngine : null
     property var session: root.controller && root.controller.videoSession !== undefined
@@ -28,11 +29,6 @@ FocusScope {
     property bool active: root.controller ? root.controller.playerOpen === true : false
     property bool chromeVisible: true
     property bool fullscreen: false
-    /**
-     * Whether the picture is drawn here and can share the app's window. mpv's own window only fills
-     * the screen: a compositor gives no way to lay these controls over a window beside the app.
-     */
-    readonly property bool windowable: !root.engine || root.engine.usesRenderContext !== false
     /** The open side panel: settings, chapters, party, or empty for none. */
     property string panel: ""
     /** The look of text subtitles on this device: small, normal or large, and a dark box behind them. */
@@ -242,6 +238,7 @@ FocusScope {
 
     signal closeRequested()
     signal retryRequested()
+    /** The owner of the windows moves the player between them. */
     signal fullscreenRequested()
 
     anchors.fill: parent
@@ -265,6 +262,8 @@ FocusScope {
             }
         }
     }
+    // Which may come with another window. Space then pauses, whichever button was clicked last.
+    onFullscreenChanged: Qt.callLater(function() { if (root.active) root.focusInitial(); })
     onEngineChanged: root.applySubtitleAppearance()
     onSubtitleSizeChanged: root.applySubtitleAppearance()
     onSubtitleBackgroundChanged: root.applySubtitleAppearance()
@@ -344,8 +343,14 @@ FocusScope {
         }
     }
 
+    /** The keys are the player's again, not a button's. */
     function focusInitial() {
-        root.forceActiveFocus();
+        keyboard.forceActiveFocus();
+    }
+
+    Item {
+        id: keyboard
+        focus: true
     }
 
     function chromeCanAutoHide() {
@@ -632,14 +637,6 @@ FocusScope {
         }
     }
 
-    function toggleFullscreen() {
-        if (!root.windowable) return;
-        // Main.qml owns the player window geometry and expands the top-layer player window
-        // to the active screen; mutating the shell window here would raise the app shell
-        // above mpv's fullscreen output and leave the controls at the old window size.
-        root.fullscreenRequested();
-    }
-
     function close() {
         if (root.controller && typeof root.controller.requestLeavePlayer === "function") {
             root.controller.requestLeavePlayer();
@@ -702,7 +699,8 @@ FocusScope {
     function handleKey(name) {
         if (name === "volumeUp") { root.adjustVolume(root.volumeStep); root.noteActivity(); return true; }
         if (name === "volumeDown") { root.adjustVolume(-root.volumeStep); root.noteActivity(); return true; }
-        if (name === "f") { root.toggleFullscreen(); root.noteActivity(); return true; }
+        if (name === "pointer") { root.noteActivity(); return true; }
+        if (name === "f") { root.fullscreenRequested(); root.noteActivity(); return true; }
         if (name === "m") { root.toggleMute(); root.noteActivity(); return true; }
         if (root.handleDiscMenuKey(name)) return true;
         if (name === "space" || name === "k" || name === "playPause") { root.togglePlayPause(); root.noteActivity(); return true; }
@@ -715,7 +713,7 @@ FocusScope {
             }
             if (settingsItem.closeChoice()) return true;
             if (root.panel.length > 0) root.closePanel();
-            else if (root.fullscreen && root.windowable) root.toggleFullscreen();
+            else if (root.fullscreen) root.fullscreenRequested();
             else root.close();
             return true;
         }
@@ -1198,13 +1196,12 @@ FocusScope {
                         DesktopIconButton {
                             id: fullscreenControl
                             objectName: "desktopPlayerFullscreen"
-                            visible: root.windowable
                             anchors.verticalCenter: parent.verticalCenter
                             iconName: "fullscreen"
                             tooltip: root.fullscreen ? "Exit full screen" : "Full screen"
                             variant: "ghost"
                             size: "iconSm"
-                            onClicked: root.toggleFullscreen()
+                            onClicked: root.fullscreenRequested()
                         }
 
                         DesktopIconButton {
@@ -1306,6 +1303,35 @@ FocusScope {
                 }
             }
         }
+    }
+
+    Item {
+        id: toastLayer
+        objectName: "desktopPlayerToasts"
+        anchors.fill: parent
+        anchors.topMargin: headerBar.height
+        z: 30
+    }
+
+    Item {
+        id: tooltipLayer
+        anchors.fill: parent
+        z: 40
+    }
+
+    // The player covers those of the shell.
+    Binding {
+        target: DesktopToasts
+        property: "layer"
+        value: toastLayer
+        when: root.active
+    }
+
+    Binding {
+        target: DesktopTooltipLayer
+        property: "host"
+        value: tooltipLayer
+        when: root.active
     }
 
     Rectangle {

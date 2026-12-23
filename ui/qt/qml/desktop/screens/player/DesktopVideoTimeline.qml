@@ -65,7 +65,7 @@ Item {
         value: Math.max(0, Math.min(slider.to, root.position))
         stepSize: 1
         enabled: root.enabled && root.duration > 0
-        onCommitted: function(value) { root.seekRequested(value); }
+        onCommitted: function(value) { if (!slider.canceled) root.seekRequested(value); }
 
         Rectangle {
             id: bufferedBar

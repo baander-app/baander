@@ -3,6 +3,7 @@
 #include "app/display_identifier.h"
 #include "app/playback_overlay.h"
 #include "app/system_integration.h"
+#include "app/termination_signals.h"
 #include "app/ui_mode_store.h"
 #include "core/box_config.h"
 #include "core/identity.h"
@@ -156,15 +157,12 @@ int main(int argc, char *argv[])
     const QString inputConf = QFileInfo::exists(installedInputConf)
         ? installedInputConf : QStringLiteral(BAANDER_QT_INPUT_CONF_PATH);
     qputenv("BAANDER_QT_INPUT_CONF", inputConf.toLocal8Bit());
-    const bool useRenderContext =
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-        true;
-#else
-        !baander::app::PlaybackOverlay::layerShellSupported();
-#endif
-    // The libmpv render context uses the OpenGL backend, so the scene graph must create an
-    // OpenGL context before any QQuickWindow exists.
-    if (useRenderContext) QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    // Only a layer surface can lie above a window of mpv's own, and libplacebo is built for Vulkan alone.
+    const bool nativeVideoWindow = baander::app::PlaybackOverlay::layerShellSupported()
+        && baander::playback::detectOutputCapabilities().vulkan;
+    // mpv draws a film inside the window into the scene graph, for which its render API needs OpenGL.
+    // Qt takes the choice before the first window only.
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     QString fontError;
     if (!baander::typography::registerBundledFonts(&fontError)) qWarning().noquote() << fontError;
     baander::desktop::DesktopAuthController authController;
@@ -172,7 +170,7 @@ int main(int argc, char *argv[])
     baander::desktop::DesktopSettings desktopSettings;
     baander::desktop::DesktopFiles desktopFiles;
     baander::desktop::ServerDiscovery serverDiscovery;
-    const auto deviceCapabilities = [nativeOutput = !useRenderContext] {
+    const auto deviceCapabilities = [nativeOutput = nativeVideoWindow] {
         baander::playback::DownloadDisplay display{.nativeOutput = nativeOutput};
         for (const QScreen *screen : QGuiApplication::screens()) {
             const int points = std::max(screen->size().width(), screen->size().height());
@@ -201,9 +199,7 @@ int main(int argc, char *argv[])
     baander::app::AppController controller(options);
     baander::desktop::DesktopClient desktopClient(&authController, &desktopLive, &desktopDownloads, &controller.partyClient());
     controller.musicEngine().audioOutputs()->setDeviceId(desktopDownloads.deviceId());
-    if (useRenderContext) {
-        controller.videoEngine().setRenderMode(baander::playback::VideoPlaybackEngine::VideoRenderMode::RenderContext);
-    }
+    controller.videoEngine().setNativeWindowPossible(nativeVideoWindow);
     const auto syncDesktopSession = [&controller, &authController, &desktopLive] {
         const bool signedIn = authController.isAuthenticated();
         controller.setDesktopSession(signedIn ? authController.apiClient() : nullptr,
@@ -312,5 +308,9 @@ int main(int argc, char *argv[])
         }
         syncDisplayId();
     }
+    // QApplication::quit() asks no QQuickWindow first, so that playback would not be stopped.
+    baander::app::TerminationSignals termination;
+    QObject::connect(&termination, &baander::app::TerminationSignals::received,
+                     system.menu(), &baander::platform::ApplicationMenu::quitRequested);
     return application.exec();
 }

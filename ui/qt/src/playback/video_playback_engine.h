@@ -96,7 +96,10 @@ class VideoPlaybackEngine : public QObject
     Q_PROPERTY(double refreshRateHz READ refreshRateHz NOTIFY informationLineChanged)
     Q_PROPERTY(int droppedFrames READ droppedFrames NOTIFY informationLineChanged)
     Q_PROPERTY(VideoRenderMode renderMode READ renderMode WRITE setRenderMode NOTIFY renderModeChanged)
-    Q_PROPERTY(bool usesRenderContext READ usesRenderContext NOTIFY renderModeChanged)
+    /** The render mode for QML. */
+    Q_PROPERTY(bool usesRenderContext READ usesRenderContext WRITE setUsesRenderContext NOTIFY renderModeChanged)
+    /** mpv can show the picture in a window of its own, with the client's controls above it. */
+    Q_PROPERTY(bool nativeWindowPossible READ isNativeWindowPossible NOTIFY renderModeChanged)
     /** Title time up to which the media is in memory; 0 when unknown. */
     Q_PROPERTY(double bufferedUntil READ bufferedUntil NOTIFY bufferedUntilChanged)
     /** Moves subtitles or sound against the picture; positive is later, within ten seconds. */
@@ -108,6 +111,8 @@ class VideoPlaybackEngine : public QObject
      * server's preparation stage) and `startedAt` in milliseconds since the epoch.
      */
     Q_PROPERTY(QVariantMap waiting READ waiting NOTIFY waitingChanged)
+    /** The server has yet to hear that a stream it encoded has ended; released() says when it has. */
+    Q_PROPERTY(bool releasing READ isReleasing NOTIFY released)
 
 public:
     enum class VideoRenderMode {
@@ -130,9 +135,13 @@ public:
     void setDisplayModeController(std::unique_ptr<DisplayModeController> controller);
     void setDisplayId(const QString &displayId);
     QString displayId() const { return displayId_; }
+    /** A video that plays goes on in the other output. Without a possible native window it stays in the render context. */
     void setRenderMode(VideoRenderMode mode);
     VideoRenderMode renderMode() const { return renderMode_; }
+    void setUsesRenderContext(bool uses) { setRenderMode(uses ? VideoRenderMode::RenderContext : VideoRenderMode::NativeWindow); }
     bool usesRenderContext() const { return renderMode_ == VideoRenderMode::RenderContext; }
+    void setNativeWindowPossible(bool possible);
+    bool isNativeWindowPossible() const { return nativeWindowPossible_; }
     void setBackendFactory(MpvVideoPlayer::BackendFactory factory) { player_.setBackendFactory(std::move(factory)); }
     void setBackend(std::unique_ptr<MediaBackend> backend) { player_.setBackend(std::move(backend)); }
     void setMpvOptionOverrides(const QMap<QString, QString> &overrides) { mpvOverrides_ = overrides; }
@@ -182,9 +191,18 @@ public:
     bool isSettling() const { return video_.isSettling(); }
     /** The video should play but waits for data. */
     bool isBuffering() const { return video_.isBuffering(); }
+    bool isReleasing() const { return video_.isReleasing(); }
     /** Playback speed with the pitch kept; the next video starts at 1 again. */
     void setSpeed(double speed);
 
+    /** The picture belongs into a render context, and mpv runs, so that one can be made. */
+    bool wantsRenderContext() const { return usesRenderContext() && player_.isPrepared(); }
+    /**
+     * mpv draws into the render context while one is ready, and nowhere before and after. When this returns
+     * from false, mpv has left the context, and the owner has freed it if its window draws.
+     */
+    void setRenderContextReady(bool ready);
+    /** These four belong to the thread of the graphics context; it makes and frees one while the main thread waits. */
     bool createRenderContext(mpv_render_param *params);
     bool renderFrame(mpv_render_param *params);
     void reportFlip();
@@ -242,17 +260,31 @@ signals:
     void refreshRateChanged();
     void renderModeChanged();
     void renderUpdateRequested();
+    /** mpv no longer draws into the render context. Its owner frees it before the picture goes elsewhere. */
+    void renderContextLeft();
     void bufferedUntilChanged();
     void trackTimingChanged();
     void waitingChanged();
+    void released();
     void presentationEnded(int sequence);
     void presentationFailed(int sequence);
     /** Where a local file was observed to be: `action` is `pause`, also while it plays on, or `end`. */
     void fileProgressed(const QString &downloadId, double positionSeconds, const QString &action);
 
 private:
-    /** What mpv starts with for the next video. */
+    /** Where mpv sends the picture now. */
+    enum class Output {
+        None,
+        NativeWindow,
+        RenderContext,
+    };
+
+    /** What mpv starts with for the next video, and takes for a change of output. */
     QMap<QString, QString> mpvOptions();
+    void updateOutput();
+    void setOutput(Output output);
+    /** The film is in HDR, and mpv's own window shows it so. */
+    bool showsHdr() const;
     void videoChanged(const client::VideoChange &change);
     /** A display is set, and the owner's own options name none. */
     bool choosesScreen() const;
@@ -262,12 +294,15 @@ private:
     QMetaObject::Connection apiDestroyed_;
     QMetaObject::Connection authorityDestroyed_;
     std::optional<OutputCapabilities> injectedCapabilities_;
-    OutputCapabilities outputCaps_;
-    MpvOutputPlan outputPlan_;
+    /** Unknown before the first video. */
+    std::optional<OutputCapabilities> outputCaps_;
     QString inputConfPath_;
     QMap<QString, QString> mpvOverrides_;
     bool hardwareDecoding_ = true;
     VideoRenderMode renderMode_ = VideoRenderMode::NativeWindow;
+    bool nativeWindowPossible_ = true;
+    bool renderContextReady_ = false;
+    Output output_ = Output::NativeWindow;
 
     std::unique_ptr<DisplayModeController> displayModeController_;
     QString displayId_;

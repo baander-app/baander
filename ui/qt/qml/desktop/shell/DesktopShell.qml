@@ -390,36 +390,46 @@ FocusScope {
         else root.forceActiveFocus();
     }
 
+    // A Shortcut works although its item is disabled. A film disables what is around the shell, the sign-in the shell
+    // alone, where the last two still have a use.
     Shortcut {
         sequence: "Ctrl+K"
+        enabled: root.enabled
         onActivated: root.toggleSpotlight()
     }
     Shortcut {
         sequence: "Ctrl+F"
+        enabled: root.enabled
         onActivated: root.focusSearch()
     }
     Shortcut {
         sequence: "Ctrl+B"
+        enabled: root.enabled
         onActivated: root.toggleSidebar()
     }
     Shortcut {
         sequence: "Ctrl+J"
+        enabled: root.enabled
         onActivated: root.toggleContextPanel()
     }
     Shortcut {
         sequence: "F1"
+        enabled: root.enabled
         onActivated: root.openShortcutsHelp()
     }
     Shortcut {
-        sequence: "Ctrl+Shift+M"
-        onActivated: root.toggleMode()
-    }
-    Shortcut {
         sequence: "Ctrl+Shift+L"
+        enabled: root.enabled
         onActivated: root.toggleFullscreenLyrics()
     }
     Shortcut {
+        sequence: "Ctrl+Shift+M"
+        enabled: root.parent !== null && root.parent.enabled
+        onActivated: root.toggleMode()
+    }
+    Shortcut {
         sequence: "F11"
+        enabled: root.parent !== null && root.parent.enabled
         onActivated: root.toggleFullScreen()
     }
 

@@ -802,9 +802,9 @@ features the Electron desktop app has and the Qt client lacks. Open:
   mode: a member picker, pairing by code and optional PINs (owner, 2026-12-23). It has no
   plan yet; its player adapter comes first, because the core's player interface has only
   met libmpv.
-- Desktop parity: a film player that draws inside the window on KDE (U24 of the parity
-  plan), and the close-out with its reviews and documentation (U22). A jam between the Qt
-  client and a browser has been run on one computer; a film party has not.
+- Desktop parity: the close-out with its reviews and documentation (U22 of the parity
+  plan). A jam between the Qt client and a browser has been run on one computer; a film
+  party has not, and HDR in full screen has not met an HDR screen.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
   attached, as the [TV box guide](docs-book/part-1-operator-guide/tv-box/README.md)
   describes. HDR output, hardware decoding, passthrough, bit-perfect audio, CEC,

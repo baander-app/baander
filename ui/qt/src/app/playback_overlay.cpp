@@ -61,9 +61,10 @@ void PlaybackOverlay::bindEngine(playback::VideoPlaybackEngine *engine)
         const QString state = engine->state();
         const bool active = state == QStringLiteral("negotiating") || state == QStringLiteral("loading")
             || state == QStringLiteral("playing") || state == QStringLiteral("paused");
-        setPlaying(active);
+        setPlaying(active && !engine->usesRenderContext());
     };
     connect(engine, &playback::VideoPlaybackEngine::stateChanged, this, apply);
+    connect(engine, &playback::VideoPlaybackEngine::renderModeChanged, this, apply);
     apply();
 }
 

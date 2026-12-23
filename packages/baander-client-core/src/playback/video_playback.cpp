@@ -153,6 +153,7 @@ EncodedSession::Events VideoPlayback::sessionEvents()
         },
         .expired = [this](const Failure &failure, bool proven) { const Update update(*this); sessionExpired(failure, proven); },
         .failed = [this](const Failure &failure) { const Update update(*this); fail(failure.message, failure.reason); },
+        .released = [this] { const Update update(*this); change_.released = true; },
     };
 }
 

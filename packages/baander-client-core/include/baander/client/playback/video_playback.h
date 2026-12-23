@@ -152,6 +152,8 @@ struct VideoChange
     /** The number of a presentation that has ended or failed. */
     std::optional<int> endedPresentation;
     std::optional<int> failedPresentation;
+    /** isReleasing() has become false. */
+    bool released = false;
 
     friend bool operator==(const VideoChange &, const VideoChange &) = default;
 };
@@ -192,6 +194,8 @@ public:
     void seek(double seconds);
     void seekRelative(double seconds);
     void stop();
+    /** The server has yet to hear that a stream it encoded has ended. A program that quits waits a moment for it. */
+    bool isReleasing() const { return encoded_.isReleasing(); }
     /** Asks for the same video again after a failure. */
     void retry();
     /** Gets a new address when the present one has expired. For the moment after a sleep, in which no timer ran. */
