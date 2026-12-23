@@ -190,11 +190,6 @@ void VideoPlaybackEngine::playVideo(const QVariantMap &map)
     play(VideoPlaybackRequest::fromVariantMap(map));
 }
 
-void VideoPlaybackEngine::awaitStart(double position)
-{
-    video_.awaitStart(position);
-}
-
 void VideoPlaybackEngine::playPresentation(const QUrl &source, bool loop, int sequence)
 {
     video_.playPresentation(core::toCore(source.isLocalFile() ? source.toLocalFile() : source.toString()), loop, sequence);

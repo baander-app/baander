@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -21,6 +22,8 @@ namespace baander::client::test {
 class FakePlayer final : public Player
 {
 public:
+    using Streams = std::map<TrackKind, std::vector<int>>;
+
     /** An item that was opened, and what the commands made of it. */
     struct Item
     {
@@ -34,7 +37,10 @@ public:
         /** The streams that were chosen; no value for no subtitles. */
         std::map<TrackKind, std::optional<int>> tracks;
         std::optional<SubtitleFile> subtitleFile;
+        /** False again once a stream or no subtitle was chosen after the file. */
+        bool showsSubtitleFile = false;
         double subtitleDelay = 0;
+        std::optional<Streams> streams;
     };
 
     enum class Opening { Works, Fails, NeverAnswers };
@@ -106,7 +112,7 @@ public:
     void seek(ItemId id, double seconds) override
     {
         Item *item = find(id);
-        if (item == nullptr) return;
+        if (item == nullptr || !takesCommands(*item)) return;
         seeks.push_back(seconds);
         item->position = seconds;
         later([this, id] { handlers_.settled(id); });
@@ -139,8 +145,10 @@ public:
     {
         require(kind == TrackKind::Subtitle ? has.subtitles : has.trackSelection);
         Item *item = find(id);
-        if (item == nullptr || !knowsTracks) return false;
+        if (item == nullptr || !knowsTracks || !takesCommands(*item)) return false;
+        if (stream && item->streams && !std::ranges::contains((*item->streams)[kind], *stream)) return false;
         item->tracks[kind] = stream;
+        if (kind == TrackKind::Subtitle) item->showsSubtitleFile = false;
         return true;
     }
 
@@ -150,13 +158,21 @@ public:
         Item *item = find(id);
         if (item == nullptr || !readsSubtitles) return false;
         item->subtitleFile = file;
+        item->showsSubtitleFile = true;
+        // The file is a track like the others.
+        later([this, id] {
+            if (find(id) != nullptr && handlers_.contentsChanged) handlers_.contentsChanged(id, contents);
+        });
         return true;
     }
 
     void hideSubtitleFile(ItemId id) override
     {
         require(has.subtitles);
-        if (Item *item = find(id)) item->subtitleFile.reset();
+        Item *item = find(id);
+        if (item == nullptr) return;
+        item->subtitleFile.reset();
+        item->showsSubtitleFile = false;
     }
 
     void setSubtitleDelay(ItemId id, double seconds) override
@@ -209,6 +225,9 @@ public:
         handlers_.position(currentId(), seconds);
     }
 
+    /** The current item opens at last, after Opening::NeverAnswers. */
+    void openNow() { start(currentId()); }
+
     void reportDuration(double seconds) { handlers_.duration(currentId(), seconds); }
 
     /** The current item ends, and the one behind it starts. */
@@ -238,6 +257,13 @@ public:
     /** selectTrack() and showSubtitleFile() work. */
     bool knowsTracks = true;
     bool readsSubtitles = true;
+    /**
+     * Makes this a player that reads the media itself, as mpv does: it knows the streams of an item by what
+     * this says, refuses all others, and takes no seek and no choice of a track before the item has started.
+     */
+    std::function<Streams(const PlayerItem &)> streamsOf;
+    /** What it reports after a subtitle file was added. */
+    ItemContents contents;
 
     /** The current item and those that follow it. */
     std::deque<Item> items;
@@ -255,15 +281,18 @@ public:
     std::vector<double> seeks;
 
 private:
-    static Item newItem(const PlayerItem &item)
+    Item newItem(const PlayerItem &item) const
     {
         Item made;
         made.opened = item;
         made.position = item.start;
         made.level = item.level;
         made.sound = item.sound;
+        if (streamsOf) made.streams = streamsOf(item);
         return made;
     }
+
+    static bool takesCommands(const Item &item) { return item.started || !item.streams; }
 
     static void require(bool ability)
     {

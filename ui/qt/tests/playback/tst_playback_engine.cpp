@@ -1323,15 +1323,12 @@ private slots:
             return jsonResponse(200, QJsonObject{});
         });
         QVERIFY(fixture.engine.waiting().isEmpty());
-        fixture.engine.awaitStart(90);
-        const QVariantMap asked = fixture.engine.waiting();
-        QCOMPARE(asked.value(u"cause"_s).toString(), u"start"_s);
-        QCOMPARE(asked.value(u"target"_s).toDouble(), 90.0);
-        QTest::qWait(5);
         VideoPlaybackRequest request = videoRequest();
         request.startPosition = 90;
         fixture.engine.play(request);
-        QCOMPARE(fixture.engine.waiting().value(u"startedAt"_s), asked.value(u"startedAt"_s));
+        const QVariantMap asked = fixture.engine.waiting();
+        QCOMPARE(asked.value(u"cause"_s).toString(), u"start"_s);
+        QCOMPARE(asked.value(u"target"_s).toDouble(), 90.0);
         QTRY_COMPARE(fixture.engine.waiting().value(u"stage"_s).toString(), u"producing"_s);
 
         // A seek during the start moves its target and stays one wait.
@@ -1344,11 +1341,6 @@ private slots:
         QTRY_COMPARE(fixture.backend->loads.size(), 1);
         QVERIFY(!fixture.engine.waiting().isEmpty());
         emit fixture.backend->playbackRestarted();
-        QVERIFY(fixture.engine.waiting().isEmpty());
-
-        fixture.engine.awaitStart(0);
-        QVERIFY(!fixture.engine.waiting().isEmpty());
-        fixture.engine.stop();
         QVERIFY(fixture.engine.waiting().isEmpty());
     }
 

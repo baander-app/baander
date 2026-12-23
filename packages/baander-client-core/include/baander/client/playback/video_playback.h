@@ -50,6 +50,8 @@ struct DiscTracks
     std::string audioLanguage;
     std::optional<int> subtitleStream;
     std::string subtitleLanguage;
+
+    friend bool operator==(const DiscTracks &, const DiscTracks &) = default;
 };
 
 struct VideoRequest
@@ -83,6 +85,8 @@ struct VideoRequest
     /** A downloaded file, which plays without the server; `downloadId` names it in the reports. */
     std::string localFile;
     std::string downloadId;
+
+    friend bool operator==(const VideoRequest &, const VideoRequest &) = default;
 };
 
 /** The video of a title. Without a kind the title is a movie, without an id it is the video, and without a name its id. */
@@ -179,14 +183,20 @@ public:
     VideoPlayback(Loop &loop, Player &player, ViewingProgress &progress, DestinationCapabilities capabilities);
     ~VideoPlayback();
 
-    /** Another member's client, which stays alive until it is replaced, or none. */
+    /**
+     * The member's client, which stays alive until it is replaced, or none. What plays goes on through the
+     * next one, so stop() comes before the client of another member.
+     */
     void setApiClient(ApiClient *api);
     /** Whom playback answers to; without one, to its viewer. */
     void setAuthority(PlaybackAuthority *authority);
 
     void play(VideoRequest request);
-    /** Begins the wait of a title that the caller still looks up. play() continues it. */
-    void awaitStart(double position);
+    /**
+     * Ends what plays and begins the wait of a title that the caller still looks up. Until play()
+     * continues it, a seek and a pause change position() and isPaused(), which play() is to start with.
+     */
+    void awaitStart(VideoRequest title);
     /**
      * Plays a disc menu's own film, without delivery and reports. The number names it when it ends. A
      * loop ends only with stop().
@@ -329,8 +339,11 @@ private:
     bool isRenewing() const { return renewing_ || asking_; }
     /** The subtitle is part of the picture. */
     bool drawsSubtitle() const;
-    /** The player can choose among the tracks of the video's file, which a stream of the server leaves out. */
-    bool playsFileTracks() const { return abilities_.trackSelection && !isEncoded(); }
+    /**
+     * The player can choose among the tracks of the video's file. A stream that the server made of it, also
+     * one that it kept, has one picture and one sound, and numbers them its own way.
+     */
+    bool playsFileTracks() const { return abilities_.trackSelection && (!delivery_ || delivery_->kind == DeliveryKind::Original); }
     /** The subtitle is read beside the stream: a file of its own, or a text that the stream leaves out. */
     bool comesAsFile() const;
     /** The subtitle can only be shown in the picture. */
@@ -371,8 +384,12 @@ private:
     /** The stream that is to play has no item yet. */
     bool isPreparing() const { return held_ || item_ == 0; }
     double shownPosition() const { return mediaStart_ + player_.position(item_); }
+    /** Between awaitStart() and play(). */
+    bool isAwaited() const { return state_ == VideoState::Idle && wait_; }
     bool isActive() const { return state_ != VideoState::Idle && state_ != VideoState::Error && state_ != VideoState::Ended; }
     bool isEncoded() const { return delivery_ && needsSigning(delivery_->kind); }
+    /** The server has ended the encoded stream, or the client that kept it alive is gone. */
+    bool hasLostSession() const { return isEncoded() && !encoded_.isOpen(); }
     WallTime now() const { return loop_.wallNow(); }
 
     Loop &loop_;
@@ -427,6 +444,8 @@ private:
     std::optional<SubtitleAssetLoader> subtitles_;
     /** The chosen file, until the item it belongs to is open. */
     std::optional<SubtitleFile> subtitleFile_;
+    /** The player shows the chosen file, and choosing a track would take it off. */
+    bool subtitleFileShown_ = false;
 
     int updates_ = 0;
     VideoChange change_;

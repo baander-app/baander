@@ -12,6 +12,8 @@ namespace baander::client {
 namespace {
 
 constexpr milliseconds kSecond{1000};
+/** How a playback session names the choice of no subtitles. */
+constexpr const char *kNoSubtitle = "off";
 
 /** Stream -1, because without any stream the player shows the one that the file marks as default. */
 VideoSubtitle subtitlesOff()
@@ -68,7 +70,11 @@ void VideoSession::setApiClient(ApiClient *api)
     api_ = api;
     title_.restart();
     preferences_.reset();
-    if (api != nullptr) preferences_.emplace(loop_, *api);
+    if (api == nullptr) return;
+    preferences_.emplace(loop_, *api);
+    preferences_->watch(request_.videoId, episodeId());
+    // Nothing answers what the client before was asked.
+    if (state_ == State::Loading) askServer();
 }
 
 // Opening a title.
@@ -76,7 +82,12 @@ void VideoSession::setApiClient(ApiClient *api)
 void VideoSession::open(VideoRequest request)
 {
     const Update update(*this);
-    begin(std::move(request), {});
+    Chosen chosen;
+    // Playback that comes from another device names the subtitle that was chosen there.
+    if (request.localFile.empty() && !request.subtitle.key.empty()) {
+        chosen.subtitle = request.subtitle.key == kNoSubtitle ? std::string() : request.subtitle.key;
+    }
+    begin(std::move(request), std::move(chosen));
     // A party decides where its video is, so there is nothing for the viewer to start over from.
     setResumedAt(request_.party.empty() ? played_ : 0);
 }
@@ -110,7 +121,7 @@ void VideoSession::begin(VideoRequest request, Chosen chosen)
     setNotice({});
     setInformation({}, Information::Loading);
     audioKey_.clear();
-    subtitleKey_.clear();
+    subtitleKey_ = chosen_.subtitle.value_or(std::string());
     quality_ = request_.qualityTier.value_or(std::string());
     if (quality_.empty()) quality_ = kAutomaticQuality;
     qualityMessage_.clear();
@@ -129,7 +140,7 @@ void VideoSession::begin(VideoRequest request, Chosen chosen)
     if (api_ == nullptr) return fail(kNoClient);
     if (request_.videoId.empty()) return fail("No video was requested.");
     preferences_->watch(request_.videoId, episodeId());
-    video_.awaitStart(played_);
+    video_.awaitStart(request_);
     askServer();
 }
 
@@ -184,12 +195,15 @@ void VideoSession::answered()
     const Update update(*this);
     const AudioTrack *audio = openingAudio();
     const SubtitleTrack *subtitle = openingSubtitle();
+    // The viewer can have moved or paused the title while it loaded.
+    request_.startPosition = played_ = video_.position();
+    request_.startPaused = video_.isPaused();
     VideoRequest request = request_;
     if (audio != nullptr) {
         audioKey_ = audio->key;
         if (audio->index) request.audioStreamIndex = audio->index;
     }
-    if (subtitle != nullptr) subtitleKey_ = subtitle->key;
+    subtitleKey_ = subtitle != nullptr ? subtitle->key : std::string();
     request.subtitle = subtitle != nullptr ? subtitleOf(*subtitle) : subtitlesOff();
     state_ = State::Ready;
     change_.state = change_.tracks = true;
@@ -227,9 +241,9 @@ void VideoSession::startOver()
 void VideoSession::close()
 {
     const Update update(*this);
+    title_.restart();
+    unanswered_ = 0;
     if (state_ == State::Loading) {
-        title_.restart();
-        unanswered_ = 0;
         state_ = State::Idle;
         change_.state = true;
     }

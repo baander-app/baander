@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <deque>
 #include <map>
 #include <memory>
 #include <string>
@@ -191,6 +192,7 @@ struct VideoFixture : VideoServerFixture
     explicit VideoFixture(PlayerAbilities abilities = FakePlayer::allAbilities())
     {
         player.has = abilities;
+        player.streamsOf = [this](const PlayerItem &item) { return streamsOf(item); };
         video = std::make_unique<VideoPlayback>(clock.loop, player, progress, DestinationCapabilities());
         scope.connect(video->changed, [this](const VideoChange &change) { changes.push_back(change); });
         video->setAuthority(&authority);
@@ -214,6 +216,26 @@ struct VideoFixture : VideoServerFixture
         request.localFile = "/films/Arrival.mp4";
         request.downloadId = "download-1";
         return request;
+    }
+
+    /**
+     * The streams of the film's file. A stream that the server makes of it has one picture and one sound,
+     * which are numbered anew with the sound first.
+     */
+    FakePlayer::Streams streamsOf(const PlayerItem &item) const
+    {
+        if (item.url.starts_with("https://") && kind != "original") return {{TrackKind::Audio, {0}}, {TrackKind::Video, {1}}};
+        return {{TrackKind::Video, {0}}, {TrackKind::Audio, {1, 2}}, {TrackKind::Subtitle, {3, 4}}};
+    }
+
+    /** The member's next client, as after a new sign-in. */
+    ApiClient &signInAgain()
+    {
+        ApiClient &next = clients.emplace_back(clock.loop, http);
+        next.setServer(api.server());
+        next.setKey(api.key());
+        next.setTokens(api.tokens());
+        return next;
     }
 
     void play(VideoRequest request)
@@ -261,6 +283,7 @@ struct VideoFixture : VideoServerFixture
 
     static std::string shortNumber(double number) { return Json(number).dump(); }
 
+    std::deque<ApiClient> clients;
     FakePlayer player{clock.loop};
     PlaybackAuthority authority;
     std::vector<ProgressReport> reported;

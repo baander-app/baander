@@ -300,6 +300,68 @@ TEST_CASE("a released session is over once the server has answered to it")
     CHECK_FALSE(f.session->isReleasing());
 }
 
+TEST_CASE("a session that is released before the server has named it ends once it is named")
+{
+    Fixture f;
+    f.open();
+    f.session->release();
+    CHECK(f.http.count() == 1);
+    CHECK(f.session->isReleasing());
+    SUBCASE("and the server has opened it")
+    {
+        f.answerPreparing();
+        REQUIRE(f.released());
+        CHECK(f.session->isReleasing());
+        CHECK(f.events.empty());
+        f.http.last().answer(200);
+        CHECK(f.http.count() == 2);
+    }
+    SUBCASE("and the server has refused it")
+    {
+        f.http.last().answer(503, test::refusal("Busy."));
+        CHECK(f.http.count() == 1);
+    }
+    CHECK_FALSE(f.session->isReleasing());
+    CHECK_FALSE(f.session->isRunning());
+    CHECK(f.events == Events{"released"});
+}
+
+TEST_CASE("the late answer of a released session leaves the next one of the same request alone")
+{
+    // The server ends all sessions of a request with any of them.
+    Fixture f;
+    f.open();
+    f.open(30);
+    REQUIRE(f.http.count() == 2);
+    f.answerReady("set-2");
+    f.http.at(0).answer(200, Json::object({{"sessionId", "session-0"}, {"jobIds", Json::Array{"job-0"}}, {"ready", false}, {"status", "running"}}));
+    CHECK(f.http.count() == 2);
+    CHECK_FALSE(f.session->isReleasing());
+    CHECK(f.events == Events{"ready set-2", "released"});
+    CHECK(f.session->isRunning());
+}
+
+TEST_CASE("a client that is replaced has nothing left to answer")
+{
+    Fixture f;
+    SUBCASE("while a session is opened") { f.open(); }
+    SUBCASE("while a session is released")
+    {
+        f.start();
+        f.session->release();
+    }
+    f.session->release();
+    REQUIRE(f.session->isReleasing());
+    const std::size_t asked = f.http.count();
+    ApiClient other(f.clock.loop, f.http);
+    f.session->setApiClient(&other);
+    CHECK_FALSE(f.session->isReleasing());
+    CHECK(f.events == Events{"released"});
+    f.answerPreparing();
+    CHECK(f.http.count() == asked);
+    CHECK_FALSE(f.session->isReleasing());
+}
+
 TEST_CASE("a session that the server has ended says why")
 {
     Fixture f;

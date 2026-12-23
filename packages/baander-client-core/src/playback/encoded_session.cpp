@@ -12,6 +12,8 @@ namespace baander::client {
 
 namespace {
 
+using SignAnswer = std::expected<SignedStream, SignRefusal>;
+
 constexpr int kGone = 410;
 constexpr int kNotFound = 404;
 
@@ -44,6 +46,9 @@ void EncodedSession::setApiClient(ApiClient *api)
     api_ = nullptr;
     release();
     api_ = api;
+    // A client that is gone answers nothing any more.
+    releases_.restart();
+    if (std::exchange(releasing_, 0) > 0 && events_.released) events_.released();
 }
 
 void EncodedSession::open(StreamSignRequest request)
@@ -85,11 +90,29 @@ void EncodedSession::release()
     moving_ = false;
     proven_ = false;
     const std::string sessionId = std::exchange(sessionId_, {});
-    if (sessionId.empty() || api_ == nullptr) return;
+    const bool opening = std::exchange(opening_, false);
+    if (api_ == nullptr || (sessionId.empty() && !opening)) return;
     ++releasing_;
-    api_->send(deleteRequest("/api/transcode/sessions/" + percentEncoded(sessionId)), releases_.callback([this](const ApiAnswer &) {
-        if (--releasing_ == 0 && events_.released) events_.released();
-    }));
+    if (!opening) endAtServer(sessionId);
+}
+
+void EncodedSession::openedTooLate(const std::string &sessionId, const std::string &requestId)
+{
+    // The server ends all sessions of a request with any of them, so the present one ends this one too.
+    const bool isOpenAgain = request_ && request_->requestId == requestId;
+    if (sessionId.empty() || isOpenAgain) releaseAnswered();
+    else endAtServer(sessionId);
+}
+
+void EncodedSession::endAtServer(const std::string &sessionId)
+{
+    api_->send(deleteRequest("/api/transcode/sessions/" + percentEncoded(sessionId)),
+               releases_.callback([this](const ApiAnswer &) { releaseAnswered(); }));
+}
+
+void EncodedSession::releaseAnswered()
+{
+    if (--releasing_ == 0 && events_.released) events_.released();
 }
 
 void EncodedSession::sign()
@@ -98,10 +121,22 @@ void EncodedSession::sign()
     // A server that was too busy to open a session is asked to open one again.
     request.refresh = isRunning();
     request.jobIds = jobIds_;
-    if (!request.refresh) movePending_ = false;
     preparation_.restart();
-    signStream(loop_, *api_, request, preparation_.callback([this](const std::expected<SignedStream, SignRefusal> &answer) {
+    if (request.refresh) {
+        signStream(loop_, *api_, request, preparation_.callback([this](const SignAnswer &answer) { signAnswered(answer); }));
+        return;
+    }
+    movePending_ = false;
+    opening_ = true;
+    auto take = preparation_.callback([this](const SignAnswer &answer, bool &taken) {
+        taken = true;
+        opening_ = false;
         signAnswered(answer);
+    });
+    signStream(loop_, *api_, request, releases_.callback([this, take, requestId = request.requestId](const SignAnswer &answer) mutable {
+        bool taken = false;
+        take(answer, taken);
+        if (!taken) openedTooLate(answer ? answer->sessionId : std::string(), requestId);
     }));
 }
 

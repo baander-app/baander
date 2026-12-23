@@ -184,6 +184,7 @@ public:
     virtual void close(ItemId id) = 0;
 
     virtual void setPaused(ItemId id, bool paused) = 0;
+    /** Comes only after `started` of the item. */
     virtual void seek(ItemId id, double seconds) = 0;
     /** The position now, more recent than the last event; seconds. */
     virtual double position(ItemId id) const = 0;

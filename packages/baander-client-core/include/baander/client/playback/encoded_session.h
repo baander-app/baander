@@ -59,7 +59,7 @@ public:
     void moveTo(double position, bool paused);
     /** Tells the server that the viewer paused or went on here. */
     void setPaused(bool paused, double position);
-    /** Ends the session at the server. Only `released` follows. */
+    /** Ends the session at the server, also one that the server has yet to name. Only `released` follows. */
     void release();
     /** The server has yet to answer to the end of a session. A program that quits before may leave it running. */
     bool isReleasing() const { return releasing_ > 0; }
@@ -73,6 +73,10 @@ private:
     void sign();
     void signAnswered(const std::expected<SignedStream, SignRefusal> &answer);
     void signRefused(const SignRefusal &refusal);
+    /** The answer to an opening request comes after release(). */
+    void openedTooLate(const std::string &sessionId, const std::string &requestId);
+    void endAtServer(const std::string &sessionId);
+    void releaseAnswered();
     void keep(const SignedStream &stream);
     void waitForNextSign(const std::string &stage);
     void move();
@@ -89,6 +93,8 @@ private:
     std::optional<StreamSignRequest> request_;
     std::string sessionId_;
     std::vector<std::string> jobIds_;
+    /** The server has yet to answer the request that opens the session. */
+    bool opening_ = false;
     MonotonicTime deadline_{};
     /** The viewer moved before the server had a session to move. */
     bool movePending_ = false;

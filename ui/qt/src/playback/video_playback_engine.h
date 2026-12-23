@@ -203,8 +203,6 @@ public:
     void destroyRenderContext();
 
     void play(const VideoPlaybackRequest &request);
-    /** Begins the wait of a title the caller still looks up; play() continues it. */
-    void awaitStart(double position);
     Q_INVOKABLE void playVideo(const QVariantMap &request);
     /** Plays a disc-menu presentation file directly in mpv, without delivery negotiation. */
     void playPresentation(const QUrl &source, bool loop, int sequence);

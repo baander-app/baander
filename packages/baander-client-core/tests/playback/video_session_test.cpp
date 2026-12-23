@@ -174,6 +174,51 @@ TEST_CASE("a title starts with the tracks that the member chose for the series")
     CHECK(f.saves.empty());
 }
 
+TEST_CASE("a title that comes from another device keeps the subtitle that was chosen there")
+{
+    Fixture f;
+    f.choose("video-1", "ep-1", "a-en", "s-en");
+    VideoRequest request = f.episode(42);
+    request.subtitleOffsetMs = 300;
+    SUBCASE("a track")
+    {
+        request.subtitle.key = "s-da";
+        f.session.open(request);
+        // Other devices hear of the choice from the start.
+        CHECK(f.session.subtitleKey() == "s-da");
+        f.openTo(42, request);
+        CHECK(f.session.subtitleKey() == "s-da");
+        CHECK(f.track(TrackKind::Subtitle) == 4);
+        CHECK(f.deliveries[0]["selectedSubtitleKey"].string() == "s-da");
+        CHECK(f.deliveries[0]["selectedSubtitleRevision"].string() == "listed-1");
+        CHECK(f.video->request().subtitleOffsetMs == 300);
+
+        REQUIRE(f.session.retry());
+        f.run();
+        CHECK(f.session.subtitleKey() == "s-da");
+    }
+    SUBCASE("none")
+    {
+        request.subtitle.key = "off";
+        f.openTo(42, request);
+        CHECK(f.session.subtitleKey().empty());
+        CHECK(f.track(TrackKind::Subtitle) == std::nullopt);
+        CHECK_FALSE(f.deliveries[0].contains("selectedSubtitleKey"));
+    }
+    SUBCASE("one that this title does not have")
+    {
+        request.subtitle.key = "s-gone";
+        f.openTo(42, request);
+        CHECK(f.session.subtitleKey() == "s-en");
+    }
+    SUBCASE("nothing said about it")
+    {
+        f.openTo(42, request);
+        CHECK(f.session.subtitleKey() == "s-en");
+    }
+    CHECK(f.saves.empty());
+}
+
 TEST_CASE("a title starts when what is asked for it cannot be read")
 {
     Fixture f;
@@ -215,6 +260,33 @@ TEST_CASE("nothing is asked for without a server or a video")
     CHECK(f.session.errorMessage() == "No authenticated API client is available.");
     f.run();
     CHECK(f.http.count() == 0);
+}
+
+TEST_CASE("a title that still loads is asked for again through the member's next client")
+{
+    Fixture f;
+    f.session.open(f.episode(42));
+    f.video->setApiClient(nullptr);
+    f.session.setApiClient(nullptr);
+    f.run();
+    CHECK(f.session.state() == State::Loading);
+    ApiClient &next = f.signInAgain();
+    f.video->setApiClient(&next);
+    f.session.setApiClient(&next);
+    f.run();
+    CHECK(f.session.state() == State::Ready);
+    CHECK(f.state() == "playing");
+    CHECK(f.player.current().start == 42);
+    CHECK(f.session.audioKey() == "a-en");
+
+    // A title that plays keeps its place for the choices to save.
+    ApiClient &last = f.signInAgain();
+    f.video->setApiClient(&last);
+    f.session.setApiClient(&last);
+    REQUIRE(f.session.selectAudio("a-da"));
+    f.run();
+    CHECK(f.saves == Names{"audio a-da"});
+    CHECK(f.target(f.http.count() - 1) == "/api/user/audio-track-preferences/series?videoId=video-1&episodeId=ep-1");
 }
 
 TEST_CASE("answers for a title before are of no use")
@@ -446,6 +518,92 @@ TEST_CASE("a title that was picked up says where, until the viewer starts over")
     CHECK(f.asked("/api/videos/video-1/playback-information?party=party%201") == 1);
 }
 
+TEST_CASE("what the viewer does while a title still loads holds for its start")
+{
+    Fixture f;
+    f.openTo(1900, f.film());
+    f.player.seeks.clear();
+    f.session.open(f.episode(42));
+    REQUIRE(f.session.state() == State::Loading);
+    CHECK(f.video->position() == 42);
+    CHECK(f.video->duration() == 0);
+    const std::size_t reports = f.reported.size();
+    double start = 0;
+    bool paused = false;
+    SUBCASE("starting over")
+    {
+        f.session.startOver();
+        CHECK(f.session.resumedAt() == 0);
+    }
+    SUBCASE("a skip")
+    {
+        f.video->seekRelative(30);
+        f.video->seekRelative(30);
+        start = 102;
+    }
+    SUBCASE("a pause")
+    {
+        f.video->pause();
+        CHECK(f.video->isPaused());
+        start = 42;
+        paused = true;
+    }
+    SUBCASE("a pause that is taken back")
+    {
+        f.video->togglePause();
+        f.video->togglePause();
+        CHECK_FALSE(f.video->isPaused());
+        start = 42;
+    }
+    CHECK(f.waiting() == "start");
+    CHECK(f.video->playhead() == start);
+    CHECK(f.reported.size() == reports);
+    f.run();
+    CHECK(f.player.current().start == start);
+    CHECK(f.player.seeks.empty());
+    CHECK(f.state() == (paused ? "paused" : "playing"));
+    CHECK(f.video->position() == start);
+}
+
+TEST_CASE("a skip while a title still loads holds for a retry too")
+{
+    Fixture f;
+    f.session.open(f.episode(42));
+    f.video->seek(90);
+    f.refusedDelivery = {500, Json::object()};
+    f.run();
+    REQUIRE(f.state() == "error");
+    f.refusedDelivery.reset();
+    REQUIRE(f.session.retry());
+    f.run();
+    CHECK(f.player.current().start == 90);
+}
+
+TEST_CASE("a pause while a title still loads is offered to the party that has playback")
+{
+    Fixture f;
+    std::vector<PlaybackIntent> asked;
+    f.authority.take(PlaybackOwner::Party, [&asked](const PlaybackIntent &intent) {
+        asked.push_back(intent);
+        return true;
+    });
+    VideoRequest party = f.film();
+    party.party = "party-1";
+    party.startPaused = true;
+    f.session.open(party);
+    REQUIRE(f.session.state() == State::Loading);
+    CHECK(f.video->isPaused());
+    f.video->togglePause();
+    f.video->seek(30);
+    REQUIRE(asked.size() == 2);
+    CHECK(asked[0].action == PlaybackIntent::Action::TogglePause);
+    CHECK(asked[0].media["publicId"].string() == "video-1");
+    CHECK(asked[1].value == 30);
+    f.run();
+    CHECK(f.state() == "paused");
+    CHECK(f.player.current().start == 0);
+}
+
 TEST_CASE("a disc title plays its menu's tracks and follows a jump within it")
 {
     Fixture f;
@@ -665,6 +823,18 @@ TEST_CASE("the next episode waits for the choices that are being saved")
     f.holdsSaves = false;
     f.run();
     CHECK(f.session.request().titleId == "movie-1");
+
+    // And after the viewer closed the player nothing follows.
+    f.openTo(50);
+    f.holdsSaves = true;
+    REQUIRE(f.session.selectAudio("a-da"));
+    f.player.playTo(101);
+    f.wait(seconds(1));
+    f.session.close();
+    f.holdsSaves = false;
+    f.run();
+    CHECK(f.session.request().videoId == "video-1");
+    CHECK(f.state() == "idle");
 }
 
 TEST_CASE("no countdown begins without known credits, a successor and the member's wish")

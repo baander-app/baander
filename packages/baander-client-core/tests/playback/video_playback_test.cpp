@@ -294,6 +294,31 @@ TEST_CASE("a seek or a pause while the first stream is prepared holds for that s
     }
 }
 
+TEST_CASE("a seek while the player opens the film is made once the film is open")
+{
+    VideoFixture f;
+    f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+    f.play(f.film(3600));
+    f.video->seek(0);
+    CHECK(f.player.seeks.empty());
+    CHECK(f.video->position() == 0);
+    CHECK(f.waiting() == "start");
+    CHECK(f.video->playhead() == 0);
+    f.player.openNow();
+    CHECK(f.player.seeks == std::vector<double>{0});
+    CHECK(f.video->position() == 0);
+    f.run();
+    CHECK(f.waiting().empty());
+    CHECK(f.state() == "playing");
+    CHECK(f.item().position == 0);
+
+    // One that opens where it was asked for is left alone.
+    f.play(f.film(3600));
+    f.player.openNow();
+    CHECK(f.player.seeks.size() == 1);
+    CHECK(f.video->position() == 3600);
+}
+
 TEST_CASE("another quality during a preparation begins where the viewer is")
 {
     VideoFixture f;
@@ -315,7 +340,7 @@ TEST_CASE("a start waits from the request until the first picture")
     f.kind = "encoded";
     f.stage = "awaiting_video_slot";
     CHECK(f.waiting().empty());
-    f.video->awaitStart(90);
+    f.video->awaitStart(f.film(90));
     CHECK(f.waiting() == "start");
     CHECK(f.video->playhead() == 90);
     const WallTime since = f.video->waiting()->since;
@@ -335,7 +360,7 @@ TEST_CASE("a start waits from the request until the first picture")
     f.player.handlers().settled(f.player.currentId());
     CHECK(f.waiting().empty());
 
-    f.video->awaitStart(0);
+    f.video->awaitStart(f.film(0));
     f.video->stop();
     CHECK(f.waiting().empty());
 }
@@ -389,6 +414,26 @@ TEST_CASE("an encoded stream that nobody asked for in time is asked for anew at 
     CHECK(f.deliveries.size() == 2);
     CHECK(f.signs.size() == 2);
     CHECK(f.player.opens.size() == 2);
+}
+
+TEST_CASE("a stream for another quality that expires while it is prepared is asked for anew")
+{
+    VideoFixture f;
+    f.kind = "encoded";
+    f.play(f.film());
+    f.player.playTo(700);
+    f.stage = "producing";
+    CHECK(f.video->selectQuality("720p"));
+    f.run();
+    REQUIRE(f.signs.size() == 2);
+    f.stage.clear();
+    f.clock.advance(EncodedSession::kPollInterval);
+    f.http.last().answer(410, Json::object({{"error", "The playback sessions have ended."}, {"reason", "expired"}}));
+    f.run();
+    CHECK(f.deliveries.size() == 3);
+    CHECK(f.signs.back()["position"].number() == 700);
+    CHECK(f.state() == "playing");
+    CHECK(f.waiting().empty());
 }
 
 TEST_CASE("a new session that expires at once as well ends playback")
@@ -478,6 +523,117 @@ TEST_CASE("an encoded film whose session has ended since is delivered again when
     CHECK(f.state() == "paused");
     CHECK(f.signs.back()["position"].number() == 100);
     CHECK(f.item().paused);
+}
+
+TEST_CASE("a film whose stream failed at its very end is delivered again when it is watched again")
+{
+    VideoFixture f;
+    f.playTo(3599.8);
+    f.player.end(PlayerEnd::Failed);
+    REQUIRE(f.state() == "ended");
+    f.video->togglePause();
+    f.run();
+    REQUIRE(f.deliveries.size() == 2);
+    CHECK(f.player.current().start == 0);
+    CHECK(f.state() == "playing");
+}
+
+TEST_CASE("an encoded film goes on through the member's next client")
+{
+    VideoFixture f;
+    f.kind = "encoded";
+    f.play(f.film());
+    f.player.playTo(700);
+    SUBCASE("while it plays")
+    {
+        f.video->setApiClient(&f.signInAgain());
+        CHECK_FALSE(f.item().paused);
+        f.run();
+        CHECK(f.state() == "playing");
+        CHECK(f.signs.back()["position"].number() == 700);
+    }
+    SUBCASE("while the viewer pauses")
+    {
+        f.video->pause();
+        f.video->setApiClient(nullptr);
+        f.video->setApiClient(&f.signInAgain());
+        f.run();
+        CHECK(f.state() == "paused");
+        CHECK(f.signs.back()["position"].number() == 700);
+        CHECK(f.signs.back()["status"].string() == "paused");
+    }
+    SUBCASE("while the viewer skips")
+    {
+        f.video->seek(900);
+        f.video->setApiClient(&f.signInAgain());
+        f.run();
+        CHECK(f.state() == "playing");
+        CHECK(f.signs.back()["position"].number() == 900);
+    }
+    CHECK(f.signs.size() == 2);
+    CHECK(f.player.opens.size() == 2);
+    f.video->seek(1200);
+    f.run();
+    REQUIRE_FALSE(f.controls.empty());
+    CHECK(f.controls.back()["position"].number() == 1200);
+    CHECK(f.waiting().empty());
+}
+
+TEST_CASE("a skip in an encoded film whose member has no client left fails")
+{
+    VideoFixture f;
+    f.kind = "encoded";
+    f.play(f.film());
+    f.player.playTo(700);
+    f.video->setApiClient(nullptr);
+    f.run();
+    CHECK(f.state() == "playing");
+    f.video->seek(900);
+    f.run();
+    CHECK(f.state() == "error");
+    CHECK(f.video->errorMessage() == "No authenticated API client is available.");
+}
+
+TEST_CASE("a film that is still prepared is asked for again through the member's next client")
+{
+    VideoFixture f;
+    SUBCASE("before its delivery is known")
+    {
+        f.holdsDeliveries = true;
+        f.play(f.film(90));
+    }
+    SUBCASE("while its encode is prepared")
+    {
+        f.kind = "encoded";
+        f.stage = "producing";
+        f.play(f.film(90));
+    }
+    SUBCASE("while another quality is prepared")
+    {
+        f.playTo(90);
+        f.kind = "encoded";
+        f.stage = "producing";
+        CHECK(f.video->selectQuality("720p"));
+        f.run();
+    }
+    f.video->setApiClient(nullptr);
+    f.video->setApiClient(&f.signInAgain());
+    f.holdsDeliveries = false;
+    f.stage.clear();
+    f.run();
+    CHECK(f.state() == "playing");
+    CHECK(f.video->position() == 90);
+    CHECK(f.waiting().empty());
+}
+
+TEST_CASE("a film that plays from its own address needs nothing of the member's next client")
+{
+    VideoFixture f;
+    f.playTo(700);
+    f.video->setApiClient(&f.signInAgain());
+    f.run();
+    CHECK(f.deliveries.size() == 1);
+    CHECK(f.state() == "playing");
 }
 
 TEST_CASE("a stream that breaks off is asked for again until it brings nothing more")
@@ -961,6 +1117,109 @@ TEST_CASE("an encoded stream leaves out the texts of the video's file, so they a
     REQUIRE(f.item().subtitleFile);
     CHECK(f.item().subtitleFile->bytes == "WEBVTT");
     CHECK(f.deliveries.size() == 1);
+}
+
+TEST_CASE("a subtitle file stays on when the player lists its tracks again")
+{
+    SubtitledFixture f;
+    VideoRequest request = f.subtitled();
+    request.audioStreamIndex = 2;
+    f.delivery.set("selection", *Json::parse(R"({"container": "mp4", "transport": "hls", "videoStreamIndex": 0, "audioStreamIndex": 2})"));
+    SUBCASE("in an encoded stream") { f.kind = "encoded"; }
+    SUBCASE("in a stream that the server kept") { f.kind = "cached"; }
+    SUBCASE("in a file whose tracks were not known at first") { f.player.knowsTracks = false; }
+    f.play(request);
+    REQUIRE(f.item().subtitleFile);
+    CHECK(f.item().showsSubtitleFile);
+
+    f.player.knowsTracks = true;
+    f.player.handlers().contentsChanged(f.player.currentId(), {});
+    CHECK(f.item().showsSubtitleFile);
+    if (f.kind == "original") CHECK(f.player.items[0].tracks[TrackKind::Audio] == 2);
+    CHECK(f.subtitleFailures().empty());
+}
+
+TEST_CASE("a stream that the server kept leaves out the texts of the video's file as well")
+{
+    VideoFixture f;
+    f.kind = "cached";
+    f.subtitles = {{"s3", {"ass", "[Script Info]"}}};
+    f.play(f.film());
+    CHECK(f.video->selectSubtitle({.key = "s3", .revision = {}, .stream = 3, .title = {}, .language = {}, .fontKeys = {}}));
+    f.run();
+    REQUIRE(f.item().subtitleFile);
+    CHECK(f.item().showsSubtitleFile);
+}
+
+TEST_CASE("another sound than the one in the server's stream needs another stream")
+{
+    VideoFixture f;
+    SUBCASE("which it encodes") { f.kind = "encoded"; }
+    SUBCASE("which it kept") { f.kind = "cached"; }
+    VideoRequest request = f.film();
+    request.audioStreamIndex = 1;
+    f.playTo(75, request);
+    CHECK(f.video->selectAudio(2));
+    REQUIRE(f.waiting() == "change");
+    CHECK(f.video->waiting()->changed == VideoWait::Changed::Audio);
+    f.run();
+    REQUIRE(f.deliveries.size() == 2);
+    CHECK(f.deliveries[1]["audioStreamIndex"].integer() == 2);
+    CHECK(f.player.opens.size() == 2);
+    CHECK(f.video->position() == 75);
+    CHECK(f.state() == "playing");
+    if (f.kind == "encoded") {
+        CHECK(f.signs.back()["audioStreamIndex"].integer() == 2);
+        CHECK(f.signs.back()["position"].number() == 75);
+    }
+
+    CHECK(f.video->selectAudio(2));
+    f.run();
+    CHECK(f.deliveries.size() == 2);
+}
+
+TEST_CASE("the sound that the server chose for its stream is not asked for again")
+{
+    VideoFixture f;
+    f.kind = "encoded";
+    f.delivery = *Json::parse(R"({"selection": {"container": "mp4", "transport": "hls", "videoStreamIndex": 0, "audioStreamIndex": 1}})");
+    f.play(f.film());
+    CHECK(f.video->selectAudio(1));
+    f.run();
+    CHECK(f.deliveries.size() == 1);
+    CHECK(f.video->selectAudio(2));
+    f.delivery = *Json::parse(R"({"selection": {"container": "mp4", "transport": "hls", "videoStreamIndex": 0, "audioStreamIndex": 2}})");
+    f.run();
+    CHECK(f.deliveries.size() == 2);
+}
+
+TEST_CASE("a sound chosen before the film is open plays from its start")
+{
+    VideoFixture f;
+    VideoRequest request = f.film();
+    request.audioStreamIndex = 1;
+    SUBCASE("before the server has answered")
+    {
+        f.holdsDeliveries = true;
+        f.play(request);
+        CHECK(f.video->selectAudio(2));
+        f.holdsDeliveries = false;
+        f.run();
+        CHECK(f.deliveries.back()["audioStreamIndex"].integer() == 2);
+    }
+    SUBCASE("while the player opens the file")
+    {
+        f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+        f.play(request);
+        CHECK(f.video->selectAudio(2));
+        f.player.openNow();
+        CHECK(f.deliveries.size() == 1);
+    }
+    CHECK(f.player.opens.size() == 1);
+    CHECK(f.player.items[0].tracks[TrackKind::Audio] == 2);
+    // The file has no such stream.
+    CHECK_FALSE(f.video->selectAudio(9));
+    CHECK(f.video->request().audioStreamIndex == 2);
 }
 
 TEST_CASE("a player without subtitles gets them in the picture")
