@@ -7,12 +7,10 @@ import "../ops"
 /** Duplicates tab: groups of albums that look alike, of a library or of one album, and merging them. */
 FocusScope {
     id: root
-    property var api: null
-    property var auth: null
+    property var client: null
     /** Shows only the groups of this album. */
     property string albumId: ""
 
-    property bool completed: false
     property string selectedLibraryId: ""
     property string noticeText: ""
 
@@ -37,59 +35,33 @@ FocusScope {
     /** Leave the album and show every group of the library. */
     signal showAllRequested()
 
-    DesktopLiveRead {
+    ClientRead {
         id: librariesRead
-        api: root.api
-        path: "/api/libraries"
-        families: ["libraries"]
-        failure: "Failed to load libraries."
+        client: root.client
+        name: "admin.libraries"
         onChanged: if (root.selectedLibraryId.length === 0 && root.libraries.length > 0)
             root.selectLibrary(root.libraries[0].publicId)
     }
-    DesktopLiveRead {
+    ClientRead {
         id: groupsRead
-        api: root.api
-        families: ["admin-metadata"]
+        client: root.client
+        name: root.albumId.length > 0 ? "duplicates.album" : root.selectedLibraryId.length > 0 ? "duplicates.library" : ""
+        parameters: root.albumId.length > 0 ? { publicId: root.albumId } : { libraryId: root.selectedLibraryId }
         held: mergeDialog.busy
-        failure: "Failed to load duplicates."
     }
     DesktopRowModel {
         id: groupRows
-        items: root.groups.map(group => Object.assign({ key: group.albumIds.join("-") }, group))
+        items: root.groups
         keyField: "key"
     }
 
-    function confidenceLabel(confidence) {
-        if (confidence >= 0.95) return "Very High";
-        if (confidence >= 0.85) return "High";
-        if (confidence >= 0.75) return "Medium";
-        return "Low";
-    }
-
-    function confidenceColor(confidence) {
-        if (confidence >= 0.95) return DesktopTheme.color.success;
-        return confidence >= 0.85 ? DesktopTheme.color.info : DesktopTheme.color.warning;
+    function confidenceColor(level) {
+        if (level === "veryHigh") return DesktopTheme.color.success;
+        return level === "high" ? DesktopTheme.color.info : DesktopTheme.color.warning;
     }
 
     function selectLibrary(libraryId) {
-        if (root.selectedLibraryId === libraryId) return;
         root.selectedLibraryId = String(libraryId);
-        if (root.albumId.length === 0) root.loadGroups();
-    }
-
-    function loadGroups() {
-        const all = root.selectedLibraryId.length > 0 ? "/api/admin/albums/duplicates" : "";
-        groupsRead.path = root.albumId.length > 0 ? "/api/albums/" + encodeURIComponent(root.albumId) + "/duplicates" : all;
-        groupsRead.query = root.albumId.length > 0 ? {} : { libraryId: root.selectedLibraryId };
-        groupsRead.load();
-    }
-
-    onAlbumIdChanged: if (root.completed) root.loadGroups()
-
-    Component.onCompleted: {
-        root.completed = true;
-        librariesRead.load();
-        root.loadGroups();
     }
 
     Column {
@@ -129,8 +101,8 @@ FocusScope {
                 iconName: "refresh"
                 size: "sm"
                 variant: "outline"
-                enabled: !root.loading && groupsRead.path.length > 0
-                onClicked: groupsRead.load()
+                enabled: !root.loading && groupsRead.name.length > 0
+                onClicked: groupsRead.retry()
             }
         }
 
@@ -139,7 +111,7 @@ FocusScope {
             text: root.librariesError
             kind: "error"
             actionText: "Retry"
-            onActionActivated: librariesRead.load()
+            onActionActivated: librariesRead.retry()
         }
 
         OpsNotice {
@@ -170,7 +142,7 @@ FocusScope {
             title: "Failed to load duplicates"
             message: root.errorText
             retryText: "Retry"
-            onRetryRequested: groupsRead.load()
+            onRetryRequested: groupsRead.retry()
         }
 
         DesktopEmptyState {
@@ -262,10 +234,9 @@ FocusScope {
 
                                 DesktopText {
                                     objectName: "duplicateConfidence"
-                                    text: root.confidenceLabel(groupCard.group.confidence)
-                                        + " (" + Math.round(groupCard.group.confidence * 100) + "%)"
+                                    text: groupCard.group.confidenceText
                                     typeRole: DesktopTheme.text.caption
-                                    color: root.confidenceColor(groupCard.group.confidence)
+                                    color: root.confidenceColor(groupCard.group.confidenceLevel)
                                 }
 
                                 Item { Layout.fillWidth: true; height: 1 }
@@ -292,7 +263,7 @@ FocusScope {
                                         width: 48
                                         height: 48
                                         iconName: "album"
-                                        source: albumRow.album.coverImage ? "/api/images/" + albumRow.album.coverImage.publicId + "/file" : ""
+                                        source: albumRow.album.coverUrl
                                     }
 
                                     Column {
@@ -310,7 +281,7 @@ FocusScope {
 
                                         DesktopText {
                                             width: parent.width
-                                            text: mergeDialog.describe(albumRow.album)
+                                            text: albumRow.album.details
                                             typeRole: DesktopTheme.text.caption
                                             color: DesktopTheme.color.mutedForeground
                                             elide: Text.ElideRight
@@ -327,7 +298,7 @@ FocusScope {
 
     MusicMergeAlbumsDialog {
         id: mergeDialog
-        api: root.api
+        client: root.client
         onMerged: {
             root.noticeText = "The duplicate albums have been merged.";
             groupsRead.refresh();

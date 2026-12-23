@@ -93,13 +93,6 @@ QtObject {
     function patch(path, body, callback) { root.invoke("PATCH", path, body, {}, callback); }
     function remove(path, callback) { root.invoke("DELETE", path, {}, {}, callback); }
 
-    /** Posts one local image under `fieldName`; the bridge refuses a file the server would refuse. */
-    function upload(path, fieldName, fileUrl, callback) {
-        const done = root.guarded(callback);
-        if (root.available) root.api.upload(path, fieldName, fileUrl, done);
-        else done(root.failure("The music API is not available."));
-    }
-
     function ok(response) {
         return !!response && response.ok === true;
     }

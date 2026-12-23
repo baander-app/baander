@@ -104,8 +104,10 @@ public:
     /** An operation that sends a filledRequest(). Its value is the data of the answer. */
     void write(std::string name, std::string method, std::string path, WriteRules rules = {});
     void write(std::string name, std::string method, std::string path, EntryCheck body);
-    /** An operation that posts the picture it was given under the name of a form's field. */
-    void upload(std::string name, std::string path, std::string field);
+    /** Makes the value of an operation of the parameters of the call and the data of the answer, or refuses the answer. */
+    using Read = std::function<std::expected<Json, Failure>(const Json &parameters, const Json &data)>;
+    /** An operation that posts the picture it was given under the name of a form's field. Its value is the data of the answer. */
+    void upload(std::string name, std::string path, std::string field, Read read = {});
     /**
      * A state for preferences that clients save over each other. Its value is a DocumentState, and every
      * watch of it reads them again. The operations `<name>.save` with a `payload`, `<name>.keep` and

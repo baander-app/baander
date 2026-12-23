@@ -6,16 +6,12 @@
 
 #include "baander/client/api/query.h"
 
-#include <QFile>
-#include <QFileInfo>
 #include <QJSEngine>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QPointer>
 #include <QQmlEngine>
-#include <QUuid>
-#include <QUrl>
 #include <QVariantList>
 
 namespace baander::desktop {
@@ -69,19 +65,6 @@ QVariantMap failureMap(const QString &message, const QString &code)
         {QStringLiteral("retryAfterSeconds"), 0},
         {QStringLiteral("networkError"), false},
     };
-}
-
-/** The largest image the server's artwork and cover routes take. */
-constexpr qint64 kMaxImageBytes = 10 * 1024 * 1024;
-
-/** Empty for a type those routes refuse. */
-QByteArray imageMimeType(const QFileInfo &info)
-{
-    const QString suffix = info.suffix().toLower();
-    if (suffix == u"png") return QByteArrayLiteral("image/png");
-    if (suffix == u"webp") return QByteArrayLiteral("image/webp");
-    if (suffix == u"jpeg" || suffix == u"jpg") return QByteArrayLiteral("image/jpeg");
-    return {};
 }
 
 } // namespace
@@ -207,55 +190,6 @@ int DesktopApi::removeWithQuery(const QString &path, const QVariantMap &body, co
 int DesktopApi::del(const QString &path, const QVariantMap &body, const QJSValue &callback)
 {
     return dispatch(QStringLiteral("DELETE"), path, body, {}, callback);
-}
-
-int DesktopApi::upload(const QString &path, const QString &fieldName, const QUrl &fileUrl,
-                       const QJSValue &callback)
-{
-    const QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
-    const QFileInfo info(localPath);
-    const QByteArray mimeType = imageMimeType(info);
-    if (mimeType.isEmpty()) {
-        return deliverLocalResponse(failureMap(QStringLiteral("Only JPEG, PNG and WebP images are supported."),
-                                               QStringLiteral("image_type_unsupported")),
-                                    callback);
-    }
-    if (info.size() > kMaxImageBytes) {
-        return deliverLocalResponse(failureMap(QStringLiteral("The image must be 10 MB or smaller."),
-                                               QStringLiteral("image_too_large")),
-                                    callback);
-    }
-    QFile file(localPath);
-    if (fieldName.trimmed().isEmpty() || !file.open(QIODevice::ReadOnly)) {
-        return deliverLocalResponse(
-            failureMap(QStringLiteral("Cannot read the selected image file."), QStringLiteral("file_unreadable")),
-            callback);
-    }
-    const QByteArray contents = file.readAll();
-    QString fileName = info.fileName();
-    fileName.replace(QLatin1Char('"'), QLatin1Char('_'));
-    fileName.remove(QLatin1Char('\r'));
-    fileName.remove(QLatin1Char('\n'));
-
-    const QByteArray boundary = QByteArrayLiteral("----BaanderBoundary")
-        + QUuid::createUuid().toString(QUuid::Id128).toLatin1();
-    QByteArray body;
-    body += "--" + boundary + "\r\n";
-    body += "Content-Disposition: form-data; name=\"" + fieldName.toUtf8() + "\"; filename=\""
-        + fileName.toUtf8() + "\"\r\n";
-    body += "Content-Type: " + mimeType + "\r\n\r\n";
-    body += contents;
-    body += "\r\n--" + boundary + "--\r\n";
-
-    ApiRequest request;
-    request.method = "POST";
-    request.path = path;
-    request.body = body;
-    request.contentType = "multipart/form-data; boundary=" + boundary;
-    request.authenticated = true;
-    request.dpop = true;
-    request.headers.append({QByteArrayLiteral("X-Requested-With"), QByteArrayLiteral("XMLHttpRequest")});
-    return sendRequest(request, callback);
 }
 
 void DesktopApi::probeServer(const QJSValue &callback)

@@ -78,12 +78,12 @@ TestCase {
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
     Component {
         id: pageComponent
         AdminLibraryPage {}
     }
 
-    Component { id: clientComponent; ScriptedClient {} }
 
     function ok(data) {
         return { ok: true, status: 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false };
@@ -421,8 +421,8 @@ TestCase {
         wait(0);
         const tab = page.contentLoader.item;
         verify(tab !== null);
+        tryCompare(tab, "selectedLibraryId", "lib1");
         tryCompare(tab, "loading", false);
-        compare(tab.selectedLibraryId, "lib1");
         compare(tab.groups.length, 1);
         compare(tab.totalAlbumsAffected, 2);
         const dupCall = findCall(api, "GET", "/api/admin/albums/duplicates");
@@ -433,12 +433,11 @@ TestCase {
         tab.mergeDialog.targetId = "album-2";
         mergeFails = true;
         tab.mergeDialog.confirmButton.activate();
-        wait(0);
-        compare(tab.mergeDialog.errorText, "The albums changed meanwhile");
-        verify(tab.mergeDialog.opened);
+        tryCompare(tab.mergeDialog, "errorText", "The albums changed meanwhile");
+        tryCompare(tab.mergeDialog, "opened", true);
         mergeFails = false;
         tab.mergeDialog.confirmButton.activate();
-        wait(0);
+        tryVerify(() => tab.noticeText.length > 0);
         const mergeCall = findCall(api, "POST", "/api/albums/merge");
         compare(mergeCall.body.targetPublicId, "album-2");
         compare(mergeCall.body.sourcePublicId, "album-1");
@@ -446,7 +445,8 @@ TestCase {
         verify(tab.mergeDialog.opened === false);
 
         tab.selectLibrary("lib2");
-        wait(0);
+        tryVerify(() => findCall(api, "GET", "/api/admin/albums/duplicates").query.libraryId === "lib2");
+        tryCompare(tab, "loading", false);
         compare(tab.selectedLibraryId, "lib2");
         compare(tab.groups.length, 0);
     }

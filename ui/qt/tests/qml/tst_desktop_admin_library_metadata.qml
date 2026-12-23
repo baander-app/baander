@@ -52,12 +52,12 @@ TestCase {
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
     Component {
         id: pageComponent
         AdminLibraryPage {}
     }
 
-    Component { id: clientComponent; ScriptedClient {} }
 
     function ok(data) {
         return { ok: true, status: 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false };
@@ -293,16 +293,17 @@ TestCase {
         verify(dialog.opened);
         tryCompare(dialog, "candidatesLoading", false);
         compare(dialog.candidateEntries.length, 1);
-        compare(dialog.candidateEntries[0].mainText, "Gold");
-        verify(dialog.candidateEntries[0].metaText.indexOf("ABBA") >= 0);
-        verify(dialog.candidateEntries[0].metaText.indexOf("CD") >= 0);
+        compare(dialog.candidateEntries[0].text, "Gold");
+        verify(dialog.candidateEntries[0].details.indexOf("ABBA") >= 0);
+        verify(dialog.candidateEntries[0].details.indexOf("CD") >= 0);
 
         // Edited search passes title and artist query parameters.
         dialog.searchTitle = "Gold ABBA";
         dialog.searchArtist = "";
+        const searchPath = "/api/admin/metadata/match/album/album-1/candidates";
         dialog.search();
-        wait(0);
-        const searchCall = lastCall(api, "GET", "/api/admin/metadata/match/album/album-1/candidates");
+        tryVerify(() => lastCall(api, "GET", searchPath).query.title !== undefined);
+        const searchCall = lastCall(api, "GET", searchPath);
         compare(searchCall.query.title, "Gold ABBA");
         compare(searchCall.query.artist, "");
 
@@ -311,29 +312,26 @@ TestCase {
         tryVerify(() => retry.visible);
         comparisonShouldFail = false;
         retry.activate();
-        wait(0);
-        tryCompare(dialog, "comparisonLoading", false);
-        compare(dialog.comparison.candidateId, "rel-1");
-        compare(dialog.fieldRows.length, 3);
-        compare(dialog.creditRows.length, 1);
+        tryCompare(dialog, "compared", true);
+        const rows = findChild(dialog.contentItem, "mbComparisonList").entries.filter(entry => entry.kind === "change");
+        compare(rows.map(row => row.key), ["title", "year", "mbid", "credits"]);
         compare(dialog.ticks["year"], true);
 
         // Stale apply keeps the dialog open and names the reload action.
         applyShouldFail = true;
         dialog.applyMatch();
-        wait(0);
+        tryCompare(dialog, "applying", false);
         verify(dialog.applyError.indexOf("changed since you opened the comparison") >= 0);
         verify(dialog.comparisonStale);
         verify(dialog.opened);
 
         applyShouldFail = false;
-        dialog.reloadComparison();
-        wait(0);
+        dialog.loadComparison();
         tryCompare(dialog, "comparisonLoading", false);
         verify(!dialog.comparisonStale);
         compare(dialog.ticks["year"], true);
         dialog.applyMatch();
-        wait(0);
+        tryCompare(dialog, "opened", false);
         const applyCall = lastCall(api, "POST", "/api/admin/metadata/match/album/album-1/apply");
         compare(applyCall.body.candidate, "rel-1");
         compare(applyCall.body.fields.length, 2);
@@ -341,7 +339,6 @@ TestCase {
         compare(applyCall.body.fields[1].key, "mbid");
         compare(applyCall.body.credits.length, 0);
         compare(applyCall.body.artistActions.length, 0);
-        verify(dialog.opened === false);
     }
 
     function test_video_match_review_filters_and_dialog_search_ordering_files() {
@@ -423,35 +420,36 @@ TestCase {
         tryCompare(section, "loading", false);
         compare(section.reviews.length, 1);
         compare(section.pausedProviders.length, 1);
-        compare(section.kindLabel("series"), "Series");
-        compare(section.reasonLabel("login_failed"), "Provider login failed");
+        compare(section.reviews[0].kindLabel, "Series");
+        const reasons = Array.from(section.reasonCombo.options);
+        compare(reasons.find(reason => reason.value === "login_failed").label, "Provider login failed");
+        compare(Array.from(section.libraryCombo.options, library => library.value), ["", "lib-tv"]);
 
+        const query = () => lastCall(api, "GET", "/api/admin/video-matches/reviews").query;
         section.setKind("series");
-        wait(0);
-        compare(lastCall(api, "GET", "/api/admin/video-matches/reviews").query.kind, "series");
+        tryVerify(() => query().kind === "series");
         section.setReason("low_score");
-        wait(0);
-        compare(lastCall(api, "GET", "/api/admin/video-matches/reviews").query.reason, "low_score");
+        tryVerify(() => query().reason === "low_score");
         section.setLibrary("lib-tv");
-        wait(0);
-        compare(lastCall(api, "GET", "/api/admin/video-matches/reviews").query.library, "lib-tv");
+        tryVerify(() => query().library === "lib-tv");
+        tryVerify(() => section.reviews.length === 1);
 
-        section.openReview(review);
+        section.openReview(section.reviews[0]);
         wait(0);
         const dialog = section.videoMatchDialog;
         verify(dialog.opened);
         compare(dialog.step, "search");
         dialog.query = "The Show";
         dialog.searchCandidates();
-        wait(0);
+        tryVerify(() => dialog.candidates !== null);
         const searchCall = lastCall(api, "GET", "/api/admin/video-matches/series/series-1/candidates");
         compare(searchCall.query.view, "search");
         compare(searchCall.query.q, "The Show");
         compare(dialog.candidates.providers.length, 2);
-        compare(dialog.problemMessage("unmatched"), "Match this series before choosing an ordering.");
+        compare(dialog.candidates.providers.map(provider => provider.problem), [null, "This provider has no configured key."]);
 
         dialog.applyCandidate("tvdb", "tv-1");
-        wait(0);
+        tryCompare(dialog, "applyBusy", false);
         const applyCall = lastCall(api, "POST", "/api/admin/video-matches/series/series-1/apply");
         compare(applyCall.body.provider, "tvdb");
         compare(applyCall.body.candidateId, "tv-1");
@@ -460,25 +458,24 @@ TestCase {
         compare(dialog.orderedSelection, "aired");
         dialog.orderedSelection = "dvd";
         dialog.saveOrdering();
-        wait(0);
+        tryCompare(dialog, "orderingBusy", false);
         compare(lastCall(api, "PUT", "/api/admin/video-matches/series/series-1/ordering").body.ordering, "dvd");
         compare(dialog.notice, "Ordering saved.");
 
         dialog.changeStep("files");
-        wait(0);
-        tryCompare(dialog, "filesLoading", false);
+        tryVerify(() => dialog.fileChoices !== null);
+        compare(dialog.filesLoading, false);
         compare(dialog.fileChoices.files.items.length, 1);
         const file = dialog.fileChoices.files.items[0];
         dialog.selectFile(file);
-        wait(0);
         compare(dialog.assignmentKind, "episodes");
-        tryCompare(dialog, "episodesLoading", false);
+        tryCompare(dialog, "episodesShown", true);
         compare(dialog.episodeChoices.episodes.items.length, 1);
         verify(!dialog.episodeSelected("ep-1"));
         dialog.toggleEpisode("ep-1", true);
         verify(dialog.episodeSelected("ep-1"));
         dialog.saveAssignment();
-        wait(0);
+        tryCompare(dialog, "assignmentBusy", false);
         const assignmentCall = lastCall(api, "PUT", "/api/admin/video-matches/files/file-1/assignment");
         compare(assignmentCall.body.episodePublicIds.length, 1);
         compare(assignmentCall.body.episodePublicIds[0], "ep-1");
@@ -489,7 +486,7 @@ TestCase {
         dialog.selectFile(file);
         dialog.assignmentKind = "trailer";
         dialog.saveAssignment();
-        wait(0);
+        tryCompare(dialog, "assignmentBusy", false);
         const extraCall = lastCall(api, "PUT", "/api/admin/video-matches/files/file-1/assignment");
         compare(extraCall.body.extraKind, "trailer");
     }

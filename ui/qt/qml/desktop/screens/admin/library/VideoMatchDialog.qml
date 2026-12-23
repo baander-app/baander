@@ -13,9 +13,13 @@ DesktopDialog {
     showCancel: false
     danger: false
 
-    property var api: null
+    property var client: null
+    /** A row of `videoMatches.reviews`. */
     property var review: null
+    /** Counts the reviews opened: an answer to a step of an earlier one is dropped. */
+    property int opening: 0
 
+    /** `search`, `ordering` for a series, or `files`. */
     property string step: "search"
     property string notice: ""
     property string errorText: ""
@@ -29,370 +33,188 @@ DesktopDialog {
     property bool orderingLoading: false
     property string orderedSelection: ""
     property bool orderingBusy: false
+    property string orderingError: ""
+    readonly property bool orderingOffered: root.orderingChoices !== null
+        && root.orderingChoices.orderings.some(ordering => ordering.id === root.orderedSelection)
 
     readonly property var fileChoices: filesRead.value
     readonly property bool filesLoading: filesRead.loading
     property int filesPage: 1
 
     property var selectedFile: null
+    /** `episodes` or a kind of extra. */
     property string assignmentKind: ""
     property var selectedEpisodes: []
     readonly property var episodeChoices: episodesRead.value
     readonly property bool episodesLoading: episodesRead.loading
+    readonly property bool episodesShown: root.episodeChoices !== null && !root.episodesLoading
     property int episodesPage: 1
     property bool assignmentBusy: false
     property string assignmentError: ""
-    property string orderingError: ""
 
+    readonly property bool ofSeries: root.review !== null && root.review.ownerKind === "series"
+    readonly property var owner: root.review === null ? ({}) : { kind: root.review.ownerKind, publicId: root.review.ownerPublicId }
     /** The file being assigned, or the one that the review is about. */
     readonly property string shownFileId: root.selectedFile ? String(root.selectedFile.publicId)
         : root.review && root.review.kind === "file" ? String(root.review.publicId) : ""
     readonly property bool busy: root.applyBusy || root.orderingBusy || root.assignmentBusy
 
-    signal applied(var result)
-
-    DesktopLiveRead {
+    ClientActions { id: actions; client: root.client }
+    ClientWatch { id: wordsWatch; client: root.client; name: "videoMatches.words" }
+    ClientRead {
         id: filesRead
-        api: root.api
-        families: ["admin-metadata"]
+        client: root.client
+        name: "videoMatches.files"
+        active: root.visible && root.step === "files"
+        parameters: Object.assign({ page: root.filesPage }, root.owner)
         held: root.busy
-        failure: "Files could not be loaded."
     }
-    DesktopLiveRead {
+    ClientRead {
         id: episodesRead
-        api: root.api
-        families: ["admin-metadata"]
+        client: root.client
+        name: "videoMatches.episodes"
+        active: filesRead.active && root.selectedFile !== null && root.ofSeries && root.assignmentKind === "episodes"
+        parameters: Object.assign({ page: root.episodesPage }, root.owner)
         held: root.busy
-        failure: "Episodes could not be loaded."
     }
     DesktopRowModel { id: fileRows; items: root.fileChoices && root.fileChoices.files ? root.fileChoices.files.items : [] }
     DesktopRowModel { id: episodeRows; items: root.episodeChoices && root.episodeChoices.episodes ? root.episodeChoices.episodes.items : [] }
 
-    /** Reads one page of `collection`; page 0 forgets what was read. */
-    function loadChoices(read, collection, page) {
-        read.path = page > 0 ? root.candidatesPath(root.ownerKind(), root.ownerPublicId()) : "";
-        read.query = { view: "choices", collection: collection, page: page, limit: 50 };
-        read.load();
-    }
-
-    function apiError(response, fallback) {
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.errorCode && String(response.errorCode).length > 0) return String(response.errorCode);
-        return fallback;
-    }
-
-    function providerLabel(provider) {
-        switch (String(provider)) {
-        case "tmdb": return "TMDB";
-        case "tvdb": return "TheTVDB";
-        case "local": return "Local files";
-        default: return String(provider);
-        }
-    }
-
-    function problemMessage(problem) {
-        switch (String(problem)) {
-        case "disabled": return "This provider is switched off.";
-        case "not_configured": return "This provider has no configured key.";
-        case "unavailable": return "This provider is unavailable. Try again later.";
-        case "login_failed": return "The provider could not authenticate. Check its configured key.";
-        case "refused": return "The provider refused this request.";
-        case "unmatched": return "Match this series before choosing an ordering.";
-        case "not_found": return "The saved entry no longer exists at this provider.";
-        default: return "The provider could not complete the request (" + String(problem) + ").";
-        }
-    }
-
-    function kindLabel(kind) {
-        if (kind === "series") return "Series";
-        if (kind === "movie") return "Movie";
-        return "File";
-    }
-
-    function openWith(reviewItem) {
-        root.review = reviewItem;
-        root.step = reviewItem && reviewItem.kind === "file" ? "files" : "search";
-        root.notice = "";
-        root.errorText = "";
-        root.query = reviewItem ? String(reviewItem.title || "") : "";
+    function openWith(review) {
+        ++root.opening;
+        root.review = review;
+        root.query = String(review.title || "");
         root.candidates = null;
         root.candidatesLoading = false;
         root.applyBusy = false;
         root.orderingChoices = null;
-        root.orderingLoading = false;
         root.orderedSelection = "";
         root.orderingBusy = false;
-        root.orderingError = "";
-        root.loadChoices(filesRead, "files", 0);
-        root.filesPage = 1;
-        root.selectedFile = null;
-        root.assignmentKind = "";
-        root.selectedEpisodes = [];
-        root.loadChoices(episodesRead, "episodes", 0);
-        root.episodesPage = 1;
         root.assignmentBusy = false;
-        root.assignmentError = "";
-        root.title = "Review video match";
+        root.showStep(review.kind === "file" ? "files" : "search");
         root.open();
-        root.loadStep();
     }
 
-    function ownerKind() {
-        return root.review ? String(root.review.ownerKind || "movie") : "movie";
-    }
-
-    function ownerPublicId() {
-        return root.review ? String(root.review.ownerPublicId || loginFallback()) : "";
-    }
-
-    function loginFallback() {
-        return root.review ? String(root.review.publicId || "") : "";
-    }
-
-    function loadStep() {
+    function showStep(step) {
+        if (step === root.step) filesRead.retry();
+        root.step = step;
         root.errorText = "";
         root.notice = "";
-        if (root.step === "search") {
-            return;
-        }
-        if (root.step === "ordering") {
-            root.loadOrderings();
-            return;
-        }
-        if (root.step === "files") {
-            root.loadFiles(1);
-        }
+        root.filesPage = 1;
+        root.closeAssignment();
+        if (step === "ordering") root.loadOrderings();
     }
 
-    function changeStep(nextStep) {
-        if (root.busy) return;
-        root.step = nextStep;
-        root.errorText = "";
-        root.notice = "";
-        root.selectedFile = null;
-        root.assignmentError = "";
-        root.loadChoices(filesRead, "files", 0);
-        root.loadChoices(episodesRead, "episodes", 0);
-        root.loadStep();
+    function changeStep(step) {
+        if (!root.busy) root.showStep(step);
     }
 
-    function candidatesPath(kind, id) {
-        return "/api/admin/video-matches/" + encodeURIComponent(kind) + "/" + encodeURIComponent(id) + "/candidates";
+    /** Calls an operation on the reviewed title. */
+    function ask(name, parameters, done) {
+        const opening = root.opening;
+        actions.call(name, Object.assign({}, root.owner, parameters), result => { if (opening === root.opening) done(result); });
     }
 
     function searchCandidates() {
         if (root.candidatesLoading || root.applyBusy) return;
-        if (root.query.trim().length === 0) {
-            root.errorText = "Enter a title to search.";
-            return;
-        }
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            return;
-        }
         root.candidatesLoading = true;
         root.errorText = "";
-        const path = root.candidatesPath(root.ownerKind(), root.ownerPublicId());
-        root.api.getWithQuery(path, { q: root.query.trim(), view: "search" }, function(response) {
+        root.ask("videoMatches.search", { title: root.query }, result => {
             root.candidatesLoading = false;
-            if (!response || !response.ok) {
-                root.candidates = null;
-                root.errorText = root.apiError(response, "The search failed. Try again.");
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : null;
-            if (!data || !data.providers) {
-                root.candidates = null;
-                root.errorText = "The video candidate response has no candidates.";
-                return;
-            }
-            root.candidates = data;
+            root.candidates = result.value;
+            root.errorText = result.error;
         });
     }
 
     function applyCandidate(provider, candidateId) {
         if (root.applyBusy || root.candidatesLoading) return;
-        if (!root.api) {
-            root.errorText = "Administrator API is not available.";
-            return;
-        }
         root.applyBusy = true;
         root.errorText = "";
-        const path = "/api/admin/video-matches/" + encodeURIComponent(root.ownerKind())
-            + "/" + encodeURIComponent(root.ownerPublicId()) + "/apply";
-        root.api.post(path, { provider: String(provider), candidateId: String(candidateId) }, function(response) {
+        root.ask("videoMatches.apply", { provider: provider, candidateId: candidateId }, result => {
             root.applyBusy = false;
-            if (!response || !response.ok) {
-                root.errorText = root.apiError(response, "The match could not be applied. Try again.");
+            if (!result.ok) {
+                root.errorText = result.error;
                 return;
             }
-            root.applied(response.data && response.data.data ? response.data.data : {});
-            root.errorText = "";
-            root.step = root.ownerKind() === "series" ? "ordering" : "files";
-            root.loadStep();
-            root.notice = root.ownerKind() === "series"
-                ? "Match applied. Review its ordering and file assignments."
+            root.showStep(root.ofSeries ? "ordering" : "files");
+            root.notice = root.ofSeries ? "Match applied. Review its ordering and file assignments."
                 : "Match applied. Review its file assignments.";
         });
     }
 
     function loadOrderings() {
-        if (!root.api) {
-            root.orderingError = "Administrator API is not available.";
-            root.orderingLoading = false;
-            return;
-        }
         root.orderingLoading = true;
         root.orderingError = "";
-        const path = root.candidatesPath("series", root.ownerPublicId());
-        root.api.getWithQuery(path, { view: "choices", collection: "orderings", page: 1, limit: 50 }, function(response) {
+        root.ask("videoMatches.orderings", {}, result => {
             root.orderingLoading = false;
-            if (!response || !response.ok) {
-                root.orderingChoices = null;
-                root.orderingError = root.apiError(response, "Orderings could not be loaded.");
-                return;
-            }
-            const data = response.data && response.data.data ? response.data.data : null;
-            if (!data || data.view !== "choices") {
-                root.orderingChoices = null;
-                root.orderingError = "The video edit response has no orderings.";
-                return;
-            }
-            root.orderingChoices = data;
-            root.orderedSelection = data.currentOrdering !== null && data.currentOrdering !== undefined
-                ? String(data.currentOrdering) : "";
+            root.orderingChoices = result.value;
+            root.orderingError = result.error;
+            root.orderedSelection = result.ok ? result.value.current : "";
         });
     }
 
-    function orderingOffered() {
-        if (!root.orderingChoices || !root.orderingChoices.orderings) return false;
-        const options = root.orderingChoices.orderings;
-        for (let i = 0; i < options.length; ++i) {
-            if (String(options[i].id) === root.orderedSelection) return true;
-        }
-        return false;
-    }
-
     function saveOrdering() {
-        if (root.orderingBusy || !root.review) return;
-        if (root.orderedSelection.length === 0 || !root.orderingOffered()) {
-            root.orderingError = "Choose an available ordering.";
-            return;
-        }
-        if (!root.api) {
-            root.orderingError = "Administrator API is not available.";
-            return;
-        }
+        if (root.orderingBusy || root.review === null) return;
         root.orderingBusy = true;
         root.orderingError = "";
         root.notice = "";
-        const path = "/api/admin/video-matches/series/" + encodeURIComponent(root.ownerPublicId()) + "/ordering";
-        root.api.put(path, { ordering: root.orderedSelection }, function(response) {
+        root.ask("videoMatches.setOrdering", { ordering: root.orderingOffered ? root.orderedSelection : "" }, result => {
             root.orderingBusy = false;
-            if (!response || !response.ok) {
-                root.orderingError = root.apiError(response, "The ordering could not be saved. Try again.");
-                return;
-            }
-            root.notice = "Ordering saved.";
-            root.orderingError = "";
+            root.orderingError = result.error;
+            if (result.ok) root.notice = "Ordering saved.";
         });
     }
 
     function loadFiles(page) {
         root.filesPage = Math.max(1, page);
-        root.loadChoices(filesRead, "files", root.filesPage);
-    }
-
-    function extraKindLabel(kind) {
-        return String(kind || "").replace(/_/g, " ");
     }
 
     function selectFile(file) {
         if (!file || root.assignmentBusy) return;
-        root.selectedFile = file;
-        root.assignmentError = "";
+        root.closeAssignment();
         root.notice = "";
-        root.selectedEpisodes = file.episodePublicIds ? file.episodePublicIds.slice() : [];
-        if (file.extraKind) root.assignmentKind = String(file.extraKind);
-        else root.assignmentKind = root.ownerKind() === "series" ? "episodes" : "";
-        root.loadChoices(episodesRead, "episodes", 0);
-        root.episodesPage = 1;
-        if (root.assignmentKind === "episodes" && root.ownerKind() === "series") root.loadEpisodes(1);
+        root.selectedEpisodes = file.episodePublicIds || [];
+        root.assignmentKind = file.extraKind || (root.ofSeries ? "episodes" : "");
+        root.selectedFile = file;
     }
 
     function closeAssignment() {
         root.selectedFile = null;
+        root.assignmentKind = "";
+        root.selectedEpisodes = [];
         root.assignmentError = "";
-        root.loadChoices(episodesRead, "episodes", 0);
+        root.episodesPage = 1;
     }
 
     function loadEpisodes(page) {
         root.episodesPage = Math.max(1, page);
-        root.loadChoices(episodesRead, "episodes", root.episodesPage);
     }
 
     function episodeSelected(publicId) {
-        return root.selectedEpisodes.indexOf(String(publicId)) >= 0;
+        return root.selectedEpisodes.includes(publicId);
     }
 
     function toggleEpisode(publicId, checked) {
-        const id = String(publicId);
-        const next = [];
-        for (let i = 0; i < root.selectedEpisodes.length; ++i) {
-            if (String(root.selectedEpisodes[i]) !== id) next.push(String(root.selectedEpisodes[i]));
-        }
-        if (checked) next.push(id);
-        root.selectedEpisodes = next;
-    }
-
-    function episodeLabel(episode) {
-        const prefix = episode.seasonNumber !== null && episode.seasonNumber !== undefined
-            && episode.episodeNumber !== null && episode.episodeNumber !== undefined
-            ? "S" + episode.seasonNumber + " E" + episode.episodeNumber + " · " : "";
-        return prefix + String(episode.title || "");
+        const others = root.selectedEpisodes.filter(id => id !== publicId);
+        root.selectedEpisodes = checked ? others.concat([publicId]) : others;
     }
 
     function saveAssignment() {
         if (root.assignmentBusy || !root.selectedFile) return;
-        if (root.assignmentKind.length === 0) {
-            root.assignmentError = "Choose an assignment.";
-            return;
-        }
-        if (root.assignmentKind === "episodes") {
-            if (root.ownerKind() !== "series") {
-                root.assignmentError = "Only series files can be assigned to episodes.";
-                return;
-            }
-            if (root.selectedEpisodes.length === 0) {
-                root.assignmentError = "Select at least one episode.";
-                return;
-            }
-            if (root.episodesLoading || root.episodeChoices === null) {
-                root.assignmentError = "Episodes must load before saving the assignment.";
-                return;
-            }
-        }
-        if (!root.api) {
-            root.assignmentError = "Administrator API is not available.";
-            return;
-        }
-        const body = root.assignmentKind === "episodes"
-            ? { episodePublicIds: root.selectedEpisodes }
-            : { extraKind: root.assignmentKind };
         root.assignmentBusy = true;
         root.assignmentError = "";
         root.notice = "";
-        const path = "/api/admin/video-matches/files/" + encodeURIComponent(String(root.selectedFile.publicId)) + "/assignment";
-        root.api.put(path, body, function(response) {
+        root.ask("videoMatches.assignFile", {
+            fileId: root.selectedFile.publicId, ownerKind: root.owner.kind, assignment: root.assignmentKind,
+            episodePublicIds: root.selectedEpisodes, episodesShown: root.episodesShown
+        }, result => {
             root.assignmentBusy = false;
-            if (!response || !response.ok) {
-                root.assignmentError = root.apiError(response, "The file assignment could not be saved. Try again.");
+            if (!result.ok) {
+                root.assignmentError = result.error;
                 return;
             }
+            root.closeAssignment();
             root.notice = "File assignment saved.";
-            root.assignmentError = "";
-            root.selectedFile = null;
-            root.loadChoices(episodesRead, "episodes", 0);
             filesRead.refresh();
         });
     }
@@ -459,7 +281,7 @@ DesktopDialog {
                     }
 
                     DesktopButton {
-                        visible: root.review !== null && root.review.ownerKind === "series"
+                        visible: root.ofSeries
                         objectName: "videoMatchOrderingStepButton"
                         text: "Ordering"
                         size: "sm"
@@ -511,7 +333,7 @@ DesktopDialog {
 
                     DesktopText {
                         width: parent.width
-                        text: root.review !== null && root.review.ownerKind === "series"
+                        text: root.ofSeries
                             ? "Applying a match resets the episode ordering and returns hand-assigned files to review."
                             : "Applying a match returns hand-assigned files to review."
                         typeRole: DesktopTheme.text.caption
@@ -539,7 +361,7 @@ DesktopDialog {
                     }
 
                     Repeater {
-                        model: root.candidates && root.candidates.providers ? root.candidates.providers : []
+                        model: root.candidates ? root.candidates.providers : []
                         delegate: Column {
                             id: providerDelegate
                             readonly property var providerEntry: modelData
@@ -547,15 +369,15 @@ DesktopDialog {
                             spacing: 6
 
                             DesktopText {
-                                text: root.providerLabel(providerEntry.provider)
+                                text: providerEntry.label
                                 typeRole: DesktopTheme.text.body
                                 color: DesktopTheme.color.foreground
                             }
 
                             DesktopText {
                                 width: parent.width
-                                visible: providerEntry.problem !== null && providerEntry.problem !== undefined
-                                text: providerEntry.problem ? root.problemMessage(providerEntry.problem) : ""
+                                visible: text.length > 0
+                                text: providerEntry.problem || ""
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.destructive
                                 wrapMode: Text.WordWrap
@@ -564,15 +386,14 @@ DesktopDialog {
 
                             DesktopText {
                                 width: parent.width
-                                visible: (providerEntry.problem === null || providerEntry.problem === undefined)
-                                    && providerEntry.candidates.length === 0
+                                visible: !providerEntry.problem && providerEntry.candidates.length === 0
                                 text: "No matching titles found."
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.mutedForeground
                             }
 
                             Repeater {
-                                model: providerDelegate.providerEntry.problem ? [] : providerDelegate.providerEntry.candidates
+                                model: providerDelegate.providerEntry.candidates
                                 delegate: Rectangle {
                                     width: parent.width
                                     height: candidateRow.implicitHeight + 16
@@ -590,7 +411,7 @@ DesktopDialog {
 
                                         DesktopText {
                                             width: parent.width - applyButton.width - 8
-                                            text: String(modelData.title || "") + (modelData.year !== null && modelData.year !== undefined ? " (" + modelData.year + ")" : "")
+                                            text: modelData.text
                                             typeRole: DesktopTheme.text.bodySm
                                             color: DesktopTheme.color.foreground
                                             elide: Text.ElideRight
@@ -660,10 +481,8 @@ DesktopDialog {
 
                         DesktopText {
                             width: parent.width
-                            visible: root.orderingChoices !== null && root.orderingChoices.orderingProblem !== null
-                                && root.orderingChoices.orderingProblem !== undefined
-                            text: root.orderingChoices && root.orderingChoices.orderingProblem
-                                ? root.problemMessage(root.orderingChoices.orderingProblem) : ""
+                            visible: text.length > 0
+                            text: root.orderingChoices && root.orderingChoices.problem ? root.orderingChoices.problem : ""
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.destructive
                             wrapMode: Text.WordWrap
@@ -674,14 +493,8 @@ DesktopDialog {
                             objectName: "videoMatchOrderingCombo"
                             width: parent.width
                             label: "Episode ordering"
-                            options: {
-                                const items = [];
-                                const source = root.orderingChoices && root.orderingChoices.orderings ? root.orderingChoices.orderings : [];
-                                for (let i = 0; i < source.length; ++i) {
-                                    items.push({ label: String(source[i].label || source[i].id), value: String(source[i].id) });
-                                }
-                                return items;
-                            }
+                            options: root.orderingChoices === null ? []
+                                : root.orderingChoices.orderings.map(ordering => ({ label: ordering.label, value: ordering.id }))
                             value: root.orderedSelection
                             placeholderText: "Choose an ordering"
                             enabled: !root.orderingBusy && !root.orderingLoading
@@ -690,8 +503,8 @@ DesktopDialog {
 
                         DesktopText {
                             width: parent.width
-                            visible: root.orderingChoices !== null && root.orderingChoices.currentOrdering
-                                && !root.orderingOffered()
+                            visible: root.orderingChoices !== null && root.orderingChoices.current.length > 0
+                                && !root.orderingOffered
                             text: "The saved ordering is no longer offered. Choose an available ordering to replace it."
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.warning
@@ -704,7 +517,7 @@ DesktopDialog {
                             text: root.orderingBusy ? "Saving…" : "Save ordering"
                             size: "sm"
                             variant: "primary"
-                            enabled: !root.orderingBusy && !root.orderingLoading && root.orderingOffered()
+                            enabled: !root.orderingBusy && !root.orderingLoading && root.orderingOffered
                             onClicked: root.saveOrdering()
                         }
                     }
@@ -729,7 +542,7 @@ DesktopDialog {
                         text: "Retry files"
                         size: "sm"
                         variant: "outline"
-                        onClicked: root.loadFiles(root.filesPage)
+                        onClicked: filesRead.retry()
                     }
 
                     Column {
@@ -848,14 +661,8 @@ DesktopDialog {
                             width: parent.width
                             label: "Assign as"
                             options: {
-                                const items = [];
-                                if (root.ownerKind() === "series") items.push({ label: "Episodes", value: "episodes" });
-                                const extras = ["behind_the_scenes", "deleted_scene", "featurette", "interview", "scene",
-                                    "short", "trailer", "clip", "sample", "theme_music", "backdrop", "other"];
-                                for (let i = 0; i < extras.length; ++i) {
-                                    items.push({ label: root.extraKindLabel(extras[i]), value: extras[i] });
-                                }
-                                return items;
+                                const extraKinds = wordsWatch.state ? wordsWatch.state.extraKinds : [];
+                                return (root.ofSeries ? [{ label: "Episodes", value: "episodes" }] : []).concat(extraKinds);
                             }
                             value: root.assignmentKind
                             placeholderText: "Choose an assignment"
@@ -863,14 +670,14 @@ DesktopDialog {
                             onOptionSelected: function(optionValue) {
                                 root.assignmentKind = optionValue;
                                 root.assignmentError = "";
-                                if (root.assignmentKind === "episodes" && root.ownerKind() === "series") root.loadEpisodes(1);
+                                root.episodesPage = 1;
                             }
                         }
 
                         Column {
                             width: parent.width
                             spacing: 6
-                            visible: root.ownerKind() === "series" && root.assignmentKind === "episodes"
+                            visible: root.ofSeries && root.assignmentKind === "episodes"
 
                             DesktopText {
                                 width: parent.width
@@ -892,7 +699,7 @@ DesktopDialog {
                                 text: "Retry episodes"
                                 size: "sm"
                                 variant: "outline"
-                                onClicked: root.loadEpisodes(root.episodesPage)
+                                onClicked: episodesRead.retry()
                             }
 
                             DesktopText {
@@ -910,7 +717,7 @@ DesktopDialog {
                                 delegate: DesktopCheckBox {
                                     readonly property var episodeEntry: JSON.parse(model.json)
                                     width: parent.width
-                                    text: root.episodeLabel(episodeEntry)
+                                    text: episodeEntry.label
                                     checked: root.episodeSelected(episodeEntry.publicId)
                                     enabled: !root.assignmentBusy
                                     onToggled: function(checked) { root.toggleEpisode(episodeEntry.publicId, checked) }
@@ -963,9 +770,8 @@ DesktopDialog {
                                 size: "sm"
                                 variant: "primary"
                                 enabled: !root.assignmentBusy && root.assignmentKind.length > 0
-                                    && !(root.assignmentKind === "episodes" && (root.ownerKind() !== "series"
-                                        || root.selectedEpisodes.length === 0 || root.episodesLoading
-                                        || root.episodeChoices === null))
+                                    && !(root.assignmentKind === "episodes" && (!root.ofSeries
+                                        || root.selectedEpisodes.length === 0 || !root.episodesShown))
                                 onClicked: root.saveAssignment()
                             }
                         }

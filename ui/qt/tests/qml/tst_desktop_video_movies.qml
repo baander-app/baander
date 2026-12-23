@@ -48,12 +48,10 @@ TestCase {
             function put(path, body, callback) { return dispatch("PUT", path, body || {}, {}, callback); }
             function patch(path, body, callback) { return dispatch("PATCH", path, body || {}, {}, callback); }
             function remove(path, body, callback) { return dispatch("DELETE", path, body || {}, {}, callback); }
-            function upload(path, fieldName, fileUrl, callback) {
-                return dispatch("UPLOAD", path, { fieldName: fieldName, fileUrl: String(fileUrl) }, {}, callback);
-            }
         }
     }
 
+    Component { id: clientComponent; ScriptedClient {} }
     Component {
         id: fakeAuthComponent
         QtObject {
@@ -957,12 +955,12 @@ TestCase {
                 stored = updated;
                 return respondOk({ data: updated });
             }
-            if (method === "UPLOAD" && path === "/api/movies/movie-1/artwork/poster") {
+            if (method === "POST" && path === "/api/movies/movie-1/artwork/poster") {
                 stored = Object.assign({}, stored, { posterUrl: "/api/images/img-poster/file", lockedFields: ["posterUrl"] });
                 return respondOk({ data: { publicId: "img-poster", url: "/api/images/img-poster/file",
                     size: 12, width: 4, height: 6 } });
             }
-            if (method === "UPLOAD" && path === "/api/movies/movie-1/artwork/backdrop") {
+            if (method === "POST" && path === "/api/movies/movie-1/artwork/backdrop") {
                 stored = Object.assign({}, stored, { backdropUrl: "/api/images/img-backdrop/file" });
                 return respondOk({ data: { publicId: "img-backdrop", url: "/api/images/img-backdrop/file",
                     size: 20, width: 8, height: 4 } });
@@ -1016,17 +1014,20 @@ TestCase {
 
         page.editButton.activate();
         settle(api);
-        page.editDialog.uploadArtwork("poster", "file:///tmp/poster.png");
+        const picture = Qt.resolvedUrl("cover.png");
+        page.editDialog.uploadArtwork("poster", picture);
+        tryCompare(page.editDialog, "artworkBusy", false);
         settle(api);
-        const uploads = requestsFor(api, "UPLOAD", "/api/movies/movie-1/artwork/poster");
-        compare(uploads.length, 1);
-        compare(uploads[0].body.fieldName, "image");
+        compare(page.editDialog.posterError, "");
+        compare(requestsFor(api, "POST", "/api/movies/movie-1/artwork/poster").length, 1);
         compare(page.movie.posterUrl, "/api/images/img-poster/file");
         verify(page.movie.lockedFields.indexOf("posterUrl") >= 0);
-        page.editDialog.uploadArtwork("backdrop", "file:///tmp/backdrop.webp");
+        page.editDialog.uploadArtwork("backdrop", picture);
+        tryCompare(page.editDialog, "artworkBusy", false);
         settle(api);
         compare(page.movie.backdropUrl, "/api/images/img-backdrop/file");
         page.editDialog.removeArtwork("poster");
+        tryCompare(page.editDialog, "artworkBusy", false);
         settle(api);
         compare(requestsFor(api, "DELETE", "/api/movies/movie-1/artwork/poster").length, 1);
         compare(page.movie.posterUrl, null);
@@ -1041,7 +1042,7 @@ TestCase {
         page.editDialog.confirmButton.activate();
         settle(api);
         compare(patchRequests.length, before);
-        verify(page.editDialog.opened);
+        tryCompare(page.editDialog, "opened", true);
         verify(page.editDialog.errorText.indexOf("Year") >= 0);
         page.editDialog.reject();
 

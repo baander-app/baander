@@ -27,20 +27,9 @@ constexpr seconds kScan{3};
 constexpr seconds kAnalysis{5};
 constexpr seconds kReport{30};
 
-/** Reads an answer into the value of an operation, or refuses it. */
-using AnswerRead = std::function<Steps::Answer(Json data)>;
-
-/** An operation of one request that says more than the server answers. */
-void addTold(Registry &names, Loop &loop, ApiClient &api, std::string name, std::string method, std::string path, EntryCheck check, AnswerRead read)
+NamedRoutes::Read described(void (*describe)(Json &))
 {
-    addSteps(names, loop, api, std::move(name), [method = std::move(method), path = std::move(path), check = std::move(check), read = std::move(read)](Steps &steps, const Json &form) {
-        steps.ask(filledRequest(method, path, form, check), [&steps, read](Steps::Answer answer) { steps.end(std::move(answer).and_then(read)); });
-    });
-}
-
-AnswerRead described(void (*describe)(Json &))
-{
-    return [describe](Json data) -> Steps::Answer {
+    return [describe](const Json &, Json data) {
         describe(data);
         return data;
     };
@@ -120,12 +109,13 @@ void addLibraries(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &a
     routes.read("admin.libraryStats", {.path = "/api/libraries/{id}/stats", .families = {"libraries"}, .describeValue = describeLibraryStats,
                                        .failure = "No stats available yet."});
 
-    addTold(names, loop, api, "libraries.checkPath", "POST", "/api/libraries/validate-path", libraryPath, checkedPath);
+    addStep(names, loop, api, "libraries.checkPath", "POST", "/api/libraries/validate-path", libraryPath,
+            [](const Json &, const Json &data) { return checkedPath(data); });
     routes.write("libraries.create", "POST", "/api/libraries", newLibrary);
     names.addAction("libraries.draft", [](const NamedCall &call) { return NamedReply{.value = libraryDraft(call.parameters)}; });
     routes.write("libraries.update", "PATCH", "/api/libraries/{id}", changedLibrary);
     routes.write("libraries.scan", "POST", "/api/libraries/{id}/scan");
-    addTold(names, loop, api, "libraries.scanAll", "POST", "/api/libraries/scan-all", {}, described(describeScans));
+    addStep(names, loop, api, "libraries.scanAll", "POST", "/api/libraries/scan-all", {}, described(describeScans));
     routes.write("libraries.delete", "DELETE", "/api/libraries/{id}");
 }
 
@@ -171,7 +161,7 @@ void addLyrics(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &api)
                                          .sampleEvery = kReport, .failure = "Failed to load lyrics coverage."});
     routes.read("admin.lyricsSync", {.path = "/api/admin/lyrics/sync-status", .families = {"admin-metadata"}, .describeValue = describeLyricsSync,
                                      .sampleEvery = kReport, .failure = "Failed to load lyrics sync status."});
-    addTold(names, loop, api, "lyrics.fetchMissing", "POST", "/api/admin/lyrics/bulk-fetch", {}, described(describeLyricsFetch));
+    addStep(names, loop, api, "lyrics.fetchMissing", "POST", "/api/admin/lyrics/bulk-fetch", {}, described(describeLyricsFetch));
 }
 
 void setProvider(Steps &steps, const Json &form)
@@ -209,14 +199,14 @@ void addVideoMatching(Registry &names, NamedRoutes &routes, Loop &loop, ApiClien
 {
     routes.read("videoMatches.providerOrder", {.path = "/api/admin/video-matches/libraries/{library}/provider-order", .families = {"admin-metadata"},
                                                .describeValue = describeProviderOrder, .failure = "Could not load the provider order."});
-    addTold(names, loop, api, "videoMatches.setProviderOrder", "PUT", "/api/admin/video-matches/libraries/{library}/provider-order", {},
+    addStep(names, loop, api, "videoMatches.setProviderOrder", "PUT", "/api/admin/video-matches/libraries/{library}/provider-order", {},
             described(describeProviderOrder));
     routes.read("videoMatches.rematchPreview", {.path = "/api/admin/video-matches/libraries/{library}/rematch-preview", .families = {"admin-metadata"},
                                                 .describeValue = describeRematchPreview, .failure = "Could not load the re-match preview."});
     const auto confirmed = [](const Json &form) -> std::expected<Json, Failure> {
         return Json::object({{"confirmed", true}, {"force", form["force"].boolean()}});
     };
-    addTold(names, loop, api, "videoMatches.rematch", "POST", "/api/admin/video-matches/libraries/{library}/rematch", confirmed, described(describeRematch));
+    addStep(names, loop, api, "videoMatches.rematch", "POST", "/api/admin/video-matches/libraries/{library}/rematch", confirmed, described(describeRematch));
 }
 
 /** After a refusal it answers with what the server has now, from which the next correction starts. */
@@ -253,7 +243,7 @@ void addIntros(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &api)
     routes.read("intros.season", {.path = "/api/admin/library/{libraryId}/season/{seasonId}/intro", .rowsIn = "episodes", .families = {"catalog"},
                                   .describeRow = describeIntro, .sampleEvery = kAnalysis,
                                   .failure = "Could not load season intros. Use Refresh results to try again."});
-    addTold(names, loop, api, "intros.setEnabled", "PUT", "/api/admin/library/{libraryId}/intro-analysis", {}, described(describeIntroSettings));
+    addStep(names, loop, api, "intros.setEnabled", "PUT", "/api/admin/library/{libraryId}/intro-analysis", {}, described(describeIntroSettings));
     routes.write("intros.analyze", "POST", "/api/admin/library/{libraryId}/season/{seasonId}/intro/analyze");
     names.addAction("intros.checkCorrection", [](const NamedCall &call) -> NamedOutcome {
         return introCorrection(call.parameters).transform([](Json correction) { return NamedReply{.value = std::move(correction)}; });

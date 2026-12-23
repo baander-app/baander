@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,6 +21,9 @@ std::string_view trimmed(std::string_view text);
 std::string lowered(std::string_view text);
 std::string uppered(std::string_view text);
 bool equalsIgnoringCase(std::string_view left, std::string_view right);
+
+/** The number of a text that has digits only; nothing also when it does not fit. */
+std::optional<std::int64_t> wholeNumber(std::string_view text);
 
 std::vector<std::string_view> split(std::string_view text, char separator);
 std::string join(const std::vector<std::string> &parts, std::string_view separator);

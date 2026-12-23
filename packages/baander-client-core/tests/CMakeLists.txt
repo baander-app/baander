@@ -24,6 +24,7 @@ add_executable(baander_client_tests
     app/admin_people_names_test.cpp
     app/download_names_test.cpp
     app/library_names_test.cpp
+    app/metadata_names_test.cpp
     app/music_names_test.cpp
     app/party_names_test.cpp
     app/personal_client_test.cpp
@@ -58,9 +59,13 @@ add_executable(baander_client_tests
     downloads/requests_test.cpp
     downloads/transfers_test.cpp
     library/catalog_test.cpp
+    library/duplicates_test.cpp
     library/favorites_test.cpp
     library/images_test.cpp
     library/media_facts_test.cpp
+    library/metadata_draft_test.cpp
+    library/movie_edit_test.cpp
+    library/music_match_test.cpp
     library/music_test.cpp
     library/music_tracks_test.cpp
     library/named_routes_test.cpp
@@ -70,6 +75,7 @@ add_executable(baander_client_tests
     library/search_test.cpp
     library/series_test.cpp
     library/versioned_document_test.cpp
+    library/video_match_test.cpp
     live/families_test.cpp
     live/live_message_test.cpp
     live/live_socket_test.cpp

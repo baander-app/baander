@@ -215,7 +215,9 @@
           "data.extras.duration",
           "data.extras.positionSeconds",
           "data.extras.disc.name",
-          "data.extras.disc.title"
+          "data.extras.disc.title",
+          "data.originalLanguage",
+          "data.lockedFields"
         ]
       }
     },
@@ -235,7 +237,27 @@
         "clearFields"
       ],
       "responses": {
-        "200": []
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.year",
+          "data.releaseDate",
+          "data.summary",
+          "data.overview",
+          "data.tagline",
+          "data.posterUrl",
+          "data.backdropUrl",
+          "data.runtime",
+          "data.rating",
+          "data.originalLanguage",
+          "data.lockedFields"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
       }
     },
     {
@@ -247,6 +269,15 @@
       "responses": {
         "200": [
           "url"
+        ],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
         ]
       }
     },
@@ -255,7 +286,16 @@
       "path": "/api/movies/{publicId}/artwork/{kind}",
       "request": [],
       "responses": {
-        "204": []
+        "204": [],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
       }
     },
     {
@@ -2541,7 +2581,41 @@
           "data.candidates.releaseGroupId",
           "data.candidates.trackCount",
           "data.candidates.mediumCount",
-          "data.candidates.hasFrontCover"
+          "data.candidates.hasFrontCover",
+          "data.candidates.id",
+          "data.candidates.disambiguation",
+          "data.candidates.barcode",
+          "data.candidates.labels",
+          "data.candidates.catalogNumbers",
+          "data.candidates.formats",
+          "data.candidates.releaseGroupType",
+          "data.candidates.lengthMs",
+          "data.candidates.releases.title",
+          "data.candidates.releases.date",
+          "data.candidates.releases.country",
+          "data.candidates.releases.status",
+          "data.candidates.name",
+          "data.candidates.sortName",
+          "data.candidates.type",
+          "data.candidates.lifeSpanBegin",
+          "data.candidates.lifeSpanEnd",
+          "data.candidates.ended"
+        ],
+        "404": [
+          "error.message",
+          "error.code",
+          "error.details"
+        ],
+        "409": [
+          "error.message",
+          "error.code",
+          "error.details"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
         ]
       }
     },
@@ -2569,7 +2643,56 @@
           "data.artistActions.kind",
           "data.artistActions.artistPublicId",
           "data.artistActions.artistName",
-          "data.artistActions.requiredRows"
+          "data.artistActions.requiredRows",
+          "data.credits.ticked",
+          "data.credits.changes",
+          "data.credits.current.artistPublicId",
+          "data.credits.current.artistName",
+          "data.credits.current.role",
+          "data.credits.current.creditedName",
+          "data.credits.proposed.role",
+          "data.credits.proposed.creditedName",
+          "data.credits.proposed.artist.publicId",
+          "data.credits.proposed.artist.name",
+          "data.credits.proposed.artist.takesId",
+          "data.tracks.song.title",
+          "data.tracks.song.disc",
+          "data.tracks.song.track",
+          "data.tracks.song.lengthSeconds",
+          "data.tracks.release.disc",
+          "data.tracks.release.position",
+          "data.tracks.release.title",
+          "data.tracks.release.lengthMs",
+          "data.tracks.fields.key",
+          "data.tracks.fields.field",
+          "data.tracks.fields.current",
+          "data.tracks.fields.proposed",
+          "data.tracks.fields.ticked",
+          "data.tracks.fields.locked",
+          "data.tracks.fields.changes",
+          "data.tracks.credits.key",
+          "data.tracks.credits.current",
+          "data.tracks.credits.proposed",
+          "data.tracks.credits.ticked",
+          "data.tracks.credits.changes",
+          "data.artistActions.ticked",
+          "data.artistActions.target.name"
+        ],
+        "404": [
+          "error.message",
+          "error.code",
+          "error.details"
+        ],
+        "409": [
+          "error.message",
+          "error.code",
+          "error.details"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
         ]
       }
     },
@@ -2581,7 +2704,13 @@
         "fields",
         "credits",
         "artistActions",
-        "keptArtists"
+        "keptArtists",
+        "fields.key",
+        "fields.current",
+        "credits.key",
+        "credits.current.artistPublicId",
+        "credits.current.role",
+        "credits.current.creditedName"
       ],
       "responses": {
         "200": [
@@ -2593,6 +2722,22 @@
           "data.songsChanged",
           "data.mergedArtists",
           "data.removedArtists"
+        ],
+        "404": [
+          "error.message",
+          "error.code",
+          "error.details"
+        ],
+        "409": [
+          "error.message",
+          "error.code",
+          "error.details"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
         ]
       }
     },
@@ -2617,6 +2762,12 @@
           "data.hasNextPage",
           "data.pausedProviders.provider",
           "data.pausedProviders.retryAt"
+        ],
+        "403": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
         ]
       }
     },
@@ -2649,7 +2800,22 @@
           "data.files.items.assigned",
           "data.files.items.episodePublicIds",
           "data.files.items.extraKind",
-          "data.files.total"
+          "data.files.total",
+          "data.orderingProblem",
+          "data.files.hasNextPage",
+          "data.episodes.hasNextPage"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
         ]
       }
     },
@@ -2667,6 +2833,18 @@
           "data.provider",
           "data.providerId",
           "data.ordering"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
         ]
       }
     },
@@ -2680,6 +2858,18 @@
         "200": [
           "data.publicId",
           "data.ordering"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
         ]
       }
     },
@@ -2695,6 +2885,18 @@
           "data.publicId",
           "data.episodes",
           "data.extraKind"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
         ]
       }
     },
@@ -2832,6 +3034,14 @@
     },
     {
       "method": "get",
+      "path": "/api/images/{publicId}/file",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
       "path": "/api/admin/albums/duplicates",
       "request": [],
       "responses": {
@@ -2840,6 +3050,12 @@
           "data.confidence",
           "data.albumCount",
           "data.albums"
+        ],
+        "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
         ]
       }
     },
@@ -2854,6 +3070,15 @@
         "200": [
           "data.publicId",
           "data.title"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
         ]
       }
     },

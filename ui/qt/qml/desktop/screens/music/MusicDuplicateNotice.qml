@@ -97,7 +97,7 @@ Item {
     MusicMergeAlbumsDialog {
         id: mergeDialog
         parent: Overlay.overlay
-        api: root.api
+        client: root.client
         onMerged: (targetId, sourceId) => {
             DesktopToasts.success("The albums have been merged.");
             root.merged(targetId, sourceId);

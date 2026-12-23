@@ -60,9 +60,6 @@ TestCase {
             function put(path, body, callback) { api.send("PUT", path, body, {}, callback); }
             function patch(path, body, callback) { api.send("PATCH", path, body, {}, callback); }
             function remove(path, body, callback) { api.send("DELETE", path, body, {}, callback); }
-            function upload(path, field, url, callback) {
-                api.send("UPLOAD", path, { field: field, url: String(url) }, {}, callback);
-            }
         }
     }
 
@@ -147,6 +144,9 @@ TestCase {
         tryVerify(() => shell.routeView.currentScreen !== null);
         // The new screen takes the focus from the event loop.
         wait(0);
+        const details = shell.contextPanel.details;
+        details.client = client;
+        tryVerify(() => details.draft.fields.has("album"));
         return { host: host, items: items, api: api, client: client, live: live, auth: auth, shell: shell, panel: shell.contextPanel };
     }
 
@@ -208,6 +208,7 @@ TestCase {
         compare(f.api.sent(patchAlbum).length, 0);
         tryVerify(() => f.api.sent(patchAlbum).length === 1);
         compare(f.api.sent(patchAlbum)[0].body, { title: "Arrivals" });
+        tryVerify(() => toasts(f).length > 0);
         compare(toasts(f), ["Album updated"]);
         tryCompare(page, "albumTitle", "Arrivals");
         compare(page.artworkUrl, testCase.oldCover);
@@ -277,7 +278,7 @@ TestCase {
         kinds.selectIndex(kinds.indexOfValue("person"));
         tryVerify(() => f.api.sent("PATCH /api/artists/artist-9").length === 1);
         compare(f.api.sent("PATCH /api/artists/artist-9")[0].body, { type: "person" });
-        compare(toasts(f).slice(-1)[0], "Artist updated");
+        tryVerify(() => toasts(f).slice(-1)[0] === "Artist updated");
     }
 
     function test_text_typed_while_a_save_runs_is_saved_after_it() {
@@ -309,7 +310,7 @@ TestCase {
         compare(f.api.sent(patchAlbum).length, 1);
         f.api.holding = [];
         f.api.held[0]();
-        compare(f.api.sent(patchAlbum).length, 2);
+        tryVerify(() => f.api.sent(patchAlbum).length === 2);
         compare(f.api.sent(patchAlbum)[1].body, { title: "Two" });
         compare(field(f, "name").input.text, "ABBA");
 
@@ -344,7 +345,7 @@ TestCase {
 
         f.api.routes = Object.assign({}, f.api.routes, { "PATCH /api/albums/album-9": patchRoute(f.items, "album") });
         findChild(notice, "metadataRetry").activate();
-        compare(f.items.album.title, "Arrivals");
+        tryVerify(() => f.items.album.title === "Arrivals");
         compare(notice.visible, false);
     }
 
@@ -451,14 +452,20 @@ TestCase {
         const lock = findChild(f.panel, "metadataLock-title");
         compare(lock.checked, false);
         lock.toggle();
+        tryVerify(() => f.api.sent(patchAlbum).length > 0);
         compare(f.api.sent(patchAlbum).map(request => request.body), [{ lockedFields: ["title"] }]);
         verify(!field(f, "title").editable);
         compare(field(f, "title").input.readOnly, true);
         verify(field(f, "label").editable);
 
         lock.toggle();
+        tryVerify(() => f.api.sent(patchAlbum).length > 1);
         compare(f.api.sent(patchAlbum)[1].body, { lockedFields: [] });
         verify(field(f, "title").editable);
+        type(f, "title", "Arrivals");
+        tryVerify(() => f.api.sent(patchAlbum).length > 2);
+        tryVerify(() => toasts(f).length > 0);
+        verify(findChild(f.panel, "metadataLock-title") === lock);
     }
 
     function test_a_lock_set_elsewhere_can_be_removed() {
@@ -469,19 +476,21 @@ TestCase {
         verify(!field(f, "label").editable);
         verify(findChild(f.panel, "metadataLock-country") === null);
         findChild(f.panel, "metadataLock-label").toggle();
+        tryVerify(() => f.api.sent(patchAlbum).length > 0);
         compare(f.api.sent(patchAlbum)[0].body, { lockedFields: ["title"] });
         verify(field(f, "label").editable);
     }
 
     // ---- artwork and MusicBrainz ----
 
-    readonly property string uploadCover: "UPLOAD /api/albums/album-9/cover"
+    readonly property string uploadCover: "POST /api/albums/album-9/cover"
+    readonly property url picture: Qt.resolvedUrl("cover.png")
 
     function test_a_refused_image_leaves_the_cover() {
-        // DesktopApi answers so without a request.
-        const f = openEditor({ routes: { [uploadCover]: failure(0, "The image must be 10 MB or smaller.") } });
-        f.draft.uploadImage("file:///pictures/cover.png");
-        compare(toasts(f), ["The image must be 10 MB or smaller."]);
+        const f = openEditor({ routes: { [uploadCover]: failure(422, "This image is damaged.") } });
+        f.draft.uploadImage(testCase.picture);
+        tryVerify(() => toasts(f).length > 0);
+        compare(toasts(f), ["This image is damaged."]);
         compare(f.panel.details.artworkSource, testCase.oldCover);
         compare(f.draft.imageBusy, false);
     }
@@ -501,14 +510,15 @@ TestCase {
         tryCompare(page, "artworkUrl", testCase.oldCover);
         DesktopSelection.edit("album", "album-9");
         tryVerify(() => findChild(f.panel, "metadataArtworkRemove") !== null);
-        f.panel.details.draft.uploadImage("file:///pictures/cover.png");
-        compare(f.api.sent(uploadCover)[0].body, { field: "cover", url: "file:///pictures/cover.png" });
+        f.panel.details.draft.uploadImage(testCase.picture);
+        tryVerify(() => toasts(f).length > 0);
+        compare(f.api.sent(uploadCover).length, 1);
         compare(toasts(f), ["Image uploaded"]);
         tryCompare(f.panel.details, "artworkSource", testCase.newCover);
         tryCompare(page, "artworkUrl", testCase.newCover);
 
         findChild(f.panel, "metadataArtworkRemove").activate();
-        compare(toasts(f).slice(-1)[0], "Image removed");
+        tryVerify(() => toasts(f).slice(-1)[0] === "Image removed");
         tryCompare(f.panel.details, "artworkSource", "");
         tryCompare(page, "artworkUrl", "");
         verify(!findChild(f.panel, "metadataArtworkRemove").visible);

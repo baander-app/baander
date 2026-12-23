@@ -135,7 +135,6 @@ FocusScope {
 
     function openAlbumMatch(review) {
         if (!review) return;
-        root.musicBrainzMatchDialog.api = root.api;
         root.musicBrainzMatchDialog.openWith("album", review.albumPublicId, review.title, null);
     }
 
@@ -657,8 +656,7 @@ FocusScope {
                     objectName: "videoMatchReviewSection"
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.max(420, albumReviewColumn.implicitHeight + 28)
-                    api: root.api
-                    auth: root.auth
+                    client: root.client
                 }
             }
         }
@@ -666,7 +664,7 @@ FocusScope {
 
     MusicBrainzMatchDialog {
         id: musicBrainzMatchDialog
-        api: root.api
+        client: root.client
         onApplied: reviewsRead.refresh()
     }
 }

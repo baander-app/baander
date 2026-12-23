@@ -948,21 +948,22 @@ of albums and artists are in the route instead, so Back finds them again.
 
 `DesktopSelection.edit(kind, publicId)` opens the Details tab with `MetadataEditor` for an album, artist or song. The
 item menu and the Edit button of the three detail pages call it, and the tab has an Edit button of its own. Only an
-administrator sees these entries. `MetadataFields` lists the fields of each kind. The server's answers leave some of
-them out, such as a song's comment; those show "Saved value not shown" and can still be set.
+administrator sees these entries. The form comes from `metadata.forms` of the client core, which lists the fields of
+each kind. The server's answers leave some of them out, such as a song's comment; those show "Saved value not shown"
+and can still be set.
 
-`MetadataDraft` holds the edits and saves them 800 ms after the last keystroke, in one PATCH with the edited fields
-only. One save runs at a time, and edits made meanwhile follow in the next one. Selecting another item saves the edits
-that are left. A protected field is in the item's `lockedFields`, which a switch sends at once; the form then shows it
-read-only. An empty title and an emptied number stay in the form with a message, because the server refuses the first
-and reads the second as unchanged.
+`MetadataDraft` passes the edits to the core, which keeps them in `metadata.draft` and saves them 800 ms after the last
+keystroke, in one PATCH with the edited fields only. One save runs at a time, and edits made meanwhile follow in the
+next one. Selecting another item saves the edits that are left. A protected field is in the item's `lockedFields`,
+which a switch sends at once; the form then shows it read-only. An empty title and an emptied number stay in the form
+with a message, because the server refuses the first and reads the second as unchanged.
 
 The tab reads the item again when the server reports a change. A field without an edit takes the new value. When the
 server has changed an edited field, the form shows both values, and nothing is saved until the user chooses one side.
 Selecting another item before that drops the edits, which a toast says.
 
-`DesktopApi::upload()` posts a cover or photo, and refuses a file that is not JPEG, PNG or WebP or is larger than
-10 MB before it sends a request. "Sync from MusicBrainz" opens `MusicBrainzMatchDialog`. After each change
+`albums.setCover` and `artists.setCover` post a cover or photo, and refuse a file that is not JPEG, PNG or WebP or is
+larger than 10 MB before they send a request. "Sync from MusicBrainz" opens `MusicBrainzMatchDialog`. After each change
 `DesktopSelection.saved(kind)` tells the pages, which read what they show of that kind again.
 
 An administrator also sees `MusicDuplicateNotice` on the page of an album that has likely duplicates. It opens
@@ -981,7 +982,8 @@ Destructive actions confirm first and every tab keeps loading, empty, error and 
 takes public IDs because the genre API exposes no member listing. The Duplicates tab shows the covers of each group;
 `/admin/library?tab=duplicates&album=<id>` limits it to the groups of one album. `MusicBrainzMatchDialog` compares the
 chosen release in `MusicBrainzComparison`, one virtualized list with a tick per change: the album's fields and credits,
-then every library track beside its track on the release, with the tracks that only one side has.
+then every library track beside its track on the release, with the tracks that only one side has. The core keeps the
+search, the ticks and the comparison in `musicMatch`, and the dialog shows them.
 
 The admin operations pages cover `/admin` with Dashboard, Jobs, Scheduler and Rate limits tabs plus
 Diagnostics for super admins; `/admin/logs` and `/admin/spans`; `/admin/parties` with running watch parties,
@@ -1002,9 +1004,7 @@ the selected span beside it.
 
 `tst_desktop_admin_dashboard.qml`, `tst_desktop_admin_jobs_schedule.qml`, `tst_desktop_admin_logs.qml`,
 `tst_desktop_admin_spans.qml`, `tst_desktop_admin_library_live.qml`, `tst_desktop_musicbrainz_match.qml` and the
-`tst_desktop_admin_ops_*.qml` files cover these screens. `tst_desktop_admin_live.qml` holds one row per server read of
-`DesktopLiveRead`, with its data family and its interval; a new read gets a row there. The reads behind `ClientRead` are
-tested in the client core.
+`tst_desktop_admin_ops_*.qml` files cover these screens. The reads behind `ClientRead` are tested in the client core.
 
 ### Settings, account and notifications
 

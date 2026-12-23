@@ -5,6 +5,7 @@
 #include "baander/client/app/admin_people_names.h"
 #include "baander/client/app/favorite_names.h"
 #include "baander/client/app/library_names.h"
+#include "baander/client/app/metadata_names.h"
 #include "baander/client/app/music_names.h"
 #include "baander/client/app/party_names.h"
 #include "baander/client/app/search_names.h"
@@ -26,6 +27,7 @@ void addServerNames(Registry &names, Loop &loop, AccountSession &session, LiveUp
     addAdminOperationsNames(names, loop, api, live);
     addAdminLibraryNames(names, loop, api, live);
     addPartyNames(names, loop, session, live, party);
+    addMetadataNames(names, loop, api, live);
 }
 
 } // namespace baander::client

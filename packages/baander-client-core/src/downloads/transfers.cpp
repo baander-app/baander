@@ -3,7 +3,6 @@
 #include "baander/client/base/text.h"
 
 #include <algorithm>
-#include <charconv>
 #include <utility>
 
 namespace baander::client {
@@ -30,15 +29,6 @@ std::string_view refusalCode(int status)
     }
 }
 
-/** A number of digits only. */
-std::optional<std::int64_t> count(std::string_view text)
-{
-    if (text.empty() || text.find_first_not_of("0123456789") != std::string_view::npos) return std::nullopt;
-    std::int64_t value = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    return error == std::errc() ? std::optional(value) : std::nullopt;
-}
-
 struct ContentRange
 {
     std::int64_t start = 0;
@@ -54,10 +44,10 @@ std::optional<ContentRange> readContentRange(std::string_view header)
     const std::size_t dash = header.find('-');
     const std::size_t slash = header.find('/');
     if (!header.starts_with(kUnit) || dash == std::string_view::npos || slash == std::string_view::npos || slash < dash) return std::nullopt;
-    const auto start = count(header.substr(kUnit.size(), dash - kUnit.size()));
-    const auto last = count(header.substr(dash + 1, slash - dash - 1));
+    const auto start = wholeNumber(header.substr(kUnit.size(), dash - kUnit.size()));
+    const auto last = wholeNumber(header.substr(dash + 1, slash - dash - 1));
     const std::string_view size = header.substr(slash + 1);
-    const auto total = size == "*" ? std::optional<std::int64_t>(0) : count(size);
+    const auto total = size == "*" ? std::optional<std::int64_t>(0) : wholeNumber(size);
     if (!start || !last || !total) return std::nullopt;
     return ContentRange{.start = *start, .total = *total};
 }
@@ -241,7 +231,7 @@ void DownloadTransfers::answered(Transfer &transfer, const HttpHead &head)
         if (range->total > 0) entry.sizeBytes = range->total;
         if (entry.etag.empty()) entry.etag = etag;
     } else if (head.status == 200) {
-        if (const auto length = count(trimmed(headerValue(head.headers, "Content-Length"))); length && *length > 0) entry.sizeBytes = *length;
+        if (const auto length = wholeNumber(trimmed(headerValue(head.headers, "Content-Length"))); length && *length > 0) entry.sizeBytes = *length;
         if (entry.receivedBytes == 0 && entry.original) {
             const std::string extension = mediaExtension(attachmentName(headerValue(head.headers, "Content-Disposition")), true);
             if (extensionOf(entry.fileName) != extension) {

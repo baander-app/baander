@@ -90,6 +90,8 @@ TEST_CASE("text")
     CHECK(validUtf8("\xED\xA0\x80").size() == 9);
     CHECK(validUtf8("€😀") == "€😀");
     CHECK(characterCount("a€😀") == 3);
+    CHECK(wholeNumber("0042") == 42);
+    for (const char *text : {"", "-0", "+1", "1.0", " 1", "9223372036854775808"}) CHECK_FALSE(wholeNumber(text));
 }
 
 TEST_CASE("the date of an HTTP header")

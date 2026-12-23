@@ -5,6 +5,7 @@
 #include "baander/client/app/registry.h"
 #include "baander/client/base/loop.h"
 #include "baander/client/base/signal.h"
+#include "baander/client/library/named_routes.h"
 
 #include <expected>
 #include <functional>
@@ -50,13 +51,9 @@ private:
 };
 
 /** Adds an operation whose parameters `begin` gets with the steps to take. */
-inline void addSteps(Registry &names, Loop &loop, ApiClient &api, std::string name, std::function<void(Steps &, const Json &)> begin)
-{
-    names.addOperation(std::move(name), [&loop, &api, begin = std::move(begin)](const NamedCall &call, Registry::Report report) {
-        auto steps = std::make_shared<Steps>(loop, api, std::move(report));
-        begin(*steps, call.parameters);
-        return Connection([steps]() mutable { steps.reset(); });
-    });
-}
+void addSteps(Registry &names, Loop &loop, ApiClient &api, std::string name, std::function<void(Steps &, const Json &)> begin);
+
+/** Adds an operation that sends a filledRequest() and makes its value of the answer. */
+void addStep(Registry &names, Loop &loop, ApiClient &api, std::string name, std::string method, std::string path, EntryCheck check, NamedRoutes::Read read);
 
 } // namespace baander::client

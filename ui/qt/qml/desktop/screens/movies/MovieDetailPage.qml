@@ -599,7 +599,7 @@ FocusScope {
 
     DesktopMovieEditDialog {
         id: editDialogItem
-        api: root.api
+        client: root.client
         movie: root.movie
         onMovieUpdated: movieRead.refresh()
         onSaved: movieRead.refresh()

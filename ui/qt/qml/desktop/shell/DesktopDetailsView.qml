@@ -123,7 +123,7 @@ Item {
 
     MetadataDraft {
         id: draft
-        api: root.api
+        client: root.client
         onSaved: (kind, item) => {
             if (kind === root.kind && item.publicId === root.publicId) itemRead.refresh();
             DesktopSelection.saved(kind);

@@ -1,9 +1,9 @@
 #include "baander/client/admin/users.h"
 
+#include "baander/client/admin/figures.h"
 #include "baander/client/base/text.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -33,16 +33,6 @@ bool hasRole(const Json &user, const char *role)
 std::string textOf(const Json &value)
 {
     return value.isString() ? value.string() : value.dump();
-}
-
-/** `7`, `007`, `7.0` and `7e1`, but not `7.5`. */
-std::optional<std::int64_t> wholeNumber(std::string_view text)
-{
-    text = trimmed(text);
-    std::int64_t number = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
-    if (error == std::errc() && end == text.data() + text.size()) return number;
-    return Json::parse(text).value_or(Json()).maybeInteger();
 }
 
 /** The user's own valid choice as text, or null. */
@@ -114,7 +104,7 @@ std::expected<Json, Failure> settingValue(const Json &form)
 {
     Json value = form["value"];
     if (value.isString() && form["type"] == Json("integer")) {
-        value = wholeNumber(value.string());
+        value = enteredNumber(value.string()).and_then([](const Json &number) { return number.maybeInteger(); });
         if (value.isNull()) return refused("Enter a whole number for " + form["label"].string(form["key"].string()) + ".");
     } else if (value.isString() && form["type"] == Json("enum")) {
         if (Json option = optionOf(form, value.string()); !option.isNull()) value = std::move(option);

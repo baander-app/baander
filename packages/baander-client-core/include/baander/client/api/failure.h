@@ -30,6 +30,9 @@ struct Failure
 /** A failure of the client's own. */
 Failure failure(std::string code, std::string message);
 
+/** The message, and how long to wait before another try when the server asked for that. */
+std::string sentence(const Failure &failure);
+
 /** `message` and `code`, and what is known of `status`, `reason` and `retryAfterSeconds`. */
 Json toJson(const Failure &failure);
 

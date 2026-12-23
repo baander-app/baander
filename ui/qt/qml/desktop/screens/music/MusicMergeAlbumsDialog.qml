@@ -9,18 +9,22 @@ import Baander.Desktop.Components
 DesktopDialog {
     id: root
     objectName: "mergeAlbumsDialog"
-    property var api: null
+    property var client: null
     property var albums: []
     /** The album to keep. */
     property string targetId: ""
     property bool busy: false
     property string errorText: ""
 
-    readonly property var target: root.albums.find(album => album.publicId === root.targetId) || null
-    readonly property var source: root.target ? root.albums.find(album => album !== root.target) || null : null
-    readonly property string outcome: root.source === null ? ""
-        : "“" + root.source.title + "” is merged into “" + root.target.title + "” and then deleted."
-            + (root.albums.length > 2 ? " The other albums stay as they are." : "")
+    /** The albums in words, and what a merge would do with the album to keep. */
+    readonly property var choice: {
+        let choice = { albums: [], mergedId: null, outcome: "" };
+        if (actions.client !== null) {
+            actions.call("albums.mergeChoice", { albums: root.albums, keptId: root.targetId }, result => { choice = result.value; });
+        }
+        return choice;
+    }
+    readonly property string outcome: root.choice.outcome
 
     signal merged(string targetId, string sourceId)
 
@@ -35,24 +39,19 @@ DesktopDialog {
         root.open();
     }
 
-    function describe(album) {
-        const artists = helper.arrayOf(album.artists).map(artist => artist.name).join(", ");
-        return [album.year, artists, album.label, album.barcode].filter(part => part).join(" · ");
-    }
-
     onAccepted: {
-        if (root.busy || root.source === null) return;
+        if (root.busy || root.choice.mergedId === null) return;
         const targetId = root.targetId;
-        const sourceId = root.source.publicId;
+        const sourceId = root.choice.mergedId;
         root.busy = true;
         root.errorText = "";
-        helper.post("/api/albums/merge", { targetPublicId: targetId, sourcePublicId: sourceId }, response => {
+        actions.call("albums.merge", { targetPublicId: targetId, sourcePublicId: sourceId }, result => {
             root.busy = false;
-            if (helper.ok(response)) {
+            if (result.ok) {
                 root.merged(targetId, sourceId);
                 return;
             }
-            root.errorText = helper.errorMessage(response, "The albums could not be merged.");
+            root.errorText = result.error;
             // A popup that is still closing does not open.
             Qt.callLater(root.open);
         });
@@ -61,10 +60,10 @@ DesktopDialog {
     Binding {
         target: root.confirmButton
         property: "enabled"
-        value: !root.busy && root.source !== null
+        value: !root.busy && root.choice.mergedId !== null
     }
 
-    MusicApi { id: helper; api: root.api }
+    ClientActions { id: actions; client: root.client }
 
     contentComponent: Column {
         width: parent ? parent.width : 420
@@ -87,7 +86,7 @@ DesktopDialog {
         }
 
         Repeater {
-            model: root.albums
+            model: root.choice.albums
             delegate: Row {
                 width: parent.width
                 spacing: 8
@@ -96,14 +95,13 @@ DesktopDialog {
                     width: 44
                     height: 44
                     iconName: "album"
-                    source: modelData.coverImage ? "/api/images/" + modelData.coverImage.publicId + "/file" : ""
+                    source: modelData.coverUrl
                 }
                 DesktopListRow {
                     objectName: "mergeAlbum-" + modelData.publicId
                     width: parent.width - 52
                     title: String(modelData.title || "")
-                    // modelData is a converted copy, in which `artists` is no JavaScript array.
-                    subtitle: root.describe(root.albums[index])
+                    subtitle: modelData.details
                     selected: root.targetId === modelData.publicId
                     iconName: selected ? "check" : ""
                     onClicked: root.targetId = modelData.publicId

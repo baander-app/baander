@@ -13,7 +13,6 @@ qt_add_qml_module(desktop_screens
         music/MusicLyricsSearch.qml
         music/MusicMergeAlbumsDialog.qml
         music/MusicDuplicateNotice.qml
-        metadata/MetadataFields.qml
         metadata/MetadataDraft.qml
         metadata/MetadataField.qml
         metadata/MetadataEditor.qml
@@ -203,7 +202,6 @@ qt_add_qml_module(desktop_screens
         admin/library/LyricsTab.qml
         admin/library/MusicBrainzComparison.qml
         admin/library/MusicBrainzMatchDialog.qml
-        admin/library/MusicBrainzMatchText.qml
         admin/library/VideoMatchDialog.qml
         admin/library/VideoMatchReviewSection.qml
         admin/library/VideoLibrarySettingsPanel.qml

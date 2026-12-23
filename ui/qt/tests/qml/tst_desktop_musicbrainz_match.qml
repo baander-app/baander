@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
+import Baander.Test
 
 /** Comparing an album with a MusicBrainz release: its fields, its tracks beside those of the release, and the result. */
 TestCase {
@@ -14,6 +15,7 @@ TestCase {
     readonly property string base: "/api/admin/metadata/match/album/album-1/"
 
     Component { id: serverComponent; FakeServer {} }
+    Component { id: clientComponent; ScriptedClient {} }
     Component { id: dialogComponent; MusicBrainzMatchDialog {} }
     Component {
         id: hostComponent
@@ -65,11 +67,13 @@ TestCase {
         routes[base + "candidates"] = { type: "album", title: "F-1", artist: "Post Malone", candidates: [] }
         routes[base + "comparison"] = compared
         server.routes = routes
-        const dialog = createTemporaryObject(dialogComponent, testCase.Window.window.contentItem, { api: server })
+        const dialog = createTemporaryObject(dialogComponent, testCase.Window.window.contentItem, {
+            client: createTemporaryObject(clientComponent, testCase, { server: server }) })
         dialog.openWith("album", "album-1", "F-1 Trillion", "Post Malone")
         tryCompare(dialog, "opened", true)
+        tryVerify(() => dialog.match.candidates !== null)
         dialog.pickCandidate("rel-1")
-        tryVerify(() => dialog.comparison !== null)
+        tryCompare(dialog, "compared", true)
         const list = findChild(dialog.contentItem, "mbComparisonList")
         tryVerify(() => list.count > 0)
         return { server: server, dialog: dialog, list: list }
@@ -125,6 +129,7 @@ TestCase {
         checkBox(list, "year").toggle()
         verify(!checkBox(list, "title").enabled)
         dialog.applyMatch()
+        tryVerify(() => server.last("POST", base + "apply") !== null)
         const body = server.last("POST", base + "apply").body
         compare(body.fields, [{ key: "year", current: 2023 }, { key: "genres", current: null }])
         compare(body.credits, [])
@@ -141,7 +146,7 @@ TestCase {
         const routes = Object.assign({}, server.routes)
         routes[base + "comparison"] = next
         server.routes = routes
-        dialog.reloadComparison()
+        dialog.loadComparison()
         const notice = findChild(dialog.contentItem, "mbChangedNotice")
         tryCompare(notice, "text", "This item changed since you opened the comparison. Every tick is back to its default."
             + " Changed since then: Year, Recording ID for “Pour Me a Drink”.")
@@ -161,13 +166,32 @@ TestCase {
         server.hold = true
         dialog.backToCandidates()
         dialog.pickCandidate("rel-1")
+        tryVerify(() => server.held.length === 1)
         dialog.close()
         server.routes = { "/api/admin/metadata/match/album/album-2/candidates": { type: "album", title: "Other", artist: "", candidates: [] } }
         dialog.openWith("album", "album-2", "Other", "")
+        tryVerify(() => server.held.length === 2)
         server.release()
         tryCompare(dialog, "candidatesLoading", false)
-        compare(dialog.comparison, null)
+        compare(dialog.compared, false)
         compare(dialog.searchTitle, "Other")
+    }
+
+    function test_a_late_result_leaves_the_dialog_of_another_album_open() {
+        const { server, dialog } = open(comparison())
+        const other = { type: "album", title: "Other", artist: "", candidates: [] }
+        server.routes = { "/api/admin/metadata/match/album/album-2/candidates": other }
+        const applied = []
+        dialog.applied.connect(result => applied.push(result))
+        server.hold = true
+        dialog.applyMatch()
+        tryVerify(() => server.held.length === 1)
+        dialog.close()
+        dialog.openWith("album", "album-2", "Other", "")
+        server.release()
+        tryVerify(() => applied.length === 1)
+        compare(dialog.opened, true)
+        compare(dialog.itemTitle, "Other")
     }
 
     function test_the_result_names_what_was_written_data() {

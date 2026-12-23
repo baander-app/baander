@@ -2,7 +2,7 @@
 #include "preview_origin.h"
 
 #include "app/app_controller.h"
-#include "desktop/desktop_api.h"
+#include "desktop/desktop_client.h"
 #include "desktop/desktop_downloads.h"
 #include "desktop/desktop_live.h"
 
@@ -170,12 +170,18 @@ private slots:
         picture.fill(Qt::darkCyan);
         QVERIFY(picture.save(image));
         const auto uncover = qScopeGuard([&] { administrator.request("DELETE", cover); });
-        DesktopApi api(administrator.auth.get());
-        QSignalSpy answered(&api, &DesktopApi::responseReady);
-        api.upload(cover, u"cover"_s, QUrl::fromLocalFile(image));
-        QTRY_COMPARE_WITH_TIMEOUT(answered.count(), 1, kTimeoutMs);
-        const QVariantMap uploaded = answered.first().at(1).toMap();
-        QVERIFY2(uploaded.value(u"ok"_s).toBool(), qPrintable(uploaded.value(u"error"_s).toString()));
+        QFile file(image);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        DesktopLive administratorLive(administrator.auth.get());
+        DesktopDownloads administratorDownloads(administrator.auth.get());
+        const DesktopClient names(administrator.auth.get(), &administratorLive, &administratorDownloads, nullptr);
+        std::optional<client::NamedOutcome> uploaded;
+        const client::Connection upload = names.registry().call(
+            "albums.setCover",
+            {.parameters = client::Json::object({{"publicId", album.toStdString()}}), .body = file.readAll().toStdString(), .bodyType = "image/png"},
+            [&uploaded](client::NamedOutcome outcome) { uploaded = std::move(outcome); });
+        QTRY_VERIFY_WITH_TIMEOUT(uploaded.has_value(), kTimeoutMs);
+        QVERIFY2(uploaded->has_value(), uploaded->has_value() ? "" : uploaded->error().message.c_str());
         QVERIFY(first_->data(u"/api/albums/"_s + album).toObject().value(u"coverImage"_s).isObject());
     }
 

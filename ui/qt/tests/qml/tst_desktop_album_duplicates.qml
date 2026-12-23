@@ -126,6 +126,7 @@ TestCase {
         compare(dialog.height, dialog.bodyColumn.implicitHeight + 40);
         compare(dialog.outcome, "“Gold (Deluxe)” is merged into “Gold” and then deleted. The other albums stay as they are.");
         dialog.confirmButton.activate();
+        tryVerify(() => f.toasts.shown.length > 0);
         compare(f.api.sent(merge)[0].body, { targetPublicId: "album-1", sourcePublicId: "album-2" });
         compare(f.toasts.shown, [["success", "The albums have been merged."]]);
         tryVerify(() => f.api.sent("GET /api/albums/album-1").length === 2 && f.api.sent(duplicates).length === 2);
@@ -137,6 +138,7 @@ TestCase {
         const dialog = openMerge(f);
         dialog.targetId = "album-3";
         dialog.confirmButton.activate();
+        tryVerify(() => f.router.replaced.length > 0);
         compare(f.api.sent(merge)[0].body, { targetPublicId: "album-3", sourcePublicId: "album-1" });
         compare(f.router.replaced, ["/music/albums/album-3"]);
     }
@@ -146,8 +148,8 @@ TestCase {
         const dialog = openMerge(f);
         dialog.targetId = "album-1";
         dialog.confirmButton.activate();
+        tryCompare(dialog, "errorText", "The albums changed meanwhile");
         tryCompare(dialog, "opened", true);
-        compare(dialog.errorText, "The albums changed meanwhile");
         compare(dialog.targetId, "album-1");
         dialog.close();
     }

@@ -5,7 +5,7 @@ import Baander.Desktop.Components
 /** One editable field of the metadata form. `edited(value)` reports the user's edits only. */
 Item {
     id: root
-    /** An entry of MetadataFields. */
+    /** An entry of the form's sections. */
     property var field: ({})
     property var value
     property string placeholder: ""
@@ -73,7 +73,7 @@ Item {
             errorText: root.errorText
             readOnly: root.locked
             validator: root.field.type === "number" ? digits : null
-            onTextChanged: root.report(root.field.type !== "number" ? text : text.length > 0 ? Number(text) : null)
+            onTextChanged: root.report(text)
         }
     }
 

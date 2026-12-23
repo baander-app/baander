@@ -18,16 +18,12 @@ Item {
     property string artistName: ""
 
     readonly property alias matchDialog: matchDialog
-    readonly property var schema: root.draft.fields
-    readonly property string kind: root.draft.kind
-    readonly property var lockFields: {
-        const locked = root.draft.lockedFields;
-        const fields = root.schema.fields(root.kind).filter(field => field.lockable || locked.includes(field.key));
-        const unknown = locked.filter(key => root.schema.field(root.kind, key) === null);
-        return fields.concat(unknown.map(key => ({ key: key, label: key })));
-    }
+    readonly property string kind: root.draft.form.kind
 
     signal matched()
+
+    /** What the form shows of a field; nothing while another item takes the place of this one. */
+    function fieldOf(name) { return root.draft.form.fields[name] || ({}); }
 
     component SectionLabel: DesktopText {
         typeRole: DesktopTheme.text.label
@@ -77,15 +73,15 @@ Item {
             }
 
             Repeater {
-                model: Object.keys(root.draft.conflicts)
+                model: root.draft.form.conflicts
                 delegate: Column {
-                    readonly property string mine: root.schema.text(root.kind, modelData, root.draft.edits[modelData])
-                    readonly property string theirs: root.schema.text(root.kind, modelData, root.draft.conflicts[modelData])
-                    objectName: "metadataConflictField-" + modelData
+                    readonly property string mine: modelData.mine
+                    readonly property string theirs: modelData.theirs
+                    objectName: "metadataConflictField-" + modelData.name
                     width: parent.width
                     spacing: 2
 
-                    SectionLabel { text: modelData === "lockedFields" ? "Protected Fields" : root.schema.field(root.kind, modelData).label }
+                    SectionLabel { text: modelData.label }
                     NoticeText { text: "Yours: " + (mine.length > 0 ? mine : "—"); maximumLineCount: 3; elide: Text.ElideRight }
                     NoticeText { text: "Server: " + (theirs.length > 0 ? theirs : "—"); maximumLineCount: 3; elide: Text.ElideRight }
                 }
@@ -195,11 +191,11 @@ Item {
             }
 
             Repeater {
-                model: root.schema.sections(root.kind)
+                model: root.kind in root.draft.fields.forms ? root.draft.fields.forms[root.kind].sections : []
                 delegate: Column {
                     id: section
                     readonly property var editable: modelData.fields.filter(field => !field.readOnly)
-                    readonly property var facts: modelData.fields.filter(field => field.readOnly && root.draft.values[field.key])
+                    readonly property var facts: modelData.fields.filter(field => field.readOnly && root.fieldOf(field.name).text)
 
                     width: form.width
                     visible: section.editable.length + section.facts.length > 0
@@ -211,25 +207,25 @@ Item {
                     Repeater {
                         model: section.editable
                         delegate: MetadataField {
-                            objectName: "metadataField-" + modelData.key
+                            readonly property var entry: root.fieldOf(modelData.name)
+                            objectName: "metadataField-" + modelData.name
                             width: section.width
                             field: modelData
-                            value: root.draft.values[modelData.key]
-                            placeholder: modelData.key in root.draft.stored ? modelData.placeholder || "" : "Saved value not shown"
-                            locked: root.draft.lockedFields.includes(modelData.key)
-                            errorText: root.draft.edits ? root.draft.problem(modelData.key) : ""
-                            onEdited: value => root.draft.change(modelData.key, value)
+                            value: entry.value
+                            placeholder: entry.placeholder || ""
+                            locked: entry.locked === true
+                            errorText: entry.problem || ""
+                            onEdited: value => root.draft.change(modelData.name, value)
                         }
                     }
 
                     Repeater {
                         model: section.facts
                         delegate: DesktopFact {
-                            readonly property var fact: root.draft.values[modelData.key]
-                            objectName: "metadataFact-" + modelData.key
+                            objectName: "metadataFact-" + modelData.name
                             width: section.width
                             label: modelData.label
-                            value: modelData.format ? modelData.format(fact) : String(fact)
+                            value: root.fieldOf(modelData.name).text || ""
                         }
                     }
                 }
@@ -252,19 +248,19 @@ Item {
                 }
 
                 Repeater {
-                    model: root.lockFields
+                    model: root.draft.form.locks
                     delegate: DesktopSwitch {
                         id: lock
-                        objectName: "metadataLock-" + modelData.key
+                        objectName: "metadataLock-" + modelData.name
                         width: form.width
                         text: modelData.label
-                        onToggled: checked => root.draft.setLocked(modelData.key, checked)
+                        onToggled: checked => root.draft.setLocked(modelData.name, checked)
 
                         // toggle() assigns `checked`, which would end a plain binding.
                         Binding {
                             target: lock
                             property: "checked"
-                            value: root.draft.lockedFields.includes(modelData.key)
+                            value: root.draft.lockedFields.includes(modelData.name)
                         }
                     }
                 }
@@ -276,8 +272,7 @@ Item {
                 iconName: "refresh"
                 size: "sm"
                 variant: "outline"
-                onClicked: matchDialog.openWith(root.kind, root.draft.publicId,
-                                                root.draft.values.title || root.draft.values.name, root.artistName)
+                onClicked: matchDialog.openWith(root.kind, root.draft.form.publicId, root.draft.form.title, root.artistName)
             }
         }
     }
@@ -292,7 +287,7 @@ Item {
     MusicBrainzMatchDialog {
         id: matchDialog
         parent: Overlay.overlay
-        api: root.draft.api
+        client: root.draft.client
         onApplied: root.matched()
     }
 }

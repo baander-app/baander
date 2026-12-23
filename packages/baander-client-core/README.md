@@ -43,7 +43,7 @@ the Swift package and runs its tests.
 | `include/baander/client/app` | The client of one person, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |
 | `include/baander/client/admin` | The administration of the server: its logs, spans, settings, jobs, scheduler, diagnostics and figures, media, parties and radio stations |
-| `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version |
+| `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version; the edits of an album, artist, song or movie, matches with MusicBrainz and video providers, and duplicate albums |
 | `api-routes.json` | Each route the clients call, its method, the request fields they send and the response fields they read per status. A dotted field such as `data.artist.name` walks into nested objects and array items |
 | `src` | The implementation, in the same areas |
 | `Package.swift`, `swift` | The Swift package over the C interface, and its tests |
@@ -143,6 +143,15 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 | `party.roomMembers`, `party.roomRecaps` | Lists of the people the room `publicId` remembers, and of its past parties |
 | `party.hosting` | `mayHost`, `guest`, and `refusal`, the sentence for an account that may not host |
 | `party.people` | A list of the accounts whose name has `q`, at least 2 characters; with the party `publicId`, `inParty` says who is a member of it |
+| `metadata.forms` | The form for each kind of item that can be edited (`album`, `artist`, `song`): `label`, and `sections` whose `fields` have `name`, `label`, `type` (`text`, `textarea`, `number`, `select` or `toggle`), `options` and `readOnly` |
+| `metadata.draft` | The edits of the item that `metadata.receive` named, or an empty `kind`: `publicId`, `title`, `fields`, `lockedFields`, `locks`, `conflicts`, `saving`, `saveError` |
+| `metadata.news` | What became of a save: `kind`, `item` with the saved values or null, `message` and `tone` (`success`, `warning` or `error`). It reports nothing before the first one |
+| `duplicates.library`, `duplicates.album` | A list without parts, with `libraryId` or the `publicId` of an album: groups with `key`, `confidenceLevel` (`veryHigh`, `high`, `medium` or `low`), `confidenceText`, and `albums` with `details` and `coverUrl` |
+| `musicMatch` | The match of an item with MusicBrainz: `title`, `artist`, `searching`, `searchError`, `candidates`, `nothingFound`, `candidate`, `comparing`, `comparisonError`, `compared`, `notice`, `ticks`, `artistActions`, `applying`, `applyError`, `stale` |
+| `musicMatch.rows` | The comparison as rows, by `kind`: `section`, `heads`, `note`, `track`, `change` and `action` |
+| `videoMatches.words` | `reasons` and `extraKinds`, each with `value` and `label` |
+| `videoMatches.reviews` | A list, with `kind`, `library` and `reason`. Its `value` has the `pausedProviders` |
+| `videoMatches.files`, `videoMatches.episodes` | One page of the files or episodes of a title, with `kind`, `publicId` and `page` |
 
 A list or another state read from the server has these members. It reads again when the server
 tells of a change, while its screen is shown and does not hold it. The server does not tell of
@@ -359,6 +368,29 @@ nothing of it.
 
 `party.join` and `party.start` fail with the reason `party_in_another_party` for an account that is in
 another party. With `leaveOther` they leave it first.
+
+| `metadata.receive` | `kind`, `publicId`, `item` as the server gave it | nothing: `metadata.draft` shows what follows, as for the next two rows |
+| `metadata.edit`, `metadata.lock` | `field`, and `value` or `locked` | nothing |
+| `metadata.save`, `metadata.keep`, `metadata.adopt`, `metadata.leave` | | nothing |
+| `albums.setCover`, `artists.setCover`, `albums.removeCover`, `artists.removeCover` | `publicId`, and the picture for a new cover | `publicId`, `coverImage` |
+| `movies.update` | `movieId`, the `movie` that was edited, and the `edited` fields as text | the updated movie, or null when nothing has changed |
+| `movies.setArtwork`, `movies.removeArtwork` | `movieId`, `kind` (`poster` or `backdrop`), `movie`, and the picture for new artwork | the movie with its new artwork |
+| `albums.mergeChoice` | `albums`, `keptId` | `albums` with `details` and `coverUrl`, `mergedId` or null, `outcome` |
+| `albums.merge` | `targetPublicId`, `sourcePublicId` | the album that was kept |
+| `musicMatch.open` | `itemType` (`album`, `artist` or `song`), `publicId`, `title`, `artist` | nothing: `musicMatch` shows what follows, as for the next two rows |
+| `musicMatch.search`, `musicMatch.pick`, `musicMatch.tick` | `title` and `artist`, `candidate`, or `key` and `on` | nothing |
+| `musicMatch.compare`, `musicMatch.back`, `musicMatch.close` | | nothing |
+| `musicMatch.apply` | | what was written, and `message` |
+| `videoMatches.search` | `kind`, `publicId`, `title` | `providers` with `label`, `problem` and `candidates` |
+| `videoMatches.apply` | `kind`, `publicId`, `provider`, `candidateId` | the match |
+| `videoMatches.orderings` | `kind`, `publicId` | `orderings`, `current`, `problem` |
+| `videoMatches.setOrdering` | `publicId`, `ordering` | the ordering |
+| `videoMatches.assignFile` | `fileId`, `ownerKind`, `assignment` (`episodes` or a kind of extra), `episodePublicIds`, `episodesShown` | the assignment |
+
+`metadata.draft` saves an edit 800 ms after the last one, with the edited fields only, and what is
+left of it at `metadata.leave`. A field that was edited here and changed on the server is in
+`conflicts` with `mine` and `theirs`. Nothing is saved until `metadata.keep` or `metadata.adopt`
+settles it.
 
 An operation of `session` fails with `busy` while another one keeps `loading` true, and with
 `abandoned` when a logout, another account, another server or a newer call of the same name

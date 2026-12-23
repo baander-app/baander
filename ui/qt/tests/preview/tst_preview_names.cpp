@@ -226,6 +226,11 @@ private slots:
         adminOne("videoMatches.providerOrder", u"providers details"_s, text(R"({"library": "<tvLibrary>"})"));
         adminOne("videoMatches.rematchPreview", u"titlesText filesText"_s, text(R"({"library": "<tvLibrary>"})"));
         adminOne("intros.settings", u"enabled seasons"_s, text(R"({"libraryId": "<tvLibrary>"})"));
+        adminRow("duplicates.library", u"key confidenceText albums"_s, text(R"({"libraryId": "<library>"})"));
+        adminRow("duplicates.album", u"key confidenceText albums"_s, text(R"({"publicId": "<album>"})"));
+        adminRow("videoMatches.reviews", u"key kindLabel reasonLabel"_s);
+        adminRow("videoMatches.files", {}, text(R"({"kind": "series", "publicId": "<series>"})"));
+        adminRow("videoMatches.episodes", {}, text(R"({"kind": "series", "publicId": "<series>"})"));
         adminRow("intros.season", u"key title statusText"_s, text(R"({"libraryId": "<tvLibrary>", "seasonId": "<season>"})"));
 
         const QString week = text(R"({"from": "2026-12-16", "to": "2026-12-23"})");
@@ -545,6 +550,51 @@ private slots:
         VERIFY_CALL(deleted);
         const Json rest = rowOf();
         QVERIFY2(rest.isNull() || rest["state"].string() == "cancelled" || rest["state"].string() == "released", rest.dump().c_str());
+    }
+
+    /** The draft saves by itself; its news tell when the server has the edit. */
+    void anEditOfASong()
+    {
+        std::vector<Json> news;
+        const client::Connection heard = administrator_->names.registry().watch("metadata.news", {}, [&news](const client::NamedOutcome &outcome) {
+            if (outcome) news.push_back(outcome->value);
+        });
+        const Json song = Json::object({{"publicId", ids_[u"song"_s].toStdString()}});
+        const auto shown = administrator_->call("library.song", song);
+        VERIFY_CALL(shown);
+        const Json title = shown->value["value"]["title"];
+        const auto edited = [&](const Json &to) {
+            const auto now = administrator_->call("library.song", song);
+            const std::size_t before = news.size();
+            std::ignore = administrator_->call("metadata.receive", Json::object({{"kind", "song"}, {"publicId", song["publicId"]}, {"item", now->value["value"]}}));
+            std::ignore = administrator_->call("metadata.edit", Json::object({{"field", "title"}, {"value", to}}));
+            std::ignore = administrator_->call("metadata.save");
+            desktop_test::waitUntil([&] { return news.size() > before; }, kTimeoutMs);
+            std::ignore = administrator_->call("metadata.leave");
+            return news.empty() ? Json() : news.back();
+        };
+        const Json changed = edited(Json(title.string() + " (edited)"));
+        const auto read = member_->call("library.song", song);
+        const Json restored = edited(title);
+        QCOMPARE(changed["tone"].string(), std::string("success"));
+        QCOMPARE(read->value["value"]["title"].string(), title.string() + " (edited)");
+        QCOMPARE(restored["item"]["title"].string(), title.string());
+    }
+
+    void anEditOfAMovie()
+    {
+        const Json movieId = ids_[u"movie"_s].toStdString();
+        const auto shown = administrator_->call("movies.movie", Json::object({{"movieId", movieId}}));
+        VERIFY_CALL(shown);
+        const Json movie = shown->value["value"];
+        const std::string tagline = unique().toStdString();
+        const auto changed = administrator_->call("movies.update", Json::object({{"movieId", movieId}, {"movie", movie}, {"edited", Json::object({{"title", movie["title"]}, {"tagline", tagline}})}}));
+        VERIFY_CALL(changed);
+        QCOMPARE(changed->value["tagline"].string(), tagline);
+        const auto restored = administrator_->call("movies.update", Json::object({{"movieId", movieId}, {"movie", changed->value},
+                                                                                  {"edited", Json::object({{"title", movie["title"]}, {"tagline", movie["tagline"].string()}})}}));
+        VERIFY_CALL(restored);
+        QCOMPARE(restored->value["title"].string(), movie["title"].string());
     }
 
     void aRoomAndItsParty()

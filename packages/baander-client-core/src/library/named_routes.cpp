@@ -218,9 +218,10 @@ void NamedRoutes::write(std::string name, std::string method, std::string path, 
     write(std::move(name), std::move(method), std::move(path), WriteRules{.body = std::move(body)});
 }
 
-void NamedRoutes::upload(std::string name, std::string path, std::string field)
+void NamedRoutes::upload(std::string name, std::string path, std::string field, Read read)
 {
-    names_.addOperation(std::move(name), [this_ = *this, path = std::move(path), field = std::move(field)](const NamedCall &call, const Registry::Report &report) mutable {
+    names_.addOperation(std::move(name), [this_ = *this, path = std::move(path), field = std::move(field), read = std::move(read)](
+                                             const NamedCall &call, const Registry::Report &report) mutable {
         Json parameters = call.parameters;
         auto filled = filledPath(path, parameters);
         std::optional<Failure> refusal;
@@ -235,7 +236,15 @@ void NamedRoutes::upload(std::string name, std::string path, std::string field)
             report(std::unexpected(std::move(*refusal)));
             return Connection();
         }
-        return this_.send(pictureForm(std::move(*filled), field, call, "baander-" + this_.loop_.uuid()), report);
+        Registry::Report done = report;
+        if (read) {
+            done = [read, parameters = call.parameters, report](NamedOutcome outcome) {
+                report(outcome.and_then([&](const NamedReply &reply) {
+                    return read(parameters, reply.value).transform([](Json value) { return NamedReply{.value = std::move(value)}; });
+                }));
+            };
+        }
+        return this_.send(pictureForm(std::move(*filled), field, call, "baander-" + this_.loop_.uuid()), std::move(done));
     });
 }
 

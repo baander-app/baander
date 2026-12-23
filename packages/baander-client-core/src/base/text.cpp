@@ -1,7 +1,7 @@
 #include "baander/client/base/text.h"
 
 #include <algorithm>
-#include <cstdint>
+#include <charconv>
 #include <ranges>
 
 namespace baander::client {
@@ -90,6 +90,14 @@ std::string uppered(std::string_view text)
 bool equalsIgnoringCase(std::string_view left, std::string_view right)
 {
     return std::ranges::equal(left, right, {}, lower, lower);
+}
+
+std::optional<std::int64_t> wholeNumber(std::string_view text)
+{
+    std::int64_t number = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+    const bool whole = !text.starts_with('-') && error == std::errc{} && end == text.data() + text.size();
+    return whole ? std::optional(number) : std::nullopt;
 }
 
 std::vector<std::string_view> split(std::string_view text, char separator)

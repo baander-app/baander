@@ -35,6 +35,7 @@ add_library(baander-client STATIC
     src/app/favorite_names.cpp
     src/app/library_names.cpp
     src/app/live_names.cpp
+    src/app/metadata_names.cpp
     src/app/music_names.cpp
     src/app/party_names.cpp
     src/app/personal_client.cpp
@@ -43,6 +44,7 @@ add_library(baander-client STATIC
     src/app/server_names.cpp
     src/app/session_names.cpp
     src/app/settings_names.cpp
+    src/app/steps.cpp
     src/app/video_names.cpp
     src/auth/account_session.cpp
     src/auth/device_flow.cpp
@@ -82,11 +84,17 @@ add_library(baander-client STATIC
     src/downloads/requests.cpp
     src/downloads/transfers.cpp
     src/library/catalog.cpp
+    src/library/duplicates.cpp
     src/library/favorites.cpp
     src/library/images.cpp
     src/library/media_facts.cpp
+    src/library/metadata_draft.cpp
+    src/library/metadata_form.cpp
+    src/library/movie_edit.cpp
     src/library/movies.cpp
     src/library/music.cpp
+    src/library/music_comparison.cpp
+    src/library/music_match.cpp
     src/library/music_tracks.cpp
     src/library/named_routes.cpp
     src/library/people.cpp
@@ -95,6 +103,7 @@ add_library(baander-client STATIC
     src/library/search.cpp
     src/library/series.cpp
     src/library/versioned_document.cpp
+    src/library/video_match.cpp
     src/library/viewing.cpp
     src/live/account_live.cpp
     src/live/families.cpp

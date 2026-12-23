@@ -78,11 +78,28 @@ TestCase {
         compare(found(tab, "duplicateCover").map(cover => cover.source), ["/api/images/cover-1/file", ""])
     }
 
+    function test_a_read_of_the_video_reviews_follows_its_family_data() {
+        return [
+            { tag: "video reviews", path: "/api/admin/video-matches/reviews", family: "admin-metadata" },
+            { tag: "libraries of the video reviews", path: "/api/libraries", family: "libraries" }
+        ]
+    }
+
+    function test_a_read_of_the_video_reviews_follows_its_family(row) {
+        const { server, client } = open("/admin/library?tab=metadata", {})
+        tryVerify(() => server.reads(row.path) === 1)
+        client.change(["playlists"])
+        wait(250)
+        compare(server.reads(row.path), 1)
+        client.change([row.family])
+        tryVerify(() => server.reads(row.path) === 2)
+    }
+
     function test_a_merge_elsewhere_removes_the_group() {
-        const { server, tab } = open("/admin/library?tab=duplicates", { "/api/admin/albums/duplicates": [group(gold, goldAgain, 0.96)] })
+        const { server, client, tab } = open("/admin/library?tab=duplicates", { "/api/admin/albums/duplicates": [group(gold, goldAgain, 0.96)] })
         tryCompare(tab, "totalDuplicates", 1)
         server.routes = Object.assign({}, server.routes, { "/api/admin/albums/duplicates": [] })
-        server.live.changed(["admin-metadata"])
+        client.change(["admin-metadata"])
         tryCompare(tab, "totalDuplicates", 0)
     }
 
@@ -142,17 +159,16 @@ TestCase {
         const file = id => ({ publicId: id, path: "/tv/" + id + ".mkv", episodePublicIds: [], extraKind: null })
         const pages = { 1: { items: [file("one")], hasNextPage: true }, 2: { items: [file("two")], hasNextPage: false } }
         const path = "/api/admin/video-matches/series/s1/candidates"
-        const { server, tab } = open("/admin/library?tab=metadata", { [path]: query => ({ view: "choices", files: pages[query.page] }) })
+        const { server, client, tab } = open("/admin/library?tab=metadata", { [path]: query => ({ view: "choices", files: pages[query.page] }) })
         const dialog = tab.videoMatchSection.videoMatchDialog
         dialog.openWith({ kind: "file", publicId: "two", ownerKind: "series", ownerPublicId: "s1", title: "Show" })
-        server.watch(dialog.contentItem)
         tryVerify(() => dialog.fileChoices !== null)
         dialog.loadFiles(2)
         tryVerify(() => findChild(dialog.contentItem, "videoMatchAssignFileButton-two") !== null)
         compare(findChild(dialog.contentItem, "videoMatchAssignFileButton-two").text, "Edit assignment")
         pages[2] = { items: [file("two"), file("three")], hasNextPage: false }
         const reads = server.reads(path)
-        server.live.changed(["admin-metadata"])
+        client.change(["admin-metadata"])
         tryVerify(() => dialog.fileChoices.files.items.length === 2)
         compare(server.reads(path), reads + 1)
         compare(server.last("GET", path).query.page, 2)

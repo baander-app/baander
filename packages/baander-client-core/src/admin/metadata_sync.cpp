@@ -1,6 +1,7 @@
 #include "baander/client/admin/metadata_sync.h"
 
 #include "baander/client/admin/figures.h"
+#include "baander/client/library/video_match.h"
 
 #include <string>
 #include <string_view>
@@ -32,14 +33,6 @@ const char *waitText(const std::string &provider)
     if (provider == "musicbrainz") return "Automatic album matching waits while MusicBrainz is off.";
     if (provider == "tvdb" || provider == "tmdb" || provider == "local") return "Refreshes for titles matched with this provider wait while it is off.";
     return "Metadata updates from this provider wait while it is off.";
-}
-
-std::string videoProviderLabel(const std::string &provider)
-{
-    if (provider == "tmdb") return "TMDB";
-    if (provider == "tvdb") return "TheTVDB";
-    if (provider == "local") return "Local files";
-    return provider;
 }
 
 } // namespace

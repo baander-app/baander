@@ -223,8 +223,7 @@ FocusScope {
     Component {
         id: duplicatesComponent
         DuplicatesTab {
-            api: root.api
-            auth: root.auth
+            client: root.client
             albumId: root.duplicatesAlbum
             onShowAllRequested: root.selectTab("duplicates")
         }

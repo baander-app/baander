@@ -10,26 +10,23 @@ import Baander.Desktop.Components
  */
 ListView {
     id: root
-    /** The API's comparison resource. */
-    property var comparison: null
+    /** The rows of `musicMatch.rows`. */
+    property var entries: []
     /** Which rows and artists are ticked, by key. */
     property var ticks: ({})
-    /** The merges and removals that the ticked rows allow. */
+    /** The keys of the merges and removals that the ticked rows allow. */
     property var artistActions: []
     property bool busy: false
 
-    readonly property var entries: root.comparison === null ? [] : texts.rowsOf(root.comparison)
     readonly property bool wide: root.width >= 600
 
     signal ticked(string key, bool on)
-
-    MusicBrainzMatchText { id: texts }
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     model: root.entries.length
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-    onComparisonChanged: root.positionViewAtBeginning()
+    onEntriesChanged: root.positionViewAtBeginning()
 
     component Words: DesktopText {
         typeRole: DesktopTheme.text.bodySm
@@ -93,8 +90,8 @@ ListView {
         readonly property int place: index
         readonly property var entry: root.entries[index] || ({})
         /** An artist action that a credits row no longer allows takes no room. */
-        readonly property bool shown: entry.kind === "action" ? root.artistActions.some(action => texts.actionKey(action) === entry.key)
-            : (entry.actions !== true || root.artistActions.length > 0)
+        readonly property bool shown: entry.kind === "action" ? root.artistActions.includes(entry.key)
+            : (entry.ofActions !== true || root.artistActions.length > 0)
         /** The two sides of a row start here; the tick and the label stand before them where there is room. */
         readonly property real start: entry.kind === "track" || (entry.kind === "heads" && entry.ofTrack) ? 0 : (root.wide ? 170 : 24)
         readonly property real sideWidth: (width - start - 24) / 2

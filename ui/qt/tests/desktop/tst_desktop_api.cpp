@@ -4,7 +4,6 @@
 #include "desktop_test_helpers.h"
 
 #include <QDateTime>
-#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -222,113 +221,6 @@ private slots:
         QVERIFY(map.value(u"error"_s).toString().contains(u"cannot be reached"_s));
         QVERIFY(map.value(u"networkError"_s).toInt() != 0);
         controller->apiClient()->setBaseUrl(originalBase);
-    }
-
-    void uploadPostsMultipartFile()
-    {
-        Fixture fixture;
-        QVERIFY(fixture.directory.isValid());
-        LocalHttpServer server;
-        fixture.setServerUrl(server.baseUrl().toString());
-        const QJsonObject user = profileJson();
-        server.setHandler([user](const LocalHttpServer::Request &request) {
-            if (request.path == "/api/auth/login") {
-                return jsonResponse(200, authResponse(u"access-upload"_s, u"refresh-upload"_s, user),
-                                    {{"DPoP-Nonce", "upload-nonce"}});
-            }
-            if (request.path == "/api/movies/movie-1/artwork/poster" && request.method == "POST") {
-                return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{
-                    {u"publicId"_s, u"img-1"_s},
-                    {u"url"_s, u"/api/images/img-1/file"_s},
-                    {u"size"_s, 12},
-                    {u"width"_s, 4},
-                    {u"height"_s, 6}}}});
-            }
-            return apiError(404, u"404"_s, u"Not found."_s);
-        });
-
-        auto controller = fixture.controller();
-        QVERIFY(login(*controller));
-        DesktopApi api(controller.get());
-        QSignalSpy responses(&api, &DesktopApi::responseReady);
-
-        const QString imagePath = fixture.directory.filePath(u"poster.png"_s);
-        QFile image(imagePath);
-        QVERIFY(image.open(QIODevice::WriteOnly));
-        QCOMPARE(image.write(QByteArrayLiteral("\x89PNG\r\n\x1a\nfake")), 12);
-        image.close();
-
-        api.upload(u"/api/movies/movie-1/artwork/poster"_s, u"image"_s, QUrl::fromLocalFile(imagePath), QJSValue());
-        QTRY_COMPARE_WITH_TIMEOUT(responses.count(), 1, 5000);
-        const QVariantMap map = lastResponse(responses);
-        QVERIFY(map.value(u"ok"_s).toBool());
-        QCOMPARE(map.value(u"status"_s).toInt(), 200);
-
-        const auto &request = server.requests().last();
-        QCOMPARE(QString::fromUtf8(request.method), u"POST"_s);
-        const QByteArray contentType = request.headers.value("content-type");
-        QVERIFY(contentType.startsWith("multipart/form-data; boundary=----BaanderBoundary"));
-        const QByteArray boundary = contentType.mid(contentType.indexOf("boundary=") + 9);
-        QVERIFY(request.body.contains("Content-Disposition: form-data; name=\"image\"; filename=\"poster.png\""));
-        QVERIFY(request.body.contains("Content-Type: image/png"));
-        QVERIFY(request.body.contains(QByteArrayLiteral("\x89PNG\r\n\x1a\nfake")));
-        QVERIFY(request.body.endsWith("\r\n--" + boundary + "--\r\n"));
-
-        const int requestCount = server.requests().size();
-        api.upload(u"/api/movies/movie-1/artwork/poster"_s, u"image"_s,
-                   QUrl::fromLocalFile(fixture.directory.filePath(u"missing.png"_s)), QJSValue());
-        QTRY_COMPARE_WITH_TIMEOUT(responses.count(), 2, 5000);
-        const QVariantMap failed = lastResponse(responses);
-        QVERIFY(!failed.value(u"ok"_s).toBool());
-        QCOMPARE(failed.value(u"errorCode"_s).toString(), u"file_unreadable"_s);
-        QCOMPARE(server.requests().size(), requestCount);
-    }
-
-    void uploadRefusesAnImageTheServerWouldRefuse_data()
-    {
-        QTest::addColumn<QString>("name");
-        QTest::addColumn<qint64>("size");
-        QTest::addColumn<QString>("errorCode");
-        QTest::addColumn<QString>("error");
-        QTest::newRow("11 MB") << u"cover.png"_s << qint64(11 * 1024 * 1024) << u"image_too_large"_s
-                               << u"The image must be 10 MB or smaller."_s;
-        QTest::newRow("GIF") << u"cover.gif"_s << qint64(12) << u"image_type_unsupported"_s
-                             << u"Only JPEG, PNG and WebP images are supported."_s;
-    }
-
-    void uploadRefusesAnImageTheServerWouldRefuse()
-    {
-        QFETCH(QString, name);
-        QFETCH(qint64, size);
-        QFETCH(QString, errorCode);
-        QFETCH(QString, error);
-        Fixture fixture;
-        QVERIFY(fixture.directory.isValid());
-        LocalHttpServer server;
-        fixture.setServerUrl(server.baseUrl().toString());
-        const QJsonObject user = profileJson();
-        server.setHandler([user](const LocalHttpServer::Request &) {
-            return jsonResponse(200, authResponse(u"access-upload"_s, u"refresh-upload"_s, user),
-                                {{"DPoP-Nonce", "upload-nonce"}});
-        });
-        auto controller = fixture.controller();
-        QVERIFY(login(*controller));
-        DesktopApi api(controller.get());
-        QSignalSpy responses(&api, &DesktopApi::responseReady);
-
-        QFile image(fixture.directory.filePath(name));
-        QVERIFY(image.open(QIODevice::WriteOnly));
-        QVERIFY(image.resize(size));
-        image.close();
-
-        const int requestCount = server.requests().size();
-        api.upload(u"/api/albums/album-1/cover"_s, u"cover"_s, QUrl::fromLocalFile(image.fileName()), QJSValue());
-        QTRY_COMPARE_WITH_TIMEOUT(responses.count(), 1, 5000);
-        const QVariantMap refused = lastResponse(responses);
-        QVERIFY(!refused.value(u"ok"_s).toBool());
-        QCOMPARE(refused.value(u"errorCode"_s).toString(), errorCode);
-        QCOMPARE(refused.value(u"error"_s).toString(), error);
-        QCOMPARE(server.requests().size(), requestCount);
     }
 
     void refreshOn401AndResetAfterLogout()

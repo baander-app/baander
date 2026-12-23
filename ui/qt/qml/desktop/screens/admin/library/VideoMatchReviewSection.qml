@@ -7,8 +7,7 @@ import "../ops"
 /** Video matching reviews with kind/library/reason filters and the review dialog. */
 FocusScope {
     id: root
-    property var api: null
-    property var auth: null
+    property var client: null
 
     readonly property var libraries: librariesRead.rows
     readonly property bool librariesLoading: librariesRead.loading
@@ -18,9 +17,8 @@ FocusScope {
     property string reasonFilter: ""
 
     readonly property var reviews: reviewsRead.rows
-    readonly property var pausedProviders: reviewsRead.first ? reviewsRead.first.pausedProviders || [] : []
-    readonly property string nextCursor: reviewsRead.cursor
-    readonly property bool hasNextPage: reviewsRead.hasMore
+    readonly property var pausedProviders: reviewsRead.value ? reviewsRead.value.pausedProviders || [] : []
+    readonly property bool hasNextPage: !reviewsRead.complete
     readonly property bool loading: reviewsRead.loading
     readonly property string errorText: reviewsRead.errorMessage
 
@@ -32,93 +30,32 @@ FocusScope {
     property alias loadMoreButton: loadMoreButton
     property alias reviewRepeater: reviewRepeater
 
-    readonly property var reviewReasons: [
-        { value: "no_candidates", label: "No candidates found" },
-        { value: "low_score", label: "Best score too low" },
-        { value: "close_runner_up", label: "Runner-up scores too close" },
-        { value: "duplicate_in_library", label: "Duplicate in library" },
-        { value: "duplicate_file", label: "Duplicate file" },
-        { value: "episode_collision", label: "Episode collision" },
-        { value: "name_disagreement", label: "Filename disagrees with episode" },
-        { value: "assignment_reset", label: "Assignment needs review after rematch" },
-        { value: "ordering_unavailable", label: "Episode ordering unavailable" },
-        { value: "login_failed", label: "Provider login failed" },
-        { value: "unavailable", label: "Provider unavailable" },
-        { value: "provider_paused", label: "Provider matching paused" },
-        { value: "refused", label: "Provider refused request" }
-    ]
-
-    function reasonLabel(reason) {
-        for (let i = 0; i < root.reviewReasons.length; ++i) {
-            if (root.reviewReasons[i].value === reason) return root.reviewReasons[i].label;
-        }
-        return String(reason || "");
-    }
-
-    function kindLabel(kind) {
-        if (kind === "series") return "Series";
-        if (kind === "movie") return "Movie";
-        return "File";
-    }
-
     function formatTimestamp(iso) {
         if (!iso) return "";
         const date = new Date(iso);
         return isNaN(date.getTime()) ? String(iso) : date.toLocaleString();
     }
 
-    DesktopLiveRead {
-        id: librariesRead
-        api: root.api
-        path: "/api/libraries"
-        families: ["libraries"]
-        failure: "Libraries could not be loaded."
-    }
-    OpsCursorRead {
+    ClientWatch { id: wordsWatch; client: root.client; name: "videoMatches.words" }
+    ClientRead { id: librariesRead; client: root.client; name: "admin.libraries" }
+    ClientRead {
         id: reviewsRead
-        api: root.api
-        path: "/api/admin/video-matches/reviews"
-        families: ["admin-metadata"]
-        failure: "Video reviews could not be loaded."
+        client: root.client
+        name: "videoMatches.reviews"
+        parameters: ({ kind: root.kindFilter || null, library: root.libraryFilter || null, reason: root.reasonFilter || null })
     }
     DesktopRowModel {
         id: reviewRows
-        items: root.reviews.map(review => Object.assign({ key: review.kind + ":" + review.publicId }, review))
+        items: root.reviews
         keyField: "key"
     }
 
-    function reloadReviews() {
-        reviewsRead.query = { kind: root.kindFilter, library: root.libraryFilter, reason: root.reasonFilter };
-        reviewsRead.load();
-    }
-
-    function setKind(value) {
-        if (root.kindFilter === value) return;
-        root.kindFilter = value;
-        root.reloadReviews();
-    }
-
-    function setLibrary(value) {
-        if (root.libraryFilter === value) return;
-        root.libraryFilter = value;
-        root.reloadReviews();
-    }
-
-    function setReason(value) {
-        if (root.reasonFilter === value) return;
-        root.reasonFilter = value;
-        root.reloadReviews();
-    }
+    function setKind(value) { root.kindFilter = value; }
+    function setLibrary(value) { root.libraryFilter = value; }
+    function setReason(value) { root.reasonFilter = value; }
 
     function openReview(review) {
-        if (!review) return;
-        root.videoMatchDialog.api = root.api;
-        root.videoMatchDialog.openWith(review);
-    }
-
-    Component.onCompleted: {
-        librariesRead.load();
-        reloadReviews();
+        if (review) root.videoMatchDialog.openWith(review);
     }
 
     ColumnLayout {
@@ -159,12 +96,8 @@ FocusScope {
                 label: "Library"
                 options: {
                     const items = [{ label: "All libraries", value: "" }];
-                    for (let i = 0; i < root.libraries.length; ++i) {
-                        const lib = root.libraries[i];
-                        if (lib.type === "movie" || lib.type === "tv_show") {
-                            items.push({ label: String(lib.name || ""), value: String(lib.publicId) });
-                        }
-                    }
+                    for (const library of root.libraries.filter(library => library.matched))
+                        items.push({ label: String(library.name || ""), value: String(library.publicId) });
                     return items;
                 }
                 value: root.libraryFilter
@@ -177,13 +110,7 @@ FocusScope {
                 objectName: "videoReviewReasonFilter"
                 width: Math.min(240, parent.width)
                 label: "Reason"
-                options: {
-                    const items = [{ label: "All reasons", value: "" }];
-                    for (let i = 0; i < root.reviewReasons.length; ++i) {
-                        items.push({ label: root.reviewReasons[i].label, value: root.reviewReasons[i].value });
-                    }
-                    return items;
-                }
+                options: [{ label: "All reasons", value: "" }].concat(wordsWatch.state ? wordsWatch.state.reasons : [])
                 value: root.reasonFilter
                 onOptionSelected: function(optionValue) { root.setReason(optionValue) }
             }
@@ -195,7 +122,7 @@ FocusScope {
                 size: "sm"
                 variant: "outline"
                 enabled: !root.loading
-                onClicked: root.reloadReviews()
+                onClicked: reviewsRead.retry()
             }
         }
 
@@ -217,7 +144,7 @@ FocusScope {
                 text: "Retry libraries"
                 size: "sm"
                 variant: "ghost"
-                onClicked: librariesRead.load()
+                onClicked: librariesRead.retry()
             }
         }
 
@@ -241,7 +168,7 @@ FocusScope {
 
         OpsNotice {
             Layout.fillWidth: true
-            text: reviewsRead.stale && !root.loading ? "Video reviews could not be refreshed." : ""
+            text: reviewsRead.outdated && !root.loading && reviewsRead.moreError.length === 0 ? "Video reviews could not be refreshed." : ""
             kind: "error"
             actionText: "Retry refresh"
             onActionActivated: reviewsRead.refresh()
@@ -282,7 +209,7 @@ FocusScope {
                 size: "sm"
                 variant: "ghost"
                 enabled: !root.loading
-                onClicked: root.reloadReviews()
+                onClicked: reviewsRead.retry()
             }
         }
 
@@ -364,8 +291,8 @@ FocusScope {
 
                             DesktopText {
                                 width: parent.width
-                                text: root.kindLabel(review.kind) + " · " + String(review.libraryName || "")
-                                    + " · " + root.reasonLabel(review.reason)
+                                text: review.kindLabel + " · " + String(review.libraryName || "")
+                                    + " · " + review.reasonLabel
                                     + " · " + root.formatTimestamp(review.checkedAt)
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
@@ -386,12 +313,12 @@ FocusScope {
             size: "sm"
             variant: "outline"
             enabled: !reviewsRead.loadingMore
-            onClicked: reviewsRead.loadMore()
+            onClicked: reviewsRead.more()
         }
     }
 
     VideoMatchDialog {
         id: videoMatchDialog
-        api: root.api
+        client: root.client
     }
 }

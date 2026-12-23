@@ -116,6 +116,13 @@ Failure failure(std::string code, std::string message)
     return failure;
 }
 
+std::string sentence(const Failure &failure)
+{
+    const auto wait = failure.retryAfter.count();
+    if (wait <= 0) return failure.message;
+    return failure.message + " Try again in " + std::to_string(wait) + (wait == 1 ? " second." : " seconds.");
+}
+
 Json toJson(const Failure &failure)
 {
     Json json = Json::object({{"message", failure.message}, {"code", failure.code}});

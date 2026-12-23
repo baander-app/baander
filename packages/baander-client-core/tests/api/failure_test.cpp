@@ -111,3 +111,13 @@ TEST_CASE("Retry-After as seconds and as a date")
     CHECK(retryAfterOf({}, kNow) == 0s);
     CHECK(failureOf(answered(429, {}, {{"Retry-After", "12"}}), kNow).retryAfter == 12s);
 }
+
+TEST_CASE("a sentence names the time to wait")
+{
+    Failure failure = failureOf(answered(429, R"({"error":{"message":"Too many attempts."}})"), kNow);
+    CHECK(sentence(failure) == "Too many attempts.");
+    failure.retryAfter = 1s;
+    CHECK(sentence(failure) == "Too many attempts. Try again in 1 second.");
+    failure.retryAfter = 30s;
+    CHECK(sentence(failure) == "Too many attempts. Try again in 30 seconds.");
+}
