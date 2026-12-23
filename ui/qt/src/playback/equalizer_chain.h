@@ -1,13 +1,13 @@
 #pragma once
 
-#include "playback/loudness_measure.h"
-#include "playback/music_preferences.h"
+#include "baander/client/media/sound_stage.h"
 
 #include <QList>
 #include <QString>
 #include <QStringList>
 
 #include <optional>
+#include <vector>
 
 namespace baander::playback {
 
@@ -17,7 +17,6 @@ struct FilterGraph
     QString mpvAudioFilter;
     /** The filters of `lavfi` in order, each `name=key:value…` as it appears there. */
     QStringList stages;
-    double normalizationGainDb = 0;
 };
 
 /** One runtime option of a running lavfi filter, for mpv's `af-command`. */
@@ -35,9 +34,9 @@ struct FilterCommand
 class EqualizerChain
 {
 public:
-    static FilterGraph build(const MusicAudioPreferences &preferences,
-                             const std::optional<LoudnessMeasurement> &measurement,
-                             double sampleRate, double playbackVolumePercent = 100.0);
+    static FilterGraph build(const std::vector<client::SoundStage> &stages);
+    /** The graph of filters that are written already, as commands may have changed them since. */
+    static FilterGraph graphOf(QStringList filters);
 
     /**
      * The options that turn a running graph from one chain of stages into another. Rebuilding the

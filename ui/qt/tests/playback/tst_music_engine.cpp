@@ -2,7 +2,6 @@
 
 #include "music_fixture.h"
 
-#include <QDateTime>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -11,11 +10,11 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <QThread>
-#include <QUrl>
-#include <QUrlQuery>
 #include <QWaitCondition>
 
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 
 using namespace Qt::StringLiterals;
@@ -83,36 +82,80 @@ class MusicEngineTest : public QObject
     Q_OBJECT
 
 private slots:
-    void insertAfterCurrentAndAddToQueueEditTheQueueInPlace()
+    void whatChangesInTheCoreReachesTheScreens()
     {
         MusicFixture fixture;
-        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.queue.currentIndex(), 0);
+        MusicEngine &engine = fixture.engine;
+        engine.setLocalPlayback(true);
+        const auto told = [&engine](auto signal, const std::function<void()> &act) {
+            QSignalSpy spy(&engine, signal);
+            act();
+            return QTest::qWaitFor([&spy] { return !spy.isEmpty(); });
+        };
+        QSignalSpy ready(&engine, &MusicEngine::trackReady);
+        QSignalSpy settled(&engine, &MusicEngine::playbackSettled);
+        QVERIFY(told(&MusicEngine::currentTrackChanged, [&] { fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()); }));
+        QCOMPARE(engine.currentTrack(), fixture.queue.queue().first().toMap());
+        QTRY_COMPARE(engine.state(), u"playing"_s);
+        QTRY_VERIFY(!settled.isEmpty());
+        QCOMPARE(ready.first().first().toString(), u"song-1"_s);
+        QVERIFY(told(&MusicEngine::durationChanged, [&] { fixture.mainBackend->emitDuration(90); }));
+        QCOMPARE(engine.duration(), 90.0);
+        QVERIFY(told(&MusicEngine::positionChanged, [&] { fixture.mainBackend->emitPosition(12); }));
+        QCOMPARE(engine.position(), 12.0);
+        QVERIFY(told(&MusicEngine::pausedChanged, [&] { engine.pause(); }));
+        QVERIFY(engine.paused());
+        QVERIFY(told(&MusicEngine::volumeChanged, [&] { engine.setVolume(0.5); }));
+        QVERIFY(told(&MusicEngine::playbackModesChanged, [&] { engine.toggleRepeat(); }));
+        QCOMPARE(engine.repeat(), u"all"_s);
+        engine.toggleRepeat();
+        engine.toggleRepeat();
+        engine.resume();
+        QVERIFY(told(&MusicEngine::recoveringChanged, [&] { fixture.mainBackend->emitFinished(u"error"_s); }));
+        QVERIFY(told(&MusicEngine::playbackFinished, [&] {
+            engine.playAt(1);
+            QTRY_COMPARE(engine.state(), u"playing"_s);
+            fixture.mainBackend->emitPosition(90);
+            fixture.mainBackend->emitFinished();
+        }));
 
-        const QVariantMap inserted{{u"publicId"_s, u"song-3"_s}, {u"title"_s, u"Three"_s}};
-        QVERIFY(fixture.engine.insertAfterCurrent({inserted}));
-        QCOMPARE(fixture.queue.queue().size(), 3);
-        QCOMPARE(fixture.queue.currentIndex(), 0);
-        QCOMPARE(fixture.queue.queue().at(1).toMap().value(u"publicId"_s).toString(), u"song-3"_s);
-        QCOMPARE(fixture.queue.queue().at(2).toMap().value(u"publicId"_s).toString(), u"song-2"_s);
-        QCOMPARE(fixture.queue.currentTrack().value(u"publicId"_s).toString(), u"song-1"_s);
-        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        QVERIFY(engine.playRadioStream(u"https://radio.baander.app/live"_s, u"Radio One"_s, u"station-1"_s, u"logo"_s));
+        QCOMPARE(engine.radioStationId(), u"station-1"_s);
+        QCOMPARE(engine.currentTrack().value(u"artworkUrl"_s).toString(), u"logo"_s);
+        QTRY_COMPARE(engine.state(), u"playing"_s);
+        QVERIFY(told(&MusicEngine::errorOccurred, [&] { fixture.mainBackend->emitFinished(); }));
+        QCOMPARE(engine.errorMessage(), u"The radio stream ended."_s);
+        engine.stopRadioStream();
+        QVERIFY(!engine.isRadioActive());
 
-        const QVariantMap duplicate{{u"publicId"_s, u"song-2"_s}, {u"title"_s, u"Two"_s}};
-        const QVariantMap appended{{u"publicId"_s, u"song-4"_s}, {u"title"_s, u"Four"_s}};
-        QVERIFY(fixture.engine.addToQueue({duplicate, appended}));
-        QCOMPARE(fixture.queue.queue().size(), 4);
-        QCOMPARE(fixture.queue.queue().at(3).toMap().value(u"publicId"_s).toString(), u"song-4"_s);
-        QCOMPARE(fixture.queue.currentIndex(), 0);
-        QVERIFY(fixture.engine.addToQueue({duplicate, appended}));
-        QCOMPARE(fixture.queue.queue().size(), 4);
+        const QVariantMap partys = musicTrack(u"song-9"_s, u"Nine"_s, 200);
+        engine.loadPartyTrack(u"party-1"_s, partys, 20);
+        QCOMPARE(engine.currentTrack().value(u"publicId"_s).toString(), u"song-9"_s);
+        QCOMPARE(engine.duration(), 200.0);
+        QTRY_VERIFY(!engine.isSettling());
+        QCOMPARE(fixture.server.deliveries.last().value(u"party"_s).toString(), u"party-1"_s);
+        QCOMPARE(fixture.mainBackend->loads.last().start, 20.0);
+    }
 
-        MusicFixture empty;
-        QVERIFY(empty.engine.insertAfterCurrent({inserted}));
-        QCOMPARE(empty.queue.queue().size(), 1);
-        QCOMPARE(empty.queue.currentIndex(), 0);
-        QCOMPARE(empty.queue.currentTrack().value(u"publicId"_s).toString(), u"song-3"_s);
+    void theEngineOutlivesWhatItIsGiven()
+    {
+        MusicEngine engine;
+        engine.setBackend(std::make_unique<FakeMusicBackend>());
+        {
+            ApiClient api;
+            PlaybackQueue queue;
+            PlaybackAuthority authority;
+            engine.setApiClient(&api);
+            engine.setAuthority(&authority);
+            engine.setQueue(&queue);
+            QVERIFY(queue.startPlaylist(u"album"_s, u"Album"_s, {musicTrack(u"song-1"_s, u"One"_s)}));
+        }
+        QCOMPARE(engine.apiClient(), nullptr);
+        QCOMPARE(engine.queue(), nullptr);
+        engine.play();
+        engine.next();
+        engine.refreshPreferences();
+        QCOMPARE(engine.currentTrack(), QVariantMap());
     }
 
     void processedAndBitPerfectIndicatorFollowSettingsAndFormats()
@@ -208,37 +251,6 @@ private slots:
         fixture.engine.stop();
     }
 
-    void playsRadioStreamDirectlyWithoutClearingTheQueue()
-    {
-        MusicFixture fixture;
-        QVERIFY(fixture.queue.startPlaylist(u"playlist-1"_s, u"Mix"_s, fixture.twoTracks()));
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        const int loadsBefore = fixture.mainBackend->loads.size();
-        QVERIFY(fixture.engine.playRadioStream(u"https://radio.baander.app/stream"_s,
-                                               u"Radio One"_s, u"station-1"_s));
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.mainBackend->loads.size(), loadsBefore + 1);
-        QCOMPARE(fixture.mainBackend->loads.last().url, u"https://radio.baander.app/stream"_s);
-        QVERIFY(fixture.engine.isRadioActive());
-        QCOMPARE(fixture.engine.radioStationId(), u"station-1"_s);
-        QCOMPARE(fixture.engine.currentTrack().value(QStringLiteral("title")).toString(), u"Radio One"_s);
-        QVERIFY(fixture.engine.currentTrack().value(QStringLiteral("isRadio")).toBool());
-        QCOMPARE(fixture.engine.currentIndex(), -1);
-        QVERIFY(fixture.queue.hasQueue());
-        QVERIFY(!fixture.queue.isPlaying());
-
-        fixture.engine.pause();
-        QCOMPARE(fixture.engine.state(), u"paused"_s);
-        fixture.engine.resume();
-        QCOMPARE(fixture.engine.state(), u"playing"_s);
-        fixture.engine.next();
-        QCOMPARE(fixture.queue.currentIndex(), 0);
-        fixture.engine.stopRadioStream();
-        QCOMPARE(fixture.engine.state(), u"idle"_s);
-        QVERIFY(!fixture.engine.isRadioActive());
-        QVERIFY(fixture.queue.hasQueue());
-    }
-
     void queuesTracksIntoMpvPlaylistWithPrefetchAndAdvancesTheQueue()
     {
         MusicFixture fixture;
@@ -315,170 +327,34 @@ private slots:
         fixture.engine.stop();
     }
 
-    void usesCachedMeasurementWithoutStartingTheWorkerAgain()
-    {
-        MusicFixture fixture;
-        auto measurer = std::make_shared<ControllableMeasurer>();
-        fixture.engine.setLoudnessMeasurer(measurer);
-        MusicAudioPreferences preferences = transparentPreferences();
-        preferences.normalizationEnabled = true;
-        preferences.targetLufs = -14;
-        fixture.engine.setAudioPreferences(preferences);
-        fixture.mainBackend->setAudioFormat(u"s16"_s);
-        const QVariantList singleTrack{fixture.twoTracks().first()};
-        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, singleTrack));
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        measurer->waitUntilStarted();
-        measurer->release();
-        QTRY_VERIFY(std::abs(fixture.engine.normalizationGainDb() + 6.0) < 0.05);
-        fixture.engine.stop();
-
-        auto secondMeasurer = std::make_shared<ControllableMeasurer>();
-        fixture.engine.setLoudnessMeasurer(secondMeasurer);
-        fixture.queue.clear();
-        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, singleTrack));
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QTRY_VERIFY(std::abs(fixture.engine.normalizationGainDb() + 6.0) < 0.05);
-        QVERIFY(!secondMeasurer->started);
-        fixture.engine.stop();
-    }
-
-    void fiveSecondCrossfadeStartsSecondHandleAndRampsBothVolumes()
+    void aCrossfadeEndsOnTheSecondHandle()
     {
         MusicFixture fixture(true);
-        QDateTime now = QDateTime::fromMSecsSinceEpoch(10000);
-        fixture.engine.setClock([&now] { return now; });
-        MusicAudioPreferences audio = transparentPreferences();
-        fixture.engine.setAudioPreferences(audio);
         PlayerPreferences player = PlayerPreferences::defaults();
         player.crossfadeEnabled = true;
-        player.crossfadeDuration = 5.0;
+        player.crossfadeDuration = 0.2;
         fixture.engine.setPlayerPreferences(player);
-        fixture.mainBackend->setAudioFormat(u"s16"_s);
-
-        QSignalSpy readySpy(&fixture.engine, &MusicEngine::trackReady);
         QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        const auto nextReady = [&readySpy] {
-            for (const QList<QVariant> &args : readySpy) {
-                if (args.value(0).toString() == u"song-2"_s) return true;
-            }
-            return false;
-        };
-        QTRY_VERIFY_WITH_TIMEOUT(nextReady(), 5000);
         fixture.mainBackend->emitDuration(10.0);
-        fixture.mainBackend->emitPosition(4.9);
+        fixture.mainBackend->emitPosition(9.7);
         QVERIFY(!fixture.engine.crossfadeActive());
-        fixture.mainBackend->emitPosition(5.0);
-        QVERIFY(fixture.engine.crossfadeActive());
+        fixture.mainBackend->emitPosition(9.8);
+        QTRY_VERIFY(fixture.engine.crossfadeActive());
+        QTRY_VERIFY(!fixture.engine.crossfadeActive());
+
         QCOMPARE(fixture.secondaryBackend->loads.size(), 1);
         QVERIFY(fixture.secondaryBackend->loads.first().url.contains(u"id=song-2"_s));
+        const QList<double> in = fixture.secondaryBackend->volumeHistory();
+        QCOMPARE(in.first(), 0.0);
+        QVERIFY(std::ranges::is_sorted(in));
+        QVERIFY(std::ranges::any_of(in, [](double volume) { return volume > 0 && volume < 100; }));
+        QCOMPARE(in.last(), 100.0);
         QCOMPARE(fixture.mainBackend->volumeHistory().last(), 100.0);
-        QCOMPARE(fixture.secondaryBackend->volumeHistory().last(), 0.0);
-
-        now = now.addMSecs(2500);
-        fixture.engine.tickCrossfade();
-        QVERIFY(std::abs(fixture.mainBackend->volumeHistory().last() - 50.0) < 0.01);
-        QVERIFY(std::abs(fixture.secondaryBackend->volumeHistory().last() - 50.0) < 0.01);
-
-        now = now.addMSecs(2500);
-        fixture.engine.tickCrossfade();
-        QVERIFY(!fixture.engine.crossfadeActive());
+        QVERIFY(fixture.mainBackend->stopCount >= 1);
         QCOMPARE(fixture.engine.currentIndex(), 1);
         QCOMPARE(fixture.queue.currentIndex(), 1);
-        QVERIFY(fixture.mainBackend->stopCount >= 1);
-        QCOMPARE(fixture.mainBackend->volumeHistory().last(), 100.0);
-        QCOMPARE(fixture.secondaryBackend->volumeHistory().last(), 100.0);
         QCOMPARE(fixture.engine.state(), u"playing"_s);
-        fixture.engine.stop();
-    }
-
-    void queueEditsDuringACrossfadeKeepOrReplaceItsTrack()
-    {
-        MusicFixture fixture(true);
-        QDateTime now = QDateTime::fromMSecsSinceEpoch(10000);
-        fixture.engine.setClock([&now] { return now; });
-        PlayerPreferences player = PlayerPreferences::defaults();
-        player.crossfadeEnabled = true;
-        player.crossfadeDuration = 5.0;
-        fixture.engine.setPlayerPreferences(player);
-        const auto fadingIn = [&fixture] { return QUrlQuery(QUrl(fixture.secondaryBackend->loadedUrl)).queryItemValue(u"id"_s); };
-
-        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.threeTracks()));
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        fixture.mainBackend->emitDuration(10.0);
-        fixture.mainBackend->emitPosition(5.0);
-        QTRY_VERIFY(fixture.engine.crossfadeActive());
-        QCOMPARE(fadingIn(), u"song-2"_s);
-
-        // The track that fades in leaves the queue, so the one behind it takes its place.
-        QVERIFY(fixture.engine.removeFromQueue(1));
-        QVERIFY(!fixture.engine.crossfadeActive());
-        QCOMPARE(fixture.mainBackend->volume(), 100.0);
-        fixture.mainBackend->emitPosition(5.1);
-        QTRY_VERIFY(fixture.engine.crossfadeActive());
-        QCOMPARE(fadingIn(), u"song-3"_s);
-
-        // A track placed at the front moves both, and the fade goes on.
-        QVERIFY(fixture.engine.applyQueueEdit(
-            {musicTrack(u"song-4"_s, u"Four"_s), musicTrack(u"song-1"_s, u"One"_s), musicTrack(u"song-3"_s, u"Three"_s)}, 1));
-        QVERIFY(fixture.engine.crossfadeActive());
-        now = now.addMSecs(5000);
-        fixture.engine.tickCrossfade();
-        QCOMPARE(fixture.queue.currentIndex(), 2);
-        QCOMPARE(fixture.engine.currentTrack().value(u"publicId"_s).toString(), u"song-3"_s);
-        fixture.engine.stop();
-    }
-
-    void aDraftIsHeardWithoutARequest()
-    {
-        MusicFixture fixture;
-        QTRY_VERIFY(fixture.server.http.requests().size() >= 2);
-        fixture.engine.setAudioPreferences(transparentPreferences());
-        fixture.mainBackend->setAudioFormat(u"s16"_s);
-        QVERIFY(fixture.queue.startPlaylist(u"playlist-1"_s, u"Mix"_s, fixture.twoTracks()));
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        QCOMPARE(fixture.engine.outputMode(), u"bit-perfect"_s);
-        QVERIFY(fixture.engine.bitPerfect());
-        QVERIFY(fixture.engine.filterGraph().isEmpty());
-
-        QJsonObject payload = transparentPreferences().toPayload();
-        payload.insert(u"enabled"_s, true);
-        payload.insert(u"eqMode"_s, u"graphic"_s);
-        QJsonArray bands;
-        for (int i = 0; i < 10; ++i) {
-            bands.append(QJsonObject{{u"gain"_s, i == 0 ? 4 : 0}, {u"q"_s, 0.7}});
-        }
-        payload.insert(u"bands"_s, bands);
-        payload.insert(u"normalizationEnabled"_s, true);
-        payload.insert(u"targetLufs"_s, -16);
-        const QVariantMap map = payload.toVariantMap();
-
-        const auto audioPreferenceRequests = [&fixture] {
-            int count = 0;
-            for (const LocalHttpServer::Request &request : fixture.server.http.requests()) {
-                if (request.path == QByteArrayLiteral("/api/user/audio-preferences/")) ++count;
-            }
-            return count;
-        };
-        const int audioRequestsBefore = audioPreferenceRequests();
-        QSignalSpy changedSpy(&fixture.engine, &MusicEngine::preferencesChanged);
-        fixture.engine.audioSettings()->setDraft(map, 0);
-        QCOMPARE(changedSpy.count(), 1);
-        QVERIFY(fixture.engine.audioPreferences().eqEnabled);
-        QCOMPARE(fixture.engine.audioPreferences().bands.first().gain, 4.0);
-        QVERIFY(fixture.engine.audioPreferences().normalizationEnabled);
-        QCOMPARE(fixture.engine.audioPreferences().targetLufs, -16.0);
-        QVERIFY(fixture.engine.filterGraph().contains(u"biquad="_s));
-        QCOMPARE(fixture.engine.outputMode(), u"processed"_s);
-        QVERIFY(!fixture.engine.bitPerfect());
-        QCOMPARE(audioPreferenceRequests(), audioRequestsBefore);
-
-        fixture.engine.audioSettings()->setDraft({}, 0);
-        QCOMPARE(fixture.engine.audioPreferences().bands.first().gain, 4.0);
-        QCOMPARE(fixture.engine.audioPreferences().targetLufs, -16.0);
-        QCOMPARE(audioPreferenceRequests(), audioRequestsBefore);
-        fixture.engine.stop();
     }
 
     void anEditedBandReachesTheRunningFilterAsCommands()
@@ -543,40 +419,6 @@ private slots:
         QCOMPARE(fixture.mainBackend->properties.value(u"af"_s).toString(),
                  u"@baander:lavfi=[%1]"_s.arg(fixture.engine.filterGraph()));
         fixture.engine.stop();
-    }
-
-    void aDraftOutlastsAReloadOfTheSavedPreferences()
-    {
-        MusicFixture fixture;
-        double savedGain = -1;
-        int savedVersion = 5;
-        fixture.server.http.setHandler([&](const LocalHttpServer::Request &request) {
-            if (request.path != "/api/user/audio-preferences/") return noContent();
-            MusicAudioPreferences saved = transparentPreferences();
-            saved.masterGain = savedGain;
-            return jsonResponse(200, {{u"data"_s, QJsonObject{{u"payload"_s, saved.toPayload()}, {u"version"_s, savedVersion}}}});
-        });
-        AudioSettings &settings = *fixture.engine.audioSettings();
-        QSignalSpy loaded(&fixture.engine, &MusicEngine::preferencesLoaded);
-        QTRY_VERIFY(loaded.count() >= 1);
-        fixture.engine.refreshPreferences();
-        QTRY_COMPARE(settings.savedVersion(), 5);
-        QCOMPARE(fixture.engine.audioPreferences().masterGain, -1.0);
-
-        QVariantMap edited = settings.saved();
-        edited.insert(u"masterGain"_s, -7);
-        settings.setDraft(edited, settings.savedVersion());
-        QCOMPARE(fixture.engine.audioPreferences().masterGain, -7.0);
-
-        savedGain = 3;
-        savedVersion = 6;
-        fixture.engine.refreshPreferences();
-        QTRY_COMPARE(settings.savedVersion(), 6);
-        QCOMPARE(fixture.engine.audioPreferences().masterGain, -7.0);
-        QCOMPARE(settings.draftVersion(), 5);
-
-        settings.discardDraft();
-        QCOMPARE(fixture.engine.audioPreferences().masterGain, 3.0);
     }
 
     void theAnalysisJoinsAndLeavesTheFiltersWithoutTouchingTheEqualizer()

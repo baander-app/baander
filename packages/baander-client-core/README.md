@@ -28,13 +28,13 @@ the Swift package and runs its tests.
 | Path | Contents |
 |---|---|
 | `include/baander/client/base` | JSON, text, addresses, times, hashing, QR codes, the loop, timers, signals and scopes |
-| `include/baander/client/platform` | What the app supplies |
+| `include/baander/client/platform` | What the app supplies, the player among it |
 | `include/baander/client/auth` | DPoP proofs, the choice of a key store, the signed-in account and its sign-in, the sign-in of a shared device, stored sessions and members, pending logouts |
 | `include/baander/client/api` | Requests to the server, tokens and failures |
 | `include/baander/client/live` | The live connection and what a change on the server makes stale |
 | `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
 | `include/baander/client/members` | The PINs of the members of a shared device |
-| `include/baander/client/playback` | The music queue and its stored copy, who controls playback, and the titles of what plays |
+| `include/baander/client/playback` | The music queue and its stored copy, music playback on the app's player, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |
 | `include/baander/client/app` | The client of one person, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |
 | `src` | The implementation, in the same areas |

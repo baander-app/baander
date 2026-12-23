@@ -1,9 +1,9 @@
-#include "playback/equalizer_chain.h"
 #include "playback/mpv_player.h"
 #include "playback/music_engine.h"
 
 #include "media_http_server.h"
 #include "music_fixture.h"
+#include "sound_graph.h"
 
 #include <QDataStream>
 #include <QDateTime>
@@ -191,7 +191,7 @@ private slots:
         preferences.eqMode = u"graphic"_s;
         preferences.bands[5].gain = 6.0;
         preferences.bands[5].q = 1.0;
-        const FilterGraph graph = EqualizerChain::build(preferences, std::nullopt, 48000);
+        const FilterGraph graph = soundGraph(preferences, std::nullopt, 48000);
         QMap<QString, QString> options = pcmOptions(output, graph.mpvAudioFilter);
         options.insert(QStringLiteral("audio-format"), QStringLiteral("float"));
 
@@ -238,7 +238,7 @@ private slots:
         preferences.masterGain = -2.0;
         preferences.chainOrder = {u"compressor"_s, u"eq"_s, u"stereo"_s, u"crossfeed"_s,
                                   u"masterGain"_s, u"loudness"_s};
-        const FilterGraph graph = EqualizerChain::build(preferences, std::nullopt, 48000, 20.0);
+        const FilterGraph graph = soundGraph(preferences, std::nullopt, 48000, 20.0);
         QVERIFY(graph.lavfi.contains(u"acompressor="_s));
         QVERIFY(graph.lavfi.contains(u"pan=stereo"_s));
         QVERIFY(graph.lavfi.contains(u"volume=1.3"_s));
@@ -279,8 +279,7 @@ private slots:
         preferences.eqEnabled = false;
         preferences.normalizationEnabled = true;
         preferences.targetLufs = -14;
-        const FilterGraph graph = EqualizerChain::build(preferences, measurement, rate);
-        QCOMPARE(graph.normalizationGainDb, -6.0);
+        const FilterGraph graph = soundGraph(preferences, measurement, rate);
 
         QMap<QString, QString> options = pcmOptions(output, graph.mpvAudioFilter);
         options.insert(QStringLiteral("audio-format"), QStringLiteral("float"));
@@ -294,9 +293,7 @@ private slots:
         QVERIFY(!samples.empty());
         const double outputRms = rmsOf(samples, 48000 / 2, 48000 * 17 / 10, 2, 0);
         const double measuredGainDb = 20.0 * std::log10(outputRms / tone.inputRms);
-        QVERIFY2(std::abs(measuredGainDb - graph.normalizationGainDb) < 0.1,
-                 qPrintable(u"measured %1 dB, expected %2 dB"_s
-                                .arg(measuredGainDb).arg(graph.normalizationGainDb)));
+        QVERIFY2(std::abs(measuredGainDb + 6) < 0.1, qPrintable(u"measured %1 dB, expected -6 dB"_s.arg(measuredGainDb)));
         QVERIFY2(peakOf(samples) < 1.0, qPrintable(u"peak %1 dBFS"_s.arg(20 * std::log10(peakOf(samples)))));
 
         // The limiter also guards a boosted hot signal below 0 dBFS.
@@ -307,7 +304,7 @@ private slots:
         hotPrefs.normalizationEnabled = true;
         hotPrefs.targetLufs = measurement.integratedLufs;
         hotPrefs.masterGain = 6.0;
-        const FilterGraph hotGraph = EqualizerChain::build(hotPrefs, measurement, rate);
+        const FilterGraph hotGraph = soundGraph(hotPrefs, measurement, rate);
         QMap<QString, QString> hotOptions = pcmOptions(hotOutput, hotGraph.mpvAudioFilter);
         hotOptions.insert(QStringLiteral("audio-format"), QStringLiteral("float"));
         player = std::make_unique<MpvPlayer>();
@@ -542,9 +539,9 @@ private slots:
         const Tone tone = sineWav(0.1, 1000.0, 1.5);
         MediaHttpServer media(tone.wav);
         MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
-        const FilterGraph from = EqualizerChain::build(preferences, std::nullopt, 48000);
+        const FilterGraph from = soundGraph(preferences, std::nullopt, 48000);
         preferences.bands[5].gain = 9;
-        const FilterGraph to = EqualizerChain::build(preferences, std::nullopt, 48000);
+        const FilterGraph to = soundGraph(preferences, std::nullopt, 48000);
         const auto commands = EqualizerChain::commandsBetween(from.stages, to.stages);
         QVERIFY(commands.has_value());
         const auto metered = [](const FilterGraph &graph) {
@@ -605,8 +602,8 @@ private slots:
         after.bands[5].gain = 9;
         after.compressorThreshold = -30;
         after.compressorRatio = 6;
-        const FilterGraph from = EqualizerChain::build(before, std::nullopt, 48000);
-        const FilterGraph to = EqualizerChain::build(after, std::nullopt, 48000);
+        const FilterGraph from = soundGraph(before, std::nullopt, 48000);
+        const FilterGraph to = soundGraph(after, std::nullopt, 48000);
 
         MpvPlayer player;
         QString error;

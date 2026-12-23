@@ -1,5 +1,7 @@
 #include "c/platform_services.h"
 
+#include "c/platform_player.h"
+
 #include <optional>
 #include <utility>
 
@@ -59,6 +61,22 @@ private:
 
 } // namespace
 
+bool isComplete(const baander_player &player)
+{
+    if (player.size < sizeof(baander_player)) return false;
+    const auto has = [&player](std::int32_t ability, auto... functions) {
+        return (player.abilities & ability) == 0 || (... && (functions != nullptr));
+    };
+    return player.open && player.close && player.set_paused && player.seek && player.position && player.set_level
+        && player.set_volume && player.set_muted && player.set_speed && player.end_buffer && player.drop_buffer
+        && has(BAANDER_PLAYER_FOLLOWING_ITEMS, player.append, player.drop_following)
+        && has(BAANDER_PLAYER_SECOND_ITEM, player.open_beside)
+        && has(BAANDER_PLAYER_PROCESSING, player.set_sound)
+        && has(BAANDER_PLAYER_EXCLUSIVE_OUTPUT, player.set_exclusive, player.is_exact)
+        && has(BAANDER_PLAYER_AUDIO_DELAY, player.set_audio_delay)
+        && has(BAANDER_PLAYER_OUTPUTS, player.follow_outputs, player.set_output);
+}
+
 std::unique_ptr<Platform> copyOf(const baander_platform *table)
 {
     if (table == nullptr || table->size < sizeof(baander_platform)) return nullptr;
@@ -69,7 +87,11 @@ std::unique_ptr<Platform> copyOf(const baander_platform *table)
         && t.http_cancel && t.socket_open && t.socket_send && t.socket_close && t.storage_read && t.storage_write
         && t.storage_remove && t.storage_list && t.key_store_count > 0 && t.key_store_state && t.key_create && t.key_load
         && t.key_sign && t.key_close && t.key_remove;
-    if (!complete) platform.reset();
+    if (!complete) return nullptr;
+    if (t.player != nullptr) {
+        if (!t.http_receive || !isComplete(*t.player)) return nullptr;
+        platform->player = *t.player;
+    }
     return platform;
 }
 
@@ -127,23 +149,31 @@ struct PlatformHttp::Open
 class PlatformHttp::Call final : public HttpCall
 {
 public:
-    Call(PlatformHttp &http, std::int64_t id, std::shared_ptr<Open> open) : http_(http), id_(id), open_(std::move(open)) {}
+    Call(PlatformHttp &http, std::int64_t id, std::shared_ptr<Open> open, bool takesBuffer)
+        : http_(http), id_(id), open_(std::move(open)), takesBuffer_(takesBuffer) {}
     ~Call() override { http_.cancel(id_); }
 
-    void receive(HttpBody) override {}
+    void receive(HttpBody place) override
+    {
+        if (takesBuffer_ && http_.open_.contains(id_)) {
+            http_.platform_.table.http_receive(http_.platform_.table.context, id_, place == HttpBody::Sink ? 1 : 0);
+        }
+    }
 
 private:
     PlatformHttp &http_;
     std::int64_t id_;
     /** The tasks of the loop hold it weakly, so none runs a handler after this has gone. */
     std::shared_ptr<Open> open_;
+    bool takesBuffer_;
 };
 
 std::unique_ptr<HttpCall> PlatformHttp::start(HttpRequest request, HttpHandlers handlers)
 {
     const std::int64_t id = ++platform_.lastId;
     auto open = std::make_shared<Open>(std::move(handlers), request.maximumBody);
-    auto call = std::make_unique<Call>(*this, id, open);
+    const auto buffer = std::dynamic_pointer_cast<PlatformBuffer>(request.sink);
+    auto call = std::make_unique<Call>(*this, id, open, buffer != nullptr);
     if (platform_.ended) return call;
     // The app may answer inside http_start.
     open_.emplace(id, std::move(open));
@@ -160,6 +190,7 @@ std::unique_ptr<HttpCall> PlatformHttp::start(HttpRequest request, HttpHandlers 
         .body = bytesOf(request.body),
         .follow_redirects = request.followRedirects ? 1 : 0,
         .inactivity_timeout_ms = request.inactivityTimeout.count(),
+        .buffer = buffer ? static_cast<std::int64_t>(buffer->id) : 0,
     };
     platform_.table.http_start(platform_.table.context, id, &details);
     return call;

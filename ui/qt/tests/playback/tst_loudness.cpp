@@ -1,4 +1,5 @@
 #include "playback/loudness_measure.h"
+#include "playback/music_storage.h"
 
 #include <QDataStream>
 #include <QFile>
@@ -101,37 +102,24 @@ class LoudnessMeasureTest : public QObject
     Q_OBJECT
 
 private slots:
-    void cachesMeasurementsOnTheBox()
+    void theMeasuredLoudnessIsAFileOfItsOwn()
     {
         QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        const QString path = directory.filePath(u"loudness-cache.json"_s);
-        LoudnessCache cache(path);
-        QVERIFY(cache.count() == 0);
-        LoudnessMeasurement measurement;
-        measurement.valid = true;
-        measurement.integratedLufs = -8.0;
-        measurement.samplePeakDbfs = -1.0;
-        measurement.truePeakDbtp = -0.8;
-        measurement.sampleRate = 48000;
-        measurement.channels = 2;
-        measurement.sampleFormat = u"s16"_s;
-        cache.store(u"song-one"_s, measurement);
-        QCOMPARE(cache.count(), 1);
+        const QString path = directory.filePath(u"box/loudness-cache.json"_s);
+        MusicStorage storage;
+        storage.setQueueDirectory(directory.filePath(u"queues"_s));
+        storage.setLoudnessPath(path);
+        QVERIFY(!storage.read("loudness-cache.json").value());
+        QVERIFY(storage.write("loudness-cache.json", "{}"));
         QVERIFY(QFile::exists(path));
+        QVERIFY(!QFile::exists(directory.filePath(u"queues"_s)));
 
-        LoudnessCache reloaded(path);
-        const auto stored = reloaded.measurement(u"song-one"_s);
-        QVERIFY(stored.has_value());
-        QCOMPARE(stored->integratedLufs, -8.0);
-        QCOMPARE(stored->samplePeakDbfs, -1.0);
-        QCOMPARE(stored->sampleRate, 48000);
-        QCOMPARE(stored->channels, 2);
-
-        reloaded.remove(u"song-one"_s);
-        QCOMPARE(reloaded.count(), 0);
-        LoudnessCache empty(path);
-        QVERIFY(!empty.measurement(u"song-one"_s).has_value());
+        // Other users of the device may read the one that an earlier client wrote.
+        QVERIFY(QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther));
+        QCOMPARE(storage.read("loudness-cache.json").value(), "{}");
+        QVERIFY(storage.remove("loudness-cache.json"));
+        QVERIFY(!QFile::exists(path));
+        QVERIFY(!storage.read("loudness-cache.json").value());
     }
 
     void decodesTracksThroughExportedFfmpegWhenAvailable()

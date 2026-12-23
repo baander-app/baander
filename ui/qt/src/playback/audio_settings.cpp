@@ -24,7 +24,6 @@ AudioSettings::AudioSettings(QObject *parent)
     scope_.connect(settings_.savedChanged, [this] { emit savedChanged(); });
     scope_.connect(settings_.profileChanged, [this] { emit profileChanged(); });
     scope_.connect(settings_.draftChanged, [this] { emit draftChanged(); });
-    scope_.connect(settings_.audibleChanged, [this] { emit audibleChanged(); });
 }
 
 QVariantMap AudioSettings::saved() const
@@ -50,11 +49,6 @@ QVariantMap AudioSettings::draft() const
 QString AudioSettings::draftProfileId() const
 {
     return core::toQt(settings_.draftProfileId());
-}
-
-QVariantMap AudioSettings::audible() const
-{
-    return payloadToQt(settings_.audible());
 }
 
 void AudioSettings::setSaved(const QVariantMap &payload, int version)

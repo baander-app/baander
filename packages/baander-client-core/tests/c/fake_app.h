@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -44,6 +45,20 @@ struct FakeApp
         std::string body;
         bool followRedirects = false;
         std::int64_t timeout = 0;
+        std::int64_t buffer = 0;
+        /** Whether the body goes into the buffer, once the core has said so. */
+        std::optional<bool> intoBuffer;
+    };
+
+    /** An item the player was given, and what the commands made of it. */
+    struct Item
+    {
+        std::string url;
+        std::int64_t buffer = 0;
+        double start = 0;
+        double level = 1;
+        std::vector<baander_sound_stage> sound;
+        bool paused = false;
     };
 
     FakeApp()
@@ -69,7 +84,8 @@ struct FakeApp
             FakeApp &app = self(context);
             app.calls++;
             Request request{.method = text(details->method), .url = text(details->url), .headers = {}, .body = text(details->body),
-                            .followRedirects = details->follow_redirects != 0, .timeout = details->inactivity_timeout_ms};
+                            .followRedirects = details->follow_redirects != 0, .timeout = details->inactivity_timeout_ms,
+                            .buffer = details->buffer};
             for (std::size_t i = 0; i < details->header_count; ++i) {
                 request.headers[text(details->headers[i].name)] = text(details->headers[i].value);
             }
@@ -83,6 +99,10 @@ struct FakeApp
             self(context).cancelled.push_back(id);
             self(context).openRequests.erase(id);
             if (self(context).onCancel) self(context).onCancel(id);
+        };
+        platform.http_receive = [](void *context, std::int64_t id, std::int32_t intoBuffer) {
+            self(context).calls++;
+            self(context).requests.at(id).intoBuffer = intoBuffer != 0;
         };
         platform.socket_open = [](void *context, std::int64_t id, const baander_socket_request *details) {
             FakeApp &app = self(context);
@@ -155,6 +175,52 @@ struct FakeApp
             self(context).calls++;
             return std::int32_t(self(context).keys.erase(text(name)) != 0 ? BAANDER_DONE : BAANDER_MISSING);
         };
+
+        player.size = sizeof(player);
+        player.abilities = BAANDER_PLAYER_FOLLOWING_ITEMS | BAANDER_PLAYER_GAPLESS | BAANDER_PLAYER_SECOND_ITEM | BAANDER_PLAYER_PROCESSING
+            | BAANDER_PLAYER_EXCLUSIVE_OUTPUT | BAANDER_PLAYER_AUDIO_DELAY | BAANDER_PLAYER_OUTPUTS | BAANDER_PLAYER_ANALYSIS;
+        player.open = [](void *context, const baander_player_item *item, std::int32_t paused, baander_output *output) {
+            FakeApp &app = self(context);
+            app.did("open", item->id);
+            if (!app.playerFailure.empty()) {
+                baander_output_write(output, bytes(app.playerFailure));
+                return std::int32_t(BAANDER_FAILED);
+            }
+            app.take(item).paused = paused != 0;
+            return std::int32_t(BAANDER_DONE);
+        };
+        player.append = [](void *context, const baander_player_item *item) {
+            self(context).did("append", item->id), self(context).take(item);
+            return std::int32_t(1);
+        };
+        player.drop_following = [](void *context) { self(context).did("drop_following"); };
+        player.open_beside = [](void *context, const baander_player_item *item) {
+            self(context).did("open_beside", item->id), self(context).take(item);
+            return std::int32_t(0);
+        };
+        player.close = [](void *context, std::int64_t item) { self(context).did("close", item), self(context).items.erase(item); };
+        player.set_paused = [](void *context, std::int64_t item, std::int32_t paused) {
+            self(context).did("set_paused", item, paused);
+            self(context).items[item].paused = paused != 0;
+        };
+        player.seek = [](void *context, std::int64_t item, double seconds) { self(context).did("seek", item, seconds); };
+        player.position = [](void *context, std::int64_t item) { return self(context).did("position", item), 12.5; };
+        player.set_level = [](void *context, std::int64_t item, double level) { self(context).did("set_level", item, level); };
+        player.set_sound = [](void *context, std::int64_t item, const baander_sound_stage *sound, std::size_t count) {
+            self(context).did("set_sound", item, static_cast<double>(count));
+            self(context).items[item].sound.assign(sound, sound + count);
+        };
+        player.set_audio_delay = [](void *context, std::int64_t item, double seconds) { self(context).did("set_audio_delay", item, seconds); };
+        player.is_exact = [](void *context, std::int64_t item) { return self(context).did("is_exact", item), std::int32_t(1); };
+        player.set_volume = [](void *context, double volume) { self(context).did("set_volume", 0, volume); };
+        player.set_muted = [](void *context, std::int32_t muted) { self(context).did("set_muted", 0, muted); };
+        player.set_speed = [](void *context, double speed) { self(context).did("set_speed", 0, speed); };
+        player.set_exclusive = [](void *context, std::int32_t exclusive) { self(context).did("set_exclusive", 0, exclusive); };
+        player.set_output = [](void *context, baander_bytes name) { self(context).did("set_output " + text(name)); };
+        player.follow_outputs = [](void *context) { self(context).did("follow_outputs"); };
+        player.end_buffer = [](void *context, std::int64_t buffer, std::int32_t whole) { self(context).did("end_buffer", buffer, whole); };
+        player.drop_buffer = [](void *context, std::int64_t buffer) { self(context).did("drop_buffer", buffer); };
+        platform.player = &player;
     }
     FakeApp(const FakeApp &) = delete;
     FakeApp &operator=(const FakeApp &) = delete;
@@ -198,6 +264,7 @@ struct FakeApp
     }
 
     baander_platform platform{};
+    baander_player player{};
     baander_client *client = nullptr;
     std::int64_t now = 1000;
     std::int64_t wake = BAANDER_NEVER;
@@ -231,7 +298,30 @@ struct FakeApp
     std::set<std::string> keys;
     std::set<std::int64_t> openKeys;
 
+    struct Command
+    {
+        std::string name;
+        std::int64_t id = 0;
+        double value = 0;
+
+        friend bool operator==(const Command &, const Command &) = default;
+    };
+    /** What the player was told, in order. */
+    std::vector<Command> commands;
+    std::map<std::int64_t, Item> items;
+    std::string playerFailure;
+
 private:
+    void did(std::string name, std::int64_t id = 0, double value = 0)
+    {
+        calls++;
+        commands.push_back({std::move(name), id, value});
+    }
+    Item &take(const baander_player_item *item)
+    {
+        return items[item->id] = {.url = text(item->url), .buffer = item->buffer, .start = item->start, .level = item->level,
+                                  .sound = {item->sound, item->sound + item->sound_count}, .paused = false};
+    }
     std::int32_t failed(baander_output *output)
     {
         baander_output_write(output, bytes(storageFailure));

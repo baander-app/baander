@@ -69,25 +69,25 @@ in the `Baander.Screens` QML module) draws the frames behind the TV and desktop 
 `QQuickWindow::setGraphicsApi(OpenGL)` before creating the QML engine on those platforms, and the render-context
 hooks stay in the QML-free `playback` library so live desktop/TV switching does not restart mpv.
 
-`MusicEngine` drives the member's `PlaybackQueue` in mpv with `gapless-audio` and `prefetch-playlist`: the next
-two tracks are resolved and appended ahead, and mpv's playlist advances the queue. The engine follows mpv by the
-number mpv gives each playlist entry, because an event can arrive after the playlist has moved on. Every track that
-starts is recorded once with `POST /api/activity/play`. A track the server encodes comes from
-`/api/stream/track?format=opus`, which takes the member's token and a new DPoP proof per request. mpv cannot make
-those, so `EncodedTrackStreams` requests the track with `ApiClient::stream()`, writes it to a temporary file and
-feeds mpv through a `baander://` stream callback. A running encode has no byte ranges: a seek waits for the whole
-track, and an interrupted encode is requested again from the start.
+`MusicEngine` is the client core's `MusicPlayback` for QML. The core decides what plays, and `MpvMusicPlayer` plays
+it: the next two tracks are resolved and appended ahead with `gapless-audio` and `prefetch-playlist`, and mpv's
+playlist moves on by itself. The player follows mpv by the number mpv gives each playlist entry, because an event can
+arrive after the playlist has moved on. Every track that starts is recorded once with `POST /api/activity/play`. A
+track the server encodes comes from `/api/stream/track?format=opus`, which takes the member's token and a new DPoP
+proof per request. mpv cannot make those, so the core requests the track, and `EncodedTrackStreams` writes it to a
+temporary file and feeds mpv through a `baander://` stream callback. A running encode has no byte ranges: a seek waits
+for the whole track, and an interrupted encode is requested again from the start.
 
 The desktop turns on `MusicEngine::setLocalPlayback()`, which adds the web player's local behavior:
 
-- `MusicRecovery` reconnects an interrupted track at the held position. It asks `/live` whether the server answers,
+- An interrupted track is connected again at the held position. The core asks `/live` whether the server answers,
   waits with a jittered backoff of 1 to 15 seconds while it does not, and shows an error after two minutes. A source
   that fails while the server answers is asked for as an encode instead.
 - Shuffle plays every track once in a random order. Repeat goes from off to all to one, and shuffle and repeat turn
   each other off. Previous restarts a track that has played for more than three seconds.
-- `PlayerPreferencesSync` keeps volume, mute, shuffle, repeat and crossfade in step with
-  `/api/user/player-preferences/`. After a 409 it reloads the saved version and sends the pending changes on top.
-- `MusicQueueStore` keeps the queue, its position and the preferences on the device, in one private file per server
+- Volume, mute, shuffle, repeat and crossfade stay in step with `/api/user/player-preferences/`. After a 409 the core
+  reloads the saved version and sends the pending changes on top.
+- `MusicStorage` keeps the queue, its position and the preferences on the device, in one private file per server
   and account under `music-queues` in the application's data directory. The queue comes back without playing.
   [Playback destinations](#playback-destinations) describes how it relates to a queue on another device.
 
@@ -106,10 +106,9 @@ through the live volume filter, ending in `alimiter` at -1 dBFS; unmeasured trac
 measurement finishes. A change of gain, band, filter or compressor values goes to the running filters through
 `af-command`, without the click of a new filter graph; another number or order of stages, a channel matrix and the
 limiter replace mpv's `af` property. mpv builds its graph anew from `af` on a seek and for the next track:
-`MusicEngine` writes the current values there before a seek, and sends them to the next track's graph once that track
-has started. With crossfade on, a
-second mpv handle starts the next track `crossfadeDuration` before the end and both volumes ramp down and up over the
-fade. With every processing stage, normalisation and crossfade off, `MusicEngine` removes the audio filters and sets
+`MpvMusicPlayer` writes the current values there before a seek, and sends them to the next track's graph once that
+track has started. With crossfade on, a second mpv handle starts the next track `crossfadeDuration` before the end and
+both volumes ramp down and up over the fade. With every processing stage, normalisation and crossfade off, `MpvMusicPlayer` removes the audio filters and sets
 `audio-exclusive=yes` on the configured output; `outputMode` reports `bit-perfect` only while mpv's
 `audio-params` equal its `audio-out-params`, the device reports the source rate, and mpv's volume is 100 with mute and
 replaygain off. `MusicEngine` links `packages/baander-audio-core` as a static subproject with its exact-arithmetic
@@ -121,9 +120,10 @@ over them, and an unsaved draft over both, so a reload of the saved preferences 
 `MusicEngine::audioAnalysis` measures the decoded signal while a display has called `watch()`: a side branch in mpv's
 `af` splits off a copy, and its filters send the peak level of 31 third-octave bands, the RMS levels of left, right,
 mid and side, and EBU R128 momentary loudness to a UDP socket on 127.0.0.1. The branch leaves the played samples as
-they are, and the bit-perfect path has no analysis. `MusicEngine::audioOutputs` lists mpv's PipeWire devices, remembers
-the chosen one per account, uses the system default while it is missing, and applies the profile that the account
-assigned to that output of this device.
+they are, and the bit-perfect path has no analysis. `MusicEngine::audioOutputs` lists mpv's devices of the audio driver
+in `AppOptions::audioDriver` (`pipewire` on Linux, `coreaudio` on macOS, `wasapi` on Windows), remembers the chosen
+one per account, uses the system default while it is missing, and applies the profile that the account assigned to
+that output of this device.
 
 `MusicEngine::volume` and `VideoPlaybackEngine::volume` carry the box volume from 0 to 1, mapped to mpv's 0 to 100
 volume scale; the server's `volume` control and the Now Playing and player controls all set the same engine seam.
@@ -1257,8 +1257,8 @@ a message. The start of anything else, a downloaded film included, is held as `p
 `resolvePendingStart()` answers it. A party left without a connection is left here at once, so the film can play, and
 on the server with the next connection.
 
-`tst_party_client` and `tst_party_sync` cover the protocol and the sync loop against `FakeParty`, `tst_music_party`
-the music engine, and `tst_desktop_party` the engines behind it.
+`tst_party_client` and `tst_party_sync` cover the protocol and the sync loop against `FakeParty`, the client core's
+`music_playback_test` the party's music, and `tst_desktop_party` the engines behind it.
 
 ### Desktop tests
 
@@ -1277,9 +1277,10 @@ tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings 
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `FakeServer.qml` is the API of a page test: it
 answers from a map of routes, records the requests, can hold its answers back, and announces live changes with
 `live.changed(families)` once `watch(page)` has connected the page. `tst_desktop_api` covers the authenticated API
-bridge, native QML arrays and image URL rewriting. `tst_music_engine` covers a draft that is heard without an HTTP
-request and outlasts a reload of the saved preferences; `tst_equalizer_integration` runs the page against the real
-engine; `tst_fonts` checks the bundled font resources and variable weights from C++.
+bridge, native QML arrays and image URL rewriting. `tst_mpv_music_player` covers what the core's player does with mpv,
+and `tst_music_engine` what the core tells the screens; the rules of music playback have their tests in the core.
+`tst_equalizer_integration` runs the page against the real engine; `tst_fonts` checks the bundled font resources and
+variable weights from C++.
 `ui/design-tokens` adds `desktop-theme.test.mjs` beside the existing token tests.
 
 ## Sends and the TV prompt

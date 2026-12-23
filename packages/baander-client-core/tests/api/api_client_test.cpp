@@ -466,6 +466,19 @@ TEST_CASE("a cancelled request is not answered")
     }
 }
 
+TEST_CASE("a request that belongs to a connection is cancelled when that goes")
+{
+    Fixture f;
+    Connection connection = f.api->cancelAtEnd(f.get("/api/a"));
+    CHECK_FALSE(f.http.last().cancelled);
+    connection = f.api->cancelAtEnd(f.get("/api/b"));
+    CHECK(f.http.at(0).cancelled);
+    CHECK_FALSE(f.http.at(1).cancelled);
+    f.api.reset();
+    connection = {};
+    CHECK(f.answers.empty());
+}
+
 TEST_CASE("destroying the client ends its requests")
 {
     Fixture f;

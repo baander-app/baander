@@ -71,28 +71,6 @@ struct ApiRequest {
     qsizetype maximumBody = 0;
 };
 
-/**
- * A GET whose body arrives in parts. Destroying it aborts the request; neither signal follows an
- * abort. Only the body of a 2xx answer is streamed, a refusal arrives whole in `finished`.
- */
-class ApiStream : public QObject
-{
-    Q_OBJECT
-
-public:
-    ~ApiStream() override;
-
-signals:
-    void received(const QByteArray &bytes);
-    void finished(const ApiResponse &response);
-
-private:
-    friend class ApiClient;
-    explicit ApiStream(QObject *parent = nullptr) : QObject(parent) {}
-
-    std::function<void()> cancel_;
-};
-
 /** The client core's ApiClient for one signed-in member, in Qt's types and on the app's loop. */
 class ApiClient : public QObject
 {
@@ -132,8 +110,6 @@ public:
     void putJson(const QString &path, const QJsonObject &body, Callback callback);
     /** Asks whether the server takes requests, with no account needed. */
     void checkLive(std::function<void(bool live)> done);
-    /** Starts an authenticated streaming GET once the caller has returned to the event loop. */
-    std::unique_ptr<ApiStream> stream(const QString &path);
 
     /** Posts parameters to /api/oauth/token with a DPoP proof and no access token or ath. */
     void tokenRequest(const QJsonObject &parameters, Callback callback);

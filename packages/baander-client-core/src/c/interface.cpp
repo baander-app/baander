@@ -5,6 +5,7 @@
 #include <exception>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace baander::client;
 using namespace baander::client::c;
@@ -143,6 +144,22 @@ int32_t baander_client_socket_ended(baander_client *client, int64_t socket, int3
 {
     return entered(client, int32_t(BAANDER_MISSING), [&] {
         return taken(client->webSocket().ended(socket, {.failed = failed != 0, .reason = copied(reason)}));
+    });
+}
+
+int32_t baander_client_player_event(baander_client *client, int32_t event, int64_t id, double value)
+{
+    return entered(client, int32_t(BAANDER_MISSING), [&] { return taken(client->player() && client->player()->report(event, id, value)); });
+}
+
+int32_t baander_client_player_outputs(baander_client *client, const baander_audio_output *outputs, size_t count)
+{
+    return entered(client, int32_t(BAANDER_MISSING), [&] {
+        if (client->player() == nullptr) return taken(false);
+        std::vector<AudioOutput> all;
+        for (size_t i = 0; i < count; ++i) all.push_back({.name = copied(outputs[i].name), .label = copied(outputs[i].label)});
+        client->player()->reportOutputs(std::move(all));
+        return taken(true);
     });
 }
 

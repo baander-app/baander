@@ -5,6 +5,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <stdexcept>
 
 using namespace baander::client;
@@ -84,6 +86,10 @@ TEST_CASE("a client needs the whole table")
     SUBCASE("with its events") { app.platform.event = nullptr; }
     SUBCASE("with a way to sign") { app.platform.key_sign = nullptr; }
     SUBCASE("with a key store") { app.platform.key_store_count = 0; }
+    SUBCASE("with a player of this size") { app.player.size -= sizeof(void *); }
+    SUBCASE("with a player that can open") { app.player.open = nullptr; }
+    SUBCASE("with a player that has the functions of its abilities") { app.player.open_beside = nullptr; }
+    SUBCASE("with a place for the bytes of a player's buffer") { app.platform.http_receive = nullptr; }
     CHECK(app.create() == nullptr);
     CHECK(app.releases == 0);
     CHECK(baander_client_interface() == BAANDER_CLIENT_INTERFACE);
@@ -340,6 +346,238 @@ TEST_CASE_FIXTURE(Fixture, "keys are the app's")
     CHECK(store.remove("a").has_value());
     CHECK(store.remove("a").has_value());
     CHECK_FALSE(store.load("a").has_value());
+}
+
+TEST_CASE("an app may play nothing")
+{
+    FakeApp app;
+    app.platform.player = nullptr;
+    app.platform.http_receive = nullptr;
+    REQUIRE(app.create() != nullptr);
+    CHECK(app.client->player() == nullptr);
+    CHECK(baander_client_player_event(app.client, BAANDER_ITEM_STARTED, 1, 0) == BAANDER_MISSING);
+    CHECK(baander_client_player_outputs(app.client, nullptr, 0) == BAANDER_MISSING);
+    baander_client_destroy(app.client);
+}
+
+TEST_CASE("a player leaves out the functions of abilities it lacks")
+{
+    FakeApp app;
+    app.player.abilities = BAANDER_PLAYER_GAPLESS;
+    app.player.append = nullptr;
+    app.player.drop_following = nullptr;
+    app.player.open_beside = nullptr;
+    app.player.set_sound = nullptr;
+    app.player.set_audio_delay = nullptr;
+    app.player.is_exact = nullptr;
+    app.player.set_exclusive = nullptr;
+    app.player.set_output = nullptr;
+    app.player.follow_outputs = nullptr;
+    REQUIRE(app.create() != nullptr);
+    CHECK_FALSE(app.client->player()->isExact(1));
+    const PlayerAbilities abilities = app.client->player()->abilities();
+    CHECK(abilities.gapless);
+    CHECK_FALSE(abilities.followingItems);
+    CHECK_FALSE(abilities.secondItem);
+    CHECK_FALSE(abilities.processing);
+    CHECK_FALSE(abilities.exclusiveOutput);
+    CHECK_FALSE(abilities.audioDelay);
+    CHECK_FALSE(abilities.outputs);
+    CHECK_FALSE(abilities.analysis);
+    baander_client_destroy(app.client);
+}
+
+TEST_CASE_FIXTURE(Fixture, "the player is the app's")
+{
+    using Command = FakeApp::Command;
+    Player &player = *app.client->player();
+    const PlayerAbilities abilities = player.abilities();
+    CHECK(abilities.followingItems);
+    CHECK(abilities.secondItem);
+    CHECK(abilities.processing);
+    CHECK(abilities.exclusiveOutput);
+    CHECK(abilities.audioDelay);
+    CHECK(abilities.outputs);
+    CHECK(abilities.analysis);
+
+    SUBCASE("and gets whole items")
+    {
+        const std::vector<SoundStage> sound{
+            Gain{.factor = 0.5}, Biquad{.b0 = 1, .b1 = 2, .b2 = 3, .a1 = 4, .a2 = 5},
+            Compressor{.threshold = -20, .ratio = 3, .knee = 6, .attack = 10, .release = 200},
+            ChannelMatrix{.direct = 0.8, .cross = 0.2}, Limiter{.limit = 0.9}};
+        CHECK(player.open({.id = 7, .url = "https://baander.app/a", .start = 30, .level = 0.25, .sound = sound}, true).has_value());
+        const FakeApp::Item &item = app.items.at(7);
+        CHECK(item.url == "https://baander.app/a");
+        CHECK(item.buffer == 0);
+        CHECK(item.start == 30);
+        CHECK(item.level == 0.25);
+        CHECK(item.paused);
+        REQUIRE(item.sound.size() == 5);
+        const auto check = [&item](std::size_t at, std::int32_t kind, std::array<double, 5> values) {
+            CHECK(item.sound[at].kind == kind);
+            CHECK(std::ranges::equal(item.sound[at].values, values));
+        };
+        check(0, BAANDER_SOUND_GAIN, {0.5});
+        check(1, BAANDER_SOUND_BIQUAD, {1, 2, 3, 4, 5});
+        check(2, BAANDER_SOUND_COMPRESSOR, {-20, 3, 6, 10, 200});
+        check(3, BAANDER_SOUND_CHANNEL_MATRIX, {0.8, 0.2});
+        check(4, BAANDER_SOUND_LIMITER, {0.9});
+
+        CHECK(player.append({.id = 8, .url = {}, .buffer = 3, .sound = {}}));
+        CHECK(app.items.at(8).buffer == 3);
+        CHECK(app.items.at(8).sound.empty());
+        CHECK_FALSE(player.openBeside({.id = 9, .url = {}, .sound = {}}));
+        app.playerFailure = "There is no sound card.";
+        CHECK(player.open({.id = 10, .url = {}, .sound = {}}, false).error() == "There is no sound card.");
+    }
+    SUBCASE("and is told each command")
+    {
+        player.setPaused(7, true);
+        player.setPaused(7, false);
+        player.seek(7, 61.5);
+        CHECK(player.position(7) == 12.5);
+        player.setLevel(7, 0.5);
+        player.setSound(7, {Gain{.factor = 2}});
+        player.setAudioDelay(7, -0.1);
+        CHECK(player.isExact(7));
+        player.dropFollowing();
+        player.close(7);
+        player.setVolume(0.3);
+        player.setMuted(true);
+        player.setSpeed(1.02);
+        player.setExclusive(true);
+        player.setOutput("hdmi");
+        player.followOutputs();
+        player.endBuffer(4, true);
+        player.endBuffer(5, false);
+        player.dropBuffer(5);
+        CHECK(app.commands == std::vector<Command>{
+            {"set_paused", 7, 1}, {"set_paused", 7, 0}, {"seek", 7, 61.5}, {"position", 7}, {"set_level", 7, 0.5}, {"set_sound", 7, 1},
+            {"set_audio_delay", 7, -0.1}, {"is_exact", 7}, {"drop_following"}, {"close", 7}, {"set_volume", 0, 0.3}, {"set_muted", 0, 1},
+            {"set_speed", 0, 1.02}, {"set_exclusive", 0, 1}, {"set_output hdmi"}, {"follow_outputs"}, {"end_buffer", 4, 1},
+            {"end_buffer", 5, 0}, {"drop_buffer", 5}});
+    }
+    SUBCASE("and is not called after the end")
+    {
+        baander_client::Use use(*app.client);
+        baander_client_destroy(app.client);
+        const int calls = app.calls;
+        CHECK_FALSE(player.open({.id = 7, .url = {}, .sound = {}}, false).has_value());
+        CHECK_FALSE(player.append({.id = 8, .url = {}, .sound = {}}));
+        CHECK(player.position(7) == 0);
+        player.close(7);
+        CHECK(app.calls == calls);
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "what the player reports arrives in the next run")
+{
+    std::vector<std::string> said;
+    const auto word = [&said](std::string name) {
+        return [&said, name](auto... values) { said.push_back(name + (std::string() + ... + (' ' + std::to_string(static_cast<int>(values))))); };
+    };
+    PlayerHandlers handlers{
+        .started = word("started"),
+        .settled = word("settled"),
+        .ended = word("ended"),
+        .position = word("position"),
+        .duration = word("duration"),
+        .sampleRate = word("sampleRate"),
+        .pauseChanged = word("pauseChanged"),
+        .waitingChanged = word("waitingChanged"),
+        .exactnessChanged = word("exactnessChanged"),
+        .outputsChanged = [&said](const std::vector<AudioOutput> &outputs) {
+            for (const AudioOutput &output : outputs) said.push_back(output.name + '=' + output.label);
+        },
+        .bufferWanted = word("bufferWanted"),
+        .bufferGrew = word("bufferGrew"),
+        .bufferFailed = word("bufferFailed"),
+    };
+    app.run();
+    app.client->player()->setHandlers(std::move(handlers));
+    const auto report = [this](std::int32_t event, double value = 0) { return baander_client_player_event(app.client, event, 7, value); };
+    CHECK(report(BAANDER_ITEM_STARTED) == BAANDER_DONE);
+    CHECK(said.empty());
+    report(BAANDER_ITEM_SETTLED);
+    report(BAANDER_ITEM_POSITION, 61);
+    report(BAANDER_ITEM_DURATION, 200);
+    report(BAANDER_ITEM_SAMPLE_RATE, 44100);
+    report(BAANDER_ITEM_PAUSED, 1);
+    report(BAANDER_ITEM_WAITING, 1);
+    report(BAANDER_ITEM_EXACTNESS);
+    report(BAANDER_BUFFER_WANTED);
+    report(BAANDER_BUFFER_GREW);
+    report(BAANDER_BUFFER_FAILED);
+    report(BAANDER_ITEM_ENDED, BAANDER_END_FINISHED);
+    report(BAANDER_ITEM_ENDED, BAANDER_END_FAILED);
+    report(BAANDER_ITEM_ENDED, BAANDER_END_NO_OUTPUT);
+    CHECK(report(0) == BAANDER_MISSING);
+    CHECK(report(99) == BAANDER_MISSING);
+    const std::array outputs{baander_audio_output{bytes("hdmi"), bytes("Television")}, baander_audio_output{bytes("usb"), bytes("Headphones")}};
+    CHECK(baander_client_player_outputs(app.client, outputs.data(), outputs.size()) == BAANDER_DONE);
+    app.run();
+    CHECK(said == std::vector<std::string>{
+        "started 7", "settled 7", "position 7 61", "duration 7 200", "sampleRate 7 44100", "pauseChanged 7 1", "waitingChanged 7 1",
+        "exactnessChanged", "bufferWanted 7", "bufferGrew 7", "bufferFailed 7", "ended 7 0", "ended 7 1", "ended 7 2",
+        "hdmi=Television", "usb=Headphones"});
+
+    app.client->player()->setHandlers({});
+    report(BAANDER_ITEM_STARTED);
+    app.run();
+    CHECK(said.size() == 16);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a request fills a buffer of the player")
+{
+    app.run();
+    std::unique_ptr<HttpCall> call;
+    std::vector<std::string> heard;
+    HttpBody place = HttpBody::Sink;
+    call = app.client->http().start(
+        {.url = *Url::parse("https://baander.app/a"), .headers = {}, .body = {}, .sink = app.client->player()->fillBuffer(3)},
+        {
+            .head = [&](const HttpHead &head) {
+                heard.push_back(std::to_string(head.status));
+                call->receive(place);
+            },
+            .done = [&](const HttpResult &result) { heard.push_back("done " + result.body); },
+        });
+    const auto request = app.lastRequest;
+    CHECK(app.requests[request].buffer == 3);
+
+    SUBCASE("when the answer is good")
+    {
+        baander_client_http_head(app.client, request, 200, nullptr, 0);
+        CHECK(app.requests[request].intoBuffer == std::nullopt);
+        app.run();
+        CHECK(app.requests[request].intoBuffer == true);
+        baander_client_http_done(app.client, request, BAANDER_HTTP_COMPLETE, {});
+        app.run();
+        CHECK(heard == std::vector<std::string>{"200", "done "});
+    }
+    SUBCASE("and not when it is a refusal")
+    {
+        place = HttpBody::Memory;
+        baander_client_http_head(app.client, request, 503, nullptr, 0);
+        app.run();
+        CHECK(app.requests[request].intoBuffer == false);
+        baander_client_http_body(app.client, request, bytes("busy"));
+        baander_client_http_done(app.client, request, BAANDER_HTTP_COMPLETE, {});
+        app.run();
+        CHECK(heard == std::vector<std::string>{"503", "done busy"});
+    }
+    SUBCASE("unless it broke off with its head")
+    {
+        baander_client_http_head(app.client, request, 200, nullptr, 0);
+        baander_client_http_done(app.client, request, BAANDER_HTTP_INTERRUPTED, {});
+        app.run();
+        CHECK(app.requests[request].intoBuffer == std::nullopt);
+        CHECK(heard == std::vector<std::string>{"200", "done "});
+    }
+    app.openRequests.erase(request);
+    call.reset();
+    CHECK(app.cancelled.empty());
 }
 
 TEST_CASE("the end of a client")

@@ -15,6 +15,7 @@ baander_client::baander_client(std::unique_ptr<Platform> platform)
     , webSocket_(*platform_, loop_)
     , storage_(*platform_)
 {
+    if (platform_->player) player_.emplace(*platform_, loop_);
 }
 
 baander_client::~baander_client() = default;

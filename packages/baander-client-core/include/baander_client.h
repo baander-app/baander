@@ -1,8 +1,8 @@
 /*
  * The client core of Bånder for apps in other languages.
  *
- * An app fills a baander_platform with its own networking, storage, keys and clocks and creates a
- * client with it. It then starts operations and watches states by name, and gets their values as JSON
+ * An app fills a baander_platform with its own networking, storage, keys, clocks and player and creates
+ * a client with it. It then starts operations and watches states by name, and gets their values as JSON
  * through one stream of events.
  *
  * The core works inside baander_client_run() only, which the app calls when wake_at() asked for it.
@@ -81,6 +81,8 @@ typedef struct baander_http_request
     int32_t follow_redirects;
     /** Ends the request as timed out when nothing is transferred for this long; 0 for the system's time. */
     int64_t inactivity_timeout_ms;
+    /** The buffer of the player that this request can fill, or 0. The body waits for `http_receive` then. */
+    int64_t buffer;
 } baander_http_request;
 
 typedef struct baander_socket_request
@@ -92,6 +94,129 @@ typedef struct baander_socket_request
     /** The app may end a connection whose message has more bytes; 0 for no limit. */
     size_t maximum_message;
 } baander_socket_request;
+
+/** What a player does beyond the functions that every player has. */
+enum
+{
+    /** `append` and `drop_following`. Without them the next item is opened after the end of the one before it. */
+    BAANDER_PLAYER_FOLLOWING_ITEMS = 1,
+    /** The first sample of a following item comes right after the last one before it. */
+    BAANDER_PLAYER_GAPLESS = 2,
+    /** `open_beside` */
+    BAANDER_PLAYER_SECOND_ITEM = 4,
+    /** The `sound` of an item and `set_sound` */
+    BAANDER_PLAYER_PROCESSING = 8,
+    /** `set_exclusive` and `is_exact` */
+    BAANDER_PLAYER_EXCLUSIVE_OUTPUT = 16,
+    /** `set_audio_delay` */
+    BAANDER_PLAYER_AUDIO_DELAY = 32,
+    /** `follow_outputs` and `set_output` */
+    BAANDER_PLAYER_OUTPUTS = 64,
+    /** The app can measure the sound while the player processes it, for a screen that draws it. */
+    BAANDER_PLAYER_ANALYSIS = 128
+};
+
+/** One step of the processing between a decoder and the output, and what its `values` are in order. */
+enum
+{
+    /** The factor of every sample. */
+    BAANDER_SOUND_GAIN = 1,
+    /** b0, b1, b2, a1 and a2 of a second-order filter with a0 = 1, in the formulas of the Audio EQ Cookbook. */
+    BAANDER_SOUND_BIQUAD = 2,
+    /** Threshold, ratio, knee, attack and release for the RMS level of the average of the channels; decibels and milliseconds. */
+    BAANDER_SOUND_COMPRESSOR = 3,
+    /** Each stereo channel is made of the first value times itself and the second one times the other channel. */
+    BAANDER_SOUND_CHANNEL_MATRIX = 4,
+    /** The limit that no sample passes, full scale being 1. */
+    BAANDER_SOUND_LIMITER = 5
+};
+
+typedef struct baander_sound_stage
+{
+    int32_t kind;
+    double values[5];
+} baander_sound_stage;
+
+typedef struct baander_player_item
+{
+    size_t size;
+    /** The core counts up and uses no number twice. */
+    int64_t id;
+    /** The address of the media, empty for an item with a buffer. It may be signed, so it goes into no log. */
+    baander_bytes url;
+    /** Media that the core requests for the player, or 0. It is a buffer of the app's that has nothing yet. */
+    int64_t buffer;
+    /** Where the item begins, in seconds. A buffer has no position before the whole of it has arrived. */
+    double start;
+    /** Its loudness from 0 to 1 below the player's volume. */
+    double level;
+    /** The processing of its sound, in order. A player that can do none ignores it. */
+    const baander_sound_stage *sound;
+    size_t sound_count;
+} baander_player_item;
+
+/**
+ * The app's player. It plays the items the core names; which item, when and how loud is the core's
+ * decision. One item is the current one, the others follow it or play beside it.
+ *
+ * It reports with baander_client_player_event(). A command for an item that is neither open nor waiting
+ * does nothing. Functions of an ability that the player lacks may be null.
+ */
+typedef struct baander_player
+{
+    /** sizeof(baander_player) */
+    size_t size;
+    /** The sum of its BAANDER_PLAYER_*, which stay the same for the life of the client. */
+    int32_t abilities;
+
+    /**
+     * Makes this the current item, in place of every other one. BAANDER_FAILED when this player cannot
+     * play at all.
+     */
+    int32_t (*open)(void *context, const baander_player_item *item, int32_t paused, baander_output *output);
+    /**
+     * Puts the item behind all others; 0 when that failed. Until `set_sound` the player may give it the
+     * processing of the item before it.
+     */
+    int32_t (*append)(void *context, const baander_player_item *item);
+    /** Removes the items that have not become the current one. */
+    void (*drop_following)(void *context);
+    /**
+     * Plays the item at once while the current one goes on; 0 when that failed. It becomes the current
+     * one when that is closed.
+     */
+    int32_t (*open_beside)(void *context, const baander_player_item *item);
+    /** Ends the current item with those that follow it, or the one beside it. */
+    void (*close)(void *context, int64_t item);
+
+    void (*set_paused)(void *context, int64_t item, int32_t paused);
+    void (*seek)(void *context, int64_t item, double seconds);
+    /** The position now, more recent than the last event; seconds. */
+    double (*position)(void *context, int64_t item);
+    void (*set_level)(void *context, int64_t item, double level);
+    void (*set_sound)(void *context, int64_t item, const baander_sound_stage *sound, size_t count);
+    /** Plays the sound this much later than the picture; negative for earlier. */
+    void (*set_audio_delay)(void *context, int64_t item, double seconds);
+    /** 1 when the samples of the item reach the output as they were decoded, 0 while that is unknown. */
+    int32_t (*is_exact)(void *context, int64_t item);
+
+    /** These hold for every item, also for later ones. They start at 1, 0 and 1. */
+    void (*set_volume)(void *context, double volume);
+    void (*set_muted)(void *context, int32_t muted);
+    /** The pitch stays. */
+    void (*set_speed)(void *context, double speed);
+    /** Takes the output for this app alone, so that the system changes no sample. It is shared at first. */
+    void (*set_exclusive)(void *context, int32_t exclusive);
+    /** An empty name is the system's own choice, as at first. */
+    void (*set_output)(void *context, baander_bytes name);
+    /** Asks for baander_client_player_outputs() soon, and again whenever the outputs change. */
+    void (*follow_outputs)(void *context);
+
+    /** No more bytes come: the buffer is whole, or its items fail where it ends. */
+    void (*end_buffer)(void *context, int64_t buffer, int32_t whole);
+    /** Frees the buffer. An item that still reads it fails. */
+    void (*drop_buffer)(void *context, int64_t buffer);
+} baander_player;
 
 /** A value or a failure of an operation or a watched state. */
 typedef struct baander_event
@@ -114,7 +239,7 @@ typedef struct baander_event
 #define BAANDER_NEVER INT64_MAX
 
 /**
- * What the app does for the core. Only `log` and `release` may be null.
+ * What the app does for the core. Only `log`, `release` and `player` may be null.
  *
  * Requests, connections and open keys have ids that the core chooses and uses once.
  */
@@ -146,6 +271,11 @@ typedef struct baander_platform
     /** Followed by baander_client_http_head(), _body() and _done(), which it may already call itself. */
     void (*http_start)(void *context, int64_t request, const baander_http_request *details);
     void (*http_cancel)(void *context, int64_t request);
+    /**
+     * Follows the head of a request with a buffer. 1: the body goes into the buffer, in place of what that
+     * has, and not to baander_client_http_body(). Null for an app without a player.
+     */
+    void (*http_receive)(void *context, int64_t request, int32_t into_buffer);
 
     /** Followed by baander_client_socket_opened(), _received() and _ended(). */
     void (*socket_open)(void *context, int64_t socket, const baander_socket_request *details);
@@ -179,13 +309,17 @@ typedef struct baander_platform
     /** The core has no more use for the open key. The stored one stays. */
     void (*key_close)(void *context, int64_t key);
     int32_t (*key_remove)(void *context, int32_t store, baander_bytes name, baander_output *output);
+
+    /** Null for an app that plays nothing. Its functions get the same context. */
+    const baander_player *player;
 } baander_platform;
 
-/** Copies the table. Null when it is incomplete. */
+/** Copies the tables. Null when one is incomplete. */
 baander_client *baander_client_create(const baander_platform *platform);
 
 /**
- * Ends the client: cancels its requests, closes its connections and keys, and releases the context.
+ * Ends the client: cancels its requests, closes its connections and keys, and releases the context. What
+ * the player plays and its buffers are the app's to end then.
  * The client must not be used after that. Inside a callback, the release follows when the function of
  * the client that made the callback returns.
  */
@@ -227,6 +361,61 @@ int32_t baander_client_socket_opened(baander_client *client, int64_t socket);
 int32_t baander_client_socket_received(baander_client *client, int64_t socket, baander_bytes text);
 /** `failed` is 0 when the server closed the connection. */
 int32_t baander_client_socket_ended(baander_client *client, int64_t socket, int32_t failed, baander_bytes reason);
+
+/** What a player reports about an item, or in the last three about a buffer, and what `value` is. */
+enum
+{
+    /** The item is open and plays, or stands at its start when paused. A following item has become the current one. */
+    BAANDER_ITEM_STARTED = 1,
+    /** The item goes on, or stands at its new position when paused, after it was opened or moved. */
+    BAANDER_ITEM_SETTLED = 2,
+    /**
+     * Nothing more comes of the item, for the reason in `value`, one of BAANDER_END_*. Neither `close` nor
+     * an item in its place makes this event.
+     */
+    BAANDER_ITEM_ENDED = 3,
+    /** Seconds, some times a second while the item plays. */
+    BAANDER_ITEM_POSITION = 4,
+    /** The media's own duration in seconds. It can change while the media arrives. */
+    BAANDER_ITEM_DURATION = 5,
+    /** Samples per second. */
+    BAANDER_ITEM_SAMPLE_RATE = 6,
+    /** 1 when the system or a key of the device paused the item, 0 when it let it go on. The core's command makes no event. */
+    BAANDER_ITEM_PAUSED = 7,
+    /** 1 when the item waits for data, 0 when it no longer does. */
+    BAANDER_ITEM_WAITING = 8,
+    /** `is_exact` may have another answer. */
+    BAANDER_ITEM_EXACTNESS = 9,
+    /** An item needs the bytes of this buffer, once for each buffer. */
+    BAANDER_BUFFER_WANTED = 10,
+    BAANDER_BUFFER_GREW = 11,
+    /** The buffer cannot keep its bytes, for example on a full disk. */
+    BAANDER_BUFFER_FAILED = 12
+};
+
+/** Why an item ended. */
+enum
+{
+    /** The media ended, wherever its duration says that it does. */
+    BAANDER_END_FINISHED = 0,
+    BAANDER_END_FAILED = 1,
+    /** No sound output could be opened, so another version of the media would not sound either. */
+    BAANDER_END_NO_OUTPUT = 2
+};
+
+/** The event is one of BAANDER_ITEM_* and BAANDER_BUFFER_*. BAANDER_MISSING for a client without a player. */
+int32_t baander_client_player_event(baander_client *client, int32_t event, int64_t id, double value);
+
+typedef struct baander_audio_output
+{
+    /** The player's name for it, which stays the same; empty for the system's own choice. */
+    baander_bytes name;
+    /** What a person reads. */
+    baander_bytes label;
+} baander_audio_output;
+
+/** All outputs there are now, after `follow_outputs`. */
+int32_t baander_client_player_outputs(baander_client *client, const baander_audio_output *outputs, size_t count);
 
 #ifdef __cplusplus
 }

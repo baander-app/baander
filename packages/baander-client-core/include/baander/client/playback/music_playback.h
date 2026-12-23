@@ -1,0 +1,465 @@
+#pragma once
+
+#include "baander/client/api/api_client.h"
+#include "baander/client/base/json.h"
+#include "baander/client/base/loop.h"
+#include "baander/client/base/scope.h"
+#include "baander/client/base/signal.h"
+#include "baander/client/base/timer.h"
+#include "baander/client/media/audio_outputs.h"
+#include "baander/client/media/audio_settings.h"
+#include "baander/client/media/delivery.h"
+#include "baander/client/media/loudness.h"
+#include "baander/client/media/music_preferences.h"
+#include "baander/client/media/music_recovery.h"
+#include "baander/client/media/player_preferences_sync.h"
+#include "baander/client/media/queue_navigation.h"
+#include "baander/client/media/sound_stage.h"
+#include "baander/client/platform/log.h"
+#include "baander/client/platform/loudness_meter.h"
+#include "baander/client/platform/player.h"
+#include "baander/client/platform/storage.h"
+#include "baander/client/playback/music_queue_store.h"
+#include "baander/client/playback/playback_authority.h"
+#include "baander/client/playback/playback_queue.h"
+#include "baander/client/playback/track_sources.h"
+
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace baander::client {
+
+enum class MusicState { Idle, Loading, Playing, Paused, Error };
+
+/** `idle`, `loading`, `playing`, `paused` or `error`. */
+std::string_view musicStateName(MusicState state);
+
+/** What one action or event changed about the music. */
+struct MusicChange
+{
+    /** The state and its error. */
+    bool state = false;
+    /** The current track, or its place in the queue. */
+    bool track = false;
+    bool position = false;
+    bool duration = false;
+    bool paused = false;
+    bool volume = false;
+    /** Muted, shuffle or repeat. */
+    bool modes = false;
+    /** The audio or player preferences. */
+    bool preferences = false;
+    /** The server answered for both kinds of preferences. */
+    bool preferencesLoaded = false;
+    /** The processing of the sound, its normalisation or the measured loudness. */
+    bool sound = false;
+    /** Whether the output is exact. */
+    bool exactness = false;
+    bool crossfade = false;
+    bool recovering = false;
+    /** An open or a seek has reached its position. */
+    bool settled = false;
+    /** The queue, or the party's track, has come to its end. */
+    bool finished = false;
+    bool failed = false;
+    /** The track that the server has said how to play, or that has been measured. */
+    std::string resolvedTrack;
+    std::string measuredTrack;
+
+    friend bool operator==(const MusicChange &, const MusicChange &) = default;
+};
+
+/** An internet radio station, which plays beside the queue. */
+struct RadioStream
+{
+    std::string url;
+    std::string title;
+    std::string stationId;
+    /** The station's logo. */
+    std::string artworkUrl;
+};
+
+/**
+ * Plays the music queue on this device's player. It decides which track plays and which one follows,
+ * how loud each is, when one fades into the next, what happens after an interruption, and what is
+ * stored and reported. Every track that starts is recorded once in the member's play history.
+ *
+ * With local playback, as on a computer or a telephone, it also owns volume, mute, shuffle and repeat
+ * as saved preferences, keeps the queue on the device, connects an interrupted track again and plays on
+ * the output that was chosen. A television's client leaves these to its device.
+ *
+ * It asks a PlaybackAuthority before it carries out what the listener wants. A radio stream asks only
+ * before it starts, because no other device can play it.
+ */
+class MusicPlayback
+{
+public:
+    /** What the server learns about this app. */
+    struct Client
+    {
+        /** `player` in the play history. */
+        std::string player;
+        DestinationCapabilities capabilities;
+    };
+
+    /** The player keeps what it plays when this goes; its owner ends it. */
+    MusicPlayback(Loop &loop, Player &player, Storage &storage, Log &log, AudioSettings &settings, AudioOutputs &outputs,
+                  Client client);
+    ~MusicPlayback();
+
+    /** Another member's client, which stays alive until it is replaced, or none. */
+    void setApiClient(ApiClient *api);
+    /** The queue to play. It has to outlive its time here; without one there is an empty queue. */
+    void setQueue(PlaybackQueue *queue);
+    /** Whom playback answers to; without one, to its listener. */
+    void setAuthority(PlaybackAuthority *authority);
+    /** Without a meter no track is measured. */
+    void setLoudnessMeter(LoudnessMeter *meter);
+    /** `platform` names the device in the play history. */
+    void setLocalPlayback(bool local, std::string platform);
+    /** The account whose queue and preferences this device keeps; an empty one keeps nothing. */
+    void setAccount(const std::string &account);
+    /** Keeps the outputs up to date from now on, also before anything has played. */
+    void followOutputs();
+    void refreshPreferences();
+
+    /** Plays a queue that another device played, from where it was there. */
+    bool startQueue(Json::Array tracks, int index, double position, bool paused);
+    /** Shows the queue another device plays. The one kept on this device stays what it was until endMirror(). */
+    void mirrorQueue(Json::Array tracks, int index, bool playing);
+    /** Makes the shown queue this device's own, or puts back the one it had. */
+    void endMirror(bool keepShown);
+    /** Puts back the queue that a start is replacing, for a start that does not go through. */
+    void dropStart();
+
+    /**
+     * Plays a party's track beside the queue, which stays as it is and can be edited meanwhile. The
+     * track opens paused at `position`; no play is recorded for it, and nothing follows it.
+     */
+    void loadPartyTrack(const std::string &party, Json track, double position);
+    /** Ends that. `restore` puts back the own track, paused where it was, unless it has left the queue. */
+    void endParty(bool restore);
+    bool playsForParty() const { return party_.has_value(); }
+    /** The end of a party sets it back to 1. */
+    void setSpeed(double speed);
+
+    /** Resumes a paused track, or starts the current one when nothing plays. */
+    void play();
+    void playAt(int index);
+    void pause();
+    void resume();
+    void togglePause();
+    void next();
+    /** Goes back one track; local playback first restarts one that has played for over three seconds. */
+    void previous();
+    void stop();
+    void seek(double seconds);
+    /** Plays a radio stream, and leaves the queue where it is. */
+    bool playRadio(const RadioStream &stream);
+
+    /** Inserts tracks behind the current one. */
+    bool insertAfterCurrent(const Json::Array &tracks);
+    /** Appends the tracks that are not in the queue yet. */
+    bool addToQueue(const Json::Array &tracks);
+    /** Removes a track; without the current one, playback goes on with the track that follows it. */
+    bool removeFromQueue(int index);
+    bool moveInQueue(int from, int to);
+    void clearQueue();
+    /** Replaces the queue and keeps the track that plays. */
+    bool editQueue(Json::Array tracks, int currentIndex);
+
+    void setVolume(double volume);
+    void setMuted(bool muted);
+    /** Turning shuffle on turns repeat off. */
+    void toggleShuffle();
+    /** Off, all, one; a repeat turns shuffle off. */
+    void toggleRepeat();
+    /** For playback only; AudioSettings holds what the listener hears. */
+    void setAudioPreferences(const AudioPreferences &preferences);
+    /** For this device only; the listener's own changes are saved at the server. */
+    void setPlayerPreferences(const PlayerPreferences &preferences);
+
+    MusicState state() const { return state_; }
+    const std::string &errorMessage() const { return errorMessage_; }
+    /** The server's code for a refusal that ended playback, such as `party_no_stream_free`. */
+    const std::string &errorReason() const { return errorReason_; }
+    double position() const { return position_; }
+    double duration() const { return duration_; }
+    bool isPaused() const { return paused_; }
+    /** The position being heard, read from the player, or the one that an open or a seek under way will reach. */
+    double playhead() const;
+    /** An open or a seek has not reached its position yet. */
+    bool isSettling() const;
+    /** The track should play but waits for data. */
+    bool isBuffering() const;
+    /** The current track was interrupted and is being connected again. */
+    bool isRecovering() const { return recovery_.isWorking(); }
+
+    /** The place of the current track in the queue; -1 when nothing or something else plays. */
+    int currentIndex() const { return index_; }
+    /** The track, the party's track, or the radio station in the form of a track. Null when nothing plays. */
+    Json currentTrack() const;
+    const std::optional<RadioStream> &radio() const { return radio_; }
+
+    /** From 0 to 1. */
+    double volume() const { return volume_; }
+    bool isMuted() const { return local_ && playerPreferences_.muted; }
+    bool isShuffled() const { return local_ && playerPreferences_.shuffle; }
+    RepeatMode repeat() const { return local_ ? playerPreferences_.repeat : RepeatMode::Off; }
+    const AudioPreferences &audioPreferences() const { return audioPreferences_; }
+    const PlayerPreferences &playerPreferences() const { return playerPreferences_; }
+    /**
+     * The settings this player cannot carry out, under the names of the processing order, and
+     * `crossfade`. Loudness normalisation and master gain are left to a player without processing as
+     * one gain that never goes above the original.
+     */
+    std::vector<std::string> unavailableSettings() const;
+
+    /** The processing that the current track asks for; empty when no setting changes the sound. */
+    const std::vector<SoundStage> &sound() const { return sound_; }
+    double normalizationGainDb() const { return normalizationGainDb_; }
+    /** Nothing before the track has been measured. */
+    std::optional<Loudness> loudness(std::string_view track) const { return measurements().find(track); }
+    /** The samples reach the output as the server sent them. */
+    bool isExact() const;
+    /** A screen can draw the sound; never on the exact path, where nothing touches the samples. */
+    bool canAnalyse() const { return abilities_.analysis && isProcessed(); }
+    bool isCrossfading() const { return fade_.has_value(); }
+    double crossfadeProgress() const { return fade_ ? fade_->progress : 0; }
+
+    Signal<const MusicChange &> changed;
+
+private:
+    /** Tells the listeners once what a whole action or event changed, when it is over. */
+    class Update
+    {
+    public:
+        explicit Update(MusicPlayback &playback) : playback_(playback) { ++playback_.updates_; }
+        ~Update() { playback_.endUpdate(); }
+        Update(const Update &) = delete;
+        Update &operator=(const Update &) = delete;
+
+    private:
+        MusicPlayback &playback_;
+    };
+
+    /** An item of the player: the current one, or one that will become it. */
+    struct Item
+    {
+        /** Its place in the queue; -1 once the track has left it, and for what plays beside the queue. */
+        int index = -1;
+        BufferId buffer = 0;
+    };
+
+    struct Fade
+    {
+        ItemId item = 0;
+        milliseconds length{0};
+        /** What had passed of it when `since` began. */
+        milliseconds passed{0};
+        MonotonicTime since{};
+        double progress = 0;
+        bool started = false;
+        bool waiting = false;
+        /** The item is shorter than the fade. */
+        bool ended = false;
+        double duration = 0;
+    };
+
+    struct Party
+    {
+        std::string id;
+        Json track;
+    };
+
+    /** The track of the queue that the party's first track took the place of. */
+    struct OwnTrack
+    {
+        std::string id;
+        double position = 0;
+        bool unrecorded = false;
+    };
+
+    using Action = PlaybackIntent::Action;
+
+    void endUpdate();
+    PlayerHandlers handlers();
+    void started(ItemId id);
+    void settled(ItemId id);
+    void ended(ItemId id, PlayerEnd end);
+    void moved(ItemId id, double position);
+    void durationFound(ItemId id, double duration);
+    void sampleRateFound(ItemId id, int rate);
+    void pausedByPlayer(ItemId id, bool paused);
+    void waitingChanged(ItemId id, bool waiting);
+    void bufferWanted(BufferId id);
+
+    void queueChanged(const QueueChange &change);
+    void queueStarted();
+    void showQueue(Json::Array tracks, int index);
+    void showIndex(int index);
+    void showPlaying(bool playing);
+    void reshuffle();
+
+    /** Whether somebody else has playback and took the intent. */
+    bool offered(Action action, double value = 0, std::optional<int> index = {}) const;
+    bool offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState = false) const;
+
+    std::string trackAt(int index) const;
+    std::string track() const;
+    /** What plays is a radio stream or a party's track, not one of the queue. */
+    bool isBesideQueue() const { return radio_ || party_; }
+    /** The place of the track that plays after this one; -1 where the queue ends. */
+    int following(int index) const;
+
+    void startTrack(int index, double start = 0, bool paused = false);
+    void begin(double start, bool paused);
+    void load(double start);
+    void openTrack(const std::string &track, const std::string &address, double start);
+    PlayerItem newItem(const std::string &track, const std::string &address, double start, int index);
+    void setState(MusicState state);
+    /** Takes over the item that the player has moved on to. */
+    void adopt(ItemId id);
+    void goOn();
+    void release();
+    void leaveRadio();
+    void leaveParty();
+    void fail(std::string message, std::string reason = {});
+    void finish();
+    void applyVolume(double volume);
+    void applyMute();
+    void recordPlay();
+
+    /** Resolves and measures the next tracks, so that they can start without a wait. */
+    void prepareNext();
+    void measure(int index);
+    void measure(const std::string &track, const std::string &address);
+    void measured(const std::string &track, const std::optional<Loudness> &loudness);
+    /** What this device has measured, read from the storage on first use. */
+    LoudnessCache &measurements() const;
+    void extendFollowing();
+    void replanFollowing();
+
+    bool endedEarly();
+    void interrupted(MusicRecovery::Cause cause, double position);
+    /** Asks for the source again: an encode, unless only the address had expired. */
+    void retrySource(double position);
+    void updateStall();
+    void progressed(const std::string &track);
+
+    bool fades() const { return playerPreferences_.crossfadeEnabled && abilities_.secondItem; }
+    void maybeFade();
+    void startFade(int next, const std::string &address);
+    void tickFade();
+    void setFadeLevels();
+    void finishFade();
+    void cancelFade();
+    void pauseFade(bool paused);
+
+    bool isProcessed() const;
+    std::vector<SoundStage> soundOf(const std::string &track) const;
+    /** The gain that a player without processing gets. */
+    double levelOf(const std::string &track) const;
+    void updateSound();
+
+    void changePlayerPreferences(const PlayerPreferences &preferences);
+    void preferencesArrived();
+
+    Loop &loop_;
+    Player &player_;
+    const PlayerAbilities abilities_;
+    Storage &storage_;
+    Log &log_;
+    AudioSettings &settings_;
+    AudioOutputs &outputs_;
+    const Client client_;
+    ApiClient *api_ = nullptr;
+    LoudnessMeter *meter_ = nullptr;
+    PlaybackQueue noQueue_;
+    PlaybackQueue *queue_ = &noQueue_;
+    PlaybackAuthority nobody_;
+    PlaybackAuthority *authority_ = &nobody_;
+
+    int updates_ = 0;
+    MusicChange change_;
+
+    bool local_ = false;
+    std::string platform_;
+    AudioPreferences audioPreferences_;
+    PlayerPreferences playerPreferences_;
+    bool audioPreferencesLoaded_ = false;
+    bool playerPreferencesLoaded_ = false;
+    double volume_ = 1;
+    double speed_ = 1;
+
+    MusicState state_ = MusicState::Idle;
+    std::string errorMessage_;
+    std::string errorReason_;
+    int index_ = -1;
+    std::optional<RadioStream> radio_;
+    std::optional<Party> party_;
+    std::optional<OwnTrack> own_;
+    double position_ = 0;
+    double duration_ = 0;
+    bool paused_ = false;
+    /** The current track has started and is not in the play history. */
+    bool unrecorded_ = false;
+
+    ItemId lastItem_ = 0;
+    /** The item of the current track; 0 until the player has been told to open it. */
+    ItemId current_ = 0;
+    /** The item the player has as its current one, which is the previous track's until the next one opens. */
+    ItemId open_ = 0;
+    /** The player has started the current item, so that its positions and durations count. */
+    bool started_ = false;
+    bool settling_ = false;
+    bool waiting_ = false;
+    std::map<ItemId, Item> items_;
+    /** The items behind the current one, in order. */
+    std::vector<ItemId> following_;
+    /** Counts the loads, so that an answer for an earlier one is dropped. */
+    std::uint64_t load_ = 0;
+    /** The same for the plans of what follows. */
+    std::uint64_t plan_ = 0;
+    /** The queue changes because of this object. */
+    bool changingQueue_ = false;
+
+    std::vector<SoundStage> sound_;
+    double normalizationGainDb_ = 0;
+    int sampleRate_ = 48000;
+    bool exclusive_ = false;
+    mutable std::optional<LoudnessCache> measurements_;
+    std::set<std::string> measuring_;
+
+    std::optional<Fade> fade_;
+    /** The current track has had its fade, or a source for it is being asked for. */
+    bool fadeAsked_ = false;
+    Timer fadeTimer_;
+
+    MusicRecovery recovery_;
+    /** Runs while the track should play, gives no sound, and no recovery is at work. */
+    Timer stall_;
+    /** Where a new source was last asked for, so that the same failure does not ask for ever. */
+    std::optional<double> retriedAt_;
+    /** The address of the interrupted track had expired, which says nothing about its file. */
+    bool addressExpired_ = false;
+    /** Where the current track last ended before its duration. */
+    std::optional<double> earlyEnd_;
+
+    TrackSources sources_;
+    std::optional<PlayerPreferencesSync> preferencesSync_;
+    MusicQueueStore queueStore_;
+    Connection queueChanges_;
+    Connection queueStarts_;
+    /** Ends with each client. */
+    Scope asking_;
+    /** Ends with each meter. */
+    Scope metering_;
+    Scope scope_;
+};
+
+} // namespace baander::client

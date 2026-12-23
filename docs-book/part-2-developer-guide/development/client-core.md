@@ -31,9 +31,32 @@ interface for each of these and hands it over:
 | `WebSocket` | one connection for text messages, with an origin and a size limit |
 | `PinHasher` | Argon2id, for a client that several members share |
 | `Http` | one request at a time, with its head before its body; a body can go to a sink of the app, such as a file or a player's buffer, without passing through the core |
+| `Player` | plays the items that the core names by number, and says which optional abilities it has |
+| `LoudnessMeter` | decodes a track away from the loop's thread and measures it with the core's `measureLoudness()` |
 
 `ui/qt/src/core/bridge` has the Qt client's side, and the conversions between Qt's types and
-the core's. The interface for the player follows with the rules that need it.
+the core's. The player is `MpvMusicPlayer` in `ui/qt/src/playback`.
+
+## The player
+
+The core decides which item plays, which one follows, how loud each is and what happens after
+an interruption. The player opens the items it is told to and reports what becomes of them.
+The core numbers the items, and each event carries the number of its item: an end that arrives
+after the next item was opened changes nothing.
+
+`PlayerAbilities` lists what not every player can do, such as playing one item right after
+another, two at once, or the equalizer. The core reads it once and asks for nothing that is
+missing. Without following items it opens the next one after the end. Without processing it
+passes the loudness on as one gain, and `MusicPlayback::unavailableSettings()` names the
+settings that have no effect. A player for a new platform can therefore start with few abilities.
+
+Media that needs the member's credentials for each request, such as a track the server
+encodes, has no address for the player. The item names a buffer instead. The player asks for
+the buffer's bytes when it opens the item, and the core sends the request and fills it.
+
+In C the player is the table `baander_player`. The app leaves out the functions of abilities that
+its player lacks, and reports with `baander_client_player_event()`. An HTTP request that fills a
+buffer names it: after the head, `http_receive` says whether the body goes into the buffer.
 
 ## Requests
 

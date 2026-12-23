@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -34,10 +35,11 @@ inline std::string_view textOf(baander_bytes bytes)
     return bytes.size == 0 ? std::string_view() : std::string_view(static_cast<const char *>(bytes.data), bytes.size);
 }
 
-/** The app's table, which is not called any more once the client has ended. */
+/** The app's tables, which are not called any more once the client has ended. */
 struct Platform
 {
     baander_platform table{};
+    std::optional<baander_player> player;
     bool ended = false;
     std::int64_t lastId = 0;
     std::set<std::int64_t> openKeys;

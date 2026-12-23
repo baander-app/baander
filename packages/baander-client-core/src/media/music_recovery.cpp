@@ -6,6 +6,15 @@
 
 namespace baander::client {
 
+namespace {
+
+constexpr milliseconds kBudget{120'000};
+constexpr milliseconds kFirstBackoff{1'000};
+constexpr milliseconds kLargestBackoff{15'000};
+constexpr milliseconds kProbe{5'000};
+
+} // namespace
+
 MusicRecovery::MusicRecovery(Loop &loop, Probe probe)
     : loop_(loop)
     , probe_(std::move(probe))
@@ -40,8 +49,8 @@ void MusicRecovery::setLimit(milliseconds limit)
 
 void MusicRecovery::renewBudget()
 {
-    budget_ = timing_.budget;
-    backoff_ = timing_.firstBackoff;
+    budget_ = kBudget;
+    backoff_ = kFirstBackoff;
     limit_ = {};
 }
 
@@ -75,7 +84,7 @@ void MusicRecovery::progressed()
 {
     if (phase_ != Phase::Loading) return;
     spend();
-    setLimit(timing_.step);
+    setLimit(kStep);
 }
 
 void MusicRecovery::cancel()
@@ -109,7 +118,7 @@ bool MusicRecovery::moveTo(double position)
 void MusicRecovery::probe(Cause cause)
 {
     const auto ask = [this, cause] { probe_(scope_.callback([this, cause](bool answers) { answered(cause, answers); })); };
-    enter(Phase::Probing, ask, timing_.probe, [this, cause] { answered(cause, false); });
+    enter(Phase::Probing, ask, kProbe, [this, cause] { answered(cause, false); });
 }
 
 void MusicRecovery::answered(Cause cause, bool answers)
@@ -118,7 +127,7 @@ void MusicRecovery::answered(Cause cause, bool answers)
         outage_ = true;
         wait([this, cause] { probe(cause); });
     } else if (outage_) {
-        backoff_ = timing_.firstBackoff;
+        backoff_ = kFirstBackoff;
         load();
     } else if (cause == Cause::Failure) {
         enter(Phase::None, [this] { sourceFailed(position_); });
@@ -136,7 +145,7 @@ void MusicRecovery::wait(std::function<void()> next)
     // Between half and all of the backoff, so that the players of one server do not all ask at once.
     const auto random = static_cast<std::uint8_t>(loop_.randomBytes(1).front());
     const milliseconds delay = std::min(backoff_ / 2 + backoff_ * random / 510, budget_);
-    backoff_ = std::min(backoff_ * 2, timing_.largestBackoff);
+    backoff_ = std::min(backoff_ * 2, kLargestBackoff);
     enter(Phase::Waiting, nullptr, delay, [this, next = std::move(next)] {
         spend();
         if (budget_ <= milliseconds(0)) giveUp();
@@ -148,7 +157,7 @@ void MusicRecovery::load()
 {
     outage_ = false;
     reloaded_ = true;
-    enter(Phase::Loading, [this] { loadRequested(position_); }, timing_.step, [this] { probe(Cause::Stall); });
+    enter(Phase::Loading, [this] { loadRequested(position_); }, kStep, [this] { probe(Cause::Stall); });
 }
 
 void MusicRecovery::giveUp()

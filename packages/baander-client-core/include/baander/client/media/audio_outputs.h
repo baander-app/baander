@@ -5,6 +5,7 @@
 #include "baander/client/base/scope.h"
 #include "baander/client/base/signal.h"
 #include "baander/client/media/audio_settings.h"
+#include "baander/client/platform/player.h"
 
 #include <functional>
 #include <map>
@@ -12,15 +13,6 @@
 #include <vector>
 
 namespace baander::client {
-
-struct AudioOutput
-{
-    /** The player's name for it, which is the `outputKey` of an assignment; empty for the system default. */
-    std::string name;
-    std::string label;
-
-    friend bool operator==(const AudioOutput &, const AudioOutput &) = default;
-};
 
 /**
  * Where this device plays music: one of the outputs its player found, or the system default. While

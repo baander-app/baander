@@ -39,6 +39,7 @@ add_library(baander-client STATIC
     src/base/uuid.cpp
     src/c/client.cpp
     src/c/interface.cpp
+    src/c/platform_player.cpp
     src/c/platform_services.cpp
     src/live/account_live.cpp
     src/live/families.cpp
@@ -70,6 +71,7 @@ add_library(baander-client STATIC
     src/media/viewing_progress.cpp
     src/members/pin_store.cpp
     src/playback/endpoint_client.cpp
+    src/playback/music_playback.cpp
     src/playback/music_queue_store.cpp
     src/playback/playback_adapter.cpp
     src/playback/playback_authority.cpp
@@ -77,6 +79,7 @@ add_library(baander-client STATIC
     src/playback/recovery_store.cpp
     src/playback/session_client.cpp
     src/playback/song_lookup.cpp
+    src/playback/track_sources.cpp
     src/playback/video_title.cpp
     third_party/qrcodegen/qrcodegen.cpp
 )

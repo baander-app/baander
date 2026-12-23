@@ -65,7 +65,6 @@ struct MusicAudioPreferences
     static MusicAudioPreferences fromPayload(const QJsonObject &payload);
     QJsonObject toPayload() const;
     client::AudioPreferences toCore() const;
-    QStringList unavailableSettings() const;
 
     bool operator==(const MusicAudioPreferences &other) const = default;
 };
@@ -83,6 +82,8 @@ struct PlayerPreferences
 
     static PlayerPreferences defaults();
     static PlayerPreferences fromPayload(const QJsonObject &payload);
+    static PlayerPreferences fromCore(const client::PlayerPreferences &preferences);
+    client::PlayerPreferences toCore() const;
     /** The fields this client changes; the server's payload has more. */
     QJsonObject toPayload() const;
 

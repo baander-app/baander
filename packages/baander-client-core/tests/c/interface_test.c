@@ -273,7 +273,82 @@ static int32_t key_remove(void *context, int32_t store, baander_bytes name, baan
 
 /* What the test does with the app. */
 
-static struct app *started(void)
+static void http_receive(void *context, int64_t id, int32_t into_buffer)
+{
+    (void)context;
+    (void)id;
+    (void)into_buffer;
+}
+
+static int32_t player_open(void *context, const baander_player_item *item, int32_t paused, baander_output *output)
+{
+    (void)context;
+    (void)item;
+    (void)paused;
+    baander_output_write(output, bytes("There is no sound card."));
+    return BAANDER_FAILED;
+}
+
+static void player_item(void *context, int64_t id)
+{
+    (void)context;
+    (void)id;
+}
+
+static void player_item_switch(void *context, int64_t id, int32_t on)
+{
+    (void)context;
+    (void)id;
+    (void)on;
+}
+
+static void player_item_value(void *context, int64_t id, double value)
+{
+    (void)context;
+    (void)id;
+    (void)value;
+}
+
+static double player_position(void *context, int64_t id)
+{
+    (void)context;
+    (void)id;
+    return 0;
+}
+
+static void player_value(void *context, double value)
+{
+    (void)context;
+    (void)value;
+}
+
+static void player_switch(void *context, int32_t on)
+{
+    (void)context;
+    (void)on;
+}
+
+/* What a player with no abilities needs. */
+static baander_player smallest_player(void)
+{
+    baander_player player;
+    memset(&player, 0, sizeof(player));
+    player.size = sizeof(player);
+    player.open = player_open;
+    player.close = player_item;
+    player.set_paused = player_item_switch;
+    player.seek = player_item_value;
+    player.position = player_position;
+    player.set_level = player_item_value;
+    player.set_volume = player_value;
+    player.set_muted = player_switch;
+    player.set_speed = player_value;
+    player.end_buffer = player_item_switch;
+    player.drop_buffer = player_item;
+    return player;
+}
+
+static struct app *started_with(const baander_player *player)
 {
     baander_platform platform;
     struct app *app = calloc(1, sizeof(struct app));
@@ -303,11 +378,18 @@ static struct app *started(void)
     platform.key_sign = key_sign;
     platform.key_close = key_close;
     platform.key_remove = key_remove;
+    platform.http_receive = http_receive;
+    platform.player = player;
     app->now = 1000;
     app->wake = BAANDER_NEVER;
     app->client = baander_client_create(&platform);
     if (app->client == NULL) abort();
     return app;
+}
+
+static struct app *started(void)
+{
+    return started_with(NULL);
 }
 
 static void run(struct app *app)
@@ -500,6 +582,26 @@ static void an_event_ends_the_client(void)
     finish(app);
 }
 
+static void an_app_has_a_player(void)
+{
+    const baander_player player = smallest_player();
+    struct app *app = started_with(&player);
+    baander_audio_output output;
+    output.name = bytes("hdmi");
+    output.label = bytes("Television");
+    CHECK(baander_client_player_event(app->client, BAANDER_ITEM_STARTED, 1, 0) == BAANDER_DONE);
+    CHECK(baander_client_player_event(app->client, BAANDER_ITEM_ENDED, 1, BAANDER_END_FAILED) == BAANDER_DONE);
+    CHECK(baander_client_player_event(app->client, 0, 1, 0) == BAANDER_MISSING);
+    CHECK(baander_client_player_outputs(app->client, &output, 1) == BAANDER_DONE);
+    run(app);
+    finish(app);
+
+    app = started();
+    CHECK(baander_client_player_event(app->client, BAANDER_ITEM_STARTED, 1, 0) == BAANDER_MISSING);
+    CHECK(baander_client_player_outputs(app->client, &output, 1) == BAANDER_MISSING);
+    finish(app);
+}
+
 int main(void)
 {
     CHECK(baander_client_interface() == BAANDER_CLIENT_INTERFACE);
@@ -507,6 +609,7 @@ int main(void)
     a_malformed_message_fails_with_its_id();
     the_app_answers_when_it_likes();
     an_event_ends_the_client();
+    an_app_has_a_player();
     if (failures > 0) printf("%d checks failed\n", failures);
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "c/platform_player.h"
 #include "c/platform_services.h"
 
 #include "baander/client/app/personal_client.h"
@@ -35,6 +36,8 @@ public:
     baander::client::c::PlatformHttp &http() { return http_; }
     baander::client::c::PlatformWebSocket &webSocket() { return webSocket_; }
     baander::client::Storage &storage() { return storage_; }
+    /** Null for an app that plays nothing. */
+    baander::client::c::PlatformPlayer *player() { return player_ ? &*player_ : nullptr; }
     const std::vector<std::unique_ptr<baander::client::c::PlatformKeyStore>> &keyStores() const { return keyStores_; }
     baander::client::Registry &registry() { return registry_; }
     baander::client::Loop &loop() { return loop_; }
@@ -65,6 +68,7 @@ private:
     baander::client::c::PlatformHttp http_;
     baander::client::c::PlatformWebSocket webSocket_;
     baander::client::c::PlatformStorage storage_;
+    std::optional<baander::client::c::PlatformPlayer> player_;
     std::vector<std::unique_ptr<baander::client::c::PlatformKeyStore>> keyStores_;
     /** Made by the first run. It goes after the names, which refer to it. */
     std::optional<baander::client::PersonalClient> person_;

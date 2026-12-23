@@ -3,7 +3,6 @@
 #include "core/bridge/convert.h"
 #include "core/bridge/qt_loop_host.h"
 
-#include <QPointer>
 #include <QTimeZone>
 
 #include <chrono>
@@ -76,17 +75,6 @@ ApiRequest jsonRequest(QByteArray method, const QString &path, const QJsonObject
     return request;
 }
 
-/** Hands the body of a stream's answer to the stream. */
-class StreamSink final : public QtHttpSink
-{
-public:
-    explicit StreamSink(std::function<void(const QByteArray &)> received) : received_(std::move(received)) {}
-    void write(const QByteArray &bytes) override { received_(bytes); }
-
-private:
-    std::function<void(const QByteArray &)> received_;
-};
-
 } // namespace
 
 client::Tokens tokensToCore(const TokenPair &tokens)
@@ -107,11 +95,6 @@ TokenPair tokensToQt(const client::Tokens &tokens)
         .expiresAt = tokens.expiresAt ? timeToQt(*tokens.expiresAt) : QDateTime(),
         .scope = toQt(tokens.scope),
     };
-}
-
-ApiStream::~ApiStream()
-{
-    if (cancel_) cancel_();
 }
 
 QString ApiResponse::oauthError() const
@@ -235,23 +218,6 @@ void ApiClient::putJson(const QString &path, const QJsonObject &body, Callback c
 void ApiClient::checkLive(std::function<void(bool live)> done)
 {
     client_.checkLive(std::move(done));
-}
-
-std::unique_ptr<ApiStream> ApiClient::stream(const QString &path)
-{
-    std::unique_ptr<ApiStream> stream(new ApiStream);
-    client::ApiRequest request;
-    request.path = toCore(path);
-    request.headers = {{"Accept", "*/*"}};
-    request.sink = std::make_shared<StreamSink>([target = stream.get()](const QByteArray &bytes) { emit target->received(bytes); });
-    QMetaObject::invokeMethod(stream.get(), [self = QPointer(this), target = stream.get(), request = std::move(request)] {
-        if (!self) return;
-        const auto id = self->client_.send(request, [target](const client::ApiAnswer &answer) { emit target->finished(responseToQt(answer)); });
-        target->cancel_ = [self, id] {
-            if (self) self->client_.cancel(id);
-        };
-    }, Qt::QueuedConnection);
-    return stream;
 }
 
 void ApiClient::tokenRequest(const QJsonObject &parameters, Callback callback)

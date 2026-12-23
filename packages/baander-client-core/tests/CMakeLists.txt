@@ -50,13 +50,18 @@ add_executable(baander_client_tests
     media/viewing_progress_test.cpp
     media/viewing_test.cpp
     members/pin_store_test.cpp
+    platform/player_test.cpp
     playback/endpoint_client_test.cpp
+    playback/music_interruption_test.cpp
+    playback/music_playback_test.cpp
     playback/music_queue_store_test.cpp
+    playback/music_sound_test.cpp
     playback/playback_authority_test.cpp
     playback/playback_queue_test.cpp
     playback/recovery_store_test.cpp
     playback/session_client_test.cpp
     playback/song_lookup_test.cpp
+    playback/track_sources_test.cpp
     playback/video_title_test.cpp
 )
 target_link_libraries(baander_client_tests PRIVATE baander::client)

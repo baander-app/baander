@@ -1,18 +1,16 @@
 #pragma once
 
-#include "core/api_client.h"
 #include "playback/audio_settings.h"
 
 #include "baander/client/media/audio_outputs.h"
 
-#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QVariantList>
 
 namespace baander::playback {
 
-/** The client core's AudioOutputs for QML, with the outputs that mpv finds. */
+/** The client core's AudioOutputs for QML. */
 class AudioOutputs : public QObject
 {
     Q_OBJECT
@@ -25,16 +23,9 @@ class AudioOutputs : public QObject
     Q_PROPERTY(QString deviceId READ deviceId NOTIFY deviceIdChanged)
 
 public:
-    AudioOutputs(AudioSettings *settings, QObject *parent = nullptr);
+    explicit AudioOutputs(AudioSettings *settings, QObject *parent = nullptr);
 
-    void setApiClient(core::ApiClient *api);
-    void restore(const QJsonObject &state);
-    QJsonObject state() const;
-    /** mpv's `audio-device-list`, limited to the outputs of one mpv audio driver. */
-    void setDevices(const QVariantList &devices, const QString &driver);
-    bool isKnown() const { return outputs_.isKnown(); }
-    /** The value for mpv's `audio-device`; empty for the system default. */
-    QString device() const;
+    client::AudioOutputs &coreOutputs() { return outputs_; }
 
     QVariantList available() const;
     QString selected() const;
@@ -55,7 +46,6 @@ signals:
 
 private:
     client::AudioOutputs outputs_;
-    QMetaObject::Connection apiDestroyed_;
     client::Scope scope_;
 };
 

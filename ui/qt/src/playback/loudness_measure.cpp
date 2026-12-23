@@ -2,12 +2,6 @@
 
 #include "core/bridge/convert.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QSaveFile>
-#include <QStandardPaths>
-
 #include <vector>
 
 #ifdef BAANDER_QT_HAVE_FFMPEG
@@ -196,91 +190,5 @@ LoudnessMeasurement FfmpegLoudnessMeasurer::measure(const QString &)
 }
 
 #endif
-
-LoudnessCache::LoudnessCache(QString path)
-    : path_(std::move(path))
-{
-    if (path_.isEmpty()) path_ = defaultPath();
-    load();
-}
-
-QString LoudnessCache::defaultPath()
-{
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-        .filePath(QStringLiteral("loudness-cache.json"));
-}
-
-bool LoudnessCache::load(QString *error)
-{
-    entries_ = {};
-    if (path_.isEmpty() || !QFileInfo::exists(path_)) {
-        if (error != nullptr) error->clear();
-        return true;
-    }
-    QFile file(path_);
-    if (!file.open(QIODevice::ReadOnly)) {
-        if (error != nullptr) *error = QStringLiteral("Could not read the loudness cache %1.").arg(path_);
-        return false;
-    }
-    const auto stored = client::Json::parse(core::bytesToCore(file.readAll()));
-    if (!stored || !stored->isObject()) {
-        if (error != nullptr) *error = QStringLiteral("The loudness cache %1 is malformed.").arg(path_);
-        return false;
-    }
-    entries_ = client::LoudnessCache(*stored);
-    if (error != nullptr) error->clear();
-    return true;
-}
-
-bool LoudnessCache::save(QString *error) const
-{
-    if (path_.isEmpty()) {
-        if (error != nullptr) *error = QStringLiteral("The loudness cache has no path.");
-        return false;
-    }
-    const QFileInfo info(path_);
-    if (!QDir().mkpath(info.absolutePath())) {
-        if (error != nullptr) *error = QStringLiteral("Could not create the loudness cache directory.");
-        return false;
-    }
-    QSaveFile file(path_);
-    if (!file.open(QIODevice::WriteOnly)) {
-        if (error != nullptr) *error = QStringLiteral("Could not write the loudness cache %1.").arg(path_);
-        return false;
-    }
-    file.write(core::bytesToQt(entries_.toJson().dump()));
-    if (!file.commit()) {
-        if (error != nullptr) *error = QStringLiteral("Could not commit the loudness cache %1.").arg(path_);
-        return false;
-    }
-    if (error != nullptr) error->clear();
-    return true;
-}
-
-std::optional<LoudnessMeasurement> LoudnessCache::measurement(const QString &trackId) const
-{
-    const auto found = entries_.find(core::toCore(trackId));
-    return found ? std::optional(LoudnessMeasurement::fromCore(found)) : std::nullopt;
-}
-
-void LoudnessCache::store(const QString &trackId, const LoudnessMeasurement &measurement)
-{
-    auto loudness = measurement.toCore();
-    if (trackId.isEmpty() || !loudness) return;
-    entries_.store(core::toCore(trackId), *std::move(loudness));
-    save();
-}
-
-void LoudnessCache::remove(const QString &trackId)
-{
-    if (entries_.remove(core::toCore(trackId))) save();
-}
-
-void LoudnessCache::clear()
-{
-    if (entries_.size() == 0) return;
-    entries_ = {};
-    save();
-}
 
 } // namespace baander::playback

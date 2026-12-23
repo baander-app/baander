@@ -15,44 +15,9 @@ AudioOutputs::AudioOutputs(AudioSettings *settings, QObject *parent)
     scope_.connect(outputs_.returned, [this](const std::string &label) { emit returned(core::toQt(label)); });
 }
 
-void AudioOutputs::setApiClient(core::ApiClient *api)
-{
-    disconnect(apiDestroyed_);
-    outputs_.setApiClient(api == nullptr ? nullptr : &api->coreClient());
-    if (api != nullptr) apiDestroyed_ = connect(api, &QObject::destroyed, this, [this] { outputs_.setApiClient(nullptr); });
-}
-
 void AudioOutputs::setDeviceId(const QString &deviceId)
 {
     outputs_.setDeviceId(core::toCore(deviceId));
-}
-
-void AudioOutputs::restore(const QJsonObject &state)
-{
-    outputs_.restore(core::jsonToCore(state));
-}
-
-QJsonObject AudioOutputs::state() const
-{
-    return core::objectToQt(outputs_.state());
-}
-
-void AudioOutputs::setDevices(const QVariantList &devices, const QString &driver)
-{
-    std::vector<client::AudioOutput> outputs;
-    for (const QVariant &value : devices) {
-        const QVariantMap device = value.toMap();
-        const QString name = device.value(QStringLiteral("name")).toString();
-        if (!name.startsWith(driver + QLatin1Char('/'))) continue;
-        const QString description = device.value(QStringLiteral("description")).toString();
-        outputs.push_back({.name = core::toCore(name), .label = core::toCore(description.isEmpty() ? name : description)});
-    }
-    outputs_.setAvailable(std::move(outputs));
-}
-
-QString AudioOutputs::device() const
-{
-    return core::toQt(outputs_.output());
 }
 
 QVariantList AudioOutputs::available() const

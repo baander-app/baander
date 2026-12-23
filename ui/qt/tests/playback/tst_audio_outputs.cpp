@@ -145,59 +145,6 @@ private slots:
         QCOMPARE(lost.count(), 1);
     }
 
-    void aProfileChosenByHandStaysUntilTheOutputChanges()
-    {
-        OutputFixture fixture;
-        fixture.engine.setAccount(kAccount);
-        fixture.engine.followAudioOutputs();
-        fixture.plug(true);
-        AudioSettings &settings = *fixture.engine.audioSettings();
-        fixture.engine.audioOutputs()->select(kHeadphones);
-        QTRY_COMPARE(settings.profileId(), u"profile-desk"_s);
-
-        settings.useProfile(u"profile-tv"_s, settingsWithGain(5).toVariantMap());
-        const qsizetype before = fixture.server.http.requests().size();
-        fixture.engine.refreshPreferences();
-        QTRY_VERIFY(fixture.server.http.requests().size() >= before + 5);
-        QTest::qWait(50);
-        QCOMPARE(settings.profileId(), u"profile-tv"_s);
-
-        // A change of the assigned profile elsewhere reaches the listener with the next reload.
-        settings.useProfile(u"profile-desk"_s, settingsWithGain(2).toVariantMap());
-        fixture.profileGain = 6;
-        fixture.engine.refreshPreferences();
-        QTRY_COMPARE(fixture.heardGain(), 6.0);
-    }
-
-    void theChoiceComesBackBeforeTheFirstTrackPlays()
-    {
-        QTemporaryDir directory;
-        {
-            OutputFixture fixture;
-            fixture.engine.setQueueDirectory(directory.path());
-            fixture.engine.setAccount(kAccount);
-            fixture.engine.followAudioOutputs();
-            fixture.plug(true);
-            fixture.engine.audioOutputs()->select(kHeadphones);
-            fixture.engine.setAccount({});
-            QCOMPARE(fixture.playingOn(), u"auto"_s);
-        }
-        OutputFixture fixture;
-        fixture.engine.setQueueDirectory(directory.path());
-        fixture.mainBackend->properties.insert(u"audio-device-list"_s, devices(true));
-        fixture.engine.setAccount(kAccount);
-        QCOMPARE(fixture.engine.audioOutputs()->selectedLabel(), u"Headphones"_s);
-        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
-        QTRY_COMPARE(fixture.mainBackend->loadCount, 1);
-        QCOMPARE(fixture.playingOn(), kHeadphones);
-        QTRY_COMPARE(fixture.heardGain(), 2.0);
-
-        // TV mode plays the box's own output.
-        fixture.engine.setLocalPlayback(false);
-        QCOMPARE(fixture.playingOn(), u"auto"_s);
-        QCOMPARE(fixture.engine.audioOutputs()->selected(), QString());
-        fixture.engine.stop();
-    }
 };
 
 QTEST_GUILESS_MAIN(AudioOutputsTest)

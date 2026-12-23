@@ -8,8 +8,6 @@
 #include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
-#include <QTcpServer>
-#include <QTcpSocket>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -154,114 +152,6 @@ private slots:
         server.reset();
         check();
         QTRY_COMPARE(answers, (QList<bool>{true, false, false, false}));
-    }
-
-    void streamsOnlyTheBodyOfASuccessfulAnswer()
-    {
-        QTemporaryDir directory;
-        FileKeyStore store(directory.path());
-        LocalHttpServer server;
-        const QByteArray track(300'000, 't');
-        server.setHandler([&server, &track](const LocalHttpServer::Request &) {
-            if (server.requests().size() == 1) {
-                return LocalHttpServer::Response{
-                    400, {{"DPoP-Nonce", "nonce-1"}, {"Content-Type", "application/json"}}, "{\"error\":\"use_dpop_nonce\"}"};
-            }
-            return LocalHttpServer::Response{200, {{"Content-Type", "audio/ogg"}}, track};
-        });
-        ApiClient client;
-        client.setBaseUrl(server.baseUrl());
-        client.setDpopKey(store.create(u"member-e"_s));
-        TokenPair tokens;
-        tokens.accessToken = u"access"_s;
-        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
-        client.setTokens(tokens);
-
-        QByteArray received;
-        QList<ApiResponse> answers;
-        const auto stream = client.stream(u"/api/stream/track?id=song-1"_s);
-        connect(stream.get(), &ApiStream::received, this, [&](const QByteArray &bytes) { received += bytes; });
-        connect(stream.get(), &ApiStream::finished, this, [&](const ApiResponse &response) { answers.append(response); });
-        QTRY_COMPARE(answers.size(), 1);
-        QVERIFY(answers.first().ok);
-        QVERIFY(answers.first().body.isEmpty());
-        QCOMPARE(received, track);
-        QCOMPARE(server.requests().size(), 2);
-        QVERIFY(server.requests().at(0).headers.value("dpop") != server.requests().at(1).headers.value("dpop"));
-        QCOMPARE(server.requests().at(1).headers.value("accept"), QByteArrayLiteral("*/*"));
-    }
-
-    void aRefusedStreamArrivesWholeAndADestroyedOneNotAtAll()
-    {
-        QTemporaryDir directory;
-        FileKeyStore store(directory.path());
-        LocalHttpServer server;
-        server.setHandler([](const LocalHttpServer::Request &) {
-            return LocalHttpServer::Response{503, {{"Retry-After", "7"}, {"Content-Type", "application/json"}},
-                                             "{\"error\":\"busy\"}"};
-        });
-        ApiClient client;
-        client.setBaseUrl(server.baseUrl());
-        client.setDpopKey(store.create(u"member-f"_s));
-        TokenPair tokens;
-        tokens.accessToken = u"access"_s;
-        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
-        client.setTokens(tokens);
-
-        int parts = 0;
-        QList<ApiResponse> answers;
-        const auto listen = [&](const ApiStream &stream) {
-            connect(&stream, &ApiStream::received, this, [&] { ++parts; });
-            connect(&stream, &ApiStream::finished, this, [&](const ApiResponse &response) { answers.append(response); });
-        };
-        const auto stream = client.stream(u"/api/stream/track?id=song-1"_s);
-        listen(*stream);
-        auto dropped = client.stream(u"/api/stream/track?id=song-2"_s);
-        listen(*dropped);
-        dropped.reset();
-        QTRY_COMPARE(answers.size(), 1);
-        QTest::qWait(50);
-        QCOMPARE(answers.size(), 1);
-        QCOMPARE(parts, 0);
-        QCOMPARE(answers.first().status, 503);
-        QCOMPARE(answers.first().oauthError(), u"busy"_s);
-        QCOMPARE(server.requests().size(), 1);
-    }
-
-    void aStreamDroppedInsideItsBodyClosesTheConnection()
-    {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-        bool closed = false;
-        connect(&server, &QTcpServer::newConnection, this, [&] {
-            QTcpSocket *socket = server.nextPendingConnection();
-            connect(socket, &QTcpSocket::readyRead, socket, [socket] {
-                if (!socket->readAll().contains("\r\n\r\n")) return;
-                socket->write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npart");
-            });
-            connect(socket, &QTcpSocket::disconnected, this, [&closed] { closed = true; });
-        });
-        QTemporaryDir directory;
-        FileKeyStore store(directory.path());
-        ApiClient client;
-        client.setBaseUrl(QUrl(u"http://127.0.0.1:%1"_s.arg(server.serverPort())));
-        client.setDpopKey(store.create(u"member-g"_s));
-        TokenPair tokens;
-        tokens.accessToken = u"access"_s;
-        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
-        client.setTokens(tokens);
-
-        QByteArray received;
-        int answers = 0;
-        auto stream = client.stream(u"/api/stream/track?id=song-1"_s);
-        connect(stream.get(), &ApiStream::received, this, [&](const QByteArray &bytes) {
-            received += bytes;
-            stream.reset();
-        });
-        connect(stream.get(), &ApiStream::finished, this, [&] { ++answers; });
-        QTRY_VERIFY(closed);
-        QCOMPARE(received, "part");
-        QCOMPARE(answers, 0);
     }
 
     void aRefusalCarriesTheServersReason()

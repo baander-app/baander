@@ -107,12 +107,6 @@ client::AudioPreferences MusicAudioPreferences::toCore() const
     return client::AudioPreferences::fromPayload(core::jsonToCore(toPayload()));
 }
 
-QStringList MusicAudioPreferences::unavailableSettings() const
-{
-    // Every processing stage has a lavfi implementation in MusicEngine.
-    return {};
-}
-
 PlayerPreferences PlayerPreferences::defaults()
 {
     return {};
@@ -120,7 +114,11 @@ PlayerPreferences PlayerPreferences::defaults()
 
 PlayerPreferences PlayerPreferences::fromPayload(const QJsonObject &payload)
 {
-    const auto preferences = client::PlayerPreferences::fromPayload(core::jsonToCore(payload));
+    return fromCore(client::PlayerPreferences::fromPayload(core::jsonToCore(payload)));
+}
+
+PlayerPreferences PlayerPreferences::fromCore(const client::PlayerPreferences &preferences)
+{
     return {.crossfadeEnabled = preferences.crossfadeEnabled,
             .crossfadeDuration = preferences.crossfadeDuration,
             .volume = preferences.volume,
@@ -130,16 +128,20 @@ PlayerPreferences PlayerPreferences::fromPayload(const QJsonObject &payload)
             .shuffle = preferences.shuffle};
 }
 
+client::PlayerPreferences PlayerPreferences::toCore() const
+{
+    return {.crossfadeEnabled = crossfadeEnabled,
+            .crossfadeDuration = crossfadeDuration,
+            .volume = volume,
+            .muted = muted,
+            .replayGainEnabled = replayGainEnabled,
+            .repeat = client::repeatModeFromName(core::toCore(repeat)),
+            .shuffle = shuffle};
+}
+
 QJsonObject PlayerPreferences::toPayload() const
 {
-    return core::objectToQt(client::PlayerPreferences{.crossfadeEnabled = crossfadeEnabled,
-                                                      .crossfadeDuration = crossfadeDuration,
-                                                      .volume = volume,
-                                                      .muted = muted,
-                                                      .replayGainEnabled = replayGainEnabled,
-                                                      .repeat = client::repeatModeFromName(core::toCore(repeat)),
-                                                      .shuffle = shuffle}
-                                .toPayload());
+    return core::objectToQt(toCore().toPayload());
 }
 
 } // namespace baander::playback

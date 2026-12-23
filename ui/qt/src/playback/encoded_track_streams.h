@@ -1,70 +1,66 @@
 #pragma once
 
-#include "core/api_client.h"
+#include "core/bridge/qt_http.h"
 #include "playback/media_backend.h"
 
-#include <QList>
+#include "baander/client/platform/player.h"
+
+#include <QHash>
 #include <QMutex>
 #include <QObject>
-#include <QPointer>
 #include <QString>
 
 #include <memory>
-#include <optional>
 
 namespace baander::playback {
 
 /**
- * Plays tracks the server encodes. `/api/stream/track?format=` takes the member's token and a new
- * DPoP proof with every request, which mpv cannot make, so the client requests the track itself and
- * writes the body to a temporary file that mpv reads while it grows. A running encode has no byte
- * ranges; once the file is complete, mpv can seek in all of it.
+ * The player's buffers for media that the client core requests, such as a track the server encodes.
+ * Each is a temporary file that mpv reads through a URL while it grows. Media that is still arriving
+ * has no byte ranges; once the file is complete, mpv can seek in all of it.
  */
 class EncodedTrackStreams : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit EncodedTrackStreams(QObject *parent = nullptr);
+    explicit EncodedTrackStreams(QObject *parent = nullptr) : QObject(parent) {}
     ~EncodedTrackStreams() override;
 
     /** The URL a backend opens. `whole` waits for the complete file, which a start position needs. */
-    static QString url(const QString &trackId, bool whole = false);
+    static QString url(client::BufferId id, bool whole = false);
     static bool handles(const QString &url);
 
-    void setApiClient(core::ApiClient *api);
-    /** Asks for tracks as part of this party from now on; an empty one asks for the member alone. */
-    void setParty(const QString &party);
+    /** Makes the buffer, unless it exists, so that its URL can be opened. */
+    void add(client::BufferId id);
     /** Opens a URL from url(). Called on a backend thread. */
     std::shared_ptr<MediaByteStream> open(const QString &url);
-
-    bool isComplete(const QString &trackId) const;
-    /** The answer that ended the track's request, while the track is failed. */
-    std::optional<core::ApiResponse> failure(const QString &trackId) const;
-    /** Drops what was received of a track, so opening it again requests it again. */
-    void forget(const QString &trackId);
+    /** Takes a body from now on, in place of what the buffer has. */
+    std::shared_ptr<core::QtHttpSink> fill(client::BufferId id);
+    void end(client::BufferId id, bool whole);
+    /** Ends what reads the buffer, unless it is complete. */
+    void drop(client::BufferId id);
     void clear();
 
 signals:
-    /** Bytes arrived, or the server asked to wait for a free encoding slot. */
-    void progressed(const QString &trackId);
+    /** A backend has opened the buffer for the first time. */
+    void wanted(client::BufferId id);
+    void grew(client::BufferId id);
+    /** The buffer could not be stored. */
+    void failed(client::BufferId id);
 
 private:
-    struct Transfer;
+    struct Buffer;
     class Reader;
-    using TransferPtr = std::shared_ptr<Transfer>;
+    class Sink;
+    using BufferPtr = std::shared_ptr<Buffer>;
 
-    TransferPtr find(const QString &trackId) const;
-    void request(const TransferPtr &transfer);
-    void receive(const TransferPtr &transfer, const QByteArray &bytes);
-    void finish(const TransferPtr &transfer, const core::ApiResponse &response);
-    void dropOldTransfers();
+    BufferPtr find(client::BufferId id) const;
+    void write(const BufferPtr &buffer, const QByteArray &bytes);
 
-    QPointer<core::ApiClient> api_;
-    QString party_;
-    /** Guards `transfers_`, which open() changes on a backend thread. */
+    /** Guards `buffers_`, which open() reads on a backend thread. */
     mutable QMutex mutex_;
-    QList<TransferPtr> transfers_;
+    QHash<client::BufferId, BufferPtr> buffers_;
 };
 
 } // namespace baander::playback

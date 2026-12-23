@@ -39,6 +39,17 @@ bool looksUnreachable(const QString &error)
 
 } // namespace
 
+QString AppOptions::defaultAudioDriver()
+{
+#if defined(Q_OS_WIN)
+    return QStringLiteral("wasapi");
+#elif defined(Q_OS_MACOS)
+    return QStringLiteral("coreaudio");
+#else
+    return QStringLiteral("pipewire");
+#endif
+}
+
 AppOptions AppOptions::fromBoxConfig(const core::BoxConfig &config, const QString &dataDirectory)
 {
     AppOptions options;
@@ -121,6 +132,7 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     musicEngine_.setLoudnessCachePath(options_.loudnessCachePath.isEmpty()
                                           ? QDir(dataDirectory).filePath(QStringLiteral("loudness-cache.json"))
                                           : options_.loudnessCachePath);
+    musicEngine_.setAudioDriver(options_.audioDriver);
     if (options_.musicBackendFactory) musicEngine_.setBackendFactory(options_.musicBackendFactory);
     if (options_.videoBackendFactory) videoEngine_.setBackendFactory(options_.videoBackendFactory);
     videoEngine_.setInputConfPath(playback::defaultMpvInputConfPath());

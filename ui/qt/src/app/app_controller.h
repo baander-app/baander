@@ -81,11 +81,14 @@ struct AppOptions
     std::function<std::unique_ptr<playback::MediaBackend>()> musicBackendFactory;
     std::function<std::unique_ptr<playback::MediaBackend>()> videoBackendFactory;
     QString loudnessCachePath;
+    /** The mpv audio driver for music, whose devices are the outputs to choose from; the system's by default. */
+    QString audioDriver = defaultAudioDriver();
     QString cecDevicePath;
     QString cecPhysicalAddress;
     std::function<std::unique_ptr<input::CecDevice>()> cecDeviceFactory;
     std::function<std::unique_ptr<input::GamepadSource>()> gamepadSourceFactory;
 
+    static QString defaultAudioDriver();
     static AppOptions fromBoxConfig(const core::BoxConfig &config, const QString &dataDirectory = {});
 };
 

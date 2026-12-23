@@ -22,10 +22,9 @@ qt_add_library(playback STATIC
     audio_outputs.cpp audio_outputs.h
     audio_analysis.cpp audio_analysis.h
     encoded_track_streams.cpp encoded_track_streams.h
-    queue_navigation.cpp queue_navigation.h
-    music_recovery.cpp music_recovery.h
-    player_preferences_sync.cpp player_preferences_sync.h
-    music_queue_store.cpp music_queue_store.h
+    mpv_music_player.cpp mpv_music_player.h
+    background_loudness_meter.cpp background_loudness_meter.h
+    music_storage.cpp music_storage.h
     music_engine.cpp music_engine.h
     party_sync.cpp party_sync.h
 )

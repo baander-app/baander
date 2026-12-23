@@ -112,6 +112,11 @@ void ApiClient::cancel(RequestId id)
     requests_.erase(id);
 }
 
+Connection ApiClient::cancelAtEnd(RequestId id)
+{
+    return Connection(scope_.callback([this, id] { cancel(id); }));
+}
+
 ApiClient::RequestPtr ApiClient::find(RequestId id) const
 {
     const auto found = requests_.find(id);

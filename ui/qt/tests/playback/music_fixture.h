@@ -196,6 +196,7 @@ struct MusicFixture
             secondaryBackend = secondFake.get();
             engine.setCrossfadeBackend(std::move(secondFake));
         }
+        engine.setAudioDriver(QStringLiteral("pipewire"));
         engine.setMpvOptionOverrides({{QStringLiteral("ao"), QStringLiteral("null")}});
         engine.setApiClient(&api);
     }

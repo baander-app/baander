@@ -2,7 +2,6 @@
 
 #include "baander/client/media/loudness.h"
 
-#include <QMetaType>
 #include <QString>
 
 #include <optional>
@@ -44,28 +43,4 @@ public:
     LoudnessMeasurement measure(const QString &url) override;
 };
 
-/** The client core's LoudnessCache in a file of this device. */
-class LoudnessCache
-{
-public:
-    explicit LoudnessCache(QString path = {});
-
-    static QString defaultPath();
-
-    QString path() const { return path_; }
-    bool load(QString *error = nullptr);
-    bool save(QString *error = nullptr) const;
-    std::optional<LoudnessMeasurement> measurement(const QString &trackId) const;
-    void store(const QString &trackId, const LoudnessMeasurement &measurement);
-    void remove(const QString &trackId);
-    void clear();
-    int count() const { return static_cast<int>(entries_.size()); }
-
-private:
-    QString path_;
-    client::LoudnessCache entries_;
-};
-
 } // namespace baander::playback
-
-Q_DECLARE_METATYPE(baander::playback::LoudnessMeasurement)

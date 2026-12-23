@@ -97,6 +97,8 @@ public:
     RequestId checkLive(std::function<void(bool live)> callback);
     /** No callback follows, and an unknown or finished request is ignored. */
     void cancel(RequestId id);
+    /** Cancels the request when the connection goes, which may be after this client has gone. */
+    [[nodiscard]] Connection cancelAtEnd(RequestId id);
 
     /** Emitted before the requests that waited for the new tokens are sent. */
     Signal<> tokensChanged;

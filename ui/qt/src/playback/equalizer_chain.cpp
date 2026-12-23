@@ -1,7 +1,5 @@
 #include "playback/equalizer_chain.h"
 
-#include "baander/client/media/equalizer_chain.h"
-
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -78,24 +76,23 @@ std::optional<QList<FilterCommand>> EqualizerChain::commandsBetween(const QStrin
     return commands;
 }
 
-FilterGraph EqualizerChain::build(const MusicAudioPreferences &preferences,
-                                  const std::optional<LoudnessMeasurement> &measurement,
-                                  double sampleRate, double playbackVolumePercent)
+FilterGraph EqualizerChain::graphOf(QStringList filters)
 {
-    const client::AudioPreferences settings = preferences.toCore();
-    const auto loudness = measurement ? measurement->toCore() : std::nullopt;
-    FilterGraph graph;
-    graph.normalizationGainDb = client::normalizationGainDb(settings, loudness);
+    const QString lavfi = filters.join(QLatin1Char(','));
+    return {.lavfi = lavfi, .mpvAudioFilter = QStringLiteral("@baander:lavfi=[%1]").arg(lavfi), .stages = std::move(filters)};
+}
+
+FilterGraph EqualizerChain::build(const std::vector<client::SoundStage> &stages)
+{
+    QStringList filters;
     bool stereo = false;
-    for (const client::SoundStage &stage : client::soundStages(settings, loudness, sampleRate, playbackVolumePercent)) {
+    for (const client::SoundStage &stage : stages) {
         if (std::holds_alternative<client::ChannelMatrix>(stage) && !std::exchange(stereo, true)) {
-            graph.stages.append(QStringLiteral("aformat=channel_layouts=stereo"));
+            filters.append(QStringLiteral("aformat=channel_layouts=stereo"));
         }
-        graph.stages.append(std::visit(FilterText(), stage));
+        filters.append(std::visit(FilterText(), stage));
     }
-    graph.lavfi = graph.stages.join(QLatin1Char(','));
-    graph.mpvAudioFilter = QStringLiteral("@baander:lavfi=[%1]").arg(graph.lavfi);
-    return graph;
+    return graphOf(std::move(filters));
 }
 
 } // namespace baander::playback

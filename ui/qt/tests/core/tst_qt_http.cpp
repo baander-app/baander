@@ -9,6 +9,7 @@
 #include <QTest>
 
 #include <chrono>
+#include <functional>
 #include <memory>
 
 using namespace Qt::StringLiterals;
@@ -43,9 +44,14 @@ public:
 class Collected final : public QtHttpSink
 {
 public:
-    void write(const QByteArray &written) override { bytes += written; }
+    void write(const QByteArray &written) override
+    {
+        bytes += written;
+        if (onWrite) onWrite();
+    }
 
     QByteArray bytes;
+    std::function<void()> onWrite;
 };
 
 /** One request and what its handlers were told. */
@@ -227,6 +233,18 @@ private slots:
         QTRY_COMPARE(atHead.heads, 1);
         QTRY_VERIFY(unfinished.closed);
         QCOMPARE(atHead.results, 0);
+
+        RawServer more("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npart");
+        Asked inBody;
+        const auto sink = std::make_shared<Collected>();
+        sink->onWrite = [&] { inBody.call.reset(); };
+        inBody.onHead = [&] { inBody.call->receive(client::HttpBody::Sink); };
+        client::HttpRequest streamed = requestTo(more.url());
+        streamed.sink = sink;
+        inBody.start(http_, std::move(streamed));
+        QTRY_VERIFY(more.closed);
+        QCOMPARE(sink->bytes, "part");
+        QCOMPARE(inBody.results, 0);
 
         RawServer server("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nbody");
         Asked atEnd;

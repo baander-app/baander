@@ -32,20 +32,17 @@ public:
     QVariantMap draft() const;
     int draftVersion() const { return settings_.draftVersion(); }
     QString draftProfileId() const;
-    QVariantMap audible() const;
 
     Q_INVOKABLE void setSaved(const QVariantMap &payload, int version);
     Q_INVOKABLE void useProfile(const QString &id, const QVariantMap &payload);
     Q_INVOKABLE void useSaved() { settings_.useSaved(); }
     Q_INVOKABLE void setDraft(const QVariantMap &payload, int version, const QString &profileId = {});
     Q_INVOKABLE void discardDraft() { settings_.discardDraft(); }
-    void reset() { settings_.reset(); }
 
 signals:
     void savedChanged();
     void profileChanged();
     void draftChanged();
-    void audibleChanged();
 
 private:
     client::AudioSettings settings_;

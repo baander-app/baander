@@ -1,4 +1,4 @@
-#include "playback/equalizer_chain.h"
+#include "sound_graph.h"
 
 #include <QTest>
 
@@ -27,7 +27,7 @@ MusicAudioPreferences everyStage()
 
 QStringList stagesOf(const MusicAudioPreferences &preferences)
 {
-    return EqualizerChain::build(preferences, std::nullopt, 48000).stages;
+    return soundGraph(preferences, std::nullopt, 48000).stages;
 }
 
 } // namespace
@@ -42,8 +42,7 @@ private slots:
         LoudnessMeasurement measurement;
         measurement.valid = true;
         measurement.integratedLufs = -8;
-        const FilterGraph graph = EqualizerChain::build(everyStage(), measurement, 48000, 20);
-        QCOMPARE(graph.normalizationGainDb, -6.0);
+        const FilterGraph graph = soundGraph(everyStage(), measurement, 48000, 20);
         const QStringList expected{
             u"volume=volume=1.25892541179"_s,
             u"biquad=a0=1:b0=1.04395308699:b1=-1.89532072394:b2=0.86772228476:a1=-1.89532072394:a2=0.91167537175:precision=f64"_s,

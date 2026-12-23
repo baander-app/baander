@@ -24,22 +24,13 @@ public:
         Stall,
     };
 
-    struct Timing
-    {
-        milliseconds budget{120'000};
-        milliseconds firstBackoff{1'000};
-        milliseconds largestBackoff{15'000};
-        /** A load that neither fails nor makes progress within this time counts as a stall. */
-        milliseconds step{10'000};
-        milliseconds probe{5'000};
-    };
+    /** A load that neither fails nor makes progress within this time counts as a stall. */
+    static constexpr milliseconds kStep{10'000};
 
     /** Asks the server whether it answers and calls back with the result, once. */
     using Probe = std::function<void(std::function<void(bool answers)> done)>;
 
     MusicRecovery(Loop &loop, Probe probe);
-
-    void setTiming(const Timing &timing) { timing_ = timing; }
 
     /** Starts a recovery, or continues the running one after its load failed or stalled. */
     void interrupted(Cause cause, double position);
@@ -81,7 +72,6 @@ private:
 
     Loop &loop_;
     Probe probe_;
-    Timing timing_;
     Phase phase_ = Phase::None;
     double position_ = 0;
     milliseconds budget_{0};
