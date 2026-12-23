@@ -4,13 +4,11 @@ import Baander.Desktop.Components
 /**
  * Party menu entries for one media item: Start a jam/watch party when the member may host,
  * a room submenu when they own party rooms, and Add to party while following a party of
- * the same kind. Loads the member's host permission, rooms and active sessions on prepare().
- * A guest cannot host or own rooms, so only their sessions are read. Results show as toasts.
+ * the same kind. Asks what applies on prepare(). Results show as toasts.
  */
 QtObject {
     id: root
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var router: null
     property var controller: null
 
@@ -22,40 +20,16 @@ QtObject {
 
     property bool loading: false
     property bool loaded: false
-    property bool mayHost: false
-    property var rooms: []
-    property string followedPartyId: ""
-    property string followedPartyKind: ""
+    /** What `party.choices` says of the item, or null. */
+    property var choices: null
+    readonly property bool mayHost: root.choices !== null && root.choices.mayHost
+    readonly property var rooms: root.choices !== null ? root.choices.rooms : []
+    readonly property string followedPartyId: root.choices !== null ? root.choices.addTo : ""
     property int generation: 0
 
+    readonly property ClientActions actions: ClientActions { client: root.client }
+
     signal changed()
-
-    function kindFor(type) {
-        return (type === "song" || type === "album") ? "jam" : "watch_party"
-    }
-
-    function isGuest() {
-        return root.auth !== null && root.auth !== undefined && root.auth.guest === true
-    }
-
-    function payload(response) {
-        if (!response || response.ok !== true) return null;
-        return response.data && response.data.data !== undefined ? response.data.data : response.data;
-    }
-
-    function payloadArray(response) {
-        const data = root.payload(response);
-        return Array.isArray(data) ? data : [];
-    }
-
-    function mayHostFromSettings(response) {
-        const entries = root.payloadArray(response);
-        for (let i = 0; i < entries.length; ++i) {
-            const entry = entries[i];
-            if (entry && String(entry.key || "") === "party.may_host" && entry.value === true) return true;
-        }
-        return false;
-    }
 
     function prepare(type, id, unavailable, videoId) {
         root.generation += 1;
@@ -63,133 +37,60 @@ QtObject {
         root.targetId = String(id || "");
         root.targetVideoId = String(videoId || "");
         root.targetUnavailable = unavailable === true;
-        root.loading = false;
-        root.loaded = false;
-        root.mayHost = false;
-        root.rooms = [];
-        root.followedPartyId = "";
-        root.followedPartyKind = "";
-        if (!root.api || root.targetId.length === 0) {
-            root.loaded = true;
-            root.changed();
-            return;
-        }
+        root.choices = null;
+        root.loading = root.targetId.length > 0;
+        root.loaded = !root.loading;
+        root.changed();
+        if (!root.loading) return;
         const generation = root.generation;
-        const wantedKind = root.kindFor(root.targetType);
-        const guest = root.isGuest();
-        let pending = guest ? 1 : 3;
-        let hostAllowed = false;
-        let roomList = [];
-        let activeId = "";
-        let activeKind = "";
-
-        const finish = function() {
+        root.actions.call("party.choices", { type: root.targetType }, function(reply) {
             if (generation !== root.generation) return;
-            pending -= 1;
-            if (pending > 0) return;
             root.loading = false;
             root.loaded = true;
-            root.mayHost = hostAllowed;
-            root.rooms = roomList;
-            root.followedPartyId = activeId;
-            root.followedPartyKind = activeKind;
+            root.choices = reply.ok ? reply.value : null;
             root.changed();
-        };
-
-        root.loading = true;
-        root.changed();
-        if (!guest) {
-            root.api.get("/api/user/settings", function(response) {
-                hostAllowed = root.mayHostFromSettings(response);
-                finish();
-            });
-            root.api.get("/api/party/rooms", function(response) {
-                roomList = root.payloadArray(response);
-                finish();
-            });
-        }
-        root.api.get("/api/party/sessions/", function(response) {
-            const sessions = root.payloadArray(response);
-            for (let i = 0; i < sessions.length; ++i) {
-                const session = sessions[i];
-                if (session && String(session.kind || "") === wantedKind && session.publicId) {
-                    activeId = String(session.publicId);
-                    activeKind = String(session.kind || "");
-                    break;
-                }
-            }
-            finish();
         });
     }
 
     function entries() {
         const out = [];
-        const kind = root.kindFor(root.targetType);
+        if (root.choices === null) return out;
+        const party = root.choices.kind === "jam" ? "a jam" : "a watch party";
         const available = !root.targetUnavailable && root.targetId.length > 0;
         if (root.mayHost) {
-            out.push({
-                id: "partyStart",
-                label: kind === "jam" ? "Start a jam" : "Start a watch party",
-                enabled: available
-            });
+            out.push({ id: "partyStart", label: "Start " + party, enabled: available });
             if (root.rooms.length > 0) {
-                const submenu = [];
-                for (let i = 0; i < root.rooms.length; ++i) {
-                    const room = root.rooms[i] || ({});
-                    const roomId = String(room.publicId || "");
-                    if (roomId.length === 0) continue;
-                    submenu.push({ id: "partyRoom:" + roomId, label: String(room.name || "Party room") });
-                }
-                if (submenu.length > 0) {
-                    out.push({
-                        id: "partyStartInRoom",
-                        label: kind === "jam" ? "Start a jam in room" : "Start a watch party in room",
-                        submenu: submenu,
-                        enabled: available
-                    });
-                }
+                out.push({
+                    id: "partyStartInRoom",
+                    label: "Start " + party + " in room",
+                    submenu: root.rooms.map(room => ({ id: "partyRoom:" + room.publicId, label: String(room.name || "Party room") })),
+                    enabled: available
+                });
             }
         }
-        if (root.followedPartyId.length > 0 && root.followedPartyKind === kind) {
-            out.push({ id: "partyAdd", label: "Add to party", enabled: available });
-        }
+        if (root.followedPartyId.length > 0) out.push({ id: "partyAdd", label: "Add to party", enabled: available });
         return out;
     }
 
     function menuEntries() {
         const entries = root.entries();
-        if (entries.length === 0) return [];
-        const out = [{ separator: true }];
-        for (let i = 0; i < entries.length; ++i) out.push(entries[i]);
-        return out;
+        return entries.length === 0 ? [] : [{ separator: true }].concat(entries);
     }
 
-    function targetItem() {
+    /** The item with these further parameters. */
+    function withItem(parameters) {
         const item = { type: root.targetType, id: root.targetId };
-        if (root.targetVideoId.length > 0) item.videoId = root.targetVideoId;
-        return item;
+        return Object.assign(item, root.targetVideoId.length > 0 ? { videoId: root.targetVideoId } : {}, parameters);
     }
 
     function startParty(roomId) {
-        if (!root.api) return;
-        const body = {
-            kind: root.kindFor(root.targetType),
-            item: root.targetItem()
-        };
-        if (roomId.length > 0) body.roomId = roomId;
-        root.api.post("/api/party/sessions/", body, function(response) {
-            if (!response || response.ok !== true) {
-                DesktopToasts.failure(response, "Could not start the party.");
+        root.actions.call("party.start", root.withItem(roomId.length > 0 ? { roomId: roomId } : {}), function(reply) {
+            if (!reply.ok) {
+                DesktopToasts.error(reply.error);
                 return;
             }
-            const created = root.payload(response);
-            const partyId = created && created.publicId ? String(created.publicId) : "";
-            if (partyId.length === 0) {
-                DesktopToasts.error("The party response carried no party.");
-                return;
-            }
-            root.followedPartyId = partyId;
-            root.followedPartyKind = root.kindFor(root.targetType);
+            const partyId = reply.value.publicId;
+            if (root.choices !== null) root.choices = Object.assign({}, root.choices, { addTo: partyId });
             root.changed();
             if (root.controller && root.controller.party) root.controller.party.enter(partyId);
             if (root.router && typeof root.router.navigate === "function") {
@@ -199,16 +100,10 @@ QtObject {
     }
 
     function addToParty() {
-        if (!root.api || root.followedPartyId.length === 0) return;
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.followedPartyId) + "/queue", {
-            requestId: DesktopUuid.create(),
-            item: root.targetItem()
-        }, function(response) {
-            if (!response || response.ok !== true) {
-                DesktopToasts.failure(response, "Could not add the item to the party.");
-                return;
-            }
-            DesktopToasts.success("Added to the party.");
+        if (root.followedPartyId.length === 0) return;
+        root.actions.call("party.addItem", root.withItem({ publicId: root.followedPartyId }), function(reply) {
+            if (reply.ok) DesktopToasts.success(reply.value.message);
+            else DesktopToasts.error(reply.error);
         });
     }
 

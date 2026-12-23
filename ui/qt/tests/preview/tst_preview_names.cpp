@@ -35,7 +35,7 @@ struct Account
                 {u"screenClass"_s, u"desktop"_s},
             };
         }})
-        , names(installation.auth.get(), &live, &downloads)
+        , names(installation.auth.get(), &live, &downloads, nullptr)
     {}
 
     client::NamedOutcome call(const char *name, Json parameters = Json::object())
@@ -204,6 +204,10 @@ private slots:
         row("downloads.list", u"id title stateText actions"_s);
         one("downloads.storage", u"folder storedText freeText"_s);
         one("downloads.presets", u"devices defaultPreset"_s);
+        row("party.invitations", u"kindLabel hostLine"_s);
+        row("party.rooms", u"publicId name statusLabel"_s);
+        one("party.hosting", u"mayHost guest refusal"_s);
+        row("party.people", u"userId displayName inParty"_s, text(R"({"q": "ad"})"));
 
         adminRow("admin.users", u"publicId label roleLabels"_s);
         adminRow("admin.settings", u"key"_s);
@@ -541,6 +545,49 @@ private slots:
         VERIFY_CALL(deleted);
         const Json rest = rowOf();
         QVERIFY2(rest.isNull() || rest["state"].string() == "cancelled" || rest["state"].string() == "released", rest.dump().c_str());
+    }
+
+    void aRoomAndItsParty()
+    {
+        const auto room = administrator_->call("party.createRoom", Json::object({{"name", unique().toStdString()}}));
+        VERIFY_CALL(room);
+        const Json roomId = room->value["publicId"];
+        const std::string renamed = unique().toStdString();
+        const auto changed = administrator_->call("party.renameRoom", Json::object({{"publicId", roomId}, {"name", renamed}}));
+        VERIFY_CALL(changed);
+
+        const auto choices = administrator_->call("party.choices", json(text(R"({"type": "song"})")));
+        VERIFY_CALL(choices);
+        QVERIFY2(choices->value["mayHost"].boolean(), choices->value.dump().c_str());
+        QVERIFY2(std::ranges::contains(choices->value["rooms"].items(), Json(renamed), [](const Json &entry) { return entry["name"]; }), choices->value.dump().c_str());
+
+        const std::string song = ids_[u"song"_s].toStdString();
+        const auto started = administrator_->call("party.start", Json::object({{"type", "song"}, {"id", song}, {"roomId", roomId}, {"leaveOther", true}}));
+        VERIFY_CALL(started);
+        const Json party = Json::object({{"publicId", started->value["publicId"]}});
+        const auto added = administrator_->call("party.addItem", Json::object({{"publicId", party["publicId"]}, {"type", "song"}, {"id", song}}));
+        VERIFY_CALL(added);
+        const auto session = administrator_->call("party.session", party);
+        VERIFY_CALL(session);
+        const Json &shown = session->value["value"];
+        QVERIFY2(shown["isHost"].boolean() && shown["hasControl"].boolean() && shown["kindLabel"].string() == "Jam", shown.dump().c_str());
+
+        const auto preview = member_->call("party.preview", party);
+        VERIFY_CALL(preview);
+        const auto asked = member_->call("party.askToJoin", party);
+        VERIFY_CALL(asked);
+        const auto requests = administrator_->call("party.joinRequests", party);
+        VERIFY_CALL(requests);
+        QCOMPARE(requests->value["rows"].size(), std::size_t(1));
+        const auto admitted = administrator_->call("party.admit", Json::object({{"publicId", party["publicId"]}, {"userId", requests->value["rows"].at(0)["userId"]}}));
+        VERIFY_CALL(admitted);
+        const auto refused = member_->call("party.end", party);
+        QVERIFY(!refused);
+
+        const auto ended = administrator_->call("party.end", party);
+        VERIFY_CALL(ended);
+        const auto deleted = administrator_->call("party.deleteRoom", Json::object({{"publicId", roomId}}));
+        VERIFY_CALL(deleted);
     }
 
     void aCollectionOfMovies()

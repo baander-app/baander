@@ -7,7 +7,12 @@
 
 namespace baander::client {
 
-/** Adds every name for the server's data and for changes to it, as the signed-in account has them. */
-void addServerNames(Registry &names, Loop &loop, AccountSession &session, LiveUpdates &live);
+class PartyClient;
+
+/**
+ * Adds every name for the server's data and for changes to it, as the signed-in account has them. `party`
+ * is the client that follows the account's party, for an app that plays in one; it has to outlive the names.
+ */
+void addServerNames(Registry &names, Loop &loop, AccountSession &session, LiveUpdates &live, PartyClient *party = nullptr);
 
 } // namespace baander::client

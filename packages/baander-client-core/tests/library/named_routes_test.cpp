@@ -293,3 +293,40 @@ TEST_CASE_FIXTURE(Fixture, "a page that opens a document reads it, and one with 
     clock.advance(1s);
     CHECK(http.count() == count + 2);
 }
+
+TEST_CASE_FIXTURE(Fixture, "a read checks what it is given and is read again after what the client did")
+{
+    Signal<> ordered;
+    routes.read("orders", {.path = "/api/orders"}, {
+        .readsAfter = {&ordered},
+        .refused = [](Failure &failure) { failure.message = "Orders are closed."; },
+        .prepare = [](Json &parameters) -> std::optional<Failure> {
+            if (parameters["q"].string().empty()) return failure("nothing_to_find", "Type a name.");
+            parameters.set("limit", 5).remove("page");
+            return std::nullopt;
+        },
+    });
+    const auto count = http.count();
+    connection = names.watch("orders", {}, receive());
+    CHECK(outcomes.back().error().code == "nothing_to_find");
+    CHECK(http.count() == count);
+
+    auto commands = std::make_shared<Signal<WatchCommand>>();
+    connection = names.watch("orders", {.parameters = ids(R"({"q": "a", "page": "home"})"), .commands = commands}, receive());
+    CHECK(asked() == "GET /api/orders?limit=5&q=a");
+    http.last().answer(200, ids(R"({"data": [{"publicId": "b"}]})"));
+    clock.advance(1s);
+    (*commands)(WatchCommand::Hide);
+    ordered();
+    clock.advance(1s);
+    CHECK(http.count() == count + 1);
+    (*commands)(WatchCommand::Show);
+    clock.advance(1s);
+    CHECK(http.count() == count + 2);
+    http.last().answer(403, ids(R"({"error": {"message": "No."}})"));
+    CHECK(outcomes.back()->value["failure"]["message"] == Json("Orders are closed."));
+
+    const Connection once = names.call("orders", {.parameters = ids(R"({"q": "a"})")}, receive());
+    http.last().answer(403, ids(R"({"error": {"message": "No."}})"));
+    CHECK(outcomes.back().error().message == "Orders are closed.");
+}

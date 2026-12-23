@@ -150,6 +150,10 @@ void NamedRoutes::read(std::string name, RequestOf requestOf, ReadRules rules)
     names_.addState(std::move(name), [this_ = *this, requestOf = std::move(requestOf), rules = std::move(rules)](
                                          const NamedCall &call, const Registry::Report &report) {
         Json parameters = call.parameters;
+        if (auto refusal = rules.prepare ? rules.prepare(parameters) : std::nullopt) {
+            report(std::unexpected(std::move(*refusal)));
+            return Connection();
+        }
         ResourceRequest request = requestOf(parameters);
         auto path = filledPath(request.path, parameters);
         if (!path) {
@@ -168,16 +172,20 @@ void NamedRoutes::read(std::string name, RequestOf requestOf, ReadRules rules)
 
         auto reading = std::make_shared<Reading>(this_.loop_, this_.api_, this_.live_);
         const bool once = !call.commands;
-        const auto reportState = [&resource = reading->resource, report, once, complete = rules.complete, given = call.parameters] {
+        const auto reportState = [&resource = reading->resource, report, once, complete = rules.complete, refused = rules.refused, given = call.parameters] {
             const ResourceState &state = resource.state();
             if (once && state.loading) return;
-            if (once && state.failure) return report(std::unexpected(*state.failure));
+            std::optional<Failure> failure = state.failure;
+            if (failure && refused) refused(*failure);
+            if (once && failure) return report(std::unexpected(std::move(*failure)));
             Json value = toJson(state);
+            if (failure) value.set("failure", toJson(*failure));
             if (complete) complete(value, given);
             report(NamedReply{.value = std::move(value)});
         };
         reading->scope.connect(reading->resource.changed, reportState);
         for (Signal<> *changed : rules.dependsOn) reading->scope.connect(*changed, reportState);
+        for (Signal<> *changed : rules.readsAfter) reading->scope.connect(*changed, [&resource = reading->resource] { resource.expire(); });
         reading->scope.connect(*this_.saved_, [&resource = reading->resource](const Json &item) { resource.merge(item); });
         if (!once) {
             reading->scope.connect(*call.commands, [&resource = reading->resource](WatchCommand command) { tell(resource, command); });

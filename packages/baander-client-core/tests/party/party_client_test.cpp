@@ -333,7 +333,7 @@ TEST_CASE("only refusals of the party are reported")
     refuse("unknown_type", "No.");
     refuse("party_full", "The party is full.");
     f.clock.settle();
-    CHECK(refusals == Strings{"party_full: The party is full."});
+    CHECK(refusals == Strings{"party_full: This party is full."});
 }
 
 TEST_CASE("the followed party's members are reported as they come and go")

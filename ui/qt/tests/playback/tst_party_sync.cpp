@@ -265,7 +265,7 @@ private slots:
                                 {u"userId"_s, FakeParty::kHost}, {u"action"_s, u"leave"_s}, {u"reason"_s, u"left"_s}});
         member.party.notice(u"party_ended"_s);
         QTRY_COMPARE(notices.size(), 1);
-        QCOMPARE(refusals, (QList<QVariantList>{{u"party_full"_s, u"The party is full."_s}}));
+        QCOMPARE(refusals, (QList<QVariantList>{{u"party_full"_s, u"This party is full."_s}}));
         QCOMPARE(events, (QList<QVariantList>{{FakeParty::kHost, u"leave"_s, u"left"_s}}));
         QCOMPARE(notices, (QList<QVariantList>{{member.party.id, u"party_ended"_s}}));
     }

@@ -2,6 +2,7 @@
 
 #include "baander/client/api/fetch.h"
 #include "baander/client/base/url.h"
+#include "baander/client/party/reasons.h"
 
 #include <algorithm>
 #include <array>
@@ -18,13 +19,6 @@ constexpr seconds kLongestRetry{30};
 /** The notices after which the account no longer takes part in the party they name. */
 constexpr auto kDepartures = std::to_array<std::string_view>({
     "left", "removed", "removed_by_administrator", "access_ended", "party_ended", "party_ended_by_administrator",
-});
-
-/** The codes of the party's own refusals; the socket's `error` messages also carry others. */
-constexpr auto kRefusals = std::to_array<std::string_view>({
-    "party_ended", "party_full", "party_join_declined", "party_removed_by_host", "party_removed_by_administrator",
-    "parties_switched_off", "party_concurrent_limit", "party_no_stream_free", "party_may_not_host", "party_queue_full",
-    "party_in_another_party", "party_not_invited", "party_invitee_removed_by_administrator", "party_room_busy",
 });
 
 bool contains(const auto &names, std::string_view name)
@@ -235,7 +229,7 @@ void PartyClient::leave(Done done)
         const bool later = !connected_ && (answer.status == 0 || answer.error != HttpError::None);
         if (later) leaveOnceConnected_ = session;
         std::optional<Failure> failure;
-        if (!answer.ok() && !later) failure = failureOf(answer, loop_.wallNow());
+        if (!answer.ok() && !later) failure = partyFailureOf(answer, loop_.wallNow());
         auto tell = attachment_.callback([done, failure] { done(failure); });
         if (!failure && sessionId_ == session) setFollowed({});
         tell();
@@ -293,7 +287,7 @@ void PartyClient::addNext(const std::string &kind, std::vector<std::string> ids,
     ids.erase(ids.begin());
     api_->send(jsonRequest("POST", pathOf(sessionId_, "/queue"), body),
                attachment_.callback([this, kind, ids = std::move(ids), done = std::move(done), session = sessionId_](const ApiAnswer &answer) {
-        if (!answer.ok()) return done(failureOf(answer, loop_.wallNow()));
+        if (!answer.ok()) return done(partyFailureOf(answer, loop_.wallNow()));
         if (ids.empty()) return done({});
         if (sessionId_ == session) addNext(kind, ids, done);
     }));
@@ -313,8 +307,10 @@ void PartyClient::receive(const Json &message)
         receiveNotice(session, message["notice"].string());
     } else if (type == "party.member_event" && session == sessionId_) {
         memberEvent(message["userId"].string(), message["action"].string(), message["reason"].string());
-    } else if (type == "error" && contains(kRefusals, message["reason"].string())) {
-        refused(message["reason"].string(), message["message"].string());
+    } else if (type == "error") {
+        // The socket's errors also carry codes that are none of the party's.
+        const std::string reason = message["reason"].string();
+        if (const auto sentence = partyRefusal(reason)) refused(reason, std::string(*sentence));
     }
 }
 

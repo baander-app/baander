@@ -26,6 +26,7 @@ public:
     /** Both services have to outlive it. */
     ReloadSchedule(Loop &loop, LiveUpdates &live, std::function<void()> read);
 
+    /** Data without a family is read again without a live session too. */
     void follow(std::vector<std::string> families);
     /** Reads this often as well, for data whose changes the server does not announce; 0 ends that. */
     void sampleEvery(seconds interval);

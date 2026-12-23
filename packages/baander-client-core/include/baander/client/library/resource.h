@@ -113,6 +113,8 @@ public:
     void retry();
     /** Reads what is shown again, as a person asks for it. */
     void refresh();
+    /** What is shown is old. It is read again as soon as it is shown and not held. */
+    void expire() { schedule_.expire(); }
     /** Reads the next part too. */
     void more();
 

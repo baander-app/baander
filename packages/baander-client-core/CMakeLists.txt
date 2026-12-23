@@ -36,6 +36,7 @@ add_library(baander-client STATIC
     src/app/library_names.cpp
     src/app/live_names.cpp
     src/app/music_names.cpp
+    src/app/party_names.cpp
     src/app/personal_client.cpp
     src/app/registry.cpp
     src/app/search_names.cpp
@@ -124,9 +125,15 @@ add_library(baander-client STATIC
     src/media/viewing_client.cpp
     src/media/viewing_progress.cpp
     src/members/pin_store.cpp
+    src/party/parties.cpp
     src/party/party_client.cpp
     src/party/party_clock.cpp
+    src/party/party_entry.cpp
     src/party/party_playback.cpp
+    src/party/party_view.cpp
+    src/party/reasons.cpp
+    src/party/recap.cpp
+    src/party/standing.cpp
     src/playback/endpoint_client.cpp
     src/playback/music_playback.cpp
     src/playback/music_queue_store.cpp

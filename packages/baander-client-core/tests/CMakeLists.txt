@@ -25,6 +25,7 @@ add_executable(baander_client_tests
     app/download_names_test.cpp
     app/library_names_test.cpp
     app/music_names_test.cpp
+    app/party_names_test.cpp
     app/personal_client_test.cpp
     app/registry_test.cpp
     app/search_names_test.cpp
@@ -100,6 +101,8 @@ add_executable(baander_client_tests
     party/party_client_test.cpp
     party/party_clock_test.cpp
     party/party_playback_test.cpp
+    party/reasons_test.cpp
+    party/standing_test.cpp
     platform/player_test.cpp
     playback/endpoint_client_test.cpp
     playback/music_interruption_test.cpp

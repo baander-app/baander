@@ -158,20 +158,22 @@ TestCase {
             auth: createTemporaryObject(fakeAuthComponent, parent, extra || {})
         };
         const host = createTemporaryObject(contextMenuHostComponent, parent, {
-            client: createClient(setup.api), api: setup.api, controller: setup.controller, router: setup.router, auth: setup.auth
+            client: createClient(setup.api, extra), api: setup.api, controller: setup.controller, router: setup.router, auth: setup.auth
         });
         setup.menuRoot = host.menu;
         setup.menuRoot.openFor(10, 10, kind, item);
         tryVerify(() => setup.menuRoot.favoriteKnown || setup.menuRoot.favoriteError);
+        tryCompare(setup.menuRoot.party, "loaded", true);
         return setup;
     }
 
     Component { id: clientComponent; ScriptedClient {} }
 
-    /** The client core over the same routes. */
-    function createClient(api) {
-        const client = createTemporaryObject(clientComponent, testCase, { server: api });
+    /** The client core over the same routes, for an account with these facts. */
+    function createClient(api, account) {
+        const client = createTemporaryObject(clientComponent, testCase, { server: api, account: account || {} });
         tryCompare(client, "current", true);
+        tryVerify(() => client.accountReads > 0);
         return client;
     }
 
@@ -513,25 +515,24 @@ TestCase {
         });
         const menuRoot = host.menu;
         menuRoot.openFor(10, 10, "song", sampleSong());
-        wait(0);
-        compare(menuRoot.party.mayHost, true);
+        tryCompare(menuRoot.party, "mayHost", true);
         compare(menuRoot.party.rooms.length, 1);
         verify(entryIndex(menuRoot, "partyStart") >= 0);
         verify(entryIndex(menuRoot, "partyStartInRoom") >= 0);
         compare(entryIndex(menuRoot, "partyAdd"), -1);
 
         triggerMenuId(menuRoot, "partyStart");
-        wait(0);
+        tryVerify(() => router.navigations.length === 1);
         let startRequests = api.requestsFor("POST", "/api/party/sessions/");
         compare(startRequests.length, 1);
         compare(startRequests[0].body.kind, "jam");
         compare(startRequests[0].body.item.type, "song");
         compare(startRequests[0].body.item.id, "song1");
-        compare(router.navigations[router.navigations.length - 1], "/party/party-new");
+        compare(router.navigations, ["/party/party-new"]);
         compare(controller.party.entered, ["party-new"]);
 
         menuRoot.openFor(10, 10, "song", sampleSong());
-        wait(0);
+        tryCompare(menuRoot.party, "loaded", true);
         const roomIndex = entryIndex(menuRoot, "partyStartInRoom");
         verify(roomIndex >= 0);
         menuRoot.menu.triggerIndex(roomIndex);
@@ -539,25 +540,22 @@ TestCase {
         compare(menuRoot.menu.submenuOpen, true);
         compare(menuRoot.menu.submenuModel[0].id, "partyRoom:room1");
         menuRoot.menu.triggerSubmenuIndex(0);
-        wait(0);
+        tryVerify(() => api.requestsFor("POST", "/api/party/sessions/").length === 2);
         startRequests = api.requestsFor("POST", "/api/party/sessions/");
-        compare(startRequests.length, 2);
         compare(startRequests[1].body.roomId, "room1");
 
         activeSessions = [{ publicId: "party-active", kind: "jam" }];
         menuRoot.openFor(10, 10, "song", sampleSong());
-        wait(0);
-        compare(menuRoot.party.followedPartyId, "party-active");
+        tryCompare(menuRoot.party, "followedPartyId", "party-active");
         verify(entryIndex(menuRoot, "partyAdd") >= 0);
         triggerMenuId(menuRoot, "partyAdd");
-        wait(0);
+        tryVerify(() => api.requestsFor("POST", "/api/party/sessions/party-active/queue").length === 1);
         const addRequests = api.requestsFor("POST", "/api/party/sessions/party-active/queue");
-        compare(addRequests.length, 1);
         compare(addRequests[0].body.item.type, "song");
         compare(addRequests[0].body.item.id, "song1");
         verify(uuidPattern.test(addRequests[0].body.requestId));
         triggerMenuId(menuRoot, "partyAdd");
-        wait(0);
+        tryVerify(() => api.requestsFor("POST", "/api/party/sessions/party-active/queue").length === 2);
         const repeated = api.requestsFor("POST", "/api/party/sessions/party-active/queue")[1];
         verify(uuidPattern.test(repeated.body.requestId));
         verify(repeated.body.requestId !== addRequests[0].body.requestId);
@@ -572,9 +570,8 @@ TestCase {
         compare(entryIndex(setup.menuRoot, "partyStart"), -1);
         compare(entryIndex(setup.menuRoot, "partyStartInRoom"), -1);
         triggerMenuId(setup.menuRoot, "partyAdd");
-        wait(0);
+        tryVerify(() => toasts.shown.length === 1);
         compare(setup.api.requestsFor("POST", "/api/party/sessions/party-active/queue").length, 1);
-        compare(toasts.shown.length, 1);
         compare(toasts.shown[0].text, "Added to the party.");
         compare(toasts.shown[0].kind, "success");
     }
@@ -823,14 +820,14 @@ TestCase {
         mouseClick(host.card, 40, 40, Qt.RightButton);
         wait(0);
         compare(host.card.menu.menu.opened, true);
-        compare(host.card.menu.party.mayHost, true);
+        tryCompare(host.card.menu.party, "mayHost", true);
         let partyIndex = -1;
         for (let i = 0; i < host.card.menu.entries.length; ++i) {
             if (host.card.menu.entries[i].id === "partyStart") partyIndex = i;
         }
         verify(partyIndex >= 0);
         host.card.menu.menu.triggerIndex(partyIndex);
-        wait(0);
+        tryVerify(() => router.navigations.length === 1);
         const startRequests = api.requestsFor("POST", "/api/party/sessions/");
         compare(startRequests.length, 1);
         compare(startRequests[0].body.kind, "watch_party");
@@ -903,6 +900,7 @@ TestCase {
         tryCompare(host.menu, "titleId", id);
         host.menu.openAt(host, 20, 30);
         if (kind === "movie") tryCompare(host.menu, "favoriteKnown", true);
+        tryCompare(host.menu.party, "loaded", true);
         return host;
     }
 
@@ -945,6 +943,7 @@ TestCase {
         compare(host.router.navigations, ["/tv/episodes/episode150"]);
 
         host.menu.trigger("partyAdd");
+        tryVerify(() => host.api.requestsFor("POST", "/api/party/sessions/party-active/queue").length === 1);
         const added = host.api.requestsFor("POST", "/api/party/sessions/party-active/queue")[0].body.item;
         compare(added.type, "episode");
         compare(added.id, "episode150");

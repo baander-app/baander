@@ -128,7 +128,7 @@ private slots:
         const auto controller = fixture.controller();
         DesktopLive live(controller.get());
         DesktopDownloads downloads(controller.get(), {.defaultFolder = fixture.directory.filePath(u"Videos"_s)});
-        const DesktopClient names(controller.get(), &live, &downloads);
+        const DesktopClient names(controller.get(), &live, &downloads, nullptr);
         baander::client::Json state;
         const auto watching = names.registry().watch("settings.audio", {}, [&state](const baander::client::NamedOutcome &outcome) {
             if (outcome) state = outcome->value;

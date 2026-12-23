@@ -95,7 +95,7 @@ void ReloadSchedule::dropped()
 
 bool ReloadSchedule::mayRead() const
 {
-    return shown_ && !held_ && !reading_ && isLive();
+    return shown_ && !held_ && !reading_ && (families_.empty() || isLive());
 }
 
 void ReloadSchedule::update()
@@ -103,7 +103,8 @@ void ReloadSchedule::update()
     if (!mayRead() || !expired_) collect_.stop();
     else if (!collect_.isActive()) collect_.start(std::max(kCollect, std::chrono::ceil<milliseconds>(earliest_ - loop_.now())));
 
-    if (interval_ <= seconds(0) || !mayRead() || !intersects(families_, live_.state().families)) sample_.stop();
+    const bool mayAsk = families_.empty() || intersects(families_, live_.state().families);
+    if (interval_ <= seconds(0) || !mayRead() || !mayAsk) sample_.stop();
     else if (!sample_.isActive()) sample_.start(interval_);
 
     if (std::exchange(newerHeld_, isNewerHeld()) != isNewerHeld()) scope_.post(loop_, [this] { newerHeldChanged(); });

@@ -5,26 +5,23 @@ import Baander.Desktop.Components
 /** An ended party's recap, with saving a jam's songs as the caller's own playlist. */
 FocusScope {
     id: root
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
-    property var controller: null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
-    property var router: null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string sessionId: ""
     property bool endedByAdministrator: false
     property string playlistName: "Party recap"
 
-    property string state: "idle"
-    property string errorMessage: ""
+    readonly property string state: root.sessionId.length === 0 ? "idle"
+        : recapRead.loading ? "loading" : root.recap !== null ? "ready" : "error"
+    readonly property alias errorMessage: recapRead.errorMessage
     property string actionError: ""
     property string notice: ""
-    property var recap: null
+    readonly property alias recap: recapRead.value
+    /** What `party.saveRecap` answered, or null while the recap is not saved. */
     property var savedResult: null
     property string pendingAction: ""
-    property int loadGeneration: 0
 
-    readonly property var items: root.recap && root.recap.items && Array.isArray(root.recap.items) ? root.recap.items : []
-    readonly property bool canSavePlaylist: root.recap !== null && root.recap.kind === "jam"
-        && root.items.length > 0 && root.savedResult === null
+    readonly property alias items: recapRead.rows
+    readonly property bool canSavePlaylist: root.recap !== null && root.recap.canSave && root.savedResult === null
 
     readonly property alias titleText: titleText
     readonly property alias playlistNameInput: playlistNameInput
@@ -41,102 +38,48 @@ FocusScope {
         else root.forceActiveFocus();
     }
 
-    function responseError(response) {
-        if (!response) return "The request failed.";
-        if (response.errorReason && String(response.errorReason).length > 0) {
-            return root.reasonMessage(String(response.errorReason));
-        }
-        if (response.error && String(response.error).length > 0) return String(response.error);
-        if (response.status) return "The server answered with status " + response.status + ".";
-        return "The request failed.";
+    function reload() {
+        root.forget();
+        recapRead.retry();
     }
 
-    function reasonMessage(reason) {
-        switch (String(reason || "")) {
-        case "party_ended": return "This party has ended.";
-        case "playlist_limit": return "You already own as many playlists as you may keep.";
-        default: return reason ? String(reason) : "The party request failed.";
-        }
-    }
-
-    function load() {
-        if (!root.sessionId || String(root.sessionId).length === 0) {
-            root.state = "idle";
-            return;
-        }
-        if (!root.api) {
-            root.state = "error";
-            root.errorMessage = "The desktop API bridge is not connected.";
-            return;
-        }
-        root.loadGeneration += 1;
-        const generation = root.loadGeneration;
-        root.state = "loading";
-        root.errorMessage = "";
+    function forget() {
         root.savedResult = null;
         root.actionError = "";
         root.notice = "";
-        root.api.get("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/recap", function(response) {
-            if (generation !== root.loadGeneration) return;
-            if (!response || response.ok !== true) {
-                root.state = "error";
-                root.errorMessage = root.responseError(response);
-                return;
-            }
-            const payload = response.data && response.data.data ? response.data.data : response.data;
-            if (!payload || typeof payload !== "object") {
-                root.state = "error";
-                root.errorMessage = "The recap answer was empty.";
-                return;
-            }
-            root.recap = payload;
-            root.state = "ready";
-        });
     }
-
-    function reload() { root.load(); }
 
     function savePlaylist(name) {
         if (!root.canSavePlaylist || root.pendingAction.length > 0) return;
-        if (!root.api) {
-            root.actionError = "The desktop API bridge is not connected.";
-            return;
-        }
-        const playlist = String(name !== undefined && name !== null ? name : root.playlistName).trim();
-        if (playlist.length === 0) {
-            root.actionError = "Enter a playlist name.";
-            return;
-        }
         root.actionError = "";
         root.notice = "";
         root.pendingAction = "save";
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/recap/playlist",
-                      { name: playlist }, function(response) {
+        actions.call("party.saveRecap", { publicId: root.sessionId, name: name }, function(reply) {
             root.pendingAction = "";
-            if (!response || response.ok !== true) {
-                root.actionError = "Could not save the playlist: " + root.responseError(response);
+            if (!reply.ok) {
+                root.actionError = reply.code === "name_missing" ? reply.error : "Could not save the playlist: " + reply.error;
                 return;
             }
-            const payload = response.data && response.data.data ? response.data.data : null;
-            root.savedResult = payload && typeof payload === "object"
-                ? payload : { playlistId: "", saved: [], unavailable: [] };
-            const savedCount = Array.isArray(root.savedResult.saved) ? root.savedResult.saved.length : 0;
-            const unavailableCount = Array.isArray(root.savedResult.unavailable) ? root.savedResult.unavailable.length : 0;
-            root.notice = "Saved " + savedCount + (savedCount === 1 ? " song" : " songs") + " as a playlist."
-                + (unavailableCount > 0 ? " " + unavailableCount + " unavailable."
-                    + (unavailableCount === 1 ? "" : "") : "");
+            root.savedResult = reply.value;
+            root.notice = reply.value.message;
         });
     }
 
+    /** Saving also leaves out the songs that the user cannot see. */
     function markText(item) {
-        if (!item) return "";
-        if (item.mediaId === null || item.mediaId === undefined) return "Unavailable";
-        if (root.savedResult && Array.isArray(root.savedResult.unavailable)
-                && root.savedResult.unavailable.indexOf(String(item.publicId || "")) >= 0) {
-            return "Unavailable";
-        }
-        if (String(item.state || "") === "skipped") return "Skipped";
-        return "";
+        return root.savedResult !== null && root.savedResult.unavailable.indexOf(item.publicId) >= 0 ? "Unavailable" : item.mark;
+    }
+
+    ClientRead {
+        id: recapRead
+        client: root.client
+        name: root.sessionId.length > 0 ? "party.recap" : ""
+        parameters: ({ publicId: root.sessionId })
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
     anchors.fill: parent
@@ -288,11 +231,8 @@ FocusScope {
 
                             DesktopText {
                                 width: parent.width
-                                visible: itemData && itemData.addedByName && String(itemData.addedByName).length > 0
-                                text: itemData && itemData.addedByName
-                                    ? (itemData.addedBy === null || itemData.addedBy === undefined
-                                        ? "Added by a former member" : "Added by " + String(itemData.addedByName))
-                                    : ""
+                                visible: text.length > 0
+                                text: itemData.addedByLine
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 elide: Text.ElideRight
@@ -346,14 +286,5 @@ FocusScope {
         }
     }
 
-    onSessionIdChanged: {
-        root.recap = null;
-        root.savedResult = null;
-        root.state = "idle";
-        if (root.sessionId.length > 0) root.load();
-    }
-
-    Component.onCompleted: {
-        if (root.sessionId.length > 0) root.load();
-    }
+    onSessionIdChanged: root.forget()
 }

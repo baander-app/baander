@@ -380,6 +380,8 @@ public:
     core::PlaybackAuthority &playbackAuthority() { return authority_; }
     core::PlaybackSessionClient &playbackSession() { return *playbackSession_; }
     playback::PartyPlayback &party() { return *party_; }
+    /** Follows the desktop account's party on the live connection. */
+    client::PartyClient &partyClient() { return partyClient_.coreClient(); }
     input::InputManager &inputManager() { return *input_; }
     const AppOptions &options() const { return options_; }
 

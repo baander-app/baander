@@ -97,6 +97,13 @@ routes.upload("albums.setCover", "/api/albums/{albumId}/cover", "cover");
   time. When another client saved first, `conflict` in the state has the server's version, and the
   operations `<name>.keep` and `<name>.adopt` settle it for one side.
 
+`read` and `write` also take rules, `ReadRules` and `WriteRules`, for what a route needs besides
+its line. `prepare` checks the parameters before the server is asked and refuses them with a
+sentence. `refused` says the server's refusal in other words. `complete` and `accepted` add to
+the value what the answer leaves out. For data that has no family, such as parties, a read names
+the signals in `readsAfter` after which it reads again, and `sampleEvery` sets the seconds
+between two reads.
+
 Write a class of its own when an operation needs a rule: when it depends on an answer, changes
 several things or has states between. Add it to the `Registry` with `addOperation` or `addState`.
 

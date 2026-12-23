@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -48,12 +49,25 @@ TestCase {
     }
 
     Component {
-        id: fakeAuthComponent
-        QtObject {
-            property bool authenticated: true
-            property string publicId: "user-1"
-            property bool guest: false
-        }
+        id: clientComponent
+        ScriptedClient {}
+    }
+
+    /** The client core of this account over the routes of `api`. */
+    function createClient(api, publicId, guest) {
+        const reads = { publicId: publicId || "user-1", guest: guest === true };
+        const client = createTemporaryObject(clientComponent, testCase, { server: api, account: reads });
+        tryCompare(client, "current", true);
+        return client;
+    }
+
+    function asked(api, method, path) {
+        return api.calls.filter(call => call.method === method && call.path === path);
+    }
+
+    function tryAsked(api, method, path, count) {
+        tryVerify(() => asked(api, method, path).length >= (count || 1), 5000, method + " " + path);
+        return asked(api, method, path);
     }
 
     Component {
@@ -117,7 +131,6 @@ TestCase {
 
     function test_invitations_load_join_error_and_empty() {
         const api = create(fakeApiComponent);
-        const auth = create(fakeAuthComponent);
         const router = create(fakeRouterComponent);
         let invitations = [
             { partyId: "party-1", kind: "watch_party", hostDisplayName: "Host Alice", invitedAt: "2026-01-01T00:00:00Z" }
@@ -136,46 +149,43 @@ TestCase {
             }
             return errorResponse(404, "unexpected");
         };
-        const page = create(invitationsComponent, { api: api, auth: auth, router: router });
+        const page = create(invitationsComponent, { client: createClient(api), router: router });
         verify(page !== null);
-        wait(0);
         compare(page.routeName, "party.invitations");
-        compare(page.state, "ready");
+        tryCompare(page, "state", "ready");
         compare(page.invitations.length, 1);
         compare(page.invitationsRepeater.count, 1);
         compare(page.emptyState.visible, false);
         verify(page.loadingSpinner !== null);
 
+        compare(page.invitationsRepeater.itemAt(0).invitationData.hostLine, "Hosted by Host Alice");
+
         page.joinInvitation(page.invitations[0]);
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-1/join"; }));
+        tryAsked(api, "POST", "/api/party/sessions/party-1/join");
+        tryVerify(() => router.navigations.length > 0);
         compare(router.navigations.length, 1);
         compare(router.navigations[0], "/party/party-1");
 
         invitations = [{ partyId: "party-1", kind: "jam", hostDisplayName: "Host Alice", invitedAt: "2026-01-01T00:00:00Z" }];
         joinFails = true;
         page.load();
-        wait(0);
+        tryVerify(() => page.state === "ready" && page.invitations.length === 1);
         const loadsBefore = invitationLoads;
         page.joinInvitation(page.invitations[0]);
-        wait(0);
-        verify(page.actionError.indexOf("ended") >= 0);
+        tryCompare(page, "actionError", "Could not join the party: This party has ended.");
         compare(page.lastErrorReason, "party_ended");
-        compare(invitationLoads, loadsBefore + 1);
+        tryVerify(() => invitationLoads > loadsBefore);
         compare(router.navigations.length, 1);
 
         invitations = [];
         page.load();
-        wait(0);
-        compare(page.state, "ready");
-        compare(page.invitations.length, 0);
+        tryVerify(() => page.state === "ready" && page.invitations.length === 0);
         compare(page.emptyState.visible, true);
         compare(page.invitationsRepeater.count, 0);
     }
 
     function test_rooms_create_rename_delete_members_and_permissions() {
         const api = create(fakeApiComponent);
-        const auth = create(fakeAuthComponent);
         const router = create(fakeRouterComponent);
         let mayHost = true;
         let rooms = [
@@ -216,26 +226,23 @@ TestCase {
             }
             return errorResponse(404, "Unexpected " + method + " " + path);
         };
-        const page = create(roomsComponent, { api: api, auth: auth, router: router });
+        const page = create(roomsComponent, { client: createClient(api), router: router });
         verify(page !== null);
-        wait(0);
         compare(page.routeName, "party.rooms");
-        compare(page.mayHost, true);
+        tryCompare(page, "mayHost", true);
         compare(page.hostingPermissionState, "ready");
-        compare(page.roomsState, "ready");
+        tryCompare(page, "roomsState", "ready");
         compare(page.rooms.length, 1);
         compare(page.roomsRepeater.count, 1);
-        compare(page.membersForRoom("room-1").length, 1);
+        tryVerify(() => page.roomsRepeater.itemAt(0).roomMembers.length === 1);
 
         page.newRoomName = "Saturday";
-        wait(0);
         page.createRoom("Saturday");
-        wait(0);
-        const createCall = api.calls.filter(function(c) { return c.method === "POST" && c.path === "/api/party/rooms"; })[0];
-        verify(createCall !== undefined);
+        const createCall = tryAsked(api, "POST", "/api/party/rooms")[0];
         compare(createCall.body.name, "Saturday");
-        compare(page.rooms.length, 2);
+        tryVerify(() => page.rooms.length === 2);
         compare(page.roomsRepeater.count, 2);
+        compare(page.newRoomName, "");
         verify(page.notice.indexOf("created") >= 0);
 
         page.beginRename(page.rooms[0]);
@@ -243,51 +250,50 @@ TestCase {
         compare(page.renameText, "Friday");
         page.renameText = "Friday Night";
         page.submitRename();
-        wait(0);
-        const renameCall = api.calls.filter(function(c) { return c.method === "PATCH"; })[0];
-        verify(renameCall !== undefined);
-        compare(renameCall.path, "/api/party/rooms/room-1");
+        const renameCall = tryAsked(api, "PATCH", "/api/party/rooms/room-1")[0];
         compare(renameCall.body.name, "Friday Night");
-        compare(page.rooms[0].name, "Friday Night");
+        tryVerify(() => page.rooms[0].name === "Friday Night");
         compare(page.renamingRoomId, "");
         verify(page.notice.indexOf("renamed") >= 0);
 
+        tryVerify(() => page.roomsRepeater.itemAt(0).roomMembers.length === 1);
         page.forgetRoomMember("room-1", "user-2");
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "DELETE" && c.path === "/api/party/rooms/room-1/members/user-2"; }));
-        compare(page.membersForRoom("room-1").length, 0);
+        tryAsked(api, "DELETE", "/api/party/rooms/room-1/members/user-2");
+        tryVerify(() => page.roomsRepeater.itemAt(0).roomMembers.length === 0);
         verify(page.notice.indexOf("forgotten") >= 0);
 
         const createdRoom = page.rooms[1];
         page.askDelete(createdRoom);
         compare(page.deleteDialogOpen, true);
         page.confirmDelete();
-        wait(0);
         compare(page.deleteDialogOpen, false);
-        verify(api.calls.some(function(c) { return c.method === "DELETE" && c.path === "/api/party/rooms/room-2"; }));
-        compare(page.rooms.length, 1);
+        tryAsked(api, "DELETE", "/api/party/rooms/room-2");
+        tryVerify(() => page.rooms.length === 1);
         verify(page.notice.indexOf("deleted") >= 0);
 
-        const callsBeforeGuard = api.calls.length;
-        page.mayHost = false;
-        page.createRoom("No Permission");
-        verify(page.actionError.indexOf("may not host") >= 0);
-        compare(api.calls.length, callsBeforeGuard);
+        page.createRoom("  ");
+        compare(page.actionError, "Enter a room name.");
 
-        const guestAuth = create(fakeAuthComponent, { guest: true, publicId: "guest-1" });
-        const guestPage = create(roomsComponent, { api: api, auth: guestAuth, router: router });
-        wait(0);
-        compare(guestPage.isGuest, true);
-        compare(guestPage.mayHost, false);
-        compare(guestPage.hostingPermissionState, "ready");
-        const guestCallsBefore = api.calls.length;
-        guestPage.createRoom("Guest Room");
-        verify(guestPage.actionError.indexOf("Guest accounts") >= 0);
-        compare(api.calls.length, guestCallsBefore);
+        mayHost = false;
+        const refused = create(roomsComponent, { client: createClient(api), router: router });
+        tryCompare(refused, "hostingPermissionState", "ready");
+        compare(refused.mayHost, false);
+        verify(!refused.createRoomButton.visible);
+        const created = asked(api, "POST", "/api/party/rooms").length;
+        refused.createRoom("No Permission");
+        compare(refused.actionError, "You may not host parties.");
+
+        mayHost = true;
+        const guest = create(roomsComponent, { client: createClient(api, "guest-1", true), router: router });
+        tryCompare(guest, "isGuest", true);
+        compare(guest.mayHost, false);
+        compare(guest.hostingPermissionState, "ready");
+        guest.createRoom("Guest Room");
+        compare(guest.actionError, "Guest accounts cannot host parties.");
+        compare(asked(api, "POST", "/api/party/rooms").length, created);
     }
 
     function test_link_standings_join_ask_cancel_barred_and_404() {
-        const auth = create(fakeAuthComponent);
         const router = create(fakeRouterComponent);
         let preview = {
             publicId: "party-1", kind: "jam", hostDisplayName: "Host Alice", status: "invited",
@@ -325,63 +331,55 @@ TestCase {
             if (method === "GET" && path === "/api/party/sessions/missing/preview") return errorResponse(404, "Not found", "");
             return errorResponse(404, "Unexpected " + method + " " + path);
         };
-        const page = create(linkComponent, { api: api, auth: auth, router: router, params: { publicId: "party-1" } });
+        const client = createClient(api);
+        const page = create(linkComponent, { client: client, router: router, params: { publicId: "party-1" } });
         verify(page !== null);
-        wait(0);
         compare(page.routeName, "party.link");
-        compare(page.state, "ready");
+        tryCompare(page, "state", "ready");
         compare(page.preview.status, "invited");
         compare(page.standingPanel.status, "invited");
         verify(page.standingPanel.joinButton.visible);
         verify(!page.standingPanel.askButton.visible);
 
+        compare(asked(api, "GET", "/api/party/sessions/party-1").length, 0);
         page.standingPanel.joinParty();
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-1/join"; }));
-        compare(page.preview.status, "member");
+        tryAsked(api, "POST", "/api/party/sessions/party-1/join");
+        tryCompare(page.standingPanel, "status", "member");
         verify(page.standingPanel.sessionPanel.visible);
-        compare(page.standingPanel.sessionPanel.state, "ready");
+        tryCompare(page.standingPanel.sessionPanel, "state", "ready");
         compare(page.standingPanel.sessionPanel.party.publicId, "party-1");
 
         preview = { publicId: "party-1", kind: "jam", hostDisplayName: "Host Alice", status: "can_ask", barSource: null, recap: false, endedByAdministrator: false, requestExpiresAt: null };
         page.loadPreview(false);
-        wait(0);
-        compare(page.standingPanel.status, "can_ask");
+        tryCompare(page.standingPanel, "status", "can_ask");
         verify(!page.standingPanel.joinButton.visible);
         verify(page.standingPanel.askButton.visible);
         page.standingPanel.askToJoin();
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-1/requests/"; }));
-        compare(page.preview.status, "requested");
+        tryAsked(api, "POST", "/api/party/sessions/party-1/requests/");
+        tryCompare(page.standingPanel, "status", "requested");
         verify(page.standingPanel.cancelRequestButton.visible);
         page.standingPanel.cancelRequest();
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "DELETE" && c.path === "/api/party/sessions/party-1/requests/me"; }));
-        compare(page.preview.status, "can_ask");
+        tryAsked(api, "DELETE", "/api/party/sessions/party-1/requests/me");
+        tryCompare(page.standingPanel, "status", "can_ask");
 
         preview = { publicId: "party-1", kind: "watch_party", hostDisplayName: "Host Alice", status: "barred", barSource: "declined_by_host", recap: false, endedByAdministrator: false, requestExpiresAt: null };
         page.loadPreview(false);
-        wait(0);
-        verify(page.standingPanel.barredMessage().indexOf("declined") >= 0);
+        tryVerify(() => page.standingPanel.message.indexOf("declined") >= 0);
         preview.barSource = "removed_by_host";
         page.loadPreview(false);
-        wait(0);
-        verify(page.standingPanel.barredMessage().indexOf("host removed") >= 0);
+        tryVerify(() => page.standingPanel.message.indexOf("host removed") >= 0);
         preview.barSource = "removed_by_administrator";
         page.loadPreview(false);
-        wait(0);
-        verify(page.standingPanel.barredMessage().indexOf("administrator removed") >= 0);
+        tryVerify(() => page.standingPanel.message.indexOf("administrator removed") >= 0);
 
-        const missingPage = create(linkComponent, { api: api, auth: auth, router: router, params: { publicId: "missing" } });
-        wait(0);
-        compare(missingPage.state, "error");
+        const missingPage = create(linkComponent, { client: client, router: router, params: { publicId: "missing" } });
+        tryCompare(missingPage, "state", "error");
         compare(missingPage.errorNotFound, true);
         verify(missingPage.errorState.visible);
     }
 
     function test_link_ended_recap_and_save_as_playlist() {
         const api = create(fakeApiComponent);
-        const auth = create(fakeAuthComponent);
         const router = create(fakeRouterComponent);
         const preview = {
             publicId: "party-1", kind: "jam", hostDisplayName: "Host Alice", status: "ended",
@@ -403,41 +401,36 @@ TestCase {
             }
             return errorResponse(404, "Unexpected " + method + " " + path);
         };
-        const page = create(linkComponent, { api: api, auth: auth, router: router, params: { publicId: "party-1" } });
-        wait(0);
-        compare(page.preview.status, "ended");
+        const page = create(linkComponent, { client: createClient(api), router: router, params: { publicId: "party-1" } });
+        tryCompare(page.standingPanel, "status", "ended");
         verify(page.standingPanel.showRecapButton.visible);
         page.standingPanel.requestRecap();
-        wait(0);
         compare(page.recapMode, true);
         verify(page.recapPanel.visible);
-        compare(page.recapPanel.state, "ready");
+        tryCompare(page.recapPanel, "state", "ready");
         compare(page.recapPanel.items.length, 3);
         compare(page.recapPanel.itemsRepeater.count, 3);
-        compare(page.recapPanel.markText(recap.items[0]), "");
-        compare(page.recapPanel.markText(recap.items[1]), "Skipped");
-        compare(page.recapPanel.markText(recap.items[2]), "Unavailable");
+        compare(page.recapPanel.markText(page.recapPanel.items[0]), "");
+        compare(page.recapPanel.markText(page.recapPanel.items[1]), "Skipped");
+        compare(page.recapPanel.markText(page.recapPanel.items[2]), "Unavailable");
         verify(page.recapPanel.canSavePlaylist);
 
         page.recapPanel.playlistName = "Mix";
         page.recapPanel.savePlaylist("Mix");
-        wait(0);
-        const saveCall = api.calls.filter(function(c) { return c.path === "/api/party/sessions/party-1/recap/playlist"; })[0];
-        verify(saveCall !== undefined);
+        const saveCall = tryAsked(api, "POST", "/api/party/sessions/party-1/recap/playlist")[0];
         compare(saveCall.body.name, "Mix");
+        tryVerify(() => page.recapPanel.savedResult !== null);
         compare(page.recapPanel.savedResult.playlistId, "pl-1");
         compare(page.recapPanel.canSavePlaylist, false);
         verify(page.recapPanel.notice.indexOf("1 song") >= 0);
 
         page.closeRecap();
-        wait(0);
         compare(page.recapMode, false);
         compare(page.preview.status, "ended");
     }
 
     function test_room_preview_waiting_owner_recaps_and_running_party() {
         const api = create(fakeApiComponent);
-        const auth = create(fakeAuthComponent);
         const router = create(fakeRouterComponent);
         let roomPreview = { publicId: "room-1", name: "Friday Room", ownerName: "Alice", status: "waiting", party: null };
         let partyPreview = {
@@ -455,35 +448,31 @@ TestCase {
             if (method === "GET" && path === "/api/party/rooms") return response(true, 200, { data: [{ publicId: "room-1", name: "Friday Room", ownerUserId: "user-1", ownerName: "Alice", runningPartyId: null }] });
             return errorResponse(404, "Unexpected " + method + " " + path);
         };
-        const page = create(roomComponent, { api: api, auth: auth, router: router, params: { publicId: "room-1" } });
+        const page = create(roomComponent, { client: createClient(api), router: router, params: { publicId: "room-1" } });
         verify(page !== null);
-        wait(0);
         compare(page.routeName, "party.room");
-        compare(page.state, "ready");
+        tryCompare(page, "state", "ready");
         compare(page.room.name, "Friday Room");
         compare(page.roomRunning, false);
         verify(page.waitingCard.visible);
-        compare(page.ownedRoom, true);
+        tryCompare(page, "ownedRoom", true);
         verify(page.ownerHint.visible);
-        compare(page.recapsState, "ready");
+        tryCompare(page, "recapsState", "ready");
         compare(page.recaps.length, 1);
         compare(page.recapsRepeater.count, 1);
 
         page.showRecap(page.recaps[0]);
-        wait(0);
         compare(page.recapMode, true);
         verify(page.recapPanel.visible);
-        compare(page.recapPanel.state, "ready");
+        tryCompare(page.recapPanel, "state", "ready");
         compare(page.recapPanel.recap.kind, "watch_party");
         verify(!page.recapPanel.canSavePlaylist);
         page.closeRecap();
-        wait(0);
         compare(page.recapMode, false);
 
         roomPreview = { publicId: "room-1", name: "Friday Room", ownerName: "Alice", status: "running", party: partyPreview };
         page.loadPreview(false);
-        wait(0);
-        compare(page.roomRunning, true);
+        tryCompare(page, "roomRunning", true);
         verify(!page.waitingCard.visible);
         verify(page.standingPanel.visible);
         compare(page.standingPanel.status, "can_ask");
@@ -510,8 +499,6 @@ TestCase {
 
     function test_session_host_controls_queue_requests_and_step_out_return() {
         const api = create(fakeApiComponent);
-        const auth = create(fakeAuthComponent, { publicId: "host-1" });
-        const router = create(fakeRouterComponent);
         let party = sampleHostParty();
         let requests = [{ userId: "req-1", displayName: "Requester", requestedAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-01T00:15:00Z" }];
         const commands = [];
@@ -563,57 +550,51 @@ TestCase {
             if (method === "POST" && path === "/api/party/sessions/party-2/leave") return response(true, 200, { data: {} });
             return errorResponse(404, "Unexpected " + method + " " + path);
         };
-        const panel = create(sessionComponent, {
-            api: api, auth: auth, router: router, sessionId: "party-2", autoRefresh: false
-        });
+        const panel = create(sessionComponent, { client: createClient(api, "host-1"), sessionId: "party-2" });
         verify(panel !== null);
-        wait(0);
+        tryCompare(panel, "isHost", true);
         compare(panel.state, "ready");
-        compare(panel.isHost, true);
         compare(panel.hasControl, true);
         compare(panel.membersRepeater.count, 3);
         compare(panel.queueRepeater.count, 2);
-        compare(panel.requestsRepeater.count, 1);
+        tryCompare(panel.requestsRepeater, "count", 1);
         verify(panel.sharedControlSwitch !== null);
         verify(panel.endPartyButton !== null);
 
+        const command = action => commands.find(sent => sent.action === action);
         panel.setSharedControl(true);
-        wait(0);
-        verify(commands.some(function(c) { return c.action === "set_shared_control" && c.enabled === true && String(c.requestId).length > 0; }));
-        compare(panel.party.controlShared, true);
+        tryVerify(() => panel.party.controlShared);
+        compare(command("set_shared_control").enabled, true);
+        verify(String(command("set_shared_control").requestId).length > 0);
+        compare(panel.notice, "Party updated.");
 
         panel.setWaitForEveryone(true);
-        wait(0);
-        verify(commands.some(function(c) { return c.action === "set_wait_for_everyone" && c.enabled === true; }));
+        tryVerify(() => command("set_wait_for_everyone") !== undefined);
+        compare(command("set_wait_for_everyone").enabled, true);
 
         panel.skipItem();
-        wait(0);
-        verify(commands.some(function(c) { return c.action === "skip"; }));
+        tryVerify(() => command("skip") !== undefined);
 
         panel.moveWaitingItem("item-wait-2", -1);
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-2/queue/item-wait-2/move" && c.body.index === 0 && String(c.body.requestId).length > 0; }));
+        const move = tryAsked(api, "POST", "/api/party/sessions/party-2/queue/item-wait-2/move")[0];
+        compare(move.body.index, 0);
+        verify(String(move.body.requestId).length > 0);
 
         panel.removeQueueItem("item-wait-1");
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-2/queue/item-wait-1/remove"; }));
+        tryAsked(api, "POST", "/api/party/sessions/party-2/queue/item-wait-1/remove");
 
         panel.admitRequest("req-1");
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-2/requests/req-1/admit"; }));
-        compare(panel.joinRequests.length, 0);
+        tryAsked(api, "POST", "/api/party/sessions/party-2/requests/req-1/admit");
+        tryVerify(() => panel.joinRequests.length === 0);
 
         requests = [{ userId: "req-2", displayName: "Requester 2", requestedAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-01T00:15:00Z" }];
-        panel.refresh(true);
-        wait(0);
-        compare(panel.joinRequests.length, 1);
+        panel.refresh();
+        tryVerify(() => panel.joinRequests.length === 1);
         panel.declineRequest("req-2");
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-2/requests/req-2/decline"; }));
+        tryAsked(api, "POST", "/api/party/sessions/party-2/requests/req-2/decline");
 
         panel.transferHost("member-2");
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-2/members/transfer-host" && c.body.newHostUserId === "member-2"; }));
+        compare(tryAsked(api, "POST", "/api/party/sessions/party-2/members/transfer-host")[0].body.newHostUserId, "member-2");
         panel.transferHost("away-3");
         verify(panel.actionError.indexOf("away") >= 0);
         panel.transferHost("host-1");
@@ -622,32 +603,28 @@ TestCase {
         verify(panel.actionError.indexOf("cannot remove") >= 0);
 
         panel.removeMember("away-3");
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "DELETE" && c.path === "/api/party/sessions/party-2/members/away-3"; }));
-        compare(panel.members.length, 2);
+        tryAsked(api, "DELETE", "/api/party/sessions/party-2/members/away-3");
+        tryVerify(() => panel.members.length === 2);
 
         panel.stepOut();
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-2/step-out" && String(c.body.requestId).length > 0; }));
-        compare(panel.me.state, "stepped_out");
+        const step = tryAsked(api, "POST", "/api/party/sessions/party-2/step-out")[0];
+        verify(String(step.body.requestId).length > 0);
+        tryVerify(() => panel.me.state === "stepped_out");
         verify(panel.returnButton.visible);
         panel.returnToParty();
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-2/return"; }));
-        compare(panel.me.state, "following");
+        tryAsked(api, "POST", "/api/party/sessions/party-2/return");
+        tryVerify(() => panel.me.state === "following");
 
         let ended = 0;
         let left = 0;
         panel.ended.connect(function() { ended += 1; });
         panel.sessionLeft.connect(function() { left += 1; });
         panel.endParty();
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "DELETE" && c.path === "/api/party/sessions/party-2"; }));
-        compare(ended, 1);
+        tryVerify(() => ended === 1);
+        compare(asked(api, "DELETE", "/api/party/sessions/party-2").length, 1);
         panel.leaveParty();
-        wait(0);
-        verify(api.calls.some(function(c) { return c.method === "POST" && c.path === "/api/party/sessions/party-2/leave"; }));
-        compare(left, 1);
+        tryVerify(() => left === 1);
+        compare(asked(api, "POST", "/api/party/sessions/party-2/leave").length, 1);
     }
 
     function memberPanel(playback) {
@@ -657,10 +634,9 @@ TestCase {
             return errorResponse(404, "Unexpected " + method + " " + path);
         };
         const panel = create(sessionComponent, {
-            api: api, auth: create(fakeAuthComponent, { publicId: "member-2" }), sessionId: "party-2", autoRefresh: false,
-            controller: create(controllerComponent, { party: playback })
+            client: createClient(api, "member-2"), sessionId: "party-2", controller: create(controllerComponent, { party: playback })
         });
-        compare(panel.state, "ready");
+        tryVerify(() => panel.me !== null);
         return panel;
     }
 
@@ -681,7 +657,7 @@ TestCase {
         verify(panel.stepOutButton.visible);
         compare(playback.calls, ["playHere", "stepOut", "backToParty"]);
         // The playback told the party itself.
-        verify(!panel.api.calls.some(call => call.method === "POST"));
+        verify(!panel.client.server.calls.some(call => call.method === "POST"));
     }
 
     function test_leaving_ends_playback_here_before_the_page_closes() {
@@ -722,26 +698,25 @@ TestCase {
             if (method === "POST" && path === "/api/party/sessions/party-1/join") return response(true, 200, { data: {} });
             return errorResponse(404, "Unexpected " + method + " " + path);
         };
-        const invitations = create(invitationsComponent, {
-            api: api, auth: create(fakeAuthComponent), router: create(fakeRouterComponent), controller: controller
-        });
+        const client = createClient(api);
+        const router = create(fakeRouterComponent);
+        const invitations = create(invitationsComponent, { client: client, router: router, controller: controller });
+        tryVerify(() => invitations.invitations.length === 1);
         invitations.joinInvitation(invitations.invitations[0]);
+        tryVerify(() => playback.calls.length === 1);
         compare(playback.calls, ["enter party-1"]);
 
         playback.calls = [];
         playback.sessionId = "";
-        const link = create(linkComponent, {
-            api: api, auth: create(fakeAuthComponent), router: create(fakeRouterComponent), controller: controller,
-            params: { publicId: "party-1" }
-        });
+        const link = create(linkComponent, { client: client, router: router, controller: controller, params: { publicId: "party-1" } });
+        tryVerify(() => link.standingPanel.joinButton.visible);
         link.standingPanel.joinButton.clicked();
+        tryVerify(() => playback.calls.length === 1);
         compare(playback.calls, ["enter party-1"]);
     }
 
     function test_session_non_host_and_guest_rules() {
         const api = create(fakeApiComponent);
-        const auth = create(fakeAuthComponent, { publicId: "member-2", guest: false });
-        const router = create(fakeRouterComponent);
         let party = sampleHostParty();
         api.handler = function(method, path, body) {
             if (method === "GET" && path === "/api/party/sessions/party-2") return response(true, 200, { data: party });
@@ -762,10 +737,8 @@ TestCase {
             }
             return errorResponse(404, "Unexpected " + method + " " + path);
         };
-        const panel = create(sessionComponent, {
-            api: api, auth: auth, router: router, sessionId: "party-2", autoRefresh: false
-        });
-        wait(0);
+        const panel = create(sessionComponent, { client: createClient(api, "member-2"), sessionId: "party-2" });
+        tryVerify(() => panel.me !== null);
         compare(panel.state, "ready");
         compare(panel.isHost, false);
         compare(panel.hasControl, false);
@@ -787,25 +760,17 @@ TestCase {
         verify(!api.calls.some(function(c) { return c.path.indexOf("/commands") >= 0 || c.path.indexOf("/requests/req-1") >= 0; }));
 
         panel.stepOut();
-        wait(0);
-        compare(panel.me.state, "stepped_out");
+        tryVerify(() => panel.me.state === "stepped_out");
         verify(panel.returnButton.visible);
         panel.stepOut();
         verify(panel.actionError.indexOf("already stepped out") >= 0);
         panel.returnToParty();
-        wait(0);
-        compare(panel.me.state, "following");
+        tryVerify(() => panel.me.state === "following");
         panel.returnToParty();
         verify(panel.actionError.indexOf("not stepped out") >= 0);
 
-        const guestPanel = create(sessionComponent, {
-            api: api,
-            auth: create(fakeAuthComponent, { publicId: "host-1", guest: true }),
-            router: router,
-            sessionId: "party-2",
-            autoRefresh: false
-        });
-        wait(0);
+        const guestPanel = create(sessionComponent, { client: createClient(api, "host-1", true), sessionId: "party-2" });
+        tryVerify(() => guestPanel.me !== null);
         guestPanel.setSharedControl(true);
         verify(guestPanel.actionError.indexOf("Guest accounts") >= 0);
         guestPanel.endParty();

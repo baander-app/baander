@@ -9,18 +9,16 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string routeName: "party.link"
 
-    property string state: "idle"
-    property string errorMessage: ""
-    property bool errorNotFound: false
-    property var preview: null
+    readonly property string state: previewRead.loading ? "loading" : root.preview !== null ? "ready" : "error"
+    readonly property string errorMessage: root.partyPublicId.length === 0 ? "No party link was named." : previewRead.errorMessage
+    readonly property bool errorNotFound: root.partyPublicId.length === 0 || previewRead.notFound
+    readonly property var preview: previewRead.value
     property bool recapMode: false
     property string recapSessionId: ""
     property bool recapEndedByAdministrator: false
-    property int loadGeneration: 0
 
     readonly property string partyPublicId: root.params && root.params.publicId !== undefined
         ? String(root.params.publicId) : ""
@@ -32,8 +30,6 @@ FocusScope {
     readonly property alias errorState: errorState
     readonly property alias standingPanel: standingPanel
     readonly property alias recapPanel: recapPanel
-
-    signal previewLoaded(var partyPreview)
 
     function focusInitial() {
         if (root.recapMode && root.recapPanel) {
@@ -47,83 +43,9 @@ FocusScope {
         root.forceActiveFocus();
     }
 
-    function responseError(response) {
-        if (!response) return "The request failed.";
-        if (response.errorReason && String(response.errorReason).length > 0) {
-            return root.reasonMessage(String(response.errorReason));
-        }
-        if (response.error && String(response.error).length > 0) return String(response.error);
-        if (response.status === 404) return "The party link does not exist or the party has ended.";
-        if (response.status) return "The server answered with status " + response.status + ".";
-        return "The request failed.";
-    }
-
-    function reasonMessage(reason) {
-        switch (String(reason || "")) {
-        case "party_ended": return "This party has ended.";
-        case "party_full": return "This party is full.";
-        case "party_not_invited": return "You need an invitation to join this party.";
-        case "party_in_another_party": return "You already take part in another party.";
-        case "parties_switched_off": return "Parties are switched off on this server.";
-        default: return reason ? String(reason) : "The request failed.";
-        }
-    }
-
     function loadPreview(silent) {
-        if (root.partyPublicId.length === 0) {
-            root.state = "error";
-            root.errorMessage = "No party link was named.";
-            root.errorNotFound = true;
-            return;
-        }
-        if (!root.api) {
-            root.state = "error";
-            root.errorMessage = "The desktop API bridge is not connected.";
-            root.errorNotFound = false;
-            return;
-        }
-        root.loadGeneration += 1;
-        const generation = root.loadGeneration;
-        if (silent !== true) {
-            root.state = "loading";
-            root.errorMessage = "";
-            root.errorNotFound = false;
-        }
-        root.api.get("/api/party/sessions/" + encodeURIComponent(root.partyPublicId) + "/preview",
-                     function(response) {
-            if (generation !== root.loadGeneration) return;
-            if (!response || response.ok !== true) {
-                if (silent === true && root.state === "ready") return;
-                root.state = "error";
-                root.errorNotFound = response && response.status === 404;
-                root.errorMessage = response && response.status === 404
-                    ? "The party link does not exist or the party has ended."
-                    : root.responseError(response);
-                return;
-            }
-            const payload = response.data && response.data.data ? response.data.data : response.data;
-            if (!payload || typeof payload !== "object") {
-                root.state = "error";
-                root.errorMessage = "The party link answer was empty.";
-                return;
-            }
-            root.preview = payload;
-            root.state = "ready";
-            root.errorMessage = "";
-            root.previewLoaded(payload);
-        });
-    }
-
-    function reload() {
-        root.recapMode = false;
-        root.recapSessionId = "";
-        root.loadPreview(false);
-    }
-
-    function onStandingUpdated(nextPreview) {
-        if (!nextPreview) return;
-        root.preview = nextPreview;
-        if (root.state !== "ready") root.state = "ready";
+        if (silent) previewRead.refresh();
+        else previewRead.retry();
     }
 
     function showRecap(partyId, endedByAdministrator) {
@@ -141,13 +63,13 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
 
-    Timer {
-        id: pollTimer
-        interval: 4000
-        repeat: true
-        running: root.visible && root.state === "ready" && !root.recapMode && root.preview !== null
-            && root.preview.status !== "member" && root.preview.status !== "ended"
-        onTriggered: root.loadPreview(true)
+    ClientRead {
+        id: previewRead
+        client: root.client
+        name: root.partyPublicId.length > 0 ? "party.preview" : ""
+        parameters: ({ publicId: root.partyPublicId })
+        // An ended party stays as it is.
+        held: root.recapMode || (value !== null && value.status === "ended")
     }
 
     Rectangle {
@@ -244,12 +166,9 @@ FocusScope {
             id: standingPanel
             anchors.fill: parent
             visible: root.state === "ready" && root.preview !== null && !root.recapMode
-            api: root.api
+            client: root.client
             controller: root.controller
-            auth: root.auth
-            router: root.router
             preview: root.preview
-            onStandingUpdated: function(nextPreview) { root.onStandingUpdated(nextPreview); }
             onReloadRequested: root.loadPreview(true)
             onRecapRequested: function(partyId, endedByAdministrator) {
                 root.showRecap(partyId, endedByAdministrator);
@@ -261,15 +180,10 @@ FocusScope {
             id: recapPanel
             anchors.fill: parent
             visible: root.recapMode && root.recapSessionId.length > 0
-            api: root.api
-            controller: root.controller
-            auth: root.auth
-            router: root.router
+            client: root.client
             sessionId: root.recapSessionId
             endedByAdministrator: root.recapEndedByAdministrator
             onCloseRequested: root.closeRecap()
         }
     }
-
-    Component.onCompleted: root.loadPreview(false)
 }

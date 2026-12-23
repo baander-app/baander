@@ -10,11 +10,11 @@
 
 namespace baander::desktop {
 
-DesktopClient::DesktopClient(DesktopAuthController *auth, DesktopLive *live, DesktopDownloads *downloads, QObject *parent)
+DesktopClient::DesktopClient(DesktopAuthController *auth, DesktopLive *live, DesktopDownloads *downloads, client::PartyClient *party, QObject *parent)
     : ClientNames(parent)
 {
     client::AccountSession &session = auth->session();
-    client::addServerNames(registry_, core::appLoop(), session, live->updates());
+    client::addServerNames(registry_, core::appLoop(), session, live->updates(), party);
     client::addDownloadNames(registry_, core::appLoop(), session.api(), live->updates(), downloads->core(), downloads->device());
 }
 

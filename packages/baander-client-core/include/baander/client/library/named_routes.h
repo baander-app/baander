@@ -46,6 +46,12 @@ struct ReadRules
     std::function<void(Json &state, const Json &parameters)> complete{};
     /** Each of them reports the state again. They have to outlive the names. */
     std::vector<Signal<> *> dependsOn{};
+    /** After each of them the data is read again, for data whose changes the server does not announce. They have to outlive the names. */
+    std::vector<Signal<> *> readsAfter{};
+    /** Says a refusal of the server in other words. */
+    std::function<void(Failure &failure)> refused{};
+    /** Checks and completes the parameters. A failure is the last report, and the server is not asked. */
+    std::function<std::optional<Failure>(Json &parameters)> prepare{};
 };
 
 /** What an operation does beside sending its parameters. */

@@ -184,7 +184,6 @@ int main(int argc, char *argv[])
     };
     baander::desktop::DesktopDownloads desktopDownloads(&authController, {.deviceCapabilities = deviceCapabilities});
     baander::desktop::DesktopLive desktopLive(&authController);
-    baander::desktop::DesktopClient desktopClient(&authController, &desktopLive, &desktopDownloads);
 
     QString modeError;
     const QString cliMode = baander::app::UiModeStore::parseCliMode(application.arguments(), nullptr, &modeError);
@@ -200,6 +199,7 @@ int main(int argc, char *argv[])
     baander::app::AppOptions options = baander::app::AppOptions::fromBoxConfig(config);
     options.desktopDataDirectory = authController.dataDirectory();
     baander::app::AppController controller(options);
+    baander::desktop::DesktopClient desktopClient(&authController, &desktopLive, &desktopDownloads, &controller.partyClient());
     controller.musicEngine().audioOutputs()->setDeviceId(desktopDownloads.deviceId());
     if (useRenderContext) {
         controller.videoEngine().setRenderMode(baander::playback::VideoPlaybackEngine::VideoRenderMode::RenderContext);

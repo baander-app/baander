@@ -1,6 +1,7 @@
 #include "baander/client/party/party_playback.h"
 
 #include "baander/client/base/url.h"
+#include "baander/client/party/reasons.h"
 
 #include <algorithm>
 #include <chrono>
@@ -31,7 +32,7 @@ constexpr double kLongestSeekLead = 3;
 /** The file can be a little shorter than the item says. */
 constexpr double kEndTolerance = 0.1;
 
-constexpr const char *kNoStream = "No stream is free for this party. Try again when another member stops playing.";
+constexpr std::string_view kNoStreamFree = "party_no_stream_free";
 constexpr const char *kNotLoaded = "This party item could not be loaded here.";
 constexpr const char *kMayNotSkip = "Only the host can skip while shared control is off.";
 
@@ -326,13 +327,13 @@ void PartyPlayback::load(const Json &item, double position)
 void PartyPlayback::loadFailed(const std::string &item, const PartyPlayerState &player)
 {
     taken_->retryAt = loop_.now() + kLoadRetry;
-    const bool noStream = player.refusal == "party_no_stream_free";
+    const bool noStream = player.refusal == kNoStreamFree;
     const bool told = taken_->failedItem == item && taken_->noStream == noStream;
     // The party learns at once that this member waits for a stream, or no longer does.
     if (taken_->noStream != noStream) taken_->reportedAt.reset();
     taken_->noStream = noStream;
     taken_->failedItem = item;
-    if (!told) message(noStream ? kNoStream : kNotLoaded, PartyMessageKind::Error);
+    if (!told) message(noStream ? std::string(partySentence(kNoStreamFree)) : kNotLoaded, PartyMessageKind::Error);
 }
 
 void PartyPlayback::retry()

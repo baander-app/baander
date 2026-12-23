@@ -352,8 +352,7 @@ Item {
 
     DesktopPartyActions {
         id: partyHelper
-        api: root.api
-        auth: root.auth
+        client: root.client
         router: root.router
         controller: root.controller
     }

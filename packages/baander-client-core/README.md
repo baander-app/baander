@@ -37,7 +37,7 @@ the Swift package and runs its tests.
 | `include/baander/client/members` | The PINs of the members of a shared device |
 | `include/baander/client/admin` | What administrators enter for users, OAuth clients, libraries, genres and intros, checked by the server's rules, and what their rows and reports say |
 | `include/baander/client/playback` | The music queue and its stored copy, music playback on the app's player, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |
-| `include/baander/client/party` | The party the account takes part in: its state and requests, the server's clock, and playback that keeps to the party's position |
+| `include/baander/client/party` | The party the account takes part in: its state and requests, the server's clock, and playback that keeps to the party's position; what a party, a room and a recap show an account and let it do, and the sentence for each refusal |
 | `include/baander/client/downloads` | Downloads: names, the stored list, transfers, progress made offline, and what one account sees; what the server prepares, joined with the files of this computer, the choices and presets for it, and the estimate of its size |
 | `include/baander/client/settings` | What the settings pages and the equalizer's editor may change and send: checks, defaults, sidebars, profile files |
 | `include/baander/client/app` | The client of one person, and the operations and states by name |
@@ -134,9 +134,21 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 | `devices.registered`, `devices.signedIn`, `devices.companions` | Lists |
 | `sidebar.sections` | `sections` of the sidebar for `mediaType`, the default ones while the server has none |
 | `equalizer.profiles`, `equalizer.outputs` | Lists of the sound profiles, and of the outputs that use one |
+| `party.session` | The party `publicId`: what the server says, and for this account `kindLabel`, `hostName`, `isHost`, `hasControl`, `me`, `steppedOut`, `current`, `waiting`, `canStart`, `canCancelCountdown` and `readyCheck` (`ready`, `of`, `starting`, or null). Each of `members` has `isSelf`, `stateLabel`, `mayBecomeHost` and `mayBeRemoved` |
+| `party.preview` | The party `publicId` as its link shows it, with `status`, `kindLabel`, `hostLine` and `message` |
+| `party.invitations` | A list of the account's invitations, with `kindLabel` and `hostLine` |
+| `party.joinRequests`, `party.sentInvitations` | Lists of who asked to join the party `publicId`, and of who was invited to it |
+| `party.recap` | What the party `publicId` played, with `mark` and `addedByLine`; `value` has `kindLabel` and `canSave` |
+| `party.rooms`, `party.room` | A list of the account's rooms, and the room `publicId`, with `running` and `statusLabel` |
+| `party.roomMembers`, `party.roomRecaps` | Lists of the people the room `publicId` remembers, and of its past parties |
+| `party.hosting` | `mayHost`, `guest`, and `refusal`, the sentence for an account that may not host |
+| `party.people` | A list of the accounts whose name has `q`, at least 2 characters; with the party `publicId`, `inParty` says who is a member of it |
 
 A list or another state read from the server has these members. It reads again when the server
-tells of a change, while its screen is shown and does not hold it.
+tells of a change, while its screen is shown and does not hold it. The server does not tell of
+changes to parties, so the states of `party` read again after each operation on a party, except
+`party.people`, and those of a running party, the rooms and the invitations every 5 seconds.
+`party.session` comes from the live connection for the party the client follows.
 
 | Member | Value |
 |---|---|
@@ -310,6 +322,20 @@ another account signs in.
 | `intros.analyze` | `libraryId`, `seasonId` | the server's |
 | `intros.checkCorrection` | `noIntro`, or `startSeconds` and `endSeconds` (numbers or text) | the correction to send |
 | `intros.correct` | `libraryId`, `seasonId`, `episodeId`, `placementId`, and what `intros.checkCorrection` takes | `saved`, `message`, `intro`. After a refusal by the server `intro` is what it has now, or null, and `gone` says that the file is no longer one of the episode |
+| `party.choices` | `type` of a song, album, movie or episode | what its menu offers: `kind`, `kindLabel`, `mayHost`, `rooms`, and `addTo`, the party to add it to or an empty string |
+| `party.start` | `type`, `id`, `videoId`, or `playback` with `current`, `position` and `queue`; `roomId`, `maxMembers`, `leaveOther` | `publicId`, `message` |
+| `party.join` | `publicId`, `deviceId`, `leaveOther` | `publicId`, `message` |
+| `party.link` | `publicId` of a party, or `roomId` | `address` |
+| `party.end`, `party.leave`, `party.askToJoin`, `party.cancelRequest`, `party.stepOut`, `party.return` | `publicId` | `message` |
+| `party.admit`, `party.decline`, `party.invite`, `party.withdrawInvitation`, `party.removeMember`, `party.transferHost` | `publicId`, `userId` | `message` |
+| `party.startItem`, `party.skipItem`, `party.cancelCountdown` | `publicId` | `message` |
+| `party.shareControl`, `party.waitForEveryone` | `publicId`, `enabled` | `message` |
+| `party.addItem` | `publicId`, `type`, `id`, `videoId` | `message` |
+| `party.moveItem`, `party.removeItem` | `publicId`, `itemId`, and `index` among the waiting items | `message` |
+| `party.createRoom` | `name` | the room, `message` |
+| `party.renameRoom`, `party.deleteRoom` | `publicId`, and `name` | `message` |
+| `party.forgetPerson` | `publicId` of a room, `userId` | `message` |
+| `party.saveRecap` | `publicId`, `name` of the playlist | the playlist, `message` |
 
 `downloads.form` answers with everything that a dialog shows:
 
@@ -330,6 +356,9 @@ the files, their transfers and the folder. The C interface does not have them.
 ones that cannot be played. It fails with `song_unavailable`, `album_empty` or `nothing_playable`. One
 that plays ends with `overtaken` when the next one is called before its songs are there; an app says
 nothing of it.
+
+`party.join` and `party.start` fail with the reason `party_in_another_party` for an account that is in
+another party. With `leaveOther` they leave it first.
 
 An operation of `session` fails with `busy` while another one keeps `loading` true, and with
 `abandoned` when a logout, another account, another server or a newer call of the same name

@@ -4,58 +4,43 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * A party session's stage, members, join requests, queue and host/playback controls. It reads
- * and changes state over the public party HTTP API and polls while visible. Whether this device
- * plays the party, and stepping out, coming back and leaving here, go through the party playback
- * of `controller.party`, which holds the players.
+ * A party session's stage, members, join requests, queue and host/playback controls. Whether this
+ * device plays the party, and stepping out, coming back and leaving here, go through the party
+ * playback of `controller.party`, which holds the players.
  */
 FocusScope {
     id: root
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var controller: null
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
-    property var router: null
     property string sessionId: ""
     /** Plays the party shown here on this device; null while the account follows another party or none. */
     readonly property var playback: root.controller && root.controller.party && root.sessionId.length > 0
         && root.controller.party.sessionId === root.sessionId ? root.controller.party : null
     readonly property bool playsHere: root.playback !== null && root.playback.playsHere === true
     readonly property bool steppedOut: root.playsHere ? root.playback.mode === "stepped-out"
-        : root.me !== null && root.me.state === "stepped_out"
-    property bool autoRefresh: true
-    property int pollInterval: 5000
+        : root.party !== null && root.party.steppedOut
 
-    property var party: null
-    property string state: "idle"
-    property string errorMessage: ""
+    /** The party as `party.session` describes it to this account, or null. */
+    readonly property var party: sessionRead.value !== null && sessionRead.value.publicId === root.sessionId ? sessionRead.value : null
+    readonly property string state: root.sessionId.length === 0 ? "idle"
+        : root.party !== null ? "ready" : sessionRead.errorMessage.length > 0 ? "error" : "loading"
+    readonly property alias errorMessage: sessionRead.errorMessage
     property string actionError: ""
-    property string lastErrorReason: ""
     property string notice: ""
     property string pendingAction: ""
-    property var joinRequests: []
-    property string requestsError: ""
-    property int loadGeneration: 0
-    property int requestsGeneration: 0
+    /** The party that the playback was told to follow. */
+    property string followedId: ""
+    readonly property alias joinRequests: requestsRead.rows
+    readonly property string requestsError: requestsRead.errorMessage.length > 0 ? requestsRead.errorMessage
+        : sessionRead.outdated || requestsRead.outdated ? "Refresh failed: The party request failed." : ""
 
-    readonly property string userId: {
-        if (!root.auth) return "";
-        if (root.auth.publicId !== undefined && root.auth.publicId !== null) return String(root.auth.publicId);
-        if (root.auth.user && root.auth.user.publicId) return String(root.auth.user.publicId);
-        return "";
-    }
-    readonly property bool isGuest: root.auth !== null && root.auth !== undefined && root.auth.guest === true
-    readonly property bool isHost: root.party !== null && root.userId.length > 0
-        && root.party.hostUserId !== null && root.party.hostUserId !== undefined
-        && String(root.party.hostUserId) === root.userId
-    readonly property bool hasControl: root.isHost || (root.party !== null
-        && root.party.controlShared === true
-        && root.party.hostUserId !== null && root.party.hostUserId !== undefined)
-    readonly property var members: root.party && root.party.members && Array.isArray(root.party.members) ? root.party.members : []
-    readonly property var queue: root.party && root.party.queue && Array.isArray(root.party.queue) ? root.party.queue : []
-    readonly property var waitingItems: root.computeWaitingItems()
-    readonly property var currentQueueItem: root.computeCurrentQueueItem()
-    readonly property var me: root.computeMe()
-    readonly property string hostName: root.memberName(root.party ? root.party.hostUserId : null)
+    readonly property bool isHost: root.party !== null && root.party.isHost
+    readonly property bool hasControl: root.party !== null && root.party.hasControl
+    readonly property var members: root.party !== null ? root.party.members : []
+    readonly property var waitingItems: root.party !== null ? root.party.waiting : []
+    readonly property var currentQueueItem: root.party !== null ? root.party.current : null
+    readonly property var me: root.party !== null ? root.party.me : null
+    readonly property string hostName: root.party !== null ? root.party.hostName : ""
 
     readonly property alias headerTitle: titleText
     readonly property alias refreshButton: refreshButton
@@ -79,285 +64,48 @@ FocusScope {
 
     function focusInitial() { refreshButton.forceActiveFocus(); }
 
-    function responseError(response) {
-        const reason = response && response.errorReason ? String(response.errorReason) : "";
-        root.lastErrorReason = reason;
-        if (reason.length > 0) return root.reasonMessage(reason);
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.status) return "The server answered with status " + response.status + ".";
-        return "The party request failed.";
+    function refresh() {
+        sessionRead.refresh();
+        requestsRead.refresh();
     }
 
-    function reasonMessage(reason) {
-        switch (String(reason || "")) {
-        case "party_ended": return "This party has ended.";
-        case "party_full": return "This party is full.";
-        case "party_join_declined": return "The host declined the request to join this party.";
-        case "party_removed_by_host": return "The host removed this member from the party.";
-        case "party_removed_by_administrator": return "An administrator removed this member from the party.";
-        case "parties_switched_off": return "Parties are switched off on this server.";
-        case "party_concurrent_limit": return "The server's party limit has been reached.";
-        case "party_no_stream_free": return "No party stream is free right now.";
-        case "party_may_not_host": return "You may not host parties.";
-        case "party_queue_full": return "The party queue is full.";
-        case "party_in_another_party": return "You already take part in another party.";
-        case "party_not_invited": return "You need an invitation to join this party.";
-        case "party_invitee_removed_by_administrator": return "An administrator removed this user from the party.";
-        case "party_room_busy": return "A party is already running in this room.";
-        case "access_ended": return "Access to this media has ended.";
-        case "party_not_found": return "The party no longer exists.";
-        default: return reason ? String(reason) : "The party request failed.";
-        }
-    }
-
-    function memberName(memberUserId) {
-        if (memberUserId === null || memberUserId === undefined) return "";
-        for (let i = 0; i < root.members.length; ++i) {
-            const member = root.members[i];
-            if (member && String(member.userId || "") === String(memberUserId)) return String(member.displayName || "");
-        }
-        return "";
-    }
-
-    function computeMe() {
-        for (let i = 0; i < root.members.length; ++i) {
-            const member = root.members[i];
-            if (member && root.userId.length > 0 && String(member.userId || "") === root.userId) return member;
-        }
-        return null;
-    }
-
-    function computeWaitingItems() {
-        const result = [];
-        const currentId = root.party && root.party.currentItem ? String(root.party.currentItem.publicId || "") : "";
-        for (let i = 0; i < root.queue.length; ++i) {
-            const item = root.queue[i];
-            if (!item) continue;
-            if (String(item.state || "") === "queued" && String(item.publicId || "") !== currentId) result.push(item);
-        }
-        return result;
-    }
-
-    function computeCurrentQueueItem() {
-        if (!root.party || !root.party.currentItem) return null;
-        const currentId = String(root.party.currentItem.publicId || "");
-        for (let i = 0; i < root.queue.length; ++i) {
-            if (root.queue[i] && String(root.queue[i].publicId || "") === currentId) return root.queue[i];
-        }
-        return null;
-    }
-
-    function memberStateText(member) {
-        if (!member) return "";
-        if (member.state === "stepped_out") return "Stepped out";
-        if (member.state === "away") return "Away";
-        if (member.syncHealth === "in_sync") return "In sync";
-        if (member.syncHealth === "catching_up") return "Catching up";
-        if (member.syncHealth === "buffering") return "Buffering";
-        if (member.syncHealth === "no_stream") return "No stream";
-        if (member.role === "host") return "Host";
-        return "";
-    }
-
-    function load(silent) {
-        if (!root.sessionId || String(root.sessionId).length === 0) {
-            root.state = "error";
-            root.errorMessage = "No party session was named.";
-            return;
-        }
-        if (!root.api) {
-            root.state = "error";
-            root.errorMessage = "The desktop API bridge is not connected.";
-            return;
-        }
-        root.loadGeneration += 1;
-        const generation = root.loadGeneration;
-        const isInitial = !silent;
-        if (isInitial) root.state = "loading";
-        root.errorMessage = "";
-        root.api.get("/api/party/sessions/" + encodeURIComponent(root.sessionId), function(response) {
-            if (generation !== root.loadGeneration) return;
-            if (!response || response.ok !== true) {
-                const message = root.responseError(response);
-                if (isInitial || root.state !== "ready") {
-                    root.state = "error";
-                    root.errorMessage = message;
-                } else {
-                    root.requestsError = "Refresh failed: " + message;
-                }
-                return;
-            }
-            const payload = response.data && response.data.data ? response.data.data : response.data;
-            if (!payload || typeof payload !== "object") {
-                root.state = "error";
-                root.errorMessage = "The party session answer was empty.";
-                return;
-            }
-            root.party = payload;
-            root.state = "ready";
-            root.errorMessage = "";
-            if (root.playback === null && root.controller && root.controller.party) root.controller.party.follow(root.sessionId);
-            if (root.isHost) root.loadJoinRequests();
-            else root.joinRequests = [];
+    /** `pending` names the control that waits for the answer. */
+    function act(pending, name, parameters, done) {
+        root.pendingAction = pending;
+        actions.call(name, Object.assign({ publicId: root.sessionId }, parameters), function(reply) {
+            root.pendingAction = "";
+            root.actionError = reply.error;
+            if (!reply.ok) return;
+            root.notice = reply.value.message;
+            if (done) done();
         });
     }
 
-    function refresh(silent) { root.load(silent === true); }
+    function admitRequest(userId) { root.act("admit:" + userId, "party.admit", { userId: userId }); }
+    function declineRequest(userId) { root.act("decline:" + userId, "party.decline", { userId: userId }); }
+    function transferHost(userId) { root.act("host:" + userId, "party.transferHost", { userId: userId }); }
+    function removeMember(userId) { root.act("remove:" + userId, "party.removeMember", { userId: userId }); }
+    function endParty() { root.act("end", "party.end", {}, root.ended); }
 
-    function loadJoinRequests() {
-        if (!root.isHost || !root.api || !root.party) {
-            root.joinRequests = [];
-            return;
-        }
-        root.requestsGeneration += 1;
-        const generation = root.requestsGeneration;
-        root.requestsError = "";
-        root.api.get("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/requests/", function(response) {
-            if (generation !== root.requestsGeneration) return;
-            if (!response || response.ok !== true) {
-                root.requestsError = root.responseError(response);
-                return;
-            }
-            const payload = response.data && response.data.data ? response.data.data : response.data;
-            root.joinRequests = Array.isArray(payload) ? payload : [];
-        });
-    }
-
-    function guardHost(label) {
-        if (root.isGuest) {
-            root.actionError = "Guest accounts cannot " + label + ".";
-            return false;
-        }
-        if (!root.isHost) {
-            root.actionError = "Only the party host can " + label + ".";
-            return false;
-        }
-        return true;
-    }
-
-    function guardControl(label) {
-        if (root.hasControl) return true;
-        root.actionError = "Only the party host can " + label + " unless playback control is shared.";
-        return false;
-    }
-
-    function applyActionParty(response, successText) {
-        if (!response || response.ok !== true) {
-            root.actionError = root.responseError(response);
-            return false;
-        }
-        const payload = response.data && response.data.data ? response.data.data : null;
-        if (payload && payload.party && typeof payload.party === "object") {
-            root.party = payload.party;
-        }
-        root.actionError = "";
-        root.notice = successText;
-        return true;
-    }
-
-    function refreshAfterAction() {
-        root.refresh(true);
-        if (root.isHost) root.loadJoinRequests();
-    }
-
-    function admitRequest(targetUserId) {
-        if (!root.guardHost("admit join requests")) return;
-        root.pendingAction = "admit:" + targetUserId;
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId)
-            + "/requests/" + encodeURIComponent(targetUserId) + "/admit", {}, function(response) {
-                root.pendingAction = "";
-                if (!response || response.ok !== true) {
-                    root.actionError = root.responseError(response);
-                    return;
-                }
-                root.actionError = "";
-                root.notice = "Join request admitted.";
-                root.loadJoinRequests();
-                root.refresh(true);
-            });
-    }
-
-    function declineRequest(targetUserId) {
-        if (!root.guardHost("decline join requests")) return;
-        root.pendingAction = "decline:" + targetUserId;
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId)
-            + "/requests/" + encodeURIComponent(targetUserId) + "/decline", {}, function(response) {
-                root.pendingAction = "";
-                if (!response || response.ok !== true) {
-                    root.actionError = root.responseError(response);
-                    return;
-                }
-                root.actionError = "";
-                root.notice = "Join request declined.";
-                root.loadJoinRequests();
-                root.refresh(true);
-            });
-    }
-
-    function transferHost(targetUserId) {
-        if (!root.guardHost("transfer host")) return;
-        if (!targetUserId || String(targetUserId) === root.userId) {
-            root.actionError = "Choose another member to become host.";
-            return;
-        }
-        for (let i = 0; i < root.members.length; ++i) {
-            const member = root.members[i];
-            if (member && String(member.userId || "") === String(targetUserId) && member.state === "away") {
-                root.actionError = "An away member cannot become host.";
-                return;
-            }
-        }
-        root.pendingAction = "host:" + targetUserId;
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId)
-            + "/members/transfer-host", { newHostUserId: targetUserId }, function(response) {
-                root.pendingAction = "";
-                if (root.applyActionParty(response, "Host role transferred.")) root.refreshAfterAction();
-            });
-    }
-
-    function removeMember(targetUserId) {
-        if (!root.guardHost("remove members")) return;
-        if (!targetUserId || String(targetUserId) === root.userId) {
-            root.actionError = "The host cannot remove themself; transfer the host role or leave instead.";
-            return;
-        }
-        root.pendingAction = "remove:" + targetUserId;
-        root.api.remove("/api/party/sessions/" + encodeURIComponent(root.sessionId)
-            + "/members/" + encodeURIComponent(targetUserId), {}, function(response) {
-                root.pendingAction = "";
-                if (!response || response.ok !== true) {
-                    root.actionError = root.responseError(response);
-                    return;
-                }
-                root.actionError = "";
-                root.notice = "Member removed.";
-                root.refreshAfterAction();
-            });
-    }
+    function setSharedControl(enabled) { root.act("set_shared_control", "party.shareControl", { enabled: enabled }); }
+    function setWaitForEveryone(enabled) { root.act("set_wait_for_everyone", "party.waitForEveryone", { enabled: enabled }); }
+    function skipItem() { root.act("skip", "party.skipItem"); }
+    function startItem() { root.act("start", "party.startItem"); }
+    function cancelCountdown() { root.act("cancel_countdown", "party.cancelCountdown"); }
 
     function leaveParty() {
-        if (!root.party || !root.api) return;
-        root.pendingAction = "leave";
-        if (root.playback) {
-            root.playback.leave();
+        if (root.playback === null) {
+            root.act("leave", "party.leave", {}, root.sessionLeft);
             return;
         }
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/leave", {}, function(response) {
-            root.pendingAction = "";
-            if (!response || response.ok !== true) {
-                root.actionError = root.responseError(response);
-                return;
-            }
-            root.actionError = "";
-            root.notice = "Left the party.";
-            root.emitLeft();
-        });
+        root.pendingAction = "leave";
+        root.playback.leave();
     }
 
     onPlaybackChanged: {
         if (root.playback !== null || root.pendingAction !== "leave") return;
         root.pendingAction = "";
-        root.emitLeft();
+        root.sessionLeft();
     }
 
     Connections {
@@ -366,142 +114,70 @@ FocusScope {
         function onMessage(text, kind) { if (kind === "error" && root.pendingAction === "leave") root.pendingAction = "" }
     }
 
-    function emitLeft() { root.sessionLeft(); }
-
-    function endParty() {
-        if (!root.guardHost("end the party")) return;
-        root.pendingAction = "end";
-        root.api.remove("/api/party/sessions/" + encodeURIComponent(root.sessionId), {}, function(response) {
-            root.pendingAction = "";
-            if (!response || response.ok !== true) {
-                root.actionError = root.responseError(response);
-                return;
-            }
-            root.actionError = "";
-            root.notice = "Party ended.";
-            root.emitEnded();
-        });
-    }
-
-    function emitEnded() { root.ended(); }
-
-    function steer(action, enabled) {
-        if (!root.party || !root.api) return;
-        const hostOnly = action === "set_shared_control" || action === "set_wait_for_everyone";
-        if (hostOnly) {
-            if (!root.guardHost("change " + (action === "set_shared_control" ? "shared control" : "wait for everyone"))) return;
-        } else if (!root.guardControl("steer playback")) {
-            return;
-        }
-        const body = { requestId: DesktopUuid.create(), action: action };
-        if (enabled !== undefined && enabled !== null) body.enabled = enabled === true;
-        root.pendingAction = action;
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/commands", body, function(response) {
-            root.pendingAction = "";
-            if (root.applyActionParty(response, "Party updated.")) root.refreshAfterAction();
-        });
-    }
-
-    function setSharedControl(enabled) { root.steer("set_shared_control", enabled); }
-    function setWaitForEveryone(enabled) { root.steer("set_wait_for_everyone", enabled); }
-    function skipItem() { root.steer("skip"); }
-    function startItem() { root.steer("start"); }
-    function cancelCountdown() { root.steer("cancel_countdown"); }
-
     function stepOut() {
-        if (!root.party || !root.api) return;
-        if (root.steppedOut) {
-            root.actionError = "You have already stepped out.";
+        if (!root.playsHere || root.steppedOut) {
+            root.act("step-out", "party.stepOut");
             return;
         }
-        if (root.playsHere) {
-            root.playback.stepOut();
-            root.notice = "Stepped out of the party.";
-            return;
-        }
-        root.pendingAction = "step-out";
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/step-out",
-                      { requestId: DesktopUuid.create() }, function(response) {
-            root.pendingAction = "";
-            if (root.applyActionParty(response, "Stepped out of the party.")) root.refreshAfterAction();
-        });
+        root.playback.stepOut();
+        root.notice = "Stepped out of the party.";
     }
 
     function returnToParty() {
-        if (!root.party || !root.api) return;
-        if (!root.steppedOut) {
-            root.actionError = "You are not stepped out of the party.";
+        if (!root.playsHere || !root.steppedOut) {
+            root.act("return", "party.return");
             return;
         }
-        if (root.playsHere) {
-            root.playback.backToParty();
-            root.notice = "Following the party again.";
-            return;
-        }
-        root.pendingAction = "return";
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId) + "/return",
-                      { requestId: DesktopUuid.create() }, function(response) {
-            root.pendingAction = "";
-            if (root.applyActionParty(response, "Following the party again.")) root.refreshAfterAction();
-        });
-    }
-
-    function moveQueueItem(itemId, index) {
-        if (!root.guardHost("reorder the queue")) return;
-        if (index < 0 || index > Math.max(0, root.waitingItems.length - 1)) {
-            root.actionError = "The queue position is out of range.";
-            return;
-        }
-        root.pendingAction = "move:" + itemId;
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId)
-            + "/queue/" + encodeURIComponent(itemId) + "/move",
-            { requestId: DesktopUuid.create(), index: index }, function(response) {
-                root.pendingAction = "";
-                if (root.applyActionParty(response, "Queue reordered.")) root.refreshAfterAction();
-            });
+        root.playback.backToParty();
+        root.notice = "Following the party again.";
     }
 
     function moveWaitingItem(itemId, delta) {
-        let index = -1;
-        for (let i = 0; i < root.waitingItems.length; ++i) {
-            if (root.waitingItems[i] && String(root.waitingItems[i].publicId || "") === String(itemId)) {
-                index = i;
-                break;
-            }
-        }
-        if (index < 0) return;
-        const next = Math.max(0, Math.min(root.waitingItems.length - 1, index + delta));
-        if (next === index) return;
-        root.moveQueueItem(itemId, next);
+        const index = root.waitingItems.findIndex(item => item.publicId === itemId);
+        const next = index + delta;
+        if (index < 0 || next < 0 || next >= root.waitingItems.length) return;
+        root.act("move:" + itemId, "party.moveItem", { itemId: itemId, index: next });
     }
 
-    function removeQueueItem(itemId) {
-        if (!root.guardHost("remove queue items")) return;
-        root.pendingAction = "remove-queue:" + itemId;
-        root.api.post("/api/party/sessions/" + encodeURIComponent(root.sessionId)
-            + "/queue/" + encodeURIComponent(itemId) + "/remove",
-            { requestId: DesktopUuid.create() }, function(response) {
-                root.pendingAction = "";
-                if (root.applyActionParty(response, "Removed from the queue.")) root.refreshAfterAction();
-            });
+    function removeQueueItem(itemId) { root.act("remove-queue:" + itemId, "party.removeItem", { itemId: itemId }); }
+
+    /** The account may have joined this party on another device, so the playback here does not know it yet. */
+    function followParty() {
+        if (root.party === null || root.followedId === root.sessionId) return;
+        root.followedId = root.sessionId;
+        if (root.playback === null && root.controller && root.controller.party) root.controller.party.follow(root.sessionId);
     }
 
     function requestRecap() {
         if (!root.party) return;
-        root.recapRequested(root.party.publicId || root.sessionId,
-                            root.party.endedByAdministrator === true);
+        root.recapRequested(root.sessionId, root.party.endedByAdministrator === true);
     }
 
     anchors.fill: parent
     focus: false
     activeFocusOnTab: true
 
-    Timer {
-        id: pollTimer
-        interval: root.pollInterval
-        repeat: true
-        running: root.autoRefresh && root.visible && root.sessionId.length > 0 && root.state === "ready"
-        onTriggered: root.refresh(true)
+    ClientRead {
+        id: sessionRead
+        client: root.client
+        name: root.sessionId.length > 0 ? "party.session" : ""
+        parameters: ({ publicId: root.sessionId })
+        held: actions.busy
+        onChanged: root.followParty()
+    }
+
+    ClientRead {
+        id: requestsRead
+        client: root.client
+        name: "party.joinRequests"
+        parameters: ({ publicId: root.sessionId })
+        active: root.isHost
+        held: actions.busy
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
     Rectangle {
@@ -531,9 +207,7 @@ FocusScope {
                     DesktopText {
                         id: titleText
                         width: parent.width
-                        text: root.party
-                            ? (root.party.kind === "jam" ? "Jam" : "Watch party")
-                            : "Party"
+                        text: root.party !== null ? root.party.kindLabel : "Party"
                         typeRole: DesktopTheme.text.title
                         color: DesktopTheme.color.foreground
                         elide: Text.ElideRight
@@ -565,7 +239,7 @@ FocusScope {
                     iconName: "refresh"
                     size: "sm"
                     variant: "ghost"
-                    onClicked: root.refresh(false)
+                    onClicked: root.refresh()
                 }
             }
 
@@ -583,7 +257,7 @@ FocusScope {
                 visible: root.state === "error"
                 title: "Could not read the party"
                 message: root.errorMessage
-                onRetryRequested: root.refresh(false)
+                onRetryRequested: sessionRead.retry()
             }
 
             Rectangle {
@@ -715,8 +389,7 @@ FocusScope {
                                 text: "Start"
                                 size: "sm"
                                 variant: "primary"
-                                visible: root.party !== null && root.party.playbackState === "stopped"
-                                    && root.party.currentItem !== null && root.party.currentItem.state === "queued"
+                                visible: root.party !== null && root.party.canStart
                                 enabled: root.hasControl && root.pendingAction.length === 0
                                 onClicked: root.startItem()
                             }
@@ -726,7 +399,7 @@ FocusScope {
                                 text: "Cancel countdown"
                                 size: "sm"
                                 variant: "ghost"
-                                visible: root.party !== null && root.party.stateDeadlineKind === "countdown"
+                                visible: root.party !== null && root.party.canCancelCountdown
                                 enabled: root.hasControl && root.pendingAction.length === 0
                                 onClicked: root.cancelCountdown()
                             }
@@ -749,7 +422,7 @@ FocusScope {
                             delegate: Rectangle {
                                 readonly property var memberData: modelData
                                 readonly property string memberUserId: memberData && memberData.userId ? String(memberData.userId) : ""
-                                readonly property bool self: root.userId.length > 0 && memberUserId === root.userId
+                                readonly property bool self: memberData.isSelf
                                 width: parent.width
                                 height: memberRow.implicitHeight + 16
                                 radius: DesktopTheme.radius.md
@@ -800,7 +473,7 @@ FocusScope {
 
                                         DesktopText {
                                             width: parent.width
-                                            text: root.memberStateText(memberData)
+                                            text: memberData.stateLabel
                                             visible: text.length > 0
                                             typeRole: DesktopTheme.text.caption
                                             color: DesktopTheme.color.mutedForeground
@@ -822,17 +495,16 @@ FocusScope {
                                         }
 
                                         DesktopButton {
-                                            visible: root.isHost && !self && memberData !== null
+                                            visible: memberData.mayBeRemoved
                                             text: "Make host"
                                             size: "sm"
                                             variant: "ghost"
-                                            enabled: memberData !== null && memberData.state !== "away"
-                                                && root.pendingAction.length === 0
+                                            enabled: memberData.mayBecomeHost && root.pendingAction.length === 0
                                             onClicked: root.transferHost(memberUserId)
                                         }
 
                                         DesktopButton {
-                                            visible: root.isHost && !self && memberData !== null
+                                            visible: memberData.mayBeRemoved
                                             text: "Remove"
                                             size: "sm"
                                             variant: "destructive"
@@ -1128,14 +800,8 @@ FocusScope {
     }
 
     onSessionIdChanged: {
-        root.party = null;
-        root.state = "idle";
         root.actionError = "";
         root.notice = "";
-        if (root.sessionId.length > 0) root.refresh(false);
-    }
-
-    Component.onCompleted: {
-        if (root.sessionId.length > 0) root.refresh(false);
+        root.followedId = "";
     }
 }

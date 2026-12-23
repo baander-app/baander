@@ -176,3 +176,27 @@ TEST_CASE_FIXTURE(Fixture, "data without announcements is read at its interval w
     pass(1min);
     CHECK(reads == 3);
 }
+
+TEST_CASE_FIXTURE(Fixture, "data without a family is read again without a live session too")
+{
+    schedule.follow({});
+    schedule.sampleEvery(5s);
+    clock.advance(4999ms);
+    CHECK(reads == 0);
+    clock.advance(1ms + 100ms);
+    CHECK(reads == 1);
+    schedule.ended(true);
+    clock.advance(5s + 100ms);
+    CHECK(reads == 2);
+    schedule.ended(false);
+    clock.advance(1s);
+    CHECK(reads == 3);
+    schedule.ended(true);
+
+    schedule.setShown(false);
+    clock.advance(1min);
+    CHECK(reads == 3);
+    schedule.setShown(true);
+    clock.advance(100ms);
+    CHECK(reads == 4);
+}

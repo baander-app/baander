@@ -88,7 +88,7 @@ public:
     Signal<const std::string &, const std::string &> noticeReceived;
     /** Somebody joined or left the followed party (user, `join` or `leave`, reason). */
     Signal<const std::string &, const std::string &, const std::string &> memberEvent;
-    /** A party rule turned a request on the socket down (reason, message). */
+    /** A party rule turned a request on the socket down (reason, its sentence). */
     Signal<const std::string &, const std::string &> refused;
 
 private:

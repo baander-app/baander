@@ -10,17 +10,15 @@ FocusScope {
     property var router: null
     property var params: ({})
     property string route: ""
-    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
-    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string routeName: "party.invitations"
 
-    property string state: "loading"
-    property string errorMessage: ""
+    readonly property string state: invitationsRead.loading ? "loading" : root.errorMessage.length > 0 ? "error" : "ready"
+    readonly property alias errorMessage: invitationsRead.errorMessage
+    readonly property alias invitations: invitationsRead.rows
     property string actionError: ""
     property string lastErrorReason: ""
     property string pendingPartyId: ""
-    property var invitations: []
-    property int loadGeneration: 0
 
     readonly property alias header: header
     readonly property alias invitationsRepeater: invitationsRepeater
@@ -30,76 +28,38 @@ FocusScope {
 
     function focusInitial() { root.forceActiveFocus(); }
 
-    function responseError(response) {
-        const reason = response && response.errorReason ? String(response.errorReason) : "";
-        root.lastErrorReason = reason;
-        if (reason.length > 0) return root.reasonMessage(reason);
-        if (response && response.error && String(response.error).length > 0) return String(response.error);
-        if (response && response.status) return "The server answered with status " + response.status + ".";
-        return "The party request failed.";
-    }
-
-    function reasonMessage(reason) {
-        switch (String(reason || "")) {
-        case "party_ended": return "This party has ended.";
-        case "party_full": return "This party is full.";
-        case "party_not_invited": return "You need an invitation to join this party.";
-        case "party_in_another_party": return "You already take part in another party.";
-        case "parties_switched_off": return "Parties are switched off on this server.";
-        case "party_may_not_host": return "You may not host parties.";
-        case "party_room_busy": return "A party is already running in this room.";
-        default: return reason ? String(reason) : "The party request failed.";
-        }
-    }
-
-    function load() {
-        if (!root.api) {
-            root.state = "error";
-            root.errorMessage = "The desktop API bridge is not connected.";
-            return;
-        }
-        root.loadGeneration += 1;
-        const generation = root.loadGeneration;
-        root.state = "loading";
-        root.errorMessage = "";
-        root.api.get("/api/party/sessions/invitations", function(response) {
-            if (generation !== root.loadGeneration) return;
-            if (!response || response.ok !== true) {
-                root.state = "error";
-                root.errorMessage = root.responseError(response);
-                return;
-            }
-            const payload = response.data && response.data.data !== undefined ? response.data.data : response.data;
-            root.invitations = Array.isArray(payload) ? payload : [];
-            root.state = "ready";
-        });
-    }
-
-    function reload() { root.load(); }
+    function load() { invitationsRead.retry(); }
 
     function joinInvitation(invitation) {
-        const partyId = typeof invitation === "string"
-            ? invitation : (invitation && invitation.partyId ? String(invitation.partyId) : "");
+        const partyId = invitation && invitation.partyId ? String(invitation.partyId) : "";
         if (partyId.length === 0 || root.pendingPartyId.length > 0) return;
-        if (!root.api) {
-            root.actionError = "The desktop API bridge is not connected.";
-            return;
-        }
         root.actionError = "";
         root.pendingPartyId = partyId;
-        root.api.post("/api/party/sessions/" + encodeURIComponent(partyId) + "/join", {}, function(response) {
+        actions.call("party.join", { publicId: partyId }, function(reply) {
             root.pendingPartyId = "";
-            if (!response || response.ok !== true) {
-                root.actionError = "Could not join the party: " + root.responseError(response);
-                root.load();
+            root.lastErrorReason = reply.reason;
+            if (!reply.ok) {
+                root.actionError = "Could not join the party: " + reply.error;
+                invitationsRead.refresh();
                 return;
             }
-            root.actionError = "";
             if (root.controller && root.controller.party) root.controller.party.enter(partyId);
             if (root.router && typeof root.router.navigate === "function") {
                 root.router.navigate("/party/" + encodeURIComponent(partyId));
             }
         });
+    }
+
+    ClientRead {
+        id: invitationsRead
+        client: root.client
+        name: "party.invitations"
+        held: actions.busy
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
     }
 
     anchors.fill: parent
@@ -164,7 +124,7 @@ FocusScope {
                 visible: root.state === "error"
                 title: "Could not load party invitations"
                 message: root.errorMessage
-                onRetryRequested: root.reload()
+                onRetryRequested: root.load()
             }
 
             DesktopEmptyState {
@@ -211,8 +171,7 @@ FocusScope {
 
                                 DesktopText {
                                     width: parent.width
-                                    text: invitationData
-                                        ? (invitationData.kind === "jam" ? "Jam" : "Watch party") : "Party"
+                                    text: invitationData.kindLabel
                                     typeRole: DesktopTheme.text.bodySm
                                     fontWeight: 500
                                     color: DesktopTheme.color.foreground
@@ -221,9 +180,7 @@ FocusScope {
 
                                 DesktopText {
                                     width: parent.width
-                                    text: invitationData && invitationData.hostDisplayName
-                                        ? "Hosted by " + String(invitationData.hostDisplayName)
-                                        : "Host not named"
+                                    text: invitationData.hostLine
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                     elide: Text.ElideRight
@@ -248,6 +205,4 @@ FocusScope {
             Item { width: 1; height: 24 }
         }
     }
-
-    Component.onCompleted: root.load()
 }

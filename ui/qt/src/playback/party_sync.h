@@ -74,7 +74,7 @@ class PartyPlayback : public QObject
     Q_PROPERTY(bool connected READ isConnected NOTIFY changed)
     /** The party the account takes part in; empty for none. */
     Q_PROPERTY(QString sessionId READ sessionId NOTIFY changed)
-    /** That party as `GET /api/party/sessions/{id}` describes it, kept current; empty until it is read. */
+    /** That party as the server describes it, kept current; empty until it is read. */
     Q_PROPERTY(QVariantMap party READ party NOTIFY changed)
     /**
      * `idle` without a party, `standby` while no device plays it for the member, `elsewhere` while

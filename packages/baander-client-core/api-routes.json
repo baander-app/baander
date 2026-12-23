@@ -5555,7 +5555,9 @@
       "request": [
         "kind",
         "item",
-        "roomId"
+        "roomId",
+        "playback",
+        "maxMembers"
       ],
       "responses": {
         "201": [
@@ -5571,7 +5573,9 @@
         "item"
       ],
       "responses": {
-        "200": []
+        "200": [
+          "data.party"
+        ]
       }
     },
     {
@@ -5584,6 +5588,44 @@
           "data.kind",
           "data.hostDisplayName",
           "data.invitedAt"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/sessions/{publicId}/invitations/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.userId",
+          "data.invitedAt"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/party/sessions/{publicId}/invitations/{userPublicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/party/sessions/{publicId}/invitations/{userPublicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/people",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.userId",
+          "data.displayName"
         ]
       }
     },
@@ -5618,7 +5660,10 @@
           "data.queue.mediaId",
           "data.queue.state",
           "data.queue.title",
-          "data.queue.subtitle"
+          "data.queue.subtitle",
+          "data.stateDeadlineKind",
+          "data.members.syncHealth",
+          "data.members.loaded"
         ]
       }
     },
@@ -5641,14 +5686,17 @@
           "data.hostDisplayName",
           "data.status",
           "data.recap",
-          "data.endedByAdministrator"
+          "data.endedByAdministrator",
+          "data.barSource"
         ]
       }
     },
     {
       "method": "post",
       "path": "/api/party/sessions/{publicId}/join",
-      "request": [],
+      "request": [
+        "deviceId"
+      ],
       "responses": {
         "200": []
       }
@@ -5664,47 +5712,72 @@
     {
       "method": "post",
       "path": "/api/party/sessions/{publicId}/step-out",
-      "request": [],
+      "request": [
+        "requestId"
+      ],
       "responses": {
-        "200": []
+        "200": [
+          "data.party"
+        ]
       }
     },
     {
       "method": "post",
       "path": "/api/party/sessions/{publicId}/return",
-      "request": [],
+      "request": [
+        "requestId"
+      ],
       "responses": {
-        "200": []
+        "200": [
+          "data.party"
+        ]
       }
     },
     {
       "method": "post",
       "path": "/api/party/sessions/{publicId}/commands",
-      "request": [],
+      "request": [
+        "requestId",
+        "action",
+        "enabled"
+      ],
       "responses": {
-        "200": []
+        "200": [
+          "data.party"
+        ]
       }
     },
     {
       "method": "post",
       "path": "/api/party/sessions/{publicId}/queue/{itemId}/move",
-      "request": [],
+      "request": [
+        "requestId",
+        "index"
+      ],
       "responses": {
-        "200": []
+        "200": [
+          "data.party"
+        ]
       }
     },
     {
       "method": "post",
       "path": "/api/party/sessions/{publicId}/queue/{itemId}/remove",
-      "request": [],
+      "request": [
+        "requestId"
+      ],
       "responses": {
-        "200": []
+        "200": [
+          "data.party"
+        ]
       }
     },
     {
       "method": "post",
       "path": "/api/party/sessions/{publicId}/members/transfer-host",
-      "request": [],
+      "request": [
+        "newHostUserId"
+      ],
       "responses": {
         "200": []
       }
@@ -5776,14 +5849,18 @@
           "data.items.mediaId",
           "data.items.state",
           "data.items.title",
-          "data.items.subtitle"
+          "data.items.subtitle",
+          "data.items.addedBy",
+          "data.items.addedByName"
         ]
       }
     },
     {
       "method": "post",
       "path": "/api/party/sessions/{publicId}/recap/playlist",
-      "request": [],
+      "request": [
+        "name"
+      ],
       "responses": {
         "201": [
           "data.playlistId",
@@ -5859,7 +5936,8 @@
           "data.publicId",
           "data.name",
           "data.ownerName",
-          "data.status"
+          "data.status",
+          "data.party"
         ]
       }
     },

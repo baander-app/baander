@@ -6,13 +6,14 @@
 #include "baander/client/app/favorite_names.h"
 #include "baander/client/app/library_names.h"
 #include "baander/client/app/music_names.h"
+#include "baander/client/app/party_names.h"
 #include "baander/client/app/search_names.h"
 #include "baander/client/app/settings_names.h"
 #include "baander/client/app/video_names.h"
 
 namespace baander::client {
 
-void addServerNames(Registry &names, Loop &loop, AccountSession &session, LiveUpdates &live)
+void addServerNames(Registry &names, Loop &loop, AccountSession &session, LiveUpdates &live, PartyClient *party)
 {
     ApiClient &api = session.api();
     addLibraryNames(names, loop, api, live);
@@ -24,6 +25,7 @@ void addServerNames(Registry &names, Loop &loop, AccountSession &session, LiveUp
     addVideoNames(names, loop, api, live);
     addAdminOperationsNames(names, loop, api, live);
     addAdminLibraryNames(names, loop, api, live);
+    addPartyNames(names, loop, session, live, party);
 }
 
 } // namespace baander::client
