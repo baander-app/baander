@@ -536,7 +536,7 @@
         }
     ],
     "selection": {
-        "always": ["build", "production-image"],
+        "always": ["build", "production-image", "production-image-arm64"],
         "shared": [
             ".github/workflows/**",
             ".github/actions/**",
