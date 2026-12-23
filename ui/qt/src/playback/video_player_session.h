@@ -34,11 +34,11 @@ class VideoPlayerSession : public QObject
     Q_PROPERTY(QString selectedAudioKey READ selectedAudioKey NOTIFY tracksChanged)
     /** `off` for no subtitles. */
     Q_PROPERTY(QString selectedSubtitleKey READ selectedSubtitleKey NOTIFY tracksChanged)
-    Q_PROPERTY(QVariantList qualityChoices READ qualityChoices NOTIFY qualityChanged)
+    Q_PROPERTY(QVariantList qualityOptions READ qualityOptions NOTIFY qualityChanged)
     Q_PROPERTY(QString selectedQualityKey READ selectedQualityKey NOTIFY qualityChanged)
     Q_PROPERTY(QString qualityMessage READ qualityMessage NOTIFY qualityChanged)
-    Q_PROPERTY(bool sourceQualityAvailable READ sourceQualityAvailable NOTIFY qualityChanged)
     Q_PROPERTY(QString deliveryKind READ deliveryKind NOTIFY qualityChanged)
+    Q_PROPERTY(QString deliveryLabel READ deliveryLabel NOTIFY qualityChanged)
     Q_PROPERTY(bool skipIntroVisible READ skipIntroVisible NOTIFY skipIntroChanged)
     Q_PROPERTY(bool countdownVisible READ countdownVisible NOTIFY countdownChanged)
     Q_PROPERTY(int countdownSeconds READ countdownSeconds NOTIFY countdownChanged)
@@ -103,11 +103,11 @@ public:
     QVariantList subtitleTracks() const;
     QString selectedAudioKey() const { return core::toQt(session_.audioKey()); }
     QString selectedSubtitleKey() const;
-    QVariantList qualityChoices() const;
+    QVariantList qualityOptions() const;
     QString selectedQualityKey() const { return core::toQt(session_.quality()); }
     QString qualityMessage() const { return core::toQt(session_.qualityMessage()); }
-    bool sourceQualityAvailable() const { return engine_->sourceQualityAvailable(); }
     QString deliveryKind() const { return engine_->deliveryKind(); }
+    QString deliveryLabel() const { return core::toQt(session_.deliveryLabel()); }
     bool skipIntroVisible() const { return session_.canSkipIntro(); }
     bool countdownVisible() const { return session_.nextEpisode().has_value(); }
     int countdownSeconds() const;

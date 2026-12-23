@@ -320,6 +320,25 @@ TEST_CASE("without external subtitles a subtitle chosen during the film comes in
     CHECK(f.session.subtitleKey() == "s-da");
 }
 
+TEST_CASE("the delivery is named by what the server does with the file")
+{
+    Fixture f;
+    Json known = information({audioTrack("a-en", 1, "eng", true)}, {});
+    known.set("qualityChoices", Json::Array{quality("720p", 720)});
+    f.inform("video-1", known);
+    CHECK(f.session.deliveryLabel().empty());
+    f.openTo(18);
+    CHECK(f.session.deliveryLabel() == "Direct play");
+
+    f.kind = "cached";
+    REQUIRE(f.session.selectQuality("720p"));
+    f.run();
+    CHECK(f.session.deliveryLabel() == "Cached transcode");
+    REQUIRE(f.session.selectQuality("auto"));
+    f.run();
+    CHECK(f.session.deliveryLabel() == "Cached stream");
+}
+
 TEST_CASE("the qualities are listed from the best to the least")
 {
     Fixture f;
@@ -327,9 +346,12 @@ TEST_CASE("the qualities are listed from the best to the least")
     known.set("qualityChoices", Json::Array{quality("720p", 720), quality("1080p", 1080), quality("source", 1080)});
     f.inform("video-1", known);
     f.openTo(18);
-    Names ids;
-    for (const QualityChoice &choice : f.session.information().qualityChoices) ids.push_back(choice.id);
-    CHECK(ids == Names{"source", "1080p", "720p"});
+    const auto options = [&f] {
+        Names ids;
+        for (const QualityChoice &choice : f.session.qualityOptions()) ids.push_back(choice.id);
+        return ids;
+    };
+    CHECK(options() == Names{"auto", "1080p", "720p"});
     CHECK(f.session.quality() == "auto");
     CHECK_FALSE(f.session.selectQuality("480p"));
     // The server cannot send this file as it is.
@@ -340,6 +362,7 @@ TEST_CASE("the qualities are listed from the best to the least")
     CHECK(f.session.quality() == "720p");
     f.run();
     CHECK(f.deliveries.back()["qualityTier"].string() == "720p");
+    CHECK(options() == Names{"auto", "source", "1080p", "720p"});
     f.missingQuality = "1080p";
     REQUIRE(f.session.selectQuality("1080p"));
     f.run();

@@ -75,9 +75,6 @@ TestCase {
         property bool paused: false
         property int toggleCount: 0
         property real volume: 0.5
-        property bool sourceQualityAvailable: false
-        property string qualityTier: ""
-        property string deliveryKind: ""
         signal clientMessage(string name, var args)
 
         function sendKey(name) {
@@ -91,6 +88,21 @@ TestCase {
 
         function setVolume(value) {
             volume = Math.max(0, Math.min(1, value));
+        }
+    }
+
+    QtObject {
+        id: fakeSession
+        property var qualityOptions: [
+            { key: "auto", label: "Auto" },
+            { key: "source", label: "Source (1080p)" },
+            { key: "720p", label: "720p" }
+        ]
+        property string selectedQualityKey: "auto"
+        property string deliveryLabel: "Direct play"
+
+        function selectQuality(key) {
+            selectedQualityKey = key;
         }
     }
 
@@ -238,26 +250,13 @@ TestCase {
         compare(chosenSubtitles[0], "s-da");
     }
 
-    function test_quality_selector_lists_choices_and_hides_unavailable_source() {
-        const qualityChoices = [
-            { id: "source", label: "Source (1080p)", height: 1080 },
-            { id: "720p", label: "720p", height: 720 },
-            { id: "1080p", label: "1080p", height: 1080 }
-        ];
-        const screen = create(playerComponent, {
-            qualityChoices: qualityChoices,
-            selectedQualityKey: "auto"
-        });
+    function test_quality_selector_shows_the_options_of_the_session() {
+        const screen = create(playerWithEngineComponent, { session: fakeSession });
         verify(screen !== null);
         wait(0);
         verify(screen.qualityButton.visible);
-        compare(screen.qualityOptions.length, 3);
-        compare(screen.qualityOptions[0].key, "auto");
-        compare(screen.qualityOptions[1].key, "1080p");
-        compare(screen.qualityOptions[2].key, "720p");
+        compare(screen.qualityButton.text, "Quality: Auto · Direct play");
 
-        const chosen = [];
-        screen.qualityChosen.connect(function(key) { chosen.push(key); });
         screen.qualityButton.forceActiveFocus();
         pressKey(Qt.Key_Return);
         verify(screen.qualityPanel.open);
@@ -265,38 +264,16 @@ TestCase {
         pressKey(Qt.Key_Down);
         pressKey(Qt.Key_Return);
         verify(!screen.qualityPanel.open);
-        compare(chosen.length, 1);
-        compare(chosen[0], "1080p");
+        compare(fakeSession.selectedQualityKey, "source");
         verify(screen.qualityButton.activeFocus);
+        fakeSession.deliveryLabel = "";
+        wait(0);
+        compare(screen.qualityButton.text, "Quality: Source (1080p)");
 
-        fakeEngine.sourceQualityAvailable = false;
-        fakeEngine.qualityTier = "";
-        const withEngine = create(playerWithEngineComponent, { qualityChoices: qualityChoices });
-        verify(withEngine !== null);
+        const without = create(playerWithEngineComponent);
+        verify(without !== null);
         wait(0);
-        compare(withEngine.qualityOptions.length, 3);
-        fakeEngine.sourceQualityAvailable = true;
-        wait(0);
-        compare(withEngine.qualityOptions.length, 4);
-        compare(withEngine.qualityOptions[1].key, "source");
-        compare(withEngine.qualityOptions[1].label, "Source (1080p)");
-        compare(withEngine.qualityOptions[2].key, "1080p");
-        compare(withEngine.qualityOptions[2].label, "1080p · Transcode");
-        compare(withEngine.qualityOptions[3].key, "720p");
-        compare(withEngine.qualityOptions[3].label, "720p · Transcode");
-        fakeEngine.deliveryKind = "original";
-        wait(0);
-        compare(withEngine.qualityButton.text, "Quality: Auto · Direct play");
-        fakeEngine.deliveryKind = "encoded";
-        wait(0);
-        compare(withEngine.qualityButton.text, "Quality: Auto · Transcoding");
-        fakeEngine.deliveryKind = "copy";
-        wait(0);
-        compare(withEngine.qualityButton.text, "Quality: Auto · Direct stream");
-        fakeEngine.sourceQualityAvailable = false;
-        fakeEngine.deliveryKind = "";
-        wait(0);
-        compare(withEngine.qualityOptions.length, 3);
+        verify(!without.qualityButton.visible);
     }
 
     function test_media_play_pause_keys_toggle_playback() {

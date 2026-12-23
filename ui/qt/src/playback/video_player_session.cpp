@@ -162,15 +162,10 @@ QVariantList VideoPlayerSession::subtitleTracks() const
     });
 }
 
-QVariantList VideoPlayerSession::qualityChoices() const
+QVariantList VideoPlayerSession::qualityOptions() const
 {
-    return core::listToQt(session_.information().qualityChoices, [](const client::QualityChoice &choice) -> QVariant {
-        return QVariantMap{
-            {QStringLiteral("id"), core::toQt(choice.id)},
-            {QStringLiteral("label"), core::toQt(choice.label)},
-            {QStringLiteral("width"), choice.width},
-            {QStringLiteral("height"), choice.height},
-        };
+    return core::listToQt(session_.qualityOptions(), [](const client::QualityChoice &choice) -> QVariant {
+        return QVariantMap{{QStringLiteral("key"), core::toQt(choice.id)}, {QStringLiteral("label"), core::toQt(choice.label)}};
     });
 }
 

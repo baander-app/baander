@@ -178,6 +178,9 @@ TEST_CASE("a film ends the music and keeps its queue")
     const auto video = app.watch("video");
     app.information["video-1"] = Json::object({{"audioTracks", Json::array({
         Json::object({{"key", "audio-1"}, {"index", 1}, {"language", "eng"}, {"codec", "aac"}, {"channels", 2}}),
+    })}, {"qualityChoices", Json::array({
+        Json::object({{"id", "source"}, {"label", "Source (720p)"}, {"width", 1280}, {"height", 720}}),
+        Json::object({{"id", "720p"}, {"label", "720p"}, {"width", 1280}, {"height", 720}}),
     })}});
     app.call("queue.start", app.album({"song-1", "song-2"}));
     REQUIRE(app.plays("The song-1"));
@@ -189,6 +192,12 @@ TEST_CASE("a film ends the music and keeps its queue")
     CHECK(video->value["state"] == Json("playing"));
     CHECK(video->value["audioTracks"].items().size() == 1);
     CHECK(app.call("video.selectAudio", Json::object({{"key", "audio-9"}})) == "not_possible");
+    CHECK(video->value["qualities"] == Json::array({
+        Json::object({{"key", "auto"}, {"label", "Auto"}}),
+        Json::object({{"key", "720p"}, {"label", "720p"}}),
+    }));
+    CHECK(video->value["delivery"] == Json("Direct play"));
+    CHECK(app.call("video.selectQuality", Json::object({{"quality", "source"}})) == "not_possible");
     CHECK(app.get("queue")["tracks"].items().size() == 2);
 
     app.call("video.close");

@@ -29,7 +29,6 @@ FocusScope {
     property bool paused: false
     property var audioTracks: []
     property var subtitleTracks: []
-    property var qualityChoices: []
     property string selectedAudioKey: ""
     property string selectedSubtitleKey: "off"
     property string selectedQualityKey: "auto"
@@ -72,8 +71,6 @@ FocusScope {
         ? session.selectedAudioKey : selectedAudioKey
     readonly property string resolvedSelectedSubtitleKey: session && session.selectedSubtitleKey !== undefined
         ? session.selectedSubtitleKey : selectedSubtitleKey
-    readonly property var resolvedQualityChoices: session && session.qualityChoices !== undefined
-        ? session.qualityChoices : qualityChoices
     readonly property string resolvedSelectedQualityKey: session && session.selectedQualityKey !== undefined
         ? String(session.selectedQualityKey) : selectedQualityKey
     readonly property string resolvedQualityMessage: {
@@ -81,22 +78,7 @@ FocusScope {
             ? String(session.qualityMessage) : qualityMessage;
         return quality.length > 0 || !session || !session.notice ? quality : String(session.notice);
     }
-    readonly property bool qualitySourceAvailable: (session && session.sourceQualityAvailable !== undefined
-        ? session.sourceQualityAvailable === true
-        : (engine && engine.sourceQualityAvailable === true))
-    readonly property string resolvedDeliveryKind: session && session.deliveryKind !== undefined
-        ? String(session.deliveryKind)
-        : (engine && engine.deliveryKind !== undefined ? String(engine.deliveryKind) : "")
-    readonly property string streamModeLabel: {
-        switch (root.resolvedDeliveryKind) {
-        case "original": return "Direct play"
-        case "copy": return "Direct stream"
-        case "encoded": return "Transcoding"
-        case "cached": return root.resolvedSelectedQualityKey === "auto" || root.resolvedSelectedQualityKey === "source"
-            ? "Cached stream" : "Cached transcode"
-        default: return ""
-        }
-    }
+    readonly property string streamModeLabel: session && session.deliveryLabel ? String(session.deliveryLabel) : ""
     readonly property string qualityButtonText: {
         const short = root.qualityShortLabel(root.resolvedSelectedQualityKey);
         return root.streamModeLabel.length > 0
@@ -127,7 +109,8 @@ FocusScope {
 
     readonly property var audioOptions: buildAudioOptions()
     readonly property var subtitleOptions: buildSubtitleOptions()
-    readonly property var qualityOptions: buildQualityOptions()
+    readonly property var qualityOptions: session && session.qualityOptions !== undefined
+        ? session.qualityOptions : [{ key: "auto", label: "Auto" }]
 
     property alias backButton: backControl
     property alias titleText: titleLabel
@@ -207,47 +190,8 @@ FocusScope {
     }
 
     function qualityShortLabel(key) {
-        if (!key || key === "auto") return "Auto";
-        const source = root.resolvedQualityChoices || [];
-        for (let i = 0; i < source.length; ++i) {
-            const choice = source[i];
-            if (choice && String(choice.id) === String(key)) return String(choice.label || key);
-        }
-        return String(key);
-    }
-
-    function buildQualityOptions() {
-        const source = root.resolvedQualityChoices || [];
-        const out = [{ key: "auto", label: "Auto" }];
-        const choices = [];
-        for (let i = 0; i < source.length; i++) {
-            const choice = source[i];
-            if (!choice || !choice.id) continue;
-            const key = String(choice.id);
-            if (key === "source" && !root.qualitySourceAvailable) continue;
-            choices.push({
-                key: key,
-                baseLabel: String(choice.label || key),
-                height: Number(choice.height || 0),
-                width: Number(choice.width || 0)
-            });
-        }
-        choices.sort(function(a, b) {
-            const aSource = a.key === "source";
-            const bSource = b.key === "source";
-            if (aSource !== bSource) return aSource ? -1 : 1;
-            if (a.height !== b.height) return b.height - a.height;
-            if (a.width !== b.width) return b.width - a.width;
-            return a.key < b.key ? -1 : (a.key > b.key ? 1 : 0);
-        });
-        for (let i = 0; i < choices.length; ++i) {
-            const choice = choices[i];
-            out.push({
-                key: choice.key,
-                label: choice.key === "source" ? choice.baseLabel : choice.baseLabel + " · Transcode"
-            });
-        }
-        return out;
+        const option = root.qualityOptions.find(function(item) { return item.key === key; });
+        return option ? option.label : key;
     }
 
     function isDescendant(item, ancestor) {

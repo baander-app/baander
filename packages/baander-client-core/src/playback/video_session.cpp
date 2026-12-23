@@ -380,11 +380,32 @@ SeriesTrackPreferences::Done VideoSession::saved()
     });
 }
 
+std::vector<QualityChoice> VideoSession::qualityOptions() const
+{
+    std::vector<QualityChoice> options{{.id = kAutomaticQuality, .label = "Auto"}};
+    const bool sendsSource = video_.delivery() && video_.delivery()->sourceQualityAvailable;
+    std::ranges::copy_if(information_.qualityChoices, std::back_inserter(options),
+                         [sendsSource](const QualityChoice &choice) { return choice.id != kSourceQuality || sendsSource; });
+    return options;
+}
+
+std::string VideoSession::deliveryLabel() const
+{
+    if (!video_.delivery()) return {};
+    switch (video_.delivery()->kind) {
+    case DeliveryKind::Original: return "Direct play";
+    case DeliveryKind::Copy: return "Direct stream";
+    case DeliveryKind::Encoded: return "Transcoding";
+    case DeliveryKind::Cached: return quality_ == kAutomaticQuality || quality_ == kSourceQuality ? "Cached stream" : "Cached transcode";
+    case DeliveryKind::Incompatible: break;
+    }
+    return {};
+}
+
 bool VideoSession::selectQuality(const std::string &quality)
 {
     if (request_.discTitle) return false;
-    if (quality != kAutomaticQuality && !std::ranges::contains(information_.qualityChoices, quality, &QualityChoice::id)) return false;
-    if (quality == kSourceQuality && !(video_.delivery() && video_.delivery()->sourceQualityAvailable)) return false;
+    if (!std::ranges::contains(qualityOptions(), quality, &QualityChoice::id)) return false;
     const Update update(*this);
     if (!video_.selectQuality(quality)) return false;
     quality_ = quality;

@@ -147,7 +147,6 @@ FocusScope {
     readonly property bool hasError: root.errorMessage.length > 0
     readonly property var audioOptions: root.buildAudioOptions()
     readonly property var subtitleOptions: root.buildSubtitleOptions()
-    readonly property var qualityChoices: []
     readonly property string selectedQualityKey: {
         if (root.session && root.session.selectedQualityKey !== undefined) {
             return String(root.session.selectedQualityKey);
@@ -160,22 +159,11 @@ FocusScope {
     }
     readonly property string qualityMessage: root.session && root.session.qualityMessage !== undefined
         ? String(root.session.qualityMessage) : ""
-    readonly property bool qualitySourceAvailable: (root.session && root.session.sourceQualityAvailable !== undefined
-        ? root.session.sourceQualityAvailable === true
-        : (root.engine && root.engine.sourceQualityAvailable === true))
     readonly property string deliveryKind: root.session && root.session.deliveryKind !== undefined
         ? String(root.session.deliveryKind)
         : (root.engine && root.engine.deliveryKind !== undefined ? String(root.engine.deliveryKind) : "")
-    readonly property string streamModeLabel: {
-        switch (root.deliveryKind) {
-        case "original": return "Direct play"
-        case "copy": return "Direct stream"
-        case "encoded": return "Transcoding"
-        case "cached": return root.selectedQualityKey === "auto" || root.selectedQualityKey === "source"
-            ? "Cached stream" : "Cached transcode"
-        default: return ""
-        }
-    }
+    readonly property string streamModeLabel: root.session && root.session.deliveryLabel
+        ? String(root.session.deliveryLabel) : ""
     readonly property string streamModeVariant: {
         switch (root.deliveryKind) {
         case "original":
@@ -459,38 +447,8 @@ FocusScope {
     }
 
     function buildQualityOptions() {
-        const out = [{ value: "auto", label: "Auto" }];
-        const source = root.session && root.session.qualityChoices !== undefined
-            ? (root.session.qualityChoices || []) : (root.qualityChoices || []);
-        const choices = [];
-        for (let i = 0; i < source.length; ++i) {
-            const choice = source[i];
-            if (!choice || !choice.id) continue;
-            const key = String(choice.id);
-            if (key === "source" && !root.qualitySourceAvailable) continue;
-            choices.push({
-                value: key,
-                baseLabel: String(choice.label || key),
-                height: Number(choice.height || 0),
-                width: Number(choice.width || 0)
-            });
-        }
-        choices.sort(function(a, b) {
-            const aSource = a.value === "source";
-            const bSource = b.value === "source";
-            if (aSource !== bSource) return aSource ? -1 : 1;
-            if (a.height !== b.height) return b.height - a.height;
-            if (a.width !== b.width) return b.width - a.width;
-            return a.value < b.value ? -1 : (a.value > b.value ? 1 : 0);
-        });
-        for (let i = 0; i < choices.length; ++i) {
-            const choice = choices[i];
-            out.push({
-                value: choice.value,
-                label: choice.value === "source" ? choice.baseLabel : choice.baseLabel + " · Transcode"
-            });
-        }
-        return out;
+        const options = root.session && root.session.qualityOptions ? root.session.qualityOptions : [];
+        return options.map(function(option) { return { value: option.key, label: option.label }; });
     }
 
     function togglePlayPause() {

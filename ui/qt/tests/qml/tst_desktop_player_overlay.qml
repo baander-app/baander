@@ -41,7 +41,6 @@ TestCase {
                 property string informationLine: "1920×1080 · HEVC"
                 property string errorMessage: ""
                 property string qualityTier: ""
-                property bool sourceQualityAvailable: false
                 property var tracks: [
                     { type: "audio", id: 1, streamIndex: 1, title: "English", selected: true },
                     { type: "sub", id: 2, streamIndex: 2, title: "English", selected: false }
@@ -90,10 +89,10 @@ TestCase {
                 ]
                 property string selectedAudioKey: "a1"
                 property string selectedSubtitleKey: "off"
-                property var qualityChoices: [
-                    { id: "source", label: "Source (1080p)" },
-                    { id: "1080p", label: "1080p" },
-                    { id: "720p", label: "720p" }
+                property var qualityOptions: [
+                    { key: "auto", label: "Auto" },
+                    { key: "1080p", label: "1080p" },
+                    { key: "720p", label: "720p" }
                 ]
                 property string selectedQualityKey: "auto"
                 property bool playsLocalFile: false
@@ -102,7 +101,7 @@ TestCase {
                 property string episodeId: ""
                 property string qualityMessage: ""
                 property string deliveryKind: "original"
-                property bool sourceQualityAvailable: false
+                property string deliveryLabel: "Direct play"
                 property bool skipIntroVisible: true
                 property bool countdownVisible: true
                 property int countdownSeconds: 8
@@ -254,47 +253,31 @@ TestCase {
         compare(overlay.qualityOptions.length, 3);
         compare(overlay.qualityOptions[0].value, "auto");
         compare(overlay.qualityOptions[1].value, "1080p");
-        compare(overlay.qualityOptions[1].label, "1080p · Transcode");
+        compare(overlay.qualityOptions[1].label, "1080p");
         verify(overlay.streamModeBadge.visible);
         compare(overlay.streamModeBadge.text, "Direct play");
         compare(overlay.streamModeBadge.variant, "success");
         overlay.chooseQualityKey("720p");
         compare(controller.videoSession.qualityKeyCalls[0], "720p");
         compare(overlay.selectedQualityKey, "720p");
-        controller.videoSession.sourceQualityAvailable = true;
-        wait(0);
-        compare(overlay.qualityOptions.length, 4);
-        compare(overlay.qualityOptions[1].value, "source");
-        compare(overlay.qualityOptions[1].label, "Source (1080p)");
         controller.videoSession.qualityMessage = "The chosen quality is not available for this video, so it plays in Auto quality.";
         wait(0);
         verify(overlay.qualityNoticeText.visible);
         verify(overlay.qualityNoticeText.text.indexOf("Auto") >= 0);
-        controller.videoSession.sourceQualityAvailable = false;
         controller.videoSession.qualityMessage = "";
         controller.videoSession.selectedQualityKey = "auto";
-        wait(0);
-        compare(overlay.qualityOptions.length, 3);
-        controller.videoSession.deliveryKind = "copy";
-        wait(0);
-        compare(overlay.streamModeBadge.text, "Direct stream");
         controller.videoSession.deliveryKind = "encoded";
+        controller.videoSession.deliveryLabel = "Transcoding";
         wait(0);
         compare(overlay.streamModeBadge.text, "Transcoding");
         compare(overlay.streamModeBadge.variant, "warning");
-        controller.videoSession.selectedQualityKey = "720p";
-        controller.videoSession.deliveryKind = "cached";
-        wait(0);
-        compare(overlay.streamModeBadge.text, "Cached transcode");
-        controller.videoSession.selectedQualityKey = "auto";
-        wait(0);
-        compare(overlay.streamModeBadge.text, "Cached stream");
         controller.videoSession.deliveryKind = "";
+        controller.videoSession.deliveryLabel = "";
         wait(0);
         verify(!overlay.streamModeBadge.visible);
         controller.videoSession.deliveryKind = "original";
+        controller.videoSession.deliveryLabel = "Direct play";
         wait(0);
-        compare(overlay.streamModeBadge.text, "Direct play");
 
         verify(overlay.skipIntroButton.visible);
         overlay.skipIntroButton.activate();

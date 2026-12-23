@@ -129,6 +129,10 @@ public:
     /** Empty for no subtitles. */
     const std::string &subtitleKey() const { return subtitleKey_; }
     const std::string &quality() const { return quality_; }
+    /** What can be chosen now, automatic first and then from the best to the least. */
+    std::vector<QualityChoice> qualityOptions() const;
+    /** How the server sends the video; empty before it answered. */
+    std::string deliveryLabel() const;
     /** Why another quality plays than the chosen one. */
     const std::string &qualityMessage() const { return qualityMessage_; }
     bool canSkipIntro() const { return episode_.intro && !episode_.introSkipped; }

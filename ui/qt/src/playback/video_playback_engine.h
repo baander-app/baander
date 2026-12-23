@@ -91,7 +91,6 @@ class VideoPlaybackEngine : public QObject
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY stateChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
     Q_PROPERTY(QString qualityTier READ qualityTier NOTIFY qualityTierChanged)
-    Q_PROPERTY(bool sourceQualityAvailable READ sourceQualityAvailable NOTIFY deliveryChanged)
     Q_PROPERTY(QString deliveryKind READ deliveryKind NOTIFY deliveryChanged)
     Q_PROPERTY(double refreshRateHz READ refreshRateHz NOTIFY informationLineChanged)
     Q_PROPERTY(int droppedFrames READ droppedFrames NOTIFY informationLineChanged)
@@ -170,7 +169,6 @@ public:
     QString errorReason() const { return core::toQt(video_.errorReason()); }
     QVariantList tracks() const { return player_.tracks(); }
     QString qualityTier() const { return core::toQt(video_.request().qualityTier.value_or(std::string())); }
-    bool sourceQualityAvailable() const { return video_.delivery() && video_.delivery()->sourceQualityAvailable; }
     QString deliveryKind() const;
     double refreshRateHz() const { return refreshRateHz_; }
     int droppedFrames() const { return player_.droppedFrames(); }

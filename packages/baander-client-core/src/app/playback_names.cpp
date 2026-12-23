@@ -68,6 +68,8 @@ Json openVideoOf(const PersonalPlayer &player, const PlaybackCoordinator &coordi
     for (const AudioTrack &track : session.information().audioTracks) audio.append(trackOf(track, audioTrackLabel(track)));
     Json subtitles = Json::array();
     for (const SubtitleTrack &track : session.information().subtitleTracks) subtitles.append(trackOf(track, subtitleTrackLabel(track)));
+    Json qualities = Json::array();
+    for (const QualityChoice &choice : session.qualityOptions()) qualities.append(Json::object({{"key", choice.id}, {"label", choice.label}}));
     Json next;
     if (const auto &episode = session.nextEpisode()) {
         next = Json::object({{"title", episode->title}, {"seconds", std::chrono::ceil<seconds>(session.countdown()).count()}});
@@ -82,7 +84,9 @@ Json openVideoOf(const PersonalPlayer &player, const PlaybackCoordinator &coordi
         {"audioTrack", session.audioKey()},
         {"subtitleTracks", std::move(subtitles)},
         {"subtitleTrack", session.subtitleKey()},
+        {"qualities", std::move(qualities)},
         {"quality", session.quality()},
+        {"delivery", session.deliveryLabel()},
         {"canSkipIntro", session.canSkipIntro()},
         {"nextEpisode", std::move(next)},
         {"notice", session.notice()},

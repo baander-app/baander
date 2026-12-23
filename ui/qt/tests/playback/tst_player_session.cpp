@@ -817,7 +817,7 @@ private slots:
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         QCOMPARE(fixture.backend->loads.last().url, request.localFile);
         QCOMPARE(fixture.session.informationState(), u"loading"_s);
-        QVERIFY(fixture.session.qualityChoices().isEmpty());
+        QCOMPARE(fixture.session.qualityOptions(), (QVariantList{QVariantMap{{u"key"_s, u"auto"_s}, {u"label"_s, u"Auto"_s}}}));
 
         const auto track = [](int index, const QString &type, const QVariantMap &raw) {
             QVariantMap mpv = raw;

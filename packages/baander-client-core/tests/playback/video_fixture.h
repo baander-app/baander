@@ -58,7 +58,7 @@ struct VideoServerFixture : ApiFixture
 
     static std::string subtitleKey(char digit) { return "x" + std::string(32, digit); }
 
-    /** The kind of each delivery: `original`, `encoded` or `incompatible`. */
+    /** The kind of each delivery: `original`, `cached`, `encoded` or `incompatible`. */
     std::string kind = "original";
     /** The members that a delivery has besides. */
     Json delivery = Json::object();
@@ -124,7 +124,7 @@ private:
         answer.set("requestId", body["requestId"]);
         answer.set("kind", missing ? "incompatible" : kind);
         if (missing) answer.set("reason", "requested_quality_unavailable");
-        if (!missing && kind == "original") {
+        if (!missing && (kind == "original" || kind == "cached")) {
             const auto expires = std::chrono::duration_cast<seconds>((clock.loop.wallNow() + signedFor).time_since_epoch()).count();
             answer.set("url", "https://media.baander.app/video?exp=" + std::to_string(expires) + "&n=" + std::to_string(deliveries.size()));
         }
