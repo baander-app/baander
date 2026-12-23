@@ -25,18 +25,17 @@ final readonly class PlaybackClientPresence implements PlaybackClientPresenceInt
 
     public function unregistered(array $clients): array
     {
-        $named = $this->named($clients);
-        $unregistered = [];
-        foreach (array_chunk($named, self::LOOKUP_BATCH, preserve_keys: true) as $batch) {
+        $registered = [];
+        foreach (array_chunk($this->named($clients), self::LOOKUP_BATCH, preserve_keys: true) as $batch) {
             $present = $this->present($batch);
             foreach ($batch as $key => [$owner, $endpoint]) {
-                if (!isset($present[$owner][$endpoint])) {
-                    $unregistered[$key] = true;
+                if (isset($present[$owner][$endpoint])) {
+                    $registered[$key] = true;
                 }
             }
         }
 
-        return $unregistered;
+        return array_map(static fn(): bool => true, array_diff_key($clients, $registered));
     }
 
     /**
