@@ -555,6 +555,9 @@ TestCase {
         const submit = findChild(page, "searchSubmitButton");
         const toggle = findChild(page, "searchScopeToggle");
         verify(row !== null && actions !== null && field !== null && submit !== null && toggle !== null);
+        // The first layout is done with a later frame, not with the creation.
+        tryVerify(() => submit.mapToItem(host, 0, 0).y >= row.mapToItem(host, 0, row.height).y - 0.5, 5000,
+                  "search actions wrap below the title row");
         const controls = [field, submit, toggle];
         for (let i = 0; i < controls.length; ++i) {
             const item = controls[i];
@@ -565,9 +568,6 @@ TestCase {
             verify(point.y + item.height <= host.height + 0.5);
         }
         verify(field.width >= 120, "search field must keep a usable minimum width");
-        const rowBottom = row.mapToItem(host, 0, row.height).y;
-        verify(submit.mapToItem(host, 0, 0).y >= rowBottom - 0.5,
-               "search actions wrap below the title row");
         verify(actions.mapToItem(host, 0, 0).x >= -0.5);
         verify(actions.width <= host.width + 0.5);
     }
