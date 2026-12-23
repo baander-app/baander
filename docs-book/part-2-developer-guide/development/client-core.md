@@ -222,8 +222,7 @@ ClientActions { id: actions; client: root.client }
 
 Set `held` during unsaved edits, and during the page's own writes unless the core holds its states
 meanwhile; nothing changes under them then.
-`ui/qt/scripts/domain-routes.json` counts the routes that QML and Qt classes still name.
-`check-domain-routes.mjs` beside it fails when a file names more of them than the list allows.
+`node ui/qt/scripts/check-domain-routes.mjs` fails when QML or a Qt class names a route itself.
 
 A page test puts a `ScriptedClient` between the page and its fake server, so it covers the name,
 the route and how the answer is read.

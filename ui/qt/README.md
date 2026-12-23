@@ -1362,8 +1362,8 @@ calls `noteMemberPicked()` after each verified pick and also emits `memberPickCo
 ## API routes
 
 The client core owns the routes. Its [guide](../../docs-book/part-2-developer-guide/development/client-core.md#the-servers-data-by-name)
-says how a screen reads data by name and where a route is listed. The routes that QML and Qt classes still name are
-counted in `scripts/domain-routes.json`, and the check fails when a file names more of them:
+says how a screen reads data by name and where a route is listed. The second check fails when QML or a Qt class names
+a route itself:
 
 ```sh
 node packages/baander-client-core/scripts/check-api-routes.mjs

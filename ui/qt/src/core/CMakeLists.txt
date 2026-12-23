@@ -38,7 +38,6 @@ qt_add_library(core STATIC
     playback_session_client.cpp playback_session_client.h
     party_client.cpp party_client.h
     song_lookup.cpp song_lookup.h
-    video_title.cpp video_title.h
     member_live_session.cpp member_live_session.h
     member_live_sessions.cpp member_live_sessions.h
     send_arbitrator.cpp send_arbitrator.h

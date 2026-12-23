@@ -90,7 +90,7 @@ final class SelectionTest extends TestCase
 
     public function testAQtClientChangeSelectsOnlyTheClientJob(): void
     {
-        self::assertRunning(['qt-client-quality'], ['ui/qt/src/app/main.cpp', 'ui/qt/scripts/domain-routes.json']);
+        self::assertRunning(['qt-client-quality'], ['ui/qt/src/app/main.cpp', 'ui/qt/scripts/check-domain-routes.mjs']);
     }
 
     public function testTheApiDescriptionAndTheDesignTokensAlsoSelectTheQtClientThatReadsThem(): void

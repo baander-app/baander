@@ -89,7 +89,7 @@ public:
     void setTokens(const TokenPair &tokens);
     TokenPair tokens() const { return tokensToQt(client_.tokens()); }
 
-    /** Refreshes through the first-party /api/auth/refresh endpoint instead of the OAuth grant. */
+    /** Refreshes as the first-party client does, not with the OAuth grant. */
     void setFirstPartyRefresh(bool enabled);
 
     void setDpopNonce(const QString &nonce);
@@ -104,7 +104,7 @@ public:
     /** Asks whether the server takes requests, with no account needed. */
     void checkLive(std::function<void(bool live)> done);
 
-    /** Posts parameters to /api/oauth/token with a DPoP proof and no access token or ath. */
+    /** Posts parameters to the OAuth token endpoint with a DPoP proof and no access token or ath. */
     void tokenRequest(const QJsonObject &parameters, Callback callback);
 
     client::ApiClient &coreClient() { return client_; }

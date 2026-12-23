@@ -1,6 +1,5 @@
 #include "core/api_client.h"
 #include "core/song_lookup.h"
-#include "core/video_title.h"
 
 #include "local_http_server.h"
 
@@ -108,32 +107,6 @@ private slots:
         fixture.songs.setApiClient(second.get());
         second.reset();
         QCOMPARE(fixture.resolve({u"a"_s}), std::optional(false));
-    }
-
-    void aVideoIsNamedAfterItsFilm()
-    {
-        Fixture fixture;
-        QByteArrayList asked;
-        fixture.server.setHandler([&asked](const LocalHttpServer::Request &request) {
-            asked.append(request.target);
-            const QJsonObject data{{u"title"_s, u"Arrival"_s}, {u"posterUrl"_s, u"/poster"_s},
-                                   {u"videos"_s, QJsonArray{QJsonObject{{u"publicId"_s, u"video"_s}, {u"duration"_s, 6960.5}}}}};
-            return LocalHttpServer::Response{.status = request.path.endsWith("refused") ? 404 : 200, .headers = {},
-                                             .body = QJsonDocument(QJsonObject{{u"data"_s, data}}).toJson(), .delayMs = 0};
-        });
-        const auto read = [&fixture](const QString &kind, const QString &id) {
-            std::optional<VideoTitle> title;
-            const QJsonObject media{{u"publicId"_s, u"video"_s}, {u"viewing"_s, QJsonObject{{u"titleKind"_s, kind}, {u"titleId"_s, id}}}};
-            readVideoTitle(&fixture.api, media, [&title](const VideoTitle &answer) { title = answer; });
-            return QTest::qWaitFor([&title] { return title.has_value(); }) ? *title : VideoTitle{.name = u"no answer"_s};
-        };
-        const VideoTitle film = read(u"movie"_s, u"film-1"_s);
-        QCOMPARE(film.name, u"Arrival"_s);
-        QCOMPARE(film.artworkUrl, u"/poster"_s);
-        QCOMPARE(film.duration, 6960.5);
-        QCOMPARE(read(u"movie"_s, u"refused"_s).name, QString());
-        QCOMPARE(read(u"extra"_s, u"extra-1"_s).name, QString());
-        QCOMPARE(asked, (QByteArrayList{"/api/movies/film-1", "/api/movies/refused"}));
     }
 };
 
