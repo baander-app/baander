@@ -41,7 +41,6 @@ struct Fixture : test::ApiFixture
         session->open(request);
     }
 
-    /** Opens a session whose first stream is ready. */
     void start(double position = 0)
     {
         open(position);
@@ -64,7 +63,6 @@ struct Fixture : test::ApiFixture
         http.last().answer(200, answer);
     }
 
-    /** The answer for sessions that are over. */
     void answerEnded(const char *why)
     {
         http.last().answer(410, Json::object({{"error", "The playback sessions have ended."}, {"reason", why}}));

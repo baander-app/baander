@@ -258,7 +258,6 @@ private:
         bool endUnsent = false;
     };
 
-    /** A file on its way from the server. */
     struct Load
     {
         int number = 0;
@@ -294,7 +293,6 @@ private:
     void giveEnd();
     void press();
 
-    /** The presentation that the cursor asks for. */
     const DiscMenuPresentation *target() const;
     /** The menu's film that is ready to be skipped to. */
     const DiscMenuPresentation *lastReady() const;

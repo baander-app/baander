@@ -48,7 +48,6 @@ struct VideoServerFixture : ApiFixture
         }
     }
 
-    /** How often this path was asked for. */
     int asked(std::string_view path) const
     {
         int count = 0;
@@ -62,9 +61,7 @@ struct VideoServerFixture : ApiFixture
     std::string kind = "original";
     /** The members that a delivery has besides. */
     Json delivery = Json::object();
-    /** The server does not have this quality. */
     std::string missingQuality;
-    /** The answer to a delivery is refused with this. */
     std::optional<std::pair<int, Json>> refusedDelivery;
     /** For how long an address is signed. */
     seconds signedFor{3600};
@@ -86,7 +83,6 @@ struct VideoServerFixture : ApiFixture
     std::vector<Json> signs;
     std::vector<Json> refreshes;
     std::vector<Json> controls;
-    /** The sessions that were ended. */
     std::vector<std::string> releases;
     std::vector<Json> reports;
     std::vector<std::string> reportedVideos;

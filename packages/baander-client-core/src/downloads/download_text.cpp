@@ -81,8 +81,8 @@ std::string downloadReason(std::string_view code)
 
 Failure downloadFailure(Failure failure, std::string_view otherwise)
 {
-    if (!failure.reason.empty()) failure.message = downloadReason(failure.reason) + '.';
-    else if (!failure.explained) failure.message = otherwise;
+    if (failure.reason.empty()) return withFallback(std::move(failure), otherwise);
+    failure.message = downloadReason(failure.reason) + '.';
     return failure;
 }
 

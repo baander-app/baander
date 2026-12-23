@@ -117,7 +117,7 @@ void DesktopAuthController::connectSession()
         emit stateChanged();
     });
     scope_.connect(session_.profileChanged, [this] {
-        profile_ = core::objectToQt(session_.profile()).toVariantMap();
+        profile_ = core::mapToQt(session_.profile());
         emit profileChanged();
     });
     scope_.connect(session_.finished, [this](client::AccountOperation operation, bool ok, const std::string &message) {

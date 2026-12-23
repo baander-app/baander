@@ -70,15 +70,6 @@ std::string attachmentName(std::string_view header)
 
 } // namespace
 
-std::unexpected<Failure> downloadRefusal(std::string_view code, std::string message)
-{
-    Failure failure;
-    failure.message = std::move(message);
-    failure.code = code;
-    failure.explained = true;
-    return std::unexpected(std::move(failure));
-}
-
 DownloadTransfers::DownloadTransfers(Loop &loop, Http &http, Files &files, DownloadManifest &manifest, Log &log)
     : loop_(loop), http_(http), files_(files), manifest_(manifest), log_(log)
 {
@@ -88,13 +79,13 @@ std::expected<void, Failure> DownloadTransfers::start(const DownloadAccount &acc
 {
     const std::string sha256 = lowered(request.sha256);
     if (!isServerId(request.downloadId) || !isServerId(request.videoId) || !isSha256(sha256) || request.url.empty()) {
-        return downloadRefusal("download_not_ready", "The server has not prepared this download.");
+        return refused("download_not_ready", "The server has not prepared this download.");
     }
     const auto server = Url::parse(account.serverOrigin);
     const auto address = Url::parse(request.url);
     const Url url = server && address ? server->resolved(*address) : Url();
     if (downloadOrigin(url) != account.serverOrigin) {
-        return downloadRefusal("download_elsewhere", "The download address is not on this account's server.");
+        return refused("download_elsewhere", "The download address is not on this account's server.");
     }
     if (find(account, request.downloadId) != nullptr) return {};
 
@@ -105,7 +96,7 @@ std::expected<void, Failure> DownloadTransfers::start(const DownloadAccount &acc
     }
     const std::string folder = existing ? existing->folder : manifest_.folder();
     if (!files_.createFolder(folder)) {
-        return downloadRefusal("download_not_stored", "Could not create the downloads folder " + folder + '.');
+        return refused("download_not_stored", "Could not create the downloads folder " + folder + '.');
     }
 
     DownloadEntry entry = existing.value_or(DownloadEntry());
@@ -134,7 +125,7 @@ std::expected<void, Failure> DownloadTransfers::start(const DownloadAccount &acc
         entry.fileName = chooseFileName(files_, entry.folder, entry.title.name, mediaExtension({}, entry.original), manifest_.usedPaths());
         if (const auto saved = manifest_.put(account, entry); !saved) {
             manifest_.remove(account, entry.downloadId);
-            return downloadRefusal("download_not_stored", saved.error());
+            return refused("download_not_stored", saved.error());
         }
     }
     launch(account, std::move(entry));

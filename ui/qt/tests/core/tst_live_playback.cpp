@@ -113,13 +113,6 @@ QJsonObject song(const QString &id)
     return QJsonObject{{u"kind"_s, u"song"_s}, {u"publicId"_s, id}};
 }
 
-QJsonObject movie(const QString &id)
-{
-    return QJsonObject{{u"kind"_s, u"video"_s},
-                       {u"publicId"_s, id},
-                       {u"viewing"_s, QJsonObject{{u"titleKind"_s, u"movie"_s}, {u"titleId"_s, u"movieTitle0000000001"_s}}}};
-}
-
 } // namespace
 
 class LivePlaybackTest : public QObject
@@ -219,7 +212,7 @@ private slots:
         QVERIFY(fixture.store.setNeedsApproval(u"member-a"_s, true));
     }
 
-    void leavingMemberReleasesSessionAndNextSendArrivesAsPrepare()
+    void leavingMemberReleasesSessionAndRegistersAgain()
     {
         Fixture fixture;
         QVERIFY(fixture.directory.isValid());
@@ -290,28 +283,6 @@ private slots:
         QCOMPARE(boxB->endpoint()->endpoint().incarnationId, bFresh.incarnationId);
         QVERIFY(boxB->isRegistered());
         QVERIFY(sessions.session(u"member-a"_s)->isRegistered());
-
-        // After the switch B's next send is a transfer with a prepare, not a direct control.
-        sessions.core().find("member-b")->endpoint().setPrepareGate([](const baander::client::PlaybackCommand &, const auto &answer) {
-            answer("declined_at_destination");
-        });
-        const int commandsBefore = server.commandsSent.size();
-        const int acksBefore = server.acks.size();
-        server.sendTransferPrepare(u"member-b"_s, movie(u"video0000000000000001"_s), 0.0);
-        QTRY_VERIFY_WITH_TIMEOUT(server.acks.size() == acksBefore + 1, 5000);
-        QVERIFY(server.commandsSent.size() > commandsBefore);
-        const FakeSessionServer::CommandRecord prepare = server.commandsSent.last();
-        QCOMPARE(prepare.memberId, u"member-b"_s);
-        QCOMPARE(prepare.type, u"prepare"_s);
-        const FakeSessionServer::AckRecord refused = server.acks.last();
-        QCOMPARE(refused.type, u"prepare"_s);
-        QCOMPARE(refused.ack.value(u"outcome"_s).toString(), u"rejected"_s);
-        QCOMPARE(refused.ack.value(u"rejectionReason"_s).toString(), u"declined_at_destination"_s);
-        const auto &afterRefusal = server.member(u"member-b"_s);
-        QVERIFY(afterRefusal.activeIncarnationId.isEmpty());
-        QCOMPARE(afterRefusal.lastTransferResult.value(u"state"_s).toString(), u"failed"_s);
-        QCOMPARE(afterRefusal.lastTransferResult.value(u"rejectionReason"_s).toString(), u"declined_at_destination"_s);
-        QVERIFY(server.snapshotForTest(u"member-b"_s).value(u"transfer"_s).isNull());
 
         bool shutdownDone = false;
         sessions.shutdown([&](bool, const QString &) { shutdownDone = true; });

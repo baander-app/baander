@@ -3,7 +3,10 @@
 #include "baander/client/api/answer.h"
 #include "baander/client/base/time.h"
 
+#include <expected>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace baander::client {
 
@@ -32,6 +35,21 @@ inline constexpr const char *kNoClient = "No authenticated API client is availab
 
 /** A failure of the client's own. */
 Failure failure(std::string code, std::string message);
+
+/** The same as the outcome of what the client refuses to do. */
+inline std::unexpected<Failure> refused(std::string code, std::string message)
+{
+    return std::unexpected(failure(std::move(code), std::move(message)));
+}
+
+/** The failure with a screen's own sentence, unless its message says more than the status. */
+Failure withFallback(Failure failure, std::string_view fallback);
+
+/** Whether asking again can bring another answer. A status below 400 is that of an answer that could not be used. */
+constexpr bool mayPass(int status)
+{
+    return status < 400 || isTransientStatus(status);
+}
 
 /** Whether the server is away or starting, so that the same request may succeed once it is back. */
 bool isUnreachable(const Failure &failure);

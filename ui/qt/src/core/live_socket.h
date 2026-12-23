@@ -54,7 +54,6 @@ private:
 
     client::ApiClient &api_;
     QtWebSocket webSocket_;
-    /** Only for a socket of its own. */
     std::unique_ptr<client::LiveSocket> own_;
     client::LiveSocket &socket_;
     client::Scope scope_;

@@ -103,7 +103,6 @@ private:
     Kind started_ = Kind::Nothing;
     std::optional<Start> start_;
     Timer longest_;
-    /** What the start under way has asked for. */
     Scope starting_;
     Scope scope_;
 };

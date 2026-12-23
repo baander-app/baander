@@ -96,8 +96,7 @@ std::string transferFailure(std::string_view reason)
 /** Whether the server may have carried out the request without this client hearing how. */
 bool isUnanswered(const ApiAnswer &answer)
 {
-    return answer.error != HttpError::None || answer.status == 0 || answer.status == 408 || answer.status == 425
-           || answer.status == 429 || answer.status >= 500;
+    return answer.error != HttpError::None || answer.status == 425 || isTransientStatus(answer.status);
 }
 
 Json withoutPosition(Json body)
@@ -420,7 +419,7 @@ double PlaybackSessionClient::duration() const
 {
     if (!remote_) return 0;
     const Json &media = session()["media"];
-    return isSong(media) ? songs_.tracks({media["publicId"].string()}).front()["duration"].number() : video_.duration;
+    return isSong(media) ? songs_.durationOf(media["publicId"].string()) : video_.duration;
 }
 
 std::optional<double> PlaybackSessionClient::volume() const
@@ -542,8 +541,7 @@ void PlaybackSessionClient::holdAuthority(bool holds)
 void PlaybackSessionClient::showMirror(bool force)
 {
     const Json &media = session()["media"];
-    std::vector<std::string> queue;
-    for (const Json &id : session()["queue"].items()) queue.push_back(id.string());
+    std::vector<std::string> queue = textsOf(session()["queue"]);
     if (queue.empty() && isSong(media)) queue.push_back(media["publicId"].string());
     const int index = std::clamp(intOf(session()["currentTrackIndex"]), 0, std::max(0, static_cast<int>(queue.size()) - 1));
     if (!force && mirroring_ && queue == mirroredQueue_ && index == mirroredIndex_ && isPlaying() == mirroredPlaying_) return;

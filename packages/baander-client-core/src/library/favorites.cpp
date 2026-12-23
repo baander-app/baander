@@ -1,5 +1,6 @@
 #include "baander/client/library/favorites.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/base/url.h"
 
 #include <algorithm>
@@ -73,20 +74,13 @@ void Favorites::set(const std::string &kind, const std::string &publicId, bool f
         return report(std::unexpected(failure("missing_parameter", "The parameter kind or publicId is missing.")));
     }
     const std::string path = std::string(known->one) + percentEncoded(publicId);
-    ApiRequest request = jsonRequest("PUT", path, Json::object());
-    if (!favorite) {
-        request = {};
-        request.method = "DELETE";
-        request.path = path;
-    }
+    ApiRequest request = favorite ? jsonRequest("PUT", path, Json::object()) : deleteRequest(path);
     const Change change{.kind = kind, .publicId = publicId, .favorite = favorite};
     saving_(change);
     api_.send(std::move(request), scope_.callback([this, change, report = std::move(report)](const ApiAnswer &answer) {
         saved_(change, answer.ok());
         if (answer.ok()) return report(change.favorite);
-        Failure refused = failureOf(answer, loop_.wallNow());
-        if (!refused.explained) refused.message = "Could not update Favorites. Try again.";
-        report(std::unexpected(std::move(refused)));
+        report(std::unexpected(withFallback(failureOf(answer, loop_.wallNow()), "Could not update Favorites. Try again.")));
     }));
 }
 

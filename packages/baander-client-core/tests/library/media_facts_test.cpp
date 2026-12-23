@@ -117,7 +117,8 @@ TEST_CASE("an extra has its kind for a name, or its disc's title")
     const Json movie = described(R"({"publicId": "arrival", "extras": [
         {"kind": "deleted_scene", "positionSeconds": 30, "duration": 60},
         {"kind": "other", "duration": 60, "disc": {"title": 3, "name": "Disc 1"}},
-        {"kind": "other", "disc": {"title": 3, "name": "Disc 2"}}
+        {"kind": "other", "disc": {"title": 3, "name": "Disc 2"}},
+        {"kind": ""}
     ]})", describeMovie);
     const auto &extras = movie["extras"];
     CHECK(extras.at(0)["fullName"] == Json("Deleted scene"));
@@ -126,6 +127,7 @@ TEST_CASE("an extra has its kind for a name, or its disc's title")
     CHECK(extras.at(1)["label"] == Json("Title 3 (1:00)"));
     CHECK(extras.at(1)["discName"] == Json("Disc 1"));
     CHECK(extras.at(2)["fullName"] == Json("Title 3 · Disc 2"));
+    CHECK(extras.at(3)["label"] == Json("Extra"));
 
     const Json single = described(R"({"publicId": "arrival", "extras": [{"disc": {"title": 2, "name": "Disc 1"}}]})", describeMovie);
     CHECK(single["extras"].at(0)["discName"] == Json(""));

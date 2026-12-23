@@ -37,17 +37,9 @@ bool hasSpaceOrControl(std::string_view text)
     return std::ranges::any_of(text, [](char c) { return static_cast<unsigned char>(c) <= 0x20 || c == 0x7F; });
 }
 
-/** At most this many bytes, without a part of a character. */
-std::string beginning(std::string_view text, std::size_t length)
-{
-    while (length > 0 && length < text.size() && (static_cast<unsigned char>(text[length]) & 0xC0) == 0x80) --length;
-    return std::string(text.substr(0, length));
-}
-
-/** Empty for an address that the server accepts. */
 std::string redirectProblem(const std::string &address)
 {
-    if (address.size() > kLongestAddress) return "Use at most 2000 characters: " + beginning(address, 40) + "…";
+    if (address.size() > kLongestAddress) return "Use at most 2000 characters: " + std::string(beginning(address, 40)) + "…";
     if (address.contains('#')) return "Remove the fragment: " + address;
     if (hasSpaceOrControl(address)) return "The redirect URI \"" + address + "\" is not valid.";
     // A browser ends the host at a backslash, so the parser below would see another host.

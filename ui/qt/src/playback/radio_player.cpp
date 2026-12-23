@@ -2,8 +2,6 @@
 
 #include "core/bridge/qt_loop_host.h"
 
-#include <QJsonObject>
-
 namespace baander::playback {
 
 namespace {
@@ -11,11 +9,6 @@ namespace {
 QString failureOf(const std::expected<void, std::string> &outcome)
 {
     return outcome ? QString() : core::toQt(outcome.error());
-}
-
-client::Json stationOf(const QVariantMap &station)
-{
-    return core::jsonToCore(QJsonObject::fromVariantMap(station));
 }
 
 } // namespace
@@ -29,17 +22,17 @@ RadioPlayer::RadioPlayer(client::MusicPlayback &playback, QObject *parent)
 QVariant RadioPlayer::station() const
 {
     if (player_.station().isNull()) return QVariant::fromValue(nullptr);
-    return core::objectToQt(player_.station()).toVariantMap();
+    return core::mapToQt(player_.station());
 }
 
 QString RadioPlayer::play(const QVariantMap &station)
 {
-    return failureOf(player_.play(stationOf(station)));
+    return failureOf(player_.play(core::mapToCore(station)));
 }
 
 QString RadioPlayer::toggle(const QVariantMap &station)
 {
-    return failureOf(player_.toggle(stationOf(station)));
+    return failureOf(player_.toggle(core::mapToCore(station)));
 }
 
 } // namespace baander::playback

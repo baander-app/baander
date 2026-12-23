@@ -14,7 +14,7 @@ PartyPlayback::PartyPlayback(core::PartyClient *client, client::PartyPlayer &pla
     , playback_(core::appLoop(), client_, player, authority->coreAuthority(), toCore(deviceId))
 {
     scope_.connect(playback_.changed, [this] {
-        party_ = core::objectToQt(client_.state()).toVariantMap();
+        party_ = core::mapToQt(client_.state());
         emit changed();
     });
     scope_.connect(playback_.pendingStartChanged, [this] { emit pendingStartChanged(); });

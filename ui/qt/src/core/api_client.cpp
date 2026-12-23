@@ -3,8 +3,6 @@
 #include "core/bridge/convert.h"
 #include "core/bridge/qt_loop_host.h"
 
-#include <QTimeZone>
-
 #include <chrono>
 #include <utility>
 
@@ -13,16 +11,6 @@ namespace baander::core {
 namespace {
 
 using Headers = QList<QPair<QByteArray, QByteArray>>;
-
-client::WallTime timeToCore(const QDateTime &time)
-{
-    return client::WallTime(client::milliseconds(time.toMSecsSinceEpoch()));
-}
-
-QDateTime timeToQt(client::WallTime time)
-{
-    return QDateTime::fromMSecsSinceEpoch(time.time_since_epoch().count(), QTimeZone::UTC);
-}
 
 client::ApiRequest requestToCore(const ApiRequest &request)
 {

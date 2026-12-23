@@ -11,7 +11,6 @@ namespace {
 
 const QString kNoSubtitles = QStringLiteral("off");
 
-/** What the two kinds of track have in common. */
 template<class Track>
 QVariantMap trackToQt(const Track &track, const std::string &label, const std::string &selected)
 {

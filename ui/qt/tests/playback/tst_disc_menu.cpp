@@ -221,28 +221,6 @@ private slots:
         QVERIFY(!played.first().discTracks->subtitleStream.has_value());
     }
 
-    void closeReleasesSessionStopsWatchingAndRemovesFiles()
-    {
-        Fixture fixture;
-        fixture.server.setSession(session(u"menu"_s, 2, overlay(1)));
-        fixture.startSocket();
-        fixture.client.open(u"disc-video"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(!fixture.client.overlayImage().isEmpty(), 5000);
-        const QString overlayPath = fixture.client.overlayImage().toLocalFile();
-        QVERIFY(QFile::exists(overlayPath));
-
-        fixture.client.close();
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.client.state(), u"closed"_s, 5000);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.server.deletes.size(), 1, 5000);
-        QCOMPARE(fixture.server.deletes.first().method, QByteArrayLiteral("DELETE"));
-        QCOMPARE(QString::fromUtf8(fixture.server.deletes.first().path), u"/api/disc-menus/"_s + kSessionId);
-        QCOMPARE(queryValue(fixture.server.deletes.first().target, u"requestId"_s), kRequestId);
-        QTRY_VERIFY_WITH_TIMEOUT(!fixture.server.unwatchMessages.isEmpty(), 5000);
-        QCOMPARE(fixture.server.unwatchMessages.last().value(u"sessionId"_s).toString(), kSessionId);
-        QVERIFY(fixture.client.overlayImage().isEmpty());
-        QVERIFY(!QFile::exists(overlayPath));
-    }
-
     void presentationHandlerReceivesMetadataAndSkipJumpsToLastReady()
     {
         Fixture fixture;

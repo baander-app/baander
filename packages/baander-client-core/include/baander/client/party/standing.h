@@ -15,6 +15,12 @@ std::string_view partyKindFor(std::string_view mediaType);
 /** `Jam` or `Watch party`. */
 std::string_view partyKindLabel(std::string_view kind);
 
+/** The address of a party, or of a part of it such as `/queue`. */
+std::string partyPath(std::string_view session, std::string_view part = {});
+
+/** The member of the party that this account is; nullptr for one that is none. */
+const Json *partyMember(const Json &party, std::string_view user);
+
 /** Why this account may not host a party, by its settings as the server lists them; empty when it may. */
 std::string hostingRefusal(const Account &account, const Json::Array &settings);
 

@@ -11,7 +11,6 @@
 
 namespace baander::core {
 
-/** The client core's PinService in Qt's types. */
 class PinService : public QObject
 {
     Q_OBJECT

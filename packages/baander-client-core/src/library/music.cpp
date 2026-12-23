@@ -19,7 +19,6 @@ namespace baander::client {
 
 namespace {
 
-/** The first of these members with something in it. */
 std::string firstOf(const Json &item, std::initializer_list<const char *> names)
 {
     for (const char *name : names) {
@@ -45,15 +44,6 @@ std::string coverOf(const Json &song, const std::string &albumId)
 {
     if (song.contains("coverImage")) return firstOf(song["coverImage"], {"url"});
     return albumId.empty() ? std::string() : "/api/albums/" + percentEncoded(albumId) + "/cover?preset=small";
-}
-
-std::string artistNames(const Json &album)
-{
-    std::vector<std::string> names;
-    for (const Json &artist : album["artists"].items()) {
-        if (auto name = artist["name"].maybeString()) names.push_back(std::move(*name));
-    }
-    return names.empty() ? album["artistName"].string() : join(names, ", ");
 }
 
 /** The `artists` of an item of which only the name of its artist is known. */
@@ -150,7 +140,8 @@ void describeSongPage(Json &song)
 
 void describeAlbum(Json &album)
 {
-    album.set("artistName", artistNames(album));
+    std::string names = artistNames(album["artists"]);
+    album.set("artistName", names.empty() ? album["artistName"].string() : std::move(names));
     album.set("artworkUrl", imageOf(album));
 }
 

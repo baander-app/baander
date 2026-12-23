@@ -1,5 +1,6 @@
 #include "baander/client/playback/track_sources.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/api/query.h"
 #include "baander/client/media/signed_url.h"
 
@@ -19,11 +20,10 @@ constexpr seconds kDefaultRetry{5};
 
 TrackSources::Address refused(const Failure &failure)
 {
-    const int status = failure.status;
     return std::unexpected(TrackSources::Refusal{
         .message = failure.message,
         .reason = failure.reason,
-        .temporary = status == 0 || status == 408 || status == 429 || status >= 500,
+        .temporary = isTransientStatus(failure.status),
     });
 }
 
@@ -196,9 +196,8 @@ void TrackSources::request(BufferId id)
     const auto encode = find(id);
     if (encode == encodes_.end()) return;
     if (api_ == nullptr) return fail(*encode, {.message = kNoClient, .code = {}, .reason = {}});
-    ApiRequest request;
-    request.path = withQuery("/api/stream/track", Json::object({
-        {"id", encode->track}, {"format", "opus"}, {"party", party_.empty() ? Json() : Json(party_)}}));
+    ApiRequest request = getRequest(withQuery("/api/stream/track", Json::object({
+        {"id", encode->track}, {"format", "opus"}, {"party", party_.empty() ? Json() : Json(party_)}})));
     request.headers = {{"Accept", "*/*"}};
     request.sink = player_.fillBuffer(id);
     encode->request = api_->cancelAtEnd(api_->send(std::move(request), asking_.callback([this, id](const ApiAnswer &answer) {

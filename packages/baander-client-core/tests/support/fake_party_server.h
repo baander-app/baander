@@ -154,7 +154,6 @@ public:
 
     std::vector<Json> heard(std::string_view type) const { return server.said(type); }
 
-    /** The newest message of a type, or null. */
     Json last(std::string_view type) const
     {
         const std::vector<Json> all = heard(type);

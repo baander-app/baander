@@ -46,8 +46,7 @@ void OwnChanges::send(ApiRequest request, std::string sentence, Report report, S
             if (show) outcome_.shows.push_back([show, saved = *outcome](Resource &shown) { show(shown, saved); });
             else outcome_.reads = true;
         } else {
-            Failure refused = failureOf(answer, loop_.wallNow());
-            if (!refused.explained) refused.message = sentence;
+            Failure refused = withFallback(failureOf(answer, loop_.wallNow()), sentence);
             if (refused.status == 404 || refused.status == 409) outcome_.reads = true;
             outcome = std::unexpected(std::move(refused));
         }

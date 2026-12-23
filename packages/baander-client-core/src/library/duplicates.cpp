@@ -2,6 +2,7 @@
 
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
+#include "baander/client/library/media_facts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,18 +14,13 @@ namespace baander::client {
 
 namespace {
 
-/** Adds the `details` line and the address of the cover. */
 void describeAlbum(Json &album)
 {
     std::vector<std::string> artists;
     for (const Json &artist : album["artists"].items()) artists.push_back(artist["name"].string());
-    std::vector<std::string> parts;
-    if (const auto year = album["year"].maybeInteger()) parts.push_back(std::to_string(*year));
-    for (std::string part : {join(artists, ", "), album["label"].string(), album["barcode"].string()}) {
-        if (!part.empty()) parts.push_back(std::move(part));
-    }
+    const auto year = album["year"].maybeInteger();
     const std::string cover = album["coverImage"]["publicId"].string();
-    album.set("details", join(parts, " · "));
+    album.set("details", dotted({year ? std::to_string(*year) : "", join(artists, ", "), album["label"].string(), album["barcode"].string()}));
     album.set("coverUrl", cover.empty() ? "" : "/api/images/" + percentEncoded(cover) + "/file");
 }
 
@@ -45,11 +41,9 @@ std::string quoted(const Json &album)
 
 void describeDuplicates(Json &group)
 {
-    std::vector<std::string> ids;
-    for (const Json &id : group["albumIds"].items()) ids.push_back(id.string());
     const double confidence = group["confidence"].number();
     const auto [level, words] = confidenceOf(confidence);
-    group.set("key", join(ids, "-"));
+    group.set("key", join(textsOf(group["albumIds"]), "-"));
     group.set("confidenceLevel", level);
     group.set("confidenceText", std::string(words) + " (" + std::to_string(std::lround(confidence * 100)) + "%)");
     std::ranges::for_each(group.member("albums").mutableItems(), describeAlbum);

@@ -13,8 +13,8 @@ namespace {
 
 constexpr milliseconds kSecond{1000};
 
-/** Off, where no stream at all would show the one that the file marks as default. */
-VideoSubtitle noSubtitle()
+/** Stream -1, because without any stream the player shows the one that the file marks as default. */
+VideoSubtitle subtitlesOff()
 {
     VideoSubtitle none;
     none.stream = -1;
@@ -190,7 +190,7 @@ void VideoSession::answered()
         if (audio->index) request.audioStreamIndex = audio->index;
     }
     if (subtitle != nullptr) subtitleKey_ = subtitle->key;
-    request.subtitle = subtitle != nullptr ? subtitleOf(*subtitle) : noSubtitle();
+    request.subtitle = subtitle != nullptr ? subtitleOf(*subtitle) : subtitlesOff();
     state_ = State::Ready;
     change_.state = change_.tracks = true;
     video_.play(std::move(request));
@@ -201,7 +201,7 @@ void VideoSession::startFile()
     audioKey_ = chosen_.audio.value_or(std::string());
     subtitleKey_ = chosen_.subtitle.value_or(std::string());
     VideoRequest request = request_;
-    if (!chosen_.subtitle) request.subtitle = noSubtitle();
+    if (!chosen_.subtitle) request.subtitle = subtitlesOff();
     state_ = State::Ready;
     video_.play(std::move(request));
 }
@@ -344,7 +344,7 @@ bool VideoSession::applySubtitle(const std::string &key)
     if (track == nullptr && !key.empty()) return false;
     subtitleKey_ = key;
     change_.tracks = true;
-    request_.subtitle = track != nullptr ? subtitleOf(*track) : noSubtitle();
+    request_.subtitle = track != nullptr ? subtitleOf(*track) : subtitlesOff();
     video_.selectSubtitle(request_.subtitle);
     return true;
 }
@@ -487,7 +487,7 @@ void VideoSession::videoChanged(const VideoChange &change)
     }
     if (!change.subtitleFailure.empty()) {
         chosen_.subtitle.reset();
-        request_.subtitle = noSubtitle();
+        request_.subtitle = subtitlesOff();
         subtitleKey_.clear();
         change_.tracks = true;
         setNotice(change.subtitleFailure);

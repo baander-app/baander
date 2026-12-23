@@ -41,7 +41,7 @@ std::string_view partySentence(std::string_view reason)
 void explainPartyFailure(Failure &failure)
 {
     if (const auto sentence = partyRefusal(failure.reason)) failure.message = *sentence;
-    else if (!failure.explained) failure.message = kPartyFailure;
+    else failure = withFallback(std::move(failure), kPartyFailure);
 }
 
 Failure partyFailureOf(const ApiAnswer &answer, WallTime now)

@@ -24,7 +24,7 @@ constexpr std::array<std::string_view, 5> kDocumentMembers{"format", "schemaVers
 
 std::unexpected<Failure> refused(std::string sentence)
 {
-    return std::unexpected(failure("profile_invalid", std::move(sentence)));
+    return client::refused("profile_invalid", std::move(sentence));
 }
 
 /** Settings as a file may carry them: none, those of an older client, or complete ones. */
@@ -105,13 +105,11 @@ const char *aliasOf(FilterShape shape)
     return "";
 }
 
-/** Reads the lines of a correction one after the other. */
 class CorrectionReader
 {
 public:
     CorrectionReader() { settings_.equalizerMode = EqualizerMode::Parametric; }
 
-    /** Why the line cannot be read, or nothing. */
     const char *read(std::string_view line)
     {
         line = trimmed(line.substr(0, line.find('#')));

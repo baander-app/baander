@@ -164,7 +164,6 @@ private:
     /** The span that names the trace: the first whose parent is not missing, if there is one. */
     std::size_t first_ = kNone;
     bool rootMissing_ = false;
-    /** The span that comes first in the waterfall. */
     std::size_t head_ = 0;
     int depth_ = 0;
 };

@@ -31,6 +31,8 @@ public:
     /** The songs in this order; one the library no longer has is there as unavailable. */
     Json::Array tracks(const std::vector<std::string> &ids) const;
     bool isKnown(std::string_view id) const { return tracks_.contains(id); }
+    /** 0 for a song that is not known. */
+    double durationOf(std::string_view id) const;
 
 private:
     void readPage(std::vector<std::string> missing, std::function<void(bool ok)> done);

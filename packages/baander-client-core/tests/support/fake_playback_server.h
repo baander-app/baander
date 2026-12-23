@@ -265,7 +265,6 @@ public:
         for (Endpoint &endpoint : endpoints) endpoint.available = endpoint.available && endpoint.simulated;
     }
 
-    /** Says this to every connected client. */
     void broadcast(const Json &message)
     {
         for (const auto &socket : sockets_) sendTo(socket, message);

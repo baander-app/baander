@@ -123,7 +123,7 @@ QVariantMap downloadDeviceCapabilities(const QStringList &decoderCodecs, const O
         .nativeOutput = display.nativeOutput,
         .hdr = output.hdrAvailable(),
     });
-    return core::objectToQt(device).toVariantMap();
+    return core::mapToQt(device);
 }
 
 QString defaultMpvInputConfPath()

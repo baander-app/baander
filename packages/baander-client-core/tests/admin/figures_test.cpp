@@ -39,8 +39,6 @@ TEST_CASE("figures are written for a person")
     CHECK(figureText(Json()) == "—");
     CHECK(figureText(12) == "12");
     CHECK(figureText(1.5) == "1.5");
-    CHECK(capitalized("queued") == "Queued");
-    CHECK(capitalized("").empty());
 }
 
 TEST_CASE("a word that has no label stands for itself")

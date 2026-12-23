@@ -101,7 +101,6 @@ private:
     bool instrumental_ = false;
     std::vector<LyricLine> lines_;
     double position_ = 0;
-    /** The request on its way. */
     Connection asking_;
 };
 

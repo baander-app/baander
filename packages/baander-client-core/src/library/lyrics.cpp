@@ -1,5 +1,6 @@
 #include "baander/client/library/lyrics.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/api/query.h"
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
@@ -93,13 +94,10 @@ Connection LyricsFinder::search(std::string_view words, Report report)
         report(std::unexpected(failure("search_too_short", "Search for at least two characters.")));
         return {};
     }
-    ApiRequest request;
-    request.path = withQuery("/api/lyrics/search", Json::object({{"q", words}}));
-    return api_.cancelAtEnd(api_.send(std::move(request), [&loop = loop_, report = std::move(report)](const ApiAnswer &answer) {
+    const std::string path = withQuery("/api/lyrics/search", Json::object({{"q", words}}));
+    return api_.cancelAtEnd(api_.send(getRequest(path), [&loop = loop_, report = std::move(report)](const ApiAnswer &answer) {
         if (!answer.ok()) {
-            Failure refused = failureOf(answer, loop.wallNow());
-            if (!refused.explained) refused.message = "The search failed. Try again.";
-            return report(std::unexpected(explained(std::move(refused))));
+            return report(std::unexpected(explained(withFallback(failureOf(answer, loop.wallNow()), "The search failed. Try again."))));
         }
         Json rows = answer.json()["data"].isArray() ? answer.json()["data"] : Json::array();
         std::ranges::for_each(rows.mutableItems(), describeLyricsResult);
@@ -161,9 +159,7 @@ void PlayingLyrics::ask()
         return;
     }
     state_ = State::Loading;
-    ApiRequest request;
-    request.path = songPath(song_);
-    asking_ = api_->cancelAtEnd(api_->send(std::move(request), [this](const ApiAnswer &answer) { answered(answer); }));
+    asking_ = api_->cancelAtEnd(api_->send(getRequest(songPath(song_)), [this](const ApiAnswer &answer) { answered(answer); }));
 }
 
 void PlayingLyrics::forget()

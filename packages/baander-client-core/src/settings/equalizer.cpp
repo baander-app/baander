@@ -102,7 +102,6 @@ std::optional<Failure> problem(std::string sentence)
     return failure("settings_invalid", std::move(sentence));
 }
 
-/** Every member of the accepted entry has the same value in the given one. */
 bool isAccepted(const Json &given, const Json &accepted)
 {
     return given.isObject() && std::ranges::all_of(accepted.members(), [&given](const auto &member) { return given[member.first] == member.second; });

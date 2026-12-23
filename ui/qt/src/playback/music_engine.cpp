@@ -76,7 +76,7 @@ void MusicEngine::mirrorQueue(const QVariantList &tracks, int index, bool playin
 
 void MusicEngine::loadPartyTrack(const QString &party, const QVariantMap &track, double position)
 {
-    playback_.loadPartyTrack(core::toCore(party), core::jsonToCore(QJsonObject::fromVariantMap(track)), position);
+    playback_.loadPartyTrack(core::toCore(party), core::mapToCore(track), position);
 }
 
 bool MusicEngine::insertAfterCurrent(const QVariantList &tracks)
@@ -112,7 +112,7 @@ MusicAudioPreferences MusicEngine::audioPreferences() const
 
 QVariantMap MusicEngine::currentTrack() const
 {
-    return core::objectToQt(playback_.currentTrack()).toVariantMap();
+    return core::mapToQt(playback_.currentTrack());
 }
 
 QVariant MusicEngine::trackLoudnessLufs() const

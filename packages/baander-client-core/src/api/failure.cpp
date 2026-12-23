@@ -116,6 +116,12 @@ Failure failure(std::string code, std::string message)
     return failure;
 }
 
+Failure withFallback(Failure failure, std::string_view fallback)
+{
+    if (!failure.explained) failure.message = fallback;
+    return failure;
+}
+
 bool isUnreachable(const Failure &failure)
 {
     return failure.status == 503 || failure.code == "server_unreachable" || failure.code == "server_timeout" || failure.code == "connection_lost";

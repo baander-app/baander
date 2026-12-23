@@ -12,7 +12,7 @@ MemberLiveSessions::MemberLiveSessions(MemberStore &store, KeyStorage &keys, con
     : QObject(parent)
     , device_{.id = deviceId.isEmpty() ? appLoop().uuid() : toCore(deviceId),
               .name = toCore(deviceName.isEmpty() ? defaultDeviceName() : deviceName),
-              .capabilities = {"song", "video", "volume", "subtitle-rendering"},
+              .capabilities = playbackCapabilities(),
               .pageId = toCore(processPageIdentity())}
     , sessions_(memberAccess(http_, store, keys), webSocket_, device_)
 {

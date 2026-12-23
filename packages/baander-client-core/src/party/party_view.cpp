@@ -1,6 +1,5 @@
 #include "baander/client/party/party_view.h"
 
-#include "baander/client/base/url.h"
 #include "baander/client/party/reasons.h"
 #include "baander/client/party/standing.h"
 
@@ -72,7 +71,7 @@ void PartyView::look()
 void PartyView::open()
 {
     opened_ = true;
-    read_.open({.path = "/api/party/sessions/" + percentEncoded(party_), .sampleEvery = kPartyRefresh, .failure = kPartyFailure});
+    read_.open({.path = partyPath(party_), .sampleEvery = kPartyRefresh, .failure = kPartyFailure});
 }
 
 void PartyView::answered()

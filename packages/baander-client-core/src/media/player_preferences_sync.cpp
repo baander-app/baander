@@ -1,5 +1,7 @@
 #include "baander/client/media/player_preferences_sync.h"
 
+#include "baander/client/api/fetch.h"
+
 #include <algorithm>
 #include <string>
 
@@ -11,17 +13,6 @@ constexpr milliseconds kPause{500};
 constexpr milliseconds kFirstRetry{1'000};
 constexpr milliseconds kLargestRetry{30'000};
 constexpr const char *kPath = "/api/user/player-preferences/";
-
-bool mayRetry(const ApiAnswer &answer)
-{
-    return answer.status == 0 || answer.status == 408 || answer.status == 429 || answer.status >= 500;
-}
-
-Json merged(Json base, const Json &changes)
-{
-    for (const auto &[name, value] : changes.members()) base.set(name, value);
-    return base;
-}
 
 /** The server stores the whole payload, so fields it has never seen get their default. */
 Json complete(const Json &payload)
@@ -55,9 +46,7 @@ Json PlayerPreferencesSync::payload() const
 
 void PlayerPreferencesSync::load()
 {
-    ApiRequest request;
-    request.path = kPath;
-    api_.send(std::move(request), scope_.callback([this](const ApiAnswer &answer) {
+    api_.send(getRequest(kPath), scope_.callback([this](const ApiAnswer &answer) {
         if (answer.ok()) {
             const Json &data = answer.json()["data"];
             saved_ = data["payload"].isObject() ? data["payload"] : Json::object();
@@ -104,7 +93,7 @@ void PlayerPreferencesSync::sent(const Json &payload, const ApiAnswer &answer)
         known_ = false;
         return load();
     }
-    if (mayRetry(answer)) return retryLater();
+    if (isTransientStatus(answer.status)) return retryLater();
     retry_ = {};
     // A field that changed again while the request ran stays pending; a refused one does not.
     const Json pending = pending_;

@@ -60,7 +60,6 @@ constexpr std::array kExtraKinds{
     Word{"other", "other"},
 };
 
-/** The label of a value, or the value itself when this client does not know it. */
 std::string labelOf(std::span<const Word> words, const std::string &value)
 {
     const auto word = std::ranges::find(words, value, &Word::value);
@@ -74,18 +73,12 @@ Json toJson(std::span<const Word> words)
     return list;
 }
 
-/** Null without a problem. */
 Json sentenceOf(const Json &problem)
 {
     const std::string name = problem.string();
     if (name.empty()) return {};
     const auto known = std::ranges::find(kProblems, name, &Word::value);
     return known != kProblems.end() ? Json(known->label) : Json("The provider could not complete the request (" + name + ").");
-}
-
-std::unexpected<Failure> refused(const char *code, const char *message)
-{
-    return std::unexpected(failure(code, message));
 }
 
 } // namespace

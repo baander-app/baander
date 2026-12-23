@@ -1,5 +1,6 @@
 #include "baander/client/library/music_match.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/api/query.h"
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
@@ -218,9 +219,7 @@ bool MusicMatch::apply(Applied applied)
 void MusicMatch::read(const char *what, const Json &query, std::function<void(const ApiAnswer &)> answered)
 {
     api_.cancel(asked_);
-    ApiRequest request;
-    request.path = withQuery(path(what), query);
-    asked_ = api_.send(std::move(request), [this, answered = std::move(answered)](const ApiAnswer &answer) {
+    asked_ = api_.send(getRequest(withQuery(path(what), query)), [this, answered = std::move(answered)](const ApiAnswer &answer) {
         asked_ = 0;
         answered(answer);
     });

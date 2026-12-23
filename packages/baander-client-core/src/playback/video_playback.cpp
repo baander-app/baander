@@ -28,6 +28,7 @@ constexpr const char *kBrokeOff = "The server stopped sending this video before 
 constexpr const char *kSubtitleCannotLoad = "The selected subtitle could not be loaded.";
 
 constexpr const char *kDrawnIn = "burn-in";
+constexpr const char *kIndependent = "independent";
 constexpr const char *kNoSubtitle = "off";
 
 double secondsOf(int offsetMs)
@@ -737,7 +738,7 @@ bool VideoPlayback::selectSubtitle(VideoSubtitle subtitle)
     if (delivery_) {
         delivery_->selectedSubtitleKey = request_.subtitle.key;
         if (request_.subtitle.key.empty()) delivery_->subtitleDelivery = kNoSubtitle;
-        else if (!isSidecarSubtitleKey(request_.subtitle.key)) delivery_->subtitleDelivery = "independent";
+        else if (!isSidecarSubtitleKey(request_.subtitle.key)) delivery_->subtitleDelivery = kIndependent;
     }
     change_.delivery = true;
     clearSubtitle();

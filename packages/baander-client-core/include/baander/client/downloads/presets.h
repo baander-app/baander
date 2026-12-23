@@ -37,7 +37,6 @@ public:
 private:
     void read(const std::string &deviceId);
     void fail(Failure failure);
-    /** Whether the list shows the presets of this device. */
     bool shows(const std::string &deviceId) const;
 
     ApiClient &api_;

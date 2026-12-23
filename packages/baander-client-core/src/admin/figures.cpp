@@ -147,6 +147,11 @@ std::optional<Json> enteredNumber(std::string_view text)
     return number;
 }
 
+std::string enteredText(const Json &form, std::string_view field)
+{
+    return std::string(trimmed(form[field].string()));
+}
+
 std::string labelIn(std::span<const Label> labels, std::string_view name, std::string_view fallback)
 {
     const auto found = std::ranges::find(labels, name, &Label::name);
@@ -156,11 +161,6 @@ std::string labelIn(std::span<const Label> labels, std::string_view name, std::s
 std::string labelIn(std::span<const Label> labels, std::string_view name)
 {
     return labelIn(labels, name, name);
-}
-
-std::string capitalized(std::string_view word)
-{
-    return uppered(word.substr(0, 1)) + std::string(word.substr(std::min<std::size_t>(1, word.size())));
 }
 
 std::string withoutTerminalCodes(std::string_view text)

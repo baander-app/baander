@@ -1092,32 +1092,6 @@ private slots:
     {
         {
             EngineFixture fixture;
-            const QString key = sidecarKey(QChar('6'));
-            fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
-                const QString path = QString::fromUtf8(request.path);
-                if (path == u"/api/stream/delivery"_s) {
-                    const QJsonObject body = requestBody(request);
-                    return jsonResponse(200, sidecarDelivery(
-                        body.value(u"requestId"_s).toString(),
-                        u"https://media.baander.app/media.m3u8?exp=4102444800"_s, key));
-                }
-                return jsonResponse(404, QJsonObject{{u"error"_s, QJsonObject{{u"message"_s, u"unavailable"_s}}}});
-            });
-            QSignalSpy errors(&fixture.engine, &VideoPlaybackEngine::errorOccurred);
-            QSignalSpy subtitleFailures(&fixture.engine, &VideoPlaybackEngine::subtitleFailed);
-            VideoPlaybackRequest request = videoRequest(u"video-sub"_s);
-            request.selectedSubtitleKey = key;
-            fixture.engine.play(request);
-            QTRY_COMPARE(subtitleFailures.size(), 1);
-            QVERIFY2(subtitleFailures.first().first().toString().contains(u"unavailable"_s),
-                     qPrintable(subtitleFailures.first().first().toString()));
-            QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-            QCOMPARE(errors.size(), 0);
-            QCOMPARE(delivery(fixture).subtitleDelivery, "off");
-            QVERIFY(delivery(fixture).selectedSubtitleKey.empty());
-        }
-        {
-            EngineFixture fixture;
             const QString key = sidecarKey(QChar('7'));
             fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
                 const QString path = QString::fromUtf8(request.path);

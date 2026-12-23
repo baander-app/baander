@@ -141,7 +141,6 @@ private:
                           PlaybackAuthority *authority, SongLookup *songs, const QString &directory,
                           const PlaybackSessionTimings &timings, QObject *parent);
 
-    /** A player with Qt's types. */
     const std::unique_ptr<CorePlaybackAdapter> player_;
     QtPrivateStorage storage_;
     QtLog log_;

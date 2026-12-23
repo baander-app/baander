@@ -11,6 +11,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace baander::client {
@@ -56,6 +57,7 @@ public:
     const Json::Array &records() const { return records_; }
     std::size_t size() const { return records_.size(); }
     bool isFull() const { return records_.size() >= limit_; }
+    bool holds(std::string_view id) const { return ids_.contains(id); }
 
     void clear();
     /** Adds the records that are not here yet; they may come in any order. Returns how many were new. */
@@ -115,7 +117,8 @@ private:
 
     void read(Reading reading, const Json &filter);
     void answered(Reading reading, const ApiAnswer &answer);
-    void takeNewest(const Json &page, Json::Array records);
+    /** `read` counts the records of the answer; those of them that are shown already are not in `records`. */
+    void takeNewest(const Json &page, Json::Array records, std::size_t read);
 
     Loop &loop_;
     ApiClient &api_;

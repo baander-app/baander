@@ -15,15 +15,9 @@ namespace {
 
 std::unexpected<Failure> refused(std::string message)
 {
-    return std::unexpected(failure("invalid_input", std::move(message)));
+    return client::refused("invalid_input", std::move(message));
 }
 
-std::string entered(const Json &form, std::string_view field)
-{
-    return std::string(trimmed(form[field].string()));
-}
-
-/** Why the server would refuse this folder, or nothing. */
 std::optional<std::string> problemOf(std::string_view path)
 {
     const auto last = path.find_last_not_of("/\\");
@@ -34,16 +28,11 @@ std::optional<std::string> problemOf(std::string_view path)
     return {};
 }
 
-std::string textOf(const Json &value)
-{
-    return value.isString() ? value.string() : value.isNull() ? std::string() : value.dump();
-}
-
 } // namespace
 
 std::expected<Json, Failure> libraryPath(const Json &form)
 {
-    std::string path = entered(form, "path");
+    std::string path = enteredText(form, "path");
     if (auto problem = problemOf(path)) return refused(std::move(*problem));
     return Json::object({{"path", std::move(path)}});
 }
@@ -56,21 +45,21 @@ std::expected<Json, Failure> checkedPath(const Json &check)
 
 std::expected<Json, Failure> newLibrary(const Json &form)
 {
-    const std::string name = entered(form, "name");
-    if (name.empty() || entered(form, "path").empty()) return refused("Name and path are required.");
+    const std::string name = enteredText(form, "name");
+    if (name.empty() || enteredText(form, "path").empty()) return refused("Name and path are required.");
     auto library = libraryPath(form);
     if (!library) return library;
     library->set("name", name);
     library->set("type", form["type"]);
-    if (std::string slug = entered(form, "slug"); !slug.empty()) library->set("slug", std::move(slug));
+    if (std::string slug = enteredText(form, "slug"); !slug.empty()) library->set("slug", std::move(slug));
     return library;
 }
 
 std::expected<Json, Failure> changedLibrary(const Json &form)
 {
-    const std::string name = entered(form, "name");
+    const std::string name = enteredText(form, "name");
     if (name.empty()) return refused("Name is required.");
-    const std::string place = textOf(form["sortOrder"]);
+    const std::string place = asText(form["sortOrder"]);
     const auto order = trimmed(place).empty() ? std::optional<std::int64_t>(0) : enteredNumber(place).and_then([](const Json &number) { return number.maybeInteger(); });
     if (!order) return refused("Sort order must be a whole number.");
     return Json::object({{"name", name}, {"sortOrder", *order}});
@@ -82,8 +71,8 @@ Json libraryDraft(const Json &form)
     const Json &server = form.contains("fresh") ? form["fresh"] : library;
     const auto field = [&](const char *name) {
         const Json &typed = form[name];
-        const bool untouched = typed.isNull() || typed.string() == textOf(library[name]);
-        return untouched ? textOf(server[name]) : typed.string();
+        const bool untouched = typed.isNull() || typed.string() == asText(library[name]);
+        return untouched ? asText(server[name]) : typed.string();
     };
     return Json::object({{"name", field("name")}, {"sortOrder", field("sortOrder")}});
 }

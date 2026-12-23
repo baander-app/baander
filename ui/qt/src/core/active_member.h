@@ -12,7 +12,6 @@
 
 namespace baander::core {
 
-/** The client core's ActiveMember in Qt's types. */
 class ActiveMember : public QObject
 {
     Q_OBJECT

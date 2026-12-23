@@ -16,7 +16,7 @@ namespace baander::client {
 /** The whole seconds until a time, rounded up; 0 for one that has passed. */
 std::int64_t secondsUntil(WallTime time, WallTime now);
 /** `1 second` or `3 seconds` */
-std::string secondsText(std::int64_t seconds);
+std::string spokenSecondsText(std::int64_t seconds);
 
 /** The countdown of a party between two items, by the server's clock as far as the live connection knows it. */
 class PartyCountdown

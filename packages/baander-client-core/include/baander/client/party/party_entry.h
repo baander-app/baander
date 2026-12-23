@@ -36,7 +36,6 @@ private:
     ApiRequest entry_;
     Done done_;
     std::vector<std::string> others_;
-    /** The request on its way. */
     Connection asked_;
     Scope scope_;
 };

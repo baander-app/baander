@@ -1,5 +1,7 @@
 #include "baander/client/library/versioned_document.h"
 
+#include "baander/client/api/fetch.h"
+
 #include <utility>
 
 namespace baander::client {
@@ -98,9 +100,7 @@ void VersionedDocument::setHeld(bool held)
 void VersionedDocument::read()
 {
     api_.cancel(reading_);
-    ApiRequest request;
-    request.path = path_;
-    reading_ = api_.send(std::move(request), [this](const ApiAnswer &answer) { readAnswered(answer); });
+    reading_ = api_.send(getRequest(path_), [this](const ApiAnswer &answer) { readAnswered(answer); });
     schedule_.started();
 }
 

@@ -40,7 +40,6 @@ private:
     ApiClient &api_;
     const LocalDownloads &local_;
     Json body_;
-    /** The server's last word, or null. */
     Json estimate_;
     std::optional<Failure> failure_;
     bool loading_ = true;

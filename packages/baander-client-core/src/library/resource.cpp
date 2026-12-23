@@ -1,5 +1,6 @@
 #include "baander/client/library/resource.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/api/query.h"
 
 #include <algorithm>
@@ -13,12 +14,6 @@ namespace {
 
 /** For one part. A screen that waits for an answer reads nothing else. */
 constexpr seconds kPatience{30};
-
-/** Whether asking again can bring another answer. */
-bool mayPass(const Failure &failure)
-{
-    return failure.status < 400 || failure.status >= 500 || failure.status == 408 || failure.status == 429;
-}
 
 /** The cursor of the next part. The server names it in `meta`, in the data or beside it, in one of two spellings. */
 Json cursorAfter(const Json &body)
@@ -234,8 +229,7 @@ void Resource::readPart()
     case Parts::Offset: parameters.set("offset", run_->place); break;
     case Parts::Cursor: parameters.setPresent("cursor", run_->place); break;
     }
-    ApiRequest request;
-    request.path = withQuery(request_.path, parameters);
+    ApiRequest request = getRequest(withQuery(request_.path, parameters));
     request.inactivityTimeout = kPatience;
     api_.cancel(asked_);
     asked_ = api_.send(std::move(request), [this](const ApiAnswer &answer) { answered(answer); });
@@ -285,7 +279,9 @@ void Resource::show(const Json &meta, Json next)
         page_ = static_cast<int>(pages);
         return readAgain(1);
     }
-    if (request_.arrange && !next.isNull() && request_.arrange(run_->rows).empty()) {
+    std::optional<Json::Array> arranged;
+    if (request_.arrange) arranged = request_.arrange(run_->rows);
+    if (arranged && arranged->empty() && !next.isNull()) {
         // Nothing of these parts is shown, but something of the next one may be.
         run_->place = std::move(next);
         return readPart();
@@ -293,7 +289,8 @@ void Resource::show(const Json &meta, Json next)
     shownParts_ = run_->parts;
     nextPlace_ = std::move(next);
     set(state_.value, std::move(run_->value));
-    showRows(std::move(run_->rows));
+    if (arranged) serverRows_ = std::move(run_->rows);
+    set(state_.rows, arranged ? std::move(*arranged) : std::move(run_->rows));
     set(state_.total, meta["total"].integer(static_cast<std::int64_t>(state_.rows.size())));
     set(state_.page, page_);
     set(state_.pages, static_cast<int>(pages));
@@ -313,11 +310,10 @@ void Resource::show(const Json &meta, Json next)
 
 void Resource::fail(const ApiAnswer &answer)
 {
-    Failure failure = failureOf(answer, loop_.wallNow());
+    Failure failure = withFallback(failureOf(answer, loop_.wallNow()), state_.loadingMore ? request_.moreFailure : request_.failure);
     const bool refused = failure.status == 403 || failure.status == 404;
-    const bool settled = !mayPass(failure);
+    const bool settled = !mayPass(failure.status);
     const seconds wait = failure.retryAfter;
-    if (!failure.explained) failure.message = state_.loadingMore ? request_.moreFailure : request_.failure;
     if (state_.loading || refused) {
         clear();
         set(state_.failure, std::optional(std::move(failure)));

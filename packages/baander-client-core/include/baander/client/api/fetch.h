@@ -5,6 +5,7 @@
 
 #include <expected>
 #include <optional>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -56,6 +57,13 @@ inline ApiRequest getRequest(std::string path)
 {
     ApiRequest request;
     request.path = std::move(path);
+    return request;
+}
+
+inline ApiRequest deleteRequest(std::string path)
+{
+    ApiRequest request = getRequest(std::move(path));
+    request.method = "DELETE";
     return request;
 }
 

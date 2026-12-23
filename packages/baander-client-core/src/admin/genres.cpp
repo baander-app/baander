@@ -1,6 +1,6 @@
 #include "baander/client/admin/genres.h"
 
-#include "baander/client/base/text.h"
+#include "baander/client/admin/figures.h"
 
 #include <cstddef>
 #include <map>
@@ -16,7 +16,7 @@ namespace {
 
 std::optional<std::string> entered(const Json &form, std::string_view field)
 {
-    return Json(trimmed(form[field].string())).maybeString();
+    return Json(enteredText(form, field)).maybeString();
 }
 
 /** `rock · 12345678... · Music` */

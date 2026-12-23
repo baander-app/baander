@@ -28,7 +28,6 @@ constexpr const char *kNotReached = "That choice did not reach the disc menu. Tr
 constexpr milliseconds kPoll{250};
 /** While a title plays, when only the viewer's own doing changes the session. */
 constexpr seconds kTitlePoll{2};
-/** While the server pushes the changes. */
 constexpr seconds kPushedPoll{5};
 /** The menu is lost when no read has succeeded for this long. The server ends a session after a minute without one. */
 constexpr seconds kLostAfter{45};
@@ -126,13 +125,9 @@ std::string pathOf(const std::string &session, std::string_view rest, const std:
 void closeAtServer(ApiClient &api, const std::string &session, const std::string &requestId)
 {
     if (session.empty()) return;
-    ApiRequest request;
-    request.method = "DELETE";
-    request.path = pathOf(session, {}, requestId);
-    api.send(std::move(request), [](const ApiAnswer &) {});
+    api.send(deleteRequest(pathOf(session, {}, requestId)), [](const ApiAnswer &) {});
 }
 
-/** Why the server did not open a menu. */
 std::string openRefusal(const ApiAnswer &answer)
 {
     switch (answer.status) {
@@ -151,7 +146,7 @@ bool isGone(const ApiAnswer &answer)
 /** The same request may reach the server a moment later. */
 bool isTransient(const ApiAnswer &answer)
 {
-    return answer.error != HttpError::None || answer.status == 0 || answer.status == 408 || answer.status == 429 || answer.status >= 500;
+    return answer.error != HttpError::None || isTransientStatus(answer.status);
 }
 
 /** Whether it gives way to the next one when it has played. A still without a time waits for the viewer. */

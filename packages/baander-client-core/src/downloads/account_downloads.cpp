@@ -26,7 +26,7 @@ public:
 
 std::unexpected<Failure> unavailable()
 {
-    return downloadRefusal("downloads_unavailable", "This device cannot keep downloads.");
+    return refused("downloads_unavailable", "This device cannot keep downloads.");
 }
 
 DownloadRow rowOf(const DownloadEntry &entry, const Files &files)
@@ -121,7 +121,7 @@ std::expected<void, Failure> AccountDownloads::start(const Json &download, std::
 {
     if (!available()) return unavailable();
     const auto account = signedIn();
-    if (!account) return downloadRefusal("signed_out", "Sign in to fetch this download.");
+    if (!account) return refused("signed_out", "Sign in to fetch this download.");
     const std::string downloadId = download["id"].string();
     if (!title) title = manifest_.title(*account, downloadId);
     return transfers_.start(*account, {
@@ -143,13 +143,13 @@ void AccountDownloads::pause(std::string_view downloadId)
 std::expected<void, Failure> AccountDownloads::resume(std::string_view downloadId)
 {
     if (shown_ && transfers_.resume(*shown_, downloadId)) return {};
-    return downloadRefusal("download_not_resumable", "This download can no longer be resumed.");
+    return refused("download_not_resumable", "This download can no longer be resumed.");
 }
 
 std::expected<void, Failure> AccountDownloads::remove(std::string_view downloadId)
 {
     if (shown_ && transfers_.remove(*shown_, downloadId)) return {};
-    return downloadRefusal("download_not_deleted", "Could not delete the file from the downloads folder.");
+    return refused("download_not_deleted", "Could not delete the file from the downloads folder.");
 }
 
 std::expected<std::string, Failure> AccountDownloads::file(std::string_view downloadId)
@@ -158,17 +158,17 @@ std::expected<std::string, Failure> AccountDownloads::file(std::string_view down
     const bool there = entry && entry->status == DownloadStatus::Ready && files_.size(entry->path());
     refresh();
     if (there) return entry->path();
-    return downloadRefusal("download_missing", "The file is no longer in its folder.");
+    return refused("download_missing", "The file is no longer in its folder.");
 }
 
 std::expected<void, Failure> AccountDownloads::setFolder(std::string folder)
 {
     if (!available()) return unavailable();
-    if (folder.empty()) return downloadRefusal("folder_not_local", "Choose a folder on this computer.");
+    if (folder.empty()) return refused("folder_not_local", "Choose a folder on this computer.");
     if (!files_.createFolder(folder) || !files_.canStoreIn(folder)) {
-        return downloadRefusal("folder_not_writable", "Bånder cannot store files in " + folder + ". Choose another folder.");
+        return refused("folder_not_writable", "Bånder cannot store files in " + folder + ". Choose another folder.");
     }
-    if (!manifest_.setFolder(std::move(folder))) return downloadRefusal("folder_not_saved", "Could not save the downloads folder.");
+    if (!manifest_.setFolder(std::move(folder))) return refused("folder_not_saved", "Could not save the downloads folder.");
     announce({{true, &folderChanged}, {measure(), &storageChanged}});
     return {};
 }

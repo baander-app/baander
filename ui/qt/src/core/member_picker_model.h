@@ -13,7 +13,6 @@
 
 namespace baander::core {
 
-/** The client core's MemberPicker as a list for QML. */
 class MemberPickerModel : public QObject
 {
     Q_OBJECT

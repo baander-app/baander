@@ -85,7 +85,13 @@ TEST_CASE("text")
     CHECK_FALSE(equalsIgnoringCase("a", "ab"));
     CHECK(split("a,,b", ',') == std::vector<std::string_view>{"a", "", "b"});
     CHECK(split("", ',').size() == 1);
-    CHECK(join({"a", "b"}, " · ") == "a · b");
+    CHECK(join({"a", "", "b"}, " · ") == "a ·  · b");
+    CHECK(joinPresent({"", "a", "", "b"}, " · ") == "a · b");
+    CHECK(capitalized("queued") == "Queued");
+    CHECK(capitalized("").empty());
+    CHECK(beginning("a€b", 4) == "a€");
+    CHECK(beginning("a€b", 3) == "a");
+    CHECK(beginning("a€b", 9) == "a€b");
     CHECK(validUtf8("\xE2\x82") == "\xEF\xBF\xBD\xEF\xBF\xBD");
     CHECK(validUtf8("\xED\xA0\x80").size() == 9);
     CHECK(validUtf8("€😀") == "€😀");

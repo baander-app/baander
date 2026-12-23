@@ -48,9 +48,6 @@ struct TransferRequest
     std::int64_t sizeBytes = 0;
 };
 
-/** A refusal that the server had no part in. */
-std::unexpected<Failure> downloadRefusal(std::string_view code, std::string message);
-
 /**
  * Moves files from servers into the downloads folder. A transfer writes `<name>.part`, goes on with an
  * earlier part by Range and If-Range, checks the SHA-256 of the whole and then gives it its name. The

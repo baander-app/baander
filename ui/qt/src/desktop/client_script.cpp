@@ -2,7 +2,6 @@
 
 #include "core/bridge/convert.h"
 
-#include <QJsonObject>
 #include <QQmlEngine>
 
 namespace baander::desktop {
@@ -26,7 +25,7 @@ QString failureText(const client::Json &failure)
 
 client::Json parametersToCore(const QVariantMap &parameters)
 {
-    return core::jsonToCore(QJsonObject::fromVariantMap(parameters));
+    return core::mapToCore(parameters);
 }
 
 } // namespace baander::desktop

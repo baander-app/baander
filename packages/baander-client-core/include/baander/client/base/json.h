@@ -123,4 +123,13 @@ struct Json::Member
     mutable Json value;
 };
 
+/** A string as it is, null as an empty text, and any other value as JSON. */
+std::string asText(const Json &value);
+/** As asText(), but null is `null`. */
+std::string dumpedText(const Json &value);
+/** The items of a list as strings, an empty one for an item that is none. */
+std::vector<std::string> textsOf(const Json &list);
+/** `base` with the members of `over` in the place of its own. */
+Json merged(Json base, const Json &over);
+
 } // namespace baander::client

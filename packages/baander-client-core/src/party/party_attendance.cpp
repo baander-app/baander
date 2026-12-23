@@ -1,6 +1,5 @@
 #include "baander/client/party/party_attendance.h"
 
-#include "baander/client/base/url.h"
 #include "baander/client/library/media_facts.h"
 #include "baander/client/party/party_countdown.h"
 #include "baander/client/party/reasons.h"
@@ -21,13 +20,6 @@ constexpr auto kFarewells = std::to_array<std::pair<std::string_view, std::strin
     {"declined", "party_join_declined"},
 });
 constexpr const char *kAccessEnded = "Your account was disabled, so you are no longer in the party. Ask an administrator to enable it.";
-
-const Json *memberOf(const Json &party, const std::string &user)
-{
-    const Json::Array &members = party["members"].items();
-    const auto member = std::ranges::find_if(members, [&](const Json &entry) { return entry["userId"].string() == user; });
-    return member == members.end() ? nullptr : &*member;
-}
 
 } // namespace
 
@@ -76,7 +68,7 @@ void PartyAttendance::look()
     const std::string hosted = hosts ? shown_["publicId"].string() : std::string();
     if (std::exchange(hosted_, hosted) != hosted) {
         asking_.reset();
-        requests_.open({.path = hosted.empty() ? std::string() : "/api/party/sessions/" + percentEncoded(hosted) + "/requests/", .failure = kPartyFailure});
+        requests_.open({.path = hosted.empty() ? std::string() : partyPath(hosted, "/requests/"), .failure = kPartyFailure});
     } else if (reconnected) {
         requests_.expire();
     }
@@ -89,7 +81,7 @@ void PartyAttendance::compare(const Json &before, const Json &now)
     for (const Json &member : now["members"].items()) {
         const std::string user = member["userId"].string();
         if (user == parties_.account().id) continue;
-        const Json *earlier = memberOf(before, user);
+        const Json *earlier = partyMember(before, user);
         if (earlier == nullptr) tell("event", member["displayName"].string() + " joined the party.", party);
         else if (member["state"].string() == "stepped_out" && (*earlier)["state"].string() != "stepped_out") {
             tell("event", member["displayName"].string() + " stepped out.", party);
@@ -99,7 +91,7 @@ void PartyAttendance::compare(const Json &before, const Json &now)
     const std::string title = nextPartyItem(now)["title"].string();
     if (!end || partyCountdownEnd(before) || title.empty()) return;
     const std::int64_t left = secondsUntil(*end, parties_.serverNow().value_or(loop_.wallNow()));
-    tell("event", title + " starts in " + secondsText(left) + ".", party);
+    tell("event", title + " starts in " + spokenSecondsText(left) + ".", party);
 }
 
 void PartyAttendance::requestsRead()

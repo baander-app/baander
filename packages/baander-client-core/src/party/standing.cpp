@@ -1,5 +1,6 @@
 #include "baander/client/party/standing.h"
 
+#include "baander/client/base/url.h"
 #include "baander/client/party/reasons.h"
 
 #include <algorithm>
@@ -25,7 +26,6 @@ std::string_view stateLabel(const Json &member, bool readyCheck)
     return member["role"].string() == "host" ? "Host" : "";
 }
 
-/** The party stands on an item that has not begun. */
 bool canStart(const Json &party)
 {
     return party["playbackState"].string() == "stopped" && party["currentItem"]["state"].string() == "queued";
@@ -73,6 +73,18 @@ std::string previewMessage(const Json &preview)
 }
 
 } // namespace
+
+std::string partyPath(std::string_view session, std::string_view part)
+{
+    return ("/api/party/sessions/" + percentEncoded(session)).append(part);
+}
+
+const Json *partyMember(const Json &party, std::string_view user)
+{
+    const Json::Array &members = party["members"].items();
+    const auto member = std::ranges::find_if(members, [user](const Json &entry) { return entry["userId"].string() == user; });
+    return member == members.end() ? nullptr : &*member;
+}
 
 std::string_view partyKindFor(std::string_view mediaType)
 {

@@ -86,9 +86,8 @@ std::optional<Failure> Parties::mayMakeHost(std::string_view party, const std::s
 {
     if (auto refusal = hostOnly(party, "transfer host")) return refusal;
     if (user.empty() || user == account().id) return failure("same_host", "Choose another member to become host.");
-    const Json::Array &members = state(party)["members"].items();
-    const auto member = std::ranges::find_if(members, [&](const Json &entry) { return entry["userId"].string() == user; });
-    if (member == members.end() || (*member)["state"].string() != "away") return std::nullopt;
+    const Json *member = partyMember(state(party), user);
+    if (member == nullptr || (*member)["state"].string() != "away") return std::nullopt;
     return failure("member_away", "An away member cannot become host.");
 }
 

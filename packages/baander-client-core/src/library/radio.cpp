@@ -1,5 +1,6 @@
 #include "baander/client/library/radio.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
 #include "baander/client/library/media_facts.h"
@@ -37,14 +38,6 @@ std::string bitrateOf(double kilobits)
 std::string codeOf(const Json &row, const char *name)
 {
     return uppered(row[name].string());
-}
-
-ApiRequest deletionOf(std::string path)
-{
-    ApiRequest request;
-    request.method = "DELETE";
-    request.path = std::move(path);
-    return request;
 }
 
 std::string subscriptionPath(const std::string &country)
@@ -215,7 +208,7 @@ void RadioChanges::updateStations(const std::string &country, const std::string 
 
 void RadioChanges::star(const std::string &station, bool starred, Report report)
 {
-    ApiRequest request = deletionOf("/api/radio/starred/" + percentEncoded(station));
+    ApiRequest request = deleteRequest("/api/radio/starred/" + percentEncoded(station));
     if (starred) request = jsonRequest("POST", "/api/radio/starred", Json::object({{"stationId", station}}));
     stars.send(std::move(request), "The starred stations could not be changed.", std::move(report));
 }

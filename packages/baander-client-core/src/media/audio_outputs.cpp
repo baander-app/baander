@@ -1,5 +1,7 @@
 #include "baander/client/media/audio_outputs.h"
 
+#include "baander/client/api/fetch.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -90,9 +92,7 @@ void AudioOutputs::useAssignment()
 
 void AudioOutputs::read(std::string path, std::function<void(const Json &data)> done)
 {
-    ApiRequest request;
-    request.path = std::move(path);
-    api_->send(std::move(request), reading_.callback([done = std::move(done)](const ApiAnswer &answer) {
+    api_->send(getRequest(std::move(path)), reading_.callback([done = std::move(done)](const ApiAnswer &answer) {
         // Without an answer the assignments read before stay in use.
         if (answer.ok()) done(answer.json()["data"]);
     }));

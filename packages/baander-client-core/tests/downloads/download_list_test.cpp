@@ -14,7 +14,6 @@ struct Fixture : DownloadRequestsFixture
         list.setShown(true);
         list.open();
     }
-    /** Answers the read that is on its way. */
     void read(const Json &downloads)
     {
         REQUIRE(asked() == "GET /api/devices");

@@ -1,5 +1,6 @@
 #include "baander/client/playback/song_lookup.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/base/text.h"
 #include "baander/client/library/music.h"
 
@@ -51,10 +52,9 @@ void SongLookup::readPage(std::vector<std::string> missing, std::function<void(b
     const auto end = missing.begin() + static_cast<std::ptrdiff_t>(std::min(missing.size(), kPageSize));
     const std::vector<std::string> page(missing.begin(), end);
     missing.erase(missing.begin(), end);
-    ApiRequest request;
-    request.path = "/api/songs/?limit=" + std::to_string(kPageSize) + "&publicIds=" + join(page, ",");
-    api_->send(std::move(request), scope_.callback([this, generation = generation_, page, missing = std::move(missing),
-                                                    done = std::move(done)](const ApiAnswer &answer) {
+    const std::string path = "/api/songs/?limit=" + std::to_string(kPageSize) + "&publicIds=" + join(page, ",");
+    api_->send(getRequest(path), scope_.callback([this, generation = generation_, page, missing = std::move(missing),
+                                                  done = std::move(done)](const ApiAnswer &answer) {
         if (generation_ != generation || !answer.ok()) return done(false);
         for (const Json &song : answer.json()["data"].items()) tracks_.insert_or_assign(song["publicId"].string(), trackFromSong(song));
         for (const std::string &id : page) {
@@ -79,6 +79,12 @@ Json::Array SongLookup::tracks(const std::vector<std::string> &ids) const
             {"kind", "song"}, {"publicId", id}, {"title", "Unknown track"}, {"unresolved", true}, {"available", true}}));
     }
     return result;
+}
+
+double SongLookup::durationOf(std::string_view id) const
+{
+    const auto known = tracks_.find(id);
+    return known == tracks_.end() ? 0 : known->second["duration"].number();
 }
 
 } // namespace baander::client

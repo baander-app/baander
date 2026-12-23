@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <iterator>
 #include <ranges>
 
 namespace baander::client {
@@ -92,6 +93,17 @@ bool equalsIgnoringCase(std::string_view left, std::string_view right)
     return std::ranges::equal(left, right, {}, lower, lower);
 }
 
+std::string capitalized(std::string_view word)
+{
+    return uppered(word.substr(0, 1)) + std::string(word.substr(std::min<std::size_t>(1, word.size())));
+}
+
+std::string_view beginning(std::string_view text, std::size_t bytes)
+{
+    while (bytes > 0 && bytes < text.size() && (static_cast<std::uint8_t>(text[bytes]) & 0xC0) == 0x80) --bytes;
+    return text.substr(0, bytes);
+}
+
 std::optional<std::int64_t> wholeNumber(std::string_view text)
 {
     std::int64_t number = 0;
@@ -119,6 +131,13 @@ std::string join(const std::vector<std::string> &parts, std::string_view separat
         out += part;
     }
     return out;
+}
+
+std::string joinPresent(const std::vector<std::string> &parts, std::string_view separator)
+{
+    std::vector<std::string> present;
+    std::ranges::copy_if(parts, std::back_inserter(present), [](const std::string &part) { return !part.empty(); });
+    return join(present, separator);
 }
 
 } // namespace baander::client

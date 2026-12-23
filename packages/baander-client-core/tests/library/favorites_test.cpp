@@ -66,7 +66,6 @@ TEST_CASE_FIXTURE(Fixture, "a favorite changes once the server has it")
     http.last().answer(204);
     CHECK(shown() == Json(false));
 
-    // Another one is another one.
     set(true, "album", "b");
     http.last().answer(200);
     set(true, "artist", "a");

@@ -1,6 +1,6 @@
 #include "baander/client/library/playlists.h"
 
-#include "baander/client/api/failure.h"
+#include "baander/client/api/fetch.h"
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
 #include "baander/client/library/media_facts.h"
@@ -45,17 +45,9 @@ std::string pathOf(const std::string &playlist, std::string_view part = {})
     return "/api/playlists/" + percentEncoded(playlist) + std::string(part);
 }
 
-ApiRequest deletionOf(std::string path)
-{
-    ApiRequest request;
-    request.method = "DELETE";
-    request.path = std::move(path);
-    return request;
-}
-
 std::unexpected<Failure> refused(std::string sentence)
 {
-    return std::unexpected(failure("invalid_playlist", std::move(sentence)));
+    return client::refused("invalid_playlist", std::move(sentence));
 }
 
 /** The text as the server takes it. */
@@ -67,7 +59,6 @@ std::expected<Json, Failure> nameOf(const std::string &text, const char *whenEmp
     return name;
 }
 
-/** Null when there is none. */
 std::expected<Json, Failure> descriptionOf(const std::string &text)
 {
     const std::string_view description = trimmed(text);
@@ -89,7 +80,6 @@ std::expected<Json, Failure> rulesOf(const Json::Array &wanted)
     return rules;
 }
 
-/** Reports the sentence once the server has the change. */
 OwnChanges::Report saying(std::string message, Playlists::Report report)
 {
     return [message = std::move(message), report = std::move(report)](std::expected<Json, Failure> outcome) {
@@ -225,7 +215,7 @@ void Playlists::update(const std::string &playlist, const Json &values, Report r
 
 void Playlists::remove(const std::string &playlist, Report report)
 {
-    changes_.send(deletionOf(pathOf(playlist)), "Failed to delete playlist.", saying("Playlist deleted.", std::move(report)));
+    changes_.send(deleteRequest(pathOf(playlist)), "Failed to delete playlist.", saying("Playlist deleted.", std::move(report)));
 }
 
 struct Playlists::Adding
@@ -258,7 +248,7 @@ void Playlists::addNext(const std::shared_ptr<Adding> &adding)
 
 void Playlists::removeSong(const std::string &playlist, const std::string &song, Report report)
 {
-    changes_.send(deletionOf(pathOf(playlist, "/songs/") + percentEncoded(song)), "The song could not be removed.",
+    changes_.send(deleteRequest(pathOf(playlist, "/songs/") + percentEncoded(song)), "The song could not be removed.",
                   saying("Song removed.", std::move(report)));
 }
 
@@ -294,13 +284,13 @@ void Playlists::addCollaborator(const std::string &playlist, const std::string &
 
 void Playlists::removeCollaborator(const std::string &playlist, const std::string &member, Report report)
 {
-    changes_.send(deletionOf(pathOf(playlist, "/collaborators/") + percentEncoded(member)), "The collaborator could not be removed.",
+    changes_.send(deleteRequest(pathOf(playlist, "/collaborators/") + percentEncoded(member)), "The collaborator could not be removed.",
                   saying("Playlist updated.", std::move(report)));
 }
 
 void Playlists::leave(const std::string &playlist, const std::string &viewer, Report report)
 {
-    changes_.send(deletionOf(pathOf(playlist, "/collaborators/") + percentEncoded(viewer)), "You could not leave the playlist.",
+    changes_.send(deleteRequest(pathOf(playlist, "/collaborators/") + percentEncoded(viewer)), "You could not leave the playlist.",
                   saying("You left the playlist.", std::move(report)));
 }
 

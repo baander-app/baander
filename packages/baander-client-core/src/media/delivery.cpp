@@ -44,13 +44,6 @@ Json listOf(const std::vector<std::string> &values)
     return Json::Array(values.begin(), values.end());
 }
 
-std::vector<std::string> textsOf(const Json &list)
-{
-    std::vector<std::string> texts;
-    for (const Json &text : list.items()) texts.push_back(text.string());
-    return texts;
-}
-
 std::optional<int> limitOf(const Json &number)
 {
     if (!number.isNumber()) return std::nullopt;

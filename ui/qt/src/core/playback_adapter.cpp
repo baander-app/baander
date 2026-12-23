@@ -2,8 +2,6 @@
 
 #include "core/bridge/convert.h"
 
-#include <QTimeZone>
-
 #include <utility>
 
 namespace baander::core {
@@ -44,7 +42,7 @@ PlaybackCommand commandToQt(const client::PlaybackCommand &command)
         .epoch = static_cast<int>(command.epoch),
         .type = toQt(command.type),
         .payload = objectToQt(command.payload),
-        .expiresAt = QDateTime::fromMSecsSinceEpoch(command.expiresAt.time_since_epoch().count(), QTimeZone::UTC),
+        .expiresAt = timeToQt(command.expiresAt),
     };
 }
 

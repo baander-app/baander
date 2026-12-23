@@ -33,6 +33,8 @@ std::string figureText(const Json &value);
 
 /** The number that a person has entered, with a point for decimals, such as `05`, `+5` or `.5`. */
 std::optional<Json> enteredNumber(std::string_view text);
+/** The text in a field of a form, without the white space around it. */
+std::string enteredText(const Json &form, std::string_view field);
 
 /** What a word of the server is called on a screen. */
 struct Label
@@ -44,8 +46,6 @@ struct Label
 std::string labelIn(std::span<const Label> labels, std::string_view name, std::string_view fallback);
 /** The word itself stands for one that is not among the labels. */
 std::string labelIn(std::span<const Label> labels, std::string_view name);
-/** The word with a capital letter. */
-std::string capitalized(std::string_view word);
 
 /** The text without the control characters and colour codes that a terminal would obey. */
 std::string withoutTerminalCodes(std::string_view text);

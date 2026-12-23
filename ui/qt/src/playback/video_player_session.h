@@ -18,7 +18,6 @@ class WatchTogetherReporter;
 
 namespace baander::playback {
 
-/** The client core's VideoSession on the playback engine, for QML and the app. */
 class VideoPlayerSession : public QObject
 {
     Q_OBJECT

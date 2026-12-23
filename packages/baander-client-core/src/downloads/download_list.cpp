@@ -18,12 +18,6 @@ namespace {
 constexpr seconds kQueueSample{30};
 constexpr seconds kPatience{30};
 
-/** Whether asking again can bring another answer. */
-bool mayPass(int status)
-{
-    return status < 400 || status >= 500 || status == 408 || status == 429;
-}
-
 std::string pathOf(const std::string &downloadId)
 {
     return "/api/downloads/" + percentEncoded(downloadId);
@@ -259,10 +253,7 @@ void DownloadList::remove(const std::string &downloadId, Done done)
     hide(downloadId);
     const Json *download = find(downloadId);
     if (download == nullptr || !isKeptByServer(*download)) return done(Json());
-    ApiRequest request;
-    request.method = "DELETE";
-    request.path = pathOf(downloadId);
-    change(std::move(request), [this, downloadId, done = std::move(done)](const ApiAnswer &answer) {
+    change(deleteRequest(pathOf(downloadId)), [this, downloadId, done = std::move(done)](const ApiAnswer &answer) {
         if (answer.ok()) {
             adopt(answer.json()["data"]);
             return done(Json());

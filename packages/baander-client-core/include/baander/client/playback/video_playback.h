@@ -435,7 +435,6 @@ private:
     /** Reports of a downloaded file go to its keeper and not to the server. */
     ViewingProgress fileProgress_;
     EncodedSession encoded_;
-    /** The delivery that was asked for. */
     Scope delivering_;
     Scope scope_;
 };

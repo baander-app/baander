@@ -11,7 +11,6 @@
 
 namespace baander::playback {
 
-/** The client core's RadioPlayer for QML. */
 class RadioPlayer : public QObject
 {
     Q_OBJECT

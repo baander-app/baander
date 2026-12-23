@@ -102,7 +102,6 @@ private:
     int holds_ = 0;
     /** Changes that the server has not answered. */
     int changes_ = 0;
-    /** The read that is on its way, or 0. */
     int reading_ = 0;
     int lastRead_ = 0;
     ReloadSchedule schedule_;

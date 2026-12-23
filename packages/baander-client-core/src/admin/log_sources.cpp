@@ -69,7 +69,6 @@ std::string containerIn(std::string_view name, std::string_view marker)
     return std::string(name.substr(at + marker.size(), 8));
 }
 
-/** The names in a path of a Unix or a Windows computer. */
 std::vector<std::string> pathParts(std::string path)
 {
     std::ranges::replace(path, '\\', '/');

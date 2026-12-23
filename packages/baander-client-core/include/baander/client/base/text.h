@@ -22,6 +22,10 @@ std::string_view trimmed(std::string_view text);
 std::string lowered(std::string_view text);
 std::string uppered(std::string_view text);
 bool equalsIgnoringCase(std::string_view left, std::string_view right);
+/** The word with a capital letter. */
+std::string capitalized(std::string_view word);
+/** At most this many bytes from the start, without a part of a character at the end. It points into the text. */
+std::string_view beginning(std::string_view text, std::size_t bytes);
 
 /** The number of a text that has digits only; nothing also when it does not fit. */
 std::optional<std::int64_t> wholeNumber(std::string_view text);
@@ -31,5 +35,7 @@ std::vector<std::string_view> split(std::string_view text, char separator);
 template <std::same_as<std::string> Text>
 std::vector<std::string_view> split(Text &&text, char separator) = delete;
 std::string join(const std::vector<std::string> &parts, std::string_view separator);
+/** The same without the parts that are empty. */
+std::string joinPresent(const std::vector<std::string> &parts, std::string_view separator);
 
 } // namespace baander::client

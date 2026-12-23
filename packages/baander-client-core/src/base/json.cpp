@@ -340,4 +340,28 @@ Json &Json::append(Json value)
     return *this;
 }
 
+std::string asText(const Json &value)
+{
+    return value.isNull() ? std::string() : dumpedText(value);
+}
+
+std::string dumpedText(const Json &value)
+{
+    return value.isString() ? value.string() : value.dump();
+}
+
+std::vector<std::string> textsOf(const Json &list)
+{
+    std::vector<std::string> texts;
+    texts.reserve(list.size());
+    for (const Json &item : list.items()) texts.push_back(item.string());
+    return texts;
+}
+
+Json merged(Json base, const Json &over)
+{
+    for (const auto &[name, value] : over.members()) base.set(name, value);
+    return base;
+}
+
 } // namespace baander::client

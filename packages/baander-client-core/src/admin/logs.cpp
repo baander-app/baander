@@ -1,6 +1,7 @@
 #include "baander/client/admin/logs.h"
 
 #include "baander/client/admin/figures.h"
+#include "baander/client/api/fetch.h"
 #include "baander/client/api/query.h"
 #include "baander/client/base/text.h"
 
@@ -16,7 +17,6 @@ namespace {
 
 using namespace std::chrono_literals;
 
-/** Records in one read. */
 constexpr int kPart = 200;
 constexpr seconds kSample{5};
 /** A line of the list shows no more of a message, which can hold a whole stack trace. */
@@ -60,20 +60,12 @@ std::expected<Json, Failure> timeOf(const Json &filter, const char *name, const 
     return Json(isoTime(*time));
 }
 
-std::string commaJoined(const Json &list)
-{
-    std::vector<std::string> parts;
-    for (const Json &item : list.items()) parts.push_back(item.string());
-    return join(parts, ",");
-}
-
-/** What the address of the records takes for a resolved filter. */
 Json parametersOf(const Json &filter)
 {
     Json parameters = filter;
     parameters.remove("channels");
     for (const char *name : {"sources", "levels"}) {
-        if (filter.contains(name)) parameters.set(name, commaJoined(filter[name]));
+        if (filter.contains(name)) parameters.set(name, join(textsOf(filter[name]), ","));
     }
     parameters.setPresent("channels[]", filter["channels"]);
     parameters.set("limit", kPart);
@@ -95,13 +87,10 @@ Json cleaned(const Json &value)
     return object;
 }
 
-/** The first bytes of a text in one line, without half a character at the end. */
 std::string lineOf(std::string_view text)
 {
-    std::size_t length = std::min(text.size(), kLineBytes);
-    while (length < text.size() && length > 0 && (static_cast<unsigned char>(text[length]) & 0xC0) == 0x80) --length;
     std::string line;
-    for (const char c : text.substr(0, length)) {
+    for (const char c : beginning(text, kLineBytes)) {
         const bool space = c == ' ' || c == '\t' || c == '\n' || c == '\r';
         if (!space) line += c;
         else if (!line.ends_with(' ')) line += ' ';
@@ -109,7 +98,6 @@ std::string lineOf(std::string_view text)
     return line;
 }
 
-/** Newest first; records of one moment are in the order of their ids. */
 bool isNewer(const Json &left, const Json &right)
 {
     const std::string leftTime = left["timestamp"].string();
@@ -158,7 +146,7 @@ void describeLogTable(Json &answer)
 {
     for (Json &row : answer.member("rows").mutableItems()) {
         for (Json &cell : row.mutableItems()) {
-            cell = cell.isNull() ? "NULL" : withoutTerminalCodes(cell.isString() ? cell.string() : cell.dump());
+            cell = cell.isNull() ? "NULL" : withoutTerminalCodes(dumpedText(cell));
         }
     }
 }
@@ -282,9 +270,7 @@ void LogView::read(Reading reading, const Json &filter)
 {
     api_.cancel(asked_);
     reading_ = reading;
-    ApiRequest request;
-    request.path = withQuery("/api/admin/logs/entries", parametersOf(filter));
-    asked_ = api_.send(std::move(request), [this, reading](const ApiAnswer &answer) { answered(reading, answer); });
+    asked_ = api_.send(getRequest(withQuery("/api/admin/logs/entries", parametersOf(filter))), [this, reading](const ApiAnswer &answer) { answered(reading, answer); });
     schedule_.started(reading != Reading::Older);
 }
 
@@ -296,17 +282,19 @@ void LogView::answered(Reading reading, const ApiAnswer &answer)
     failure.reset();
     if (!answer.ok()) {
         failure = failureOf(answer, loop_.wallNow());
-        // Only the person asks for the history again.
-        schedule_.ended(reading != Reading::Newest, failure->retryAfter);
+        const bool settled = reading != Reading::Newest;
+        schedule_.ended(settled, failure->retryAfter);
         return changed();
     }
     Json page = answer.json()["data"];
     Json::Array records;
     records.swap(page.member("items").mutableItems());
+    const std::size_t read = records.size();
+    if (reading == Reading::Newest) std::erase_if(records, [this](const Json &record) { return records_.holds(record["id"].string()); });
     std::ranges::for_each(records, describeLogRecord);
     snapshot_ = page["snapshot"];
     if (reading == Reading::Newest) {
-        takeNewest(page, std::move(records));
+        takeNewest(page, std::move(records), read);
     } else {
         records_.merge(std::move(records));
         historyCoverage_.push_back(page["coverage"]);
@@ -316,10 +304,9 @@ void LogView::answered(Reading reading, const ApiAnswer &answer)
     changed();
 }
 
-void LogView::takeNewest(const Json &page, Json::Array records)
+void LogView::takeNewest(const Json &page, Json::Array records, std::size_t read)
 {
     const bool hadRecords = records_.size() > 0;
-    const std::size_t read = records.size();
     const std::size_t added = records_.merge(std::move(records));
     if (hadRecords && read == kPart && added == read) skipped_ = true;
     if (since_) records_.dropBefore(*since_);

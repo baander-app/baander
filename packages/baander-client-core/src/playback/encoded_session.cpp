@@ -1,5 +1,6 @@
 #include "baander/client/playback/encoded_session.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/base/url.h"
 
 #include <algorithm>
@@ -85,11 +86,8 @@ void EncodedSession::release()
     proven_ = false;
     const std::string sessionId = std::exchange(sessionId_, {});
     if (sessionId.empty() || api_ == nullptr) return;
-    ApiRequest request;
-    request.method = "DELETE";
-    request.path = "/api/transcode/sessions/" + percentEncoded(sessionId);
     ++releasing_;
-    api_->send(std::move(request), releases_.callback([this](const ApiAnswer &) {
+    api_->send(deleteRequest("/api/transcode/sessions/" + percentEncoded(sessionId)), releases_.callback([this](const ApiAnswer &) {
         if (--releasing_ == 0 && events_.released) events_.released();
     }));
 }

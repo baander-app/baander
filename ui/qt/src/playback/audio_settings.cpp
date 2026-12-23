@@ -4,20 +4,6 @@
 
 namespace baander::playback {
 
-namespace {
-
-client::Json payloadToCore(const QVariantMap &payload)
-{
-    return core::jsonToCore(QJsonObject::fromVariantMap(payload));
-}
-
-QVariantMap payloadToQt(const client::Json &payload)
-{
-    return core::objectToQt(payload).toVariantMap();
-}
-
-} // namespace
-
 AudioSettings::AudioSettings(QObject *parent)
     : QObject(parent)
 {
@@ -28,7 +14,7 @@ AudioSettings::AudioSettings(QObject *parent)
 
 QVariantMap AudioSettings::saved() const
 {
-    return payloadToQt(settings_.saved());
+    return core::mapToQt(settings_.saved());
 }
 
 QString AudioSettings::profileId() const
@@ -38,12 +24,12 @@ QString AudioSettings::profileId() const
 
 QVariantMap AudioSettings::profile() const
 {
-    return payloadToQt(settings_.profile());
+    return core::mapToQt(settings_.profile());
 }
 
 QVariantMap AudioSettings::draft() const
 {
-    return payloadToQt(settings_.draft());
+    return core::mapToQt(settings_.draft());
 }
 
 QString AudioSettings::draftProfileId() const
@@ -53,17 +39,17 @@ QString AudioSettings::draftProfileId() const
 
 void AudioSettings::setSaved(const QVariantMap &payload, int version)
 {
-    settings_.setSaved(payloadToCore(payload), version);
+    settings_.setSaved(core::mapToCore(payload), version);
 }
 
 void AudioSettings::useProfile(const QString &id, const QVariantMap &payload)
 {
-    settings_.useProfile(core::toCore(id), payloadToCore(payload));
+    settings_.useProfile(core::toCore(id), core::mapToCore(payload));
 }
 
 void AudioSettings::setDraft(const QVariantMap &payload, int version, const QString &profileId)
 {
-    settings_.setDraft(payloadToCore(payload), version, core::toCore(profileId));
+    settings_.setDraft(core::mapToCore(payload), version, core::toCore(profileId));
 }
 
 } // namespace baander::playback

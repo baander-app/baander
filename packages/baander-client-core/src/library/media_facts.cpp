@@ -38,9 +38,9 @@ std::string extraLabel(const Json &extra)
         const std::string length = extra["duration"].number() > 0 ? lengthText(extra["duration"].number()) : std::string();
         return length.empty() ? title : title + " (" + length + ")";
     }
-    std::string kind = extra["kind"].string("extra");
+    std::string kind = extra["kind"].maybeString().value_or("extra");
     std::ranges::replace(kind, '_', ' ');
-    return uppered(kind.substr(0, 1)) + kind.substr(1);
+    return capitalized(kind);
 }
 
 } // namespace
@@ -77,9 +77,14 @@ std::string countText(std::int64_t count, std::string_view one, std::string_view
 
 std::string dotted(const std::vector<std::string> &parts)
 {
-    std::vector<std::string> present;
-    std::ranges::copy_if(parts, std::back_inserter(present), [](const std::string &part) { return !part.empty(); });
-    return join(present, " · ");
+    return joinPresent(parts, " · ");
+}
+
+std::string artistNames(const Json &artists)
+{
+    std::vector<std::string> names;
+    for (const Json &artist : artists.items()) names.push_back(artist["name"].string());
+    return joinPresent(names, ", ");
 }
 
 std::string episodeLabel(std::optional<int> season, std::optional<int> episode, std::optional<int> absolute)

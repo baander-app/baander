@@ -20,7 +20,6 @@ struct Reading
     Scope scope;
 };
 
-/** How many watches of a document show it, and how many hold it. */
 struct Lookers
 {
     int shown = 0;
@@ -85,11 +84,6 @@ ApiRequest pictureForm(std::string path, const std::string &field, const NamedCa
     return request;
 }
 
-std::string textOf(const Json &value)
-{
-    return value.isString() ? value.string() : value.isNull() ? std::string() : value.dump();
-}
-
 } // namespace
 
 std::expected<std::string, Failure> filledPath(std::string_view path, Json &parameters)
@@ -101,7 +95,7 @@ std::expected<std::string, Failure> filledPath(std::string_view path, Json &para
         if (open == std::string_view::npos) return filled;
         const auto close = path.find('}', open);
         const std::string_view name = path.substr(open + 1, close - open - 1);
-        const std::string value = textOf(parameters[name]);
+        const std::string value = asText(parameters[name]);
         if (value.empty()) return std::unexpected(failure("missing_parameter", "The parameter " + std::string(name) + " is missing."));
         filled += percentEncoded(value);
         parameters.remove(name);

@@ -23,7 +23,7 @@ client::PlaybackDevice thisDevice(const QString &deviceId)
         .id = toCore(deviceId),
         .name = toCore(host.isEmpty() ? QStringLiteral("Bånder desktop") : host.left(128)),
         .kind = "browser",
-        .capabilities = {"song", "video", "volume", "subtitle-rendering"},
+        .capabilities = playbackCapabilities(),
         .pageId = toCore(processPageIdentity()),
     };
 }

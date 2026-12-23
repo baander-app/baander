@@ -12,10 +12,8 @@ namespace {
 
 std::unexpected<Failure> refused(std::string reason)
 {
-    return std::unexpected(failure("invalid_setting", std::move(reason)));
+    return client::refused("invalid_setting", std::move(reason));
 }
-
-std::string textOf(const Json &value) { return value.isString() ? value.string() : value.dump(); }
 
 std::expected<Json, Failure> wholeNumber(const Json &definition, const Json &entered)
 {
@@ -31,7 +29,7 @@ std::expected<Json, Failure> wholeNumber(const Json &definition, const Json &ent
 Json chosenOption(const Json &definition, const Json &entered)
 {
     const Json::Array &options = definition["options"].items();
-    const auto option = std::ranges::find_if(options, [&entered](const Json &candidate) { return textOf(candidate["value"]) == textOf(entered); });
+    const auto option = std::ranges::find_if(options, [&entered](const Json &candidate) { return dumpedText(candidate["value"]) == dumpedText(entered); });
     return option == options.end() ? entered : (*option)["value"];
 }
 

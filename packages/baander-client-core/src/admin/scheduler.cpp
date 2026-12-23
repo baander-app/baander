@@ -43,10 +43,9 @@ std::string twoDigits(std::string_view number)
 
 std::unexpected<Failure> refused(std::string reason)
 {
-    return std::unexpected(failure("invalid_job", std::move(reason)));
+    return client::refused("invalid_job", std::move(reason));
 }
 
-/** Nothing for a text that is no value of the type. */
 std::optional<Json> parameterValue(const std::string &type, std::string_view text)
 {
     if (type == "boolean") return Json(text == "true" || text == "1");

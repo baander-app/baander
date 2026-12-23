@@ -51,7 +51,6 @@ private:
     struct Choice
     {
         Json station{};
-        /** The addresses of its streams. */
         std::vector<std::string> streams{};
         std::size_t stream = 0;
     };

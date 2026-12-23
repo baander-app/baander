@@ -11,6 +11,11 @@ QString processPageIdentity()
     return identity;
 }
 
+std::vector<std::string> playbackCapabilities()
+{
+    return {"song", "video", "volume", "subtitle-rendering"};
+}
+
 PlaybackEndpointClient::PlaybackEndpointClient(client::PlaybackEndpointClient &endpoint, QObject *parent)
     : QObject(parent)
     , endpoint_(endpoint)

@@ -23,7 +23,6 @@ bool isPrepared(std::string_view state)
     return isOneOf(state, {"queued", "preparing", "paused"});
 }
 
-/** The words for a code, or nothing for an unknown one. */
 std::string wordFor(std::initializer_list<std::pair<std::string_view, std::string_view>> words, std::string_view code)
 {
     const auto known = std::ranges::find(words, code, [](const auto &word) { return word.first; });
@@ -165,7 +164,6 @@ std::string scoreText(const Json &estimate)
     return estimate.isObject() ? "quality score " + ratingText(estimate["meanScore"].number()) : std::string();
 }
 
-/** What deleting it does, for the question before. */
 std::string deleteText(std::string_view state, const KnownDownload &download)
 {
     const std::string title = "“" + titleOf(download) + "”";

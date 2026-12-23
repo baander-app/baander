@@ -6,10 +6,15 @@
 #include <QObject>
 #include <QString>
 
+#include <string>
+#include <vector>
+
 namespace baander::core {
 
 /** The playback page identity of this process: created once and shared by every endpoint. */
 QString processPageIdentity();
+/** What the players of this client can do for a session, in the server's words. */
+std::vector<std::string> playbackCapabilities();
 
 struct PlaybackEndpointInfo
 {
@@ -21,7 +26,6 @@ struct PlaybackEndpointInfo
     bool isValid() const { return !incarnationId.isEmpty() && !capability.isEmpty(); }
 };
 
-/** A PlaybackEndpointClient of the client core in Qt's types. */
 class PlaybackEndpointClient : public QObject
 {
     Q_OBJECT

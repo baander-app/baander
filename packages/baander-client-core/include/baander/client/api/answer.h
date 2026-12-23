@@ -47,4 +47,10 @@ private:
     mutable std::optional<Json> json_;
 };
 
+/** Whether the same request may succeed a moment later: no answer came, the server was too busy, or it failed. */
+constexpr bool isTransientStatus(int status)
+{
+    return status == 0 || status == 408 || status == 429 || status >= 500;
+}
+
 } // namespace baander::client

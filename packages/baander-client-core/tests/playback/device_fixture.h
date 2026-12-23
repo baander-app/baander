@@ -73,7 +73,6 @@ struct DeviceFixture : FakeMedia
         return until([&] { return video.state() == state; });
     }
 
-    /** The listener plays an album of these songs. */
     bool playSongs(const std::vector<std::string> &ids, int index = 0)
     {
         queue.start("album", "Album", tracks(ids), index);
@@ -177,7 +176,6 @@ struct WholeDevice : DeviceFixture
         return until([this] { return session.isConnected() && parties.isConnected(); });
     }
 
-    /** Has the party's item play here for the member. */
     bool followParty()
     {
         party.takesPart = true;

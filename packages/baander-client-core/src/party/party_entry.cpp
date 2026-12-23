@@ -1,7 +1,7 @@
 #include "baander/client/party/party_entry.h"
 
 #include "baander/client/api/fetch.h"
-#include "baander/client/base/url.h"
+#include "baander/client/party/standing.h"
 
 #include <utility>
 
@@ -34,7 +34,7 @@ void PartyEntry::leaveOthersAndEnter(const std::string &joined)
 void PartyEntry::leaveNext()
 {
     if (others_.empty()) return enter();
-    const std::string path = "/api/party/sessions/" + percentEncoded(others_.back()) + "/leave";
+    const std::string path = partyPath(others_.back(), "/leave");
     others_.pop_back();
     send(jsonRequest("POST", path, Json::object()), [this](const ApiAnswer &answer) {
         // Somebody who is not a member any more has nothing to leave.

@@ -17,12 +17,7 @@ constexpr std::size_t kShortestPassword = 8;
 
 std::unexpected<Failure> refused(std::string message)
 {
-    return std::unexpected(failure("invalid_input", std::move(message)));
-}
-
-std::string entered(const Json &form, std::string_view field)
-{
-    return std::string(trimmed(form[field].string()));
+    return client::refused("invalid_input", std::move(message));
 }
 
 bool hasRole(const Json &user, const char *role)
@@ -30,23 +25,16 @@ bool hasRole(const Json &user, const char *role)
     return std::ranges::contains(user["roles"].items(), Json(role));
 }
 
-std::string textOf(const Json &value)
-{
-    return value.isString() ? value.string() : value.dump();
-}
-
-/** The user's own valid choice as text, or null. */
 Json choiceOf(const Json &setting)
 {
     const Json &stored = setting["storedValue"];
-    return !stored.isNull() && setting["storedValueValid"].boolean() ? Json(textOf(stored)) : Json();
+    return !stored.isNull() && setting["storedValueValid"].boolean() ? Json(dumpedText(stored)) : Json();
 }
 
-/** The value of the option that this text stands for, or null. */
 Json optionOf(const Json &setting, const std::string &text)
 {
     for (const Json &option : setting["options"].items()) {
-        if (textOf(option["value"]) == text) return option["value"];
+        if (dumpedText(option["value"]) == text) return option["value"];
     }
     return {};
 }
@@ -55,8 +43,8 @@ Json optionOf(const Json &setting, const std::string &text)
 
 std::expected<Json, Failure> newUser(const Json &form)
 {
-    const std::string email = entered(form, "email");
-    const std::string name = entered(form, "name");
+    const std::string email = enteredText(form, "email");
+    const std::string name = enteredText(form, "name");
     const std::string password = form["password"].string();
     if (email.empty() || name.empty() || characterCount(password) < kShortestPassword) {
         return refused("Email, name and a password of at least 8 characters are required.");
@@ -68,15 +56,15 @@ std::expected<Json, Failure> newUser(const Json &form)
 
 std::expected<Json, Failure> newGuest(const Json &form)
 {
-    const std::string name = entered(form, "name");
+    const std::string name = enteredText(form, "name");
     if (name.empty()) return refused("Enter the guest's name.");
     return Json::object({{"name", name}, {"expiry", form["expiry"]}, {"libraries", form["libraries"].items()}});
 }
 
 std::expected<Json, Failure> changedUser(const Json &form)
 {
-    const std::string name = entered(form, "name");
-    const std::string email = entered(form, "email");
+    const std::string name = enteredText(form, "name");
+    const std::string email = enteredText(form, "email");
     if (name.empty()) return refused("Name is required.");
     if (email.empty() && form["user"]["email"].isString()) return refused("Email is required for this user.");
     Json changed = Json::object({{"name", name}});

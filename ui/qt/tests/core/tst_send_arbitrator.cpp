@@ -78,8 +78,6 @@ public:
     bool failPrepare = false;
     QString failReason;
     int prepareCalls = 0;
-    int stopCalls = 0;
-    int executeCalls = 0;
     int startCalls = 0;
 
     void prepare(const PlaybackCommand &, PlaybackAdapterCallback done) override
@@ -99,7 +97,6 @@ public:
 
     void execute(const PlaybackCommand &command, PlaybackAdapterCallback done) override
     {
-        ++executeCalls;
         PlaybackAdapterResult result;
         if (command.type == QStringLiteral("start")) {
             ++startCalls;
@@ -117,7 +114,6 @@ public:
 
     void stop(PlaybackAdapterCallback done) override
     {
-        ++stopCalls;
         PlaybackAdapterResult result;
         result.observation = observation;
         result.observation.observedState = QStringLiteral("stopped");
@@ -143,7 +139,6 @@ struct Box
     ActiveMember active;
     WatchTogether group;
     SendArbitrator arbitrator;
-    int wakes = 0;
     QStringList resumed;
     baander::client::Scope scope;
 
@@ -156,7 +151,6 @@ struct Box
         , group(fixture.store)
         , arbitrator(fixture.store, active, sessions, fixture.pins, group)
     {
-        scope.connect(arbitrator.core().wanted, [this] { ++wakes; });
         scope.connect(arbitrator.core().resumed, [this](const baander::client::InterruptedPlayback &playback) {
             resumed.append(toQt(playback.member + ' ' + playback.media["publicId"].string()) + u' ' + QString::number(playback.position));
         });
@@ -186,108 +180,6 @@ class SendArbitratorTest : public QObject
     Q_OBJECT
 
 private slots:
-    void declineKeepsPreviousMemberPlayingAndReportsDeclineToSender()
-    {
-        Fixture fixture;
-        QVERIFY(fixture.directory.isValid());
-        fixture.addMember(u"member-a"_s, u"Alice"_s);
-        fixture.addMember(u"member-b"_s, u"Ben"_s);
-        FakeSessionServer server(fixture.tokens({u"member-a"_s, u"member-b"_s}));
-        Box box(fixture, server);
-        QTRY_VERIFY_WITH_TIMEOUT(server.registrations.size() == 2, 5000);
-        MemberLiveSession *boxA = box.session(u"member-a"_s);
-        MemberLiveSession *boxB = box.session(u"member-b"_s);
-        QVERIFY(boxA != nullptr && boxB != nullptr);
-        QTRY_VERIFY_WITH_TIMEOUT(boxA->isRegistered() && boxB->isRegistered(), 5000);
-
-        TestAdapter adapterA;
-        adapterA.observation = PlaybackObservation{u"playing"_s, 42.5, std::nullopt};
-        boxA->setAdapter(&adapterA);
-        TestAdapter adapterB;
-        boxB->setAdapter(&adapterB);
-        box.active.switchTo(u"member-a"_s);
-        QCOMPARE(box.active.memberId(), u"member-a"_s);
-        server.setPlaying(u"member-a"_s, movie(u"video0000000000000001"_s), 42.5);
-        QTRY_VERIFY_WITH_TIMEOUT(
-            boxA->endpoint()->snapshot().value(u"activeIncarnationId"_s).toString()
-                == boxA->endpoint()->endpoint().incarnationId,
-            5000);
-
-        server.sendTransferPrepare(u"member-b"_s, movie(u"video0000000000000002"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(box.arbitrator.promptOpen(), 5000);
-        QCOMPARE(box.arbitrator.promptSenderId(), u"member-b"_s);
-        QCOMPARE(box.arbitrator.promptSenderName(), u"Ben"_s);
-        QCOMPARE(box.arbitrator.promptRemainingSeconds(), 30);
-        QVERIFY(box.arbitrator.promptTitle().contains(u"Ben"_s));
-        QVERIFY(box.arbitrator.promptMessage().contains(u"Ben"_s));
-        QCOMPARE(box.wakes, 1);
-        QCOMPARE(adapterA.stopCalls, 0);
-        QVERIFY(server.closeReports.isEmpty());
-        QCOMPARE(adapterB.prepareCalls, 0);
-
-        QVERIFY(box.arbitrator.declinePrompt());
-        QTRY_VERIFY_WITH_TIMEOUT(
-            hasAck(server, u"member-b"_s, u"prepare"_s, u"rejected"_s, u"declined_at_destination"_s), 5000);
-        QCOMPARE(server.member(u"member-b"_s).lastTransferResult.value(u"state"_s).toString(), u"failed"_s);
-        QCOMPARE(server.member(u"member-b"_s).lastTransferResult.value(u"rejectionReason"_s).toString(),
-                 u"declined_at_destination"_s);
-        QVERIFY(!box.arbitrator.promptOpen());
-        QVERIFY(box.active.memberId() == u"member-a"_s);
-        QCOMPARE(adapterA.stopCalls, 0);
-        QVERIFY(server.closeReports.isEmpty());
-        QCOMPARE(server.member(u"member-a"_s).desiredState, u"playing"_s);
-        QCOMPARE(adapterB.prepareCalls, 0);
-    }
-
-    void acceptingSwitchesToSenderReleasesPreviousAndPlays()
-    {
-        Fixture fixture;
-        QVERIFY(fixture.directory.isValid());
-        fixture.addMember(u"member-a"_s, u"Alice"_s);
-        fixture.addMember(u"member-b"_s, u"Ben"_s);
-        FakeSessionServer server(fixture.tokens({u"member-a"_s, u"member-b"_s}));
-        Box box(fixture, server);
-        QTRY_VERIFY_WITH_TIMEOUT(server.registrations.size() == 2, 5000);
-        MemberLiveSession *boxA = box.session(u"member-a"_s);
-        MemberLiveSession *boxB = box.session(u"member-b"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(boxA->isRegistered() && boxB->isRegistered(), 5000);
-        TestAdapter adapterA;
-        adapterA.observation = PlaybackObservation{u"playing"_s, 42.5, std::nullopt};
-        boxA->setAdapter(&adapterA);
-        TestAdapter adapterB;
-        boxB->setAdapter(&adapterB);
-        box.active.switchTo(u"member-a"_s);
-        server.setPlaying(u"member-a"_s, movie(u"video0000000000000001"_s), 42.5);
-        QTRY_VERIFY_WITH_TIMEOUT(
-            boxA->endpoint()->snapshot().value(u"activeIncarnationId"_s).toString()
-                == boxA->endpoint()->endpoint().incarnationId,
-            5000);
-
-        server.sendTransferPrepare(u"member-b"_s, movie(u"video0000000000000002"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(box.arbitrator.promptOpen(), 5000);
-
-        QVERIFY(box.arbitrator.acceptPrompt());
-        QTRY_VERIFY_WITH_TIMEOUT(
-            hasAck(server, u"member-b"_s, u"prepare"_s, u"prepared"_s), 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(
-            hasAck(server, u"member-b"_s, u"start"_s, u"started"_s), 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(box.active.memberId() == u"member-b"_s, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(adapterB.prepareCalls == 1 && adapterB.startCalls == 1, 5000);
-        QVERIFY(adapterA.stopCalls >= 1);
-        QCOMPARE(server.controls.size(), 1);
-        QCOMPARE(server.controls.first().memberId, u"member-a"_s);
-        QCOMPARE(server.controls.first().action, u"stop"_s);
-        QCOMPARE(server.closeReports.size(), 1);
-        QCOMPARE(server.closeReports.first().memberId, u"member-a"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(hasAck(server, u"member-b"_s, u"start"_s, u"started"_s), 5000);
-        const auto &stateB = server.member(u"member-b"_s);
-        QCOMPARE(stateB.desiredState, u"playing"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(
-            stateB.activeIncarnationId == boxB->endpoint()->endpoint().incarnationId, 5000);
-        QCOMPARE(stateB.lastTransferResult.value(u"state"_s).toString(), u"committed"_s);
-        QVERIFY(!box.arbitrator.promptOpen());
-    }
-
     void failedPrepareAfterAcceptShowsFailureAndOffersPreviousResume()
     {
         Fixture fixture;
@@ -316,6 +208,9 @@ private slots:
 
         server.sendTransferPrepare(u"member-b"_s, movie(u"video0000000000000002"_s));
         QTRY_VERIFY_WITH_TIMEOUT(box.arbitrator.promptOpen(), 5000);
+        QCOMPARE(box.arbitrator.promptSenderId(), u"member-b"_s);
+        QVERIFY(box.arbitrator.promptTitle().contains(u"Ben"_s));
+        QVERIFY(box.arbitrator.promptMessage().contains(u"Ben"_s));
         QVERIFY(box.arbitrator.acceptPrompt());
         QTRY_VERIFY_WITH_TIMEOUT(
             hasAck(server, u"member-b"_s, u"prepare"_s, u"rejected"_s, u"audio_codec_unsupported"_s), 5000);

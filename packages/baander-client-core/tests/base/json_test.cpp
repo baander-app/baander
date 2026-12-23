@@ -4,7 +4,7 @@
 
 #include <limits>
 
-using baander::client::Json;
+using namespace baander::client;
 
 TEST_CASE("reading a json value")
 {
@@ -94,6 +94,16 @@ TEST_CASE("a part of a temporary outlives it")
     CHECK(Json("text").items().empty());
     CHECK(Json("text")["rows"].isNull());
     CHECK(answer().at(0).isNull());
+}
+
+TEST_CASE("any json value as text")
+{
+    CHECK(asText("a") == "a");
+    CHECK(asText(1.5) == "1.5");
+    CHECK(asText(Json()).empty());
+    CHECK(dumpedText("a") == "a");
+    CHECK(dumpedText(Json()) == "null");
+    CHECK(textsOf(Json::array({"a", 1, "b"})) == std::vector<std::string>{"a", "", "b"});
 }
 
 TEST_CASE("changing json")

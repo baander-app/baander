@@ -53,9 +53,6 @@ constexpr auto kPartyKinds = std::to_array<Label>({{"watch_party", "Watch party"
 constexpr auto kPlaybackStates = std::to_array<Label>({{"playing", "Playing"}, {"paused", "Paused"}, {"stopped", "Stopped"}});
 constexpr auto kMemberStates = std::to_array<Label>({{"following", "Following"}, {"stepped_out", "Stepped out"}, {"away", "Away"}});
 
-bool isOneOf(const auto &names, std::string_view name) { return std::ranges::find(names, name) != names.end(); }
-
-/** The parts that have a text, with a dot between them. */
 std::string elapsedText(const Json &start, WallTime now)
 {
     const auto started = parseIsoTime(start.string());
@@ -98,15 +95,15 @@ void describeDownload(Json &download)
     download.set("ownerText", dotted({download["userName"].maybeString().value_or("—"), download["userId"].string(), "device " + download["device"].string()}));
     download.set("stateText", dotted({labelIn(kDownloadStates, state), labelIn(kDownloadReasons, download["reason"].string()),
                                       bytesText(download["sizeBytes"].number()), secondsText(download["ageSeconds"].number()) + " old"}));
-    download.set("canDiscard", isOneOf(kDiscardable, state));
+    download.set("canDiscard", std::ranges::contains(kDiscardable, state));
 }
 
 void describeTranscode(Json &session, WallTime now)
 {
     const std::string state = session["state"].string();
     const Json segment = session["currentSegmentIndex"];
-    const bool active = isOneOf(kTranscoding, state);
-    session.set("group", active ? "active" : isOneOf(kTranscoded, state) ? "history" : "");
+    const bool active = std::ranges::contains(kTranscoding, state);
+    session.set("group", active ? "active" : std::ranges::contains(kTranscoded, state) ? "history" : "");
     session.set("stateText", state.empty() ? "Unknown" : capitalized(state));
     session.set("title", session["priority"].maybeString().value_or("normal") + " · video " + session["videoId"].string().substr(0, 8));
     session.set("subtitle", "Session " + session["publicId"].string().substr(0, 12)

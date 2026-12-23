@@ -17,7 +17,6 @@
 
 namespace baander::core {
 
-/** A MemberLiveSession of the client core in Qt's types. */
 class MemberLiveSession : public QObject
 {
     Q_OBJECT
@@ -52,7 +51,6 @@ private:
     ApiClient api_;
     LiveSocket socket_;
     PlaybackEndpointClient endpoint_;
-    /** A player with Qt's types. */
     std::optional<CorePlaybackAdapter> adapter_;
     client::Scope scope_;
 };

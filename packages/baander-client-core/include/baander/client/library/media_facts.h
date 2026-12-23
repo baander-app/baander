@@ -22,6 +22,8 @@ std::string ratingText(double rating);
 std::string countText(std::int64_t count, std::string_view one, std::string_view many);
 /** The parts that are not empty with a dot between them. */
 std::string dotted(const std::vector<std::string> &parts);
+/** The names in a list of artists, with commas between them. */
+std::string artistNames(const Json &artists);
 
 /** `S01 E02`, or `Episode 14` for one that is only counted through the series. */
 std::string episodeLabel(std::optional<int> season, std::optional<int> episode, std::optional<int> absolute = {});

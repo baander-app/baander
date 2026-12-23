@@ -24,13 +24,6 @@ bool same(const Json &left, const Json &right)
     return plain(left) == plain(right);
 }
 
-/** `base` with the members of `over` in the place of its own. */
-Json merged(Json base, const Json &over)
-{
-    for (const auto &[name, value] : over.members()) base.set(name, value);
-    return base;
-}
-
 /** The number that a person typed. Text that is none stays, and none at all is null. */
 Json numberOf(const Json &value)
 {

@@ -80,7 +80,6 @@ struct MusicTracks::Reading
     Report report;
     /** Of the next part of an artist's songs. */
     std::string cursor;
-    /** The request on its way, which ends with this. */
     Connection request;
 
     void end(std::expected<Json, Failure> outcome)
@@ -136,9 +135,8 @@ void MusicTracks::answered(const std::shared_ptr<Reading> &reading, const ApiAns
     MusicChoice &choice = reading->choice;
     const bool isAlbum = choice.what == What::Album;
     if (!answer.ok()) {
-        Failure refused = failureOf(answer, loop_.wallNow());
-        if (!refused.explained) refused.message = isAlbum ? "Failed to load album." : "The artist's songs could not be loaded.";
-        return reading->end(std::unexpected(std::move(refused)));
+        const char *fallback = isAlbum ? "Failed to load album." : "The artist's songs could not be loaded.";
+        return reading->end(std::unexpected(withFallback(failureOf(answer, loop_.wallNow()), fallback)));
     }
     const Json &body = answer.json();
     const Json &data = body.contains("data") ? body["data"] : body;

@@ -14,7 +14,7 @@ std::int64_t secondsUntil(WallTime time, WallTime now)
     return std::max<std::int64_t>(0, std::chrono::ceil<seconds>(time - now).count());
 }
 
-std::string secondsText(std::int64_t seconds)
+std::string spokenSecondsText(std::int64_t seconds)
 {
     return countText(seconds, "second", "seconds");
 }
@@ -37,7 +37,7 @@ void PartyCountdown::look()
     if (end) {
         const WallTime now = parties_.serverNow().value_or(loop_.wallNow());
         const std::int64_t left = secondsUntil(*end, now);
-        state = Json::object({{"title", nextPartyItem(party)["title"].string()}, {"seconds", left}, {"text", "Starts in " + secondsText(left)}});
+        state = Json::object({{"title", nextPartyItem(party)["title"].string()}, {"seconds", left}, {"text", "Starts in " + spokenSecondsText(left)}});
         // The next whole second begins when one less is left.
         if (left > 0) tick_.start(*end - now - seconds(left - 1));
     }

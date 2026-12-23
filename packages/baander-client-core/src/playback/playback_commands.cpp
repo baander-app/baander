@@ -12,7 +12,6 @@ namespace baander::client {
 
 namespace {
 
-/** How long a start may take until the player plays. */
 constexpr milliseconds kLongestSongStart{15'000};
 constexpr milliseconds kLongestVideoStart{30'000};
 
@@ -22,10 +21,17 @@ constexpr const char *kPaused = "paused";
 constexpr const char *kStopped = "stopped";
 /** The player is on its way to another state. */
 constexpr const char *kUnderWay = "unknown";
+constexpr const char *kNoSubtitle = "off";
 
 std::unexpected<std::string> refused(std::string reason = "unknown")
 {
     return std::unexpected(std::move(reason));
+}
+
+bool isPlayable(const Json &media)
+{
+    const std::string kind = media["kind"].string();
+    return (kind == "song" || kind == "video") && !media["publicId"].string().empty();
 }
 
 double positionOf(const Json &payload)
@@ -42,8 +48,7 @@ std::string songOf(const Json &payload)
 std::vector<std::string> queueOf(const Json &payload)
 {
     const std::string song = songOf(payload);
-    std::vector<std::string> ids;
-    for (const Json &id : payload["queue"].items()) ids.push_back(id.string());
+    std::vector<std::string> ids = textsOf(payload["queue"]);
     if (!std::ranges::contains(ids, song)) return {song};
     return ids;
 }
@@ -152,7 +157,7 @@ Json PlaybackCommands::heldVideo() const
     const VideoRequest &title = session.request();
     const bool opens = session.state() == VideoSession::State::Loading;
     Json media = videoMedia(opens ? title.videoId : players_.video.request().videoId, title.titleKind, title.titleId);
-    media.set("selectedSubtitleKey", session.subtitleKey().empty() ? "off" : session.subtitleKey());
+    media.set("selectedSubtitleKey", session.subtitleKey().empty() ? kNoSubtitle : session.subtitleKey());
     media.set("subtitleOffsetMs", players_.video.request().subtitleOffsetMs);
     return media;
 }
@@ -241,14 +246,13 @@ void PlaybackCommands::prepare(const PlaybackCommand &command, Done done)
         nothing.position = positionOf(command.payload);
         return done(nothing);
     }
-    const std::string kind = media["kind"].string();
-    if ((kind != "song" && kind != "video") || media["publicId"].string().empty()) return done(refused(kMediaUnavailable));
+    if (!isPlayable(media)) return done(refused(kMediaUnavailable));
     if (!local_) {
         if (started_ != Kind::Nothing) return done(observe());
         return done(PlaybackObservation{.state = kStopped, .position = positionOf(command.payload), .volume = {}});
     }
     // What plays here goes on until the start, so nothing is stopped for a transfer that fails.
-    if (kind == "video") return done(observe());
+    if (media["kind"].string() == "video") return done(observe());
     resolveQueue(command.payload, [this, done = std::move(done)](const std::expected<void, std::string> &resolved) {
         done(resolved ? PlaybackOutcome(observe()) : refused(resolved.error()));
     });
@@ -367,10 +371,11 @@ void PlaybackCommands::start(const Json &payload, Done done)
 
 void PlaybackCommands::startMedia(const Json &payload, bool paused, Done done)
 {
-    const std::string kind = payload["media"]["kind"].string();
-    if ((kind != "song" && kind != "video") || payload["media"]["publicId"].string().empty()) return done(refused(kMediaUnavailable));
-    begin(kind == "song" ? Kind::Song : Kind::Video, paused, std::move(done));
-    if (kind == "song") startSong(payload);
+    const Json &media = payload["media"];
+    if (!isPlayable(media)) return done(refused(kMediaUnavailable));
+    const bool isSong = media["kind"].string() == "song";
+    begin(isSong ? Kind::Song : Kind::Video, paused, std::move(done));
+    if (isSong) startSong(payload);
     else startVideo(payload);
 }
 
@@ -428,7 +433,7 @@ void PlaybackCommands::selectSubtitle(const Json &payload, const Done &done)
     const Json &media = payload["media"];
     const std::string key = media["selectedSubtitleKey"].string();
     VideoSession &session = players_.videoSession;
-    const std::string chosen = key == "off" ? std::string() : key;
+    const std::string chosen = key == kNoSubtitle ? std::string() : key;
     if (key.empty() || (chosen != session.subtitleKey() && !session.selectSubtitle(chosen, payload["persistSubtitlePreference"].boolean(true)))) {
         return done(refused());
     }
@@ -452,8 +457,7 @@ void PlaybackCommands::applyQueue(const Json &payload, Done done)
 {
     const Json &queue = payload["queue"];
     const std::int64_t index = payload["currentTrackIndex"].integer(-1);
-    std::vector<std::string> ids;
-    for (const Json &id : queue.items()) ids.push_back(id.string());
+    const std::vector<std::string> ids = textsOf(queue);
     const bool isPlace = index >= 0 && (ids.empty() ? index == 0 : std::cmp_less(index, ids.size()));
     if (!queue.isArray() || !isPlace || std::ranges::contains(ids, std::string())) return done(refused());
     players_.songs.remember(players_.queue.state().tracks);

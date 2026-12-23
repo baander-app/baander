@@ -95,7 +95,6 @@ class VideoPlaybackEngine : public QObject
     Q_PROPERTY(double refreshRateHz READ refreshRateHz NOTIFY informationLineChanged)
     Q_PROPERTY(int droppedFrames READ droppedFrames NOTIFY informationLineChanged)
     Q_PROPERTY(VideoRenderMode renderMode READ renderMode WRITE setRenderMode NOTIFY renderModeChanged)
-    /** The render mode for QML. */
     Q_PROPERTY(bool usesRenderContext READ usesRenderContext WRITE setUsesRenderContext NOTIFY renderModeChanged)
     /** mpv can show the picture in a window of its own, with the client's controls above it. */
     Q_PROPERTY(bool nativeWindowPossible READ isNativeWindowPossible NOTIFY renderModeChanged)
@@ -270,7 +269,6 @@ signals:
     void fileProgressed(const QString &downloadId, double positionSeconds, const QString &action);
 
 private:
-    /** Where mpv sends the picture now. */
     enum class Output {
         None,
         NativeWindow,

@@ -25,16 +25,6 @@ std::string firstOf(std::initializer_list<std::string> texts)
     return found == texts.end() ? std::string() : *found;
 }
 
-std::string artistNames(const Json &artists)
-{
-    std::string names;
-    for (const Json &artist : artists.items()) {
-        const std::string name = artist["name"].string();
-        if (!name.empty()) names += (names.empty() ? "" : ", ") + name;
-    }
-    return names;
-}
-
 std::string yearOf(const Json &item)
 {
     const auto year = item["year"].maybeInteger();

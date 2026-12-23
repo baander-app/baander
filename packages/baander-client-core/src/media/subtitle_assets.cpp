@@ -1,5 +1,6 @@
 #include "baander/client/media/subtitle_assets.h"
 
+#include "baander/client/api/fetch.h"
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
 
@@ -80,8 +81,7 @@ void SubtitleAssetLoader::granted(const ApiAnswer &answer)
     if (wantsFont() ? grant->format != "font" : grant->format != "vtt" && grant->format != "ass") {
         return fail("subtitle_failed", answer.status);
     }
-    ApiRequest request;
-    request.path = grant->url;
+    ApiRequest request = getRequest(grant->url);
     request.credentials = Credentials::None;
     api_.send(std::move(request), scope_.callback([this, grant = *grant](const ApiAnswer &file) { received(grant, file); }));
 }

@@ -13,7 +13,6 @@ namespace baander::client {
 
 namespace {
 
-constexpr const char *kDot = " · ";
 constexpr const char *kCredits = "Artist credits";
 
 const std::map<std::string, std::string, std::less<>> kFieldLabels{
@@ -31,23 +30,11 @@ std::string fieldLabel(const std::string &field, std::string_view itemType)
     return label == kFieldLabels.end() ? field : label->second;
 }
 
-std::string textOf(const Json &value)
-{
-    if (value.isNull()) return {};
-    return value.isString() ? value.string() : value.dump();
-}
-
-std::string joined(std::vector<std::string> parts, std::string_view separator = kDot)
-{
-    std::erase(parts, "");
-    return join(parts, separator);
-}
-
 std::string listed(const Json &list)
 {
     std::vector<std::string> parts;
-    for (const Json &item : list.items()) parts.push_back(textOf(item));
-    return joined(std::move(parts), ", ");
+    for (const Json &item : list.items()) parts.push_back(asText(item));
+    return joinPresent(parts, ", ");
 }
 
 std::optional<double> secondsOf(const Json &milliseconds)
@@ -62,9 +49,9 @@ std::string releaseDetails(const Json &release)
         return number ? countText(*number, one, many) : std::string();
     };
     const std::string barcode = release["barcode"].string();
-    return joined({
+    return dotted({
         release["artistCredit"].string(), release["date"].string(), release["country"].string(), release["status"].string(),
-        joined({count("trackCount", "track", "tracks"), count("mediumCount", "medium", "media")}, ", "),
+        joinPresent({count("trackCount", "track", "tracks"), count("mediumCount", "medium", "media")}, ", "),
         listed(release["labels"]), listed(release["catalogNumbers"]), listed(release["formats"]),
         barcode.empty() ? "" : "Barcode " + barcode, release["releaseGroupType"].string(), release["hasFrontCover"].boolean() ? "Front cover" : "",
     });
@@ -76,17 +63,17 @@ std::string recordingDetails(const Json &recording)
     constexpr std::size_t kShown = 3;
     const auto &releases = recording["releases"].items();
     const auto length = secondsOf(recording["lengthMs"]);
-    std::vector<std::string> lines{joined({recording["artistCredit"].string(), length ? lengthText(length) : ""})};
+    std::vector<std::string> lines{dotted({recording["artistCredit"].string(), length ? lengthText(length) : ""})};
     for (const Json &release : releases) {
         if (lines.size() > kShown) break;
         const auto tracks = release["trackCount"].integer();
-        lines.push_back(joined({release["title"].string(), release["date"].string(), release["country"].string(), release["status"].string(),
+        lines.push_back(dotted({release["title"].string(), release["date"].string(), release["country"].string(), release["status"].string(),
                                 tracks > 0 ? countText(tracks, "track", "tracks") : ""}));
     }
     if (releases.size() > kShown) {
         lines.push_back("and " + countText(static_cast<std::int64_t>(releases.size() - kShown), "more release", "more releases"));
     }
-    return joined(std::move(lines), "\n");
+    return joinPresent(lines, "\n");
 }
 
 std::string artistDetails(const Json &artist)
@@ -96,7 +83,7 @@ std::string artistDetails(const Json &artist)
     const bool ended = artist["ended"].boolean();
     const std::string span = begin.empty() && end.empty() && !ended ? "" : (begin.empty() ? "?" : begin) + "–" + (!end.empty() ? end : ended ? "?" : "present");
     const std::string sortName = artist["sortName"].string();
-    return joined({span, artist["type"].string(), artist["country"].string(), sortName.empty() ? "" : "Sort: " + sortName});
+    return dotted({span, artist["type"].string(), artist["country"].string(), sortName.empty() ? "" : "Sort: " + sortName});
 }
 
 std::string valueText(const Json &row, const char *side)
@@ -105,7 +92,7 @@ std::string valueText(const Json &row, const char *side)
     const bool isEmpty = value.isNull() || (value.isArray() && value.empty()) || (value.isString() && value.string().empty());
     if (isEmpty) return "None";
     if (row["field"].string() == "cover" || value.isBool()) return std::string_view(side) == "current" ? "Current cover" : "Front cover from MusicBrainz";
-    return value.isArray() ? listed(value) : textOf(value);
+    return value.isArray() ? listed(value) : asText(value);
 }
 
 std::string creditText(const Json &credits)
@@ -115,7 +102,7 @@ std::string creditText(const Json &credits)
         const Json &artist = credit["artist"];
         const std::string name = artist.isObject() ? artist["name"].string() : credit["artistName"].string();
         const std::string creditedName = credit["creditedName"].string();
-        lines.push_back(joined({
+        lines.push_back(dotted({
             name, credit["role"].string(), creditedName == name ? "" : "as “" + creditedName + "”",
             artist.isObject() && !artist["publicId"].maybeString() ? "new artist" : "",
             artist["takesId"].boolean() ? "takes the MusicBrainz ID" : "",
@@ -180,7 +167,7 @@ struct Rows
         const auto releaseOnly = std::ranges::count_if(tracks, [](const Json &track) { return !track["song"].isObject(); });
         const auto paired = static_cast<std::ptrdiff_t>(tracks.size()) - songOnly - releaseOnly;
         addSection("Tracks");
-        addNote(joined({
+        addNote(dotted({
                     countText(paired, "paired track", "paired tracks"),
                     releaseOnly == 0 ? "" : std::to_string(releaseOnly) + " not in your library",
                     songOnly == 0 ? "" : countText(songOnly, "file without a track", "files without a track"),
@@ -198,8 +185,8 @@ struct Rows
         const Json &release = track["release"];
         const auto side = [hasDiscs](const Json &of, const char *place, std::optional<double> length) {
             if (!of.isObject()) return Json();
-            const std::string disc = hasDiscs && of["disc"].integer() > 0 ? textOf(of["disc"]) + "." : "";
-            const std::string number = textOf(of[place]);
+            const std::string disc = hasDiscs && of["disc"].integer() > 0 ? asText(of["disc"]) + "." : "";
+            const std::string number = asText(of[place]);
             return Json::object({{"position", disc + (number.empty() ? "—" : number)}, {"title", of["title"]}, {"length", length ? lengthText(length) : "—"}});
         };
         list.append(Json::object({

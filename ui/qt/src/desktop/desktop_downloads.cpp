@@ -4,12 +4,9 @@
 #include "core/bridge/qt_loop_host.h"
 #include "desktop/file_manager.h"
 
-#include <QDateTime>
 #include <QDir>
-#include <QJsonObject>
 #include <QStandardPaths>
 #include <QSysInfo>
-#include <QTimeZone>
 
 #include <utility>
 
@@ -24,11 +21,6 @@ QString defaultFolder(const QString &injected)
     return injected.isEmpty()
         ? QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) + QStringLiteral("/Baander")
         : injected;
-}
-
-QDateTime timeToQt(client::WallTime time)
-{
-    return QDateTime::fromMSecsSinceEpoch(time.time_since_epoch().count(), QTimeZone::UTC);
 }
 
 QVariant accountMap(const client::DownloadAccount &account)
@@ -116,7 +108,7 @@ client::DownloadDevice DesktopDownloads::device() const
         .capabilities = {},
     };
     if (const auto capabilities = options_.deviceCapabilities) {
-        device.capabilities = [capabilities] { return jsonToCore(QJsonObject::fromVariantMap(capabilities())); };
+        device.capabilities = [capabilities] { return mapToCore(capabilities()); };
     }
     return device;
 }

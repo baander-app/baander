@@ -496,11 +496,11 @@ TEST_CASE("chapters and the sheet of frames come with the information")
 TEST_CASE("a downloaded file tells its own tracks, and the server nothing")
 {
     Fixture f;
-    f.session.setApiClient(nullptr);
-    f.video->setApiClient(nullptr);
     VideoRequest file = f.file();
     file.titleKind = "episode";
     file.titleId = "ep-1";
+    f.run();
+    const std::size_t asked = f.http.count();
     f.session.open(file);
     CHECK(f.session.state() == State::Ready);
     CHECK(f.session.informationState() == Information::Loading);
@@ -535,7 +535,7 @@ TEST_CASE("a downloaded file tells its own tracks, and the server nothing")
     CHECK(f.track(TrackKind::Subtitle) == 3);
     CHECK(f.session.audioKey() == "1");
     CHECK(f.session.subtitleKey() == "3");
-    CHECK(f.http.count() == 0);
+    CHECK(f.http.count() == asked);
 }
 
 TEST_CASE("the intro can be skipped while it plays")

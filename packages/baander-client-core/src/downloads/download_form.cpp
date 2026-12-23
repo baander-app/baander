@@ -22,7 +22,6 @@ constexpr double kGigabyte = 1024.0 * 1024 * 1024;
 /** Every integer up to this one has its own double. */
 constexpr double kLargest = 9'007'199'254'740'992;
 
-/** The first entry whose member has this value, or null. */
 Json entryWith(const Json &list, const char *member, const Json &value)
 {
     const auto found = std::ranges::find(list.items(), value, [member](const Json &entry) -> const Json & { return entry[member]; });
@@ -44,7 +43,6 @@ std::string reasonOf(const Json &entry)
     return downloadReason(entry["reason"].string("server_cannot_encode"));
 }
 
-/** `2.5`, without a fraction for a whole number. */
 std::string numberText(double value)
 {
     return Json(value).dump();
@@ -111,13 +109,11 @@ Json codecOf(const Json &choices, const Json &form)
     return entryWith(choices["codecs"], "codec", form["videoCodec"]);
 }
 
-/** The codec's rates for the chosen picture. */
 const Json &rateModesOf(const Json &codec, const Json &form)
 {
     return form["keepHdr"].boolean() ? codec["hdr"]["rateModes"] : codec["rateModes"];
 }
 
-/** The chosen rate mode, or the first one that the codec and the picture allow. */
 std::string rateModeOf(const Json &rateModes, const Json &form)
 {
     const Json chosen = entryWith(rateModes, "mode", form["rateMode"]);
@@ -138,7 +134,6 @@ std::string unavailable(const Json &entries, const char *hint)
     return entries.empty() || !firstAvailable(entries).isNull() ? hint : reasonOf(entries.at(0)) + '.';
 }
 
-/** Why the selection cannot be sent yet. */
 std::string problemOf(const Json &choices, const Json &form, const Json &rateModes, std::int64_t rateValue)
 {
     if (form["original"].boolean()) return {};

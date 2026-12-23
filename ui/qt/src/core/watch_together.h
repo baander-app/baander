@@ -11,7 +11,6 @@
 
 namespace baander::core {
 
-/** The client core's WatchTogether in Qt's types. */
 class WatchTogether : public QObject
 {
     Q_OBJECT

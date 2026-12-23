@@ -22,7 +22,7 @@ std::string presetsPath(const std::string &deviceId)
 
 std::unexpected<Failure> nameMissing()
 {
-    return std::unexpected(failure("name_missing", "Enter a name for the preset."));
+    return client::refused("name_missing", "Enter a name for the preset.");
 }
 
 } // namespace
@@ -193,10 +193,7 @@ void DownloadRequests::deletePreset(const Json &parameters, Done done)
 {
     const std::string deviceId = parameters["deviceId"].maybeString().value_or(deviceId_);
     const std::string presetId = parameters["presetId"].string();
-    ApiRequest request;
-    request.method = "DELETE";
-    request.path = presetsPath(deviceId) + '/' + percentEncoded(presetId);
-    send(std::move(request), [this, deviceId, presetId, done = std::move(done)](const ApiAnswer &answer) {
+    send(deleteRequest(presetsPath(deviceId) + '/' + percentEncoded(presetId)), [this, deviceId, presetId, done = std::move(done)](const ApiAnswer &answer) {
         if (!answer.ok() && answer.status != 404) return done(refused(answer, "Could not delete the preset. Try again."));
         presetDeleted(deviceId, presetId);
         done(Json());

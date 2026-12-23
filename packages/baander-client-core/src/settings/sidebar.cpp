@@ -89,7 +89,7 @@ Json homeSidebar(const std::string &mediaType)
 
 std::unexpected<Failure> refused(std::string sentence)
 {
-    return std::unexpected(failure("sidebar_item_invalid", std::move(sentence)));
+    return client::refused("sidebar_item_invalid", std::move(sentence));
 }
 
 } // namespace

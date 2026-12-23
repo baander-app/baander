@@ -2,6 +2,7 @@
 
 #include "baander/client/base/url.h"
 #include "baander/client/party/reasons.h"
+#include "baander/client/party/standing.h"
 
 #include <algorithm>
 #include <chrono>
@@ -15,7 +16,6 @@ namespace {
 
 constexpr milliseconds kSyncInterval{250};
 constexpr milliseconds kReportInterval{2'000};
-/** How long a failed load waits before it is tried again. */
 constexpr milliseconds kLoadRetry{5'000};
 
 /** A drift up to this many seconds is left alone. */
@@ -105,7 +105,7 @@ std::string PartyPlayback::artworkPath() const
 {
     const std::string item = client_.state()["currentItem"]["publicId"].string();
     if (!playsHere() || item.empty()) return {};
-    return "/api/party/sessions/" + percentEncoded(client_.sessionId()) + "/items/" + percentEncoded(item) + "/artwork";
+    return partyPath(client_.sessionId(), "/items/" + percentEncoded(item) + "/artwork");
 }
 
 // Whether the party plays here

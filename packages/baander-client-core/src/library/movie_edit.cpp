@@ -72,9 +72,7 @@ constexpr std::array kFields{
 
 std::string textOf(const Json &value)
 {
-    if (value.isNull()) return {};
-    const std::string text = value.isString() ? value.string() : value.dump();
-    return std::string(trimmed(text));
+    return std::string(trimmed(asText(value)));
 }
 
 } // namespace
