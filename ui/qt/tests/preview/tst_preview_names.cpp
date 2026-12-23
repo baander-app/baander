@@ -1,0 +1,471 @@
+#include "preview_installation.h"
+#include "preview_origin.h"
+
+#include "desktop/desktop_client.h"
+#include "desktop/desktop_live.h"
+
+#include <QTest>
+#include <QUuid>
+
+#include <algorithm>
+#include <map>
+#include <tuple>
+
+using namespace Qt::StringLiterals;
+using namespace baander;
+using client::Json;
+using preview_test::kTimeoutMs;
+
+namespace {
+
+/** An account that is signed in on the preview, with the names of its client. */
+struct Account
+{
+    Account(const QUrl &server, const QString &name)
+        : installation(server)
+        , signedIn(installation.signIn(name))
+        , live(installation.auth.get())
+        , names(installation.auth.get(), &live)
+    {}
+
+    client::NamedOutcome call(const char *name, Json parameters = Json::object())
+    {
+        std::optional<client::NamedOutcome> outcome;
+        const client::Connection running = names.registry().call(name, {.parameters = std::move(parameters)}, [&outcome](client::NamedOutcome answer) {
+            outcome = std::move(answer);
+        });
+        desktop_test::waitUntil([&] { return outcome.has_value(); }, kTimeoutMs);
+        if (!outcome) return std::unexpected(client::failure("no_answer", "There was no answer."));
+        return std::move(*outcome);
+    }
+
+    preview_test::Installation installation;
+    bool signedIn;
+    desktop::DesktopLive live;
+    desktop::DesktopClient names;
+};
+
+/** moc reads raw strings like code and misses the class when one holds two slashes or a digraph such as `<` before `%`. */
+QString text(const char *json) { return QString::fromUtf8(json); }
+
+Json json(const QString &text) { return client::Json::parse(text.toStdString()).value_or(Json()); }
+
+QByteArray reason(const client::NamedOutcome &outcome)
+{
+    if (outcome) return QByteArray::fromStdString(outcome->value.dump()).left(2000);
+    return QByteArray::fromStdString(outcome.error().code + ' ' + std::to_string(outcome.error().status) + ": " + outcome.error().message);
+}
+
+/** A name of this run, so that what an interrupted run has left is in nobody's way. */
+QString unique() { return u"qt-check-"_s + QUuid::createUuid().toString(QUuid::Id128).left(12); }
+
+} // namespace
+
+#define VERIFY_CALL(outcome) QVERIFY2((outcome).has_value(), reason(outcome).constData())
+
+/**
+ * The names of the client core against an isolated preview server: each state reads what the server
+ * really answers, and each change is made and taken back.
+ */
+class PreviewNamesTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        QUrl origin;
+        preview_test::openPreview(origin);
+        if (origin.isEmpty()) return;
+        member_ = std::make_unique<Account>(origin, u"user"_s);
+        administrator_ = std::make_unique<Account>(origin, u"admin"_s);
+        QVERIFY(member_->signedIn && administrator_->signedIn);
+
+        const auto first = [this](const QString &key, const char *name, const Json &parameters, const char *id = "publicId") {
+            const auto rows = member_->call(name, parameters);
+            if (rows && !rows->value["rows"].empty()) ids_[key] = QString::fromStdString(rows->value["rows"].at(0)[id].string());
+        };
+        first(u"song"_s, "library.songs", Json::object());
+        first(u"album"_s, "library.albums", Json::object());
+        first(u"artist"_s, "library.artists", Json::object());
+        first(u"movie"_s, "movies.list", Json::object());
+        first(u"person"_s, "people.list", Json::object());
+        first(u"franchise"_s, "movies.franchises", Json::object(), "collectionId");
+        first(u"series"_s, "series.list", Json::object());
+        if (ids_.contains(u"series"_s)) {
+            const auto series = member_->call("series.series", json(with(text(R"({"seriesId": "<series>"})"))));
+            VERIFY_CALL(series);
+            const Json &value = series->value["value"];
+            ids_[u"season"_s] = QString::fromStdString(value["opensAt"].string(value["tabs"].at(0)["key"].string()));
+            first(u"episode"_s, "series.episodes", json(with(text(R"({"seriesId": "<series>", "season": "<season>"})"))));
+        }
+    }
+
+    void cleanupTestCase()
+    {
+        member_.reset();
+        administrator_.reset();
+    }
+
+    /** `members` are those that a screen shows of each row, or of the value of a state that is `one` thing. */
+    void reads_data()
+    {
+        QTest::addColumn<QString>("parameters");
+        QTest::addColumn<QString>("members");
+        QTest::addColumn<bool>("isOne");
+        QTest::addColumn<bool>("administers");
+        const auto reads = [](bool isOne, bool administers) {
+            return [=](const char *name, const QString &members = {}, const QString &parameters = u"{}"_s) {
+                QTest::newRow(name) << parameters << members << isOne << administers;
+            };
+        };
+        const auto row = reads(false, false);
+        const auto one = reads(true, false);
+        const auto adminRow = reads(false, true);
+        const auto adminOne = reads(true, true);
+
+        row("library.albums", u"publicId title"_s);
+        row("library.artists", u"publicId name"_s);
+        row("library.genres", u"publicId name"_s);
+        row("library.songs", u"publicId title lengthText"_s);
+        one("library.song", u"publicId title facts lengthText"_s, text(R"({"publicId": "<song>"})"));
+        one("library.album", u"publicId title facts songs"_s, text(R"({"publicId": "<album>"})"));
+        one("library.artist", u"publicId name facts"_s, text(R"({"publicId": "<artist>"})"));
+        row("library.albumDuplicates", u"publicId title"_s, text(R"({"publicId": "<album>"})"));
+        row("library.timeline", u"label years"_s);
+        row("library.playlists", u"publicId name songsText"_s);
+        row("library.libraries", u"name"_s);
+        row("radio.starred");
+        row("recommendations.forYou", u"song"_s, text(R"({"limit": 12})"));
+        row("recommendations.bySource", u"key title items"_s);
+        row("activity.history", u"title playedAt"_s);
+        row("activity.periods", u"label items"_s, text(R"({"utcOffset": 60})"));
+        row("activity.recent", u"title openKind openId"_s, text(R"({"mediaType": "music", "limit": 6})"));
+        one("favorites.state", u"favorite"_s, text(R"({"kind": "song", "publicId": "<song>"})"));
+        row("favorites.songs", u"publicId title"_s);
+        row("favorites.albums", u"publicId title"_s);
+        row("favorites.artists", u"publicId name"_s);
+        row("favorites.movies", u"publicId title cardLine"_s);
+        one("search.music", u"artists albums songs"_s, text(R"({"q": "a"})"));
+        one("search.movies", u"movies people franchises collections"_s, text(R"({"q": "a"})"));
+
+        one("movies.discovery", u"recentlyAdded genres franchises"_s);
+        row("movies.list", u"publicId title cardLine playsVideoId"_s, text(R"({"watched": "all", "sort": "title_asc"})"));
+        one("movies.movie", u"publicId title detailLine playsVideoId videos"_s, text(R"({"movieId": "<movie>"})"));
+        row("movies.credits", u"name roleLine"_s, text(R"({"movieId": "<movie>"})"));
+        row("movies.recent", u"publicId title cardLine"_s);
+        row("movies.genres", u"slug name countText"_s);
+        row("movies.allGenres", u"slug name"_s);
+        row("movies.franchises", u"collectionId name countText"_s);
+        one("movies.franchise", u"name countText"_s, text(R"({"collectionId": <franchise>})"));
+        row("movies.collections", u"publicId name countText"_s);
+        row("movies.directors", u"publicId name countText"_s);
+        row("movies.people", u"publicId name countText"_s, text(R"({"q": "a"})"));
+        row("series.list", u"publicId name"_s);
+        row("series.libraries", u"name"_s);
+        one("series.series", u"publicId name tabs opensAt"_s, text(R"({"seriesId": "<series>"})"));
+        row("series.episodes", u"publicId displayName numberText"_s, text(R"({"seriesId": "<series>", "season": "<season>"})"));
+        row("series.credits", u"name roleLine"_s, text(R"({"seriesId": "<series>"})"));
+        one("series.episode", u"publicId displayName placeLine"_s, text(R"({"episodeId": "<episode>"})"));
+        row("series.episodeCredits", u"name roleLine"_s, text(R"({"episodeId": "<episode>"})"));
+        row("people.list", u"publicId name"_s);
+        one("people.person", u"publicId name facts creditKinds creditKind"_s, text(R"({"personId": "<person>"})"));
+        row("people.credits", u"title roleLine"_s, text(R"({"personId": "<person>", "kind": "movie"})"));
+        row("viewing.continueWatching", u"titleId title positionText"_s);
+        row("viewing.upNext", u"titleId title"_s);
+
+        row("settings.list", u"key"_s);
+        one("settings.themeMood", u"mood"_s);
+        one("settings.accentColor", u"color"_s);
+        one("settings.player", u"payload"_s);
+        one("settings.audio", u"payload"_s);
+        one("settings.layout", u"payload"_s);
+        row("account.passkeys");
+        row("account.connections");
+        row("devices.registered", u"publicId name"_s);
+        row("devices.signedIn");
+        row("devices.companions");
+        one("sidebar.sections", u"sections"_s, text(R"({"mediaType": "music"})"));
+        row("equalizer.profiles", u"publicId name"_s);
+        row("equalizer.outputs");
+
+        adminRow("admin.users", u"publicId label roleLabels"_s);
+        adminRow("admin.settings", u"key"_s);
+        adminOne("admin.userPermissions", u"createUsers"_s);
+        adminRow("admin.oauthClients", u"typeLabel authMethodLabel"_s);
+        adminRow("admin.loginBlocks");
+    }
+
+    void reads()
+    {
+        QFETCH(QString, parameters);
+        QFETCH(QString, members);
+        QFETCH(bool, isOne);
+        QFETCH(bool, administers);
+        const QString filled = with(parameters);
+        if (filled.contains(u'<')) QSKIP("The preview has nothing to ask this about.");
+        const auto answer = (administers ? administrator_ : member_)->call(QTest::currentDataTag(), json(filled));
+        VERIFY_CALL(answer);
+        const Json &rows = answer->value["rows"];
+        const bool showsRow = !isOne && !rows.empty();
+        const Json &shown = showsRow ? rows.at(0) : answer->value["value"].isObject() ? answer->value["value"] : answer->value;
+        if (qEnvironmentVariableIsSet("BAANDER_QT_SHOW_ANSWERS")) qInfo("%s", shown.dump().substr(0, 900).c_str());
+        if (!isOne && !showsRow && !members.isEmpty()) QSKIP("The preview has no rows of this.");
+        for (const QString &member : members.split(u' ', Qt::SkipEmptyParts)) {
+            QVERIFY2(shown.contains(member.toStdString()), qPrintable(member + u" is missing in "_s + QString::fromStdString(shown.dump()).left(2000)));
+        }
+    }
+
+    void anAdministratorManagesAUser()
+    {
+        const QString name = unique();
+        const auto created = administrator_->call("users.create", json(text(R"({"name": "%1", "email": "%1@baander.test", "password": "a long enough password", "roles": ["ROLE_USER"]})").arg(name)));
+        VERIFY_CALL(created);
+        ids_[u"user"_s] = QString::fromStdString(created->value["publicId"].string());
+        QVERIFY2(!ids_[u"user"_s].isEmpty(), reason(created).constData());
+        const auto remove = qScopeGuard([&] { std::ignore = administrator_->call("users.delete", json(with(text(R"({"publicId": "<user>"})")))); });
+        const auto row = [&] {
+            const auto users = administrator_->call("admin.users");
+            if (!users) return Json();
+            const auto &rows = users->value["rows"].items();
+            const auto found = std::ranges::find(rows, Json(ids_[u"user"_s].toStdString()), [](const Json &user) { return user["publicId"]; });
+            return found == rows.end() ? Json() : *found;
+        };
+        QCOMPARE(row()["name"].string(), name.toStdString());
+
+        const auto change = [&](const char *operation, const QString &parameters = text(R"({"publicId": "<user>"})")) {
+            return administrator_->call(operation, json(with(parameters)));
+        };
+        const Json settings = [&] {
+            const auto answer = change("admin.userSettings");
+            return answer ? answer->value["rows"] : Json();
+        }();
+        QVERIFY(!settings.empty());
+        const auto language = std::ranges::find_if(settings.items(), [](const Json &setting) { return setting["key"].string().contains("language") || setting["key"].string().contains("locale"); });
+        Json form = Json::object({{"user", row()}, {"name", name.toStdString() + " renamed"}, {"email", name.toStdString() + "@baander.test"}});
+        if (language != settings.items().end()) form.set("languageSetting", *language).set("language", (*language)["choice"]);
+        const auto renamed = administrator_->call("users.update", form);
+        VERIFY_CALL(renamed);
+        QCOMPARE(row()["name"].string(), name.toStdString() + " renamed");
+
+        const auto disabled = change("users.disable");
+        VERIFY_CALL(disabled);
+        const auto enabled = change("users.enable");
+        VERIFY_CALL(enabled);
+        const auto password = change("users.resetPassword", text(R"({"publicId": "<user>", "password": "another long password", "confirmation": "another long password"})"));
+        VERIFY_CALL(password);
+        const auto hosting = change("users.toggleHosting");
+        VERIFY_CALL(hosting);
+        const auto hostingAgain = change("users.toggleHosting");
+        VERIFY_CALL(hostingAgain);
+        QVERIFY(hosting->value["mayHost"] != hostingAgain->value["mayHost"]);
+
+        const auto access = change("admin.libraryAccess", text(R"({"userId": "<user>"})"));
+        VERIFY_CALL(access);
+        if (!access->value["rows"].empty()) {
+            Json library = access->value["rows"].at(0);
+            const bool granted = !library["granted"].boolean();
+            library.set("granted", granted);
+            const auto saved = administrator_->call("users.setLibraries", Json::object({{"userId", ids_[u"user"_s].toStdString()}, {"libraries", Json::array({library})}}));
+            VERIFY_CALL(saved);
+            const auto after = change("admin.libraryAccess", text(R"({"userId": "<user>"})"));
+            VERIFY_CALL(after);
+            QCOMPARE(after->value["rows"].at(0)["granted"].boolean(), granted);
+        }
+        const auto deleted = change("users.delete");
+        VERIFY_CALL(deleted);
+        QVERIFY(row().isNull());
+    }
+
+    void anAdministratorInvitesAGuestAndRegistersAnApp()
+    {
+        const auto guest = administrator_->call("users.createGuest", json(text(R"({"name": "%1", "expiry": "day", "libraries": []})").arg(unique())));
+        VERIFY_CALL(guest);
+        ids_[u"guest"_s] = QString::fromStdString(guest->value["user"]["publicId"].string());
+        QVERIFY2(!ids_[u"guest"_s].isEmpty(), reason(guest).constData());
+        const auto change = [this](const char *operation, const QString &parameters) { return administrator_->call(operation, json(with(parameters))); };
+        const auto extended = change("users.extendGuest", text(R"({"publicId": "<guest>", "expiry": "week"})"));
+        VERIFY_CALL(extended);
+        const auto renewed = change("users.renewSetupLink", text(R"({"publicId": "<guest>"})"));
+        VERIFY_CALL(renewed);
+        const auto deleted = change("users.delete", text(R"({"publicId": "<guest>"})"));
+        VERIFY_CALL(deleted);
+        QVERIFY(guest->value["user"].isObject() && renewed->value != guest->value);
+
+        const auto app = administrator_->call("oauthClients.create", Json::object({
+            {"name", unique().toStdString()}, {"type", "confidential"}, {"redirectUris", "https://app.baander.app/callback"}, {"authMethod", "client_secret_post"},
+        }));
+        VERIFY_CALL(app);
+        const Json id = Json::object({{"clientId", app->value["clientId"]}});
+        const auto rotated = administrator_->call("oauthClients.rotateSecret", id);
+        VERIFY_CALL(rotated);
+        QVERIFY(!rotated->value["clientSecret"].string().empty());
+        const auto revoked = administrator_->call("oauthClients.revoke", id);
+        VERIFY_CALL(revoked);
+    }
+
+    void aMemberChangesTheirSettings()
+    {
+        const auto mood = member_->call("settings.themeMood");
+        VERIFY_CALL(mood);
+        const auto savedMood = member_->call("settings.saveThemeMood", Json::object({{"mood", mood->value["value"]["mood"]}}));
+        VERIFY_CALL(savedMood);
+
+        const auto sidebar = member_->call("sidebar.sections", json(text(R"({"mediaType": "music"})")));
+        VERIFY_CALL(sidebar);
+        const Json sections = sidebar->value["value"]["sections"];
+        QVERIFY(!sections.empty());
+        const auto added = member_->call("sidebar.addItem", Json::object({{"sections", sections}, {"sectionId", sections.at(0)["id"]},
+            {"item", json(text(R"({"type": "page_link", "label": "Qt check", "icon": "music", "route": "/music/songs"})"))}}));
+        VERIFY_CALL(added);
+        const auto savedSidebar = member_->call("sidebar.save", Json::object({{"mediaType", "music"}, {"sections", added->value["sections"]}}));
+        VERIFY_CALL(savedSidebar);
+        const auto reset = member_->call("sidebar.reset", json(text(R"({"mediaType": "music"})")));
+        VERIFY_CALL(reset);
+        QVERIFY(!reset->value["sections"].empty());
+
+        const auto connection = member_->call("account.createConnection", json(text(R"({"name": "%1"})").arg(unique())));
+        VERIFY_CALL(connection);
+        const auto connections = member_->call("account.connections");
+        VERIFY_CALL(connections);
+        for (const Json &one : connections->value["rows"].items()) {
+            if (!one["name"].string().starts_with("qt-check-")) continue;
+            const auto revoked = member_->call("account.revokeConnection", Json::object({{"publicId", one["publicId"]}}));
+            VERIFY_CALL(revoked);
+        }
+    }
+
+    void aSoundProfileIsKeptOnTheServer()
+    {
+        const auto audio = member_->call("settings.audio");
+        VERIFY_CALL(audio);
+        const Json changed = [&] {
+            const auto answer = member_->call("equalizer.change", Json::object({{"settings", audio->value["payload"]}, {"change", Json::object({{"preset", "Rock"}})}}));
+            return answer ? answer->value["settings"] : Json();
+        }();
+        QVERIFY(changed.isObject());
+        const auto created = member_->call("equalizer.createProfile", Json::object({{"name", unique().toStdString()}, {"icon", "headphones"}, {"settings", changed}}));
+        VERIFY_CALL(created);
+        const Json id = created->value["publicId"];
+        const auto saved = member_->call("equalizer.saveProfile", Json::object({{"publicId", id}, {"baselineRevision", created->value["version"]}, {"settings", audio->value["payload"]}}));
+        VERIFY_CALL(saved);
+        const std::string name = unique().toStdString();
+        Json original = created->value;
+        const auto file = member_->call("equalizer.exportProfile", Json::object({{"profile", original.set("name", name)}, {"format", "baander"}}));
+        VERIFY_CALL(file);
+        const Json correction = "Preamp: -3 dB\nFilter 1: ON PK Fc 1000 Hz Gain -2 dB Q 1.41\n";
+        for (const Json &source : {file->value["text"], correction}) {
+            const auto imported = member_->call("equalizer.importProfile", Json::object({{"text", source}, {"name", name}}));
+            VERIFY_CALL(imported);
+            QCOMPARE(imported->value["name"].string(), name);
+            if (source == correction) {
+                const auto exported = member_->call("equalizer.exportProfile", Json::object({{"profile", imported->value}, {"format", "apo"}}));
+                VERIFY_CALL(exported);
+                QVERIFY2(exported->value["text"].string().contains("Fc 1000 Hz Gain -2 dB Q 1.41"), exported->value["text"].string().c_str());
+            }
+            const auto deleted = member_->call("equalizer.deleteProfile", Json::object({{"publicId", imported->value["publicId"]}}));
+            VERIFY_CALL(deleted);
+        }
+
+        const auto device = member_->call("devices.register", json(text(R"({"deviceId": "%1", "name": "%1"})").arg(QUuid::createUuid().toString(QUuid::WithoutBraces))));
+        VERIFY_CALL(device);
+        const Json deviceId = device->value["device"]["publicId"];
+        const auto assigned = member_->call("equalizer.assignOutput", Json::object({{"devicePublicId", deviceId}, {"outputKey", "check"}, {"label", "Check"}, {"profilePublicId", id}}));
+        VERIFY_CALL(assigned);
+        const auto removed = member_->call("equalizer.removeOutput", Json::object({{"publicId", assigned->value["publicId"]}}));
+        VERIFY_CALL(removed);
+        const auto renamed = member_->call("devices.rename", Json::object({{"publicId", deviceId}, {"name", "Qt check renamed"}}));
+        VERIFY_CALL(renamed);
+        const auto forgotten = member_->call("devices.forget", Json::object({{"publicId", deviceId}}));
+        VERIFY_CALL(forgotten);
+        const auto deleted = member_->call("equalizer.deleteProfile", Json::object({{"publicId", id}}));
+        VERIFY_CALL(deleted);
+    }
+
+    void aMemberKeepsFavorites()
+    {
+        for (const std::string kind : {"song", "album", "artist", "movie"}) {
+            const Json id = ids_[QString::fromStdString(kind)].toStdString();
+            const Json item = Json::object({{"kind", kind}, {"publicId", id}});
+            for (const bool favorite : {true, false}) {
+                Json change = item;
+                const auto set = member_->call("favorites.set", change.set("favorite", favorite));
+                VERIFY_CALL(set);
+                const auto state = member_->call("favorites.state", item);
+                VERIFY_CALL(state);
+                QCOMPARE(state->value["value"]["favorite"].boolean(!favorite), favorite);
+                const auto list = member_->call(("favorites." + kind + 's').c_str());
+                VERIFY_CALL(list);
+                QCOMPARE(std::ranges::contains(list->value["rows"].items(), id, [](const Json &row) { return row["publicId"]; }), favorite);
+            }
+        }
+    }
+
+    void aMemberMarksWhatTheyWatched()
+    {
+        const Json movie = Json::object({{"movieId", ids_[u"movie"_s].toStdString()}});
+        for (const bool watched : {true, false}) {
+            const auto set = member_->call("viewing.setWatched", Json::object({{"kind", "movie"}, {"publicId", movie["movieId"]}, {"watched", watched}}));
+            VERIFY_CALL(set);
+            const auto shown = member_->call("movies.movie", movie);
+            VERIFY_CALL(shown);
+            QCOMPARE(shown->value["value"]["watched"].boolean(!watched), watched);
+        }
+        if (!ids_.contains(u"episode"_s)) QSKIP("The preview has no episodes.");
+        const Json series = Json::object({{"seriesId", ids_[u"series"_s].toStdString()}});
+        const auto watchedEpisodes = [&]() -> std::int64_t {
+            const auto shown = member_->call("series.series", series);
+            return shown ? shown->value["value"]["seasons"].at(0)["watchedCount"].integer(-1) : -1;
+        };
+        const std::int64_t before = watchedEpisodes();
+        QVERIFY(before >= 0);
+        Json mark = Json::object({{"kind", "episode"}, {"publicId", ids_[u"episode"_s].toStdString()}});
+        const auto set = member_->call("viewing.setWatched", mark.set("watched", true));
+        VERIFY_CALL(set);
+        QCOMPARE(watchedEpisodes(), before + 1);
+        const auto unset = member_->call("viewing.setWatched", mark.set("watched", false));
+        VERIFY_CALL(unset);
+        QCOMPARE(watchedEpisodes(), before);
+    }
+
+    void aCollectionOfMovies()
+    {
+        const auto movies = administrator_->call("movies.list", json(text(R"({"watched": "all"})")));
+        VERIFY_CALL(movies);
+        const Json rows = movies->value["rows"];
+        if (rows.size() < 2) QSKIP("The preview has fewer than two movies.");
+        const auto created = administrator_->call("movies.createCollection", json(text(R"({"name": "%1"})").arg(unique())));
+        VERIFY_CALL(created);
+        const Json id = created->value["publicId"];
+        for (const std::size_t i : {0, 1}) {
+            const auto added = administrator_->call("movies.addToCollection", Json::object({{"collectionId", id}, {"movieId", rows.at(i)["publicId"]}}));
+            VERIFY_CALL(added);
+        }
+        const auto collection = administrator_->call("movies.collection", Json::object({{"collectionId", id}}));
+        VERIFY_CALL(collection);
+        QCOMPARE(collection->value["rows"].size(), std::size_t(2));
+        const Json order = Json::array({rows.at(1)["publicId"], rows.at(0)["publicId"]});
+        const auto ordered = administrator_->call("movies.orderCollection", Json::object({{"collectionId", id}, {"revision", collection->value["value"]["revision"]}, {"movieIds", order}}));
+        VERIFY_CALL(ordered);
+        const auto refused = administrator_->call("movies.orderCollection", Json::object({{"collectionId", id}, {"revision", collection->value["value"]["revision"]}, {"movieIds", order}}));
+        QVERIFY(!refused.has_value());
+        QCOMPARE(refused.error().message, std::string("This collection changed. Reload it before changing its order."));
+        const auto deleted = administrator_->call("movies.deleteCollection", Json::object({{"collectionId", id}}));
+        VERIFY_CALL(deleted);
+    }
+
+private:
+    /** Puts the ids of what the preview has in the place of `<song>` and the like. */
+    QString with(QString text) const
+    {
+        for (const auto &[key, id] : ids_) text.replace(u'<' + key + u'>', id);
+        return text;
+    }
+
+    std::unique_ptr<Account> member_;
+    std::unique_ptr<Account> administrator_;
+    std::map<QString, QString> ids_;
+};
+
+QTEST_GUILESS_MAIN(PreviewNamesTest)
+#include "tst_preview_names.moc"

@@ -426,6 +426,11 @@ make exec cmd="php bin/console app:e2e:ingest-video /storage/media/qt-check QtCh
 make exec cmd="php bin/console app:library:member:grant user@baander.test qt-check"
 ```
 
+`tst_preview_names` asks the preview for the client core's states by name and checks the members that a screen shows
+of each answer; a state without rows is skipped. It also makes changes and takes them back: a user, a guest, an OAuth
+client, the theme, the sidebar, an API connection, a sound profile with a device, favorites, watched marks and a movie
+collection. With `BAANDER_QT_SHOW_ANSWERS=1` it prints the first row of each answer.
+
 `ui/qt/build` is the build directory. Git ignores it, and the Docker build context leaves out all of `ui/qt`.
 
 ## FFmpeg and libmpv

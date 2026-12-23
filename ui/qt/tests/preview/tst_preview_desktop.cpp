@@ -1,6 +1,5 @@
+#include "preview_installation.h"
 #include "preview_origin.h"
-
-#include "../desktop/desktop_test_helpers.h"
 
 #include "app/app_controller.h"
 #include "desktop/desktop_api.h"
@@ -19,25 +18,17 @@ using namespace Qt::StringLiterals;
 using namespace baander;
 using namespace baander::desktop;
 using namespace desktop_test;
+using preview_test::kTimeoutMs;
 using preview_test::openPreview;
 
 namespace {
 
-constexpr int kTimeoutMs = 20'000;
 const QString kFilm = u"Qt Check Film"_s;
 
-/** One installation of the desktop client, signed in with its own key and data directory. */
-struct Installation : Fixture {
-    std::unique_ptr<DesktopAuthController> auth;
-
-    explicit Installation(const QUrl &server)
-    {
-        setServerUrl(server.toString());
-        auth = controller();
-    }
-
-    /** The preview's accounts have their name as the password. */
-    bool signIn(const QString &name = u"user"_s) { return login(*auth, name + u"@baander.test"_s, name); }
+/** An installation that asks the server directly as well. */
+struct Installation : preview_test::Installation
+{
+    using preview_test::Installation::Installation;
 
     core::ApiResponse request(const QByteArray &method, const QString &path, const QJsonObject &body = {})
     {
