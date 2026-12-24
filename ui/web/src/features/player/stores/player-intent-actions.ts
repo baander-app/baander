@@ -1,17 +1,34 @@
 import { toast } from 'sonner'
 import { playsOutsideSession, requestPlayback, VOLUME_REPORT_WAIT_MS, type PlaybackIntent } from '@/features/session/services/playback-execution'
-import type { PlayerState, PlayerRuntimeActions, PlayerSliceContext, Track } from './player-types'
+import { partyHoldsPlayers } from '@/features/party/services/party-playback-hold'
+import { capturePrincipal } from '@/shared/live/ownership'
+import type { ClearedQueue, PlayerState, PlayerRuntimeActions, PlayerSliceContext, Track } from './player-types'
 import { normalizePlayerPreferences, shownVolume } from './player-preferences-slice'
+import { getCurrentTime } from './player-time-tracker'
 
 export function musicNavigation(state: PlayerState) {
   return { shuffle: state.shuffle, repeat: state.repeat, shuffleBag: state.shuffleBag,
     unavailablePublicIds: state.queue.filter(track => track.available === false).map(track => track.publicId) }
 }
 
-export function createPlayerIntentActions({ get, commit }: PlayerSliceContext, runtime: PlayerRuntimeActions): Partial<PlayerRuntimeActions> {
+const isSameQueue = (first: Track[], second: Track[]) =>
+  first.length === second.length && first.every((track, index) => track.publicId === second[index].publicId)
+
+/** What is left of a cleared queue once the player shows `queue`. */
+export function followClearedQueue(cleared: ClearedQueue | null, queue: Track[]): ClearedQueue | null {
+  if (!cleared) return null
+  if (!queue.length) return cleared.stage === 'clearing' ? { ...cleared, stage: 'empty' } : cleared
+  // While the device has yet to empty its queue, the same tracks may be shown again.
+  return cleared.stage === 'clearing' && isSameQueue(queue, cleared.queue) ? cleared : null
+}
+
+export function createPlayerIntentActions({ get, commit }: PlayerSliceContext, runtime: PlayerRuntimeActions): Partial<PlayerRuntimeActions> & Pick<PlayerState, 'undoClearQueue'> {
   let mutedVolume: number | undefined
   let volumeWait: ReturnType<typeof setTimeout> | undefined
+  let lastClear = 0
   const submit = (intent: PlaybackIntent, onFailure?: () => void) => {
+    // Something else is to play, so an emptied queue is only its beginning.
+    if (intent.action === 'load' && get().clearedQueue?.stage === 'clearing') commit({ clearedQueue: null })
     requestPlayback(intent).catch((error: unknown) => {
       onFailure?.()
       toast.error('Playback request failed', {
@@ -43,6 +60,14 @@ export function createPlayerIntentActions({ get, commit }: PlayerSliceContext, r
     if (!track || track.available === false) return
     submit({ action: 'load', media: { kind: 'song', publicId: track.publicId },
       queue: queue.map(item => item.publicId), currentTrackIndex: index, position, desiredState })
+  }
+  const queueToRestore = (): ClearedQueue | null => {
+    const { queue, currentIndex, currentTrack, isPlaying } = get()
+    if (!queue.length) return null
+    // While a party's song plays here, the position and state shown are the party's.
+    const isKnown = currentTrack && currentTrack.available !== false && !partyHoldsPlayers('song')
+    return { stage: 'clearing', queue, currentIndex: Math.max(0, currentIndex), owner: capturePrincipal(),
+      ...(isKnown ? { playback: { position: Math.max(0, getCurrentTime()), desiredState: isPlaying ? 'playing' as const : 'paused' as const } } : {}) }
   }
   const occurrenceAt = (queue: Track[], index: number) => queue.slice(0, index).filter(track => track.publicId === queue[index].publicId).length
   const playTrack = (track: Track, requestedQueue?: Track[]) => {
@@ -77,7 +102,22 @@ export function createPlayerIntentActions({ get, commit }: PlayerSliceContext, r
       const selected = Number.isInteger(index) ? Math.max(0, Math.min(queue.length - 1, index)) : 0
       load(queue, selected, Number.isFinite(position) ? Math.max(0, position) : 0, 'paused')
     },
-    clearQueue: () => submit({ action: 'queue', operation: { type: 'clear' } }),
+    clearQueue: () => {
+      const clear = ++lastClear
+      // The second of two clears finds the queue half gone.
+      if (get().queue.length && get().clearedQueue?.stage !== 'clearing') commit({ clearedQueue: queueToRestore() })
+      submit({ action: 'queue', operation: { type: 'clear' } }, () => {
+        if (clear === lastClear && get().clearedQueue?.stage === 'clearing') commit({ clearedQueue: null })
+      })
+    },
+    undoClearQueue: () => {
+      const { clearedQueue } = get()
+      if (clearedQueue?.stage !== 'empty') return
+      commit({ clearedQueue: { ...clearedQueue, stage: 'undoing' } })
+      const { queue, currentIndex, playback } = clearedQueue
+      submit({ action: 'queue', operation: { type: 'restore', tracks: queue.map(track => track.publicId), currentTrackIndex: currentIndex, playback } },
+        () => { if (get().clearedQueue?.stage === 'undoing') commit({ clearedQueue }) })
+    },
     addToQueue: track => {
       if (track.available === false) return
       submit({ action: 'queue', operation: { type: 'append', tracks: [track.publicId] } })

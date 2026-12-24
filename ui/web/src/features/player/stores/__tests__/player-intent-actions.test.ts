@@ -1,7 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { toast } from 'sonner'
-import { registerOutsideSession, registerPlaybackIntentHandler, VOLUME_REPORT_WAIT_MS } from '@/features/session/services/playback-execution'
+import { registerOutsideSession, registerPlaybackIntentHandler, VOLUME_REPORT_WAIT_MS, type PlaybackIntent } from '@/features/session/services/playback-execution'
+import { setPartyPlaybackHold } from '@/features/party/services/party-playback-hold'
+import { synchronizeOwnership } from '@/shared/live/ownership'
 import { shownVolume, usePlayerStore, type Track } from '../player-store'
+import { updateTime } from '../player-time-tracker'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
@@ -55,6 +58,147 @@ describe('player user intent', () => {
     unregister = registerPlaybackIntentHandler(handle)
     usePlayerStore.getState().clearQueue()
     expect(handle).toHaveBeenCalledExactlyOnceWith({ action: 'queue', operation: { type: 'clear' } })
+  })
+
+  describe('a cleared queue', () => {
+    const settle = () => new Promise(resolve => setTimeout(resolve))
+    const accept = () => {
+      const handle = vi.fn<(intent: PlaybackIntent) => Promise<void>>(async () => {})
+      unregister = registerPlaybackIntentHandler(handle)
+      return { handle, submitted: () => handle.mock.calls.map(([intent]) => intent) }
+    }
+    const clear = { action: 'queue', operation: { type: 'clear' } }
+    const restore = (playback?: object) => ({ action: 'queue', operation: { type: 'restore', tracks: ['first', 'second'], currentTrackIndex: 1, playback } })
+    const observeQueue = (queue: Track[]) => usePlayerStore.getState().runtimeActions.observePlaybackState({ queue })
+    const stage = () => usePlayerStore.getState().clearedQueue?.stage
+
+    beforeEach(() => {
+      usePlayerStore.setState({ clearedQueue: null, currentIndex: 1, currentTrack: tracks[1], isPlaying: true })
+      updateTime(42)
+    })
+
+    it('comes back where it was, once the player shows that it is empty', async () => {
+      const { submitted } = accept()
+      usePlayerStore.getState().clearQueue()
+      usePlayerStore.getState().undoClearQueue()
+      expect(stage()).toBe('clearing')
+      observeQueue([...tracks])
+      expect(stage()).toBe('clearing')
+      observeQueue([])
+      expect(stage()).toBe('empty')
+      updateTime(0)
+      usePlayerStore.getState().undoClearQueue()
+      usePlayerStore.getState().undoClearQueue()
+      expect(submitted()).toEqual([clear, restore({ position: 42, desiredState: 'playing' })])
+      observeQueue([...tracks])
+      expect(usePlayerStore.getState().clearedQueue).toBeNull()
+    })
+
+    it('comes back as it was before the first of two clears', async () => {
+      const { submitted } = accept()
+      usePlayerStore.getState().clearQueue()
+      usePlayerStore.setState({ isPlaying: false })
+      usePlayerStore.getState().clearQueue()
+      observeQueue([])
+      usePlayerStore.getState().clearQueue()
+      usePlayerStore.getState().undoClearQueue()
+      expect(submitted()).toEqual([clear, clear, clear, restore({ position: 42, desiredState: 'playing' })])
+    })
+
+    it('comes back paused when it was', () => {
+      const { submitted } = accept()
+      usePlayerStore.setState({ isPlaying: false })
+      usePlayerStore.getState().clearQueue()
+      observeQueue([])
+      usePlayerStore.getState().undoClearQueue()
+      expect(submitted()).toEqual([clear, restore({ position: 42, desiredState: 'paused' })])
+    })
+
+    it('comes back without its music when its track cannot play', () => {
+      const { submitted } = accept()
+      usePlayerStore.setState({ currentTrack: { ...tracks[1], available: false }, isPlaying: false })
+      usePlayerStore.getState().clearQueue()
+      observeQueue([])
+      usePlayerStore.getState().undoClearQueue()
+      expect(submitted()).toEqual([clear, restore()])
+    })
+
+    it('comes back without its music when a party played, whose position and state the player shows', () => {
+      onTestFinished(() => setPartyPlaybackHold(null))
+      const { submitted } = accept()
+      setPartyPlaybackHold({ partyId: 'partyJam0000000000001', takes: 'song' })
+      usePlayerStore.getState().clearQueue()
+      observeQueue([])
+      setPartyPlaybackHold(null)
+      usePlayerStore.getState().undoClearQueue()
+      expect(submitted()).toEqual([clear, restore()])
+    })
+
+    it('is not offered when the server refuses to clear it', async () => {
+      unregister = registerPlaybackIntentHandler(async () => { throw new Error('Not now.') })
+      usePlayerStore.getState().clearQueue()
+      await settle()
+      observeQueue([])
+      expect(usePlayerStore.getState().clearedQueue).toBeNull()
+      expect(toast.error).toHaveBeenCalledOnce()
+    })
+
+    it('is offered when only the second of two clears is carried out', async () => {
+      const { handle } = accept()
+      handle.mockRejectedValueOnce(new Error('Not now.'))
+      usePlayerStore.getState().clearQueue()
+      usePlayerStore.getState().clearQueue()
+      await settle()
+      observeQueue([])
+      expect(usePlayerStore.getState().clearedQueue).toMatchObject({ stage: 'empty', queue: tracks, currentIndex: 1 })
+    })
+
+    it('is not offered when something else was chosen before it was empty', () => {
+      accept()
+      usePlayerStore.getState().clearQueue()
+      usePlayerStore.getState().playTrack(tracks[0], [tracks[0]])
+      observeQueue([])
+      expect(usePlayerStore.getState().clearedQueue).toBeNull()
+
+      observeQueue(tracks)
+      usePlayerStore.getState().clearQueue()
+      observeQueue([tracks[0]])
+      expect(usePlayerStore.getState().clearedQueue).toBeNull()
+    })
+
+    it('can be put back again after an attempt that failed', async () => {
+      const { handle } = accept()
+      usePlayerStore.getState().clearQueue()
+      observeQueue([])
+      handle.mockRejectedValueOnce(new Error('Not now.'))
+      usePlayerStore.getState().undoClearQueue()
+      expect(stage()).toBe('undoing')
+      await settle()
+      expect(stage()).toBe('empty')
+    })
+
+    it('gives way to another queue, also while it is put back', async () => {
+      const { handle } = accept()
+      usePlayerStore.getState().clearQueue()
+      observeQueue([])
+      handle.mockRejectedValueOnce(new Error('Not now.'))
+      usePlayerStore.getState().undoClearQueue()
+      observeQueue([tracks[0]])
+      await settle()
+      expect(usePlayerStore.getState().clearedQueue).toBeNull()
+    })
+
+    it('is not offered to another member, also after an attempt that failed', async () => {
+      const { handle } = accept()
+      usePlayerStore.getState().clearQueue()
+      observeQueue([])
+      handle.mockRejectedValueOnce(new Error('Playback account or runtime changed.'))
+      usePlayerStore.getState().undoClearQueue()
+      synchronizeOwnership('somebody-else')
+      expect(usePlayerStore.getState().clearedQueue).toBeNull()
+      await settle()
+      expect(usePlayerStore.getState().clearedQueue).toBeNull()
+    })
   })
 
   it('keeps rapid additions as separate operations instead of stale queue replacements', () => {

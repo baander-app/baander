@@ -6,7 +6,8 @@ import { withNoopGuard } from '@/shared/stores/with-noop-guard'
 import { createPlayerQueueSlice } from './player-queue-slice'
 import { createPlayerPlaybackSlice } from './player-playback-slice'
 import { createPlayerPreferencesSlice, normalizePlayerPreferences } from './player-preferences-slice'
-import { createPlayerIntentActions } from './player-intent-actions'
+import { isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
+import { createPlayerIntentActions, followClearedQueue } from './player-intent-actions'
 import { generateShuffleBag } from './player-queue-navigation'
 import type { PlayerState, PersistedPlayerState, PlayerRuntimeActions } from './player-types'
 
@@ -16,11 +17,12 @@ export { generateShuffleBag, resolveNextIndex } from './player-queue-navigation'
 export { shownVolume } from './player-preferences-slice'
 
 const createPlayerState: StateCreator<PlayerState> = (set, get) => {
-  const commit = (patch: Partial<PlayerState>) => set(patch)
+  const commit = (patch: Partial<PlayerState>) =>
+    set(patch.queue ? { clearedQueue: followClearedQueue(get().clearedQueue, patch.queue), ...patch } : patch)
   const context = { get: () => ({ ...get(), ...get().runtimeActions }), commit }
   const slices = { ...createPlayerQueueSlice(context), ...createPlayerPlaybackSlice(context), ...createPlayerPreferencesSlice(context) }
   const runtimeActions = Object.fromEntries(Object.entries(slices).filter(([, value]) => typeof value === 'function')) as unknown as PlayerRuntimeActions
-  return { ...slices, runtimeActions, ...createPlayerIntentActions({ get, commit }, runtimeActions) }
+  return { ...slices, clearedQueue: null, runtimeActions, ...createPlayerIntentActions({ get, commit }, runtimeActions) }
 }
 
 function persistedPlayerState(state: PlayerState): PersistedPlayerState {
@@ -45,6 +47,11 @@ export const usePlayerStore = create<PlayerState>()(withStoreDebug('player', per
       shuffleBag: preferences.shuffle ? generateShuffleBag(queue.length, currentIndex) : [] }
   },
 })))
+
+subscribeOwnership(() => {
+  const { clearedQueue } = usePlayerStore.getState()
+  if (clearedQueue && !isCurrentOwnership(clearedQueue.owner)) usePlayerStore.setState({ clearedQueue: null })
+})
 
 /** Read state outside React; mutate it through the named transition actions. */
 export function getPlayerSnapshot(): PlayerState {

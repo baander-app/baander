@@ -16,6 +16,7 @@ import { VideoPlaybackRuntime } from '@/features/catalog/components/VideoPlaybac
 import { PartyRuntime } from '@/features/party/components/PartyRuntime'
 import { useContextPanelSelection } from '../hooks/use-context-panel-selection'
 import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
+import { useClearedQueueOffer } from '@/features/player/hooks/use-cleared-queue-offer'
 import { useElectronPlaybackIpc } from '@/shared/hooks/use-electron-playback-ipc'
 import { useMediaShortcuts } from '../hooks/use-media-shortcuts'
 import { KeyboardShortcutsHelp } from '@/shared/components/keyboard-shortcuts-help'
@@ -58,6 +59,7 @@ export function AppShell() {
   useRadioAudio()
   useMediaSession()
   useContextPanelSelection()
+  useClearedQueueOffer()
 
   const toggleHelp = useCallback(() => setHelpOpen((o) => !o), [])
 

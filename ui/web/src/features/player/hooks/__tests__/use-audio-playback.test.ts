@@ -3,7 +3,7 @@ import type { PlaybackCommandResource, PlaybackSnapshotResource } from '@/shared
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { getCurrentTime, subscribe as subscribeToTime, updateTime } from '../../stores/player-time-tracker'
 import { noteStreamRetryAfter } from '../../services/stream-retry-after'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
 import { renderHook as renderBaseHook, act, cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { reapplyAllEqState } from '@/features/equalizer/stores/eq-reapply'
 import { audioService } from '@/features/player/services/audio-service'
@@ -335,6 +335,44 @@ describe('useAudioPlayback', () => {
     fireEvent.keyDown(slider, { key: 'End' })
     expect(request).toHaveBeenCalledExactlyOnceWith({ action: 'seek', position: 240 })
     stop()
+  })
+
+  it.each([
+    ['a film', () => {}],
+    ['a party', () => { setPartyPlaybackHold({ partyId: 'partyJam0000000000001', takes: 'song' }) }],
+  ])('shows how the queue changes beside %s in this tab, and nothing else of the session', async (beside, begin) => {
+    onTestFinished(() => setPartyPlaybackHold(null))
+    seedQueue(1, 2)
+    usePlayerStore.setState({ duration: 999, isPlaying: true })
+    updateTime(33)
+    begin()
+    const { client, snapshot } = renderController({ activeIncarnationId: 'local', queue: ['t0', 't1'], currentTrackIndex: 1,
+      media: beside === 'a film' ? { kind: 'video', publicId: 'film' } : { kind: 'song', publicId: 't1' } })
+    const change = (queue: string[], currentTrackIndex: number) => act(async () => {
+      client.setQueryData(PLAYBACK_SESSION_KEY, { ...snapshot, queue, currentTrackIndex })
+    })
+    await change([], 0)
+    await waitFor(() => expect(usePlayerStore.getState()).toMatchObject({ queue: [], currentTrack: null }))
+    liveness.catalog.mockResolvedValue({ data: ['t0', 't1'].map(publicId => ({ publicId, title: `Title ${publicId}`, available: true, length: 240 })) })
+    await change(['t0', 't1'], 1)
+    await waitFor(() => expect(usePlayerStore.getState().currentTrack).toMatchObject({ publicId: 't1', title: 'Title t1' }))
+    expect(usePlayerStore.getState()).toMatchObject({ duration: 999, isPlaying: true })
+    expect(getCurrentTime()).toBe(33)
+  })
+
+  it('names the songs that came to the queue beside a party which ended before their titles arrived', async () => {
+    onTestFinished(() => setPartyPlaybackHold(null))
+    seedQueue(1, 2)
+    setPartyPlaybackHold({ partyId: 'partyJam0000000000001', takes: 'song' })
+    let answer!: (value: unknown) => void
+    liveness.catalog.mockReturnValue(new Promise(resolve => { answer = resolve }))
+    const { client, snapshot } = renderController({ activeIncarnationId: 'local', queue: ['t0', 't1'], currentTrackIndex: 1,
+      media: { kind: 'song', publicId: 't1' } })
+    await act(async () => { client.setQueryData(PLAYBACK_SESSION_KEY, { ...snapshot, queue: ['t0', 't1', 'new'] }) })
+    await waitFor(() => expect(usePlayerStore.getState().queue).toHaveLength(3))
+    act(() => setPartyPlaybackHold(null))
+    await act(async () => { answer({ data: [{ publicId: 'new', title: 'Named', available: true, length: 240 }] }) })
+    expect(usePlayerStore.getState().queue[2]).toMatchObject({ publicId: 'new', title: 'Named' })
   })
 
   it('uses the remote duration for a footer seek click', async () => {

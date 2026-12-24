@@ -17,6 +17,8 @@ export interface ShortcutDependencies {
   toggleRepeat: () => void
   toggleMute: () => void
   clearQueue: () => void
+  canUndoClearQueue: () => boolean
+  undoClearQueue: () => void
   getCurrentTrack: () => {
     publicId: string
     albumPublicId?: string
@@ -221,13 +223,19 @@ export function createShortcutDefinitions(deps: ShortcutDependencies): ShortcutE
     {
       id: 'panel.clear-queue',
       category: ShortcutCategory.Queue,
-      keys: { mac: 'C', default: 'C' },
+      keys: { mac: 'Cmd+Backspace', default: 'Ctrl+Backspace' },
       description: 'Clear queue',
-      matches: (e) => e.key === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey,
-      action: () => {
-        deps.clearQueue()
-        // Toast is shown by the caller (hook)
-      },
+      matches: (e) => e.key === 'Backspace' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.repeat,
+      action: () => deps.clearQueue(),
+    },
+    {
+      id: 'panel.undo-clear-queue',
+      category: ShortcutCategory.Queue,
+      keys: { mac: 'Cmd+Z', default: 'Ctrl+Z' },
+      description: 'Undo clearing the queue',
+      matches: (e) => e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey,
+      action: () => deps.undoClearQueue(),
+      enabled: () => deps.canUndoClearQueue(),
     },
 
     // ── General ──

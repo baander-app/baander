@@ -97,6 +97,8 @@ export type PlaybackQueueOperation =
   | { type: 'append'; tracks: string[] }
   | { type: 'insert'; tracks: string[]; afterPublicId: string | null; afterOccurrence?: number }
   | { type: 'remove'; publicId: string; occurrence?: number }
+  /** Puts a cleared queue back. Its music goes on as `playback` says, unless something else plays by then. */
+  | { type: 'restore'; tracks: string[]; currentTrackIndex: number; playback?: { position: number; desiredState: 'playing' | 'paused' } }
   | { type: 'reorder'; publicId: string; occurrence?: number; beforePublicId: string | null; beforeOccurrence?: number }
 
 const adapters = new Map<'song' | 'video', PlaybackExecutionAdapter>()

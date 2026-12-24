@@ -12,7 +12,7 @@ import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shar
 import { getDeviceId, getDeviceName } from '../utils/device-id'
 import { parsePlaybackSnapshot } from './playback-protocol'
 import { isStoppedRemoteForVideoResume, matchesEpisodeAdvance, matchesVideoEndPause } from './video-playback-guards'
-import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackIntentRefused, PlaybackPreparationAbandoned, registerPlaybackIntentHandler, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
+import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackIntentRefused, PlaybackPreparationAbandoned, playsOutsideSession, registerPlaybackIntentHandler, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
 import { PlaybackLocalRecovery, type LocalRecoveryState, type RecoveryEndpoint } from './playback-local-recovery'
 import type { PlaybackRecoveryCheckpoint, PlaybackRecoveryRecord } from './playback-recovery-store'
 import { PlaybackCommandRunner, type PlaybackAcknowledgement } from './playback-command-runner'
@@ -21,7 +21,7 @@ import { playbackPageId } from './playback-page-identity'
 import { CLOSE_REPORT_PATH, PlaybackCloseReporter } from './playback-close-reporter'
 import { observePlaybackDate, playbackClock } from './playback-clock'
 import { MediaCompatibilityError } from '@/features/player/services/media-delivery'
-import { routeIntentToParty } from '@/features/party/services/party-playback-hold'
+import { partyPlaysHere, routeIntentToParty } from '@/features/party/services/party-playback-hold'
 
 type RequestResult = NonNullable<PlaybackSnapshotResource['requestResult']>
 type TransferResult = NonNullable<PlaybackSnapshotResource['transferResult']>
@@ -889,6 +889,7 @@ export class PlaybackSessionCoordinator {
         return
       }
       if (intent.action === 'next' || intent.action === 'previous') intent = this.navigate(intent)
+      if (intent.action === 'queue' && 'operation' in intent && intent.operation.type === 'restore') intent = this.restoreQueue(intent.operation)
       let rowVideoLoad = false
       let abandon: AbortSignal | undefined
       if (intent.action === 'load') {
@@ -915,7 +916,9 @@ export class PlaybackSessionCoordinator {
       }
       if (intent.action === 'queue' && 'operation' in intent) {
         intent = this.editQueue(intent.operation)
-        if (intent.action === 'queue' && 'queue' in intent && intent.queue.length === 0) await this.executeIntent({ action: 'stop' })
+        // The queue holds no videos, so one that plays goes on.
+        const isVideo = this.snapshot.media?.kind === 'video'
+        if (intent.action === 'queue' && 'queue' in intent && intent.queue.length === 0 && !isVideo) await this.executeIntent({ action: 'stop' })
       }
       if (intent.action === 'load' && intent.media.kind === 'song' && intent.queue === undefined) {
         const queue = [...this.snapshot.queue]
@@ -1101,6 +1104,15 @@ export class PlaybackSessionCoordinator {
         this.refreshRequests()
       })
     }
+  }
+
+  private restoreQueue({ tracks, currentTrackIndex, playback }: Extract<PlaybackQueueOperation, { type: 'restore' }>): PlaybackIntent {
+    const { media, desiredState } = this.snapshot!
+    const isVideoOpen = media?.kind === 'video' && desiredState !== 'stopped'
+    if (!playback || isVideoOpen || playsOutsideSession() || partyPlaysHere()) {
+      return { action: 'queue', queue: tracks, currentTrackIndex }
+    }
+    return { action: 'load', media: { kind: 'song', publicId: tracks[currentTrackIndex] }, queue: tracks, currentTrackIndex, ...playback }
   }
 
   private editQueue(operation: PlaybackQueueOperation): PlaybackIntent {

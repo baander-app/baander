@@ -4,7 +4,6 @@ import { shownVolume, usePlayerStore } from '@/features/player/stores/player-sto
 import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useLyricsFullscreenStore } from '@/features/layout/stores/lyrics-fullscreen-store'
-import { toast } from 'sonner'
 import {
   registerShortcut,
   clearRegistry,
@@ -61,6 +60,8 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
       toggleRepeat: () => usePlayerStore.getState().toggleRepeat(),
       toggleMute: () => usePlayerStore.getState().toggleMute(),
       clearQueue: () => usePlayerStore.getState().clearQueue(),
+      canUndoClearQueue: () => usePlayerStore.getState().clearedQueue !== null,
+      undoClearQueue: () => usePlayerStore.getState().undoClearQueue(),
       getCurrentTrack: () => usePlayerStore.getState().currentTrack,
 
       // Context panel store
@@ -109,11 +110,6 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
         if (entry.matches(e) && (entry.enabled?.() ?? true)) {
           e.preventDefault()
           entry.action?.(e)
-
-          // Show toast for clear queue
-          if (entry.id === 'panel.clear-queue') {
-            toast.success('Queue cleared')
-          }
           return
         }
       }

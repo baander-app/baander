@@ -6,6 +6,7 @@ import {
   DialogContent,
   DialogTitle,
 } from '@/shared/components/ui/dialog'
+import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
@@ -148,6 +149,7 @@ const RemoveButton = styled.button`
 `
 
 export function QueueModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useTranslation()
   const queue = usePlayerStore((s) => s.queue)
   const currentTrack = usePlayerStore((s) => s.currentTrack)
   const removeFromQueue = usePlayerStore((s) => s.removeFromQueue)
@@ -163,7 +165,7 @@ export function QueueModal({ open, onClose }: { open: boolean; onClose: () => vo
             <span>Queue</span>
           </DialogTitle>
           <HeaderActions>
-            <TrackCount>{queue.length} tracks</TrackCount>
+            <TrackCount>{t('catalog.trackCount', { count: queue.length })}</TrackCount>
             <ClearButton onClick={() => { clearQueue(); onClose() }}>
               Clear
             </ClearButton>

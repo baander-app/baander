@@ -46,6 +46,7 @@ export function useContextPanelSelection() {
   const currentTrackId = usePlayerStore((s) => s.currentTrack?.publicId)
   const selectItemKeepingTab = useContextPanelStore((s) => s.selectItemKeepingTab)
   const userSelectedRef = useRef(false)
+  const followedTrackRef = useRef<string | null>(null)
 
   // Track whether the user has made an explicit selection
   useEffect(() => {
@@ -55,7 +56,9 @@ export function useContextPanelSelection() {
   }, [selectedId])
 
   useEffect(() => {
-    if (!currentTrackId || userSelectedRef.current) return
+    // A cleared queue that comes back brings the same track, which leaves the panel on its tab.
+    if (!currentTrackId || userSelectedRef.current || currentTrackId === followedTrackRef.current) return
+    followedTrackRef.current = currentTrackId
     const item = { type: 'song' as const, publicId: currentTrackId }
     if (useContextPanelStore.getState().layoutPreferencesRead) {
       setSelectedItem(item, { focus: false })

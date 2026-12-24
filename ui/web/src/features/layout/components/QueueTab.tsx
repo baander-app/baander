@@ -4,6 +4,7 @@ import { usePlayerStore } from '@/features/player/stores/player-store'
 import { Button } from '@/shared/components/ui/button'
 import { SortableContainer, SortableItem } from '@/shared/components/ui/dnd-sortable'
 import { QueueRow } from './QueueRow'
+import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 
 const ClearButton = styled(Button)`
@@ -55,6 +56,7 @@ const EmptySubtitle = styled.p`
 const noop = () => {}
 
 export function QueueTab() {
+  const { t } = useTranslation()
   const queue = usePlayerStore((s) => s.queue)
   const currentIndex = usePlayerStore((s) => s.currentIndex)
   const currentTrack = usePlayerStore((s) => s.currentTrack)
@@ -85,7 +87,7 @@ export function QueueTab() {
   return (
     <Container>
       <HeaderRow>
-        <TrackCount>{queue.length} tracks</TrackCount>
+        <TrackCount>{t('catalog.trackCount', { count: queue.length })}</TrackCount>
         <ClearButton variant="ghost" size="xs" onClick={clearQueue}>
           Clear all
         </ClearButton>

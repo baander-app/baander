@@ -47,6 +47,17 @@ describe('selecting the playing track', () => {
     expect(useContextPanelStore.getState().isOpen).toBe(false)
   })
 
+  it('keeps the tab when the same track comes back, as it does with a cleared queue', () => {
+    renderHook(() => useContextPanelSelection(), { wrapper })
+    act(() => usePlayerStore.setState({ currentTrack: playing('song-1') }))
+    act(() => useContextPanelStore.getState().setActiveTab('queue'))
+
+    act(() => usePlayerStore.setState({ currentTrack: null }))
+    act(() => usePlayerStore.setState({ currentTrack: playing('song-1') }))
+
+    expect(useContextPanelStore.getState().activeTab).toBe('queue')
+  })
+
   it('opens the panel again for the next track', () => {
     renderHook(() => useContextPanelSelection(), { wrapper })
     act(() => usePlayerStore.setState({ currentTrack: playing('song-1') }))

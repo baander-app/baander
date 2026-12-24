@@ -26,7 +26,7 @@ function ignore() {}
 for (const shortcut of createShortcutDefinitions({
   setIsPlaying: ignore, isPlaying: () => false, playNext: ignore, playPrevious: ignore, seekTo: ignore,
   getCurrentTime: () => 0, setVolume: ignore, getVolume: () => 1, toggleShuffle: ignore, toggleRepeat: ignore,
-  toggleMute: ignore, clearQueue: ignore, getCurrentTrack: () => null, setContextPanelTab: ignore,
+  toggleMute: ignore, clearQueue: ignore, canUndoClearQueue: () => false, undoClearQueue: ignore, getCurrentTrack: () => null, setContextPanelTab: ignore,
   toggleLyricsFullscreen: ignore, goBack: ignore, goToPlaying: ignore,
 })) {
   registerShortcut(shortcut)

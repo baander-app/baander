@@ -1,4 +1,5 @@
 import type { SongEntry } from '@/features/catalog/types'
+import type { OwnershipStamp } from '@/shared/live/ownership'
 
 export interface Track {
   publicId: string
@@ -32,6 +33,22 @@ export interface PlayerPreferences {
 export interface PlayerVolumeRequest {
   /** The volume the listener chose, until the playing device reports it or the wait for that report ends. */
   requestedVolume: number | null
+}
+
+/** A queue that the listener cleared, as it was then. */
+export interface ClearedQueue {
+  /** The device that plays carries out a wish, or refuses it, some time after it was asked. */
+  stage: 'clearing' | 'empty' | 'undoing'
+  queue: Track[]
+  currentIndex: number
+  /** Missing when the current track could not play. */
+  playback?: { position: number; desiredState: 'playing' | 'paused' }
+  owner: OwnershipStamp
+}
+
+export interface PlayerClearedQueue {
+  /** What `undoClearQueue` puts back in stage `empty`, until there is another queue or another account. */
+  clearedQueue: ClearedQueue | null
 }
 
 export interface PlayerQueueState {
@@ -97,9 +114,9 @@ export interface PlayerPreferenceActions {
 
 export type PlayerRuntimeActions = PlayerQueueActions & PlayerPlaybackActions & PlayerPreferenceActions
 
-export type PlayerState = PlayerQueueState & PlayerPlaybackState & PlayerPreferences & PlayerVolumeRequest
+export type PlayerState = PlayerQueueState & PlayerPlaybackState & PlayerPreferences & PlayerVolumeRequest & PlayerClearedQueue
   & PlayerQueueActions & PlayerPlaybackActions & PlayerPreferenceActions
-  & { runtimeActions: PlayerRuntimeActions }
+  & { undoClearQueue: () => void; runtimeActions: PlayerRuntimeActions }
 export type PersistedPlayerState = PlayerPreferences & Pick<PlayerQueueState, 'queue' | 'currentIndex'>
 
 /** Slices share one commit so queue, selection, and preferences change atomically. */

@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlaybackCommandResource, PlaybackSnapshotResource } from '@/shared/api-client/gen/endpoints'
 import type { LiveTransportListener, SharedLiveTransport } from '@/shared/live/transport'
 import { advanceAuthorization, synchronizeOwnership } from '@/shared/live/ownership'
+import { setPartyPlaybackHold } from '@/features/party/services/party-playback-hold'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { PlaybackLocalRecovery } from '../services/playback-local-recovery'
 import { playbackClock } from '../services/playback-clock'
 import type { PlaybackRecoveryRecord } from '../services/playback-recovery-store'
-import { PlaybackIntentRefused, PlaybackPreparationAbandoned, registerPlaybackAdapter, requestPlayback, type PlaybackObservation } from '../services/playback-execution'
+import { PlaybackIntentRefused, PlaybackPreparationAbandoned, registerOutsideSession, registerPlaybackAdapter, requestPlayback, type PlaybackIntent, type PlaybackObservation } from '../services/playback-execution'
 import { PlaybackSessionCoordinator, getPlaybackClientRequestId, overridePlayback, registerPlaybackCoordinator, transferPlayback, untilPlaybackRegistrationAnswered, PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY } from '../services/playback-session-coordinator'
 
 vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: { post: vi.fn(), get: vi.fn() } }))
@@ -1353,6 +1354,73 @@ describe('browser playback coordination', () => {
     expect(h.requests[2].payload.queue).toEqual(['after-clear'])
     h.settle(2)
     await appended
+  })
+
+  it('leaves a film alone when it clears the music queue', async () => {
+    const h = controlledServer({ media: { kind: 'video', publicId: 'film' } })
+    const clearing = requestPlayback({ action: 'queue', operation: { type: 'clear' } })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    expect(h.requests[0].payload).toMatchObject({ action: 'queue', queue: [], currentTrackIndex: 0 })
+    h.settle(0)
+    await clearing
+  })
+
+  describe('a cleared queue that is put back', () => {
+    const restore = { action: 'queue', operation: { type: 'restore', tracks: ['first', 'second'], currentTrackIndex: 1,
+      playback: { position: 42, desiredState: 'playing' } } } satisfies PlaybackIntent
+    const queueOnly = { action: 'queue', queue: ['first', 'second'], currentTrackIndex: 1 }
+
+    it.each([
+      ['', {}],
+      [' after a film that was stopped', { media: { kind: 'video', publicId: 'film' }, desiredState: 'stopped', observedState: 'stopped' }],
+    ] satisfies [string, Partial<PlaybackSnapshotResource>][])('goes on with its track where it was%s', async (_, state) => {
+      const h = controlledServer(state)
+      const restoring = requestPlayback(restore)
+      await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+      expect(h.requests[0].payload).toMatchObject({ action: 'load', media: { kind: 'song', publicId: 'second' },
+        queue: ['first', 'second'], currentTrackIndex: 1, position: 42, desiredState: 'playing' })
+      h.settle(0, 'playing')
+      await restoring
+    })
+
+    it('starts nothing beside a radio station', async () => {
+      const h = controlledServer()
+      cleanup.push(registerOutsideSession(() => true))
+      const restoring = requestPlayback(restore)
+      await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+      expect(h.requests[0].payload).toMatchObject(queueOnly)
+      h.settle(0)
+      await restoring
+    })
+
+    it('starts nothing beside a party in this tab', async () => {
+      const h = controlledServer()
+      cleanup.push(() => setPartyPlaybackHold(null))
+      setPartyPlaybackHold({ partyId: 'partyJam0000000000001', takes: 'video' })
+      const restoring = requestPlayback(restore)
+      await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+      expect(h.requests[0].payload).toMatchObject(queueOnly)
+      h.settle(0)
+      await restoring
+    })
+
+    it('stays paused when it was', async () => {
+      const h = controlledServer()
+      const restoring = requestPlayback({ ...restore, operation: { ...restore.operation, playback: { position: 42, desiredState: 'paused' } } })
+      await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+      expect(h.requests[0].payload).toMatchObject({ action: 'load', position: 42, desiredState: 'paused' })
+      h.settle(0)
+      await restoring
+    })
+
+    it('starts nothing beside a film', async () => {
+      const h = controlledServer({ media: { kind: 'video', publicId: 'film' } })
+      const restoring = requestPlayback(restore)
+      await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+      expect(h.requests[0].payload).toMatchObject(queueOnly)
+      h.settle(0)
+      await restoring
+    })
   })
 
   it('preserves a queued append when a later song selection omits an explicit queue', async () => {

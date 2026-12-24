@@ -38,11 +38,15 @@ const STALL_TIMEOUT_MS = 10_000
 export function useAudioPlayback() {
   const queryClient = useQueryClient()
   const { snapshot, endpoint, connected } = usePlaybackSession()
-  // While the party plays in this tab, the player bar shows the party's song and the personal
-  // session's snapshot waits; once the party lets go, the snapshot is shown again.
+  // While the party plays in this tab, the player bar shows the party's song, and of the personal
+  // session's snapshot only the queue; once the party lets go, the rest is shown again.
   const partyPlaysHere = usePartyPlaybackHold() !== null
   useEffect(() => {
-    if (partyPlaysHere || !snapshot || snapshot.activeIncarnationId === endpoint?.incarnationId) return
+    if (!snapshot) return
+    const runsHere = snapshot.activeIncarnationId === endpoint?.incarnationId
+    // The music player carries out no queue command beside a film or a party.
+    const showsOnlyQueue = partyPlaysHere || (runsHere && snapshot.media?.kind === 'video')
+    if (runsHere && !showsOnlyQueue) return
     const state = usePlayerStore.getState()
     const known = new Map(state.queue.map(track => [track.publicId, track]))
     const sameQueue = state.queue.length === snapshot.queue.length
@@ -52,12 +56,14 @@ export function useAudioPlayback() {
     const selectedDuration = (track: Track | undefined) => snapshot.media?.kind === 'song'
       && track?.duration !== undefined && Number.isFinite(track.duration) && track.duration > 0 ? track.duration : 0
     state.runtimeActions.observePlaybackState({ queue, currentIndex, currentTrack: queue[currentIndex] ?? null,
-      duration: selectedDuration(queue[currentIndex]),
-      isPlaying: snapshot.media?.kind === 'song' && snapshot.observedState === 'playing' })
-    updateTime(snapshot.position)
+      ...(showsOnlyQueue ? {} : { duration: selectedDuration(queue[currentIndex]),
+        isPlaying: snapshot.media?.kind === 'song' && snapshot.observedState === 'playing' }) })
     const destination = snapshot.destinations.find(item => item.destinationId === snapshot.activeDestinationId)
-    if (destination?.observedVolume !== null && destination?.observedVolume !== undefined) {
-      state.runtimeActions.observeListeningVolume(destination.observedVolume * 100)
+    if (!showsOnlyQueue) {
+      updateTime(snapshot.position)
+      if (destination?.observedVolume !== null && destination?.observedVolume !== undefined) {
+        state.runtimeActions.observeListeningVolume(destination.observedVolume * 100)
+      }
     }
     const missing = queue.filter(track => track.available === undefined || track.duration === undefined).map(track => track.publicId)
     const controller = new AbortController()
@@ -68,7 +74,7 @@ export function useAudioPlayback() {
       const projected = snapshot.position + (performance.now() - observedAt) / 1000
       updateTime(current.duration > 0 ? Math.min(projected, current.duration) : projected)
     }
-    const timer = connected && destination?.available !== false && snapshot.activeIncarnationId
+    const timer = !showsOnlyQueue && connected && destination?.available !== false && snapshot.activeIncarnationId
       && snapshot.media?.kind === 'song' && snapshot.observedState === 'playing'
       ? setInterval(tick, 250) : undefined
     if (missing.length) {
@@ -76,7 +82,7 @@ export function useAudioPlayback() {
       for (let offset = 0; offset < missing.length; offset += 100) batches.push(missing.slice(offset, offset + 100))
       Promise.all(batches.map(ids => getSongIndex({ publicIds: ids.join(','), limit: ids.length }, { signal: controller.signal }))).then(responses => {
         if (controller.signal.aborted || queryClient.getQueryData(PLAYBACK_SESSION_KEY) !== snapshot
-          || usePlayerStore.getState().playbackExecutionActive) return
+          || (!showsOnlyQueue && usePlayerStore.getState().playbackExecutionActive)) return
         const tracks = new Map<string, Track>()
         for (const entry of responses.flatMap(response => response.data ?? [])) {
           const track = readTrackResource(entry)
@@ -84,13 +90,14 @@ export function useAudioPlayback() {
         }
         const hydrated = queue.map(track => tracks.get(track.publicId) ?? track)
         usePlayerStore.getState().runtimeActions.observePlaybackState({ queue: hydrated, currentTrack: hydrated[currentIndex] ?? null,
-          duration: selectedDuration(hydrated[currentIndex]) })
+          ...(showsOnlyQueue ? {} : { duration: selectedDuration(hydrated[currentIndex]) }) })
       }).catch(error => {
         if (!controller.signal.aborted) logger.warn('Queue details could not be loaded:', error)
       })
     }
     return () => {
-      controller.abort()
+      // The titles are still wanted when the party ends; those of an older snapshot are dropped as they arrive.
+      if (!showsOnlyQueue) controller.abort()
       if (timer !== undefined) clearInterval(timer)
     }
   }, [snapshot, endpoint?.incarnationId, connected, queryClient, partyPlaysHere])
