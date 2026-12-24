@@ -231,8 +231,8 @@ The drill fails unless:
 
 The last check places requests of both users in every worker at once. It cannot
 make a worker switch from one request to another between authentication and the
-read of the user: the web workers hook only curl and process calls (`hook_flags`
-in `config/packages/swoole.yaml`), and the profile route makes neither.
+read of the user: the web workers hook only curl calls, child processes and sleeps
+(`HookFlags::webServer()`), and the profile route makes none of them.
 `tests/Integration/RequestIdentityInterleaveTest.php` forces that switch. Its child
 process sends two users' profile requests through the production firewall, each in
 a coroutine of its own. `RequestSuspension` holds the first request on a channel

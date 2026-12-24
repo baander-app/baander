@@ -48,7 +48,7 @@ final class ConfiguredLogNodeClientTest extends TestCase
                 require $argv[1];
 
                 $client = new App\Shared\Infrastructure\LogViewer\Http\ConfiguredLogNodeClient($argv[2]);
-                Swoole\Runtime::enableCoroutine(App\Shared\Infrastructure\Swoole\HookFlags::logQuery());
+                Swoole\Runtime::enableCoroutine(App\Shared\Infrastructure\Swoole\HookFlags::webServer());
                 Swoole\Coroutine\run(static function () use ($client): void {
                     $yielded = false;
                     Swoole\Coroutine::create(static function () use (&$yielded): void {
