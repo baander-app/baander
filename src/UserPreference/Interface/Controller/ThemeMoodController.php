@@ -48,8 +48,15 @@ final class ThemeMoodController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'mood' => new OA\Schema(type: 'string'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'mood' => new OA\Schema(type: 'string'),
+                                ],
+                                required: ['mood'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -102,8 +109,15 @@ final class ThemeMoodController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'mood' => new OA\Schema(type: 'string'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'mood' => new OA\Schema(type: 'string'),
+                                ],
+                                required: ['mood'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

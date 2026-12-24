@@ -49,22 +49,29 @@ final class PlayerPreferencesController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'payload' => new OA\Schema(
+                            'data' => new OA\Schema(
                                 type: 'object',
                                 properties: [
-                                    'shuffle' => new OA\Schema(type: 'boolean'),
-                                    'repeat' => new OA\Schema(type: 'string'),
-                                    'volume' => new OA\Schema(type: 'number'),
-                                    'muted' => new OA\Schema(type: 'boolean'),
-                                    'crossfadeEnabled' => new OA\Schema(type: 'boolean'),
-                                    'crossfadeDuration' => new OA\Schema(type: 'number'),
-                                    'replayGainEnabled' => new OA\Schema(type: 'boolean'),
-                                    'replayGainMode' => new OA\Schema(type: 'string'),
-                                    'replayGainPreAmp' => new OA\Schema(type: 'number'),
+                                    'payload' => new OA\Schema(
+                                        type: 'object',
+                                        properties: [
+                                            'shuffle' => new OA\Schema(type: 'boolean'),
+                                            'repeat' => new OA\Schema(type: 'string'),
+                                            'volume' => new OA\Schema(type: 'number'),
+                                            'muted' => new OA\Schema(type: 'boolean'),
+                                            'crossfadeEnabled' => new OA\Schema(type: 'boolean'),
+                                            'crossfadeDuration' => new OA\Schema(type: 'number'),
+                                            'replayGainEnabled' => new OA\Schema(type: 'boolean'),
+                                            'replayGainMode' => new OA\Schema(type: 'string'),
+                                            'replayGainPreAmp' => new OA\Schema(type: 'number'),
+                                        ],
+                                    ),
+                                    'version' => new OA\Schema(type: 'integer'),
                                 ],
+                                required: ['payload', 'version'],
                             ),
-                            'version' => new OA\Schema(type: 'integer'),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -114,22 +121,29 @@ final class PlayerPreferencesController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'payload' => new OA\Schema(
+                            'data' => new OA\Schema(
                                 type: 'object',
                                 properties: [
-                                    'shuffle' => new OA\Schema(type: 'boolean'),
-                                    'repeat' => new OA\Schema(type: 'string'),
-                                    'volume' => new OA\Schema(type: 'number'),
-                                    'muted' => new OA\Schema(type: 'boolean'),
-                                    'crossfadeEnabled' => new OA\Schema(type: 'boolean'),
-                                    'crossfadeDuration' => new OA\Schema(type: 'number'),
-                                    'replayGainEnabled' => new OA\Schema(type: 'boolean'),
-                                    'replayGainMode' => new OA\Schema(type: 'string'),
-                                    'replayGainPreAmp' => new OA\Schema(type: 'number'),
+                                    'payload' => new OA\Schema(
+                                        type: 'object',
+                                        properties: [
+                                            'shuffle' => new OA\Schema(type: 'boolean'),
+                                            'repeat' => new OA\Schema(type: 'string'),
+                                            'volume' => new OA\Schema(type: 'number'),
+                                            'muted' => new OA\Schema(type: 'boolean'),
+                                            'crossfadeEnabled' => new OA\Schema(type: 'boolean'),
+                                            'crossfadeDuration' => new OA\Schema(type: 'number'),
+                                            'replayGainEnabled' => new OA\Schema(type: 'boolean'),
+                                            'replayGainMode' => new OA\Schema(type: 'string'),
+                                            'replayGainPreAmp' => new OA\Schema(type: 'number'),
+                                        ],
+                                    ),
+                                    'version' => new OA\Schema(type: 'integer'),
                                 ],
+                                required: ['payload', 'version'],
                             ),
-                            'version' => new OA\Schema(type: 'integer'),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -204,17 +218,26 @@ final class PlayerPreferencesController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'history' => new OA\Schema(
-                                type: 'array',
-                                items: new OA\Schema(
-                                    type: 'object',
-                                    properties: [
-                                        'version' => new OA\Schema(type: 'integer'),
-                                        'createdAt' => new OA\Schema(type: 'string', format: 'date-time'),
-                                    ],
-                                ),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'history' => new OA\Schema(
+                                        type: 'array',
+                                        items: new OA\Schema(
+                                            type: 'object',
+                                            properties: [
+                                                'version' => new OA\Schema(type: 'integer'),
+                                                'payload' => new OA\Schema(description: 'The settings of this version.', type: 'object'),
+                                                'created_at' => new OA\Schema(type: 'string', format: 'date-time'),
+                                            ],
+                                            required: ['version', 'payload', 'created_at'],
+                                        ),
+                                    ),
+                                ],
+                                required: ['history'],
                             ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -262,22 +285,29 @@ final class PlayerPreferencesController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'payload' => new OA\Schema(
+                            'data' => new OA\Schema(
                                 type: 'object',
                                 properties: [
-                                    'shuffle' => new OA\Schema(type: 'boolean'),
-                                    'repeat' => new OA\Schema(type: 'string'),
-                                    'volume' => new OA\Schema(type: 'number'),
-                                    'muted' => new OA\Schema(type: 'boolean'),
-                                    'crossfadeEnabled' => new OA\Schema(type: 'boolean'),
-                                    'crossfadeDuration' => new OA\Schema(type: 'number'),
-                                    'replayGainEnabled' => new OA\Schema(type: 'boolean'),
-                                    'replayGainMode' => new OA\Schema(type: 'string'),
-                                    'replayGainPreAmp' => new OA\Schema(type: 'number'),
+                                    'payload' => new OA\Schema(
+                                        type: 'object',
+                                        properties: [
+                                            'shuffle' => new OA\Schema(type: 'boolean'),
+                                            'repeat' => new OA\Schema(type: 'string'),
+                                            'volume' => new OA\Schema(type: 'number'),
+                                            'muted' => new OA\Schema(type: 'boolean'),
+                                            'crossfadeEnabled' => new OA\Schema(type: 'boolean'),
+                                            'crossfadeDuration' => new OA\Schema(type: 'number'),
+                                            'replayGainEnabled' => new OA\Schema(type: 'boolean'),
+                                            'replayGainMode' => new OA\Schema(type: 'string'),
+                                            'replayGainPreAmp' => new OA\Schema(type: 'number'),
+                                        ],
+                                    ),
+                                    'version' => new OA\Schema(type: 'integer'),
                                 ],
+                                required: ['payload', 'version'],
                             ),
-                            'version' => new OA\Schema(type: 'integer'),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

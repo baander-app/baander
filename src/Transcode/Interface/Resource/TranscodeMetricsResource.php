@@ -28,7 +28,7 @@ use OpenApi\Spec as OA;
         ),
         'qualityTier' => new OA\Schema(description: 'Quality tier name', type: 'string'),
         'status' => new OA\Schema(description: 'Job status', type: 'string'),
-        'progress' => new OA\Schema(description: 'Progress from 0 to 1', type: 'number'),
+        'progress' => new OA\Schema(description: 'Completed share of the segments in percent, from 0 to 100', type: 'number'),
         'totalSegments' => new OA\Schema(description: 'Total segments', type: 'integer'),
         'completedSegments' => new OA\Schema(description: 'Completed segments', type: 'integer'),
         'createdAt' => new OA\Schema(

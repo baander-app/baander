@@ -56,14 +56,7 @@ final class TranscodeJobController
                         properties: [
                             'data' => new OA\Schema(
                                 type: 'array',
-                                items: new OA\Schema(
-                                    type: 'object',
-                                    properties: [
-                                        'publicId' => new OA\Schema(type: 'string'),
-                                        'status' => new OA\Schema(type: 'string'),
-                                        'qualityTier' => new OA\Schema(type: 'string'),
-                                    ],
-                                ),
+                                items: new OA\Schema(ref: TranscodeJobResource::class),
                             ),
                         ],
                     ),
@@ -106,14 +99,7 @@ final class TranscodeJobController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'data' => new OA\Schema(
-                                type: 'object',
-                                properties: [
-                                    'publicId' => new OA\Schema(type: 'string'),
-                                    'status' => new OA\Schema(type: 'string'),
-                                    'qualityTier' => new OA\Schema(type: 'string'),
-                                ],
-                            ),
+                            'data' => new OA\Schema(ref: TranscodeJobResource::class),
                         ],
                     ),
                 ),
@@ -203,7 +189,13 @@ final class TranscodeJobController
                 response: '200',
                 description: 'Success',
                 content: new OA\MediaType\Json(
-                    schema: new OA\Schema(ref: TranscodeMetricsResource::class),
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(ref: TranscodeMetricsResource::class),
+                        ],
+                        required: ['data'],
+                    ),
                 ),
             ),
             new OA\Response(
@@ -230,7 +222,36 @@ final class TranscodeJobController
         path: '/api/transcode/jobs/list',
         summary: 'List transcode jobs for the authenticated user',
         responses: [
-            new OA\Response(response: '200', description: 'Success'),
+            new OA\Response(
+                response: '200',
+                description: 'The jobs, with their bitrates, frame rate and the reason a job failed',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(
+                                type: 'array',
+                                items: new OA\Schema(
+                                    allOf: [
+                                        new OA\Schema(ref: TranscodeJobResource::class),
+                                        new OA\Schema(
+                                            type: 'object',
+                                            properties: [
+                                                'videoBitrate' => new OA\Schema(type: 'integer'),
+                                                'audioBitrate' => new OA\Schema(type: 'integer'),
+                                                'framerate' => new OA\Schema(type: 'number'),
+                                                'failReason' => new OA\Schema(type: 'string', nullable: true),
+                                            ],
+                                            required: ['videoBitrate', 'audioBitrate', 'framerate', 'failReason'],
+                                        ),
+                                    ],
+                                ),
+                            ),
+                        ],
+                        required: ['data'],
+                    ),
+                ),
+            ),
             new OA\Response(
                 response: '401',
                 description: 'Not authenticated',

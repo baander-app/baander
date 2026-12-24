@@ -11,6 +11,7 @@ use App\Shared\Interface\DTO\ApiError;
 use App\Shared\Interface\DTO\ValidationError;
 use App\UserPreference\Application\Port\SidebarConfigPortInterface;
 use App\UserPreference\Interface\Request\UpdateSidebarSectionsRequest;
+use App\UserPreference\Interface\Resource\SidebarConfigResource;
 use OpenApi\Spec as OA;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -46,38 +47,9 @@ final class SidebarConfigController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'data' => new OA\Schema(
-                                type: 'object',
-                                properties: [
-                                    'mediaType' => new OA\Schema(type: 'string'),
-                                    'sections' => new OA\Schema(
-                                        type: 'array',
-                                        items: new OA\Schema(
-                                            type: 'object',
-                                            properties: [
-                                                'id' => new OA\Schema(type: 'string'),
-                                                'label' => new OA\Schema(type: 'string'),
-                                                'type' => new OA\Schema(type: 'string'),
-                                                'items' => new OA\Schema(
-                                                    type: 'array',
-                                                    items: new OA\Schema(
-                                                        type: 'object',
-                                                        properties: [
-                                                            'id' => new OA\Schema(type: 'string'),
-                                                            'type' => new OA\Schema(type: 'string'),
-                                                            'label' => new OA\Schema(type: 'string'),
-                                                            'icon' => new OA\Schema(type: 'string'),
-                                                            'config' => new OA\Schema(type: 'object'),
-                                                        ],
-                                                    ),
-                                                ),
-                                            ],
-                                        ),
-                                    ),
-                                    'updatedAt' => new OA\Schema(type: 'string', format: 'date-time'),
-                                ],
-                            ),
+                            'data' => new OA\Schema(ref: SidebarConfigResource::class),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -112,7 +84,7 @@ final class SidebarConfigController
 
         $config = $this->sidebarConfigPort->getConfigOrDefault($userId, $mediaType);
 
-        return $this->successResponse($this->buildSectionsResponse($config, $mediaType));
+        return $this->successResponse(SidebarConfigResource::from($config));
     }
 
     #[OA\Operation\Put(
@@ -133,38 +105,9 @@ final class SidebarConfigController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'data' => new OA\Schema(
-                                type: 'object',
-                                properties: [
-                                    'mediaType' => new OA\Schema(type: 'string'),
-                                    'sections' => new OA\Schema(
-                                        type: 'array',
-                                        items: new OA\Schema(
-                                            type: 'object',
-                                            properties: [
-                                                'id' => new OA\Schema(type: 'string'),
-                                                'label' => new OA\Schema(type: 'string'),
-                                                'type' => new OA\Schema(type: 'string'),
-                                                'items' => new OA\Schema(
-                                                    type: 'array',
-                                                    items: new OA\Schema(
-                                                        type: 'object',
-                                                        properties: [
-                                                            'id' => new OA\Schema(type: 'string'),
-                                                            'type' => new OA\Schema(type: 'string'),
-                                                            'label' => new OA\Schema(type: 'string'),
-                                                            'icon' => new OA\Schema(type: 'string'),
-                                                            'config' => new OA\Schema(type: 'object'),
-                                                        ],
-                                                    ),
-                                                ),
-                                            ],
-                                        ),
-                                    ),
-                                    'updatedAt' => new OA\Schema(type: 'string', format: 'date-time'),
-                                ],
-                            ),
+                            'data' => new OA\Schema(ref: SidebarConfigResource::class),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -206,14 +149,26 @@ final class SidebarConfigController
 
         $config = $this->sidebarConfigPort->updateConfig($userId, $mediaType, $dto->sections);
 
-        return $this->successResponse($this->buildSectionsResponse($config, $mediaType));
+        return $this->successResponse(SidebarConfigResource::from($config));
     }
 
     #[OA\Operation\Delete(
         path: '/api/user/sidebar-config/{mediaType}',
         summary: 'Reset sidebar configuration to defaults for a media type',
         responses: [
-            new OA\Response(response: '204', description: 'Configuration reset'),
+            new OA\Response(
+                response: '200',
+                description: 'Configuration reset; the answer holds the defaults',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(ref: SidebarConfigResource::class),
+                        ],
+                        required: ['data'],
+                    ),
+                ),
+            ),
             new OA\Response(
                 response: '401',
                 description: 'Not authenticated',
@@ -248,7 +203,7 @@ final class SidebarConfigController
         // Return fresh defaults after reset
         $config = $this->sidebarConfigPort->getConfigOrDefault($userId, $mediaType);
 
-        return $this->successResponse($this->buildSectionsResponse($config, $mediaType));
+        return $this->successResponse(SidebarConfigResource::from($config));
     }
 
     private function validateMediaType(string $mediaType): ?JsonResponse
@@ -263,105 +218,5 @@ final class SidebarConfigController
         }
 
         return null;
-    }
-
-    /**
-     * Build the MediaSidebarSchema-compatible response shape.
-     * Flattened items are regrouped into sections using the item ID prefix convention.
-     * @return array{mediaType: string, sections: list<array{id: string, label: string, type: string, items: list<array<string, mixed>>}>, updatedAt: string}
-     */
-    private function buildSectionsResponse(object $config, string $mediaType): array
-    {
-        $items = array_map(
-            fn (object $item) => $item->toArray(),
-            $config->getItems(),
-        );
-
-        return [
-            'mediaType' => $mediaType,
-            'sections' => $this->groupItemsIntoSections($items, $mediaType),
-            'updatedAt' => $config->getState()->updatedAt->format(\DateTimeInterface::ATOM),
-        ];
-    }
-
-    /**
-     * Group flat items into sections based on ID prefix.
-     * Items like "music-home", "music-browse" → section "music-quick-jump".
-     * @param array<array-key, array<string, mixed>> $items
-     * @return list<array{id: string, label: string, type: string, items: list<array<string, mixed>>}>
-     */
-    private function groupItemsIntoSections(array $items, string $mediaType): array
-    {
-        // If items were saved with sections, they're already structured
-        // For flat items from defaults, group by convention
-        $sections = [];
-        $currentSection = null;
-        $currentSectionItems = [];
-
-        foreach ($items as $item) {
-            $id = $item['id'] ?? '';
-            $section = $this->inferSection($id, $mediaType);
-
-            if ($currentSection === null) {
-                $currentSection = $section;
-            }
-
-            if ($section !== $currentSection) {
-                if ($currentSectionItems !== []) {
-                    $sections[] = $this->makeSection($currentSection, $currentSectionItems);
-                }
-                $currentSection = $section;
-                $currentSectionItems = [];
-            }
-
-            $currentSectionItems[] = $item;
-        }
-
-        if ($currentSectionItems !== []) {
-            $sections[] = $this->makeSection($currentSection, $currentSectionItems);
-        }
-
-        return $sections;
-    }
-
-    private function inferSection(string $itemId, string $mediaType): string
-    {
-        // Convention: item IDs like "music-home" map to sections like "music-quick-jump"
-        // Use a simple mapping based on known patterns
-        return match (true) {
-            str_ends_with($itemId, '-home') || str_ends_with($itemId, '-browse') => "{$mediaType}-quick-jump",
-            $itemId === 'movies-people' => "{$mediaType}-library",
-            $itemId === 'movies-collections-page' => "{$mediaType}-collections",
-            str_ends_with($itemId, '-items') || str_ends_with($itemId, '-albums') || str_ends_with($itemId, '-artists') || str_ends_with($itemId, '-songs') || str_ends_with($itemId, '-genres') || str_ends_with($itemId, '-directors') || str_ends_with($itemId, '-shows') || str_ends_with($itemId, '-networks') || str_ends_with($itemId, '-episodes') || str_ends_with($itemId, '-venues') || str_ends_with($itemId, '-authors') || str_ends_with($itemId, '-series') || str_ends_with($itemId, '-books') => "{$mediaType}-library",
-            str_ends_with($itemId, '-playlists') || str_ends_with($itemId, '-favorites') || str_ends_with($itemId, '-watchlists') || str_ends_with($itemId, '-subscriptions') || str_ends_with($itemId, '-shelves') || str_ends_with($itemId, '-reading-lists') => "{$mediaType}-collections",
-            default => "{$mediaType}-discover",
-        };
-    }
-
-    /**
-     * @param list<array<string, mixed>> $items
-     * @return array{id: string, label: string, type: string, items: list<array<string, mixed>>}
-     */
-    private function makeSection(string $sectionId, array $items): array
-    {
-        $label = $this->sectionLabel($sectionId);
-
-        return [
-            'id' => $sectionId,
-            'label' => $label,
-            'type' => 'navigation',
-            'items' => $items,
-        ];
-    }
-
-    private function sectionLabel(string $sectionId): string
-    {
-        return match (true) {
-            str_ends_with($sectionId, '-quick-jump') => 'Quick Jump',
-            str_ends_with($sectionId, '-library') => 'Library',
-            str_ends_with($sectionId, '-collections') => 'Collections',
-            str_ends_with($sectionId, '-discover') => 'Discover',
-            default => 'Navigation',
-        };
     }
 }

@@ -79,17 +79,9 @@ final class ArtistCoverController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'publicId' => new OA\Schema(
-                                type: 'string',
-                                minLength: PublicId::LENGTH,
-                                maxLength: PublicId::LENGTH,
-                                pattern: PublicId::SCHEMA_PATTERN,
-                            ),
-                            'url' => new OA\Schema(type: 'string'),
-                            'size' => new OA\Schema(type: 'integer'),
-                            'width' => new OA\Schema(type: 'integer'),
-                            'height' => new OA\Schema(type: 'integer'),
+                            'data' => new OA\Schema(ref: CoverImageResource::class),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

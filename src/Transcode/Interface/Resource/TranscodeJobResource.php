@@ -34,7 +34,7 @@ use OpenApi\Spec as OA;
         'referenceCount' => new OA\Schema(description: 'Number of references', type: 'integer'),
         'totalSegments' => new OA\Schema(description: 'Total segments to transcode', type: 'integer'),
         'completedSegments' => new OA\Schema(description: 'Completed segments', type: 'integer'),
-        'progress' => new OA\Schema(description: 'Progress from 0 to 1', type: 'number'),
+        'progress' => new OA\Schema(description: 'Completed share of the segments in percent, from 0 to 100', type: 'number'),
         'videoCodec' => new OA\Schema(
             description: 'Video codec',
             type: 'string',

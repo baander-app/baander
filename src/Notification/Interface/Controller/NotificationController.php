@@ -183,8 +183,15 @@ final class NotificationController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'count' => new OA\Schema(type: 'integer'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'count' => new OA\Schema(type: 'integer'),
+                                ],
+                                required: ['count'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -314,8 +321,15 @@ final class NotificationController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'marked' => new OA\Schema(type: 'boolean'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'marked' => new OA\Schema(type: 'boolean'),
+                                ],
+                                required: ['marked'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

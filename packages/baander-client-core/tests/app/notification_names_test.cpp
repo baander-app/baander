@@ -26,7 +26,7 @@ struct Fixture : test::LiveDataFixture
         clock.settle();
         listed = watch("notifications.list", list);
         counted = watch("notifications.unreadCount", count);
-        open("GET", "/api/notifications/unread-count").answer(200, json(R"({"count": 2})"));
+        open("GET", "/api/notifications/unread-count").answer(200, json(R"({"data": {"count": 2}})"));
         open("GET", "/api/notifications/?limit=50").answer(200, json(R"({"data": [{"publicId": "a"}, {"publicId": "b"}], "nextCursor": "older"})"));
     }
 

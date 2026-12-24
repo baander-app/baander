@@ -131,8 +131,15 @@ final class PreferenceController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'updated' => new OA\Schema(type: 'boolean'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'updated' => new OA\Schema(type: 'boolean'),
+                                ],
+                                required: ['updated'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

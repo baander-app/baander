@@ -110,9 +110,9 @@ function PreferenceSyncSession({ userPublicId }: { userPublicId: string }) {
       ])
       if (signal.aborted || !canApply() || !isCurrentOwnership(owner)) return
       const mood = moodResult.status === 'fulfilled'
-        ? moodResult.value.data?.mood ?? moodResult.value.data?.data?.mood : undefined
+        ? moodResult.value.data?.data?.mood : undefined
       const color = colorResult.status === 'fulfilled'
-        ? colorResult.value.data?.color ?? colorResult.value.data?.data?.color : undefined
+        ? colorResult.value.data?.data?.color : undefined
       let storedSnapshotChanged = false
       if ((VALID_MOODS as readonly unknown[]).includes(mood)) {
         if (localStorage.getItem('baander-theme-mood') !== mood) {

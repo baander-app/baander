@@ -326,8 +326,8 @@ it('refreshes theme and accent mirrors without feedback writes and holds remote 
       color = JSON.parse(String(config.data)).color
       return pending.promise
     }
-    if (config.url?.includes('theme-mood')) { themeReads++; return response(config, { mood }) }
-    if (config.url?.includes('accent-color')) return response(config, { color })
+    if (config.url?.includes('theme-mood')) { themeReads++; return response(config, { data: { mood } }) }
+    if (config.url?.includes('accent-color')) return response(config, { data: { color } })
     return response(config, { data: { version: 1, payload: {} } })
   }
   const { coordinator, wrapper } = setup()

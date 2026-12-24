@@ -3851,6 +3851,73 @@ export interface ApiError {
   error: ApiErrorError;
 }
 
+/**
+ * Job status
+ */
+export type TranscodeJobResourceStatus = typeof TranscodeJobResourceStatus[keyof typeof TranscodeJobResourceStatus];
+
+
+export const TranscodeJobResourceStatus = {
+  pending: 'pending',
+  in_progress: 'in_progress',
+  completed: 'completed',
+  failed: 'failed',
+  cancelled: 'cancelled',
+} as const;
+
+export interface TranscodeJobResource {
+  /**
+     * Public identifier
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId?: string;
+  /**
+     * Video public identifier
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  videoId?: string;
+  /** Quality tier name */
+  qualityTier?: string;
+  /** Job status */
+  status?: TranscodeJobResourceStatus;
+  /** Number of references */
+  referenceCount?: number;
+  /** Total segments to transcode */
+  totalSegments?: number;
+  /** Completed segments */
+  completedSegments?: number;
+  /** Completed share of the segments in percent, from 0 to 100 */
+  progress?: number;
+  /**
+     * Video codec
+     * @nullable
+     */
+  videoCodec?: string | null;
+  /**
+     * Audio codec
+     * @nullable
+     */
+  audioCodec?: string | null;
+  /**
+     * Video width in pixels
+     * @nullable
+     */
+  width?: number | null;
+  /**
+     * Video height in pixels
+     * @nullable
+     */
+  height?: number | null;
+  /** Creation timestamp */
+  createdAt?: string;
+  /** Last update timestamp */
+  updatedAt?: string;
+}
+
 export interface TranscodeMetricsResource {
   /**
      * Public identifier
@@ -3870,7 +3937,7 @@ export interface TranscodeMetricsResource {
   qualityTier: string;
   /** Job status */
   status: string;
-  /** Progress from 0 to 1 */
+  /** Completed share of the segments in percent, from 0 to 100 */
   progress: number;
   /** Total segments */
   totalSegments: number;
@@ -4825,6 +4892,20 @@ export interface DuplicateGroupResource {
   albumCount: number;
   /** Album data for each duplicate */
   albums: DuplicateGroupResourceAlbumsItem[];
+}
+
+export interface CoverImageResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  url: string;
+  /** Size of the stored file in bytes */
+  size: number;
+  width: number;
+  height: number;
 }
 
 export interface GenreResource {
@@ -8255,6 +8336,83 @@ export interface PlaylistResource {
   createdAt: string;
 }
 
+export type QoLStatusResourceWorkersItemState = typeof QoLStatusResourceWorkersItemState[keyof typeof QoLStatusResourceWorkersItemState];
+
+
+export const QoLStatusResourceWorkersItemState = {
+  learning: 'learning',
+  active: 'active',
+} as const;
+
+export type QoLStatusResourceWorkersItemProfile = typeof QoLStatusResourceWorkersItemProfile[keyof typeof QoLStatusResourceWorkersItemProfile];
+
+
+export const QoLStatusResourceWorkersItemProfile = {
+  conservative: 'conservative',
+  balanced: 'balanced',
+  aggressive: 'aggressive',
+} as const;
+
+export type QoLStatusResourceWorkersItem = {
+  worker_id: number;
+  state: QoLStatusResourceWorkersItemState;
+  profile: QoLStatusResourceWorkersItemProfile;
+  active_streams: number;
+  sample_count: number;
+  model_ready: boolean;
+  budget_cap: number;
+};
+
+export type QoLStatusResourceTotal = {
+  active_streams: number;
+};
+
+export type QoLStatusResourceWorkerErrorsItem = {
+  worker_id: number;
+  error: string;
+};
+
+export interface QoLStatusResource {
+  workers: QoLStatusResourceWorkersItem[];
+  total: QoLStatusResourceTotal;
+  /** Workers that did not answer */
+  missing_workers: number[];
+  /** Workers whose call failed */
+  worker_errors: QoLStatusResourceWorkerErrorsItem[];
+}
+
+export type QoLStreamsResourceWorkersItemStreamsItem = {
+  /** Public ID of the transcode job */
+  job_id: string;
+  quality_tier: string;
+  predicted_cost: number;
+};
+
+export type QoLStreamsResourceWorkersItem = {
+  worker_id: number;
+  active_streams: number;
+  streams: QoLStreamsResourceWorkersItemStreamsItem[];
+};
+
+export type QoLStreamsResourceTotal = {
+  active_streams: number;
+  predicted_cost: number;
+};
+
+export type QoLStreamsResourceWorkerErrorsItem = {
+  worker_id: number;
+  error: string;
+};
+
+export interface QoLStreamsResource {
+  workers: QoLStreamsResourceWorkersItem[];
+  total: QoLStreamsResourceTotal;
+  /** Workers that did not answer */
+  missing_workers: number[];
+  /** Workers whose call failed */
+  worker_errors: QoLStreamsResourceWorkerErrorsItem[];
+}
+
 export interface CountrySubscriptionResource {
   /**
      * @minLength 21
@@ -9620,6 +9778,29 @@ export interface SavePlayerPreferencesRequest {
   version: number;
 }
 
+export type SidebarConfigResourceSectionsItemItemsItemConfig = { [key: string]: unknown };
+
+export type SidebarConfigResourceSectionsItemItemsItem = {
+  id: string;
+  type: string;
+  label: string;
+  icon: string;
+  config: SidebarConfigResourceSectionsItemItemsItemConfig;
+};
+
+export type SidebarConfigResourceSectionsItem = {
+  id: string;
+  label: string;
+  type: string;
+  items: SidebarConfigResourceSectionsItemItemsItem[];
+};
+
+export interface SidebarConfigResource {
+  mediaType: string;
+  sections: SidebarConfigResourceSectionsItem[];
+  updatedAt: string;
+}
+
 export type SubtitleSelectionResourceChoiceMode = typeof SubtitleSelectionResourceChoiceMode[keyof typeof SubtitleSelectionResourceChoiceMode];
 
 
@@ -10031,24 +10212,12 @@ export type GetMovieDirectorMovies200 = PaginatedResponse & {
   data: MovieResource[];
 };
 
-export type GetTranscodeJobIndex200DataItem = {
-  publicId?: string;
-  status?: string;
-  qualityTier?: string;
-};
-
 export type GetTranscodeJobIndex200 = {
-  data?: GetTranscodeJobIndex200DataItem[];
-};
-
-export type GetTranscodeJobShow200Data = {
-  publicId?: string;
-  status?: string;
-  qualityTier?: string;
+  data?: TranscodeJobResource[];
 };
 
 export type GetTranscodeJobShow200 = {
-  data?: GetTranscodeJobShow200Data;
+  data?: TranscodeJobResource;
 };
 
 export type PostTranscodeJobCleanup200Data = {
@@ -10058,6 +10227,22 @@ export type PostTranscodeJobCleanup200Data = {
 
 export type PostTranscodeJobCleanup200 = {
   data?: PostTranscodeJobCleanup200Data;
+};
+
+export type GetTranscodeJobMetrics200 = {
+  data: TranscodeMetricsResource;
+};
+
+export type GetTranscodeJobList200DataItem = TranscodeJobResource & ({
+  videoBitrate: number;
+  audioBitrate: number;
+  framerate: number;
+  /** @nullable */
+  failReason: string | null;
+});
+
+export type GetTranscodeJobList200 = {
+  data: GetTranscodeJobList200DataItem[];
 };
 
 /**
@@ -11271,16 +11456,7 @@ export type PostAlbumCoverUploadBody = {
 };
 
 export type PostAlbumCoverUpload200 = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId?: string;
-  url?: string;
-  size?: number;
-  width?: number;
-  height?: number;
+  data: CoverImageResource;
 };
 
 export type GetAlbumDuplicates200 = {
@@ -11503,16 +11679,7 @@ export type PostArtistCoverUploadBody = {
 };
 
 export type PostArtistCoverUpload200 = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId?: string;
-  url?: string;
-  size?: number;
-  width?: number;
-  height?: number;
+  data: CoverImageResource;
 };
 
 export type GetEpisodeIntroSegments200DataSegmentsItemType = typeof GetEpisodeIntroSegments200DataSegmentsItemType[keyof typeof GetEpisodeIntroSegments200DataSegmentsItemType];
@@ -11537,8 +11704,12 @@ export type GetEpisodeIntroSegments200 = {
   data: GetEpisodeIntroSegments200Data;
 };
 
+export type PostAlbumCoversExtract202Data = {
+  albums: number;
+};
+
 export type PostAlbumCoversExtract202 = {
-  albums?: number;
+  data: PostAlbumCoversExtract202Data;
 };
 
 export type GetGenreIndexParams = {
@@ -11713,16 +11884,7 @@ export type PostMovieArtworkSetBody = {
 };
 
 export type PostMovieArtworkSet200 = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId?: string;
-  url?: string;
-  size?: number;
-  width?: number;
-  height?: number;
+  data: CoverImageResource;
 };
 
 export type GetMovieIndexParams = {
@@ -13179,8 +13341,12 @@ export type GetNotificationIndex200 = {
   nextCursor: string | null;
 };
 
+export type GetNotificationUnreadCount200Data = {
+  count: number;
+};
+
 export type GetNotificationUnreadCount200 = {
-  count?: number;
+  data: GetNotificationUnreadCount200Data;
 };
 
 export type PatchNotificationMarkRead200Data = {
@@ -13197,8 +13363,12 @@ export type PatchNotificationMarkRead200 = {
   data?: PatchNotificationMarkRead200Data;
 };
 
+export type PatchNotificationMarkAllRead200Data = {
+  marked: boolean;
+};
+
 export type PatchNotificationMarkAllRead200 = {
-  marked?: boolean;
+  data: PatchNotificationMarkAllRead200Data;
 };
 
 export type GetNotificationPreferenceIndex200DataItem = {
@@ -13211,8 +13381,12 @@ export type GetNotificationPreferenceIndex200 = {
   data?: GetNotificationPreferenceIndex200DataItem[];
 };
 
+export type PutNotificationPreferenceUpdate200Data = {
+  updated: boolean;
+};
+
 export type PutNotificationPreferenceUpdate200 = {
-  updated?: boolean;
+  data: PutNotificationPreferenceUpdate200Data;
 };
 
 export type PostPushSubscribeBodyKeys = {
@@ -13781,6 +13955,14 @@ export type PostPlaylistReorder200 = {
   data?: PostPlaylistReorder200Data;
 };
 
+export type GetAdminQolStatus200 = {
+  data: QoLStatusResource;
+};
+
+export type GetAdminQolStreams200 = {
+  data: QoLStreamsResource;
+};
+
 export type PatchAdminQolProfileBodyProfile = typeof PatchAdminQolProfileBodyProfile[keyof typeof PatchAdminQolProfileBodyProfile];
 
 
@@ -13792,6 +13974,14 @@ export const PatchAdminQolProfileBodyProfile = {
 
 export type PatchAdminQolProfileBody = {
   profile?: PatchAdminQolProfileBodyProfile;
+};
+
+export type PatchAdminQolProfile200 = {
+  data: QoLStatusResource;
+};
+
+export type PostAdminQolReset200 = {
+  data: QoLStatusResource;
 };
 
 export type GetRadioSubscriptionList200 = {
@@ -15466,32 +15656,51 @@ export type PutAccentColorUpdate200 = {
 /**
  * Audio settings snapshot; see SaveAudioPreferencesRequest for its fields.
  */
-export type GetAudioPreferencesIndex200Payload = { [key: string]: unknown };
+export type GetAudioPreferencesIndex200DataPayload = { [key: string]: unknown };
+
+export type GetAudioPreferencesIndex200Data = {
+  /** Audio settings snapshot; see SaveAudioPreferencesRequest for its fields. */
+  payload: GetAudioPreferencesIndex200DataPayload;
+  version: number;
+};
 
 export type GetAudioPreferencesIndex200 = {
-  /** Audio settings snapshot; see SaveAudioPreferencesRequest for its fields. */
-  payload?: GetAudioPreferencesIndex200Payload;
-  version?: number;
+  data: GetAudioPreferencesIndex200Data;
 };
 
 /**
  * Validated audio settings echoed back from the request.
  */
-export type PutAudioPreferencesUpdate200Payload = { [key: string]: unknown };
+export type PutAudioPreferencesUpdate200DataPayload = { [key: string]: unknown };
 
-export type PutAudioPreferencesUpdate200 = {
+export type PutAudioPreferencesUpdate200Data = {
   /** Validated audio settings echoed back from the request. */
-  payload?: PutAudioPreferencesUpdate200Payload;
-  version?: number;
+  payload: PutAudioPreferencesUpdate200DataPayload;
+  version: number;
 };
 
-export type GetAudioPreferencesHistory200HistoryItem = {
-  version?: number;
-  createdAt?: string;
+export type PutAudioPreferencesUpdate200 = {
+  data: PutAudioPreferencesUpdate200Data;
+};
+
+/**
+ * The settings of this version.
+ */
+export type GetAudioPreferencesHistory200DataHistoryItemPayload = { [key: string]: unknown };
+
+export type GetAudioPreferencesHistory200DataHistoryItem = {
+  version: number;
+  /** The settings of this version. */
+  payload: GetAudioPreferencesHistory200DataHistoryItemPayload;
+  created_at: string;
+};
+
+export type GetAudioPreferencesHistory200Data = {
+  history: GetAudioPreferencesHistory200DataHistoryItem[];
 };
 
 export type GetAudioPreferencesHistory200 = {
-  history?: GetAudioPreferencesHistory200HistoryItem[];
+  data: GetAudioPreferencesHistory200Data;
 };
 
 export type PostAudioPreferencesRollbackBody = {
@@ -15501,12 +15710,16 @@ export type PostAudioPreferencesRollbackBody = {
 /**
  * Audio settings at the rolled-back version.
  */
-export type PostAudioPreferencesRollback200Payload = { [key: string]: unknown };
+export type PostAudioPreferencesRollback200DataPayload = { [key: string]: unknown };
+
+export type PostAudioPreferencesRollback200Data = {
+  /** Audio settings at the rolled-back version. */
+  payload: PostAudioPreferencesRollback200DataPayload;
+  version: number;
+};
 
 export type PostAudioPreferencesRollback200 = {
-  /** Audio settings at the rolled-back version. */
-  payload?: PostAudioPreferencesRollback200Payload;
-  version?: number;
+  data: PostAudioPreferencesRollback200Data;
 };
 
 export type GetAudioTrackPreferencesReadParams = {
@@ -15600,50 +15813,73 @@ export type DeleteEqOutputAssignmentsDelete200 = {
   data: DeleteEqOutputAssignmentsDelete200Data;
 };
 
-export type GetLayoutPreferencesIndex200Payload = {
+export type GetLayoutPreferencesIndex200DataPayload = {
   mode?: string;
   activeTab?: string;
+};
+
+export type GetLayoutPreferencesIndex200Data = {
+  payload: GetLayoutPreferencesIndex200DataPayload;
+  version: number;
 };
 
 export type GetLayoutPreferencesIndex200 = {
-  payload?: GetLayoutPreferencesIndex200Payload;
-  version?: number;
+  data: GetLayoutPreferencesIndex200Data;
 };
 
-export type PutLayoutPreferencesUpdate200Payload = {
+export type PutLayoutPreferencesUpdate200DataPayload = {
   mode?: string;
   activeTab?: string;
 };
 
-export type PutLayoutPreferencesUpdate200 = {
-  payload?: PutLayoutPreferencesUpdate200Payload;
-  version?: number;
+export type PutLayoutPreferencesUpdate200Data = {
+  payload: PutLayoutPreferencesUpdate200DataPayload;
+  version: number;
 };
 
-export type GetLayoutPreferencesHistory200HistoryItem = {
-  version?: number;
-  createdAt?: string;
+export type PutLayoutPreferencesUpdate200 = {
+  data: PutLayoutPreferencesUpdate200Data;
+};
+
+/**
+ * The settings of this version.
+ */
+export type GetLayoutPreferencesHistory200DataHistoryItemPayload = { [key: string]: unknown };
+
+export type GetLayoutPreferencesHistory200DataHistoryItem = {
+  version: number;
+  /** The settings of this version. */
+  payload: GetLayoutPreferencesHistory200DataHistoryItemPayload;
+  created_at: string;
+};
+
+export type GetLayoutPreferencesHistory200Data = {
+  history: GetLayoutPreferencesHistory200DataHistoryItem[];
 };
 
 export type GetLayoutPreferencesHistory200 = {
-  history?: GetLayoutPreferencesHistory200HistoryItem[];
+  data: GetLayoutPreferencesHistory200Data;
 };
 
 export type PostLayoutPreferencesRollbackBody = {
   version: number;
 };
 
-export type PostLayoutPreferencesRollback200Payload = {
+export type PostLayoutPreferencesRollback200DataPayload = {
   mode?: string;
   activeTab?: string;
 };
 
-export type PostLayoutPreferencesRollback200 = {
-  payload?: PostLayoutPreferencesRollback200Payload;
-  version?: number;
+export type PostLayoutPreferencesRollback200Data = {
+  payload: PostLayoutPreferencesRollback200DataPayload;
+  version: number;
 };
 
-export type GetPlayerPreferencesIndex200Payload = {
+export type PostLayoutPreferencesRollback200 = {
+  data: PostLayoutPreferencesRollback200Data;
+};
+
+export type GetPlayerPreferencesIndex200DataPayload = {
   shuffle?: boolean;
   repeat?: string;
   volume?: number;
@@ -15653,14 +15889,18 @@ export type GetPlayerPreferencesIndex200Payload = {
   replayGainEnabled?: boolean;
   replayGainMode?: string;
   replayGainPreAmp?: number;
+};
+
+export type GetPlayerPreferencesIndex200Data = {
+  payload: GetPlayerPreferencesIndex200DataPayload;
+  version: number;
 };
 
 export type GetPlayerPreferencesIndex200 = {
-  payload?: GetPlayerPreferencesIndex200Payload;
-  version?: number;
+  data: GetPlayerPreferencesIndex200Data;
 };
 
-export type PutPlayerPreferencesUpdate200Payload = {
+export type PutPlayerPreferencesUpdate200DataPayload = {
   shuffle?: boolean;
   repeat?: string;
   volume?: number;
@@ -15672,25 +15912,40 @@ export type PutPlayerPreferencesUpdate200Payload = {
   replayGainPreAmp?: number;
 };
 
-export type PutPlayerPreferencesUpdate200 = {
-  payload?: PutPlayerPreferencesUpdate200Payload;
-  version?: number;
+export type PutPlayerPreferencesUpdate200Data = {
+  payload: PutPlayerPreferencesUpdate200DataPayload;
+  version: number;
 };
 
-export type GetPlayerPreferencesHistory200HistoryItem = {
-  version?: number;
-  createdAt?: string;
+export type PutPlayerPreferencesUpdate200 = {
+  data: PutPlayerPreferencesUpdate200Data;
+};
+
+/**
+ * The settings of this version.
+ */
+export type GetPlayerPreferencesHistory200DataHistoryItemPayload = { [key: string]: unknown };
+
+export type GetPlayerPreferencesHistory200DataHistoryItem = {
+  version: number;
+  /** The settings of this version. */
+  payload: GetPlayerPreferencesHistory200DataHistoryItemPayload;
+  created_at: string;
+};
+
+export type GetPlayerPreferencesHistory200Data = {
+  history: GetPlayerPreferencesHistory200DataHistoryItem[];
 };
 
 export type GetPlayerPreferencesHistory200 = {
-  history?: GetPlayerPreferencesHistory200HistoryItem[];
+  data: GetPlayerPreferencesHistory200Data;
 };
 
 export type PostPlayerPreferencesRollbackBody = {
   version: number;
 };
 
-export type PostPlayerPreferencesRollback200Payload = {
+export type PostPlayerPreferencesRollback200DataPayload = {
   shuffle?: boolean;
   repeat?: string;
   volume?: number;
@@ -15702,63 +15957,25 @@ export type PostPlayerPreferencesRollback200Payload = {
   replayGainPreAmp?: number;
 };
 
+export type PostPlayerPreferencesRollback200Data = {
+  payload: PostPlayerPreferencesRollback200DataPayload;
+  version: number;
+};
+
 export type PostPlayerPreferencesRollback200 = {
-  payload?: PostPlayerPreferencesRollback200Payload;
-  version?: number;
-};
-
-export type GetSidebarConfigGet200DataSectionsItemItemsItemConfig = { [key: string]: unknown };
-
-export type GetSidebarConfigGet200DataSectionsItemItemsItem = {
-  id?: string;
-  type?: string;
-  label?: string;
-  icon?: string;
-  config?: GetSidebarConfigGet200DataSectionsItemItemsItemConfig;
-};
-
-export type GetSidebarConfigGet200DataSectionsItem = {
-  id?: string;
-  label?: string;
-  type?: string;
-  items?: GetSidebarConfigGet200DataSectionsItemItemsItem[];
-};
-
-export type GetSidebarConfigGet200Data = {
-  mediaType?: string;
-  sections?: GetSidebarConfigGet200DataSectionsItem[];
-  updatedAt?: string;
+  data: PostPlayerPreferencesRollback200Data;
 };
 
 export type GetSidebarConfigGet200 = {
-  data?: GetSidebarConfigGet200Data;
-};
-
-export type PutSidebarConfigUpdate200DataSectionsItemItemsItemConfig = { [key: string]: unknown };
-
-export type PutSidebarConfigUpdate200DataSectionsItemItemsItem = {
-  id?: string;
-  type?: string;
-  label?: string;
-  icon?: string;
-  config?: PutSidebarConfigUpdate200DataSectionsItemItemsItemConfig;
-};
-
-export type PutSidebarConfigUpdate200DataSectionsItem = {
-  id?: string;
-  label?: string;
-  type?: string;
-  items?: PutSidebarConfigUpdate200DataSectionsItemItemsItem[];
-};
-
-export type PutSidebarConfigUpdate200Data = {
-  mediaType?: string;
-  sections?: PutSidebarConfigUpdate200DataSectionsItem[];
-  updatedAt?: string;
+  data: SidebarConfigResource;
 };
 
 export type PutSidebarConfigUpdate200 = {
-  data?: PutSidebarConfigUpdate200Data;
+  data: SidebarConfigResource;
+};
+
+export type DeleteSidebarConfigDelete200 = {
+  data: SidebarConfigResource;
 };
 
 export type GetSubtitlePreferencesReadParams = {
@@ -15788,8 +16005,12 @@ export type DeleteSubtitlePreferencesReset200 = {
   data?: SubtitleSelectionResource;
 };
 
+export type GetThemeMoodIndex200Data = {
+  mood: string;
+};
+
 export type GetThemeMoodIndex200 = {
-  mood?: string;
+  data: GetThemeMoodIndex200Data;
 };
 
 export type PutThemeMoodUpdateBodyMood = typeof PutThemeMoodUpdateBodyMood[keyof typeof PutThemeMoodUpdateBodyMood];
@@ -15806,8 +16027,12 @@ export type PutThemeMoodUpdateBody = {
   mood: PutThemeMoodUpdateBodyMood;
 };
 
+export type PutThemeMoodUpdate200Data = {
+  mood: string;
+};
+
 export type PutThemeMoodUpdate200 = {
-  mood?: string;
+  data: PutThemeMoodUpdate200Data;
 };
 
 export type GetUserSettingsIndex200 = {
@@ -19270,9 +19495,9 @@ export const getGetTranscodeJobMetricsUrl = (publicId: string,) => {
 /**
  * @summary Get the metrics of one of the caller's transcode jobs; administrators may read any user's
  */
-export const getTranscodeJobMetrics = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<TranscodeMetricsResource> => {
+export const getTranscodeJobMetrics = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetTranscodeJobMetrics200> => {
 
-  return customInstance<TranscodeMetricsResource>(getGetTranscodeJobMetricsUrl(publicId),
+  return customInstance<GetTranscodeJobMetrics200>(getGetTranscodeJobMetricsUrl(publicId),
   {
     ...options,
     method: 'GET'
@@ -19371,9 +19596,9 @@ export const getGetTranscodeJobListUrl = () => {
 /**
  * @summary List transcode jobs for the authenticated user
  */
-export const getTranscodeJobList = async ( options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+export const getTranscodeJobList = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetTranscodeJobList200> => {
 
-  return customInstance<void>(getGetTranscodeJobListUrl(),
+  return customInstance<GetTranscodeJobList200>(getGetTranscodeJobListUrl(),
   {
     ...options,
     method: 'GET'
@@ -47183,9 +47408,9 @@ export const getGetAdminQolStatusUrl = () => {
 /**
  * @summary Get the stream governor status of every web server worker
  */
-export const getAdminQolStatus = async ( options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+export const getAdminQolStatus = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetAdminQolStatus200> => {
 
-  return customInstance<void>(getGetAdminQolStatusUrl(),
+  return customInstance<GetAdminQolStatus200>(getGetAdminQolStatusUrl(),
   {
     ...options,
     method: 'GET'
@@ -47284,9 +47509,9 @@ export const getGetAdminQolStreamsUrl = () => {
 /**
  * @summary List the active streams of every web server worker with their budget allocations
  */
-export const getAdminQolStreams = async ( options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+export const getAdminQolStreams = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetAdminQolStreams200> => {
 
-  return customInstance<void>(getGetAdminQolStreamsUrl(),
+  return customInstance<GetAdminQolStreams200>(getGetAdminQolStreamsUrl(),
   {
     ...options,
     method: 'GET'
@@ -47385,9 +47610,9 @@ export const getPatchAdminQolProfileUrl = () => {
 /**
  * @summary Set the algorithm profile in every web server worker
  */
-export const patchAdminQolProfile = async (patchAdminQolProfileBody?: PatchAdminQolProfileBody, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+export const patchAdminQolProfile = async (patchAdminQolProfileBody?: PatchAdminQolProfileBody, options?: Parameters<typeof customInstance>[1]): Promise<PatchAdminQolProfile200> => {
 
-  return customInstance<void>(getPatchAdminQolProfileUrl(),
+  return customInstance<PatchAdminQolProfile200>(getPatchAdminQolProfileUrl(),
   {
     ...options,
     method: 'PATCH',
@@ -47457,9 +47682,9 @@ export const getPostAdminQolResetUrl = () => {
 /**
  * @summary Reset learning data in every web server worker and return each to the Learning state
  */
-export const postAdminQolReset = async ( options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+export const postAdminQolReset = async ( options?: Parameters<typeof customInstance>[1]): Promise<PostAdminQolReset200> => {
 
-  return customInstance<void>(getPostAdminQolResetUrl(),
+  return customInstance<PostAdminQolReset200>(getPostAdminQolResetUrl(),
   {
     ...options,
     method: 'POST'
@@ -61628,9 +61853,9 @@ export const getDeleteSidebarConfigDeleteUrl = (mediaType: string,) => {
 /**
  * @summary Reset sidebar configuration to defaults for a media type
  */
-export const deleteSidebarConfigDelete = async (mediaType: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+export const deleteSidebarConfigDelete = async (mediaType: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteSidebarConfigDelete200> => {
 
-  return customInstance<void>(getDeleteSidebarConfigDeleteUrl(mediaType),
+  return customInstance<DeleteSidebarConfigDelete200>(getDeleteSidebarConfigDeleteUrl(mediaType),
   {
     ...options,
     method: 'DELETE'

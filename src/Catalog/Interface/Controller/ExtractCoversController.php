@@ -40,8 +40,15 @@ final class ExtractCoversController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'albums' => new OA\Schema(type: 'integer'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'albums' => new OA\Schema(type: 'integer'),
+                                ],
+                                required: ['albums'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

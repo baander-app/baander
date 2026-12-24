@@ -1000,12 +1000,6 @@ stays open for its hardware checks. Open:
 
 - The events `AlbumCreated`, `TranscodeJobCompleted` and `TranscodeJobFailed` have
   notification categories, but no code raises them.
-- **Response envelope audit** (owner, 2026-12-16: a separate contract audit). The 201
-  audit fixed the radio star and subscribe answers, and the schemas of login, passkey
-  login, webhook creation, the transcode session controls and the accent colour. Open:
-  - About 29 operations answer 200 with a `data`-wrapped body while their schema shows
-    it flat (a heuristic count over the controllers). A static check of each
-    controller's return statement against its schema would keep them aligned.
 - Open policy questions: playback snapshots expose UUIDs despite public-ID payloads;
   the database-rotation `pooler-credentials` procedure is source-derived and undrilled.
 - The operator manual's checks did not deploy, scan user media, rotate secrets,

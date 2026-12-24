@@ -49,12 +49,19 @@ final class AudioPreferencesController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'payload' => new OA\Schema(
-                                description: 'Audio settings snapshot; see SaveAudioPreferencesRequest for its fields.',
+                            'data' => new OA\Schema(
                                 type: 'object',
+                                properties: [
+                                    'payload' => new OA\Schema(
+                                        description: 'Audio settings snapshot; see SaveAudioPreferencesRequest for its fields.',
+                                        type: 'object',
+                                    ),
+                                    'version' => new OA\Schema(type: 'integer'),
+                                ],
+                                required: ['payload', 'version'],
                             ),
-                            'version' => new OA\Schema(type: 'integer'),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -104,9 +111,16 @@ final class AudioPreferencesController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'payload' => new OA\Schema(description: 'Validated audio settings echoed back from the request.', type: 'object'),
-                            'version' => new OA\Schema(type: 'integer'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'payload' => new OA\Schema(description: 'Validated audio settings echoed back from the request.', type: 'object'),
+                                    'version' => new OA\Schema(type: 'integer'),
+                                ],
+                                required: ['payload', 'version'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -181,17 +195,26 @@ final class AudioPreferencesController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'history' => new OA\Schema(
-                                type: 'array',
-                                items: new OA\Schema(
-                                    type: 'object',
-                                    properties: [
-                                        'version' => new OA\Schema(type: 'integer'),
-                                        'createdAt' => new OA\Schema(type: 'string', format: 'date-time'),
-                                    ],
-                                ),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'history' => new OA\Schema(
+                                        type: 'array',
+                                        items: new OA\Schema(
+                                            type: 'object',
+                                            properties: [
+                                                'version' => new OA\Schema(type: 'integer'),
+                                                'payload' => new OA\Schema(description: 'The settings of this version.', type: 'object'),
+                                                'created_at' => new OA\Schema(type: 'string', format: 'date-time'),
+                                            ],
+                                            required: ['version', 'payload', 'created_at'],
+                                        ),
+                                    ),
+                                ],
+                                required: ['history'],
                             ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -239,9 +262,16 @@ final class AudioPreferencesController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'payload' => new OA\Schema(description: 'Audio settings at the rolled-back version.', type: 'object'),
-                            'version' => new OA\Schema(type: 'integer'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'payload' => new OA\Schema(description: 'Audio settings at the rolled-back version.', type: 'object'),
+                                    'version' => new OA\Schema(type: 'integer'),
+                                ],
+                                required: ['payload', 'version'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

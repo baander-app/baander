@@ -179,7 +179,7 @@ describe('PreferenceSyncProvider conflicts', () => {
   })
 
   it('aborts theme bootstrap and ignores a late theme response after account switch', async () => {
-    let resolveMood: ((value: { data: { mood: string } }) => void) | undefined
+    let resolveMood: ((value: { data: { data: { mood: string } } }) => void) | undefined
     mocks.get.mockImplementationOnce(() => new Promise((resolve) => { resolveMood = resolve }))
     const { rerender } = render(provider())
     const firstConfig = mocks.get.mock.calls[0][1]
@@ -187,28 +187,28 @@ describe('PreferenceSyncProvider conflicts', () => {
     mocks.auth = { isAuthenticated: true, user: { publicId: 'account-b' } }
     rerender(provider())
     expect(firstConfig.signal.aborted).toBe(true)
-    await act(async () => { resolveMood?.({ data: { mood: 'warm' } }) })
+    await act(async () => { resolveMood?.({ data: { data: { mood: 'warm' } } }) })
     expect(localStorage.getItem('baander-theme-mood')).toBeNull()
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
   })
 
 
   it('restarts bootstrap after StrictMode cleanup and ignores the aborted response', async () => {
-    const moods: Array<(value: { data: { mood: string } }) => void> = []
+    const moods: Array<(value: { data: { data: { mood: string } } }) => void> = []
     mocks.get.mockImplementation((url: string) => {
       if (url.endsWith('/theme-mood/')) {
         return new Promise((resolve) => { moods.push(resolve) })
       }
-      return Promise.resolve({ data: { color: 'blue' } })
+      return Promise.resolve({ data: { data: { color: 'blue' } } })
     })
     render(<StrictMode>{provider()}</StrictMode>)
     expect(mocks.audio.fetchFromServer).toHaveBeenCalledTimes(2)
     expect(mocks.get.mock.calls[0][1].signal.aborted).toBe(true)
     expect(moods).toHaveLength(2)
 
-    await act(async () => { moods[0]({ data: { mood: 'warm' } }) })
+    await act(async () => { moods[0]({ data: { data: { mood: 'warm' } } }) })
     expect(localStorage.getItem('baander-theme-mood')).toBeNull()
-    await act(async () => { moods[1]({ data: { mood: 'warm' } }) })
+    await act(async () => { moods[1]({ data: { data: { mood: 'warm' } } }) })
     expect(localStorage.getItem('baander-theme-mood')).toBe('warm')
     expect(localStorage.getItem('baander-accent-color')).toBe('blue')
     expect(document.documentElement.getAttribute('data-theme')).toBe('warm')

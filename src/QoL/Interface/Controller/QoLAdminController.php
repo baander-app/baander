@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\QoL\Interface\Controller;
 
 use App\QoL\Application\Port\QoLAdminPortInterface;
+use App\QoL\Interface\Resource\QoLStatusResource;
+use App\QoL\Interface\Resource\QoLStreamsResource;
 use App\Shared\Interface\Attribute\CliCounterpart;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
@@ -42,6 +44,15 @@ final class QoLAdminController
             new OA\Response(
                 response: '200',
                 description: 'One status row per worker, the total of active streams, and the workers that did not answer or failed',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(ref: QoLStatusResource::class),
+                        ],
+                        required: ['data'],
+                    ),
+                ),
             ),
             new OA\Response(
                 response: '403',
@@ -56,7 +67,7 @@ final class QoLAdminController
     #[Route('/status', name: 'status', methods: ['GET'])]
     public function status(): JsonResponse
     {
-        return $this->successResponse($this->adminPort->getStatus());
+        return $this->successResponse(QoLStatusResource::from($this->adminPort->getStatus()));
     }
 
     #[OA\Operation\Get(
@@ -66,6 +77,15 @@ final class QoLAdminController
             new OA\Response(
                 response: '200',
                 description: 'Active streams per worker, their total, and the workers that did not answer or failed',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(ref: QoLStreamsResource::class),
+                        ],
+                        required: ['data'],
+                    ),
+                ),
             ),
             new OA\Response(
                 response: '403',
@@ -80,7 +100,7 @@ final class QoLAdminController
     #[Route('/streams', name: 'streams', methods: ['GET'])]
     public function streams(): JsonResponse
     {
-        return $this->successResponse($this->adminPort->getActiveStreams());
+        return $this->successResponse(QoLStreamsResource::from($this->adminPort->getActiveStreams()));
     }
 
     #[IsGranted('ROLE_SUPER_ADMIN')]
@@ -101,7 +121,19 @@ final class QoLAdminController
             ),
         ),
         responses: [
-            new OA\Response(response: '200', description: 'Profile set and saved; one status row per worker'),
+            new OA\Response(
+                response: '200',
+                description: 'Profile set and saved; one status row per worker',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(ref: QoLStatusResource::class),
+                        ],
+                        required: ['data'],
+                    ),
+                ),
+            ),
             new OA\Response(
                 response: '403',
                 description: 'Forbidden',
@@ -140,7 +172,19 @@ final class QoLAdminController
         path: '/api/admin/qol/reset',
         summary: 'Reset learning data in every web server worker and return each to the Learning state',
         responses: [
-            new OA\Response(response: '200', description: 'Learning reset and saved; one status row per worker'),
+            new OA\Response(
+                response: '200',
+                description: 'Learning reset and saved; one status row per worker',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(ref: QoLStatusResource::class),
+                        ],
+                        required: ['data'],
+                    ),
+                ),
+            ),
             new OA\Response(
                 response: '403',
                 description: 'Forbidden',
@@ -174,6 +218,6 @@ final class QoLAdminController
             return $this->errorResponse($partialMessage, Response::HTTP_SERVICE_UNAVAILABLE, $report);
         }
 
-        return $this->successResponse($report);
+        return $this->successResponse(QoLStatusResource::from($report));
     }
 }

@@ -1838,18 +1838,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "publicId": {
-                                                        "type": "string"
-                                                    },
-                                                    "status": {
-                                                        "type": "string"
-                                                    },
-                                                    "qualityTier": {
-                                                        "type": "string"
-                                                    }
-                                                }
+                                                "$ref": "#/components/schemas/TranscodeJobResource"
                                             }
                                         }
                                     }
@@ -1887,18 +1876,7 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "publicId": {
-                                                    "type": "string"
-                                                },
-                                                "status": {
-                                                    "type": "string"
-                                                },
-                                                "qualityTier": {
-                                                    "type": "string"
-                                                }
-                                            }
+                                            "$ref": "#/components/schemas/TranscodeJobResource"
                                         }
                                     }
                                 }
@@ -1986,7 +1964,15 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/TranscodeMetricsResource"
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/TranscodeMetricsResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -2013,7 +1999,53 @@
                 "operationId": "get_transcode_job_list",
                 "responses": {
                     "200": {
-                        "description": "Success"
+                        "description": "The jobs, with their bitrates, frame rate and the reason a job failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "allOf": [
+                                                    {
+                                                        "$ref": "#/components/schemas/TranscodeJobResource"
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "videoBitrate": {
+                                                                "type": "integer"
+                                                            },
+                                                            "audioBitrate": {
+                                                                "type": "integer"
+                                                            },
+                                                            "framerate": {
+                                                                "type": "number"
+                                                            },
+                                                            "failReason": {
+                                                                "type": "string",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "videoBitrate",
+                                                            "audioBitrate",
+                                                            "framerate",
+                                                            "failReason"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Not authenticated",
@@ -9577,25 +9609,13 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "publicId": {
-                                            "type": "string",
-                                            "minLength": 21,
-                                            "maxLength": 21,
-                                            "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                        },
-                                        "url": {
-                                            "type": "string"
-                                        },
-                                        "size": {
-                                            "type": "integer"
-                                        },
-                                        "width": {
-                                            "type": "integer"
-                                        },
-                                        "height": {
-                                            "type": "integer"
+                                        "data": {
+                                            "$ref": "#/components/schemas/CoverImageResource"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -10837,25 +10857,13 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "publicId": {
-                                            "type": "string",
-                                            "minLength": 21,
-                                            "maxLength": 21,
-                                            "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                        },
-                                        "url": {
-                                            "type": "string"
-                                        },
-                                        "size": {
-                                            "type": "integer"
-                                        },
-                                        "width": {
-                                            "type": "integer"
-                                        },
-                                        "height": {
-                                            "type": "integer"
+                                        "data": {
+                                            "$ref": "#/components/schemas/CoverImageResource"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -11074,10 +11082,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "albums": {
-                                            "type": "integer"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "albums": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "albums"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -12402,25 +12421,13 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "publicId": {
-                                            "type": "string",
-                                            "minLength": 21,
-                                            "maxLength": 21,
-                                            "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                        },
-                                        "url": {
-                                            "type": "string"
-                                        },
-                                        "size": {
-                                            "type": "integer"
-                                        },
-                                        "width": {
-                                            "type": "integer"
-                                        },
-                                        "height": {
-                                            "type": "integer"
+                                        "data": {
+                                            "$ref": "#/components/schemas/CoverImageResource"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -21160,10 +21167,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "count": {
-                                            "type": "integer"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "count": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "count"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -21257,10 +21275,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "marked": {
-                                            "type": "boolean"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "marked": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "marked"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -21380,10 +21409,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "updated": {
-                                            "type": "boolean"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "updated": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "updated"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -26499,7 +26539,22 @@
                 "operationId": "get_admin_qol_status",
                 "responses": {
                     "200": {
-                        "description": "One status row per worker, the total of active streams, and the workers that did not answer or failed"
+                        "description": "One status row per worker, the total of active streams, and the workers that did not answer or failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/QoLStatusResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "403": {
                         "description": "Forbidden",
@@ -26523,7 +26578,22 @@
                 "operationId": "get_admin_qol_streams",
                 "responses": {
                     "200": {
-                        "description": "Active streams per worker, their total, and the workers that did not answer or failed"
+                        "description": "Active streams per worker, their total, and the workers that did not answer or failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/QoLStreamsResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "403": {
                         "description": "Forbidden",
@@ -26566,7 +26636,22 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Profile set and saved; one status row per worker"
+                        "description": "Profile set and saved; one status row per worker",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/QoLStatusResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "403": {
                         "description": "Forbidden",
@@ -26610,7 +26695,22 @@
                 "operationId": "post_admin_qol_reset",
                 "responses": {
                     "200": {
-                        "description": "Learning reset and saved; one status row per worker"
+                        "description": "Learning reset and saved; one status row per worker",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/QoLStatusResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "403": {
                         "description": "Forbidden",
@@ -35266,14 +35366,26 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "payload": {
+                                        "data": {
                                             "type": "object",
-                                            "description": "Audio settings snapshot; see SaveAudioPreferencesRequest for its fields."
-                                        },
-                                        "version": {
-                                            "type": "integer"
+                                            "properties": {
+                                                "payload": {
+                                                    "type": "object",
+                                                    "description": "Audio settings snapshot; see SaveAudioPreferencesRequest for its fields."
+                                                },
+                                                "version": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "payload",
+                                                "version"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -35317,14 +35429,26 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "payload": {
+                                        "data": {
                                             "type": "object",
-                                            "description": "Validated audio settings echoed back from the request."
-                                        },
-                                        "version": {
-                                            "type": "integer"
+                                            "properties": {
+                                                "payload": {
+                                                    "type": "object",
+                                                    "description": "Validated audio settings echoed back from the request."
+                                                },
+                                                "version": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "payload",
+                                                "version"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -35388,22 +35512,42 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "history": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "version": {
-                                                        "type": "integer"
-                                                    },
-                                                    "createdAt": {
-                                                        "type": "string",
-                                                        "format": "date-time"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "history": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "version": {
+                                                                "type": "integer"
+                                                            },
+                                                            "payload": {
+                                                                "type": "object",
+                                                                "description": "The settings of this version."
+                                                            },
+                                                            "created_at": {
+                                                                "type": "string",
+                                                                "format": "date-time"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "version",
+                                                            "payload",
+                                                            "created_at"
+                                                        ]
                                                     }
                                                 }
-                                            }
+                                            },
+                                            "required": [
+                                                "history"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -35454,14 +35598,26 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "payload": {
+                                        "data": {
                                             "type": "object",
-                                            "description": "Audio settings at the rolled-back version."
-                                        },
-                                        "version": {
-                                            "type": "integer"
+                                            "properties": {
+                                                "payload": {
+                                                    "type": "object",
+                                                    "description": "Audio settings at the rolled-back version."
+                                                },
+                                                "version": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "payload",
+                                                "version"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -36347,21 +36503,33 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "payload": {
+                                        "data": {
                                             "type": "object",
                                             "properties": {
-                                                "mode": {
-                                                    "type": "string"
+                                                "payload": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "mode": {
+                                                            "type": "string"
+                                                        },
+                                                        "activeTab": {
+                                                            "type": "string"
+                                                        }
+                                                    }
                                                 },
-                                                "activeTab": {
-                                                    "type": "string"
+                                                "version": {
+                                                    "type": "integer"
                                                 }
-                                            }
-                                        },
-                                        "version": {
-                                            "type": "integer"
+                                            },
+                                            "required": [
+                                                "payload",
+                                                "version"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -36405,21 +36573,33 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "payload": {
+                                        "data": {
                                             "type": "object",
                                             "properties": {
-                                                "mode": {
-                                                    "type": "string"
+                                                "payload": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "mode": {
+                                                            "type": "string"
+                                                        },
+                                                        "activeTab": {
+                                                            "type": "string"
+                                                        }
+                                                    }
                                                 },
-                                                "activeTab": {
-                                                    "type": "string"
+                                                "version": {
+                                                    "type": "integer"
                                                 }
-                                            }
-                                        },
-                                        "version": {
-                                            "type": "integer"
+                                            },
+                                            "required": [
+                                                "payload",
+                                                "version"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -36483,22 +36663,42 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "history": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "version": {
-                                                        "type": "integer"
-                                                    },
-                                                    "createdAt": {
-                                                        "type": "string",
-                                                        "format": "date-time"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "history": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "version": {
+                                                                "type": "integer"
+                                                            },
+                                                            "payload": {
+                                                                "type": "object",
+                                                                "description": "The settings of this version."
+                                                            },
+                                                            "created_at": {
+                                                                "type": "string",
+                                                                "format": "date-time"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "version",
+                                                            "payload",
+                                                            "created_at"
+                                                        ]
                                                     }
                                                 }
-                                            }
+                                            },
+                                            "required": [
+                                                "history"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -36549,21 +36749,33 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "payload": {
+                                        "data": {
                                             "type": "object",
                                             "properties": {
-                                                "mode": {
-                                                    "type": "string"
+                                                "payload": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "mode": {
+                                                            "type": "string"
+                                                        },
+                                                        "activeTab": {
+                                                            "type": "string"
+                                                        }
+                                                    }
                                                 },
-                                                "activeTab": {
-                                                    "type": "string"
+                                                "version": {
+                                                    "type": "integer"
                                                 }
-                                            }
-                                        },
-                                        "version": {
-                                            "type": "integer"
+                                            },
+                                            "required": [
+                                                "payload",
+                                                "version"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -36627,42 +36839,54 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "payload": {
+                                        "data": {
                                             "type": "object",
                                             "properties": {
-                                                "shuffle": {
-                                                    "type": "boolean"
+                                                "payload": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "shuffle": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "repeat": {
+                                                            "type": "string"
+                                                        },
+                                                        "volume": {
+                                                            "type": "number"
+                                                        },
+                                                        "muted": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "crossfadeEnabled": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "crossfadeDuration": {
+                                                            "type": "number"
+                                                        },
+                                                        "replayGainEnabled": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "replayGainMode": {
+                                                            "type": "string"
+                                                        },
+                                                        "replayGainPreAmp": {
+                                                            "type": "number"
+                                                        }
+                                                    }
                                                 },
-                                                "repeat": {
-                                                    "type": "string"
-                                                },
-                                                "volume": {
-                                                    "type": "number"
-                                                },
-                                                "muted": {
-                                                    "type": "boolean"
-                                                },
-                                                "crossfadeEnabled": {
-                                                    "type": "boolean"
-                                                },
-                                                "crossfadeDuration": {
-                                                    "type": "number"
-                                                },
-                                                "replayGainEnabled": {
-                                                    "type": "boolean"
-                                                },
-                                                "replayGainMode": {
-                                                    "type": "string"
-                                                },
-                                                "replayGainPreAmp": {
-                                                    "type": "number"
+                                                "version": {
+                                                    "type": "integer"
                                                 }
-                                            }
-                                        },
-                                        "version": {
-                                            "type": "integer"
+                                            },
+                                            "required": [
+                                                "payload",
+                                                "version"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -36706,42 +36930,54 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "payload": {
+                                        "data": {
                                             "type": "object",
                                             "properties": {
-                                                "shuffle": {
-                                                    "type": "boolean"
+                                                "payload": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "shuffle": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "repeat": {
+                                                            "type": "string"
+                                                        },
+                                                        "volume": {
+                                                            "type": "number"
+                                                        },
+                                                        "muted": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "crossfadeEnabled": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "crossfadeDuration": {
+                                                            "type": "number"
+                                                        },
+                                                        "replayGainEnabled": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "replayGainMode": {
+                                                            "type": "string"
+                                                        },
+                                                        "replayGainPreAmp": {
+                                                            "type": "number"
+                                                        }
+                                                    }
                                                 },
-                                                "repeat": {
-                                                    "type": "string"
-                                                },
-                                                "volume": {
-                                                    "type": "number"
-                                                },
-                                                "muted": {
-                                                    "type": "boolean"
-                                                },
-                                                "crossfadeEnabled": {
-                                                    "type": "boolean"
-                                                },
-                                                "crossfadeDuration": {
-                                                    "type": "number"
-                                                },
-                                                "replayGainEnabled": {
-                                                    "type": "boolean"
-                                                },
-                                                "replayGainMode": {
-                                                    "type": "string"
-                                                },
-                                                "replayGainPreAmp": {
-                                                    "type": "number"
+                                                "version": {
+                                                    "type": "integer"
                                                 }
-                                            }
-                                        },
-                                        "version": {
-                                            "type": "integer"
+                                            },
+                                            "required": [
+                                                "payload",
+                                                "version"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -36805,22 +37041,42 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "history": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "version": {
-                                                        "type": "integer"
-                                                    },
-                                                    "createdAt": {
-                                                        "type": "string",
-                                                        "format": "date-time"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "history": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "version": {
+                                                                "type": "integer"
+                                                            },
+                                                            "payload": {
+                                                                "type": "object",
+                                                                "description": "The settings of this version."
+                                                            },
+                                                            "created_at": {
+                                                                "type": "string",
+                                                                "format": "date-time"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "version",
+                                                            "payload",
+                                                            "created_at"
+                                                        ]
                                                     }
                                                 }
-                                            }
+                                            },
+                                            "required": [
+                                                "history"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -36871,42 +37127,54 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "payload": {
+                                        "data": {
                                             "type": "object",
                                             "properties": {
-                                                "shuffle": {
-                                                    "type": "boolean"
+                                                "payload": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "shuffle": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "repeat": {
+                                                            "type": "string"
+                                                        },
+                                                        "volume": {
+                                                            "type": "number"
+                                                        },
+                                                        "muted": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "crossfadeEnabled": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "crossfadeDuration": {
+                                                            "type": "number"
+                                                        },
+                                                        "replayGainEnabled": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "replayGainMode": {
+                                                            "type": "string"
+                                                        },
+                                                        "replayGainPreAmp": {
+                                                            "type": "number"
+                                                        }
+                                                    }
                                                 },
-                                                "repeat": {
-                                                    "type": "string"
-                                                },
-                                                "volume": {
-                                                    "type": "number"
-                                                },
-                                                "muted": {
-                                                    "type": "boolean"
-                                                },
-                                                "crossfadeEnabled": {
-                                                    "type": "boolean"
-                                                },
-                                                "crossfadeDuration": {
-                                                    "type": "number"
-                                                },
-                                                "replayGainEnabled": {
-                                                    "type": "boolean"
-                                                },
-                                                "replayGainMode": {
-                                                    "type": "string"
-                                                },
-                                                "replayGainPreAmp": {
-                                                    "type": "number"
+                                                "version": {
+                                                    "type": "integer"
                                                 }
-                                            }
-                                        },
-                                        "version": {
-                                            "type": "integer"
+                                            },
+                                            "required": [
+                                                "payload",
+                                                "version"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -36981,58 +37249,12 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "mediaType": {
-                                                    "type": "string"
-                                                },
-                                                "sections": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "id": {
-                                                                "type": "string"
-                                                            },
-                                                            "label": {
-                                                                "type": "string"
-                                                            },
-                                                            "type": {
-                                                                "type": "string"
-                                                            },
-                                                            "items": {
-                                                                "type": "array",
-                                                                "items": {
-                                                                    "type": "object",
-                                                                    "properties": {
-                                                                        "id": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "type": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "label": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "icon": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "config": {
-                                                                            "type": "object"
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                "updatedAt": {
-                                                    "type": "string",
-                                                    "format": "date-time"
-                                                }
-                                            }
+                                            "$ref": "#/components/schemas/SidebarConfigResource"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -37094,58 +37316,12 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "mediaType": {
-                                                    "type": "string"
-                                                },
-                                                "sections": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "id": {
-                                                                "type": "string"
-                                                            },
-                                                            "label": {
-                                                                "type": "string"
-                                                            },
-                                                            "type": {
-                                                                "type": "string"
-                                                            },
-                                                            "items": {
-                                                                "type": "array",
-                                                                "items": {
-                                                                    "type": "object",
-                                                                    "properties": {
-                                                                        "id": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "type": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "label": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "icon": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "config": {
-                                                                            "type": "object"
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                "updatedAt": {
-                                                    "type": "string",
-                                                    "format": "date-time"
-                                                }
-                                            }
+                                            "$ref": "#/components/schemas/SidebarConfigResource"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -37199,8 +37375,23 @@
                     }
                 ],
                 "responses": {
-                    "204": {
-                        "description": "Configuration reset"
+                    "200": {
+                        "description": "Configuration reset; the answer holds the defaults",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SidebarConfigResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Not authenticated",
@@ -37391,10 +37582,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "mood": {
-                                            "type": "string"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "mood": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "mood"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -37449,10 +37651,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "mood": {
-                                            "type": "string"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "mood": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "mood"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -43248,6 +43461,85 @@
                     "error"
                 ]
             },
+            "TranscodeJobResource": {
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Public identifier",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "videoId": {
+                        "type": "string",
+                        "description": "Video public identifier",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "qualityTier": {
+                        "type": "string",
+                        "description": "Quality tier name"
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "Job status",
+                        "enum": [
+                            "pending",
+                            "in_progress",
+                            "completed",
+                            "failed",
+                            "cancelled"
+                        ]
+                    },
+                    "referenceCount": {
+                        "type": "integer",
+                        "description": "Number of references"
+                    },
+                    "totalSegments": {
+                        "type": "integer",
+                        "description": "Total segments to transcode"
+                    },
+                    "completedSegments": {
+                        "type": "integer",
+                        "description": "Completed segments"
+                    },
+                    "progress": {
+                        "type": "number",
+                        "description": "Completed share of the segments in percent, from 0 to 100"
+                    },
+                    "videoCodec": {
+                        "type": "string",
+                        "description": "Video codec",
+                        "nullable": true
+                    },
+                    "audioCodec": {
+                        "type": "string",
+                        "description": "Audio codec",
+                        "nullable": true
+                    },
+                    "width": {
+                        "type": "integer",
+                        "description": "Video width in pixels",
+                        "nullable": true
+                    },
+                    "height": {
+                        "type": "integer",
+                        "description": "Video height in pixels",
+                        "nullable": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Creation timestamp"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Last update timestamp"
+                    }
+                }
+            },
             "TranscodeMetricsResource": {
                 "type": "object",
                 "properties": {
@@ -43275,7 +43567,7 @@
                     },
                     "progress": {
                         "type": "number",
-                        "description": "Progress from 0 to 1"
+                        "description": "Completed share of the segments in percent, from 0 to 100"
                     },
                     "totalSegments": {
                         "type": "integer",
@@ -44794,6 +45086,37 @@
                     "confidence",
                     "albumCount",
                     "albums"
+                ]
+            },
+            "CoverImageResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "url": {
+                        "type": "string"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "description": "Size of the stored file in bytes"
+                    },
+                    "width": {
+                        "type": "integer"
+                    },
+                    "height": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "url",
+                    "size",
+                    "width",
+                    "height"
                 ]
             },
             "GenreResource": {
@@ -48934,6 +49257,195 @@
                     "name"
                 ]
             },
+            "QoLStatusResource": {
+                "type": "object",
+                "properties": {
+                    "workers": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "worker_id": {
+                                    "type": "integer"
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "enum": [
+                                        "learning",
+                                        "active"
+                                    ]
+                                },
+                                "profile": {
+                                    "type": "string",
+                                    "enum": [
+                                        "conservative",
+                                        "balanced",
+                                        "aggressive"
+                                    ]
+                                },
+                                "active_streams": {
+                                    "type": "integer"
+                                },
+                                "sample_count": {
+                                    "type": "integer"
+                                },
+                                "model_ready": {
+                                    "type": "boolean"
+                                },
+                                "budget_cap": {
+                                    "type": "number"
+                                }
+                            },
+                            "required": [
+                                "worker_id",
+                                "state",
+                                "profile",
+                                "active_streams",
+                                "sample_count",
+                                "model_ready",
+                                "budget_cap"
+                            ]
+                        }
+                    },
+                    "total": {
+                        "type": "object",
+                        "properties": {
+                            "active_streams": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "active_streams"
+                        ]
+                    },
+                    "missing_workers": {
+                        "type": "array",
+                        "description": "Workers that did not answer",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "worker_errors": {
+                        "type": "array",
+                        "description": "Workers whose call failed",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "worker_id": {
+                                    "type": "integer"
+                                },
+                                "error": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "worker_id",
+                                "error"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "workers",
+                    "total",
+                    "missing_workers",
+                    "worker_errors"
+                ]
+            },
+            "QoLStreamsResource": {
+                "type": "object",
+                "properties": {
+                    "workers": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "worker_id": {
+                                    "type": "integer"
+                                },
+                                "active_streams": {
+                                    "type": "integer"
+                                },
+                                "streams": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "job_id": {
+                                                "type": "string",
+                                                "description": "Public ID of the transcode job"
+                                            },
+                                            "quality_tier": {
+                                                "type": "string"
+                                            },
+                                            "predicted_cost": {
+                                                "type": "number"
+                                            }
+                                        },
+                                        "required": [
+                                            "job_id",
+                                            "quality_tier",
+                                            "predicted_cost"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "worker_id",
+                                "active_streams",
+                                "streams"
+                            ]
+                        }
+                    },
+                    "total": {
+                        "type": "object",
+                        "properties": {
+                            "active_streams": {
+                                "type": "integer"
+                            },
+                            "predicted_cost": {
+                                "type": "number"
+                            }
+                        },
+                        "required": [
+                            "active_streams",
+                            "predicted_cost"
+                        ]
+                    },
+                    "missing_workers": {
+                        "type": "array",
+                        "description": "Workers that did not answer",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "worker_errors": {
+                        "type": "array",
+                        "description": "Workers whose call failed",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "worker_id": {
+                                    "type": "integer"
+                                },
+                                "error": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "worker_id",
+                                "error"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "workers",
+                    "total",
+                    "missing_workers",
+                    "worker_errors"
+                ]
+            },
             "CountrySubscriptionResource": {
                 "type": "object",
                 "properties": {
@@ -51130,6 +51642,76 @@
                 "required": [
                     "payload",
                     "version"
+                ]
+            },
+            "SidebarConfigResource": {
+                "type": "object",
+                "properties": {
+                    "mediaType": {
+                        "type": "string"
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "label": {
+                                    "type": "string"
+                                },
+                                "type": {
+                                    "type": "string"
+                                },
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "id": {
+                                                "type": "string"
+                                            },
+                                            "type": {
+                                                "type": "string"
+                                            },
+                                            "label": {
+                                                "type": "string"
+                                            },
+                                            "icon": {
+                                                "type": "string"
+                                            },
+                                            "config": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "required": [
+                                            "id",
+                                            "type",
+                                            "label",
+                                            "icon",
+                                            "config"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "label",
+                                "type",
+                                "items"
+                            ]
+                        }
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "mediaType",
+                    "sections",
+                    "updatedAt"
                 ]
             },
             "SubtitleSelectionResource": {

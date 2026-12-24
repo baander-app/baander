@@ -85,8 +85,8 @@
       "request": [],
       "responses": {
         "200": [
-          "payload",
-          "version"
+          "data.payload",
+          "data.version"
         ],
         "204": []
       }
@@ -268,7 +268,7 @@
       ],
       "responses": {
         "200": [
-          "url"
+          "data.url"
         ],
         "403": [
           "error.message"
@@ -555,7 +555,7 @@
       ],
       "responses": {
         "200": [
-          "url"
+          "data.url"
         ],
         "403": [
           "error.message"
@@ -683,7 +683,7 @@
       ],
       "responses": {
         "200": [
-          "url"
+          "data.url"
         ],
         "403": [
           "error.message"
@@ -1262,8 +1262,8 @@
       "request": [],
       "responses": {
         "200": [
-          "payload",
-          "version"
+          "data.payload",
+          "data.version"
         ],
         "204": []
       }
@@ -2232,8 +2232,8 @@
       ],
       "responses": {
         "200": [
-          "payload",
-          "version"
+          "data.payload",
+          "data.version"
         ],
         "409": [
           "error.details"
@@ -3900,7 +3900,7 @@
       "request": [],
       "responses": {
         "200": [
-          "mood"
+          "data.mood"
         ]
       }
     },
@@ -3912,7 +3912,7 @@
       ],
       "responses": {
         "200": [
-          "mood"
+          "data.mood"
         ]
       }
     },
@@ -3947,8 +3947,8 @@
       ],
       "responses": {
         "200": [
-          "payload",
-          "version"
+          "data.payload",
+          "data.version"
         ],
         "409": [
           "error.details"
@@ -3961,8 +3961,8 @@
       "request": [],
       "responses": {
         "200": [
-          "payload",
-          "version"
+          "data.payload",
+          "data.version"
         ]
       }
     },
@@ -3975,8 +3975,8 @@
       ],
       "responses": {
         "200": [
-          "payload",
-          "version"
+          "data.payload",
+          "data.version"
         ],
         "409": [
           "error.details"
@@ -4187,7 +4187,11 @@
       "path": "/api/user/sidebar-config/{mediaType}",
       "request": [],
       "responses": {
-        "204": []
+        "200": [
+          "data.mediaType",
+          "data.sections",
+          "data.updatedAt"
+        ]
       }
     },
     {
@@ -4214,7 +4218,7 @@
       "request": [],
       "responses": {
         "200": [
-          "count"
+          "data.count"
         ]
       }
     },
