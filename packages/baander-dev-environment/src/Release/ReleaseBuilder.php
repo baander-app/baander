@@ -85,7 +85,9 @@ class ReleaseBuilder
                 }
                 $release[$key] = $databaseImageId;
             } else {
-                $docker->run(['pull', $selection->reference], timeout: 300, logPath: $builds . '/' . basename($source) . '-' . $key . '.log');
+                if (!$selection->isPinned() || !$docker->holdsImage($selection->reference)) {
+                    $docker->run(['pull', $selection->reference], timeout: 300, logPath: $builds . '/' . basename($source) . '-' . $key . '.log');
+                }
                 $release[$key] = $this->imageId($docker, $selection->reference);
             }
             $release['image_selections'][$key] = [...$selection->toArray(), 'id' => $release[$key], 'retained' => $retained !== null];

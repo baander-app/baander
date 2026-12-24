@@ -16,6 +16,7 @@ use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\ProcessResult;
 use Baander\Tests\Tooling\Support\DevelopmentCommandExecutor;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class DevelopmentImagePinsTest extends TestCase
@@ -116,6 +117,20 @@ final class DevelopmentImagePinsTest extends TestCase
         self::assertContains([$this->docker, '--host', 'unix:///var/run/docker.sock', 'pull', 'registry.baander.app/postgres:qualification'], $this->runner->calls);
         self::assertSame('registry.baander.app/postgres:qualification', $release['image_selections']['postgres_image']['reference']);
         self::assertFalse((bool) array_filter($this->runner->calls, static fn(array $args): bool => in_array($release['source'] . '/docker/postgres/Dockerfile', $args, true)));
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAnImagePinnedByDigestIsPulledOnlyWhenTheDaemonDoesNotHoldIt(bool $held): void
+    {
+        $gateway = 'registry.baander.app/gateway:new@sha256:' . str_repeat('a', 64);
+        $this->runner->missing = $held ? [] : [$gateway];
+        $builder = new ReleaseBuilder(new InstanceStateStore($this->root . '/state'), $this->runner, ToolingConfiguration::resolve([
+            'images' => ['nginx' => ['reference' => $gateway]],
+        ]));
+        $release = $builder->prepare($this->instance);
+        self::assertSame(!$held, in_array([$this->docker, '--host', 'unix:///var/run/docker.sock', 'pull', $gateway], $this->runner->calls, true));
+        self::assertSame($gateway, $release['image_selections']['nginx_image']['reference']);
     }
 
     public function testExistingStorageImagesOverrideNewBuildBeforePinning(): void

@@ -1,6 +1,7 @@
 ---
 title: When Docker Hub rate-limits a local build or preview, pull the pinned library images through mirror.gcr.io
 date: 2026-12-14
+last_updated: 2026-12-24
 category: developer-experience
 module: Local image builds and the preview's release preparation (docker buildx, make preview-up, ToolingConfiguration image roles)
 problem_type: developer_experience
@@ -32,13 +33,13 @@ references were Docker Hub library images pinned by digest:
 
 Two first attempts failed:
 
-- **A local copy does not help the preview.** `ReleaseBuilder::prepare()`
-  (`packages/baander-dev-environment/src/Release/ReleaseBuilder.php`) runs
-  `docker pull <reference>` for the `nginx` role on every release it prepares. It does
-  the same for `developmentRedis` unless the instance's retained Redis image is still
-  on the daemon, and for `postgres` when a reference is configured instead of the
-  default build. A copy already in the daemon is pulled again, and the pull is what
-  Docker Hub refuses.
+- **A local copy did not help the preview.** `ReleaseBuilder::prepare()`
+  (`packages/baander-dev-environment/src/Release/ReleaseBuilder.php`) ran
+  `docker pull <reference>` for the `nginx` role on every release it prepared, also when
+  the daemon held that digest. Since 2026-12-24, after a refused pull stopped an update of
+  `baander.test`, it pulls a reference with a digest only when the daemon does not hold it.
+  A reference without a digest is still pulled every time. A copy that came from the mirror
+  carries the mirror's name, so it does not count as the Docker Hub reference.
 - **A `--build-context` keyed by the bare image name is ignored.** BuildKit matched a
   named context to a `FROM` only when the key equalled the whole `FROM` string, digest
   included.
@@ -82,7 +83,7 @@ Copy the digest from `tooling-defaults.json` or the `FROM` line; never drop it. 
 
 ## Why This Matters
 
-The preview and the image builds pull on every run, so the limit stops every agent on
+The image builds resolve their base images on every run, so the limit stops every agent on
 the host at once, and waiting for the window to reset costs hours. The mirror keeps
 the pinned content: the digest is the same, so the preview runs exactly the images
 the catalog names, and nothing in the tree changes. An override that dropped the

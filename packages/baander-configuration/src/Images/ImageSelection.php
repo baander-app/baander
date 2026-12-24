@@ -26,6 +26,12 @@ final readonly class ImageSelection
         }
     }
 
+    /** Whether the reference names its content by digest, so that a held copy is the image itself. */
+    public function isPinned(): bool
+    {
+        return str_contains($this->reference, '@sha256:');
+    }
+
     public function assertPlaywrightVersion(string $installedVersion): void
     {
         if ($this->playwrightVersion === null || $installedVersion !== $this->playwrightVersion) {

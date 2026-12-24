@@ -19,7 +19,7 @@ final class ImageRecordingRunner extends DevelopmentCommandExecutor
     public array $calls = [];
     public string $frontendExit = '0';
     public bool $interruptCreate = false;
-    /** @var list<string> Images the daemon no longer holds. */
+    /** @var list<string> Images the daemon does not hold until they are pulled. */
     public array $missing = [];
     public function __construct(private readonly string $docker) {}
     public function execute(
@@ -41,6 +41,9 @@ final class ImageRecordingRunner extends DevelopmentCommandExecutor
         }
         if (in_array('create', $arguments, true) || in_array('info', $arguments, true)) {
             return parent::execute($arguments, $cwd, $env, $input, $timeout, $check, $logPath, $interactive);
+        }
+        if (in_array('pull', $arguments, true)) {
+            $this->missing = array_values(array_diff($this->missing, $arguments));
         }
         $lost = array_find($this->missing, static fn(string $image): bool => in_array($image, $arguments, true));
         if ($lost !== null && in_array('image', $arguments, true)) {
