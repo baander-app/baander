@@ -54,7 +54,7 @@ try {
     // The collector runs as a timer in the same worker as query serving: its stream and file reads
     // are coroutine-scheduled, so a cycle yields to requests, and the read protocol answers from
     // the in-memory tier directly instead of crossing a process boundary.
-    $server->set(['worker_num' => 1, 'enable_coroutine' => true, 'http_parse_post' => false, 'package_max_length' => 32768, 'log_file' => '/dev/stderr', 'hook_flags' => SWOOLE_HOOK_TCP | SWOOLE_HOOK_UDP | SWOOLE_HOOK_UNIX | SWOOLE_HOOK_UDG | SWOOLE_HOOK_SSL | SWOOLE_HOOK_FILE | SWOOLE_HOOK_SLEEP]);
+    $server->set(['worker_num' => 1, 'enable_coroutine' => true, 'http_parse_post' => false, 'package_max_length' => 32768, 'log_file' => '/dev/stderr', 'max_wait_time' => 30, 'hook_flags' => SWOOLE_HOOK_TCP | SWOOLE_HOOK_UDP | SWOOLE_HOOK_UNIX | SWOOLE_HOOK_UDG | SWOOLE_HOOK_SSL | SWOOLE_HOOK_FILE | SWOOLE_HOOK_SLEEP]);
     // Closures capture by value, but workerStart fires only after the fork: the shared box is where
     // the worker publishes the index and protocol it builds and its collection timer, and requests
     // before that moment get a 503.
@@ -65,7 +65,8 @@ try {
         $loop = new CollectionLoop(new Collector($config, $index), new CheckpointExchange($config->get('databasePath')), static function (Throwable $error): void {
             $message = str_replace(["\r", "\n"], ' ', $error->getMessage());
             fwrite(STDERR, 'Log collector cycle failed: '.$error::class.': '.mb_strcut($message, 0, 1024, 'UTF-8')."\n");
-        });
+        }, static fn (): bool => Coroutine::sleep(0.001));
+        $runtime->loop = $loop;
         $runtime->collection = Timer::tick(250, static function () use ($loop): void {
             $loop->tick();
         });
@@ -73,11 +74,14 @@ try {
     // A stopping worker exits once its event loop drains, and a live tick never lets it drain:
     // Swoole then forces termination after max_wait_time, and a cycle suspended inside a Docker
     // stream generator at that moment fails PHP's shutdown ("Cannot resume an already running
-    // generator"), so the agent exits 255. Clearing the tick lets the cycle in flight finish.
+    // generator"), so the agent exits 255. Clearing the tick lets the cycle in flight finish. The
+    // containers' records are then written to the disk store, inside that wait and the service's
+    // stop grace period.
     $server->on('workerExit', static function () use ($runtime): void {
         if (isset($runtime->collection)) {
             Timer::clear($runtime->collection);
             unset($runtime->collection);
+            $runtime->loop->stop(25.0);
         }
     });
     $server->on('request', static function (Request $request, Response $response) use ($config, $runtime): void {

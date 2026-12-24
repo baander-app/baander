@@ -14,14 +14,27 @@ final class Collector
 {
     /** A path that has not changed for this long is quiet: it is looked at on the slower cadence. */
     private const int QUIET_AFTER_SECONDS = 600;
+    /** How long a cycle works before it pauses: the worker that collects also answers the queries. */
+    private const int WORK_NANOSECONDS = 50_000_000;
 
     private ?DockerClient $docker;
     /** @var array<string,DockerLogSession> */
     private array $dockerSessions = [];
     /** @var array<string,array<string,mixed>> */
     private array $dockerProgress = [];
-    /** @var array<string,array{signature:string,generation:string,members:list<string>,checkedAt:float}> */
+    /** @var array<string,array{signature:string,generation:string,members:list<string>,checkedAt:float,read:bool}> */
     private array $archiveObservations = [];
+    /**
+     * The archive member a pause ended the last cycle in: it has no position to resume at, so its
+     * reader stays open.
+     * @var array{source:string,generation:string,records:\Generator<int,string>,sequence:int}|null
+     */
+    private ?array $archiveRead = null;
+    /**
+     * Admitted containers the event stream named, by ID with their labels, until a cycle has visited them.
+     * @var array<string,array<string,string>>
+     */
+    private array $admittedEvents = [];
     /** @var array<string,array{signature:string,members:list<string>}> */
     private array $archiveMemberCache = [];
     /** @var array<string,array{directories:array<string,array{names:list<string>,mtime:int,listedAt:int,look:float}>,entries:list<array{path:string,archive:bool}>,complete:bool}> */
@@ -67,6 +80,17 @@ final class Collector
     private bool $spillDue = false;
     /** @var array<string,bool> */
     private array $connectedSources = [];
+    /**
+     * Sources a restarted agent could not read again, by ID, until the disk store holds their
+     * records; true for a container whose final collection is complete.
+     * @var array<string,bool>
+     */
+    private array $leaving = [];
+    /** @var (\Closure(): bool)|null */
+    private ?\Closure $pause = null;
+    private int $pausedAt = 0;
+    /** Set once a pause ended this cycle: what it left unread waits for the next one. */
+    private bool $cut = false;
 
     public function __construct(private readonly AgentConfiguration $config, private readonly LogIndex $index, ?\Closure $archiveHasher = null, float $heartbeatSeconds = 30.0, private readonly float $sweepSeconds = 60.0, private readonly float $quietLookSeconds = 10.0)
     {
@@ -81,8 +105,12 @@ final class Collector
         }
     }
 
-    public function tick(?string $finalContainer = null, ?float $deadline = null): void
+    /** @param (\Closure(): bool)|null $pause called between two records of a long cycle; true ends the cycle there */
+    public function tick(?string $finalContainer = null, ?float $deadline = null, ?\Closure $pause = null): void
     {
+        $this->pause = $pause;
+        $this->pausedAt = hrtime(true);
+        $this->cut = false;
         $this->sourceStates = $this->index->sourceRows();
         $this->refreshFileAvailability();
         $this->final = null !== $finalContainer;
@@ -91,7 +119,9 @@ final class Collector
         $this->finalService = null;
         if (!$this->final) {
             $this->collect(null);
-            $this->maintainStorage();
+            if (!$this->cut) {
+                $this->maintainStorage();
+            }
 
             return;
         }
@@ -106,6 +136,61 @@ final class Collector
         }
     }
 
+    /** Whether the cycle ends here. Every record carries its checkpoint, so a file resumes at any of them. */
+    private function interrupted(): bool
+    {
+        if (null !== $this->pause && hrtime(true) - $this->pausedAt >= self::WORK_NANOSECONDS) {
+            $this->cut = ($this->pause)() || $this->cut;
+            $this->pausedAt = hrtime(true);
+        }
+
+        return $this->cut;
+    }
+
+    /**
+     * Moves one transaction's worth of the records a restarted agent may not find again to the disk
+     * store: first those of sources that are gone, then those of every container. A container can be
+     * replaced while the agent is stopped, and its Docker log goes with it; files stay.
+     * @return bool whether there is more to move
+     */
+    public function keepUnrepeatableRecords(): bool
+    {
+        $containers = array_filter($this->sourceStates, static fn (array $source): bool => 'container' === ($source['kind'] ?? null)) |> array_keys(...);
+        foreach ([$this->goneSources(), $containers] as $ids) {
+            $this->markLeaving($ids);
+            if ($this->keepLeavingSources()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param list<int|string> $ids */
+    private function markLeaving(array $ids): void
+    {
+        foreach ($ids as $id) {
+            if ($this->index->inMemory((string) $id)) {
+                $this->leaving[$id] ??= false;
+            }
+        }
+    }
+
+    private function keepLeavingSources(): bool
+    {
+        $ids = array_keys($this->leaving) |> (static fn (array $ids): array => array_map(strval(...), $ids));
+        if ($this->index->spillSources($ids)) {
+            return true;
+        }
+        foreach (array_intersect_key($this->sourceStates, array_filter($this->leaving)) as $id => $source) {
+            $this->sourceStates[$id] = [...$source, 'finalCheckpoint' => true];
+            $this->index->upsertSource($this->sourceStates[$id]);
+        }
+        $this->leaving = [];
+
+        return false;
+    }
+
     /**
      * Each step runs whether or not an earlier one threw, so the tier's spill runs once the disk
      * has room, whatever failed before it.
@@ -118,9 +203,14 @@ final class Collector
         if (microtime(true) >= $this->retentionSweepAt) {
             $this->retentionSweepAt = microtime(true) + $this->sweepSeconds;
             $before = gmdate('c', time() - $this->config->get('retentionDays', 7) * 86400);
+            $gone = $this->goneSources();
             $steps[] = fn (): int => $this->index->prune($before);
-            $steps[] = fn () => $this->index->forgetSources($this->goneSources(), $before);
+            $steps[] = fn () => $this->index->forgetSources($gone, $before);
+            $this->markLeaving($gone);
             $this->spillDue = true;
+        }
+        if ([] !== $this->leaving) {
+            $steps[] = $this->keepLeavingSources(...);
         }
         if ($this->spillDue) {
             // One block per cycle: a retiring container's final collection runs between two of them.
@@ -158,10 +248,17 @@ final class Collector
             $this->containers($finalContainer);
         }
         foreach ($this->config->get('fileRoots', []) as $root) {
+            if ($this->interrupted()) {
+                break;
+            }
             if ($this->final && null !== $this->finalService && $root['service'] !== $this->finalService) {
                 continue;
             }
             $this->files($root);
+        }
+        if (!$this->cut && !$this->final) {
+            // Every root was visited, so what is still open belongs to an archive that is gone.
+            $this->archiveRead = null;
         }
     }
 
@@ -322,13 +419,11 @@ final class Collector
     }
 
     /**
-     * Drains the followed event stream into the id set and the inspect cache. Re-delivered events
-     * after a broken connection are harmless: inspect invalidation and id admission are idempotent.
-     * @return array<string,array<string,mixed>> admitted event attributes by container id, this cycle
+     * Drains the followed event stream into the admitted events and the inspect cache. Re-delivered
+     * events after a broken connection are harmless: inspect invalidation and admission are idempotent.
      */
-    private function drainEvents(): array
+    private function drainEvents(): void
     {
-        $admitted = [];
         if (null === $this->eventsChunks) {
             $this->eventsBuffer = '';
             $this->eventsChunks = $this->docker->chunks('/events?'.http_build_query(['since' => $this->eventsSince, 'filters' => json_encode(['type' => ['container']])]), 0.05);
@@ -363,8 +458,7 @@ final class Collector
                 unset($this->containerInspections[$event['Actor']['ID']]);
                 $this->eventsSince = max($this->eventsSince, (int) ($event['time'] ?? 0));
                 if ($this->config->admits(['Id' => $event['Actor']['ID'], 'Labels' => $event['Actor']['Attributes'] ?? []])) {
-                    $this->containerIds[$event['Actor']['ID']] = true;
-                    $admitted[$event['Actor']['ID']] = $event['Actor']['Attributes'];
+                    $this->admittedEvents[$event['Actor']['ID']] = $event['Actor']['Attributes'] ?? [];
                 }
             }
             if ($bytes >= 2097152) {
@@ -377,8 +471,6 @@ final class Collector
             $this->eventsChunks = null;
             $this->drainedContainers = [];
         }
-
-        return $admitted;
     }
 
     private function containers(?string $finalContainer): void
@@ -397,7 +489,6 @@ final class Collector
             // list and the event stream entirely and goes straight to the drain.
             if (null !== $finalContainer) {
                 $ids = [$finalContainer => true];
-                $admittedEvents = [];
             } else {
                 if (microtime(true) >= $this->listRefreshAt) {
                     // The list is the authoritative reconciliation once a minute; between lists the
@@ -410,7 +501,7 @@ final class Collector
                     foreach ($this->sourceStates as $knownId => $known) {
                         if (isset($known['container']) && !isset($this->containerIds[$known['container']])) {
                             $known['available'] = false;
-                            if (!($known['finalCheckpoint'] ?? false)) {
+                            if (!$this->finallyCollected($knownId)) {
                                 $known['status'] = 'gap';
                                 $known['issues'] = ['Container disappeared before a final collection could be verified.'];
                             }
@@ -419,11 +510,15 @@ final class Collector
                         }
                     }
                 }
-                $admittedEvents = $this->drainEvents();
+                $this->drainEvents();
+                $this->containerIds += array_fill_keys(array_keys($this->admittedEvents), true);
                 $ids = $this->containerIds;
             }
             $this->containerInspections = array_intersect_key($this->containerInspections, $ids);
             foreach (array_keys($ids) as $id) {
+                if ($this->interrupted()) {
+                    break;
+                }
                 if (!preg_match('/^[a-f0-9]{12,64}$/D', $id)) {
                     continue;
                 }
@@ -438,9 +533,14 @@ final class Collector
                         if ($id === $finalContainer) {
                             throw $error;
                         }
-                        if (isset($admittedEvents[$id])) {
-                            $eventGroup = $this->config->group(['Labels' => $admittedEvents[$id]]);
-                            $this->source($node.':container:'.$id, ['service' => $admittedEvents[$id][$eventGroup['serviceLabel'] ?? 'com.docker.compose.service'] ?? 'container', 'container' => $id, 'kind' => 'container', 'available' => false, 'status' => 'gap', 'issues' => ['Admitted container exited before logs could be collected.']]);
+                        $eventLabels = $this->admittedEvents[$id] ?? null;
+                        unset($this->admittedEvents[$id]);
+                        if ($this->finallyCollected(LogIndex::sourceId($node.':container:'.$id))) {
+                            continue;
+                        }
+                        if (null !== $eventLabels) {
+                            $eventGroup = $this->config->group(['Labels' => $eventLabels]);
+                            $this->source($node.':container:'.$id, ['service' => $eventLabels[$eventGroup['serviceLabel'] ?? 'com.docker.compose.service'] ?? 'container', 'container' => $id, 'kind' => 'container', 'available' => false, 'status' => 'gap', 'issues' => ['Admitted container exited before logs could be collected.']]);
                         }
                         foreach ($this->sourceStates as $knownId => $known) {
                             if (($known['container'] ?? null) === $id) {
@@ -454,6 +554,7 @@ final class Collector
                         continue;
                     }
                 }
+                unset($this->admittedEvents[$id]);
                 try {
                     if (!$this->final && ($this->drainedContainers[$id] ?? null) === self::generation($container)) {
                         continue;
@@ -476,8 +577,8 @@ final class Collector
         } catch (\Throwable $error) {
             $this->drainedContainers = [];
             $this->source($node.':docker', ['id' => $daemonSource, 'service' => 'docker', 'kind' => 'collector', 'available' => false, 'status' => 'gap', 'issues' => [$error->getMessage()]], heartbeat: true);
-            foreach ($this->sourceStates as $known) {
-                if (($known['kind'] ?? '') === 'container') {
+            foreach ($this->sourceStates as $knownId => $known) {
+                if (($known['kind'] ?? '') === 'container' && !$this->finallyCollected($knownId)) {
                     $known['available'] = false;
                     $known['status'] = 'gap';
                     $known['issues'] = ['Docker host collection unavailable.'];
@@ -488,6 +589,12 @@ final class Collector
                 throw $error;
             }
         }
+    }
+
+    /** Whether a final collection read the container's log to its end, so that its removal or an outage of the daemon leaves no gap. */
+    private function finallyCollected(int|string $sourceId): bool
+    {
+        return ($this->sourceStates[$sourceId]['finalCheckpoint'] ?? false) || ($this->leaving[$sourceId] ?? false);
     }
 
     /** @param array<string, mixed> $container */
@@ -532,6 +639,7 @@ final class Collector
         }
         $session = $this->dockerSessions[$sourceId];
         $progress = &$this->dockerProgress[$sourceId];
+        $wasFinallyCollected = $generation === ($this->sourceStates[$sourceId]['generation'] ?? null) && $this->finallyCollected($sourceId);
         // A first sighting or a continuing backlog announces itself before collection so a checkpoint can
         // be saved mid-stream; a live-followed stream skips the announcement, or its row would flip
         // between catching_up and following every cycle.
@@ -579,6 +687,7 @@ final class Collector
                 }
                 ++$progress['sequence'];
                 $this->index->append($sourceId, $generation, $progress['sequence'], $record, $this->dockerCheckpoint($progress, $watermark));
+                $this->interrupted();
             }, seconds: $this->final ? max(0.01, min(1, $this->finalDeadline - microtime(true))) : 1);
             $safeTimestamp = $session->checkpointTimestamp();
             if (null !== $safeTimestamp) {
@@ -619,7 +728,19 @@ final class Collector
             // A followed stream never reaches an EOF while the container runs, so a drain that ended
             // on an expired window is the live-followed state, not a backlog in progress.
             $following = $complete || $settled;
-            $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'retainedFrom' => $progress['retainedFrom'], 'finalCheckpoint' => $this->final && $complete && $progress['finalSnapshot'], 'status' => [] !== $issues ? 'gap' : ($following ? 'following' : 'catching_up'), 'issues' => $issues, 'limitations' => array_values($progress['limitations'])]);
+            // The container goes once its final collection is confirmed, so its records count as
+            // retained when the disk store holds them. A stopped container's log ends there: only a
+            // new generation adds to it, so reading it again, as after a reconnect, revokes nothing.
+            $finallyCollected = $this->final
+                ? $complete && $progress['finalSnapshot']
+                : $wasFinallyCollected && false === ($container['State']['Running'] ?? null);
+            $inMemory = $finallyCollected && $this->index->inMemory($sourceId);
+            if ($inMemory) {
+                $this->leaving[$sourceId] = true;
+            } else {
+                unset($this->leaving[$sourceId]);
+            }
+            $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'retainedFrom' => $progress['retainedFrom'], 'finalCheckpoint' => $finallyCollected && !$inMemory, 'status' => [] !== $issues ? 'gap' : ($following ? 'following' : 'catching_up'), 'issues' => $issues, 'limitations' => array_values($progress['limitations'])]);
             if ($this->final && microtime(true) < $this->finalDeadline && (!$complete || !$progress['finalSnapshot'])) {
                 $this->container($container);
                 return;
@@ -695,6 +816,9 @@ final class Collector
         $readablePaths = [];
         $archiveMembers = [];
         foreach ($inventory['entries'] as $entry) {
+            if ($this->interrupted()) {
+                break;
+            }
             $path = $entry['path'];
             if (!$this->final && $now < $this->fileLooks[$path]) {
                 $readablePaths[$path] = true;
@@ -719,24 +843,29 @@ final class Collector
                 if ($entry['archive']) {
                     $signature = $stat['ino'].':'.$stat['size'].':'.$stat['mtime'].':'.$stat['ctime'];
                     $observation = $this->archiveObservations[$path] ?? null;
+                    $archive = new ArchiveReader();
                     // Timestamps count whole seconds, so an archive written shortly before its check is read once more.
-                    if (null === $observation || $observation['signature'] !== $signature || ($now - $observation['checkedAt'] >= 60 && $observation['checkedAt'] - $stat['ctime'] < 60)) {
+                    $changed = null === $observation || $observation['signature'] !== $signature || ($now - $observation['checkedAt'] >= 60 && $observation['checkedAt'] - $stat['ctime'] < 60);
+                    if ($changed) {
                         if ($stat['size'] > 268435456) {
                             throw new \RuntimeException('Archive exceeds compressed byte bound.');
                         }
-                        $archive = new ArchiveReader();
-                        $observation = ['signature' => $signature, 'generation' => ($this->archiveHasher)($path), 'members' => $archive->members($path), 'checkedAt' => microtime(true)];
-                        $archiveMembers[$path] = $observation['members'];
+                        $observation = ['signature' => $signature, 'generation' => ($this->archiveHasher)($path), 'members' => $archive->members($path), 'checkedAt' => microtime(true), 'read' => false];
+                    }
+                    $archiveMembers[$path] = $observation['members'];
+                    if (!$observation['read']) {
                         foreach ($observation['members'] as $member) {
-                            $this->archive($identity, $path, $member, $root, $archive, $observation['generation']);
+                            if (!$this->archive($identity, $path, $member, $root, $archive, $observation['generation'])) {
+                                $this->archiveObservations[$path] = $observation;
+                                break 2;
+                            }
                         }
                         // A refused or failed read left a file-level source for the archive; a full read supersedes it.
                         if (isset($this->sourceStates[LogIndex::sourceId($identity)])) {
                             $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $rootPath, 'originError' => null, 'status' => 'archived', 'issues' => []]);
                         }
-                        $this->archiveObservations[$path] = $observation;
+                        $this->archiveObservations[$path] = [...$observation, 'read' => true];
                     }
-                    $archiveMembers[$path] = $observation['members'];
                 } else {
                     $this->file($identity, $path, $root, $stat);
                 }
@@ -774,7 +903,7 @@ final class Collector
                 $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $rootPath, 'originError' => $originError, 'available' => $storageLimited, 'status' => $storageLimited ? 'catching_up' : 'error', 'issues' => [$error->getMessage()]]);
             }
         }
-        if ($inventory['complete']) {
+        if ($inventory['complete'] && !$this->cut) {
             $this->reconcileFiles($rootPath, $readablePaths, $archiveMembers);
         }
     }
@@ -914,13 +1043,19 @@ final class Collector
             }
             $checkpoint = array_replace($result['checkpoint'], ['offset' => $result['records'][$position + 1]['offset'] ?? $result['checkpoint']['offset'], 'graceFlushed' => $graceFlush && $position === array_key_last($result['records']), 'graceFlushedSequence' => $item['offset'], 'graceFlushedPartialLine' => !str_ends_with($item['raw'], "\n")]);
             $this->index->append($sourceId, (string) $result['checkpoint']['generation'], $item['offset'], $record, $checkpoint);
+            if ($this->interrupted()) {
+                break;
+            }
         }
         $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $root['path'], 'originError' => null, 'status' => [] === $result['issues'] ? 'following' : 'gap', 'issues' => $result['issues']]);
-        $this->fileObservations[$path]['read'] = $result['checkpoint']['offset'] >= $stat['size'];
+        $this->fileObservations[$path]['read'] = !$this->cut && $result['checkpoint']['offset'] >= $stat['size'];
     }
 
-    /** @param array<string, mixed> $root */
-    private function archive(string $identity, string $path, string $member, array $root, ArchiveReader $archive, string $generation): void
+    /**
+     * @param array<string, mixed> $root
+     * @return bool whether the member is read to its end; the next cycle resumes one that is not
+     */
+    private function archive(string $identity, string $path, string $member, array $root, ArchiveReader $archive, string $generation): bool
     {
         $identity .= ':member:'.$member;
         $sourceId = LogIndex::sourceId($identity);
@@ -931,18 +1066,32 @@ final class Collector
         $archived = [...$fields, 'status' => 'archived', 'issues' => []];
         if (($checkpoint['generation'] ?? '') === $generation && ($checkpoint['complete'] ?? false)) {
             $this->source($identity, $archived);
-            return;
+            return true;
         }
         $this->source($identity, [...$fields, 'status' => 'catching_up']);
+        $records = $archive->records($path, $member);
         $sequence = 0;
-        foreach ($archive->records($path, $member) as $raw) {
-            $record = (new LogNormalizer())->normalize($raw, ['node' => $this->config->get('nodeId'), 'service' => $root['service'], 'stream' => 'archive']);
-            $this->index->append($sourceId, $generation, ++$sequence, $record, ['generation' => $generation, 'complete' => false]);
+        if (null !== $this->archiveRead && $sourceId === $this->archiveRead['source'] && $generation === $this->archiveRead['generation']) {
+            ['records' => $records, 'sequence' => $sequence] = $this->archiveRead;
+            $this->archiveRead = null;
         }
-        if ($sequence > 0) {
+        $record = null;
+        while ($records->valid()) {
+            $record = (new LogNormalizer())->normalize($records->current(), ['node' => $this->config->get('nodeId'), 'service' => $root['service'], 'stream' => 'archive']);
+            $this->index->append($sourceId, $generation, ++$sequence, $record, ['generation' => $generation, 'complete' => false]);
+            $records->next();
+            if ($records->valid() && $this->interrupted()) {
+                $this->archiveRead = ['source' => $sourceId, 'generation' => $generation, 'records' => $records, 'sequence' => $sequence];
+
+                return false;
+            }
+        }
+        if (null !== $record) {
             $this->index->append($sourceId, $generation, $sequence, $record, ['generation' => $generation, 'complete' => true]);
         }
         $this->source($identity, $archived);
+
+        return true;
     }
 
     public function finalGap(string $containerId): void

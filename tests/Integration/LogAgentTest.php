@@ -8,6 +8,7 @@ use App\Shared\Application\LogViewer\LogQuery;
 use App\Shared\Infrastructure\LogViewer\Agent\AgentConfiguration;
 use App\Shared\Infrastructure\LogViewer\Agent\AgentProtocol;
 use App\Shared\Infrastructure\LogViewer\Agent\CheckpointExchange;
+use App\Shared\Infrastructure\LogViewer\Agent\CollectionLoop;
 use App\Shared\Infrastructure\LogViewer\Agent\Collector;
 use App\Shared\Infrastructure\LogViewer\Agent\DockerClient;
 use App\Shared\Infrastructure\LogViewer\Agent\DockerLogSession;
@@ -747,6 +748,165 @@ final class LogAgentTest extends TestCase
         self::assertContains($daemon['source'], $ids());
     }
 
+    public function testARetiredContainersRecordsOutliveTheContainerAndTheAgent(): void
+    {
+        $id = str_repeat('6', 64);
+        $retired = $this->stoppedContainer($id, self::dockerLines(1, 50));
+        $other = $this->stoppedContainer(str_repeat('7', 64), '');
+        file_put_contents($retired['logs'], self::dockerLines(1, 50));
+        $path = $this->directory.'/logs.sqlite';
+        $disappeared = 'Container disappeared before a final collection could be verified.';
+        try {
+            $index = new LogIndex($path, memoryRetentionBytes: 4194304);
+            $collector = new Collector($retired['config'], $index);
+            $collector->tick($id, microtime(true) + 5);
+            self::assertCount(50, self::rawLines($index, $retired['source']));
+            self::assertFalse(self::sourceState($index, $retired['source'])['finalCheckpoint'], 'The records are still in memory only.');
+            // An agent that dies here has lost them with the container, and says so.
+            copy($path, $path.'.killed');
+            copy($path.'-wal', $path.'.killed-wal');
+            $killed = new LogIndex($path.'.killed', memoryRetentionBytes: 4194304);
+            new Collector($other['config'], $killed)->tick();
+            self::assertSame([], self::rawLines($killed, $retired['source']));
+            self::assertContains($disappeared, self::sourceState($killed, $retired['source'])['issues']);
+
+            // The daemon ends the event stream at once, so each cycle reads the stopped container again.
+            for ($cycle = 0; $cycle < 2; ++$cycle) {
+                $collector->tick();
+                self::assertTrue(self::sourceState($index, $retired['source'])['finalCheckpoint']);
+            }
+            unset($collector, $index);
+            $restarted = new LogIndex($path, memoryRetentionBytes: 4194304);
+            new Collector($other['config'], $restarted)->tick();
+            self::assertSame(array_map(self::dockerLine(...), range(1, 50)), self::rawLines($restarted, $retired['source']));
+            self::assertNotContains($disappeared, self::sourceState($restarted, $retired['source'])['issues']);
+        } finally {
+            self::stopDaemon($retired['pid']);
+            self::stopDaemon($other['pid']);
+        }
+    }
+
+    public function testNeitherTheRemovalOfARetiredContainerNorAnOutageOfTheDaemonReportsAGap(): void
+    {
+        $id = str_repeat('6', 64);
+        $retired = $this->stoppedContainer($id, self::dockerLines(1, 5));
+        try {
+            $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 4194304);
+            $collector = new Collector($retired['config'], $index);
+            $collector->tick($id, microtime(true) + 5);
+            file_put_contents($this->directory.'/stopped-events', self::event('destroy', $id));
+            touch($this->directory.'/stopped-removed');
+            $collector->tick();
+        } finally {
+            self::stopDaemon($retired['pid']);
+        }
+        $collector->tick();
+
+        self::assertSame('gap', self::sourceState($index, LogIndex::sourceId('local:docker'))['status']);
+        $state = self::sourceState($index, $retired['source']);
+        self::assertTrue($state['finalCheckpoint']);
+        self::assertSame(['following', []], [$state['status'], $state['issues']]);
+    }
+
+    public function testACycleThatEndsEarlyStillReportsAContainerThatIsGoneBeforeItsFirstVisit(): void
+    {
+        $slow = $this->stoppedContainer(str_repeat('6', 64), self::dockerLines(1, 5), 0.2);
+        $brief = str_repeat('7', 64);
+        file_put_contents($this->directory.'/stopped-events', self::event('start', $brief));
+        try {
+            $index = new LogIndex($this->directory.'/logs.sqlite');
+            $collector = new Collector($slow['config'], $index);
+            $collector->tick(pause: static fn (): bool => true);
+            self::assertArrayNotHasKey(LogIndex::sourceId('local:container:'.$brief), $index->sourceRows());
+            unlink($this->directory.'/stopped-events');
+
+            $collector->tick();
+
+            self::assertSame('gap', self::sourceState($index, LogIndex::sourceId('local:container:'.$brief))['status']);
+        } finally {
+            self::stopDaemon($slow['pid']);
+        }
+    }
+
+    public function testAStoppingAgentWaitsForAStoreOverItsBudgetToTakeItsRecords(): void
+    {
+        $path = $this->directory.'/logs.sqlite';
+        self::seedDiskStoreFarOverItsBudget($path);
+        $index = new LogIndex($path, maxStorageBytes: 1048576, memoryRetentionBytes: 262144);
+        $index->upsertSource(['id' => 'container', 'name' => 'local:container:'.str_repeat('6', 64), 'kind' => 'container', 'container' => str_repeat('6', 64), 'status' => 'following', 'available' => true, 'issues' => []]);
+        $index->append('container', 'boot', 1, new LogNormalizer()->normalize('last words', ['timestamp' => gmdate('c')]), ['sequence' => 1]);
+        $reports = [];
+        $loop = new CollectionLoop(new Collector($this->config(), $index), new CheckpointExchange($path), static function (\Throwable $error) use (&$reports): void {
+            $reports[] = $error->getMessage();
+        }, static function (): void {});
+
+        // The first cycle knows the source, and the store takes nothing in yet.
+        $loop->tick();
+        self::assertSame(0, self::diskRows($path, 'container'));
+        $reports = [];
+        $loop->stop(20.0);
+
+        self::assertSame(1, self::diskRows($path, 'container'));
+        self::assertSame([], $reports);
+    }
+
+    public function testTheRecordsOfAContainerThatIsGoneLeaveTheInMemoryTierWithTheNextSweep(): void
+    {
+        $gone = $this->stoppedContainer(str_repeat('6', 64), self::dockerLines(1, 50));
+        try {
+            $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 4194304);
+            $collector = new Collector($gone['config'], $index);
+            for ($tick = 0; $tick < 20 && count(self::rawLines($index, $gone['source'])) < 50; ++$tick) {
+                $collector->tick();
+            }
+        } finally {
+            self::stopDaemon($gone['pid']);
+        }
+        self::assertSame(0, self::diskRows($this->directory.'/logs.sqlite', $gone['source']));
+        $other = $this->stoppedContainer(str_repeat('7', 64), '');
+        try {
+            new Collector($other['config'], $index)->tick();
+        } finally {
+            self::stopDaemon($other['pid']);
+        }
+        self::assertSame(50, self::diskRows($this->directory.'/logs.sqlite', $gone['source']));
+        self::assertFalse($index->inMemory($gone['source']));
+    }
+
+    public function testAnAgentStoppedBySigtermKeepsWhatItHeldOfAContainer(): void
+    {
+        if (!extension_loaded('swoole')) {
+            self::markTestSkipped('The Swoole runtime is required.');
+        }
+        $daemon = $this->stoppedContainer(str_repeat('6', 64), self::dockerLines(1, 50));
+        try {
+            [$process, $port] = $this->startAgent([...$daemon['config']->values, 'memoryRetentionBytes' => 4194304]);
+            try {
+                $curl = curl_init('http://127.0.0.1:'.$port.'/entries?limit=500');
+                curl_setopt_array($curl, [CURLOPT_HTTPHEADER => ['Authorization: Bearer '.str_repeat('a', 40)], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 1000]);
+                $collected = 0;
+                for ($deadline = microtime(true) + 15; microtime(true) < $deadline && $collected < 50; usleep(100000)) {
+                    $entries = curl_exec($curl);
+                    $collected = is_string($entries) ? count(json_decode($entries, true)['items'] ?? []) : 0;
+                }
+                self::assertSame(50, $collected, (string) file_get_contents($this->directory.'/stderr'));
+                self::assertSame(0, self::diskRows($this->directory.'/logs.sqlite', $daemon['source']));
+                proc_terminate($process, SIGTERM);
+                for ($deadline = microtime(true) + 15; ($status = proc_get_status($process))['running'] && microtime(true) < $deadline; usleep(20000));
+                self::assertFalse($status['running']);
+                self::assertSame(0, $status['exitcode'], (string) file_get_contents($this->directory.'/stderr'));
+                self::assertSame(50, self::diskRows($this->directory.'/logs.sqlite', $daemon['source']));
+            } finally {
+                if (proc_get_status($process)['running']) {
+                    proc_terminate($process, SIGKILL);
+                }
+                proc_close($process);
+            }
+        } finally {
+            self::stopDaemon($daemon['pid']);
+        }
+    }
+
     public function testAStreamSilentAtItsFirstReadKeepsCollectingAndDrainsToItsEnd(): void
     {
         $socket = $this->directory.'/docker.sock';
@@ -1251,11 +1411,13 @@ final class LogAgentTest extends TestCase
         $socket = $this->directory.'/docker-'.substr($id, 0, 8).'.sock';
         $logsFile = $this->directory.'/stopped-logs';
         $requestsFile = $this->directory.'/stopped-requests';
+        $eventsFile = $this->directory.'/stopped-events';
+        $removedFile = $this->directory.'/stopped-removed';
         file_put_contents($logsFile, $lines);
         file_put_contents($requestsFile, '');
         $listener = stream_socket_server('unix://'.$socket, $errno, $error);
         self::assertIsResource($listener);
-        $inspect = json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => 'boot'], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]);
+        $inspect = json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => 'boot', 'Running' => false], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]);
         $pid = pcntl_fork();
         if (0 === $pid) {
             // A daemon its test left behind ends after a minute without a request.
@@ -1280,15 +1442,18 @@ final class LogAgentTest extends TestCase
                 parse_str((string) parse_url($uri, PHP_URL_QUERY), $parameters);
                 file_put_contents($requestsFile, $uri."\n", FILE_APPEND);
                 $logs = str_ends_with($path, '/logs');
+                $removed = is_file($removedFile);
                 $body = match (true) {
-                    $logs => self::framesSince((string) file_get_contents($logsFile), (string) ($parameters['since'] ?? '0')),
                     '/v1.45/info' === $path => json_encode(['ID' => 'expected-daemon']),
-                    '/v1.45/containers/json' === $path => json_encode([['Id' => $id]]),
+                    '/v1.45/events' === $path => is_file($eventsFile) ? (string) file_get_contents($eventsFile) : '',
+                    '/v1.45/containers/json' === $path => json_encode($removed ? [] : [['Id' => $id]]),
+                    $removed => null,
+                    $logs => self::framesSince((string) file_get_contents($logsFile), (string) ($parameters['since'] ?? '0')),
                     '/v1.45/containers/'.$id.'/json' === $path => $inspect,
-                    default => '',
+                    default => null,
                 };
                 stream_set_blocking($connection, true);
-                fwrite($connection, "HTTP/1.0 200 OK\r\nContent-Length: ".strlen($body)."\r\n\r\n");
+                fwrite($connection, 'HTTP/1.0 '.(null === $body ? '404 Not Found' : '200 OK')."\r\nContent-Length: ".strlen($body ??= '')."\r\n\r\n");
                 if ($logs && $bodyDelay > 0) {
                     usleep((int) ($bodyDelay * 1000000));
                 }
@@ -1311,6 +1476,11 @@ final class LogAgentTest extends TestCase
     }
 
     /** dockerd's since cursor is inclusive and compares seconds and nanoseconds. */
+    private static function event(string $action, string $container): string
+    {
+        return json_encode(['Type' => 'container', 'Action' => $action, 'time' => time(), 'Actor' => ['ID' => $container, 'Attributes' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web']]])."\n";
+    }
+
     private static function framesSince(string $lines, string $since): string
     {
         $frames = '';

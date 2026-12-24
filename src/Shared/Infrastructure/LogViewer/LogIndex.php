@@ -77,7 +77,7 @@ final class LogIndex
         $this->hot->busyTimeout(3000);
         $this->createSchema($this->hot);
         // A spill moves one of the tier's blocks per transaction.
-        $this->hotBlocks = new RecordBlocks($this->hot, min(intdiv($this->memoryRetentionBytes, self::BLOCK_SHARE), max(intdiv($this->maxStorageBytes, self::SPILL_SHARE), intdiv($this->memoryRetentionBytes, 4 * self::BLOCK_SHARE))));
+        $this->hotBlocks = new RecordBlocks($this->hot, $this->spillBytes());
         $this->hotBlocks->createSchema();
         $this->createTierSchema($this->hot);
         // Record IDs are digests, so a spill touches the pages of their index at random; a cache
@@ -86,11 +86,20 @@ final class LogIndex
         // The tier numbers its records on from the last spilled one, so the newest spilled record
         // carries the highest in-memory sequence on the disk store across restarts.
         $this->hot->exec("INSERT INTO sqlite_sequence(name,seq) VALUES ('logs',".$this->spilledThrough().')');
+        // Records that are read again get new sequences, so a cursor pinned to an earlier tier's
+        // sequences would skip them: a generation of this tier's own refuses it.
+        $this->hot->exec("UPDATE metadata SET value=".random_int(1, 1 << 52)." WHERE name='retention_generation'");
         $this->hotSchemaBytes = $this->hotUsedBytes();
         $this->seedTierSources();
     }
 
-    /** The in-memory sequence of the last spilled record. */
+    /** Record bytes one spill transaction moves, and a block of the tier holds. */
+    private function spillBytes(): int
+    {
+        return min(intdiv($this->memoryRetentionBytes, self::BLOCK_SHARE), max(intdiv($this->maxStorageBytes, self::SPILL_SHARE), intdiv($this->memoryRetentionBytes, 4 * self::BLOCK_SHARE)));
+    }
+
+    /** The highest in-memory sequence among the spilled records. */
     private function spilledThrough(): int
     {
         $last = $this->db->querySingle("SELECT value FROM metadata WHERE name='spilled_through'");
@@ -175,6 +184,10 @@ final class LogIndex
         }
         $previous = $this->sourceRows()[$source['id']] ?? null;
         $defaults = ['name' => $source['id'], 'node' => null, 'service' => null, 'kind' => 'file', 'format' => 'raw', 'size' => 0, 'status' => 'catching-up', 'lastCollectedAt' => null, 'retainedFrom' => null, 'issues' => []];
+        // Deletions move the boundary here, so a collector's earlier copy of the row does not set it back.
+        if (isset($previous['retainedFrom'])) {
+            unset($source['retainedFrom']);
+        }
         // The stored row's key order comes first, so an unchanged source compares identical.
         $source = array_replace($previous ?? [], $source) + $defaults;
         if ($source === $previous) {
@@ -935,28 +948,83 @@ final class LogIndex
         if ($block === null) {
             return false;
         }
-        $result = $this->execute('SELECT seq,id,source_id,generation,source_sequence,timestamp,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs WHERE seq < :end ORDER BY seq', ['end' => $block['end']], $this->hot);
+        $this->spill('seq < :end', ['end' => $block['end']]);
+
+        return true;
+    }
+
+    /**
+     * Moves one transaction's worth of the sources' records to the disk store, earliest arrivals
+     * first and ahead of their turn: for sources that a restarted tier could not read again.
+     * @param list<string> $ids
+     * @return bool whether the tier may hold more of their records
+     */
+    public function spillSources(array $ids): bool
+    {
+        if ($this->hot === null || $ids === []) {
+            return false;
+        }
+        try {
+            $this->pruneToSize($this->maxStorageBytes);
+
+            // The covering index names the records, so only their sequences are sorted, never their text.
+            return $this->spill('seq IN (SELECT seq FROM record_checkpoints WHERE source_id IN (SELECT value FROM json_each(:sources)))', ['sources' => json_encode($ids, JSON_THROW_ON_ERROR)], $ids);
+        } finally {
+            $this->syncRetentionBoundaries();
+        }
+    }
+
+    /** Whether only the in-memory tier holds some of the source's records. */
+    public function inMemory(string $sourceId): bool
+    {
+        return $this->hot !== null && false !== $this->execute('SELECT 1 FROM record_checkpoints WHERE source_id=:source LIMIT 1', ['source' => $sourceId], $this->hot)->fetchArray(SQLITE3_NUM);
+    }
+
+    /**
+     * Copies the first records the condition selects to the disk store, up to a spill's share of
+     * bytes, then deletes them from the tier. The condition has to select every record of each
+     * source it names, so that none is left behind the checkpoint its source takes along.
+     * @param array<string, mixed> $parameters
+     * @param list<string>|null $sources the only sources whose checkpoints may follow
+     * @return bool whether the condition selects more records than were moved
+     */
+    private function spill(string $condition, array $parameters, ?array $sources = null): bool
+    {
+        $result = $this->execute("SELECT seq,id,source_id,generation,source_sequence,timestamp,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs WHERE $condition ORDER BY seq", $parameters, $this->hot);
         $rows = [];
+        $bytes = 0;
+        $more = false;
         while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
+            if ($sources !== null && $rows !== [] && $bytes >= $this->spillBytes()) {
+                $more = true;
+                break;
+            }
             $rows[] = $row;
+            $bytes += RecordBlocks::recordBytes($row);
         }
         $result->finalize();
+        if ($rows === []) {
+            return false;
+        }
         $last = $rows[array_key_last($rows)]['seq'];
         $checkpoints = $this->spilledCheckpoints($last);
+        if ($sources !== null) {
+            $checkpoints = array_intersect_key($checkpoints, array_flip($sources));
+        }
         $this->db->exec('BEGIN IMMEDIATE');
         try {
             // The in-memory sequence rides along as the tier marker, so a walk pinned before the
             // spill still sees these records on the disk store.
             foreach ($rows as $row) {
-                $parameters = $row;
-                $parameters['hot_seq'] = $parameters['seq'];
-                unset($parameters['seq']);
-                $this->insertRecord($this->db, $this->blocks, $parameters);
+                $record = $row;
+                $record['hot_seq'] = $record['seq'];
+                unset($record['seq']);
+                $this->insertRecord($this->db, $this->blocks, $record);
             }
             foreach ($checkpoints as $sourceId => $checkpoint) {
                 $this->execute('UPDATE sources SET checkpoint=:checkpoint WHERE id=:id', ['id' => (string) $sourceId, 'checkpoint' => $checkpoint], $this->db);
             }
-            $this->db->exec("UPDATE metadata SET value=$last WHERE name='spilled_through'");
+            $this->db->exec("UPDATE metadata SET value=MAX(value,$last) WHERE name='spilled_through'");
             $this->db->exec('COMMIT');
         } catch (\Throwable $exception) {
             $this->db->exec('ROLLBACK');
@@ -967,7 +1035,7 @@ final class LogIndex
         // leaves copies the unique id ignores when the next spill copies them again.
         $this->hot->exec('BEGIN IMMEDIATE');
         try {
-            $this->execute('DELETE FROM logs WHERE seq <= :last', ['last' => $last], $this->hot);
+            $this->execute("DELETE FROM logs WHERE $condition AND seq <= :last", [...$parameters, 'last' => $last], $this->hot);
             $this->hotBlocks->dropEmpty();
             $this->hot->exec('COMMIT');
         } catch (\Throwable $exception) {
@@ -976,7 +1044,7 @@ final class LogIndex
             throw $exception;
         }
 
-        return true;
+        return $more;
     }
 
     /**

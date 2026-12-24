@@ -621,6 +621,142 @@ final class LogIndexTest extends TestCase
             }
         }
     }
+    public function testASourceSpillsAheadOfItsTurnWithoutTheOthersCheckpoints(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-spill-source-');
+        $index = null;
+        $restarted = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 524288000);
+            foreach (['stays', 'leaves'] as $source) {
+                $index->upsertSource(['id' => $source, 'status' => 'following']);
+            }
+            $append = static fn (LogIndex $store, string $source, int $sequence): string => $store->append($source, 'boot', $sequence, new LogNormalizer()->normalize($source.' '.$sequence, ['timestamp' => sprintf('2026-12-24T10:00:%02dZ', $sequence)]), ['offset' => $sequence * 10]);
+            foreach (['stays', 'leaves', 'stays', 'leaves'] as $position => $source) {
+                $append($index, $source, $position + 1);
+            }
+            $walk = $index->query(new LogQuery(limit: 1, order: 'asc'));
+            self::assertTrue($index->inMemory('leaves'));
+
+            self::assertFalse($index->spillSources(['leaves']), 'One transaction holds all of them.');
+
+            self::assertFalse($index->inMemory('leaves'));
+            self::assertTrue($index->inMemory('stays'));
+            self::assertSame(['offset' => 40], $index->checkpoint('leaves'));
+            $append($index, 'stays', 5);
+            $seen = array_column($walk['items'], 'message');
+            while (null !== $walk['nextCursor']) {
+                $walk = $index->query(new LogQuery(limit: 1, cursor: $walk['nextCursor'], order: 'asc'));
+                array_push($seen, ...array_column($walk['items'], 'message'));
+            }
+            self::assertSame(['stays 1', 'leaves 2', 'stays 3', 'leaves 4'], $seen, 'A walk begun before the spill delivers each record once and none that arrived after it.');
+
+            unset($index);
+            $restarted = new LogIndex($path, false, 1073741824, 524288000);
+            self::assertSame(['offset' => 40], $restarted->checkpoint('leaves'));
+            self::assertNull($restarted->checkpoint('stays'), 'What only the tier held is read again from its start.');
+            $append($restarted, 'stays', 1);
+            self::assertSame(['stays 1', 'leaves 2', 'leaves 4'], array_column($restarted->query(new LogQuery(order: 'asc'))['items'], 'message'));
+        } finally {
+            unset($index, $restarted);
+            self::removeStore($path);
+        }
+    }
+
+    public function testASourceLargerThanOneSpillLeavesInSeveralWithItsCheckpointBehindEach(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-spill-source-parts-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 16777216);
+            foreach (['stays', 'leaves'] as $source) {
+                $index->upsertSource(['id' => $source, 'status' => 'following']);
+            }
+            for ($sequence = 1; $sequence <= 1200; ++$sequence) {
+                foreach (['stays', 'leaves'] as $source) {
+                    $index->append($source, 'boot', $sequence, self::requestLine($sequence, '2026-12-24T10:00:00Z'), ['offset' => $sequence]);
+                }
+            }
+            self::assertTrue($index->spillSources(['leaves']));
+            $spilled = self::diskRows($path);
+            self::assertGreaterThan(0, $spilled);
+            self::assertLessThan(1200, $spilled);
+            $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
+            self::assertSame(['offset' => $spilled], json_decode((string) $reader->querySingle("SELECT checkpoint FROM sources WHERE id='leaves'"), true));
+            self::assertNull($reader->querySingle("SELECT checkpoint FROM sources WHERE id='stays'"));
+            $reader->close();
+            for ($part = 0; $part < 20 && $index->inMemory('leaves'); ++$part) {
+                $index->spillSources(['leaves']);
+            }
+            self::assertFalse($index->inMemory('leaves'));
+            self::assertSame(1200, self::diskRows($path));
+        } finally {
+            unset($index);
+            self::removeStore($path);
+        }
+    }
+
+    public function testACursorFromBeforeARestartIsRefusedBecauseTheTierNumbersItsRecordsAnew(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-restart-cursor-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 524288000);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            foreach ([1, 2, 3] as $sequence) {
+                $index->append('a', 'boot', $sequence, new LogNormalizer()->normalize('line '.$sequence, ['timestamp' => sprintf('2026-12-24T10:00:0%dZ', $sequence)]));
+            }
+            $cursor = $index->query(new LogQuery(limit: 1, order: 'asc'))['nextCursor'];
+            self::assertCount(1, $index->query(new LogQuery(limit: 1, cursor: $cursor, order: 'asc'))['items']);
+            unset($index);
+            $index = new LogIndex($path, false, 1073741824, 524288000);
+
+            $this->expectException(InvalidInputException::class);
+            $index->query(new LogQuery(limit: 1, cursor: $cursor, order: 'asc'));
+        } finally {
+            unset($index);
+            self::removeStore($path);
+        }
+    }
+
+    public function testACollectorsEarlierCopyOfARowDoesNotSetItsRetentionBoundaryBack(): void
+    {
+        $index = new LogIndex(':memory:');
+        $index->upsertSource(['id' => 'a', 'status' => 'following']);
+        foreach (['2026-12-01T10:00:00Z', '2026-12-24T10:00:00Z'] as $sequence => $timestamp) {
+            $index->append('a', 'boot', $sequence, new LogNormalizer()->normalize('line '.$sequence, ['timestamp' => $timestamp]));
+        }
+        $index->prune('2026-12-02T00:00:00Z');
+        $before = $index->sourceRows()['a'];
+        self::assertStringStartsWith('2026-12-24', $before['retainedFrom']);
+
+        $index->upsertSource([...$before, 'retainedFrom' => '2026-12-01T10:00:00.000000Z', 'status' => 'gap']);
+
+        self::assertSame([$before['retainedFrom'], 'gap'], [$index->sourceRows()['a']['retainedFrom'], $index->sourceRows()['a']['status']]);
+    }
+
+    public function testASpillBehindASourceThatLeftEarlierHidesNoneOfItsRecords(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-spill-order-');
+        $index = null;
+        try {
+            // Every record is a block of its own, and any record fills the tier.
+            $index = new LogIndex($path, false, 1073741824, 1);
+            foreach (['a', 'leaves'] as $source) {
+                $index->upsertSource(['id' => $source, 'status' => 'following']);
+            }
+            self::appendSpillable($index, 1, 'first', '2026-12-24T10:00:01Z');
+            $index->pastMemoryBudget(static fn (): string => $index->append('leaves', 'boot', 1, new LogNormalizer()->normalize('last arrival', ['timestamp' => '2026-12-24T10:00:02Z'])));
+            self::assertFalse($index->spillSources(['leaves']));
+            $index->compact();
+            self::assertSame(2, self::diskRows($path));
+            self::assertSame(['first', 'last arrival'], array_column($index->query(new LogQuery(order: 'asc'))['items'], 'message'));
+        } finally {
+            unset($index);
+            self::removeStore($path);
+        }
+    }
+
     public function testAnArchiveMemberCompletedInMemoryStaysIncompleteOnDiskUntilItsRecordsSpill(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-archive-');

@@ -706,10 +706,8 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Workers, logs and runtime
 
-- **Log agent, not verified.** The in-memory tier has run on the persistent instance since
-  2026-12-23, at about 0.3% of a CPU and 1 MB written in six minutes. Not checked: a restart
-  with a full tier, a search in the app for a record that is only in the tier, real dockerd
-  timing, and whether 64 MiB covers real final collections.
+- **Log agent, not verified.** Whether 64 MiB covers real final collections has not been
+  checked.
 - **Log agent without the in-memory tier.** On hosts with less than 8 GiB each record is a
   commit of its own and costs about 109 KB of writes. A small tier there would batch them.
 - **A PostgreSQL that hangs.** A Swoole worker's PostgreSQL I/O does not yield, and

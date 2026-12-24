@@ -174,6 +174,8 @@ NGINX;
         return [
             'image' => $image, 'entrypoint' => ['php'], 'command' => [...PhpRole::LogAgent->arguments(), $home . '/bin/log-agent.php'],
             'user' => '0:0', 'restart' => 'unless-stopped', 'init' => true,
+            // A stopping agent writes up to 500 MB of in-memory records to its index.
+            'stop_grace_period' => '35s',
             'labels' => ['io.baander.log-agent' => 'true', 'io.baander.log-namespace' => $configuration['nodeId']],
             'environment' => [EnvironmentVariable::BAANDER_LOG_AGENT_CONFIG => json_encode($configuration, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)],
             'read_only' => true, 'tmpfs' => ['/tmp:rw,noexec,nosuid,nodev'],

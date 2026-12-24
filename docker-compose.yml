@@ -90,6 +90,7 @@ services:
         image: ${BAANDER_LOG_AGENT_IMAGE:?Select the built application or operator image with the log agent runtime}
         user: "0:0"
         restart: unless-stopped
+        stop_grace_period: 35s
         init: true
         entrypoint: ["sh", "-ec"]
         command:
