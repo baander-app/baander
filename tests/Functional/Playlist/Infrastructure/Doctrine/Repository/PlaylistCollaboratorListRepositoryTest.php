@@ -8,6 +8,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\AlbumEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\SongEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
+use App\Playlist\Domain\ReadModel\PlaylistCollaborator;
 use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Playlist\Infrastructure\Doctrine\Entity\PlaylistCollaboratorEntity;
 use App\Playlist\Infrastructure\Doctrine\Entity\PlaylistEntity;
@@ -62,7 +63,7 @@ final class PlaylistCollaboratorListRepositoryTest extends TestCase
 
         $this->assertSame(['A Shared', 'C Own'], array_map(static fn ($view) => $view->getName(), $views));
         $this->assertSame($this->owner->getPublicId()->toString(), $views[0]->getOwnerPublicId()->toString());
-        $this->assertSame([$this->collaborator->getPublicId()->toString()], array_map(static fn (PublicId $id) => $id->toString(), $views[0]->getCollaboratorPublicIds()));
+        $this->assertEquals([$this->asCollaborator()], $views[0]->getCollaborators());
         $this->assertSame([1, 0], array_map(static fn ($view) => $view->getSongCount(), $views));
         $this->assertSame([2, 0], array_map(static fn ($view) => $view->getSongCount(), $repository->findReadByUser($this->collaborator->getId(), LibraryReadScope::unrestricted(), 100, 0)));
     }
@@ -74,10 +75,12 @@ final class PlaylistCollaboratorListRepositoryTest extends TestCase
         $views = $repository->findReadByUser($this->owner->getId(), LibraryReadScope::unrestricted(), 100, 0);
 
         $this->assertSame(['A Shared', 'B Private'], array_map(static fn ($view) => $view->getName(), $views));
-        $this->assertSame([[$this->collaborator->getPublicId()->toString()], []], array_map(
-            static fn ($view) => array_map(static fn (PublicId $id) => $id->toString(), $view->getCollaboratorPublicIds()),
-            $views,
-        ));
+        $this->assertEquals([[$this->asCollaborator()], []], array_map(static fn ($view) => $view->getCollaborators(), $views));
+    }
+
+    private function asCollaborator(): PlaylistCollaborator
+    {
+        return new PlaylistCollaborator($this->collaborator->getPublicId(), $this->collaborator->getName());
     }
 
     public function testOnePlaylistReadsWithTheViewersVisibleCount(): void

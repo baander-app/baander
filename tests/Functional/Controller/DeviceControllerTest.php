@@ -77,18 +77,16 @@ final class DeviceControllerTest extends TestCase
         $this->assertSame('Device', $list['data'][0]['name']);
     }
 
-    public function testRegisterUpsertsExistingDevice(): void
+    public function testRegisteringADeviceAgainNeitherDuplicatesNorRenamesIt(): void
     {
         $user = $this->createTestUser();
         $deviceId = $this->validDeviceId();
 
-        // First registration creates the device.
         $this->authenticatedRequest('POST', '/api/devices', $user, [
             'deviceId' => $deviceId,
             'name' => 'First Name',
         ]);
 
-        // Second registration with the same deviceId must upsert, not duplicate.
         $this->authenticatedRequest('POST', '/api/devices', $user, [
             'deviceId' => $deviceId,
             'name' => 'Second Name',
@@ -100,11 +98,11 @@ final class DeviceControllerTest extends TestCase
             'data',
         );
 
-        $this->assertCount(1, $list['data'], 'Upsert must not create a duplicate device.');
+        $this->assertCount(1, $list['data'], 'A second registration must not create a duplicate device.');
         $this->assertSame($deviceId, $list['data'][0]['deviceId']);
         $this->assertArrayNotHasKey('id', $list['data'][0]);
         $this->assertSame(PublicId::LENGTH, strlen($list['data'][0]['publicId']));
-        $this->assertSame('Second Name', $list['data'][0]['name'], 'Upsert must adopt the new name.');
+        $this->assertSame('First Name', $list['data'][0]['name']);
     }
 
     public function testRegisterRequiresDeviceId(): void
