@@ -199,14 +199,15 @@ A disc menu plays the disc's own navigation. The menu runtime captures each warn
 A movie library's scan takes an ISO image, or a `VIDEO_TS` (DVD) or `BDMV` (Blu-ray)
 folder, as a disc backup. It skips a folder that holds more than 100,000 files and
 directories, a Blu-ray's `CERTIFICATE` folder included, with a warning, because every
-playback of a disc title checks the whole folder; playback refuses a backup that has grown
-past the limit since its scan. A movie whose version is a disc backup shows a **Disc menu** button beside **Play** on its
-page. The menu opens over the page. Choose a button with the arrow keys and press Enter or
-the space bar, or point at it and click; on a touch screen a direction pad appears below
-the menu. A button that leads to another menu opens it, and a button that starts the film,
-a chapter or an extra plays it in Bånder's player. A DVD's quizzes and galleries play inside
-the menu, where their buttons work. Esc or the close button closes the
-menu.
+playback of a disc title checks the whole folder; playback refuses a backup that has
+grown past the limit since its scan. A movie whose version is a disc backup shows a
+**Disc menu** button beside **Play** on its page. A bonus disc, which adds only extras
+to its movie, gets the button too; with several discs the button lists them by name. The
+menu opens over the page. Choose a button with the arrow keys and press Enter or the
+space bar, or point at it and click; on a touch screen a direction pad appears below the
+menu. A button that leads to another menu opens it, and a button that starts the film, a
+chapter or an extra plays it in Bånder's player. A DVD's quizzes and galleries play
+inside the menu, where their buttons work. Esc or the close button closes the menu.
 
 The worker keeps finished menu videos in `disc-menus/encodes` below `CONVERT_STORAGE_PATH`, keyed by the captured bytes and the encoder's arguments. A menu captured again therefore opens without a new encode, whether the same disc is opened later, from any library, or the viewer returns to a menu within a session. Each time the worker keeps a video, it deletes the least recently used ones until the directory holds at most 1 GiB. The [cache sweep](../commands/app-transcode-cache-sweep.md) leaves the directory alone.
 

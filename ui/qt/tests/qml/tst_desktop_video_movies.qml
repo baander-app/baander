@@ -882,18 +882,31 @@ TestCase {
         compare(controller.playViewingCalls[1].positionSeconds, 0);
         controller.playViewingCalls = [];
 
-        page.openDiscMenu();
+        page.openDiscMenu(0);
         compare(controller.discMenuCalls.length, 0);
-        movie.videos[0].source = { kind: "disc", format: "bluray", menu: true, playable: true, unavailableReason: null };
+        verify(!page.discMenuButton.visible);
+        movie.videos[0].source = { kind: "disc", format: "bluray", name: "Arrival", menu: true, playable: true, unavailableReason: null };
         controller.playerOpen = true;
         controller.playerOpen = false;
-        tryCompare(page, "hasDiscMenu", true);
-        page.openDiscMenu();
+        tryCompare(page.discMenuButton, "visible", true);
+        verify(!page.discMenuDropdown.visible);
+        page.discMenuButton.clicked();
         compare(controller.playViewingCalls.length, 0);
-        compare(controller.discMenuCalls, [{
+        const film = {
             titleKind: "movie", titleId: "movie-1", videoId: "video-1", title: "Arrival", positionSeconds: 120,
-            format: "bluray", extras: [{ videoId: "extra-video-1", titleId: "extra-1" }]
-        }]);
+            extras: [{ videoId: "extra-video-1", titleId: "extra-1" }]
+        };
+        compare(controller.discMenuCalls, [Object.assign({ discVideoId: "video-1", format: "bluray" }, film)]);
+
+        // The extra lies on a disc of its own, whose menu the page offers beside the film's.
+        movie.extras[0].disc = { name: "Bonus", format: "dvd", title: 3 };
+        controller.playerOpen = true;
+        controller.playerOpen = false;
+        tryCompare(page.discMenuDropdown, "visible", true);
+        verify(!page.discMenuButton.visible);
+        compare(page.discMenuDropdown.model.map(entry => entry.label), ["Arrival", "Bonus"]);
+        page.discMenuDropdown.triggered("1");
+        compare(controller.discMenuCalls[1], Object.assign({ discVideoId: "extra-video-1", format: "dvd" }, film));
 
         page.toggleWatched();
         settle(api);

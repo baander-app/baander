@@ -5,6 +5,7 @@ import styled from 'styled-components'
 import {
   useGetMovieShow,
   type MovieResource,
+  type VideoVersionResource,
   type VideoVersionResourceSource,
 } from '@/shared/api-client/gen/endpoints'
 import { Skeleton } from '@/shared/components/ui/skeleton'
@@ -12,6 +13,7 @@ import { Button } from '@/shared/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -92,6 +94,13 @@ const DiscoveryLinks = styled.nav`
   }
 `
 
+/** Disc names are file names, often long and without spaces. */
+const DiscMenuList = styled(DropdownMenuContent)`
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 1rem));
+  overflow-wrap: anywhere;
+`
+
 const Watched = styled.p`
   ${textRole('caption')}
   color: var(--color-muted-foreground);
@@ -101,11 +110,36 @@ const Watched = styled.p`
  * An open disc menu session of this page and what it shows: its menu, a title it started in the
  * player, or nothing while it is parked after the viewer closed that title's player.
  */
-interface DiscMenuSessionState {
-  videoPublicId: string
+interface DiscMenuSessionState extends DiscMenuChoice {
   /** Counts this page's opens of a disc menu, so opening the same disc again starts a new session. */
   opening: number
   stage: 'menu' | 'title' | 'parked'
+}
+
+interface DiscMenuChoice {
+  /** A video of the disc, which names the disc to the server. */
+  videoPublicId: string
+  name: string | null
+  format: VideoVersionResourceSource['format']
+}
+
+/**
+ * The discs whose menus a version offers: its own, then those of the movie's discs that add only
+ * extras. A disc of another version is that version's to offer.
+ */
+function discMenuChoices(movie: MovieResource, video: VideoVersionResource | undefined): DiscMenuChoice[] {
+  const choices: DiscMenuChoice[] = []
+  if (video?.source.menu && video.source.playable) {
+    choices.push({ videoPublicId: video.publicId, name: video.source.name, format: video.source.format })
+  }
+  const listed = new Set(movie.videos.map(version => version.source.name))
+  for (const { disc, videoPublicId } of movie.extras ?? []) {
+    if (!disc || listed.has(disc.name)) continue
+    listed.add(disc.name)
+    choices.push({ videoPublicId, name: disc.name, format: disc.format })
+  }
+
+  return choices
 }
 
 /** Shown in the player of a disc title whose menu session failed, in place of its disc controls. */
@@ -146,6 +180,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
   const video = versions.find(item => item.publicId === selectedVersionId)
     ?? versions.find(item => item.publicId === data.defaultVideoPublicId)
   const unplayable = video ? unplayableReason(video.source) : undefined
+  const discMenus = discMenuChoices(data, video)
 
   function play() {
     if (!video || unplayable) return
@@ -216,7 +251,6 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
     : null
   const followedVideo = playingDiscTitle?.videoPublicId ?? null
   const parkedOpening = discMenu?.stage === 'parked' ? discMenu.opening : null
-  const discSource = data.videos.find(item => item.publicId === discMenu?.videoPublicId)?.source
   const popup = disc.view.session?.overlay?.popup === true
     && disc.view.highlight?.overlay.revision === disc.view.session.overlay.revision
     ? disc.view.highlight
@@ -267,12 +301,12 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
   }
 
   /**
-   * Shows the menu of a disc version. A session parked on that disc returns to its menu from
+   * Shows the menu of a disc. A session parked on that disc returns to its menu from
    * where the viewer left the title; one that cannot, or a session on another disc, gives way to
    * a new session.
    */
-  function openDiscMenu(videoPublicId: string) {
-    const current = discMenu?.videoPublicId === videoPublicId ? discMenu : null
+  function openDiscMenu(choice: DiscMenuChoice) {
+    const current = discMenu?.videoPublicId === choice.videoPublicId ? discMenu : null
 
     if (current?.stage === 'parked') {
       if (returnToDiscMenu(titlePosition.current ?? discTitle?.startSeconds ?? 0)) return
@@ -286,7 +320,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
     setDiscTitle(null)
     setDiscTitleSeconds(null)
     titlePosition.current = null
-    setDiscMenu(current => ({ videoPublicId, opening: (current?.opening ?? 0) + 1, stage: 'menu' }))
+    setDiscMenu(current => ({ ...choice, opening: (current?.opening ?? 0) + 1, stage: 'menu' }))
   }
 
   function closePlayer() {
@@ -341,14 +375,27 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-            {video?.source.menu && !unplayable ? (
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => openDiscMenu(video.publicId)}
-              >
+            {discMenus.length === 1 ? (
+              <Button variant="outline" size="lg" onClick={() => openDiscMenu(discMenus[0])}>
                 Disc menu
               </Button>
+            ) : null}
+            {discMenus.length > 1 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="lg">
+                    Disc menu
+                    <ChevronDown size={16} aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DiscMenuList align="start">
+                  {discMenus.map(choice => (
+                    <DropdownMenuItem key={choice.videoPublicId} onSelect={() => openDiscMenu(choice)}>
+                      {choice.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DiscMenuList>
+              </DropdownMenu>
             ) : null}
             </>}
           />
@@ -382,7 +429,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
         onLeave={playback.leave}
         onDiscMenu={playingDiscTitle ? returnToDiscMenu : undefined}
         discNotice={discTitleShown && disc.view.failure ? DISC_MENU_GONE : undefined}
-        discPopup={playingDiscTitle && discSource?.format === 'bluray' ? {
+        discPopup={playingDiscTitle && discMenu?.format === 'bluray' ? {
           image: popup?.blob ?? null,
           toggle: disc.controls.togglePopup,
           key: disc.controls.key,

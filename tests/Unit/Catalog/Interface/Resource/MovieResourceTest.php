@@ -35,7 +35,7 @@ final class MovieResourceTest extends TestCase
             'videoBitrate' => null,
             'positionSeconds' => null,
             'lastPlayedAt' => null,
-            'source' => ['kind' => 'disc', 'format' => 'dvd', 'menu' => false, 'playable' => false, 'unavailableReason' => 'disc_title_requires_encoding'],
+            'source' => ['kind' => 'disc', 'format' => 'dvd', 'name' => 'Heat', 'menu' => false, 'playable' => false, 'unavailableReason' => 'disc_title_requires_encoding'],
         ];
 
         self::assertSame([$version], MovieResource::from(['videos' => [$version]] + $this->row())['videos']);

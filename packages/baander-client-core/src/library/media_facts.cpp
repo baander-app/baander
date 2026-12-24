@@ -162,6 +162,27 @@ void describeExtras(Json &title)
     }
 }
 
+void describeDiscMenus(Json &movie)
+{
+    std::set<std::string> listed;
+    for (const Json &video : movie["videos"].items()) listed.insert(video["source"]["name"].string());
+    Json::Array extraDiscs;
+    for (const Json &extra : movie["extras"].items()) {
+        const Json &disc = extra["disc"];
+        if (!disc.isObject() || !listed.insert(disc["name"].string()).second) continue;
+        extraDiscs.push_back(Json::object({{"name", disc["name"]}, {"format", disc["format"]}, {"videoId", extra["videoPublicId"]}}));
+    }
+    for (Json &video : movie.member("videos").mutableItems()) {
+        const Json &source = video["source"];
+        Json::Array menus;
+        if (source["menu"].boolean() && source["playable"].boolean(true)) {
+            menus.push_back(Json::object({{"name", source["name"]}, {"format", source["format"]}, {"videoId", video["publicId"]}}));
+        }
+        menus.insert(menus.end(), extraDiscs.begin(), extraDiscs.end());
+        video.set("discMenus", Json(std::move(menus)));
+    }
+}
+
 void describeCredit(Json &credit)
 {
     const Json &role = credit["role"];

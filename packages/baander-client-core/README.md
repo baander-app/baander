@@ -213,7 +213,7 @@ season 0 is `Specials`.
 
 | Row | Members |
 |---|---|
-| A movie or an episode | `playsVideoId`, the version it plays, with that one's `positionSeconds`, `positionText` and `resumes`. Each of its `videos` has `label`, `lengthText`, `positionText`, `resumes` and `unavailableText`, a sentence for one that cannot play |
+| A movie or an episode | `playsVideoId`, the version it plays, with that one's `positionSeconds`, `positionText` and `resumes`. Each of its `videos` has `label`, `lengthText`, `positionText`, `resumes` and `unavailableText`, a sentence for one that cannot play. Those of a movie also have `discMenus`: the `name`, `format` and `videoId` of each disc whose menu the page offers, the version's own first |
 | A movie | `runtimeText`, `cardLine`, `listLine`, `detailLine`, `minutesLine`, `genreLine`, `gridLine` |
 | An episode | `displayName`, `label`, `numberText`, `placeLine`, `stateText`, `seasonKey`, `fileName` |
 | A series | `tabs` in their order, each with `key`, `label`, `number`, `ownedCount` and `countText`; `episodeCountText`, `seasonCountText` |

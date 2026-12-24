@@ -709,7 +709,7 @@ final class DiscTitleBindingTest extends TestCase
         self::assertNotNull($detail);
         self::assertCount(1, $detail['videos']);
         self::assertSame($this->publicId($this->boundVideos($backup)['dvd:title:2'])->toString(), $detail['videos'][0]['publicId']);
-        self::assertSame(['kind' => 'disc', 'format' => 'dvd', 'menu' => true, 'playable' => true, 'unavailableReason' => null], $detail['videos'][0]['source']);
+        self::assertSame(['kind' => 'disc', 'format' => 'dvd', 'name' => 'Heat', 'menu' => true, 'playable' => true, 'unavailableReason' => null], $detail['videos'][0]['source']);
         $extras = $this->extras($backup);
         self::assertSame([
             [
@@ -717,14 +717,14 @@ final class DiscTitleBindingTest extends TestCase
                 'placementPublicId' => $extras['dvd:title:1']['public_id'],
                 'videoPublicId' => $this->publicId($extras['dvd:title:1']['video_id'])->toString(),
                 'kind' => 'other',
-                'disc' => ['name' => 'Heat', 'title' => 1],
+                'disc' => ['name' => 'Heat', 'format' => 'dvd', 'title' => 1],
             ],
             [
                 'duration' => 6000,
                 'placementPublicId' => $extras['dvd:title:3']['public_id'],
                 'videoPublicId' => $this->publicId($extras['dvd:title:3']['video_id'])->toString(),
                 'kind' => 'other',
-                'disc' => ['name' => 'Heat', 'title' => 3],
+                'disc' => ['name' => 'Heat', 'format' => 'dvd', 'title' => 3],
             ],
         ], array_map(
             static fn (array $extra): array => array_intersect_key($extra, array_flip(['placementPublicId', 'videoPublicId', 'duration', 'kind', 'disc'])),

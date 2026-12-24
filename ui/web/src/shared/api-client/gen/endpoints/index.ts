@@ -3411,6 +3411,11 @@ export type VideoVersionResourceSource = {
      * @nullable
      */
   format: VideoVersionResourceSourceFormat;
+  /**
+     * The disc backup's name, the same as on the disc of an extra from that backup; null for a file.
+     * @nullable
+     */
+  name: string | null;
   /** Whether the disc's authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video; false for a file and on a server that encodes no video. */
   menu: boolean;
   /** Whether this server can play the version. A disc title plays encoded, or a Blu-ray title as a copy whose audio the server converts, so a server that encodes no video cannot play it; whether a file or disc title suits the viewer's device is decided when playback starts. */
@@ -3464,12 +3469,25 @@ export const VideoExtraResourceKind = {
 } as const;
 
 /**
- * The disc title the extra plays; null for a media file.
+ * The disc standard.
+ */
+export type VideoExtraResourceDiscFormat = typeof VideoExtraResourceDiscFormat[keyof typeof VideoExtraResourceDiscFormat];
+
+
+export const VideoExtraResourceDiscFormat = {
+  dvd: 'dvd',
+  bluray: 'bluray',
+} as const;
+
+/**
+ * The disc title the extra plays; null for a media file. The disc's menu opens with the extra's `videoPublicId`.
  * @nullable
  */
 export type VideoExtraResourceDisc = {
   /** The disc backup's name: an ISO image's file name without its extension, or the folder that holds its VIDEO_TS or BDMV folder. */
   name: string;
+  /** The disc standard. */
+  format: VideoExtraResourceDiscFormat;
   /**
      * The DVD title or Blu-ray playlist number.
      * @minimum 0
@@ -3510,7 +3528,7 @@ export interface VideoExtraResource {
   videoPublicId: string;
   kind: VideoExtraResourceKind;
   /**
-     * The disc title the extra plays; null for a media file.
+     * The disc title the extra plays; null for a media file. The disc's menu opens with the extra's `videoPublicId`.
      * @nullable
      */
   disc: VideoExtraResourceDisc;

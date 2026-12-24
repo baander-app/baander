@@ -10,19 +10,20 @@ import {
 } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { render } from '../../../../../tests/test-utils'
-import type { VideoVersionResourceSource } from '@/shared/api-client/gen/endpoints'
+import type { VideoExtraResource, VideoVersionResourceSource } from '@/shared/api-client/gen/endpoints'
 import type { DiscMenuTitle } from '../../api/disc-menu-api'
 import { DISC_MENU_PARKED_MS } from '../../services/disc-menu-session'
 import { useVideoPresentation } from '../../stores/video-presentation-store'
 import { MovieDetailPage } from '../MovieDetailPage'
 
-const { request, playingVideo, firstSource, lastSource, discMenu } = vi.hoisted(() => ({
+const { request, playingVideo, firstSource, lastSource, extraDisc, discMenu } = vi.hoisted(() => ({
   request: vi.fn(),
   playingVideo: { publicId: 'last-video', titleId: 'movie' },
   firstSource: {
     current: {
       kind: 'file',
       format: null,
+      name: null,
       menu: false,
       playable: true,
       unavailableReason: null,
@@ -32,11 +33,13 @@ const { request, playingVideo, firstSource, lastSource, discMenu } = vi.hoisted(
     current: {
       kind: 'file',
       format: null,
+      name: null,
       menu: false,
       playable: true,
       unavailableReason: null,
     } as VideoVersionResourceSource,
   },
+  extraDisc: { current: null as VideoExtraResource['disc'] },
   /** The page's disc menu session as the mocked hook reports it. */
   discMenu: {
     /** Each session the page holds, as `video#opening`, or null between sessions. */
@@ -118,6 +121,7 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
           kind: 'behind_the_scenes',
           duration: 60,
           positionSeconds: 12,
+          disc: extraDisc.current,
         }],
       }
     },
@@ -188,8 +192,9 @@ afterEach(() => {
 })
 beforeEach(() => {
   request.mockReset().mockResolvedValue(undefined)
-  firstSource.current = { kind: 'file', format: null, menu: false, playable: true, unavailableReason: null }
-  lastSource.current = { kind: 'file', format: null, menu: false, playable: true, unavailableReason: null }
+  firstSource.current = { kind: 'file', format: null, name: null, menu: false, playable: true, unavailableReason: null }
+  lastSource.current = { kind: 'file', format: null, name: null, menu: false, playable: true, unavailableReason: null }
+  extraDisc.current = null
   discMenu.sources = []
   discMenu.status = 'menu'
   discMenu.failure = null
@@ -385,7 +390,7 @@ describe('movie player launcher', () => {
   })
 
   async function chooseDiscScene(format: 'dvd' | 'bluray' = 'dvd', choice = 'Choose scene') {
-    firstSource.current = { kind: 'disc', format, menu: true, playable: true, unavailableReason: null }
+    firstSource.current = { kind: 'disc', format, name: 'Disc 1', menu: true, playable: true, unavailableReason: null }
     playingVideo.publicId = 'unrelated-video'
     renderMovie()
 
@@ -405,7 +410,7 @@ describe('movie player launcher', () => {
   }
 
   it('shows the disc menu again over a title whose player never opened, in the same session', async () => {
-    firstSource.current = { kind: 'disc', format: 'dvd', menu: true, playable: true, unavailableReason: null }
+    firstSource.current = { kind: 'disc', format: 'dvd', name: 'Disc 1', menu: true, playable: true, unavailableReason: null }
     request.mockRejectedValue(new Error('The title could not be loaded.'))
     renderMovie()
 
@@ -629,6 +634,7 @@ describe('movie player launcher', () => {
     lastSource.current = {
       kind: 'disc',
       format: 'bluray',
+      name: 'Disc 1',
       menu: true,
       playable: false,
       unavailableReason: 'disc_title_requires_encoding',
@@ -653,7 +659,7 @@ describe('movie player launcher', () => {
   })
 
   it('replaces a parked disc session when the menu of another disc opens', async () => {
-    lastSource.current = { kind: 'disc', format: 'dvd', menu: true, playable: true, unavailableReason: null }
+    lastSource.current = { kind: 'disc', format: 'dvd', name: 'Disc 1', menu: true, playable: true, unavailableReason: null }
     await parkDiscScene()
 
     fireEvent.keyDown(screen.getByRole('button', { name: 'Movie version' }), { key: 'Enter' })
@@ -663,6 +669,44 @@ describe('movie player launcher', () => {
     expect(discMenu.returnToMenu).not.toHaveBeenCalled()
     expect(await screen.findByRole('region', { name: 'Disc menu fixture' })).toHaveTextContent('Menu of last-video#2')
     expect(discMenu.sources).toEqual([null, 'first-video#1', 'last-video#2'])
+  })
+
+  it('opens the menu of a disc that adds only extras', async () => {
+    extraDisc.current = { name: 'Bonus disc', format: 'dvd', title: 3 }
+    playingVideo.publicId = 'unrelated-video'
+    renderMovie()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Disc menu fixture' })).getByRole('button', { name: 'Choose extra' }))
+
+    expect(discMenu.sources).toEqual([null, 'extra-video#1'])
+    expect(await screen.findByRole('dialog', { name: 'Fixture movie' })).toBeInTheDocument()
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      media: { kind: 'video', publicId: 'extra-video', viewing: { titleKind: 'extra', titleId: 'extra-placement' } },
+      position: 5,
+    }))
+  })
+
+  it('names the discs when the movie has several with a menu', async () => {
+    lastSource.current = { kind: 'disc', format: 'dvd', name: 'Film disc', menu: true, playable: true, unavailableReason: null }
+    extraDisc.current = { name: 'Bonus disc', format: 'dvd', title: 3 }
+    renderMovie()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Disc menu' }), { key: 'Enter' })
+    expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Film disc', 'Bonus disc'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Bonus disc' }))
+
+    expect(await screen.findByRole('region', { name: 'Disc menu fixture' })).toHaveTextContent('Menu of extra-video#1')
+  })
+
+  it('offers one menu for a disc that holds both the film and extras', () => {
+    lastSource.current = { kind: 'disc', format: 'dvd', name: 'Film disc', menu: true, playable: true, unavailableReason: null }
+    extraDisc.current = { name: 'Film disc', format: 'dvd', title: 3 }
+    renderMovie()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+
+    expect(discMenu.sources).toEqual([null, 'last-video#1'])
   })
 
   it('withdraws the disc controls of a playing Blu-ray title once its disc menu fails and says why', async () => {
@@ -686,6 +730,7 @@ describe('movie player launcher', () => {
     firstSource.current = {
       kind: 'disc',
       format: 'dvd',
+      name: 'Disc 1',
       menu: false,
       playable: false,
       unavailableReason: 'disc_title_requires_encoding',

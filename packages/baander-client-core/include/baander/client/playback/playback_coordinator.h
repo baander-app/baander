@@ -88,8 +88,11 @@ public:
 
     /** Plays a video in place of what plays now. */
     void playVideo(const VideoRequest &request);
-    /** Opens the disc that a film is on at its menu. `extras` holds the titles of the disc's other videos by their id. */
-    void openDiscMenu(const VideoRequest &film, std::map<std::string, std::string> extras = {});
+    /**
+     * Opens a disc of a film at its menu: the disc of `discVideoId`, or the one the film is on when it is empty. `extras`
+     * holds the titles of the disc's other videos by their id.
+     */
+    void openDiscMenu(const VideoRequest &film, std::map<std::string, std::string> extras = {}, const std::string &discVideoId = {});
     /** What the menu of the open disc plays. */
     void playDiscTitle(const VideoRequest &title);
     /** Plays the film of the open menu without the menu. */

@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class VideoViewingProjectionTest extends TestCase
 {
-    private const array PLAYABLE_FILE = ['kind' => 'file', 'format' => null, 'menu' => false, 'playable' => true, 'unavailableReason' => null];
+    private const array PLAYABLE_FILE = ['kind' => 'file', 'format' => null, 'name' => null, 'menu' => false, 'playable' => true, 'unavailableReason' => null];
 
     /** @return iterable<string, array{DeploymentProfile}> */
     public static function deploymentsWithoutVideoEncoding(): iterable
@@ -31,15 +31,15 @@ final class VideoViewingProjectionTest extends TestCase
     public function testADiscTitlePlaysAndOffersItsMenuWhereTheServerEncodesVideo(): void
     {
         $title = $this->projection(new DeploymentProfile())->title(
-            [$this->link('dvd:title:2'), $this->link('bluray:playlist:00800'), $this->link(null)],
+            [$this->link('dvd:title:2'), $this->link('bluray:playlist:00800', 'Heat (1995)/Heat Blu-ray/BDMV'), $this->link(null)],
             new ViewingState([], [], []),
             false,
         );
 
         self::assertSame(
             [
-                ['kind' => 'disc', 'format' => 'dvd', 'menu' => true, 'playable' => true, 'unavailableReason' => null],
-                ['kind' => 'disc', 'format' => 'bluray', 'menu' => true, 'playable' => true, 'unavailableReason' => null],
+                ['kind' => 'disc', 'format' => 'dvd', 'name' => 'Heat', 'menu' => true, 'playable' => true, 'unavailableReason' => null],
+                ['kind' => 'disc', 'format' => 'bluray', 'name' => 'Heat Blu-ray', 'menu' => true, 'playable' => true, 'unavailableReason' => null],
                 self::PLAYABLE_FILE,
             ],
             array_column($title['videos'], 'source'),
@@ -50,15 +50,15 @@ final class VideoViewingProjectionTest extends TestCase
     public function testADiscTitleCannotPlayAndSaysWhyWhereTheServerEncodesNoVideo(DeploymentProfile $deployment): void
     {
         $title = $this->projection($deployment)->title(
-            [$this->link('dvd:title:2'), $this->link('bluray:playlist:00800'), $this->link(null)],
+            [$this->link('dvd:title:2'), $this->link('bluray:playlist:00800', 'Heat (1995)/Heat Blu-ray/BDMV'), $this->link(null)],
             new ViewingState([], [], []),
             false,
         );
 
         self::assertSame(
             [
-                ['kind' => 'disc', 'format' => 'dvd', 'menu' => false, 'playable' => false, 'unavailableReason' => 'disc_title_requires_encoding'],
-                ['kind' => 'disc', 'format' => 'bluray', 'menu' => false, 'playable' => false, 'unavailableReason' => 'disc_title_requires_encoding'],
+                ['kind' => 'disc', 'format' => 'dvd', 'name' => 'Heat', 'menu' => false, 'playable' => false, 'unavailableReason' => 'disc_title_requires_encoding'],
+                ['kind' => 'disc', 'format' => 'bluray', 'name' => 'Heat Blu-ray', 'menu' => false, 'playable' => false, 'unavailableReason' => 'disc_title_requires_encoding'],
                 self::PLAYABLE_FILE,
             ],
             array_column($title['videos'], 'source'),
@@ -120,10 +120,10 @@ final class VideoViewingProjectionTest extends TestCase
         self::assertSame([
             [$links[1]['placement_public_id'], null],
             [$links[5]['placement_public_id'], null],
-            [$links[3]['placement_public_id'], ['name' => 'Disc 2', 'title' => 9]],
-            [$links[0]['placement_public_id'], ['name' => 'Disc 2', 'title' => 12]],
-            [$links[2]['placement_public_id'], ['name' => 'HEAT - Disc 1', 'title' => 3]],
-            [$links[6]['placement_public_id'], ['name' => 'Heat (1995)', 'title' => 800]],
+            [$links[3]['placement_public_id'], ['name' => 'Disc 2', 'format' => 'dvd', 'title' => 9]],
+            [$links[0]['placement_public_id'], ['name' => 'Disc 2', 'format' => 'dvd', 'title' => 12]],
+            [$links[2]['placement_public_id'], ['name' => 'HEAT - Disc 1', 'format' => 'dvd', 'title' => 3]],
+            [$links[6]['placement_public_id'], ['name' => 'Heat (1995)', 'format' => 'bluray', 'title' => 800]],
         ], array_map(static fn (array $extra): array => [$extra['placementPublicId'], $extra['disc']], $extras));
     }
 

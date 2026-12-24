@@ -133,9 +133,6 @@ final readonly class VideoViewingProjection
     }
 
     /**
-     * The disc title an extra plays, named by its backup: an ISO image's file name without its
-     * extension, or the folder that holds a `VIDEO_TS` or `BDMV` folder.
-     *
      * @param FileLink $link
      * @return DiscExtra|null
      */
@@ -144,14 +141,22 @@ final readonly class VideoViewingProjection
         if ($link['disc_title_key'] === null) {
             return null;
         }
-        $parts = explode('/', $link['relative_path']);
+        $title = DiscTitle::fromKey($link['disc_title_key']);
+
+        return ['name' => self::discName($link['relative_path']), 'format' => $title->format->value, 'title' => $title->number];
+    }
+
+    /**
+     * The name of a disc backup: an ISO image's file name without its extension, or the folder that
+     * holds a `VIDEO_TS` or `BDMV` folder.
+     */
+    private static function discName(string $relativePath): string
+    {
+        $parts = explode('/', $relativePath);
         $last = array_pop($parts);
         $holder = in_array($last, ['VIDEO_TS', 'BDMV'], true) ? array_pop($parts) : null;
 
-        return [
-            'name' => $holder ?? (string) preg_replace('/\.iso$/i', '', (string) $last),
-            'title' => DiscTitle::fromKey($link['disc_title_key'])->number,
-        ];
+        return $holder ?? (string) preg_replace('/\.iso$/i', '', $last);
     }
 
     /**
@@ -170,7 +175,7 @@ final readonly class VideoViewingProjection
             'videoBitrate' => $link['video_bitrate'],
             'positionSeconds' => $resume?->positionSeconds,
             'lastPlayedAt' => $resume?->lastPlayedAt?->format(\DateTimeInterface::ATOM),
-            'source' => $this->source($link['disc_title_key']),
+            'source' => $this->source($link),
         ];
     }
 
@@ -192,19 +197,20 @@ final readonly class VideoViewingProjection
      * slot, and a menu session encodes too, so a server that encodes no video, being a remux
      * deployment or one without video slots, plays no disc title and opens no disc menu.
      *
+     * @param FileLink $link
      * @return VersionSource
      */
-    private function source(?string $discTitleKey): array
+    private function source(array $link): array
     {
-        if ($discTitleKey === null) {
-            return ['kind' => 'file', 'format' => null, 'menu' => false, 'playable' => true, 'unavailableReason' => null];
+        if ($link['disc_title_key'] === null) {
+            return ['kind' => 'file', 'format' => null, 'name' => null, 'menu' => false, 'playable' => true, 'unavailableReason' => null];
         }
-        $format = DiscTitle::fromKey($discTitleKey)->format;
         $encodesVideo = !$this->deployment->isRemux() && $this->deployment->videoEncoderSlots > 0;
 
         return [
             'kind' => 'disc',
-            'format' => $format->value,
+            'format' => DiscTitle::fromKey($link['disc_title_key'])->format->value,
+            'name' => self::discName($link['relative_path']),
             'menu' => $encodesVideo,
             'playable' => $encodesVideo,
             'unavailableReason' => $encodesVideo ? null : 'disc_title_requires_encoding',

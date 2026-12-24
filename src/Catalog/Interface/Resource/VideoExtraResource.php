@@ -23,7 +23,7 @@ use App\Catalog\Domain\ValueObject\VideoName\ExtraKind;
         'videoPublicId' => new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
         'kind' => new OA\Schema(type: 'string', enum: [ExtraKind::class]),
         'disc' => new OA\Schema(
-            description: 'The disc title the extra plays; null for a media file.',
+            description: 'The disc title the extra plays; null for a media file. The disc\'s menu opens with the extra\'s `videoPublicId`.',
             type: 'object',
             nullable: true,
             properties: [
@@ -31,9 +31,10 @@ use App\Catalog\Domain\ValueObject\VideoName\ExtraKind;
                     description: 'The disc backup\'s name: an ISO image\'s file name without its extension, or the folder that holds its VIDEO_TS or BDMV folder.',
                     type: 'string',
                 ),
+                'format' => new OA\Schema(description: 'The disc standard.', type: 'string', enum: ['dvd', 'bluray']),
                 'title' => new OA\Schema(description: 'The DVD title or Blu-ray playlist number.', type: 'integer', minimum: 0),
             ],
-            required: ['name', 'title'],
+            required: ['name', 'format', 'title'],
         ),
     ],
     required: ['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt', 'placementPublicId', 'videoPublicId', 'kind', 'disc'],

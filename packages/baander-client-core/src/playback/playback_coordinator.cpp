@@ -242,14 +242,14 @@ void PlaybackCoordinator::playVideo(const VideoRequest &request)
     players_.videoSession.open(request);
 }
 
-void PlaybackCoordinator::openDiscMenu(const VideoRequest &film, std::map<std::string, std::string> extras)
+void PlaybackCoordinator::openDiscMenu(const VideoRequest &film, std::map<std::string, std::string> extras, const std::string &discVideoId)
 {
-    if (film.videoId.empty() || isTaken(film, scope_.callback([this, film, extras] { openDiscMenu(film, extras); }))) return;
+    if (film.videoId.empty() || isTaken(film, scope_.callback([this, film, extras, discVideoId] { openDiscMenu(film, extras, discVideoId); }))) return;
     const Update update(*this);
     show(film.title);
     players_.videoSession.close();
     disc_ = Disc{.film = film, .extras = std::move(extras)};
-    discMenus_.open(film.videoId, loop_.uuid());
+    discMenus_.open(discVideoId.empty() ? film.videoId : discVideoId, loop_.uuid());
 }
 
 void PlaybackCoordinator::show(const std::string &title)

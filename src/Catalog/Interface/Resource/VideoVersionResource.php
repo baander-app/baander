@@ -29,6 +29,11 @@ use OpenApi\Spec as OA;
                     nullable: true,
                     enum: ['dvd', 'bluray'],
                 ),
+                'name' => new OA\Schema(
+                    description: 'The disc backup\'s name, the same as on the disc of an extra from that backup; null for a file.',
+                    type: 'string',
+                    nullable: true,
+                ),
                 'menu' => new OA\Schema(
                     description: 'Whether the disc\'s authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video; false for a file and on a server that encodes no video.',
                     type: 'boolean',
@@ -44,7 +49,7 @@ use OpenApi\Spec as OA;
                     enum: ['disc_title_requires_encoding'],
                 ),
             ],
-            required: ['kind', 'format', 'menu', 'playable', 'unavailableReason'],
+            required: ['kind', 'format', 'name', 'menu', 'playable', 'unavailableReason'],
         ),
     ],
     required: ['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt', 'source'],

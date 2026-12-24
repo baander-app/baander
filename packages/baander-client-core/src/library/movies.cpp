@@ -13,6 +13,7 @@ void describeMovie(Json &json)
     if (!movie) return;
     describeVideos(json);
     describeExtras(json);
+    describeDiscMenus(json);
 
     std::vector<std::string> genres;
     for (const Genre &genre : movie->genres) genres.push_back(genre.name);

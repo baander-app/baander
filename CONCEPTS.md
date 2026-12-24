@@ -615,7 +615,8 @@ extras, its feature among them. Every disc on a movie is judged against the same
 longest length, so the order of scanning does not matter. Two scans that judge
 discs of one movie at the same time take turns, also when the discs lie in
 different folders, so neither uses a length the other is still changing. A version
-that a file adds takes effect at the disc's next scan.
+that a file adds takes effect at the disc's next scan. The movie's page offers its
+menu beside that of the version's own disc.
 
 ### Disc source revision
 

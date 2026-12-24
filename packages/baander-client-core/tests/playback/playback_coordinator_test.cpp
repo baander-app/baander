@@ -182,6 +182,23 @@ TEST_CASE("the menu of a disc plays the titles of its film")
     CHECK(f.coordinator.videoTitle() == "Arrival");
 }
 
+TEST_CASE("a film's other disc opens at its menu and still plays the film")
+{
+    WholeDevice f;
+    REQUIRE(f.join());
+    f.coordinator.openDiscMenu(disc(), {{"video-7", "extra-7"}}, "video-7");
+    CHECK(f.discs.back() == "video-7");
+
+    VideoRequest title;
+    title.videoId = "video-7";
+    f.coordinator.playDiscTitle(title);
+    CHECK(f.videoSession.request().titleId == "extra-7");
+
+    f.coordinator.playDiscFilm();
+    CHECK(f.videoSession.request().videoId == "video-1");
+    CHECK(f.videoSession.request().titleKind == "movie");
+}
+
 TEST_CASE("a film and music close the menu of a disc")
 {
     WholeDevice f;

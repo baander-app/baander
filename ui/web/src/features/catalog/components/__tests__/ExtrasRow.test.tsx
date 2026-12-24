@@ -58,7 +58,7 @@ describe('extras shelf', () => {
       videoBitrate: null,
       positionSeconds: null,
       lastPlayedAt: null,
-      disc: { name: disc, title: number },
+      disc: { name: disc, format: 'dvd', title: number },
     })
 
     const { rerender } = render(<ExtrasRow extras={[title('Disc 2', 7, 980)]} onPlay={play} />)

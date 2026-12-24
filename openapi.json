@@ -51619,6 +51619,11 @@
                                     "bluray"
                                 ]
                             },
+                            "name": {
+                                "type": "string",
+                                "description": "The disc backup's name, the same as on the disc of an extra from that backup; null for a file.",
+                                "nullable": true
+                            },
                             "menu": {
                                 "type": "boolean",
                                 "description": "Whether the disc's authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video; false for a file and on a server that encodes no video."
@@ -51639,6 +51644,7 @@
                         "required": [
                             "kind",
                             "format",
+                            "name",
                             "menu",
                             "playable",
                             "unavailableReason"
@@ -51721,12 +51727,20 @@
                     },
                     "disc": {
                         "type": "object",
-                        "description": "The disc title the extra plays; null for a media file.",
+                        "description": "The disc title the extra plays; null for a media file. The disc's menu opens with the extra's `videoPublicId`.",
                         "nullable": true,
                         "properties": {
                             "name": {
                                 "type": "string",
                                 "description": "The disc backup's name: an ISO image's file name without its extension, or the folder that holds its VIDEO_TS or BDMV folder."
+                            },
+                            "format": {
+                                "type": "string",
+                                "description": "The disc standard.",
+                                "enum": [
+                                    "dvd",
+                                    "bluray"
+                                ]
                             },
                             "title": {
                                 "type": "integer",
@@ -51736,6 +51750,7 @@
                         },
                         "required": [
                             "name",
+                            "format",
                             "title"
                         ]
                     }

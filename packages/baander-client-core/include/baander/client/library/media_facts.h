@@ -42,6 +42,8 @@ std::string roleText(const Json &role);
  */
 void describeVideos(Json &title);
 void describeExtras(Json &title);
+/** Gives each version of a movie the disc menus it offers: its own disc's, then those of the discs that only add extras. */
+void describeDiscMenus(Json &movie);
 void describeCredit(Json &credit);
 
 } // namespace baander::client

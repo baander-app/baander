@@ -884,7 +884,8 @@ void AppController::openDiscMenu(const QVariantMap &item)
         if (!videoId.isEmpty() && !titleId.isEmpty()) extras.emplace(core::toCore(videoId), core::toCore(titleId));
     }
     discMenu_.setPopupSupported(item.value(QStringLiteral("format")).toString() == QStringLiteral("bluray"));
-    household_->beforeStart(*film, [this, film = *film, extras] { coordinator_->openDiscMenu(film, extras); });
+    const std::string disc = core::toCore(item.value(QStringLiteral("discVideoId")).toString());
+    household_->beforeStart(*film, [this, film = *film, extras, disc] { coordinator_->openDiscMenu(film, extras, disc); });
 }
 
 void AppController::playDiscFeature()

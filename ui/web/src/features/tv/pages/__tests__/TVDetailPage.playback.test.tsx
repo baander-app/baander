@@ -34,7 +34,7 @@ const pilot: TvEpisodeResource = {
       videoBitrate: null,
       positionSeconds: null,
       lastPlayedAt: null,
-      source: { kind: 'file', format: null, menu: false, playable: true, unavailableReason: null },
+      source: { kind: 'file', format: null, name: null, menu: false, playable: true, unavailableReason: null },
     },
   ],
 }

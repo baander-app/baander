@@ -9,6 +9,8 @@ Item {
     property var model: []
     property string variant: "secondary"
     property string size: "md"
+    /** The least width of the menu, which can be wider than the button. */
+    property int menuWidth: 200
 
     readonly property alias button: trigger
     readonly property alias menu: menu
@@ -34,7 +36,7 @@ Item {
     DesktopMenu {
         id: menu
         model: root.model
-        width: Math.max(root.width, 200)
+        width: Math.max(root.width, root.menuWidth)
         onTriggered: function(id) { root.triggered(id) }
     }
 }

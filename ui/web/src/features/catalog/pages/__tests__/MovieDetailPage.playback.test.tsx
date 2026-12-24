@@ -27,7 +27,7 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
             height: 1080,
             duration: 180,
             positionSeconds: null,
-            source: { kind: 'file', format: null, menu: false, playable: true, unavailableReason: null },
+            source: { kind: 'file', format: null, name: null, menu: false, playable: true, unavailableReason: null },
           },
         ],
         extras: [

@@ -29,12 +29,9 @@ FocusScope {
     readonly property string movieId: root.param("publicId")
     readonly property var videos: root.movie && root.movie.videos ? root.movie.videos : []
     readonly property var selectedVideo: root.resolveSelectedVideo()
-    readonly property var selectedSource: root.selectedVideo && root.selectedVideo.source
-        ? root.selectedVideo.source : ({})
     readonly property string unplayableReason: root.selectedVideo ? root.selectedVideo.unavailableText : ""
     readonly property bool unplayable: root.unplayableReason.length > 0
-    readonly property bool hasDiscMenu: root.selectedVideo !== null
-        && root.selectedSource.menu === true && !root.unplayable
+    readonly property var discMenus: root.selectedVideo && root.selectedVideo.discMenus ? root.selectedVideo.discMenus : []
     readonly property bool resumable: root.resumeSeconds > 0
     readonly property real resumeSeconds: {
         if (!root.selectedVideo) return 0;
@@ -70,6 +67,7 @@ FocusScope {
     readonly property alias playButton: playButtonItem
     readonly property alias startOverButton: startOverButtonItem
     readonly property alias discMenuButton: discMenuButtonItem
+    readonly property alias discMenuDropdown: discMenuDropdownItem
     readonly property alias watchedButton: watchedButtonItem
     readonly property alias favoriteButton: favoriteButtonItem
     readonly property alias addToCollectionButton: addToCollectionButtonItem
@@ -110,9 +108,10 @@ FocusScope {
 
     function startOver() { videoMenu.playFrom(0); }
 
-    function openDiscMenu() {
+    function openDiscMenu(index) {
         const video = root.selectedVideo;
-        if (!video || !root.hasDiscMenu) return;
+        const disc = root.discMenus[index];
+        if (!video || !disc) return;
         if (!root.controller || typeof root.controller.openDiscMenu !== "function") {
             DesktopToasts.error("Playback is unavailable.");
             return;
@@ -123,7 +122,8 @@ FocusScope {
             videoId: String(video.publicId),
             title: root.displayTitle,
             positionSeconds: root.resumeSeconds,
-            format: root.selectedSource.format ? String(root.selectedSource.format) : "",
+            discVideoId: String(disc.videoId),
+            format: String(disc.format),
             // The menu can start a title the movie lists as an extra, which has its own progress.
             extras: root.extras
                 .filter(extra => extra && extra.videoPublicId && extra.placementPublicId)
@@ -287,8 +287,21 @@ FocusScope {
                         iconName: "disc"
                         variant: "outline"
                         size: "md"
-                        visible: root.hasDiscMenu
-                        onClicked: root.openDiscMenu()
+                        visible: root.discMenus.length === 1
+                        onClicked: root.openDiscMenu(0)
+                    }
+
+                    DesktopDropdown {
+                        id: discMenuDropdownItem
+                        objectName: "movieDiscMenuDropdown"
+                        label: "Disc menu"
+                        // Disc names are file names, often long.
+                        menuWidth: 360
+                        iconName: "disc"
+                        variant: "outline"
+                        visible: root.discMenus.length > 1
+                        model: root.discMenus.map((disc, index) => ({ id: String(index), label: String(disc.name) }))
+                        onTriggered: id => root.openDiscMenu(Number(id))
                     }
 
                     DesktopComboBox {

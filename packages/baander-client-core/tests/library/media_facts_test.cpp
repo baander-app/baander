@@ -133,6 +133,31 @@ TEST_CASE("an extra has its kind for a name, or its disc's title")
     CHECK(single["extras"].at(0)["discName"] == Json(""));
 }
 
+TEST_CASE("a version offers the menu of its own disc and of the discs that only add extras")
+{
+    const Json movie = described(R"({"publicId": "arrival", "videos": [
+        {"publicId": "film", "source": {"kind": "disc", "format": "bluray", "name": "Arrival", "menu": true, "playable": true}},
+        {"publicId": "file", "source": {"kind": "file", "format": null, "name": null, "menu": false, "playable": true}}
+    ], "extras": [
+        {"videoPublicId": "trailer", "disc": null},
+        {"videoPublicId": "short", "disc": {"name": "Arrival", "format": "bluray", "title": 2}},
+        {"videoPublicId": "first", "disc": {"name": "Bonus", "format": "dvd", "title": 1}},
+        {"videoPublicId": "second", "disc": {"name": "Bonus", "format": "dvd", "title": 2}}
+    ]})", describeMovie);
+    const auto &videos = movie["videos"];
+    const Json bonus = Json::object({{"name", "Bonus"}, {"format", "dvd"}, {"videoId", "first"}});
+    CHECK(videos.at(0)["discMenus"] == Json(Json::Array{Json::object({{"name", "Arrival"}, {"format", "bluray"}, {"videoId", "film"}}), bonus}));
+    CHECK(videos.at(1)["discMenus"] == Json(Json::Array{bonus}));
+}
+
+TEST_CASE("a server that encodes no video offers no disc menu")
+{
+    const Json movie = described(R"({"publicId": "arrival", "videos": [
+        {"publicId": "film", "source": {"kind": "disc", "format": "dvd", "name": "Arrival", "menu": false, "playable": false}}
+    ]})", describeMovie);
+    CHECK(movie["videos"].at(0)["discMenus"] == Json(Json::Array{}));
+}
+
 TEST_CASE("the start page is described whole")
 {
     const Json discovery = described(R"({"featured": {"publicId": "arrival", "year": 2016}, "recentlyAdded": [{"publicId": "dune", "year": 2021}],
