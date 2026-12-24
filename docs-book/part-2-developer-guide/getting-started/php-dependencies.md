@@ -191,7 +191,7 @@ fails, the JSON and human output still carry the findings already collected.
 ## Remaining stable-release blockers
 
 The root lock comes from a full update within the existing constraints on
-2026-12-17. That day Composer 2.11.1 `outdated --locked`, run in the CI image,
+2026-12-24. That day Composer 2.11.1 `outdated --locked`, run in the CI image,
 listed 57 root packages behind their latest stable release. `why-not --locked`
 named a requirement or conflict that holds 42 of them. The table groups all 57.
 
@@ -200,7 +200,7 @@ named a requirement or conflict that holds 42 of them. The table groups all 57.
 | 54 Symfony components, such as [symfony/framework-bundle](https://repo.packagist.org/p2/symfony/framework-bundle.json) | 8.1.0 to 8.1.15 | 8.2.0 to 8.2.2 | The root manifest requires `~8.1.0` to `~8.1.11` of each component it names, `baander/redis-rate-limiter` requires `~8.1.10` of three components, the 8.2 releases of ten components conflict with the locked 8.1 components, and `extra.symfony.require` is `8.1.*` |
 | [jetbrains/phpstorm-stubs](https://repo.packagist.org/p2/jetbrains/phpstorm-stubs.json) | 2026.3 | 2026.3.1 | Deptrac 4.7.3 requires 2024.3, 2025.3, 2026.1, 2026.2 or 2026.3 |
 | [swoole-bundle/z-engine](https://repo.packagist.org/p2/swoole-bundle/z-engine.json) | 8.5.2 | 8.5.3 | The root manifest requires exactly 8.5.2, which keeps the PHP 8.5 ZTS initialization patch |
-| [swoole/ide-helper](https://repo.packagist.org/p2/swoole/ide-helper.json) | 6.2.4 | 6.3.1 | The root manifest requires exactly 6.2.4, the selected Swoole version |
+| [swoole/ide-helper](https://repo.packagist.org/p2/swoole/ide-helper.json) | 6.2.4 | 6.3.2 | The root manifest requires exactly 6.2.4, the selected Swoole version |
 
 `why-not --locked` named a holder for 39 of the 54 Symfony components. For the
 other 15, all transitive, it reported that no installed package has a requirement
@@ -219,8 +219,10 @@ latest stable release, so no Deptrac update admits PhpStorm stubs 2026.3.1.
 [Local fixes and native pins](#local-fixes-and-native-pins) explains the z-engine
 and `swoole/ide-helper` pins.
 
-No other root package is behind its latest stable release. The scripts and TSDuck
-locks also had full updates within their constraints on 2026-12-17, and
+No other root package is behind its latest stable release. `composer.json` sets
+`bump-after-update`, so an update also raises the lower bounds in the manifest; pass
+`--bump-after-update=no` to keep them. The scripts and TSDuck
+locks also had full updates within their constraints on 2026-12-24, and
 `outdated --locked` then reported both up to date. The relay lock holds no
 packages.
 

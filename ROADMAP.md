@@ -833,22 +833,14 @@ stays open for its hardware checks. Open:
 ## Development environment and tooling
 
 - **Make targets that write into the checkout.** The development containers mount the
-  checkout read-only, so `make composer-normalize` and `make phpstan-baseline` cannot write
-  their files.
+  checkout read-only, so `make composer-install`, `make composer-install-no-dev` and
+  `make composer-update` cannot write `vendor/` or `composer.lock`.
 - **Linked worktrees.** Up to three `ApplicationInventoryTest` cases fail when a marker
   misses its window. Both `testInterruptedCollection…` cases fail every time and
   `testShellRecoversUncertainCreationWhenCollectorIsInterrupted` now and then; all three
   pass in a standalone clone and with `CI=1`. `RepositoryConfiguration::local` reads
   the primary checkout's `dev.local.json`, which slows configuration loading, and a
   Docker setting there would reach the web workflow tests' children.
-- **Hard-linked dependencies.** A worktree that hard-links `vendor`, `scripts/vendor`,
-  `relay/vendor` or `node_modules` runs against the main checkout's last install, not
-  its own lock files
-  ([solution](docs/solutions/developer-experience/hard-linked-dependencies-lag-the-worktrees-lock-files.md)).
-  Proposed guard: the backend runner refuses when `vendor/composer/installed.json`
-  differs from `composer.lock`, beside `StaticCheck`'s "Install Composer dependencies
-  first." check, and the web test setup compares key installed packages with
-  `ui/web/yarn.lock`.
 - **Controller tooling.** Tooling installed by the last `make dev-up` can lag deployed
   images: on 2026-11-13 an old `DeploymentProfile` argument order wedged the instance
   before migrations. A controller generation that updates with `master`, or versioned
@@ -1052,11 +1044,10 @@ stays open for its hardware checks. Open:
 
 ## Dependencies
 
-- The advisory run of 2026-12-22 (51052467985) fails on advisories for `twig/twig` and
-  `league/commonmark` (Composer), and on newer digests for
+- The advisory run of 2026-12-24 (51579677666) reports newer digests for
   `buildpack-deps:trixie`, `debian:trixie-slim`, `php:8.5.14-zts-trixie`,
   `php:8.5.14-zts-alpine3.24` and `postgres:18-trixie`. The online full dependency check
-  has not run since the update of 2026-12-17.
+  has not run since the update of 2026-12-24.
 - The upgrade checker reports seven Swoole fork findings and one Redis limiter
   evidence gap; review the fork and the Composer reading in
   [the inventory](packages/swoole-bundle/upstream-review.json). Unconfigured-session
