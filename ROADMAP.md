@@ -100,6 +100,12 @@ Seen before and not reproduced:
   with Xdebug coverage, in `backend-shard (4)` of run 51449460768. The file passed once
   locally with the same seed and coverage. It starts no coroutines, so the crash that
   coroutines cause under Xdebug does not explain it.
+- `backend-shard (1, ordinary)` ran into its 90-minute limit (exit 124) in runs
+  51514609929 and 51647763155. Both logs stop 43 tests short of the end, and of the four
+  files with 43 tests only `DownloadSubtitleMediaTest` starts FFmpeg, whose encodes may
+  take four hours. The file did not hang in 28 local runs with four CPUs per container.
+  A lane that times out keeps each process's current test and the container's processes
+  since.
 - A timeout (exit 124) in `worker-chromium` (run 49336102320) and in
   `browser-playback` (run 49337546368).
 - The media ownership drill's "Timed out waiting for native pause to commit" in

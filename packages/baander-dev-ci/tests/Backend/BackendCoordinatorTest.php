@@ -554,6 +554,7 @@ final class BackendCoordinatorTest extends TestCase
         if ($failure === '') {
             self::assertStringContainsString('lane output retained', file_get_contents($runs[0] . '/ordinary.log'));
             self::assertFileExists($runs[0] . '/run/ordinary.result.json');
+            self::assertFileDoesNotExist($runs[0] . '/ordinary/processes.log', 'A lane with a result leaves no process listing.');
         }
         if ($failure === 'discover') {
             self::assertStringContainsString('discover fixture failure', file_get_contents($runs[0] . '/discovery.log'));
@@ -750,7 +751,10 @@ final class BackendCoordinatorTest extends TestCase
         $result = $this->backend(array_replace($this->fakeEnvironment('run'), ['BAANDER_TEST_LANES' => 'ordinary']));
         self::assertSame(5, $result->exitCode, $result->stdout . $result->stderr);
         self::assertSame([], $this->runnerCommands('finalize'));
-        self::assertSame(5, self::timing(glob($this->directory . '/artifacts/*')[0])['status']);
+        $run = glob($this->directory . '/artifacts/*')[0];
+        self::assertSame(5, self::timing($run)['status']);
+        self::assertStringContainsString('FixtureTest::testHangs', (string) file_get_contents($run . '/ordinary/started/7.log'));
+        self::assertStringContainsString('do_epoll_wait', (string) file_get_contents($run . '/ordinary/processes.log'));
     }
 
     /** @return iterable<string,array{array<string,string>}> */

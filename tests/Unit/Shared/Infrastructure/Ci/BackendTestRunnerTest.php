@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Ci;
 
+use App\Tests\Fixtures\BackendRunner\CrashFixtureTest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SebastianBergmann\CodeCoverage\CodeCoverage;
@@ -74,6 +75,9 @@ final class BackendTestRunnerTest extends TestCase
         self::assertSame(['junit' => hash_file('xxh3', $this->directory . '/ordinary.junit.xml')], \BackendTestRunner::readJson($this->directory . '/ordinary.result.json')['hashes']);
         $this->runHelper(['finalize', $this->directory]);
         self::assertSame(1, \BackendTestRunner::readJson($this->directory . '/finalize.json')['count']);
+        $started = file((glob($this->directory . '/ordinary.started/*.log') ?: [])[0], FILE_IGNORE_NEW_LINES) ?: [];
+        self::assertStringEndsWith('#beta', $started[0]);
+        self::assertStringEndsWith(' finished', $started[count($started) - 1]);
     }
 
     public function testSkippedIdentityIsRecordedWhileStrictFailureIsRetained(): void
@@ -130,6 +134,9 @@ final class BackendTestRunnerTest extends TestCase
         $process->run();
         self::assertNotSame(0, $process->getExitCode());
         self::assertFileDoesNotExist($this->directory . '/ordinary.result.json');
+        $logs = glob($this->directory . '/ordinary.started/*.log') ?: [];
+        self::assertCount(1, $logs);
+        self::assertStringEndsWith(CrashFixtureTest::class . "::testWorkerTerminates\n", (string) file_get_contents($logs[0]), 'The last line names the test the process stopped in.');
     }
 
     /** @return iterable<string, array{string}> */
@@ -189,7 +196,7 @@ final class BackendTestRunnerTest extends TestCase
         $configuration = $this->directory . '/phpunit.xml';
         file_put_contents($configuration, '<phpunit bootstrap="bootstrap.php" cacheDirectory="cache" extensionsDirectory="extensions"><source baseline="baseline.xml"><include><directory>source</directory></include></source><php><includePath>includes</includePath></php><testsuites><testsuite name="original"><file>original.php</file></testsuite></testsuites></phpunit>');
         $target = $this->directory . '/lane.xml';
-        \BackendTestRunner::laneConfiguration(['config' => $configuration], ['/absolute/test.php'], $target);
+        \BackendTestRunner::laneConfiguration(['config' => $configuration], ['/absolute/test.php'], $target, $this->directory . '/ordinary.started');
         $document = new \DOMDocument();
         self::assertTrue($document->load($target));
         foreach (['bootstrap' => 'bootstrap.php', 'cacheDirectory' => 'cache', 'extensionsDirectory' => 'extensions'] as $attribute => $path) {
@@ -215,7 +222,7 @@ final class BackendTestRunnerTest extends TestCase
         $configuration = $this->directory . '/phpunit.xml';
         file_put_contents($configuration, '<phpunit cacheDirectory="cache">' . $coverage . '<testsuites><testsuite name="original"><file>original.php</file></testsuite></testsuites></phpunit>');
         $target = $this->directory . '/lane.xml';
-        \BackendTestRunner::laneConfiguration(['config' => $configuration], ['/absolute/test.php'], $target, $this->directory . '/run/phpunit-cache');
+        \BackendTestRunner::laneConfiguration(['config' => $configuration], ['/absolute/test.php'], $target, $this->directory . '/ordinary.started', $this->directory . '/run/phpunit-cache');
         $document = new \DOMDocument();
         self::assertTrue($document->load($target));
         self::assertSame($this->directory . '/run/phpunit-cache', $document->documentElement->getAttribute('cacheDirectory'));

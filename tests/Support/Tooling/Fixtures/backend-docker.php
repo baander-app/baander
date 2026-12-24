@@ -156,6 +156,9 @@ if ($command === 'exec') {
         )) {
             echo "service setup retained\n";
         }
+        if (str_contains($arguments[array_key_last($arguments)], '/proc/[0-9]*')) {
+            echo "7\tS (sleeping)\tdo_epoll_wait\tphp phpunit-wrapper.php\n";
+        }
         exit(0);
     }
     $app = $arguments[3];
@@ -169,6 +172,11 @@ if ($command === 'exec') {
         usleep(2_000_000);
     }
     if ($failure === $mode) {
+        if ($mode === 'run') {
+            $started = $directory . '/containers/' . $app . '/tmp/baander-run/' . $arguments[$position + 3] . '.started';
+            mkdir($started, 0700, true);
+            file_put_contents($started . '/7.log', "21:00:00 FixtureTest::testHangs\n");
+        }
         fwrite(STDERR, $mode . ' fixture failure');
         exit(5);
     }

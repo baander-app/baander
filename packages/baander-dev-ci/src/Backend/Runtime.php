@@ -31,6 +31,14 @@ class Runtime
     public const string SWOOLE_LOADER = '/usr/local/etc/php/conf.d/docker-php-ext-swoole.ini';
     /** The reports scripts/backend-test-runner.php writes for a lane, named after the lane. */
     private const array LANE_REPORTS = ['.junit.xml', '.cov', '.result.json'];
+    /** Each live process of a container: PID, state, the kernel function it waits in, and its command line. */
+    private const string PROCESS_LISTING = <<<'SH'
+        for process in /proc/[0-9]*; do
+            command=$(cat "$process/cmdline" 2>/dev/null | tr '\0' ' ')
+            [ -z "$command" ] || printf '%s\t%s\t%s\t%s\n' "${process#/proc/}" \
+                "$(sed -n 's/^State:[[:space:]]*//p' "$process/status" 2>/dev/null)" "$(cat "$process/wchan" 2>/dev/null)" "$command"
+        done
+        SH;
     public float $deadline;
     public bool $stopped = false;
     /** @var list<string> */
@@ -438,6 +446,11 @@ class Runtime
             $this->independently(function () use ($app, $lane, $destination): void {
                 foreach (self::LANE_REPORTS as $suffix) {
                     $this->docker(['cp', $app . ':' . self::RUN_DIRECTORY . '/' . $lane . $suffix, $destination . '/' . $lane . $suffix], check: false, timeout: 30);
+                }
+                if (!is_file($destination . '/' . $lane . '.result.json')) {
+                    // The lane crashed or ran out of time: keep which test each process was in.
+                    $this->docker(['exec', $app, 'sh', '-c', self::PROCESS_LISTING], $destination . '/processes.log', check: false, timeout: 30);
+                    $this->docker(['cp', $app . ':' . self::RUN_DIRECTORY . '/' . $lane . '.started', $destination . '/started'], check: false, timeout: 30);
                 }
             });
             foreach (glob($destination . '/' . $lane . '.*') ?: [] as $path) {

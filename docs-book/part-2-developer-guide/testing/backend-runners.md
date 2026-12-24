@@ -222,7 +222,11 @@ Logs, manifests, JUnit and serialized coverage remain under the printed
 `BAANDER_TEST_ARTIFACTS` to choose a different parent directory. ParaTest adds
 its progress marks to the lane log (`<lane>.log`) as each test file finishes: a
 slow lane's log keeps growing, while a stalled lane's log stops. The lane's JUnit
-report appears only when the lane completes. Containers, networks and volumes are
+report appears only when the lane completes. For a lane that crashed or ran out of
+time, the coordinator also keeps `<lane>/started/`, one log per test process, and
+`<lane>/processes.log`, the container's processes with their state and the kernel
+function each waits in. The last line of a process's log is the last test it started,
+or `finished` when it ran all its tests but did not exit. Containers, networks and volumes are
 removed on completion, timeout or interruption, and
 cleanup failure fails the run. Service stacks use bounded
 `docker compose down --volumes --remove-orphans` after collecting diagnostics.

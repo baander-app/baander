@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
+use App\Tests\Support\RunningTestRecorder;
 use PHPUnit\TextUI\Configuration\Builder;
 use PHPUnit\TextUI\Configuration\SourceMapper;
 use SebastianBergmann\CodeCoverage\CodeCoverage;
@@ -27,6 +28,8 @@ final class BackendTestRunner
 
     /** The suffixes of a lane's reports; Runtime::LANE_REPORTS copies the same files out of a lane. */
     private const array LANE_REPORTS = ['.junit.xml', '.cov', '.result.json'];
+    /** The suffix of the directory that holds each test process's log of started tests; Runtime::collectLane() copies it. */
+    private const string STARTED_TESTS = '.started';
 
     public static function readJson(string $path): array
     {
@@ -220,8 +223,11 @@ final class BackendTestRunner
         ];
     }
 
-    /** @param ?string $coverageCache the static-analysis cache discovery warmed, for a lane that collects coverage */
-    public static function laneConfiguration(array $discovery, array $files, string $target, ?string $coverageCache = null): void
+    /**
+     * @param string $started the directory for the test processes' logs of started tests
+     * @param ?string $coverageCache the static-analysis cache discovery warmed, for a lane that collects coverage
+     */
+    public static function laneConfiguration(array $discovery, array $files, string $target, string $started, ?string $coverageCache = null): void
     {
         $document = self::xml($discovery['config']);
         $root = $document->documentElement;
@@ -263,6 +269,12 @@ final class BackendTestRunner
             $coverage = (new DOMXPath($document))->query('/phpunit/coverage')->item(0) ?? $root->appendChild($document->createElement('coverage'));
             $coverage->setAttribute('includeUncoveredFiles', 'false');
         }
+        $extensions = (new DOMXPath($document))->query('/phpunit/extensions')->item(0) ?? $root->appendChild($document->createElement('extensions'));
+        $recorder = $extensions->appendChild($document->createElement('bootstrap'));
+        $recorder->setAttribute('class', RunningTestRecorder::class);
+        $parameter = $recorder->appendChild($document->createElement('parameter'));
+        $parameter->setAttribute('name', 'directory');
+        $parameter->setAttribute('value', $started);
         $suites = $root->appendChild($document->createElement('testsuites'));
         $suite = $suites->appendChild($document->createElement('testsuite'));
         $suite->setAttribute('name', 'BackendLane');
@@ -280,8 +292,13 @@ final class BackendTestRunner
         $manifest = self::readJson($directory . '/' . $lane . '.json');
         $expected = self::selected($discovery, $manifest);
         $config = dirname(__DIR__) . '/.backend-lane-' . $discovery['runId'] . '-' . $lane . '.xml';
-        self::laneConfiguration($discovery, $manifest['files'], $config, $discovery['coverage'] ? $directory . '/' . self::COVERAGE_CACHE : null);
         $prefix = $directory . '/' . $lane;
+        $started = $prefix . self::STARTED_TESTS;
+        if (!is_dir($started) && !mkdir($started)) {
+            throw new RuntimeException('Cannot create ' . $started);
+        }
+        array_map(unlink(...), glob($started . '/*.log') ?: []);
+        self::laneConfiguration($discovery, $manifest['files'], $config, $started, $discovery['coverage'] ? $directory . '/' . self::COVERAGE_CACHE : null);
         foreach (self::LANE_REPORTS as $suffix) {
             if (is_file($prefix . $suffix)) {
                 unlink($prefix . $suffix);
