@@ -19,6 +19,8 @@ const subtitleRuntime = vi.hoisted(() => ({
   fail: null as ((error: unknown) => void) | null,
   select: vi.fn(async () => {}),
   clock: vi.fn(),
+  /** Whether a choice is still loading its file. */
+  choosing: false,
   /** The party each renderer was created for. */
   parties: [] as Array<string | undefined>
 }))
@@ -51,6 +53,8 @@ vi.mock('../subtitle-renderer', () => ({
     subtitleRuntime.parties.push(party)
     return {
       clear: vi.fn(),
+      detach: vi.fn(),
+      isChoosing: () => subtitleRuntime.choosing,
       dispose: vi.fn(),
       select: subtitleRuntime.select,
       setClock: subtitleRuntime.clock,
@@ -352,6 +356,7 @@ describe('useBaanderPlayer sessions and source end', () => {
     vi.mocked(readSubtitlePreferences).mockReset().mockResolvedValue({ version: 0, effectiveTrackKey: null, choice: null, source: 'source' })
     vi.mocked(saveSeriesSubtitlePreference).mockClear()
     subtitleRuntime.select.mockReset().mockResolvedValue(undefined)
+    subtitleRuntime.choosing = false
     subtitleRuntime.clock.mockClear()
     server = { ...first }
     vi.mocked(AXIOS_INSTANCE.delete).mockReset().mockResolvedValue({ data: {} })
@@ -3937,6 +3942,80 @@ describe('useBaanderPlayer sessions and source end', () => {
     })
     expect(rendered.result.current.state).not.toBe('error')
     expect(attachments()).toBeGreaterThan(0)
+  })
+
+  it.each([
+    ['loads', (settle: { resolve: () => void; reject: (error: Error) => void }) => settle.resolve(), 's3'],
+    ['fails to load', (settle: { resolve: () => void; reject: (error: Error) => void }) => settle.reject(new Error('Subtitle file unavailable.')), null]
+  ])('starts the stream when a subtitle chosen during the start %s after the delivery was answered', async (_outcome, finish, subtitle) => {
+    let negotiated!: () => void
+    vi.mocked(negotiateMediaDelivery).mockImplementationOnce(() => new Promise((resolve) => {
+      negotiated = () => resolve({ kind: 'encoded', jobId: 'job-1' } as never)
+    }))
+    subtitleInformation = subtitleInformationFor('ass')
+    const containerRef = { current: container }
+    const rendered = renderHook(() =>
+      useBaanderPlayer({ videoId: 'video-1', containerRef, coordinated: true })
+    )
+    mounted.push(rendered)
+    await waitFor(() => expect(negotiated).toBeDefined())
+    let settle!: { resolve: () => void; reject: (error: Error) => void }
+    subtitleRuntime.select.mockImplementationOnce(() => new Promise<void>((resolve, reject) => { settle = { resolve, reject } }))
+    let selection!: Promise<unknown>
+    act(() => {
+      selection = rendered.result.current.selectSubtitle('s3', false, true, 0, undefined, 'accepted-revision').catch((error: unknown) => error)
+    })
+    await waitFor(() => expect(settle).toBeDefined())
+    // The choice called this start off, so its answer signs nothing.
+    await act(async () => { negotiated() })
+    expect(attachments()).toBe(0)
+    await act(async () => {
+      finish(settle)
+      await selection
+    })
+    await waitFor(() => expect(attachments()).toBe(1))
+    const starts = vi.mocked(AXIOS_INSTANCE.post).mock.calls.filter(([path]) => path === '/api/stream/sign')
+    expect(starts).toHaveLength(1)
+    expect(vi.mocked(negotiateMediaDelivery).mock.calls.at(-1)?.[0]).toMatchObject({ selectedSubtitleKey: subtitle })
+    expect(rendered.result.current.state).not.toBe('error')
+  })
+
+  it.each([
+    ['loads', true, []],
+    ['fails to load', false, ['off']]
+  ])('leaves a subtitle to its command when the stream starts before the file %s', async (_outcome, loads, restored) => {
+    subtitleInformation = subtitleInformationFor('ass')
+    let preferences!: () => void
+    const read = new Promise<void>((resolve) => { preferences = resolve })
+    vi.mocked(readSubtitlePreferences).mockImplementation(() => read.then(() => ({ version: 0, effectiveTrackKey: null }) as never))
+    const containerRef = { current: container }
+    const rendered = renderHook(() =>
+      useBaanderPlayer({ videoId: 'video-1', containerRef, coordinated: true })
+    )
+    mounted.push(rendered)
+    await waitFor(() => expect(readSubtitlePreferences).toHaveBeenCalled())
+    let settle!: { resolve: () => void; reject: (error: Error) => void }
+    subtitleRuntime.select.mockImplementationOnce(() => new Promise<void>((resolve, reject) => { settle = { resolve, reject } }))
+    subtitleRuntime.choosing = true
+    let selection!: Promise<unknown>
+    act(() => {
+      selection = rendered.result.current.selectSubtitle('s3', false, true, 0, undefined, 'accepted-revision').catch((error: unknown) => error)
+    })
+    await waitFor(() => expect(settle).toBeDefined())
+    // The start reads the choice, so it is not called off and attaches while the file loads.
+    await act(async () => { preferences() })
+    await waitFor(() => expect(attachments()).toBe(1))
+    expect(vi.mocked(negotiateMediaDelivery).mock.calls.at(-1)?.[0]).toMatchObject({ selectedSubtitleKey: 's3' })
+    expect(subtitleRuntime.select).toHaveBeenCalledTimes(1)
+    subtitleRuntime.choosing = false
+    await act(async () => {
+      if (loads) settle.resolve()
+      else settle.reject(new Error('Subtitle file unavailable.'))
+      await selection
+    })
+    expect((subtitleRuntime.select.mock.calls as unknown[][]).slice(1).map(([, track]) => (track as { key: string } | null)?.key ?? 'off')).toEqual(restored)
+    expect(rendered.result.current.settings.subtitle).toBe(loads ? 's3' : 'off')
+    expect(attachments()).toBe(1)
   })
 
   it('reports a failed audio change and restores the accepted presentation', async () => {

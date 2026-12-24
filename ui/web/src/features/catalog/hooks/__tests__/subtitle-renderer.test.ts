@@ -221,6 +221,32 @@ describe('subtitle renderer ownership', () => {
     vi.unstubAllGlobals()
   })
 
+  it('shows a choice whose file arrives after its stream was replaced', async () => {
+    let finish!: (response: Response) => void
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response('WEBVTT\n'))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve })))
+    const video = document.createElement('video')
+    const onError = vi.fn()
+    const renderer = createSubtitleRenderer(video, onError)
+    await renderer.select('video-1', track)
+    expect(renderer.isChoosing()).toBe(false)
+    const next = { ...track, key: 's3' }
+    const choice = renderer.select('video-1', next, [], [track, next], true, undefined, 'track-revision')
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    renderer.detach()
+    expect(video.querySelectorAll('track')).toHaveLength(0)
+    expect(renderer.isChoosing()).toBe(true)
+    finish(new Response('WEBVTT\n'))
+    await choice
+    expect(renderer.isChoosing()).toBe(false)
+    expect([...video.querySelectorAll('track')].map((element) => [element.dataset.subtitleKey, element.track.mode]))
+      .toEqual([['s2', 'disabled'], ['s3', 'showing']])
+    expect(onError).not.toHaveBeenCalled()
+    renderer.dispose()
+    vi.unstubAllGlobals()
+  })
+
   it('disables native cue paint before detaching a track during media replacement', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('WEBVTT\n')))
     const video = document.createElement('video')

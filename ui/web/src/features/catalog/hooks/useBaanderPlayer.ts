@@ -762,7 +762,7 @@ export function useBaanderPlayer({
       attachmentRestored = false
       waitingForRecoveryBuffer = false
       retiringPlayback = null
-      subtitleRenderer.clear()
+      subtitleRenderer.detach()
       disposeAttachment?.()
       attachmentControls = null
       attachmentRevision++
@@ -1341,7 +1341,7 @@ export function useBaanderPlayer({
           settledWhileSeeking = false
           retiringPlayback = null
           attachmentReady = false
-          subtitleRenderer.clear()
+          subtitleRenderer.detach()
           disposeAttachment?.()
           const attachment = ++attachmentRevision
           // A restore into the tail lands before its target first. Playback waits for the restore
@@ -1403,9 +1403,9 @@ export function useBaanderPlayer({
                 subtitleOffset.refresh()
                 subtitleRenderer.setClock(mediaStart, subtitleTimingOffset)
                 const track = informationRef.current?.subtitleTracks.find((item) => item.key === subtitlePreference)
-                subtitleRenderer.select(videoId, track ?? null, informationRef.current?.subtitleFonts, informationRef.current?.subtitleTracks, subtitleRendererSupported, abort.signal, subtitleSourceRevision).catch((error: unknown) => {
+                if (!subtitleRenderer.isChoosing()) subtitleRenderer.select(videoId, track ?? null, informationRef.current?.subtitleFonts, informationRef.current?.subtitleTracks, subtitleRendererSupported, abort.signal, subtitleSourceRevision).catch((error: unknown) => {
                   if (error instanceof DOMException && error.name === 'AbortError') return
-                  if (active() && attachment === attachmentRevision) setError(String(error))
+                  if (active()) setError(String(error))
                 })
                 applyPlayback()
                 settleWaiting()
@@ -2945,6 +2945,7 @@ export function useBaanderPlayer({
       }
       if (persist) assertPresentationAvailable()
       const selectionRevision = ++subtitleSelectionRevision
+      const presentAttachment = attachmentRevision
       try {
         setSettings((current) => ({ ...current, subtitle: id, subtitleOffsetMs: subtitleTimingOffset }))
         const wasBurnedIn = !subtitleRendererSupported
@@ -2970,7 +2971,8 @@ export function useBaanderPlayer({
           await subtitleFallback
         } else if (rebuildPresentation && (snapshot || pendingPresentationMutations > 0)) {
           await changePresentation({}, requestSignal, selectionRevision)
-        } else if (!snapshot && pendingRefreshes > 0) {
+        } else if (!snapshot && (pendingRefreshes > 0 || startingRefreshes === 0)) {
+          // This choice superseded the start, which may have returned while the file loaded.
           delivery = null
           await refresh(true, undefined, requestSignal)
         }
@@ -3003,13 +3005,18 @@ export function useBaanderPlayer({
           subtitleOffset.setOffset(subtitleTimingOffset)
           subtitleRenderer.setClock(mediaStart, subtitleTimingOffset)
           const previous = informationRef.current?.subtitleTracks.find((item) => item.key === subtitlePreference)
-          if (!expectedRevision && !(error instanceof SubtitleRevisionError)) subtitleRenderer.select(
+          // A refused choice left the present track in place, unless its stream has been replaced since.
+          if ((!expectedRevision && !(error instanceof SubtitleRevisionError)) || presentAttachment !== attachmentRevision) subtitleRenderer.select(
             videoId, previous ?? null, informationRef.current?.subtitleFonts,
             informationRef.current?.subtitleTracks, subtitleRendererSupported
           ).catch((failure: unknown) => {
             if (!abort.signal.aborted) setError(failure instanceof Error ? failure.message : String(failure))
           })
           setSettings((current) => ({ ...current, subtitle: subtitlePreference ?? 'off', subtitleOffsetMs: subtitleTimingOffset }))
+        }
+        if (!snapshot && startingRefreshes === 0 && !abort.signal.aborted && selectionRevision === subtitleSelectionRevision) {
+          delivery = null
+          refresh(true).catch(() => fail())
         }
         throw error
       } finally {

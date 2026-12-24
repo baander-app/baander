@@ -151,10 +151,8 @@ export function createSubtitleRenderer(
   video.textTracks.addEventListener?.('change', nativeChanged)
   video.textTracks.addEventListener?.('addtrack', nativeChanged)
   const appearance = createNativeSubtitleAppearance(video)
-  const clear = () => {
+  const detach = () => {
     loading = true
-    staging?.abort()
-    staging = null
     pending?.abort()
     pending = null
     setPreparing(false)
@@ -171,6 +169,11 @@ export function createSubtitleRenderer(
     cueBaselines.clear()
     if (blobUrl) URL.revokeObjectURL(blobUrl)
     blobUrl = null
+  }
+  const clear = () => {
+    staging?.abort()
+    staging = null
+    detach()
   }
   const mountElements = (inventory: SubtitleTrack[]) => {
     elements = inventory.map((item) => {
@@ -330,6 +333,10 @@ export function createSubtitleRenderer(
   }
   return {
     clear,
+    /** Lets go of the present track with its stream. A choice whose file is still loading goes on, and is shown on the next stream. */
+    detach,
+    /** Whether a choice is still loading, which replaces the present track by itself. */
+    isChoosing: () => staging !== null,
     dispose() {
       clear()
       appearance.dispose()
