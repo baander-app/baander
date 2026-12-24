@@ -489,6 +489,35 @@ void MusicPlayback::clearQueue()
     if (!offeredQueue(Action::Queue, {}, 0)) queue_->clear();
 }
 
+QueueSnapshot MusicPlayback::snapshotQueue() const
+{
+    return {
+        .queue = queue_->state(),
+        .loaded = !isBesideQueue() && index_ >= 0 && state_ != MusicState::Idle && state_ != MusicState::Error,
+        .paused = paused_,
+        .position = playhead(),
+        .unrecorded = unrecorded_,
+    };
+}
+
+void MusicPlayback::restoreQueue(const QueueSnapshot &snapshot, bool resume)
+{
+    const Update update(*this);
+    const QueueState &before = snapshot.queue;
+    const bool loads = resume && snapshot.loaded;
+    if (offeredQueue(loads ? Action::Load : Action::Queue, before.tracks, before.currentIndex, loads && snapshot.paused, snapshot.position)) return;
+    changingQueue_ = true;
+    queue_->restore(before.sourceId, before.sourceTitle, before.tracks, before.currentIndex);
+    changingQueue_ = false;
+    // Shuffle may have been turned on or off since.
+    if (isShuffled() == before.shuffleOrder.empty()) reshuffle();
+    else queue_->setOrder(before.shuffleOrder, repeat());
+    change_.track = true;
+    if (!loads) return;
+    startTrack(before.currentIndex, snapshot.position, snapshot.paused);
+    unrecorded_ = snapshot.unrecorded;
+}
+
 // What the listener asks for.
 
 bool MusicPlayback::offered(Action action, double value, std::optional<int> index) const
@@ -502,14 +531,16 @@ bool MusicPlayback::offered(Action action, double value, std::optional<int> inde
     return authority_->offer(intent);
 }
 
-bool MusicPlayback::offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState) const
+bool MusicPlayback::offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState, std::optional<double> comesBackAt) const
 {
     if (radio_ || !authority_->isHeard()) return false;
     PlaybackIntent intent;
     intent.action = action;
     intent.tracks = tracks;
     intent.index = index;
+    intent.value = comesBackAt.value_or(0);
     intent.keepState = keepState;
+    intent.comesBack = comesBackAt.has_value();
     if (index >= 0 && index < sizeOf(tracks)) {
         intent.media = Json::object({{"kind", "song"}, {"publicId", idOf(tracks[static_cast<std::size_t>(index)])}});
     }

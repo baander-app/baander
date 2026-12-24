@@ -27,7 +27,7 @@ public:
 
     void listenerPlays(const std::vector<std::string> &songs, int index, double position = 0)
     {
-        held = {FakePlaybackServer::song(songs.at(static_cast<std::size_t>(index))), songs, index, true, true};
+        held = {FakePlaybackServer::song(songs.at(static_cast<std::size_t>(index))), songs, index, true, true, QueuedSongs{songs, index}};
         state = {.state = "playing", .position = position, .volume = 1.0};
         changed();
     }
@@ -62,7 +62,8 @@ public:
         if (command.type == "start" || command.type == "load") {
             std::vector<std::string> queue;
             for (const Json &id : payload["queue"].items()) queue.push_back(id.string());
-            held = {payload["media"], queue, static_cast<int>(payload["currentTrackIndex"].integer()), true, true};
+            const int index = static_cast<int>(payload["currentTrackIndex"].integer());
+            held = {payload["media"], queue, index, true, true, QueuedSongs{queue, index}};
             state = {.state = payload["desiredState"].string(), .position = payload["position"].number(), .volume = 1.0};
         } else if (command.type == "play") {
             state.state = "playing";

@@ -85,6 +85,18 @@ struct RadioStream
     std::vector<std::string> others{};
 };
 
+/** A music queue and how far its current track had come. */
+struct QueueSnapshot
+{
+    QueueState queue;
+    /** The current track was loaded, and not only the next one to play. */
+    bool loaded = false;
+    bool paused = false;
+    double position = 0;
+    /** The play history does not have this play yet. */
+    bool unrecorded = false;
+};
+
 /**
  * Plays the music queue on this device's player. It decides which track plays and which one follows,
  * how loud each is, when one fades into the next, what happens after an interruption, and what is
@@ -174,6 +186,9 @@ public:
     bool removeFromQueue(int index);
     bool moveInQueue(int from, int to);
     void clearQueue();
+    QueueSnapshot snapshotQueue() const;
+    /** Replaces the queue with an earlier one, which goes on where its track was. Without `resume` nothing starts. */
+    void restoreQueue(const QueueSnapshot &snapshot, bool resume);
     /** Replaces the queue and keeps the track that plays. */
     bool editQueue(Json::Array tracks, int currentIndex);
 
@@ -320,7 +335,7 @@ private:
 
     /** Whether somebody else has playback and took the intent. */
     bool offered(Action action, double value = 0, std::optional<int> index = {}) const;
-    bool offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState = false) const;
+    bool offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState = false, std::optional<double> comesBackAt = {}) const;
 
     std::string trackAt(int index) const;
     std::string track() const;

@@ -97,6 +97,8 @@ public:
 
     /** The player changed what it plays, or whether it does. */
     void localPlaybackChanged();
+    /** Songs came to or left this device's queue, which need not be what plays. */
+    void localQueueChanged();
     void localPositionChanged();
 
     /** Moves playback to a destination. What is loaded here goes on until that one is ready. */
@@ -120,6 +122,8 @@ public:
     std::string activeName() const;
     /** `song`, `video` or empty: what the other device plays. */
     std::string remoteKind() const;
+    /** What the other device played has ended, though the session still names it. */
+    bool isStopped() const { return session()["desiredState"].string() == "stopped"; }
     /** The title of a video on the other device; a song is the current track of the queue. */
     const std::string &videoTitle() const { return video_.name; }
     /** The picture of that video; empty until it is known and without one. */
@@ -217,6 +221,7 @@ private:
     void handleRegistered();
     void handleSocketClosed();
     void update();
+    void updateSharedQueue();
     void updateOwner();
     void holdAuthority(bool holds);
     void updateClock();
@@ -239,6 +244,9 @@ private:
     /** Makes this device the session's runner for what is loaded here. */
     void publishStart(bool silent, std::function<void()> then = {});
     void enqueuePublication(const Json &body);
+    /** Tells the session that the queue here was cleared, or came back. False when neither happened. */
+    bool publishQueue();
+    Json queueBody() const;
     /** The same publication waits before it is tried again. */
     void rememberRefusal(Json body);
     bool wasJustRefused(Json body) const;
@@ -296,6 +304,8 @@ private:
     bool holding_ = false;
     /** What the player plays is, or was, the session's own playback. */
     bool sessionPlaysHere_ = false;
+    /** The session's queue while it is the one of this device, so that a change here is one of the session's; null otherwise. */
+    Json sharedQueue_;
     /** The listeners have been asked to let go of what plays here. */
     bool releasing_ = false;
     bool mirroring_ = false;

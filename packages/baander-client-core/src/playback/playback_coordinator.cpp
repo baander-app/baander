@@ -50,7 +50,9 @@ void PlaybackCoordinator::followPlayers()
     });
 
     scope_.connect(players_.queue.changed, [this](const QueueChange &change) {
-        if (change.tracks) players_.songs.remember(players_.queue.state().tracks);
+        if (!change.tracks) return;
+        players_.songs.remember(players_.queue.state().tracks);
+        parts_.session.localQueueChanged();
     });
     scope_.connect(players_.music.changed, [this](const MusicChange &change) {
         const MusicState state = players_.music.state();

@@ -124,7 +124,6 @@ public:
     Q_INVOKABLE bool addToQueue(const QVariantList &tracks);
     Q_INVOKABLE bool removeFromQueue(int index) { return playback_.removeFromQueue(index); }
     Q_INVOKABLE bool moveInQueue(int from, int to) { return playback_.moveInQueue(from, to); }
-    Q_INVOKABLE void clearQueue() { playback_.clearQueue(); }
     int currentIndex() const { return playback_.currentIndex(); }
     QVariantMap currentTrack() const;
     QString outputMode() const { return bitPerfect() ? QStringLiteral("bit-perfect") : QStringLiteral("processed"); }

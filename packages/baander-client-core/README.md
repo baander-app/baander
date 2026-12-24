@@ -86,7 +86,7 @@ movies, the sidebar, the layout and the theme, so those names fail there with it
 | `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `canSkip` and `canSeek` |
 | `playback.position` | `position` in seconds |
 | `playback.devices` | The `devices` that playback can move to, each with `id`, `name`, `kind`, `local`, `active` and `compatible`; whether this one is `connected` to the account's session, `activeName`, and what became of a move: `transfer` (`preparing`, `quiescing`, `starting`, `uncertain` or empty), `targetGone`, `unconfirmed`, `overridable`, `resumable`, `busy` and `message`. `recovery` and `recoveryRetryable` are about playback that a crash left behind |
-| `queue` | The music that plays and follows: `tracks`, `index`, `sourceId` and `name` of the album or list they are from, `shuffled`, `repeat` (`off`, `all` or `one`) |
+| `queue` | The music that plays and follows: `tracks`, `index`, `sourceId` and `name` of the album or list they are from, `shuffled`, `repeat` (`off`, `all` or `one`), and `canUndoClear` while `queue.undoClear` can put back the queue that `queue.clear` emptied |
 | `video` | The video player: `open`, `title`, `error`, `state` (`idle`, `negotiating`, `loading`, `playing`, `paused`, `ended` or `error`), `waiting`, `audioTracks` and `subtitleTracks` with `key`, `label` and `language`, `audioTrack`, `subtitleTrack`, `quality`, `canSkipIntro`, `notice`, and `nextEpisode` with `title` and the `seconds` until it begins, or null |
 | `library.albums` | A list, with the parameters of the server's: `q`, `sort`, `order`, `genre`, `artistId`. A row also has `artistName` and `artworkUrl` |
 | `library.artists` | A list, with `q`, `sort`, `order`, `genre`. A row also has `artworkUrl` |
@@ -326,6 +326,7 @@ again after a failure.
 | `queue.playAt`, `queue.remove`, `queue.move` | `index`; `from` and `to` | nothing |
 | `queue.add` | `tracks`, and `next` for right after the one that plays | nothing |
 | `queue.clear`, `queue.toggleShuffle`, `queue.toggleRepeat` | | nothing |
+| `queue.undoClear` | | nothing. The cleared queue is back and its music goes on where it was, unless something else plays now |
 | `radio.play`, `radio.stop` | `station`, a row of `radio.stations` | nothing |
 | `video.open` | `videoId`, `titleKind` (`movie` or `episode`), `titleId`, `title`, and the `position` to begin at | nothing |
 | `video.close`, `video.retry`, `video.skipIntro`, `video.cancelCountdown` | | nothing |

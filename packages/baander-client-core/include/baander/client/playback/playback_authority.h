@@ -30,6 +30,8 @@ struct PlaybackIntent
     double value = 0;
     /** Load: keep a paused session paused, as when the current track leaves the queue. */
     bool keepState = false;
+    /** Load: music of the listener's that comes back, which starts nothing new beside a party. */
+    bool comesBack = false;
     /** Load: what to call a video. */
     std::string title;
     /** Load of something only this device can play, such as a radio station: starts it here. */

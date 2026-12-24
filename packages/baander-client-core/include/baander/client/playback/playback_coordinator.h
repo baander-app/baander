@@ -74,6 +74,8 @@ public:
     PlaybackCoordinator(Loop &loop, const DevicePlayers &players, const Parts &parts, DiscMenus discMenus = {});
 
     const PlaybackAccount &account() const { return account_; }
+    /** Whether it is the account that is set now, also after it signed in again. */
+    bool isSameAccount(const PlaybackAccount &account) const;
     /**
      * Plays for this account from now on. A video goes on when it is the one from before, whose name or
      * connection only became known; another one finds nothing playing, and the queue it has on this device.
@@ -148,7 +150,6 @@ private:
     void followSession();
     void followParty();
 
-    bool isSameAccount(const PlaybackAccount &account) const;
     /** Hands the account to everything that plays for it. */
     void bind();
     void leaveAccount(std::function<void()> done = {});

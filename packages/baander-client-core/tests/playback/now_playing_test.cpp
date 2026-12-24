@@ -251,3 +251,425 @@ TEST_CASE("without control over a party there is no seek and no skip")
     f.authority.setPartyControl(true);
     CHECK(f.until([&] { return f.item().canSeek && f.item().canSkip; }));
 }
+
+TEST_CASE("a cleared queue comes back and goes on where it was")
+{
+    Fixture f;
+    f.coordinator.setAccount(f.account());
+    REQUIRE(f.playSongs({"s1", "s2", "s3"}, 1));
+    f.music.toggleShuffle();
+    const QueueState before = f.queue.state();
+    f.musicPlayer.playTo(42);
+    f.clock.settle();
+    const int plays = f.asked("/api/activity/play");
+    CHECK_FALSE(f.now.canUndoClear());
+    CHECK_FALSE(f.now.undoClearQueue());
+
+    f.now.clearQueue();
+    CHECK(f.queued().empty());
+    CHECK(f.music.state() == MusicState::Idle);
+    CHECK(f.now.canUndoClear());
+    REQUIRE(f.until([&] { return f.item().kind == Kind::None; }));
+
+    CHECK(f.now.undoClearQueue());
+    CHECK_FALSE(f.now.canUndoClear());
+    REQUIRE(f.musicIs(MusicState::Playing));
+    CHECK(f.queue.state() == before);
+    CHECK(f.musicPlayer.current().start == 42);
+    f.clock.settle();
+    // It is the same play as before.
+    CHECK(f.asked("/api/activity/play") == plays);
+}
+
+TEST_CASE("a cleared queue comes back paused or unplayed when it was")
+{
+    Fixture f;
+    f.coordinator.setAccount(f.account());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    f.musicPlayer.playTo(42);
+    f.now.pause();
+    f.now.clearQueue();
+    CHECK(f.now.undoClearQueue());
+    CHECK(f.music.state() == MusicState::Paused);
+    CHECK(f.now.position() == 42);
+
+    f.music.stop();
+    f.now.clearQueue();
+    CHECK(f.now.undoClearQueue());
+    CHECK(f.queued() == std::vector<std::string>{"s1", "s2"});
+    CHECK(f.music.state() == MusicState::Idle);
+}
+
+TEST_CASE("a cleared queue does not come back over another one or in another account")
+{
+    Fixture f;
+    f.coordinator.setAccount(f.account());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    f.now.clearQueue();
+    REQUIRE(f.playSongs({"s3"}));
+    CHECK_FALSE(f.now.canUndoClear());
+    CHECK_FALSE(f.now.undoClearQueue());
+    CHECK(f.queued() == std::vector<std::string>{"s3"});
+
+    f.now.clearQueue();
+    REQUIRE(f.now.canUndoClear());
+    f.clock.settle();
+    f.changes = 0;
+    PlaybackAccount other = f.account();
+    other.name = "https://music.baander.app bo";
+    other.user = "bo";
+    f.coordinator.setAccount(other);
+    CHECK_FALSE(f.now.canUndoClear());
+    f.clock.settle();
+    CHECK(f.changes == 1);
+    CHECK_FALSE(f.now.undoClearQueue());
+    CHECK(f.queued().empty());
+
+    f.coordinator.setAccount(f.account());
+    f.clock.settle();
+    CHECK_FALSE(f.now.canUndoClear());
+    CHECK(f.changes == 1);
+}
+
+TEST_CASE("a cleared queue comes back with the shuffle of now")
+{
+    Fixture f;
+    f.coordinator.setAccount(f.account());
+    bool shuffled = false;
+    SUBCASE("turned on since") {}
+    SUBCASE("turned off since")
+    {
+        shuffled = true;
+        f.music.toggleShuffle();
+    }
+    REQUIRE(f.playSongs({"s1", "s2", "s3"}, 1));
+    f.now.clearQueue();
+    f.music.toggleShuffle();
+    CHECK(f.now.undoClearQueue());
+    CHECK(f.queued() == std::vector<std::string>{"s1", "s2", "s3"});
+    CHECK(f.queue.state().currentIndex == 1);
+    CHECK(f.queue.state().shuffleOrder.size() == (shuffled ? 0 : 3));
+}
+
+TEST_CASE("a cleared queue comes back beside what plays now")
+{
+    Fixture f;
+    f.coordinator.setAccount(f.account());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    f.now.clearQueue();
+    SUBCASE("a station")
+    {
+        REQUIRE(f.radio.play(f.station()));
+        REQUIRE(f.shows("Radio Eins"));
+        CHECK(f.now.undoClearQueue());
+        f.clock.settle();
+        CHECK(f.item().title == "Radio Eins");
+        CHECK(f.item().playing);
+    }
+    SUBCASE("a film")
+    {
+        f.coordinator.playVideo(f.film());
+        REQUIRE(f.videoIs(VideoState::Playing));
+        CHECK(f.now.undoClearQueue());
+        f.clock.settle();
+        CHECK(f.video.state() == VideoState::Playing);
+        CHECK(f.music.state() == MusicState::Idle);
+    }
+    CHECK(f.queued() == std::vector<std::string>{"s1", "s2"});
+}
+
+TEST_CASE("a cleared queue comes back behind a party")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    f.now.clearQueue();
+    REQUIRE(f.until([&] { return f.now.canUndoClear(); }));
+    REQUIRE(f.followParty());
+    REQUIRE(f.shows("Title song-9"));
+    f.clock.settle();
+    const std::string source = f.musicPlayer.current().url;
+    CHECK(f.now.undoClearQueue());
+    f.clock.settle();
+    CHECK(f.queued() == std::vector<std::string>{"s1", "s2"});
+    CHECK(f.item().title == "Title song-9");
+    CHECK(f.musicPlayer.current().url == source);
+}
+
+TEST_CASE("a cleared queue that played beside a party goes on without a question")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    f.party.takesPart = true;
+    f.parties.follow(f.party.id);
+    REQUIRE(f.until([&] { return f.partyPlayback.mode() == PartyMode::Standby; }));
+    f.now.clearQueue();
+    CHECK(f.now.undoClearQueue());
+    CHECK_FALSE(f.partyPlayback.pendingStart());
+    CHECK(f.musicIs(MusicState::Playing));
+    CHECK(f.queued() == std::vector<std::string>{"s1", "s2"});
+}
+
+TEST_CASE("the queue of another device is cleared and put back there")
+{
+    Fixture f;
+    f.server.addDevice("Kitchen");
+    f.server.playOn("Kitchen", {"song-1", "song-2"}, 1, 30);
+    REQUIRE(f.join());
+    REQUIRE(f.until([&] { return f.item().remote && f.item().playing; }));
+
+    f.now.clearQueue();
+    // The other device has not done it yet.
+    CHECK_FALSE(f.now.canUndoClear());
+    REQUIRE(f.until([&] { return f.now.canUndoClear(); }));
+    CHECK(f.queued().empty());
+    CHECK(f.server.queue.items().empty());
+    CHECK(f.server.device("Kitchen").observed == "stopped");
+
+    CHECK(f.now.undoClearQueue());
+    REQUIRE(f.until([&] { return f.item().remote && f.item().playing; }));
+    CHECK(f.queued() == std::vector<std::string>{"song-1", "song-2"});
+    CHECK(f.item().id == "song-2");
+    CHECK(f.now.position() >= 30);
+    CHECK(f.server.device("Kitchen").observed == "playing");
+    CHECK(f.music.state() == MusicState::Idle);
+}
+
+TEST_CASE("the queue of another device comes back as it was before the first of two clears")
+{
+    Fixture f;
+    f.server.addDevice("Kitchen");
+    f.server.playOn("Kitchen", {"song-1", "song-2"}, 1, 30);
+    REQUIRE(f.join());
+    REQUIRE(f.until([&] { return f.item().remote && f.item().playing; }));
+    int clears = 0;
+    // The other device has stopped, and its queue is still there.
+    f.scope.connect(f.session.changed, [&] {
+        if (clears > 0 || f.session.isPlaying() || f.queued().size() != 2) return;
+        ++clears;
+        f.now.clearQueue();
+    });
+    f.now.clearQueue();
+    REQUIRE(f.until([&] { return f.now.canUndoClear(); }));
+    REQUIRE(clears == 1);
+    f.clock.settle();
+    CHECK(f.now.undoClearQueue());
+    CHECK(f.until([&] { return f.item().remote && f.item().playing; }));
+    CHECK(f.item().id == "song-2");
+}
+
+TEST_CASE("the queue of another device comes back paused when it was, also after a film there")
+{
+    Fixture f;
+    f.server.addDevice("Kitchen");
+    f.server.playOn("Kitchen", {"song-1", "song-2"}, 1, 30);
+    f.server.desired = "paused";
+    f.server.device("Kitchen").observed = "paused";
+    REQUIRE(f.join());
+    REQUIRE(f.until([&] { return f.item().remote && f.queued().size() == 2; }));
+    f.now.clearQueue();
+    REQUIRE(f.until([&] { return f.now.canUndoClear(); }));
+    SUBCASE("without one") {}
+    SUBCASE("with one that was stopped")
+    {
+        f.server.media = Json::object({{"kind", "video"}, {"publicId", "video-1"},
+                                       {"viewing", Json::object({{"titleKind", "movie"}, {"titleId", "movie-1"}})}});
+        ++f.server.revision;
+        f.server.setAvailable("Kitchen", true);
+        REQUIRE(f.until([&] { return f.session.remoteKind() == "video"; }));
+    }
+    CHECK(f.now.undoClearQueue());
+    REQUIRE(f.until([&] { return f.queued().size() == 2; }));
+    f.clock.settle();
+    CHECK(f.item().id == "song-2");
+    CHECK(f.server.desired == "paused");
+    CHECK(f.now.position() == 30);
+}
+
+TEST_CASE("the other devices learn that the queue here was cleared and that it came back")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2"}, 1));
+    REQUIRE(f.until([&] { return f.server.clientIsActive() && f.server.queue.size() == 2; }));
+    bool plays = false;
+    double position = 0;
+    SUBCASE("while it plays") { plays = true; }
+    SUBCASE("while it is paused")
+    {
+        position = 30;
+        f.musicPlayer.playTo(position);
+        f.now.pause();
+        REQUIRE(f.until([&] { return f.server.desired == "paused"; }));
+    }
+    SUBCASE("after it was stopped")
+    {
+        f.music.stop();
+        REQUIRE(f.until([&] { return f.server.active.empty(); }));
+    }
+    SUBCASE("beside a film")
+    {
+        f.coordinator.playVideo(f.film());
+        REQUIRE(f.until([&] { return f.server.media["kind"].string() == "video" && f.server.clientIsActive(); }));
+        plays = true;
+    }
+    SUBCASE("beside a station")
+    {
+        REQUIRE(f.radio.play(f.station()));
+        REQUIRE(f.until([&] { return f.server.active.empty(); }));
+    }
+    f.clock.advance(2s);
+    f.now.clearQueue();
+    CHECK(f.until([&] { return f.server.queue.empty(); }));
+    f.clock.advance(2s);
+    CHECK(f.now.undoClearQueue());
+    CHECK(f.until([&] { return f.server.queue == Json::array({"s1", "s2"}); }));
+    CHECK(f.server.index == 1);
+    f.clock.advance(2s);
+    CHECK(f.server.clientIsActive() == plays);
+    CHECK((position == 0 || f.server.position == position));
+    CHECK(f.queued() == std::vector<std::string>{"s1", "s2"});
+}
+
+TEST_CASE("a queue cleared here is not cleared for a device that has chosen another since")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    REQUIRE(f.until([&] { return f.server.clientIsActive() && f.server.queue.size() == 2; }));
+    const auto kitchenPlayed = [&] {
+        f.server.addDevice("Kitchen");
+        f.server.playOn("Kitchen", {"song-1", "song-2"}, 0, 30);
+        f.server.active.clear();
+        ++f.server.revision;
+    };
+    SUBCASE("without a connection")
+    {
+        f.server.dropSockets();
+        f.clock.settle();
+        REQUIRE_FALSE(f.session.isConnected());
+        f.now.clearQueue();
+        kitchenPlayed();
+        REQUIRE(f.until([&] { return f.session.isConnected(); }));
+    }
+    SUBCASE("while the request was on its way")
+    {
+        bool first = true;
+        f.server.intercept = [&](const auto &request) -> std::optional<test::FakePlaybackServer::Reply> {
+            if (request.path != "/api/session/control" || !std::exchange(first, false)) return std::nullopt;
+            kitchenPlayed();
+            return test::FakePlaybackServer::refusal(409, "Playback revision conflict.");
+        };
+        f.now.clearQueue();
+        REQUIRE(f.until([&] { return !first; }));
+    }
+    f.clock.advance(10s);
+    CHECK(f.server.queue == Json::array({"song-1", "song-2"}));
+}
+
+TEST_CASE("a queue cleared without a connection is cleared for the other devices with the next one")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    REQUIRE(f.until([&] { return f.server.clientIsActive() && f.server.queue.size() == 2; }));
+    f.server.dropSockets();
+    f.clock.settle();
+    f.now.clearQueue();
+    CHECK(f.until([&] { return f.session.isConnected() && f.server.queue.empty(); }));
+}
+
+TEST_CASE("the queue of another device stays as it is when playback there ends")
+{
+    Fixture f;
+    bool cleared = false;
+    REQUIRE(f.join());
+    SUBCASE("with none here") {}
+    SUBCASE("with one here")
+    {
+        cleared = true;
+        REQUIRE(f.playSongs({"s1", "s2"}));
+        REQUIRE(f.until([&] { return f.server.clientIsActive(); }));
+        f.music.stop();
+        REQUIRE(f.until([&] { return f.server.active.empty(); }));
+    }
+    f.server.addDevice("Kitchen");
+    f.server.playOn("Kitchen", {"song-1", "song-2"}, 0, 30);
+    REQUIRE(f.until([&] { return f.item().remote && f.queued().size() == 2; }));
+    f.server.active.clear();
+    if (cleared) f.server.queue = Json::array();
+    ++f.server.revision;
+    f.server.push();
+    REQUIRE(f.until([&] { return !f.session.isRemote(); }));
+    f.clock.advance(10s);
+    CHECK(f.queued() == (cleared ? std::vector<std::string>{"s1", "s2"} : std::vector<std::string>{}));
+    CHECK(f.server.queue == (cleared ? Json::array() : Json::array({"song-1", "song-2"})));
+}
+
+TEST_CASE("a refused clear offers nothing to undo")
+{
+    Fixture f;
+    f.server.addDevice("Kitchen");
+    f.server.playOn("Kitchen", {"song-1", "song-2"}, 0, 10);
+    REQUIRE(f.join());
+    REQUIRE(f.until([&] { return f.item().remote && f.item().playing; }));
+    f.server.intercept = [](const test::FakePlaybackServer::Request &request) -> std::optional<test::FakePlaybackServer::Reply> {
+        if (request.path != "/api/session/control") return std::nullopt;
+        return test::FakePlaybackServer::refusal(422, "Not now.");
+    };
+    f.now.clearQueue();
+    REQUIRE(f.until([&] { return !f.session.message().empty(); }));
+    f.server.intercept = {};
+    CHECK(f.queued().size() == 2);
+
+    // Somebody else empties it later.
+    f.server.queue = Json::array();
+    f.server.desired = "stopped";
+    f.server.device("Kitchen").observed = "stopped";
+    ++f.server.revision;
+    f.server.setAvailable("Kitchen", true);
+    REQUIRE(f.until([&] { return f.queued().empty(); }));
+    CHECK_FALSE(f.now.canUndoClear());
+}
+
+TEST_CASE("a refused undo can be asked again")
+{
+    Fixture f;
+    f.server.addDevice("Kitchen");
+    f.server.playOn("Kitchen", {"song-1", "song-2"}, 0, 10);
+    REQUIRE(f.join());
+    REQUIRE(f.until([&] { return f.item().remote && f.item().playing; }));
+    f.now.clearQueue();
+    REQUIRE(f.until([&] { return f.now.canUndoClear(); }));
+    f.server.intercept = [](const test::FakePlaybackServer::Request &request) -> std::optional<test::FakePlaybackServer::Reply> {
+        if (request.path != "/api/session/control") return std::nullopt;
+        return test::FakePlaybackServer::refusal(422, "Not now.");
+    };
+    CHECK(f.now.undoClearQueue());
+    CHECK_FALSE(f.now.canUndoClear());
+    REQUIRE(f.until([&] { return f.now.canUndoClear(); }));
+    f.server.intercept = {};
+    CHECK(f.now.undoClearQueue());
+    REQUIRE(f.until([&] { return f.queued().size() == 2; }));
+    CHECK_FALSE(f.now.canUndoClear());
+}
+
+TEST_CASE("clearing the music queue leaves the film of another device alone")
+{
+    Fixture f;
+    f.server.addDevice("Kitchen");
+    f.server.playOn("Kitchen", {"song-1", "song-2"}, 0, 10);
+    f.server.media = Json::object({{"kind", "video"}, {"publicId", "video-1"},
+                                   {"viewing", Json::object({{"titleKind", "movie"}, {"titleId", "movie-1"}})}});
+    REQUIRE(f.join());
+    REQUIRE(f.until([&] { return f.item().remote && f.item().kind == Kind::Video && f.queued().size() == 2; }));
+    f.now.clearQueue();
+    REQUIRE(f.until([&] { return f.now.canUndoClear(); }));
+    CHECK(f.server.device("Kitchen").observed == "playing");
+    CHECK(f.now.undoClearQueue());
+    REQUIRE(f.until([&] { return f.queued().size() == 2; }));
+    f.clock.settle();
+    CHECK(f.item().kind == Kind::Video);
+    CHECK(f.server.device("Kitchen").observed == "playing");
+}

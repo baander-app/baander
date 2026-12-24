@@ -296,6 +296,7 @@ void PlaybackSessionClient::reset()
     pendingVolume_.reset();
     message_.clear();
     sessionPlaysHere_ = false;
+    sharedQueue_ = {};
     releasing_ = false;
     savedRevision_ = -1;
     update();
@@ -481,10 +482,20 @@ void PlaybackSessionClient::handleSnapshot()
 
 void PlaybackSessionClient::update()
 {
+    updateSharedQueue();
     updateOwner();
     updateClock();
     updateVideoTitle();
     changed_ = true;
+}
+
+void PlaybackSessionClient::updateSharedQueue()
+{
+    const Json &queue = session()["queue"];
+    const std::optional<QueuedSongs> songs = content().songs;
+    if (activeIsOther() || mirroring_) sharedQueue_ = {};
+    else if (songs && !songs->ids.empty() && idsOf(songs->ids) == queue) sharedQueue_ = queue;
+    else if (queue != sharedQueue_) sharedQueue_ = {};
 }
 
 void PlaybackSessionClient::updateOwner()
@@ -542,7 +553,8 @@ void PlaybackSessionClient::showMirror(bool force)
 {
     const Json &media = session()["media"];
     std::vector<std::string> queue = textsOf(session()["queue"]);
-    if (queue.empty() && isSong(media)) queue.push_back(media["publicId"].string());
+    // A session keeps its song when it stops, also when its queue was cleared.
+    if (queue.empty() && isSong(media) && !isStopped()) queue.push_back(media["publicId"].string());
     const int index = std::clamp(intOf(session()["currentTrackIndex"]), 0, std::max(0, static_cast<int>(queue.size()) - 1));
     if (!force && mirroring_ && queue == mirroredQueue_ && index == mirroredIndex_ && isPlaying() == mirroredPlaying_) return;
 
@@ -662,7 +674,8 @@ void PlaybackSessionClient::control(const PlaybackIntent &intent)
 
     message_.clear();
     songs_.remember(intent.tracks);
-    if (intent.action == Action::Queue && intent.tracks.empty()) sendControl(named("stop"));
+    // The queue holds no videos, so one that plays goes on.
+    if (intent.action == Action::Queue && intent.tracks.empty() && remoteKind() != "video") sendControl(named("stop"));
     const Json body = controlBody(intent);
     if (body.empty()) return;
     if (intent.action == Action::Volume) pendingVolume_ = body["volume"].number();
@@ -831,6 +844,11 @@ void PlaybackSessionClient::localPlaybackChanged()
     });
 }
 
+void PlaybackSessionClient::localQueueChanged()
+{
+    publishTimer_.start(timings_.publish);
+}
+
 void PlaybackSessionClient::localPositionChanged()
 {
     if (!sessionPlaysHere_ || !activeIsOurs()) return;
@@ -866,6 +884,9 @@ void PlaybackSessionClient::publish()
     }
     const PlaybackContent here = player_.content();
     const std::string observed = player_.observe().state;
+    // A song that plays takes its queue along.
+    const bool takesQueue = here.loaded && isSong(here.media) && observed != "paused" && observed != "stopped";
+    if (!takesQueue && publishQueue()) return;
     if (!here.loaded || observed == "stopped") {
         // The report releases the session, which keeps its position for another device.
         if (activeIsOurs() && session()["observedState"].string() != "stopped") endpoint_.sendObserve();
@@ -914,6 +935,33 @@ void PlaybackSessionClient::enqueuePublication(const Json &body)
             if (!ok) rememberRefusal(body);
         },
     });
+}
+
+Json PlaybackSessionClient::queueBody() const
+{
+    const PlaybackContent here = content();
+    const std::optional<QueuedSongs> &songs = here.songs;
+    if (sharedQueue_.isNull() || !songs || songs->ids.empty() == sharedQueue_.empty()) return {};
+    // The session forgot the place in the song when the queue was cleared.
+    if (here.loaded && isSong(here.media)) return loadBody(here);
+    return named("queue").set("queue", idsOf(songs->ids)).set("currentTrackIndex", songs->ids.empty() ? 0 : songs->index);
+}
+
+bool PlaybackSessionClient::publishQueue()
+{
+    const Json told = queueBody();
+    if (told.empty() || wasJustRefused(told)) return false;
+    enqueue({
+        .publication = true,
+        .silent = true,
+        // Another device may have chosen a queue by the time this is sent.
+        .body = [this] { return queueBody(); },
+        .done = [this, told](bool ok) {
+            if (!ok) return rememberRefusal(told);
+            if (!activeIsOther() && session()["queue"] == told["queue"]) sharedQueue_ = told["queue"];
+        },
+    });
+    return true;
 }
 
 void PlaybackSessionClient::publishStart(bool silent, std::function<void()> then)

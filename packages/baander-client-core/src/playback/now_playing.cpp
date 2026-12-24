@@ -26,6 +26,11 @@ bool isActive(VideoState state)
     return state == VideoState::Playing || state == VideoState::Loading || state == VideoState::Negotiating;
 }
 
+std::string publicIdOf(const Json &track)
+{
+    return track["publicId"].string();
+}
+
 } // namespace
 
 std::string_view nameOf(PlayingItem::Kind kind)
@@ -70,7 +75,10 @@ NowPlaying::NowPlaying(Loop &loop, const DevicePlayers &players, const PlaybackC
         if (change.position) followPosition();
         if (change.state || change.track || change.duration || change.volume || change.paused) refreshSoon();
     });
-    scope_.connect(players_.queue.changed, [this](const QueueChange &) { refreshSoon(); });
+    scope_.connect(players_.queue.changed, [this](const QueueChange &change) {
+        followQueue(change);
+        refreshSoon();
+    });
     scope_.connect(players_.radio.changed, soon);
     scope_.connect(players_.video.changed, [this](const VideoChange &change) {
         if (change.position) followPosition();
@@ -81,6 +89,7 @@ NowPlaying::NowPlaying(Loop &loop, const DevicePlayers &players, const PlaybackC
     scope_.connect(players_.authority.partyControlChanged, soon);
     scope_.connect(parts_.session.changed, soon);
     scope_.connect(parts_.session.positionChanged, [this] { followPosition(); });
+    scope_.connect(parts_.session.failed, [this](const std::string &) { followRefusal(); });
     scope_.connect(parts_.party.changed, soon);
     scope_.connect(coordinator_.changed, soon);
     refresh();
@@ -193,10 +202,13 @@ void NowPlaying::refreshSoon()
 void NowPlaying::refresh()
 {
     refreshing_ = false;
+    if (cleared_ && !coordinator_.isSameAccount(cleared_->account)) cleared_.reset();
     askArtwork();
     PlayingItem item = read();
-    const bool isNew = item != item_;
+    const bool canUndo = canUndoClear();
+    const bool isNew = item != item_ || canUndo != toldUndo_;
     item_ = std::move(item);
+    toldUndo_ = canUndo;
     auto tell = scope_.callback([this] { changed(); });
     followPosition();
     if (isNew) tell();
@@ -273,6 +285,65 @@ void NowPlaying::setVolume(double volume)
 {
     if (isVideoHere()) players_.video.setVolume(volume);
     else players_.music.setVolume(volume);
+}
+
+void NowPlaying::clearQueue()
+{
+    if (players_.queue.state().tracks.empty()) return;
+    // The second of two clears finds the other device stopped already.
+    if (cleared_ && cleared_->stage == ClearedQueue::Stage::Clearing) return players_.music.clearQueue();
+    QueueSnapshot before = players_.music.snapshotQueue();
+    if (isRemote()) {
+        before.loaded = parts_.session.remoteKind() == "song";
+        before.paused = !parts_.session.isPlaying();
+        before.position = parts_.session.position();
+    }
+    cleared_ = {.before = std::move(before), .account = coordinator_.account()};
+    players_.music.clearQueue();
+}
+
+void NowPlaying::followQueue(const QueueChange &change)
+{
+    if (!cleared_ || !change.tracks) return;
+    const Json::Array &tracks = players_.queue.state().tracks;
+    const bool isClearing = cleared_->stage == ClearedQueue::Stage::Clearing;
+    if (tracks.empty()) {
+        if (isClearing) cleared_->stage = ClearedQueue::Stage::Empty;
+        return;
+    }
+    // While the other device has yet to empty its queue, the same tracks may be shown again.
+    if (!isClearing || !std::ranges::equal(tracks, cleared_->before.queue.tracks, {}, publicIdOf, publicIdOf)) cleared_.reset();
+}
+
+void NowPlaying::followRefusal()
+{
+    if (!cleared_) return;
+    if (cleared_->stage == ClearedQueue::Stage::Clearing) cleared_.reset();
+    else cleared_->stage = ClearedQueue::Stage::Empty;
+    refreshSoon();
+}
+
+bool NowPlaying::isMusicWaiting() const
+{
+    if (parts_.party.playsHere() || players_.music.radio()) return true;
+    if (isRemote()) return parts_.session.remoteKind() == "video" && !parts_.session.isStopped();
+    return isVideoHere();
+}
+
+bool NowPlaying::canUndoClear() const
+{
+    return cleared_ && cleared_->stage == ClearedQueue::Stage::Empty && coordinator_.isSameAccount(cleared_->account);
+}
+
+bool NowPlaying::undoClearQueue()
+{
+    if (!canUndoClear()) return false;
+    // The queue that comes back ends the offer, so this keeps its own copy.
+    const QueueSnapshot before = cleared_->before;
+    cleared_->stage = ClearedQueue::Stage::Undoing;
+    refreshSoon();
+    players_.music.restoreQueue(before, !isMusicWaiting());
+    return true;
 }
 
 } // namespace baander::client

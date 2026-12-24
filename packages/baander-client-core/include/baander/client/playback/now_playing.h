@@ -8,6 +8,7 @@
 #include "baander/client/playback/device_players.h"
 #include "baander/client/playback/playback_coordinator.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -70,13 +71,31 @@ public:
     void seek(double seconds);
     void setVolume(double volume);
 
-    /** The item, once for all that one step of the players changed. */
+    /** Empties the music queue on the device that plays it, which ends its music. */
+    void clearQueue();
+    /**
+     * clearQueue() has emptied the queue, and undoClearQueue() can put it back. That stays so until there is another
+     * queue or another account.
+     */
+    bool canUndoClear() const;
+    /** The queue goes on where it was, or only comes back while something else plays. False when there is none. */
+    bool undoClearQueue();
+
+    /** The item or canUndoClear(), once for all that one step of the players changed. */
     Signal<> changed;
     Signal<> positionChanged;
     /** The position is another one than playing on from the last one gives. */
     Signal<> jumped;
 
 private:
+    struct ClearedQueue
+    {
+        QueueSnapshot before;
+        PlaybackAccount account;
+        /** Another device carries out a wish, or refuses it, some time after it was asked. */
+        enum class Stage { Clearing, Empty, Undoing } stage = Stage::Clearing;
+    };
+
     /** The item is on the screen of this device's video player. */
     bool isVideoHere() const;
     bool isRemote() const;
@@ -85,6 +104,10 @@ private:
     void readStation(PlayingItem &item) const;
     void readVideo(PlayingItem &item) const;
     void readRemote(PlayingItem &item) const;
+    /** Something else plays than music, so a queue that comes back only waits. */
+    bool isMusicWaiting() const;
+    void followQueue(const QueueChange &change);
+    void followRefusal();
     void refreshSoon();
     void refresh();
     /** Asks for the picture of a title that the player has begun. */
@@ -97,6 +120,9 @@ private:
     PlaybackCoordinator &coordinator_;
     PlayingItem item_;
     bool refreshing_ = false;
+    std::optional<ClearedQueue> cleared_;
+    /** canUndoClear() as `changed` told it last. */
+    bool toldUndo_ = false;
     /** The video whose picture was asked for, and the answer. */
     std::string artworkVideo_;
     std::string videoArtwork_;

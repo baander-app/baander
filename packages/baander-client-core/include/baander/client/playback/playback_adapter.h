@@ -48,6 +48,13 @@ struct PlaybackObservation
 };
 
 /** What a player holds, in the playback protocol's terms. */
+/** Songs by their public ids, and the one the queue stands on. */
+struct QueuedSongs
+{
+    std::vector<std::string> ids;
+    int index = 0;
+};
+
 struct PlaybackContent
 {
     /** Null when nothing here could play on another device, as with a radio stream or a disc menu. */
@@ -59,6 +66,8 @@ struct PlaybackContent
     bool loaded = false;
     /** The player is in use, by `media` or by something only this device can play. */
     bool busy = false;
+    /** The queue as it is shown here, whatever plays. Unset on a device that only plays what it is sent. */
+    std::optional<QueuedSongs> songs = {};
 };
 
 /** What the player observed after a step, or the server's rejection reason why there was none. */

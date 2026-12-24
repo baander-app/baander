@@ -180,6 +180,7 @@ class AppController : public QObject
     Q_PROPERTY(QString creditWarning READ creditWarning NOTIFY creditWarningChanged)
 
     Q_PROPERTY(QVariantMap nowPlaying READ nowPlaying NOTIFY nowPlayingChanged)
+    Q_PROPERTY(bool canUndoClearQueue READ canUndoClearQueue NOTIFY nowPlayingChanged)
     Q_PROPERTY(bool playerOpen READ playerOpen NOTIFY playerOpenChanged)
     Q_PROPERTY(QString playerTitle READ playerTitle NOTIFY playerTitleChanged)
     Q_PROPERTY(QString videoError READ videoError NOTIFY videoErrorChanged)
@@ -276,6 +277,7 @@ public:
 
     /** The members of the client core's PlayingItem. */
     QVariantMap nowPlaying() const;
+    bool canUndoClearQueue() const { return nowPlaying_->canUndoClear(); }
     client::NowPlaying &nowPlayingCore() { return *nowPlaying_; }
     bool playerOpen() const { return coordinator_->isVideoOpen(); }
     QString playerTitle() const { return core::toQt(coordinator_->videoTitle()); }
@@ -306,6 +308,9 @@ public:
     Q_INVOKABLE void openBoxSettings();
     Q_INVOKABLE void closeBoxSettings();
     Q_INVOKABLE void setBoxRefreshRateMatching(bool enabled);
+
+    Q_INVOKABLE void clearQueue() { nowPlaying_->clearQueue(); }
+    Q_INVOKABLE bool undoClearQueue() { return nowPlaying_->undoClearQueue(); }
 
     Q_INVOKABLE void openMovieDetail(const QString &publicId);
     Q_INVOKABLE void reloadMovieDetail();

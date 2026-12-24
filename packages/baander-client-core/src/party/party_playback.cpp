@@ -401,8 +401,9 @@ bool PartyPlayback::route(const PlaybackIntent &intent)
     if (intent.keepState) return false;
     const bool starts = intent.action == Action::Load || intent.action == Action::Play;
     if (!taken_) {
-        if (starts) holdStart(intent);
-        return starts;
+        if (!starts || intent.comesBack) return false;
+        holdStart(intent);
+        return true;
     }
     if (taken_->kind == PartyMediaKind::Video && !intent.tracks.empty()) {
         // This is about the listener's own music, which stands paused behind the party's video.

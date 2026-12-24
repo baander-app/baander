@@ -57,7 +57,10 @@ QtObject {
             { keys: ["Q"], label: "Queue", key: Qt.Key_Q, run: () => root.shell.showContextTab("queue") },
             { keys: ["L"], label: "Lyrics", key: Qt.Key_L, run: () => root.shell.showContextTab("lyrics") },
             { keys: ["I"], label: "Details", key: Qt.Key_I, run: () => root.shell.showContextTab("details") },
-            { keys: ["C"], label: "Clear the queue", key: Qt.Key_C, run: () => root.shell.clearQueue() },
+            { keys: ["Ctrl+Backspace"], label: "Clear the queue", key: Qt.Key_Backspace, modifiers: Qt.ControlModifier,
+              run: () => root.shell.clearQueue() },
+            { keys: ["Ctrl+Z"], label: "Undo clearing the queue", key: Qt.Key_Z, modifiers: Qt.ControlModifier,
+              run: () => root.shell.playback.undoClearQueue() },
             { keys: ["Ctrl+J"], label: "Open or close the panel" }
         ] },
         { title: "General", entries: [

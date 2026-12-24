@@ -503,7 +503,7 @@ private:
             controlResults_[request] = Json::object({
                 {"requestId", request}, {"commandId", commandId}, {"outcome", outcome}, {"rejectionReason", reason}});
             if (!rejected && type != "volume") {
-                observed = byIncarnation(incarnation)->observed;
+                observed = desired;
                 position = at;
             }
         }

@@ -41,7 +41,7 @@ Json devicesOf(const PlaybackSessionClient &session)
     });
 }
 
-Json queueOf(const DevicePlayers &players)
+Json queueOf(const DevicePlayers &players, const NowPlaying &playing)
 {
     const QueueState &queue = players.queue.state();
     return Json::object({
@@ -51,6 +51,7 @@ Json queueOf(const DevicePlayers &players)
         {"name", queue.sourceTitle},
         {"shuffled", players.music.isShuffled()},
         {"repeat", repeatModeName(players.music.repeat())},
+        {"canUndoClear", playing.canUndoClear()},
     });
 }
 
@@ -154,7 +155,7 @@ void addControls(const Wishes &wishes, DevicePlayer &player)
     wishes.add("queue.playAt", [&music](const Json &given) { music.playAt(indexOf(given, "index")); });
 }
 
-void addMusic(const Wishes &wishes, const DevicePlayers &players)
+void addMusic(const Wishes &wishes, const DevicePlayers &players, NowPlaying &playing)
 {
     constexpr const char *kNotNow = "The queue cannot be changed now.";
     MusicPlayback &music = players.music;
@@ -169,7 +170,8 @@ void addMusic(const Wishes &wishes, const DevicePlayers &players)
     });
     wishes.addRefusable("queue.remove", kNotNow, [&music](const Json &given) { return music.removeFromQueue(indexOf(given, "index")); });
     wishes.addRefusable("queue.move", kNotNow, [&music](const Json &given) { return music.moveInQueue(indexOf(given, "from"), indexOf(given, "to")); });
-    wishes.add("queue.clear", [&music] { music.clearQueue(); });
+    wishes.add("queue.clear", [&playing] { playing.clearQueue(); });
+    wishes.addRefusable("queue.undoClear", "There is no cleared queue to put back.", [&playing](const Json &) { return playing.undoClearQueue(); });
     wishes.add("queue.toggleShuffle", [&music] { music.toggleShuffle(); });
     wishes.add("queue.toggleRepeat", [&music] { music.toggleRepeat(); });
 
@@ -246,7 +248,8 @@ void addPlayingStates(Registry &names, Loop &loop, DevicePlayer &player)
     names.addState("playback", loop, [&playing] { return toJson(playing.item()); }, playing.changed);
     names.addState("playback.position", loop, [&playing] { return Json::object({{"position", playing.position()}}); },
                    playing.positionChanged, playing.changed);
-    names.addState("queue", loop, [&players] { return queueOf(players); }, players.queue.changed, players.music.changed);
+    names.addState("queue", loop, [&players, &playing] { return queueOf(players, playing); }, players.queue.changed,
+                   players.music.changed, playing.changed);
     if (!player.plays()) return;
     names.addState("video", loop, [&players, &coordinator] { return openVideoOf(players, coordinator); }, coordinator.changed,
                    players.video.changed, players.videoSession.changed);
@@ -257,7 +260,7 @@ void addPlayingOperations(Registry &names, DevicePlayer &player, const VideoDoor
     const Wishes wishes{names};
     addControls(wishes, player);
     if (!player.plays()) return;
-    addMusic(wishes, player.players());
+    addMusic(wishes, player.players(), player.nowPlaying());
     addVideo(wishes, player, door);
 }
 

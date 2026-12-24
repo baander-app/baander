@@ -183,6 +183,37 @@ private slots:
         QCOMPARE(controller.lyricsModel().currentLine(), 1);
     }
 
+    void clearedQueueComesBack()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) { return mediaFixtureHandler(request); };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.route(), u"shell"_s, 5000);
+        controller.detailModel().load(u"playlist"_s, u"playlist-1"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.detailModel().state(), u"ready"_s, 5000);
+        QVERIFY(controller.detailModel().play());
+        QTRY_COMPARE_WITH_TIMEOUT(controller.musicEngine().state(), u"playing"_s, 5000);
+        const QVariantList queue = controller.playbackQueue().queue();
+
+        QSignalSpy changes(&controller, &AppController::nowPlayingChanged);
+        controller.clearQueue();
+        QTRY_VERIFY(!changes.isEmpty());
+        QVERIFY(controller.canUndoClearQueue());
+        QVERIFY(controller.playbackQueue().queue().isEmpty());
+        QVERIFY(!controller.musicPlaying());
+
+        QVERIFY(controller.undoClearQueue());
+        QVERIFY(!controller.canUndoClearQueue());
+        QCOMPARE(controller.playbackQueue().queue(), queue);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.musicEngine().state(), u"playing"_s, 5000);
+        QVERIFY(!controller.undoClearQueue());
+    }
+
     void videoPlaybackOpensPlayerAndLeavingStopsIt()
     {
         QTemporaryDir directory;

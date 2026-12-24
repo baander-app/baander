@@ -210,6 +210,7 @@ TEST_CASE("stopped playback here releases the session")
     program.player.listenerSets("stopped");
     CHECK(program.until([&] { return world.server.active.empty(); }));
     CHECK(world.server.media == FakePlaybackServer::song("a"));
+    CHECK(world.server.queue == Json::array({"a"}));
 }
 
 TEST_CASE("changes of the queue and of the track here are published")

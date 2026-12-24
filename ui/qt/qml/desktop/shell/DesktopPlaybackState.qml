@@ -52,6 +52,7 @@ QtObject {
     readonly property string sourceTitle: !root.radio && playbackQueue && playbackQueue.sourceTitle ? String(playbackQueue.sourceTitle) : ""
     readonly property var queueTracks: playbackQueue && playbackQueue.queue ? playbackQueue.queue : []
     readonly property int queueCount: queueTracks ? queueTracks.length : 0
+    readonly property bool canUndoClearQueue: controller !== null && controller.canUndoClearQueue === true
     readonly property int currentIndex: {
         if (root.videoActive) return -1;
         if (musicEngine && typeof musicEngine.currentIndex === "number" && musicEngine.currentIndex >= 0) return musicEngine.currentIndex;
@@ -257,7 +258,11 @@ QtObject {
     }
 
     function clearQueue() {
-        if (root.musicEngine) root.musicEngine.clearQueue();
+        if (root.controller) root.controller.clearQueue();
+    }
+
+    function undoClearQueue() {
+        return root.controller ? root.controller.undoClearQueue() : false;
     }
 
     function syncLyrics() {

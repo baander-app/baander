@@ -173,6 +173,24 @@ TEST_CASE("an app starts a queue, skips in it and hears of each step")
     CHECK(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.client()->name == "Living room"; }));
 }
 
+TEST_CASE("an app clears the queue and takes that back")
+{
+    App app;
+    const auto queue = app.watch("queue");
+    CHECK(app.call("queue.undoClear") == "not_possible");
+    CHECK(app.call("queue.start", app.album({"song-1", "song-2"})).empty());
+    REQUIRE(app.plays("The song-1"));
+    CHECK(queue->value["canUndoClear"] == Json(false));
+    CHECK(app.call("queue.clear").empty());
+    REQUIRE(app.reaches("queue", "canUndoClear", true));
+    CHECK(app.get("queue")["tracks"].items().empty());
+    CHECK(app.call("queue.undoClear").empty());
+    REQUIRE(app.plays("The song-1"));
+    CHECK(queue->value["tracks"].items().size() == 2);
+    CHECK(queue->value["name"] == Json("Arrival"));
+    CHECK(queue->value["canUndoClear"] == Json(false));
+}
+
 TEST_CASE("the play history names the app's device")
 {
     App app;

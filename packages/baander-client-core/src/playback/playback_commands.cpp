@@ -166,6 +166,9 @@ PlaybackContent PlaybackCommands::content()
 {
     PlaybackContent held;
     if (!local_) return held;
+    const QueueState &queue = players_.queue.state();
+    held.songs = QueuedSongs{.ids = {}, .index = std::max(0, queue.currentIndex)};
+    for (const Json &track : queue.tracks) held.songs->ids.push_back(track["publicId"].string());
     const VideoState video = players_.video.state();
     const MusicState music = players_.music.state();
     const Kind kind = loadedKind();
@@ -178,10 +181,9 @@ PlaybackContent PlaybackCommands::content()
     }
     if (held.busy && kind == Kind::Nothing) return held;
     const bool loaded = kind == Kind::Song && players_.music.currentIndex() >= 0;
-    const QueueState &queue = players_.queue.state();
     const int index = loaded ? players_.music.currentIndex() : queue.currentIndex;
     if (index < 0 || std::cmp_greater_equal(index, queue.tracks.size())) return held;
-    for (const Json &track : queue.tracks) held.queue.push_back(track["publicId"].string());
+    held.queue = held.songs->ids;
     held.media = Json::object({{"kind", "song"}, {"publicId", held.queue[static_cast<std::size_t>(index)]}});
     held.index = index;
     held.loaded = loaded && held.busy;

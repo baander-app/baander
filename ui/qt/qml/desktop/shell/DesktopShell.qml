@@ -47,6 +47,8 @@ FocusScope {
     property alias spotlight: spotlight
     property alias partyPresence: partyPresence
     readonly property var playback: nowPlayingBar.playbackState
+    readonly property bool canUndoClearQueue: root.playback.canUndoClearQueue
+    readonly property string queueClearedNotice: "Queue cleared"
     readonly property bool isSuperAdmin: root.auth !== null && root.auth.isSuperAdmin === true
 
     signal searchRequested()
@@ -130,6 +132,12 @@ FocusScope {
         const focused = root.Window.activeFocusItem;
         if (focused instanceof TextInput || focused instanceof TextEdit) return;
         event.accepted = shortcuts.handle(event);
+    }
+
+    // Whichever control cleared the queue, and only while it can come back.
+    onCanUndoClearQueueChanged: {
+        if (root.canUndoClearQueue) root.notify(root.queueClearedNotice, "info", "Undo", () => root.playback.undoClearQueue());
+        else toasts.dismiss(root.queueClearedNotice);
     }
 
     onNarrowChanged: root.contextPanelOpen = !root.narrow && root.layoutMode === "expanded"
@@ -329,7 +337,6 @@ FocusScope {
     function clearQueue() {
         if (root.playback.queueCount === 0) return false;
         root.playback.clearQueue();
-        root.notify("Queue cleared", "info");
     }
 
     function openMedia(index) {

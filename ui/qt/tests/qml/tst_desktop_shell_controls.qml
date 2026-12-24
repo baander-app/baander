@@ -74,7 +74,6 @@ TestCase {
                     fake.playbackQueue.currentIndex = tracks.indexOf(playing);
                     return true;
                 }
-                function clearQueue() { fake.playbackQueue.queue = []; fake.playbackQueue.currentIndex = -1; }
             }
             property var lyricsModel: QtObject {
                 property string songId: "song-1"
@@ -88,6 +87,21 @@ TestCase {
             }
             readonly property var nowPlaying: FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: musicEngine })
             property bool playerOpen: false
+            /** What AppController keeps of a cleared queue; the client core's tests cover when it does. */
+            property var clearedQueue: null
+            readonly property bool canUndoClearQueue: clearedQueue !== null
+            function clearQueue() {
+                clearedQueue = playbackQueue.queue;
+                playbackQueue.queue = [];
+                playbackQueue.currentIndex = -1;
+            }
+            function undoClearQueue() {
+                if (clearedQueue === null) return false;
+                playbackQueue.queue = clearedQueue;
+                playbackQueue.currentIndex = 0;
+                clearedQueue = null;
+                return true;
+            }
         }
     }
 
@@ -373,17 +387,43 @@ TestCase {
         tryVerify(() => Math.abs(list.contentY - before) < 1);
     }
 
-    function test_the_queue_clears_from_the_panel_and_with_c() {
+    function test_a_queue_cleared_from_the_panel_comes_back_from_the_message() {
         const f = createShell();
         const panel = openQueue(f);
         findChild(panel, "contextQueueClear").activate();
         compare(f.queue.queue.length, 0);
         verify(!findChild(panel, "contextQueueClear").visible);
+        compare(f.shell.toasts.count, 1);
+        compare(f.shell.toasts.toastModel.get(0).toastText, "Queue cleared");
+        const undo = findChild(f.shell.toasts, "desktopToastAction");
+        compare(undo.text, "Undo");
+        mouseClick(undo);
+        compare(f.queue.queue.length, 3);
+        compare(f.shell.toasts.count, 0);
+    }
 
-        const g = createShell();
+    function test_the_queue_clears_and_comes_back_with_key_combinations() {
+        const f = createShell();
         keyClick(Qt.Key_C);
-        compare(g.queue.queue.length, 0);
-        compare(g.shell.toasts.toastModel.get(0).toastText, "Queue cleared");
+        keyClick(Qt.Key_Z, Qt.ControlModifier);
+        compare(f.queue.queue.length, 3);
+        compare(f.shell.toasts.count, 0);
+        keyClick(Qt.Key_Backspace, Qt.ControlModifier);
+        compare(f.queue.queue.length, 0);
+        compare(f.shell.toasts.count, 1);
+        // An empty queue has nothing to clear, so the first one can still come back.
+        keyClick(Qt.Key_Backspace, Qt.ControlModifier);
+        keyClick(Qt.Key_Z, Qt.ControlModifier);
+        compare(f.queue.queue.length, 3);
+        compare(f.shell.toasts.count, 0);
+    }
+
+    function test_the_message_goes_when_another_queue_begins() {
+        const f = createShell();
+        keyClick(Qt.Key_Backspace, Qt.ControlModifier);
+        compare(f.shell.toasts.count, 1);
+        f.controller.clearedQueue = null;
+        compare(f.shell.toasts.count, 0);
     }
 
     // ---- quick search ----
