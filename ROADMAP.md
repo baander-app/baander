@@ -153,10 +153,6 @@ Teredo answers stay admitted when their embedded IPv4 address is public.
 
 Open:
 
-- **Additional public origins.** The WebSocket handshake accepts `APP_URL` or
-  `app.websocket.allowed_origins` but does not derive its allowlist from
-  `AUTH_EXTRA_ORIGINS`. The bundle configurator needs a runtime origin policy; its
-  compile-time expression still receives the unresolved `csv:` placeholder.
 - **Features.** No server-side LAN discovery responder exists, so the search in the
   Qt desktop client (`BAANDER_DISCOVER`, UDP port 41234) finds nothing. A
   responder should answer within the clients' bounds and origin rules. Also separate work:

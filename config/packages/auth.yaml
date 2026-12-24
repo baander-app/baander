@@ -143,9 +143,10 @@ parameters:
     # name any of them. Passkeys use APP_URL's host as the relying party ID, and their
     # ceremonies accept the origins on that host or a subdomain of it. A request on a listed
     # origin gets that origin rendered into the web app page, its CSP and absolute API URLs;
-    # any other request gets APP_URL's. The WebSocket handshake accepts APP_URL's origin
-    # only (WebSocketOriginPolicy), not these. An entry that is not an absolute http or
-    # https URL stops the container from booting. Default: none.
+    # any other request gets APP_URL's. The WebSocket handshake accepts the listed origins
+    # too, unless app.websocket.allowed_origins names others (WebSocketOriginPolicy). An
+    # entry that is not an absolute http or https URL stops the container from booting.
+    # Default: none.
     env(AUTH_EXTRA_ORIGINS): ''
     auth.extra_origins: '%env(csv:AUTH_EXTRA_ORIGINS)%'
 

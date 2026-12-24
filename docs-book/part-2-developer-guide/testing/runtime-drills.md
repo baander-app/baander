@@ -165,8 +165,8 @@ fixtures use `https://baander.app` as their configured browser Origin even thoug
 they connect to the disposable server over loopback. Neither fixture bypasses the
 Origin check for local addresses.
 
-`app.websocket.allowed_origins` defaults to the origin of `APP_URL`. An explicit
-empty list denies every upgrade; additional entries must be serialized HTTP or
+`app.websocket.allowed_origins` defaults to the origin of `APP_URL` and those in
+`AUTH_EXTRA_ORIGINS`. An explicit empty list denies every upgrade; additional entries must be serialized HTTP or
 HTTPS origins and must agree with the API's CORS policy. External TLS proxies must
 omit credential queries from access logs and avoid raw-request error logging.
 The bundled nginx configurations apply that policy to exact `/api/ws` requests;

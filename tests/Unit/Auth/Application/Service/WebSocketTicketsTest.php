@@ -12,6 +12,7 @@ use App\Auth\Application\Port\WebSocketTicketStoreInterface;
 use App\Auth\Application\Port\WebSocketTokenStatusInterface;
 use App\Auth\Application\Service\WebSocketOriginPolicy;
 use App\Auth\Application\Service\WebSocketTickets;
+use App\Shared\Application\Http\PublicOrigins;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 
@@ -149,6 +150,6 @@ public function testCompanionTicketUsesADedicatedScopeAndSkipsUserTokenLookupOnR
             public function now(): \DateTimeImmutable { return $this->now; }
         };
 
-        return new WebSocketTickets($store, $tokens, new WebSocketOriginPolicy(self::ORIGIN), $clock);
+        return new WebSocketTickets($store, $tokens, new WebSocketOriginPolicy(new PublicOrigins(self::ORIGIN)), $clock);
     }
 }

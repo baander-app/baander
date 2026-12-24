@@ -22,13 +22,14 @@ final class WithWebSocketHandler implements Configurator
      *   method. Returns the authenticated user ID and the ID of the access token the request presented,
      *   both as strings, and the scopes that token is limited to, null when it acts with the user's full
      *   authority, on success, or null to reject. A missing authenticator rejects every handshake.
-     * @param list<string>|null $allowedOrigins Exact serialized Origin allowlist. Null and an empty list deny all origins.
+     * @param (\Closure(): list<string>)|null $allowedOrigins Returns the exact serialized Origin allowlist when a
+     *   handshake asks for it, so that the list can come from the environment. No closure and an empty list deny all origins.
      */
     public function __construct(
         private readonly AbstractWebSocketController $controller,
         private readonly CoWrapper $coWrapper,
         private readonly mixed $authenticator = null,
-        private readonly ?array $allowedOrigins = null,
+        private readonly ?\Closure $allowedOrigins = null,
     ) {}
 
     public function configure(Server $server): void
@@ -119,7 +120,7 @@ final class WithWebSocketHandler implements Configurator
      */
     private function validateOrigin(SwooleRequest $request): bool
     {
-        if ($this->allowedOrigins === null || $this->allowedOrigins === []) {
+        if ($this->allowedOrigins === null) {
             return false;
         }
 
@@ -140,7 +141,7 @@ final class WithWebSocketHandler implements Configurator
             $serialized .= ':' . $port;
         }
 
-        return $origin === $serialized && in_array($origin, $this->allowedOrigins, true);
+        return $origin === $serialized && in_array($origin, ($this->allowedOrigins)(), true);
     }
 
     private function validateHandshake(SwooleRequest $request): bool

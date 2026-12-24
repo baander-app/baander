@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace App\Auth\Application\Service;
 
+use App\Shared\Application\Http\PublicOrigins;
+
+/**
+ * The origins a page may open the WebSocket from: every public origin of the deployment, or the
+ * list the operator configured in its place.
+ */
 final readonly class WebSocketOriginPolicy
 {
     /** @var list<string> */
     private array $allowedOrigins;
 
-    /** @param list<string>|null $allowedOrigins Null derives the application origin; empty denies all. */
-    public function __construct(string $applicationUrl, ?array $allowedOrigins = null)
+    /** @param list<string>|null $allowedOrigins Null takes the public origins; empty denies all. */
+    public function __construct(PublicOrigins $publicOrigins, ?array $allowedOrigins = null)
     {
-        $this->allowedOrigins = $allowedOrigins ?? [self::applicationOrigin($applicationUrl)];
+        $this->allowedOrigins = $allowedOrigins ?? $publicOrigins->all;
         foreach ($this->allowedOrigins as $origin) {
             if (!self::isSerializedOrigin($origin)) {
                 throw new \InvalidArgumentException('WebSocket allowed origins must be serialized HTTP or HTTPS origins.');
@@ -31,22 +37,6 @@ final readonly class WebSocketOriginPolicy
         return $this->allowedOrigins;
     }
 
-    private static function applicationOrigin(string $url): string
-    {
-        $parts = parse_url($url);
-        if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])
-            || isset($parts['user']) || isset($parts['pass'])
-        ) {
-            throw new \InvalidArgumentException('Application URL must have an HTTP or HTTPS origin.');
-        }
-        $scheme = strtolower($parts['scheme']);
-        $port = $parts['port'] ?? null;
-        $suffix = $port === null || ($scheme === 'https' && $port === 443) || ($scheme === 'http' && $port === 80)
-            ? '' : ':' . $port;
-
-        return $scheme . '://' . strtolower($parts['host']) . $suffix;
-    }
-
     private static function isSerializedOrigin(string $origin): bool
     {
         if ($origin === '' || preg_match('/[\x00-\x20\x7f]/', $origin) === 1) {
@@ -58,6 +48,6 @@ final readonly class WebSocketOriginPolicy
             && in_array($parts['scheme'], ['https', 'http'], true)
             && !isset($parts['user']) && !isset($parts['pass'])
             && !isset($parts['path']) && !isset($parts['query']) && !isset($parts['fragment'])
-            && self::applicationOrigin($origin) === $origin;
+            && new PublicOrigins($origin)->primary === $origin;
     }
 }

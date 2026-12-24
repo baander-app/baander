@@ -27,6 +27,7 @@ use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator;
 use App\Auth\Infrastructure\Security\OAuth\OAuth2Authenticator;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Security\WsTicketAuthenticator;
@@ -59,7 +60,7 @@ final class DisabledUserAccessTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        static::getContainer()->set(WebSocketOriginPolicy::class, new WebSocketOriginPolicy('https://baander.app'));
+        static::getContainer()->set(WebSocketOriginPolicy::class, new WebSocketOriginPolicy(new PublicOrigins('https://baander.app')));
     }
 
     public function testDisablingEndsEverySessionWithinOneRequest(): void

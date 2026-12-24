@@ -212,7 +212,7 @@ final class WithWebSocketHandlerHandshakeTest extends TestCase
 
             return true;
         });
-        (new WithWebSocketHandler($controller, new CoWrapper(new ServicePoolContainer([]), new Swoole()), $authenticator, $origins))->configure($server);
+        (new WithWebSocketHandler($controller, new CoWrapper(new ServicePoolContainer([]), new Swoole()), $authenticator, $origins === null ? null : static fn(): array => $origins))->configure($server);
         self::assertNotNull($callback);
         $request = new Request();
         $request->fd = 17;

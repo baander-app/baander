@@ -185,13 +185,12 @@ services:
             $controller: '@App\Shared\Interface\Controller\WebSocketController'
             $coWrapper: '@SwooleBundle\SwooleBundle\Bridge\Symfony\Container\CoWrapper'
             $authenticator: '@App\Shared\Infrastructure\Security\WsTicketAuthenticator'
-            $allowedOrigins: '@=service("App\\Auth\\Application\\Service\\WebSocketOriginPolicy").allowedOrigins()'
+            $allowedOrigins: !closure ['@App\Auth\Application\Service\WebSocketOriginPolicy', 'allowedOrigins']
         tags:
             - { name: 'swoole_bundle.server_configurator' }
 
     App\Auth\Application\Service\WebSocketOriginPolicy:
         arguments:
-            $applicationUrl: '%env(APP_URL)%'
             $allowedOrigins: '%app.websocket.allowed_origins%'
 
     App\Auth\Application\Port\WebSocketTicketIssuerInterface:
