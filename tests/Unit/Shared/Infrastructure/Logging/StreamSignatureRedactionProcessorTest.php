@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Shared\Infrastructure\Logging;
 use App\Shared\Infrastructure\Logging\StreamSignatureRedactionProcessor;
 use Monolog\Level;
 use Monolog\LogRecord;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class StreamSignatureRedactionProcessorTest extends TestCase
@@ -107,6 +108,42 @@ final class StreamSignatureRedactionProcessorTest extends TestCase
         self::assertSame(['request' => ['uri' => 'https://baander.app' . $expected]], $redacted->context);
         self::assertSame(['url' => $expected], $redacted->extra);
         self::assertStringNotContainsString($ticket, json_encode($redacted->toArray(), JSON_THROW_ON_ERROR));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function subsonicSignIns(): iterable
+    {
+        yield 'a password' => ['p=hunter2%20&c=app', 'p=[redacted]&c=app'];
+        yield 'a password with characters that clients leave unencoded' => ["p=it's<me>&c=app", 'p=[redacted]&c=app'];
+        yield 'a salted token' => ['t=26719a1196d2a940705a59634eb18eab&s=c19b2d&id=1&sig=abc', 't=[redacted]&s=[redacted]&id=1&sig=[redacted]'];
+        yield 'an API key' => ['apiKey=key', 'apiKey=[redacted]'];
+    }
+
+    #[DataProvider('subsonicSignIns')]
+    public function testTheSignInOfASubsonicRequestIsRemovedWhereverItsUrlIsLogged(string $query, string $expected): void
+    {
+        $url = '/rest/stream.view?u=listener@baander.app&' . $query;
+        $raw = json_encode(['url' => $url, 'ip' => '127.0.0.1'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        $redacted = (new StreamSignatureRedactionProcessor())(new LogRecord(
+            new \DateTimeImmutable(),
+            'swoole.access_log',
+            Level::Info,
+            '127.0.0.1 - - "GET ' . $url . ' HTTP/1.1" 200 13',
+            ['request_uri' => 'https://baander.app' . $url, 'raw' => $raw],
+            ['url' => $url],
+        ));
+
+        $expected = '/rest/stream.view?u=listener@baander.app&' . $expected;
+        self::assertSame('127.0.0.1 - - "GET ' . $expected . ' HTTP/1.1" 200 13', $redacted->message);
+        self::assertSame(['request_uri' => 'https://baander.app' . $expected, 'raw' => '{"url":"' . $expected . '","ip":"127.0.0.1"}'], $redacted->context);
+        self::assertSame(['url' => $expected], $redacted->extra);
+    }
+
+    public function testShortParameterNamesOutsideTheSubsonicApiAreKept(): void
+    {
+        $record = new LogRecord(new \DateTimeImmutable(), 'app', Level::Debug, 'GET /api/search?p=2&s=title&t=album');
+
+        self::assertSame($record, (new StreamSignatureRedactionProcessor())($record));
     }
 
     public function testPercentEncodedCredentialNamesAreRedactedWithoutChangingOtherQueryParameters(): void
