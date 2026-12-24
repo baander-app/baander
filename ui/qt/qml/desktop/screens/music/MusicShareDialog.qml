@@ -17,7 +17,7 @@ Popup {
     readonly property alias busy: actions.busy
     readonly property string playlistPublicId: String(root.playlist.publicId || "")
     readonly property string ownerPublicId: String(root.playlist.ownerPublicId || "")
-    readonly property var collaboratorIds: root.playlist.collaboratorPublicIds || []
+    readonly property var collaborators: root.playlist.collaborators || []
 
     readonly property alias collaborativeSwitch: collaborativeSwitch
     readonly property alias collaboratorField: collaboratorField
@@ -130,7 +130,7 @@ Popup {
         }
 
         DesktopText {
-            visible: root.collaboratorIds.length === 0
+            visible: root.collaborators.length === 0
             text: "No collaborators yet."
             typeRole: DesktopTheme.text.bodySm
             color: DesktopTheme.color.mutedForeground
@@ -142,31 +142,44 @@ Popup {
 
             Repeater {
                 id: collaboratorRepeater
-                model: root.collaboratorIds
+                model: root.collaborators
 
                 delegate: Row {
-                    readonly property string collaboratorId: String(modelData)
+                    id: collaboratorRow
+                    readonly property string publicId: String(modelData.publicId)
+                    readonly property string name: String(modelData.name)
                     width: parent ? parent.width : 0
                     spacing: 8
 
-                    DesktopText {
+                    Column {
                         width: Math.max(0, parent.width - removeButton.width - 8)
                         anchors.verticalCenter: parent.verticalCenter
-                        text: collaboratorId
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.foreground
-                        elide: Text.ElideMiddle
+
+                        DesktopText {
+                            width: parent.width
+                            text: collaboratorRow.name
+                            typeRole: DesktopTheme.text.bodySm
+                            color: DesktopTheme.color.foreground
+                        }
+
+                        DesktopText {
+                            width: parent.width
+                            text: collaboratorRow.publicId
+                            typeRole: DesktopTheme.text.monoSm
+                            color: DesktopTheme.color.mutedForeground
+                            elide: Text.ElideMiddle
+                        }
                     }
 
                     DesktopIconButton {
                         id: removeButton
                         objectName: "musicShareRemoveCollaborator-" + index
                         iconName: "close"
-                        tooltip: "Remove " + collaboratorId
+                        tooltip: "Remove " + collaboratorRow.name
                         size: "iconXs"
                         variant: "ghost"
                         enabled: !root.busy
-                        onClicked: root.removeCollaborator(collaboratorId)
+                        onClicked: root.removeCollaborator(collaboratorRow.publicId)
                     }
                 }
             }

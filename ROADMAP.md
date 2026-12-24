@@ -986,10 +986,8 @@ stays open for its hardware checks. Open:
   preferences never get an initial read, the track keeps the panel tab and volume
   changes are unsaved. The admin bell's relative-time helper has no date fallback after
   30 days; consolidating it changes old rows.
-- **Gaps the feature pages found.** Player: no crossfade control. Playlists:
-  collaborators show public IDs, because the API returns no names. Destination rename
-  does not change the registered browser name. Podcast and audiobook libraries have no
-  scanner; both clients label the types as not scanned yet.
+- **Gaps the feature pages found.** The player has no crossfade control. Podcast and
+  audiobook libraries have no scanner; both clients label the types as not scanned yet.
 - **Website.** SVG marks inside `<img>` are unchecked in Firefox and Safari. The package
   inventory page waits for a per-package snapshot refreshed with the shipped images and
   a rule for Debian copyright-text license declarations. Hero text, search description

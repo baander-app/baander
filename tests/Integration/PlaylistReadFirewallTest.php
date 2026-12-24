@@ -168,7 +168,8 @@ final class PlaylistReadFirewallTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
         $data = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR)['data'];
         self::assertSame($this->owner->getPublicId()->toString(), $data['ownerPublicId']);
-        self::assertSame($actor === 'collaborator' ? [$this->actor->getPublicId()->toString()] : [], $data['collaboratorPublicIds']);
+        self::assertSame($this->expectedCollaborators($actor), $data['collaborators']);
+        self::assertSame(array_column($this->expectedCollaborators($actor), 'publicId'), $data['collaboratorPublicIds']);
         self::assertArrayNotHasKey('userId', $data);
         $expectedCount = $actor === 'admin' ? 2 : 1;
         self::assertSame($expectedCount, $data['songCount']);
@@ -200,8 +201,8 @@ final class PlaylistReadFirewallTest extends TestCase
     }
 
     /**
-     * The list holds the playlists the actor owns or collaborates on, each naming the owner
-     * and the collaborators by public id with the actor's own visible count: the owner and
+     * The list holds the playlists the actor owns or collaborates on, each with the owner's
+     * public id, the collaborators and the actor's own visible count: the owner and
      * the collaborator each count the one song of the library they read.
      */
     #[DataProvider('authenticatedActors')]
@@ -218,7 +219,8 @@ final class PlaylistReadFirewallTest extends TestCase
         }
         foreach ($data as $playlist) {
             self::assertSame($this->owner->getPublicId()->toString(), $playlist['ownerPublicId']);
-            self::assertSame($actor === 'collaborator' ? [$this->actor->getPublicId()->toString()] : [], $playlist['collaboratorPublicIds']);
+            self::assertSame($this->expectedCollaborators($actor), $playlist['collaborators']);
+            self::assertSame(array_column($this->expectedCollaborators($actor), 'publicId'), $playlist['collaboratorPublicIds']);
             self::assertSame(1, $playlist['songCount']);
             self::assertArrayNotHasKey('userId', $playlist);
         }
@@ -293,6 +295,14 @@ final class PlaylistReadFirewallTest extends TestCase
         $this->manager->clear();
         $entries = $this->manager->getRepository(PlaylistSongEntity::class)->findBy(['playlist' => $this->playlists['private']->getId()]);
         self::assertCount($expected, $entries);
+    }
+
+    /** @return list<array{publicId: string, name: string}> */
+    private function expectedCollaborators(string $actor): array
+    {
+        return $actor === 'collaborator'
+            ? [['publicId' => $this->actor->getPublicId()->toString(), 'name' => $this->actor->getName()]]
+            : [];
     }
 
     private function createUser(string $actor): UserEntity

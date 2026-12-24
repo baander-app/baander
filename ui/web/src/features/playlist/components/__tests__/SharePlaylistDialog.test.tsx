@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { customInstance } from '@/shared/api-client/axios-instance'
-import type { GetPlaylistShow200Data } from '@/shared/api-client/gen/endpoints'
+import type { GetPlaylistShow200Data, PlaylistCollaboratorResource } from '@/shared/api-client/gen/endpoints'
 import { render } from '../../../../../tests/test-utils'
 import { SharePlaylistDialog } from '../SharePlaylistDialog'
 
@@ -32,6 +32,7 @@ function playlist(overrides: Partial<GetPlaylistShow200Data> = {}): GetPlaylistS
     publicId: PLAYLIST,
     ownerPublicId: OWNER,
     collaboratorPublicIds: [],
+    collaborators: [],
     name: 'Road trip',
     description: null,
     isPublic: false,
@@ -42,6 +43,10 @@ function playlist(overrides: Partial<GetPlaylistShow200Data> = {}): GetPlaylistS
     songs: [],
     ...overrides,
   }
+}
+
+function sharedWith(...collaborators: PlaylistCollaboratorResource[]): Partial<GetPlaylistShow200Data> {
+  return { collaborators, collaboratorPublicIds: collaborators.map(({ publicId }) => publicId) }
 }
 
 function httpError(status: number, message: string): AxiosError {
@@ -77,9 +82,9 @@ function serve() {
       throw failure
     }
     const collaborator = collaboratorOf(url)
-    const others = (served.collaboratorPublicIds ?? []).filter((candidate) => candidate !== collaborator)
-    if (options.method === 'PUT') served = { ...served, collaboratorPublicIds: [...others, collaborator] }
-    if (options.method === 'DELETE') served = { ...served, collaboratorPublicIds: others }
+    const others = (served.collaborators ?? []).filter(({ publicId }) => publicId !== collaborator)
+    if (options.method === 'PUT') served = { ...served, ...sharedWith(...others, { publicId: collaborator, name: 'Newcomer' }) }
+    if (options.method === 'DELETE') served = { ...served, ...sharedWith(...others) }
 
     return undefined
   })
@@ -163,18 +168,19 @@ describe('SharePlaylistDialog', () => {
     await user.type(await within(dialog).findByRole('textbox', { name: 'Collaborator public id' }), NEWCOMER)
     await user.click(within(dialog).getByRole('button', { name: 'Add' }))
 
-    expect(await within(collaboratorList(dialog)).findByText(NEWCOMER)).toBeInTheDocument()
+    expect(await within(collaboratorList(dialog)).findByText('Newcomer')).toBeInTheDocument()
+    expect(within(collaboratorList(dialog)).getByText(NEWCOMER)).toBeInTheDocument()
     expect(requestsTo('PUT', `${PLAYLIST_URL}/collaborators/${NEWCOMER}`)).toHaveLength(1)
     expect(within(dialog).getByRole('textbox', { name: 'Collaborator public id' })).toHaveValue('')
     expect(within(dialog).queryByText('No collaborators yet.')).not.toBeInTheDocument()
   })
 
   it('removes a collaborator', async () => {
-    served = playlist({ collaboratorPublicIds: [COLLABORATOR] })
+    served = playlist(sharedWith({ publicId: COLLABORATOR, name: 'Ada' }))
     const { user, dialog } = await openDialog()
 
-    expect(await within(collaboratorList(dialog)).findByText(COLLABORATOR)).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: `Remove ${COLLABORATOR}` }))
+    expect(await within(collaboratorList(dialog)).findByText('Ada')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Remove Ada' }))
 
     await waitFor(() => expect(within(dialog).queryByText(COLLABORATOR)).not.toBeInTheDocument())
     expect(requestsTo('DELETE', `${PLAYLIST_URL}/collaborators/${COLLABORATOR}`)).toHaveLength(1)
@@ -182,7 +188,7 @@ describe('SharePlaylistDialog', () => {
   })
 
   it('shows the server’s message when the public id is unknown and leaves the list unchanged', async () => {
-    served = playlist({ collaboratorPublicIds: [COLLABORATOR] })
+    served = playlist(sharedWith({ publicId: COLLABORATOR, name: 'Ada' }))
     writeFailure = httpError(404, 'No user has the public id unknownPublicId000001.')
     const { user, dialog } = await openDialog()
 

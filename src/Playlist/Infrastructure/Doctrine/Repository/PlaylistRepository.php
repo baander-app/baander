@@ -10,6 +10,7 @@ use App\Playlist\Application\Exception\PlaylistWriteConflictException;
 use App\Playlist\Domain\Model\Playlist;
 use App\Playlist\Domain\Model\PlaylistPersistenceSnapshot;
 use App\Playlist\Domain\Model\PlaylistSong;
+use App\Playlist\Domain\ReadModel\PlaylistCollaborator;
 use App\Playlist\Domain\ReadModel\PlaylistReadView;
 use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Playlist\Infrastructure\Doctrine\Entity\PlaylistCollaboratorEntity;
@@ -200,7 +201,7 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
     }
 
     /**
-     * Runs the projection and completes each row with its collaborators' public ids and
+     * Runs the projection and completes each row with its collaborators and
      * the number of songs visible under the scope.
      *
      * @return list<PlaylistReadView>
@@ -228,7 +229,7 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
         }
 
         $playlistIds = array_map(static fn (array $row): Uuid => $row['id'], $rows);
-        $collaborators = $this->loadCollaboratorPublicIdsByPlaylist($playlistIds);
+        $collaborators = $this->loadCollaboratorsByPlaylist($playlistIds);
         if (!$scope->isUnrestricted()) {
             $visibleCounts = $this->countVisibleSongsByPlaylist($playlistIds, $scope);
             foreach ($rows as $index => $row) {
@@ -240,7 +241,7 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
             id: $row['id'],
             publicId: $row['publicId'],
             ownerPublicId: $row['ownerPublicId'],
-            collaboratorPublicIds: $collaborators[$row['id']->toString()] ?? [],
+            collaborators: $collaborators[$row['id']->toString()] ?? [],
             name: $row['name'],
             description: $row['description'],
             isPublic: $row['isPublic'],
@@ -254,16 +255,16 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
     }
 
     /**
-     * The collaborators' public ids of each playlist, oldest row first.
+     * The collaborators of each playlist, oldest row first.
      *
      * @param list<Uuid> $playlistIds
-     * @return array<string, list<PublicId>> playlist UUID => public ids; playlists without one are absent
+     * @return array<string, list<PlaylistCollaborator>> playlist UUID => collaborators; playlists without one are absent
      */
-    private function loadCollaboratorPublicIdsByPlaylist(array $playlistIds): array
+    private function loadCollaboratorsByPlaylist(array $playlistIds): array
     {
-        /** @var list<array{playlistId: Uuid, userPublicId: PublicId}> $rows */
+        /** @var list<array{playlistId: Uuid, publicId: PublicId, name: string}> $rows */
         $rows = $this->entityManager->createQueryBuilder()
-            ->select('shared.id AS playlistId', 'collaborator.publicId AS userPublicId')
+            ->select('shared.id AS playlistId', 'collaborator.publicId', 'collaborator.name')
             ->from(PlaylistCollaboratorEntity::class, 'c')
             ->innerJoin('c.playlist', 'shared')
             ->innerJoin('c.user', 'collaborator')
@@ -276,7 +277,7 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
 
         $byPlaylist = [];
         foreach ($rows as $row) {
-            $byPlaylist[$row['playlistId']->toString()][] = $row['userPublicId'];
+            $byPlaylist[$row['playlistId']->toString()][] = new PlaylistCollaborator($row['publicId'], $row['name']);
         }
 
         return $byPlaylist;

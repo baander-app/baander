@@ -298,7 +298,7 @@ describe('personal collection freshness', () => {
     let denied = false
     http.onGet('/api/playlists/mix').reply(() => denied
       ? [403, { message: 'No longer shared' }]
-      : [200, { data: { publicId: 'mix', name: 'Shared mix', ownerPublicId: 'owner', collaboratorPublicIds: ['friend'], songs: [] } }])
+      : [200, { data: { publicId: 'mix', name: 'Shared mix', ownerPublicId: 'owner', collaborators: [{ publicId: 'friend', name: 'Ada' }], songs: [] } }])
     const { client, coordinator, wrapper: Wrapper } = setup()
     render(<Wrapper><TestThemeProvider><MemoryRouter initialEntries={['/music/playlists/mix']}>
       <Routes><Route path="/music/playlists/:publicId" element={<><PlaylistDetailPage /><SharePlaylistDialog playlistPublicId="mix" /></>} /></Routes>

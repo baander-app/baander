@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Playlist\Interface\Resource;
 
+use App\Playlist\Domain\ReadModel\PlaylistCollaborator;
 use App\Playlist\Domain\ReadModel\PlaylistReadView;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Resource\AbstractResource;
@@ -36,6 +37,11 @@ use OpenApi\Spec as OA;
                 pattern: PublicId::SCHEMA_PATTERN,
             ),
         ),
+        'collaborators' => new OA\Schema(
+            description: 'The collaborators in the same order, with the names of their accounts',
+            type: 'array',
+            items: new OA\Schema(ref: PlaylistCollaboratorResource::class),
+        ),
         'name' => new OA\Schema(description: 'Playlist name', type: 'string'),
         'description' => new OA\Schema(
             description: 'Playlist description',
@@ -56,6 +62,7 @@ use OpenApi\Spec as OA;
         'publicId',
         'ownerPublicId',
         'collaboratorPublicIds',
+        'collaborators',
         'name',
         'isPublic',
         'isCollaborative',
@@ -75,9 +82,10 @@ final class PlaylistResource extends AbstractResource
             'publicId' => $source->getPublicId()->toString(),
             'ownerPublicId' => $source->getOwnerPublicId()->toString(),
             'collaboratorPublicIds' => array_map(
-                static fn ($publicId): string => $publicId->toString(),
-                $source->getCollaboratorPublicIds(),
+                static fn (PlaylistCollaborator $collaborator): string => $collaborator->publicId->toString(),
+                $source->getCollaborators(),
             ),
+            'collaborators' => PlaylistCollaboratorResource::collection($source->getCollaborators()),
             'name' => $source->getName(),
             'description' => $source->getDescription(),
             'isPublic' => $source->isPublic(),

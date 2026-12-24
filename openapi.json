@@ -25701,6 +25701,12 @@
                                                         "pattern": "^[0-9a-zA-Z_-]{21}$"
                                                     }
                                                 },
+                                                "collaborators": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/PlaylistCollaboratorResource"
+                                                    }
+                                                },
                                                 "name": {
                                                     "type": "string",
                                                     "example": "My Favorites"
@@ -48816,6 +48822,13 @@
                             "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
                     },
+                    "collaborators": {
+                        "type": "array",
+                        "description": "The collaborators in the same order, with the names of their accounts",
+                        "items": {
+                            "$ref": "#/components/schemas/PlaylistCollaboratorResource"
+                        }
+                    },
                     "name": {
                         "type": "string",
                         "description": "Playlist name"
@@ -48851,12 +48864,33 @@
                     "publicId",
                     "ownerPublicId",
                     "collaboratorPublicIds",
+                    "collaborators",
                     "name",
                     "isPublic",
                     "isCollaborative",
                     "isSmart",
                     "songCount",
                     "createdAt"
+                ]
+            },
+            "PlaylistCollaboratorResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "The collaborator's public id",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The name of the collaborator's account"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name"
                 ]
             },
             "CountrySubscriptionResource": {

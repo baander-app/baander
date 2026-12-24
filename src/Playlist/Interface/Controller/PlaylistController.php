@@ -26,6 +26,7 @@ use App\Playlist\Interface\Request\AddSongRequest;
 use App\Playlist\Interface\Request\CreatePlaylistRequest;
 use App\Playlist\Interface\Request\ReorderSongsRequest;
 use App\Playlist\Interface\Request\UpdatePlaylistRequest;
+use App\Playlist\Interface\Resource\PlaylistCollaboratorResource;
 use App\Playlist\Interface\Resource\PlaylistResource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -296,6 +297,10 @@ final class PlaylistController
                                             maxLength: PublicId::LENGTH,
                                             pattern: PublicId::SCHEMA_PATTERN,
                                         ),
+                                    ),
+                                    'collaborators' => new OA\Schema(
+                                        type: 'array',
+                                        items: new OA\Schema(ref: PlaylistCollaboratorResource::class),
                                     ),
                                     'name' => new OA\Schema(type: 'string', example: 'My Favorites'),
                                     'description' => new OA\Schema(

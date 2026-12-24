@@ -748,6 +748,8 @@
           "data.songs.length",
           "data.ownerPublicId",
           "data.collaboratorPublicIds",
+          "data.collaborators.publicId",
+          "data.collaborators.name",
           "data.isCollaborative",
           "data.isPublic",
           "data.isSmart",

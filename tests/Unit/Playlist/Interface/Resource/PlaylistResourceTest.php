@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Playlist\Interface\Resource;
 
+use App\Playlist\Domain\ReadModel\PlaylistCollaborator;
 use App\Playlist\Domain\ReadModel\PlaylistReadView;
 use App\Playlist\Interface\Resource\PlaylistResource;
 use App\Shared\Domain\Model\PublicId;
@@ -27,7 +28,7 @@ final class PlaylistResourceTest extends TestCase
             id: $id,
             publicId: $publicId,
             ownerPublicId: $owner,
-            collaboratorPublicIds: [$first, $second],
+            collaborators: [new PlaylistCollaborator($first, 'Ada'), new PlaylistCollaborator($second, 'Grace')],
             name: 'My Playlist',
             description: 'A great playlist',
             isPublic: true,
@@ -40,6 +41,10 @@ final class PlaylistResourceTest extends TestCase
             'publicId' => $publicId->toString(),
             'ownerPublicId' => $owner->toString(),
             'collaboratorPublicIds' => [$first->toString(), $second->toString()],
+            'collaborators' => [
+                ['publicId' => $first->toString(), 'name' => 'Ada'],
+                ['publicId' => $second->toString(), 'name' => 'Grace'],
+            ],
             'name' => 'My Playlist',
             'description' => 'A great playlist',
             'isPublic' => true,
@@ -64,6 +69,7 @@ final class PlaylistResourceTest extends TestCase
         $this->assertSame('Smart Mix', $result['name']);
         $this->assertNull($result['description']);
         $this->assertSame([], $result['collaboratorPublicIds']);
+        $this->assertSame([], $result['collaborators']);
         $this->assertSame(0, $result['songCount']);
     }
 
@@ -82,14 +88,14 @@ final class PlaylistResourceTest extends TestCase
     }
 
     /**
-     * @param list<PublicId> $collaboratorPublicIds
+     * @param list<PlaylistCollaborator> $collaborators
      * @param array<array-key, mixed> $smartRules
      */
     private function view(
         ?Uuid $id = null,
         ?PublicId $publicId = null,
         ?PublicId $ownerPublicId = null,
-        array $collaboratorPublicIds = [],
+        array $collaborators = [],
         string $name = 'Playlist',
         ?string $description = null,
         bool $isPublic = false,
@@ -105,7 +111,7 @@ final class PlaylistResourceTest extends TestCase
             id: $id ?? Uuid::v4(),
             publicId: $publicId ?? new PublicId(),
             ownerPublicId: $ownerPublicId ?? new PublicId(),
-            collaboratorPublicIds: $collaboratorPublicIds,
+            collaborators: $collaborators,
             name: $name,
             description: $description,
             isPublic: $isPublic,

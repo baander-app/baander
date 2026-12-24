@@ -9,20 +9,20 @@ use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 
 /**
- * A playlist as a viewer reads it: the owner and the collaborators by public id, and the
+ * A playlist as a viewer reads it: the owner by public id, the collaborators, and the
  * number of songs the viewer can see.
  */
 final readonly class PlaylistReadView
 {
     /**
-     * @param list<PublicId> $collaboratorPublicIds
+     * @param list<PlaylistCollaborator> $collaborators
      * @param array<array-key, mixed> $smartRules
      */
     public function __construct(
         private Uuid $id,
         private PublicId $publicId,
         private PublicId $ownerPublicId,
-        private array $collaboratorPublicIds,
+        private array $collaborators,
         private string $name,
         private ?string $description,
         private bool $isPublic,
@@ -50,10 +50,10 @@ final readonly class PlaylistReadView
         return $this->ownerPublicId;
     }
 
-    /** @return list<PublicId> */
-    public function getCollaboratorPublicIds(): array
+    /** @return list<PlaylistCollaborator> */
+    public function getCollaborators(): array
     {
-        return $this->collaboratorPublicIds;
+        return $this->collaborators;
     }
 
     public function getName(): string

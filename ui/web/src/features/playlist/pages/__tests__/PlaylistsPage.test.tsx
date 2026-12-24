@@ -33,6 +33,7 @@ function playlist(overrides: Partial<PlaylistResource>): PlaylistResource {
     publicId: 'playlistPublicId00001',
     ownerPublicId: VIEWER,
     collaboratorPublicIds: [],
+    collaborators: [],
     name: 'Mine',
     description: null,
     isPublic: false,
@@ -49,6 +50,7 @@ const THEIRS = playlist({
   publicId: 'playlistPublicId00002',
   ownerPublicId: FRIEND,
   collaboratorPublicIds: [VIEWER],
+  collaborators: [{ publicId: VIEWER, name: 'Viewer' }],
   name: 'Theirs',
 })
 

@@ -309,7 +309,7 @@ TestCase {
 
     function test_playlist_detail_playback_edit_share_add_remove_reorder_and_smart() {
         let playlist = {
-            publicId: "pl1", ownerPublicId: "viewer1", collaboratorPublicIds: ["user2"],
+            publicId: "pl1", ownerPublicId: "viewer1", collaboratorPublicIds: ["user2"], collaborators: [{ publicId: "user2", name: "Ada" }],
             name: "Road Trip", description: "Drive", isPublic: false, isCollaborative: false,
             isSmart: false, songCount: 3, revision: "rev0000000000001",
             songs: [
@@ -337,14 +337,14 @@ TestCase {
         };
         routes["PUT /api/playlists/pl1/collaborators/user3"] = function() {
             if (failCollaborator) return failure(403, "Only the owner may manage the collaborators of this playlist.");
-            if (playlist.collaboratorPublicIds.indexOf("user3") < 0) playlist.collaboratorPublicIds.push("user3");
+            playlist.collaborators.push({ publicId: "user3", name: "Grace" });
             return ok(null, 204);
         };
         routes["PUT /api/playlists/pl1/collaborators/user4"] = function() {
             return failure(403, "Only the owner may manage the collaborators of this playlist.");
         };
         routes["DELETE /api/playlists/pl1/collaborators/user2"] = function() {
-            playlist.collaboratorPublicIds = playlist.collaboratorPublicIds.filter(function(id) { return id !== "user2"; });
+            playlist.collaborators = playlist.collaborators.filter(function(collaborator) { return collaborator.publicId !== "user2"; });
             return ok(null, 204);
         };
         routes["DELETE /api/playlists/pl1/collaborators/viewer1"] = function() {
@@ -428,7 +428,8 @@ TestCase {
         wait(0);
         verify(page.shareDialog.opened);
         compare(page.shareDialog.ownerPublicId, "viewer1");
-        compare(page.shareDialog.collaboratorIds.length, 1);
+        compare(page.shareDialog.collaborators.length, 1);
+        compare(page.shareDialog.collaboratorRepeater.itemAt(0).name, "Ada");
         verify(!page.shareDialog.collaborativeSwitch.checked);
         page.shareDialog.collaborativeSwitch.toggle();
         tryVerify(() => page.playlist.isCollaborative === true);
@@ -442,10 +443,10 @@ TestCase {
         tryCompare(page.shareDialog, "errorMessage", "Enter a collaborator public id.");
         page.shareDialog.newCollaborator = "user3";
         page.shareDialog.addCollaborator();
-        tryVerify(() => page.shareDialog.collaboratorIds.length === 2);
+        tryVerify(() => page.shareDialog.collaborators.length === 2);
         verify(api.lastRequest("PUT", "/api/playlists/pl1/collaborators/user3") !== null);
         page.shareDialog.removeCollaborator("user2");
-        tryVerify(() => page.shareDialog.collaboratorIds.length === 1);
+        tryVerify(() => page.shareDialog.collaborators.length === 1);
         verify(api.lastRequest("DELETE", "/api/playlists/pl1/collaborators/user2") !== null);
         failCollaborator = true;
         page.shareDialog.newCollaborator = "user4";

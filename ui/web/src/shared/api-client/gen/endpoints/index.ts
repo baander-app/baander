@@ -8183,6 +8183,18 @@ export interface PartyPendingInvitationResource {
   invitedAt: string;
 }
 
+export interface PlaylistCollaboratorResource {
+  /**
+     * The collaborator's public id
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /** The name of the collaborator's account */
+  name: string;
+}
+
 export interface PlaylistResource {
   /**
      * Public identifier
@@ -8205,6 +8217,8 @@ export interface PlaylistResource {
      * @items.pattern ^[0-9a-zA-Z_-]{21}$
      */
   collaboratorPublicIds: string[];
+  /** The collaborators in the same order, with the names of their accounts */
+  collaborators: PlaylistCollaboratorResource[];
   /** Playlist name */
   name: string;
   /**
@@ -13689,6 +13703,7 @@ export type GetPlaylistShow200Data = {
      * @items.pattern ^[0-9a-zA-Z_-]{21}$
      */
   collaboratorPublicIds?: string[];
+  collaborators?: PlaylistCollaboratorResource[];
   name?: string;
   /** @nullable */
   description?: string | null;

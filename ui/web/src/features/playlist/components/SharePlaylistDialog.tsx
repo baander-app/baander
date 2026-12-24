@@ -7,6 +7,7 @@ import { useGetPlaylistShow } from '@/shared/api-client/gen/endpoints'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 import { Button } from '@/shared/components/ui/button'
+import { ContentText } from '@/shared/typography'
 import { Input } from '@/shared/components/ui/input'
 import { Switch } from '@/shared/components/ui/switch'
 import { textRole } from '@/shared/theme'
@@ -83,7 +84,21 @@ const CollaboratorItem = styled.li`
   padding: 0.25rem 0 0.25rem 0.5rem;
 `
 
+const CollaboratorIdentity = styled.div`
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+`
+
+const CollaboratorName = styled(ContentText)`
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`
+
 const EmptyText = styled.p`
+  margin: 0;
   ${textRole('body-sm')}
   color: var(--color-muted-foreground);
 `
@@ -99,6 +114,7 @@ const AddInput = styled(Input)`
 `
 
 const ErrorText = styled.p`
+  margin: 0;
   ${textRole('caption')}
   color: var(--color-destructive);
 `
@@ -160,7 +176,7 @@ function SharePlaylistForm({ playlistPublicId }: SharePlaylistDialogProps) {
   if (denied || (data !== undefined && !playlist)) return <p>This playlist is no longer available.</p>
   if (!playlist) return null
 
-  const collaborators = playlist.collaboratorPublicIds ?? []
+  const collaborators = playlist.collaborators ?? []
   const busy = update.isPending || addCollaborator.isPending || removeCollaborator.isPending
   const candidate = newCollaborator.trim()
 
@@ -192,16 +208,19 @@ function SharePlaylistForm({ playlistPublicId }: SharePlaylistDialogProps) {
           <EmptyText>No collaborators yet.</EmptyText>
         ) : (
           <CollaboratorList aria-label="Collaborators">
-            {collaborators.map((collaborator) => (
-              <CollaboratorItem key={collaborator}>
-                <PublicId>{collaborator}</PublicId>
+            {collaborators.map(({ publicId, name }) => (
+              <CollaboratorItem key={publicId}>
+                <CollaboratorIdentity>
+                  <CollaboratorName textRole="body-sm" text={name} title={name} />
+                  <PublicId>{publicId}</PublicId>
+                </CollaboratorIdentity>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Remove ${collaborator}`}
+                  aria-label={`Remove ${name}`}
                   disabled={busy}
-                  onClick={() => removeCollaborator.mutate({ publicId: playlistPublicId, userPublicId: collaborator })}
+                  onClick={() => removeCollaborator.mutate({ publicId: playlistPublicId, userPublicId: publicId })}
                 >
                   <X size={14} />
                 </Button>
