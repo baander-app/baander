@@ -47,7 +47,7 @@ the application's logging stack.
 
 The application test environment also differs from the affected environments.
 Its Monolog handlers are null handlers, while development and production configure
-stream handlers ([monolog.yaml](../../../config/packages/monolog.yaml), lines 42–81 and 98–125).
+stream handlers ([monolog.yaml](../../../config/packages/monolog.yaml), under `when@dev` and `when@prod`).
 Even the production OAuth test kernel replaces the `stdout`, `security` and
 `messenger` handlers with `NullHandler`
 ([ProductionOAuthKernel.php](../../../tests/Fixtures/Auth/ProductionOAuthKernel.php), lines 71–75).

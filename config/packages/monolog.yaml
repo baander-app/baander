@@ -42,17 +42,19 @@ when@dev:
                 level: warning
                 channels: [ '!event' ]
                 formatter: App\Shared\Infrastructure\Logging\EscapingLineFormatter
+            # The console and the stream below both write to stderr. A record the console takes,
+            # by the command's verbosity, ends here; the files above already have it.
+            console:
+                type: console
+                bubble: false
+                channels: [ '!event', '!deprecation' ]
+                formatter: App\Shared\Infrastructure\Logging\ConsoleLineFormatter
             stdout:
                 type: stream
                 path: php://stderr
                 level: debug
                 channels: [ '!event' ]
                 formatter: App\Shared\Infrastructure\Logging\EscapingLineFormatter
-            console:
-                type: console
-                process_psr_3_messages: false
-                channels: [ '!event', '!deprecation' ]
-                formatter: App\Shared\Infrastructure\Logging\ConsoleLineFormatter
             deprecation:
                 type: stream
                 channels: [ deprecation ]
@@ -88,17 +90,19 @@ when@prod:
                 level: warning
                 channels: [ '!event' ]
                 formatter: App\Shared\Infrastructure\Logging\EscapingJsonFormatter
+            # The console and the stream below both write to stderr. A record the console takes,
+            # by the command's verbosity, ends here; the files above already have it.
+            console:
+                type: console
+                bubble: false
+                channels: [ '!event', '!deprecation' ]
+                formatter: App\Shared\Infrastructure\Logging\ConsoleJsonFormatter
             stdout:
                 type: stream
                 path: php://stderr
                 level: info
                 channels: [ '!event' ]
                 formatter: App\Shared\Infrastructure\Logging\EscapingJsonFormatter
-            console:
-                type: console
-                process_psr_3_messages: false
-                channels: [ '!event', '!deprecation' ]
-                formatter: App\Shared\Infrastructure\Logging\ConsoleJsonFormatter
             deprecation:
                 type: stream
                 channels: [ deprecation ]

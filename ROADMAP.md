@@ -706,9 +706,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   timing, and whether 64 MiB covers real final collections.
 - **Log agent without the in-memory tier.** On hosts with less than 8 GiB each record is a
   commit of its own and costs about 109 KB of writes. A small tier there would batch them.
-- **Warnings logged twice.** `messenger:consume` and the `app:serve` master process may
-  write each warning twice to the container stream, once through `stdout` and once
-  through `console`. Inferred from the configuration; no preview checked them.
 - **A PostgreSQL that hangs.** A Swoole worker's PostgreSQL I/O does not yield, and
   nothing ends a query sent to a PostgreSQL that keeps its connections open and stops
   working, such as a paused container. Each web worker that queries it waits until it
