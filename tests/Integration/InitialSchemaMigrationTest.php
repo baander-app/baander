@@ -107,8 +107,8 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-                self::assertSame(0, $this->migrate($factory));
-        self::assertSame(['DoctrineMigrations\\Version20261223210000'], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
+        self::assertSame(0, $this->migrate($factory));
+        self::assertSame(['DoctrineMigrations\\Version20261223210000', 'DoctrineMigrations\\Version20261224160000'], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(145, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
@@ -228,6 +228,7 @@ final class InitialSchemaMigrationTest extends TestCase
             ['01a26b47-f78b-7f57-b360-5b8b5a6a64e9', '* * * * *', 'App\\Auth\\Application\\Command\\User\\DisableExpiredGuestAccountsCommand', [], null],
             ['01a26cc6-149d-7017-9a53-d08aaa81235b', '45 4 * * *', 'App\\Party\\Application\\Command\\PurgeEndedPartiesCommand', [], '04:45:00'],
             ['01a285ac-0b7d-76db-abde-c9d9c202593f', '*/15 * * * *', 'App\\Download\\Application\\Command\\PurgeDownloadsCommand', [], null],
+            ['01a2a8b0-f1fd-76e0-9085-5aac45560934', '*/15 * * * *', 'App\\Radio\\Application\\Command\\SyncDueRadioCountriesCommand', [], null],
         ];
         self::assertCount(count($expected), $jobs);
         foreach ($jobs as $index => $job) {
@@ -241,7 +242,9 @@ final class InitialSchemaMigrationTest extends TestCase
             self::assertSame(0, (int) $job['run_count']);
             self::assertNull($job['last_run_at']);
             self::assertNull($job['evaluated_through']);
-            self::assertSame($jobs[0]['created_at'], $job['created_at'], 'All jobs share one clock sample.');
+            if ($command !== 'App\\Radio\\Application\\Command\\SyncDueRadioCountriesCommand') {
+                self::assertSame($jobs[0]['created_at'], $job['created_at'], 'The jobs of the initial migration share one clock sample.');
+            }
             self::assertSame($job['created_at'], $job['updated_at']);
             self::assertSame($job['created_at'], $job['recovery_after']);
             self::assertMatchesRegularExpression('/^[A-Za-z0-9_-]{21}$/D', $job['public_id']);
@@ -265,7 +268,11 @@ final class InitialSchemaMigrationTest extends TestCase
         }
         self::assertSame(count($expected), array_column($jobs, 'public_id') |> array_unique(...) |> count(...));
         self::assertSame(count($expected), array_column($jobs, 'revision') |> array_unique(...) |> count(...));
-        self::assertSame(0, (int) $this->connection->fetchOne("SELECT count(*) FROM query_change_inbox WHERE family = 'admin-jobs'"));
+        self::assertSame(
+            1,
+            (int) $this->connection->fetchOne("SELECT count(*) FROM query_change_inbox WHERE family = 'admin-jobs'"),
+            'The initial migration seeds its jobs before it creates the triggers; a job of a later migration is captured.',
+        );
         self::assertSame('O', $this->connection->fetchOne("SELECT tgenabled FROM pg_trigger WHERE tgrelid = 'scheduled_jobs'::regclass AND tgname = 'query_capture_insert'"));
     }
 

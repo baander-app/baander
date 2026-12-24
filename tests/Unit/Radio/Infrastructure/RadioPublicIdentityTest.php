@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Radio\Infrastructure;
 use App\Radio\Application\Port\StationSyncPortInterface;
 use App\Radio\Domain\Model\RadioSource\RadioSource;
 use App\Radio\Domain\Model\RadioStation\RadioStation;
+use App\Radio\Domain\Repository\CountrySubscription\CountrySubscriptionRepositoryInterface;
 use App\Radio\Domain\Repository\RadioSource\RadioSourceRepositoryInterface;
 use App\Radio\Domain\Repository\RadioStation\RadioStationRepositoryInterface;
 use App\Radio\Domain\ValueObject\SyncConfig;
@@ -27,7 +28,12 @@ final class RadioPublicIdentityTest extends TestCase
         $stations->expects(self::once())->method('findByPublicId')->with($station->getPublicId())->willReturn($station);
         $sources = $this->createMock(RadioSourceRepositoryInterface::class);
         $sources->expects(self::once())->method('find')->with($source->getId())->willReturn($source);
-        $service = new RadioStationService($stations, $sources, $this->createStub(StationSyncPortInterface::class));
+        $service = new RadioStationService(
+            $stations,
+            $sources,
+            $this->createStub(StationSyncPortInterface::class),
+            $this->createStub(CountrySubscriptionRepositoryInterface::class),
+        );
 
         $view = $service->listStations(null, null, [], 50, 0)->stations[0];
 

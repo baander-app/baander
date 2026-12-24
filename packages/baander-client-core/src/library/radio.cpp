@@ -10,6 +10,7 @@
 #include <cmath>
 #include <map>
 #include <ranges>
+#include <set>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -80,10 +81,18 @@ ResourceState RadioCountries::state() const
 {
     const ResourceState &subscriptions = subscriptions_.state();
     std::map<std::string, Json> sources;
-    Json codes = Json::array();
+    std::set<std::string> fetched;
     for (const Json &subscription : subscriptions.rows) {
         const std::string code = codeOf(subscription, "countryCode");
-        if (!code.empty() && sources.emplace(code, subscription["sourceId"]).second) codes.append(code);
+        if (!subscription["lastSyncedAt"].string().empty()) fetched.insert(code);
+    }
+    Json codes = Json::array();
+    Json awaited = Json::array();
+    for (const Json &subscription : subscriptions.rows) {
+        const std::string code = codeOf(subscription, "countryCode");
+        if (code.empty() || !sources.emplace(code, subscription["sourceId"]).second) continue;
+        codes.append(code);
+        if (!fetched.contains(code)) awaited.append(code);
     }
 
     ResourceState state = countries_.state();
@@ -103,6 +112,7 @@ ResourceState RadioCountries::state() const
     });
     state.value = Json::object({
         {"subscribed", std::move(codes)},
+        {"awaited", std::move(awaited)},
         {"subscriptionsKnown", !subscriptions.loading && !subscriptions.failure},
         {"subscriptionsFailure", subscriptions.failure ? subscriptions.failure->message : ""},
     });

@@ -135,7 +135,7 @@ PostgreSQL through the connection pooler. Every update therefore applies the
 pending migrations of the new code; they may contain data transformations or index
 additions. Test databases belong to the separate disposable test coordinator.
 
-The migration `Version20261223210000` creates the whole schema and its scheduled jobs in an
+The migration `Version20261223210000` creates the whole schema and its first scheduled jobs in an
 empty database, in one transaction, and cannot be downgraded. Later schema changes
 arrive as further migrations in `migrations/`. They run in timestamp order after it,
 and a repeat run leaves no pending work.

@@ -21,7 +21,7 @@ All aggregates follow the state-object pattern: each keeps its fields in a `*Sta
 | Model | Purpose |
 |-------|---------|
 | `Stream` | A single stream URL/codec within a station |
-| `SyncConfig` | Configuration for a station sync run |
+| `SyncConfig` | A source's sync URL, cron schedule and provider configuration; `isDue()` tells whether the schedule has passed since a given sync |
 
 ## Commands & Handlers
 
@@ -29,7 +29,8 @@ All aggregates follow the state-object pattern: each keeps its fields in a `*Sta
 |---------|---------|---------|
 | `SubscribeCountryCommand` | `SubscribeCountryHandler` | Subscribe a user to a country's stations |
 | `UnsubscribeCountryCommand` | `UnsubscribeCountryHandler` | Remove a country subscription |
-| `SyncCountryStationsCommand` | `SyncCountryStationsHandler` | Sync stations for a subscribed country |
+| `SyncCountryStationsCommand` | `SyncCountryStationsHandler` | Sync stations for a country and record the time on its subscriptions |
+| `SyncDueRadioCountriesCommand` | `SyncDueRadioCountriesHandler` | Queue `SyncCountryStationsCommand` for each subscribed country whose source is due |
 | `StartRadioCommand` | `StartRadioHandler` | Start a radio playback session |
 | `StopRadioCommand` | `StopRadioHandler` | Stop the active radio session |
 | `StarStationCommand` | `StarStationHandler` | Star a station |
@@ -44,7 +45,7 @@ All aggregates follow the state-object pattern: each keeps its fields in a `*Sta
 | `RadioSourceRepositoryInterface` | Domain repository contract for `RadioSource` persistence and queries | `RadioSourceDoctrineRepository` |
 | `RadioSessionRepositoryInterface` | Domain repository contract for `RadioSession` persistence and queries | `RadioSessionDoctrineRepository` |
 | `StarredStationRepositoryInterface` | Domain repository contract for `StarredStation` persistence and queries | `StarredStationDoctrineRepository` |
-| `CountrySubscriptionPortInterface` | Country subscription lifecycle (subscribe, unsubscribe, query) | `CountrySubscriptionService` |
+| `CountrySubscriptionPortInterface` | Country subscription lifecycle (subscribe, unsubscribe, query) and the queueing of due syncs | `CountrySubscriptionService` |
 | `RadioStationPortInterface` | Station lookup and listing | `RadioStationService` |
 | `RadioSourcePortInterface` | Radio source CRUD | `RadioSourceService` |
 | `RadioSessionPortInterface` | Playback session lifecycle (start, stop, query) | `RadioSessionService` |
@@ -79,6 +80,16 @@ All endpoints are prefixed with `/api`.
 | POST | `/api/radio/subscriptions/{countryCode}/refresh` | Refresh stations for a subscription |
 
 `POST /api/radio/subscriptions` without `sourceId` uses the first active source; when no source is active, `CountrySubscriptionService` creates the default IPRD source. It answers `201` with the subscription under `data`, in the shape the list returns, and `409` when the user already subscribes to that country from that source.
+
+### Station syncs
+
+A country's stations are fetched by `SyncCountryStationsCommand`, which three things queue:
+
+- The first subscription to a country from a source. A later subscriber takes over the time of the country's last sync, and nothing is queued.
+- `POST /api/radio/subscriptions/{countryCode}/refresh`.
+- The scheduled job **Sync radio stations**, which runs `SyncDueRadioCountriesCommand` every 15 minutes. It queues each subscribed country of an active source once, when the source's `syncSchedule` has come due since the country's last sync. A source without a schedule is left out.
+
+A successful sync sets `lastSyncedAt` on every subscription to the country from that source. A failed one leaves it unchanged, so the next run of the job queues the country again.
 
 ### Radio Session
 
@@ -124,6 +135,7 @@ The station list pages by `limit` and `offset`, with a `limit` of at most 500 (`
 |-----------|---------|---------|
 | Depends on | Shared | `Uuid`, `PublicId`, `AbstractDomainEvent`, `ApiResponsesTrait` |
 | Depends on | Auth | `AuthenticatedUserIdentityInterface` for authenticated user resolution |
+| Depends on | Scheduler | `SyncDueRadioCountriesCommand` implements `SchedulableCommandInterface` |
 | Depended on by | None | No context imports Radio. Activity's `ActivityIdentityProjection` and Shared's `WebSocketIdentityLookup` read user public IDs with their own SQL, not through `RadioPublicIdentityInterface` |
 
 ## Infrastructure

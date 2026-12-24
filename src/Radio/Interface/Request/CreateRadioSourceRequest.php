@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Radio\Interface\Request;
 
+use Cron\CronExpression;
 use OpenApi\Spec as OA;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[OA\Schema(
     type: 'object',
@@ -19,6 +21,7 @@ use Symfony\Component\Validator\Constraints as Assert;
             default: new \stdClass(),
         ),
         'syncSchedule' => new OA\Schema(
+            description: 'Cron expression of the scheduled sync, kept to within 15 minutes; without one the source is only synced on request.',
             type: 'string',
             nullable: true,
             default: null,
@@ -46,5 +49,13 @@ final readonly class CreateRadioSourceRequest
 
         public ?string $syncSchedule = null,
     ) {
+    }
+
+    #[Assert\Callback]
+    public function validateSchedule(ExecutionContextInterface $context): void
+    {
+        if ($this->syncSchedule !== null && !CronExpression::isValidExpression($this->syncSchedule)) {
+            $context->buildViolation('This value is not a cron expression.')->atPath('syncSchedule')->addViolation();
+        }
     }
 }

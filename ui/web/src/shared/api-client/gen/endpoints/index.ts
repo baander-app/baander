@@ -2077,7 +2077,10 @@ export interface CreateRadioSourceRequest {
   type: string;
   syncUrl: string;
   syncConfig?: CreateRadioSourceRequestSyncConfig;
-  /** @nullable */
+  /**
+     * Cron expression of the scheduled sync, kept to within 15 minutes; without one the source is only synced on request.
+     * @nullable
+     */
   syncSchedule?: string | null;
 }
 
@@ -47853,6 +47856,7 @@ export const getPostRadioSubscriptionSubscribeUrl = () => {
 }
 
 /**
+ * The first subscription to a country from a source also queues the fetch of its stations, which a live change of the `radio` family announces.
  * @summary Subscribe to a country
  */
 export const postRadioSubscriptionSubscribe = async (postRadioSubscriptionSubscribeBody: PostRadioSubscriptionSubscribeBody, options?: Parameters<typeof customInstance>[1]): Promise<PostRadioSubscriptionSubscribe201> => {
@@ -47904,7 +47908,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostRadioSubscriptionSubscribeMutationError = ErrorType<ApiError | ValidationError>
     export type PostRadioSubscriptionSubscribeMutationVariables = {data: BodyType<PostRadioSubscriptionSubscribeBody>}
 
-    /** @summary Subscribe to a country */
+    /**
+ * The first subscription to a country from a source also queues the fetch of its stations, which a live change of the `radio` family announces.
+ * @summary Subscribe to a country
+ */
 export const usePostRadioSubscriptionSubscribe = <TError = ErrorType<ApiError | ValidationError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postRadioSubscriptionSubscribe>>, TError,PostRadioSubscriptionSubscribeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<

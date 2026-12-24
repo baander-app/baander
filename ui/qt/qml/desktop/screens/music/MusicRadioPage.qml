@@ -36,8 +36,8 @@ FocusScope {
         const wanted = root.countryFilter.trim().toLowerCase();
         return countriesRead.rows.filter(country => [country.name, country.code].some(text => String(text || "").toLowerCase().includes(wanted)));
     }
-    /** `subscribed`, `subscriptionsKnown` and `subscriptionsFailure`. */
-    readonly property var subscriptions: countriesRead.value || ({ subscribed: [], subscriptionsKnown: false, subscriptionsFailure: "" })
+    /** `subscribed`, `awaited`, `subscriptionsKnown` and `subscriptionsFailure`. */
+    readonly property var subscriptions: countriesRead.value || ({ subscribed: [], awaited: [], subscriptionsKnown: false, subscriptionsFailure: "" })
     readonly property var subscribedCodes: root.subscriptions.subscribed
     readonly property var starredIds: starredRead.rows.map(row => row.stationId)
     readonly property alias subscribing: subscriptionActions.busy
@@ -414,7 +414,8 @@ FocusScope {
                 anchors.centerIn: parent
                 width: Math.min(420, parent.width)
                 visible: !stations.loading && stations.errorMessage.length === 0 && stations.rows.length === 0
-                title: "No stations found."
+                title: root.subscriptions.awaited.includes(root.stationCountry)
+                    ? "The server has not fetched this country's stations yet." : "No stations found."
             }
 
             RadioStationList {

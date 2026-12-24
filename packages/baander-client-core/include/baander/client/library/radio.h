@@ -34,7 +34,7 @@ public:
      * The rows have the subscribed countries first and then those with the most stations. Each has its `code`
      * in capitals, `stationsText`, `subscribed`, and the `sourceId` of its subscription.
      *
-     * The value has the `subscribed` codes. When only the subscriptions have failed, `subscriptionsFailure` says
+     * The value has the `subscribed` codes, and as `awaited` those whose stations the server has not fetched yet. When only the subscriptions have failed, `subscriptionsFailure` says
      * why, `subscriptionsKnown` is false and the countries are there all the same.
      */
     ResourceState state() const;

@@ -124,7 +124,15 @@ TEST_CASE_FIXTURE(CountriesFixture, "subscribed countries come first, then those
     CHECK(codes() == "+DK-SE-FI-NO");
     CHECK(state.rows[0]["sourceId"] == Json("s1"));
     CHECK(state.rows[0]["stationsText"] == Json("1 station"));
-    CHECK(state.value == json(R"({"subscribed": ["DK"], "subscriptionsKnown": true, "subscriptionsFailure": ""})"));
+    CHECK(state.value == json(R"({"subscribed": ["DK"], "awaited": ["DK"], "subscriptionsKnown": true, "subscriptionsFailure": ""})"));
+}
+
+TEST_CASE_FIXTURE(CountriesFixture, "a country's stations are awaited until one of its subscriptions has a sync")
+{
+    open("/api/radio/countries").answer(200, list);
+    open("/api/radio/subscriptions").answer(200, json(R"({"data": [{"countryCode": "DK", "sourceId": "s1", "lastSyncedAt": null},
+        {"countryCode": "dk", "sourceId": "s2", "lastSyncedAt": "2026-12-24T12:00:00+00:00"}, {"countryCode": "FI", "sourceId": "s1", "lastSyncedAt": null}]})"));
+    CHECK(countries.state().value["awaited"] == json(R"(["FI"])"));
 }
 
 TEST_CASE_FIXTURE(CountriesFixture, "the countries are there without the subscriptions, which are read again alone")

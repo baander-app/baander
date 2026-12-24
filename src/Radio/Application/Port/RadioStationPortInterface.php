@@ -33,7 +33,7 @@ interface RadioStationPortInterface
     public function getStation(Uuid $stationId): array;
 
     /**
-     * Sync stations for a country from a source.
+     * Sync stations for a country from a source, and record the time on its subscriptions.
      *
      * @return int Number of stations synced
      */

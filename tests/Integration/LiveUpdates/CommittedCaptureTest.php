@@ -93,9 +93,10 @@ final class CommittedCaptureTest extends TestCase
         self::assertSame('timestamp with time zone', $this->observer->fetchOne("SELECT data_type FROM information_schema.columns WHERE table_schema = :schema AND table_name = 'query_change_inbox' AND column_name = 'created_at'", ['schema' => $this->schema]));
     }
 
-    public function testScheduledJobInsertIsCapturedAfterMigrationSeeds(): void
+    public function testScheduledJobInsertIsCaptured(): void
     {
-        self::assertSame(0, $this->pendingCount());
+        // A migration that adds a job to an installation is captured like any other insert.
+        $this->clearInbox();
         $this->writer->executeStatement(<<<'SQL'
             INSERT INTO scheduled_jobs (
                 id, public_id, revision, name, expression, job_type, command, status,

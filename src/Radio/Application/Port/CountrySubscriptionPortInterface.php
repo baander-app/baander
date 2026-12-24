@@ -22,6 +22,9 @@ interface CountrySubscriptionPortInterface
     public function listSubscribedCountryCodes(): array;
 
     /**
+     * Subscribes the user, and queues the country's first station sync when nobody has synced it
+     * from that source yet.
+     *
      * @return array<string, mixed>
      *
      * @throws ConflictException when the user already subscribes to the country from that source
@@ -29,6 +32,14 @@ interface CountrySubscriptionPortInterface
     public function subscribe(Uuid $userId, ?Uuid $sourceId, string $countryCode): array;
 
     public function unsubscribe(Uuid $userId, Uuid $sourceId, string $countryCode): void;
+
+    /**
+     * Queues the station sync of each subscribed country of an active source whose schedule has
+     * come due since the country's last sync.
+     *
+     * @return int the number of countries queued
+     */
+    public function queueDueSyncs(): int;
 
     /**
      * @return list<array<string, mixed>>

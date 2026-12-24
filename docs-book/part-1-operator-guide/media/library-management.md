@@ -166,7 +166,7 @@ An AVI file that embeds a text subtitle file loses that subtitle track: FFmpeg r
 
 ## Cover Art Extraction
 
-After scanning a music library, extract embedded cover art from audio files:
+A scan queues the extraction of the cover art embedded in the audio files of each album that has no cover yet. To queue it again for every album that still lacks one:
 
 ```bash
 dc exec web php bin/console app:album:extract-covers

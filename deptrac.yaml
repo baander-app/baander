@@ -2662,6 +2662,7 @@ deptrac:
     'Radio Application':
       - Core
       - 'Radio Domain'
+      - 'Scheduler Schedulable Contract'
       - 'Shared Domain'
       - 'Shared Application'
 

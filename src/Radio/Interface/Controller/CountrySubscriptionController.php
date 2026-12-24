@@ -87,6 +87,7 @@ final class CountrySubscriptionController
     #[OA\Operation\Post(
         path: '/api/radio/subscriptions',
         summary: 'Subscribe to a country',
+        description: 'The first subscription to a country from a source also queues the fetch of its stations, which a live change of the `radio` family announces.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType\Json(

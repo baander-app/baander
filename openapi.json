@@ -26778,6 +26778,7 @@
                     "Radio - Country Subscriptions"
                 ],
                 "summary": "Subscribe to a country",
+                "description": "The first subscription to a country from a source also queues the fetch of its stations, which a live change of the `radio` family announces.",
                 "operationId": "post_radio_subscription_subscribe",
                 "requestBody": {
                     "content": {
@@ -40849,6 +40850,7 @@
                     },
                     "syncSchedule": {
                         "type": "string",
+                        "description": "Cron expression of the scheduled sync, kept to within 15 minutes; without one the source is only synced on request.",
                         "nullable": true,
                         "default": null
                     }

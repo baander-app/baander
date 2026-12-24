@@ -967,14 +967,12 @@ stays open for its hardware checks. Open:
   fails when Docker adds or removes a network interface during a page load: Chromium
   aborts the font requests with `net::ERR_NETWORK_CHANGED`, and the site suite does not
   retry the load as `ui/web/tests/e2e/auth/passkey-fixtures.ts` does.
-- **Feature-page copy.** Describe radio subscriptions; link the radio and account
-  entries to documents that support their full claims; move or replace the fourth
-  equalizer slide's device-profile claim. Documentation mismatches: radio sync uses only
-  subscribed countries and the web app never calls refresh; ingestion already queues the
-  cover extraction described as a post-scan step. Capture gaps: an intermittent sign-in
-  timeout, the playlist-create scene untested in final form, hardcoded browser names, no
-  WebKit, and `INSTANCE` fixture execution not tied to the browser `--base-url`; the
-  font-arrival precondition once failed in eleven runs.
+- **Feature-page copy.** Link the radio and account entries to documents that support
+  their full claims; move or replace the fourth equalizer slide's device-profile claim.
+  Capture gaps: an intermittent sign-in timeout, the playlist-create scene untested in
+  final form, hardcoded browser names, no WebKit, and `INSTANCE` fixture execution not
+  tied to the browser `--base-url`; the font-arrival precondition once failed in eleven
+  runs.
 - **Diagrams.** Mermaid helper tests cover the three original flowcharts, not sequence
   diagrams' fonts and markers; the browser page list is not checked against every
   Mermaid page. Browser coverage lacks two figures on one page, an OS theme change

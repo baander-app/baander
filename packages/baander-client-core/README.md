@@ -100,7 +100,7 @@ movies, the sidebar, the layout and the theme, so those names fail there with it
 | `library.playlist` | The playlist `publicId`, with `detailText`, `playable`, and `isOwned`, `isCollaborator`, `mayEditSongs` and `mayLeave` for `viewer`. Its songs are those of a list, with `numberText` and `creditText` |
 | `playlists.rules` | What a rule of a smart playlist can be made of: `fields` and `operators`, each with `value` and `label`; an operator also with `needsValue`. `most` rules fit into a playlist, which `full` says, and `longest` characters into a value |
 | `lyrics.song` | The lyrics of the song `publicId`: `plainLyrics`, `source`, `isInstrumental`, `hasText`, and `lines` with `timestamp` in seconds, `timeText` and `content` |
-| `radio.countries` | The countries with stations, subscribed ones first: `code`, `name`, `stationsText`, `subscribed`, `sourceId`. The value has the `subscribed` codes, and `subscriptionsKnown` and `subscriptionsFailure` for when only those could not be read |
+| `radio.countries` | The countries with stations, subscribed ones first: `code`, `name`, `stationsText`, `subscribed`, `sourceId`. The value has the `subscribed` codes, as `awaited` those whose stations the server has not fetched yet, and `subscriptionsKnown` and `subscriptionsFailure` for when only the subscriptions could not be read |
 | `radio.stations` | A list, with `country` and `q`. A row also has `streamText` and `placeText` |
 | `radio.starred` | The starred stations, each with its `stationId` |
 | `radio.starredStations` | The same as rows of `radio.stations` |

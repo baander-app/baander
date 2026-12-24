@@ -9,6 +9,7 @@ use App\Radio\Application\Port\RadioStationPortInterface;
 use App\Radio\Application\Port\StationSyncPortInterface;
 use App\Radio\Domain\Model\RadioStation\RadioStation;
 use App\Radio\Domain\Model\RadioStation\Stream;
+use App\Radio\Domain\Repository\CountrySubscription\CountrySubscriptionRepositoryInterface;
 use App\Radio\Domain\Repository\RadioSource\RadioSourceRepositoryInterface;
 use App\Radio\Domain\Repository\RadioStation\RadioStationRepositoryInterface;
 use App\Shared\Application\Exception\NotFoundException;
@@ -22,6 +23,7 @@ final class RadioStationService implements RadioStationPortInterface
         private readonly RadioStationRepositoryInterface $stationRepository,
         private readonly RadioSourceRepositoryInterface $sourceRepository,
         private readonly StationSyncPortInterface $syncAdapter,
+        private readonly CountrySubscriptionRepositoryInterface $subscriptionRepository,
     ) {
     }
 
@@ -100,6 +102,12 @@ final class RadioStationService implements RadioStationPortInterface
             }
 
             $count++;
+        }
+
+        $syncedAt = new \DateTimeImmutable();
+        foreach ($this->subscriptionRepository->findBySourceAndCountry($sourceId, $countryCode) as $subscription) {
+            $subscription->markSynced($syncedAt);
+            $this->subscriptionRepository->save($subscription);
         }
 
         return $count;

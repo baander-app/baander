@@ -160,6 +160,23 @@ final class RadioAdminCommandsTest extends TestCase
         self::assertStringContainsString('syncUrl: This value is not a valid URL.', $display);
     }
 
+    public function testSourceCreateRejectsAScheduleThatIsNotACronExpression(): void
+    {
+        $sources = $this->createMock(RadioSourcePortInterface::class);
+        $sources->expects(self::never())->method('createSource');
+        $tester = new CommandTester($this->sourceCreate($sources));
+
+        $exitCode = $tester->execute([
+            '--name' => 'Local',
+            '--type' => 'iprd',
+            '--sync-url' => 'https://radio.baander.app/iprd',
+            '--sync-schedule' => 'nightly',
+        ]);
+
+        self::assertSame(Command::INVALID, $exitCode);
+        self::assertStringContainsString('syncSchedule: This value is not a cron expression.', $tester->getDisplay());
+    }
+
     public function testSourceCreateRejectsSyncConfigThatIsNotJson(): void
     {
         $sources = $this->createMock(RadioSourcePortInterface::class);

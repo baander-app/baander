@@ -132,6 +132,8 @@ export function StationBrowser() {
     unstarMutation.mutate(stationId)
   }
 
+  const selectedSubscriptions = subscriptions.filter((s) => s.countryCode.toUpperCase() === selectedCountry)
+  const awaitsStations = selectedSubscriptions.length > 0 && selectedSubscriptions.every((s) => s.lastSyncedAt === null)
   const subscribedCountries = [...new Set(subscriptions.map((s: CountrySubscription) => s.countryCode.toUpperCase()))]
 
   return (
@@ -186,7 +188,9 @@ export function StationBrowser() {
           ))}
         </ResultsList>
       ) : hasInput ? (
-        <EmptyMessage>No stations found.</EmptyMessage>
+        <EmptyMessage>
+          {awaitsStations ? "The server has not fetched this country's stations yet." : 'No stations found.'}
+        </EmptyMessage>
       ) : (
         <EmptyMessage>
           Search or select a country to browse stations.

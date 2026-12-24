@@ -44,7 +44,7 @@ return [
         ],
         [
             'name' => 'Internet radio',
-            'text' => 'Browse radio stations by country and star the ones you return to. Stations appear only after an operator has synced them.',
+            'text' => 'Subscribe to a country, and the server fetches its radio stations and refreshes them on a schedule. Star the ones you return to.',
             'manual' => ['label' => 'Command reference: app:radio:sync', 'href' => '/docs/operator-guide/commands/app-radio-sync/'],
         ],
         [

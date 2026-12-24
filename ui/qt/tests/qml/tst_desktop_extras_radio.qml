@@ -83,7 +83,7 @@ TestCase {
 
     function createPage(routes) {
         const state = {
-            subscriptions: [{ publicId: "sub-1", sourceId: "src-1", countryCode: "DK" }],
+            subscriptions: [{ publicId: "sub-1", sourceId: "src-1", countryCode: "DK", lastSyncedAt: "2026-12-24T12:00:00+00:00" }],
             starred: [{ stationId: "st-1" }, { stationId: "gone" }]
         };
         const api = createTemporaryObject(apiComponent, testCase);
@@ -193,6 +193,19 @@ TestCase {
         compare(queries[queries.length - 1], { limit: 200, offset: 0, country: "DK", q: "Three" });
         findChild(f.page, "radioStationSearch").text = "Four";
         tryVerify(() => f.page.stationsEmptyState.visible);
+        compare(f.page.stationsEmptyState.title, "No stations found.");
+    }
+
+    function test_a_country_without_stations_says_when_the_server_has_not_fetched_them() {
+        const f = createPage({
+            "GET /api/radio/subscriptions": [{ publicId: "sub-1", sourceId: "src-1", countryCode: "DK", lastSyncedAt: null }],
+            "GET /api/radio/stations": []
+        });
+        f.page.selectTab("stations");
+        tryVerify(() => f.page.stationsEmptyState.visible);
+        compare(f.page.stationsEmptyState.title, "No stations found.");
+        findChild(f.page, "radioStationCountry-DK").activate();
+        tryCompare(f.page.stationsEmptyState, "title", "The server has not fetched this country's stations yet.");
     }
 
     function test_the_stations_of_a_large_country_are_read_as_the_list_scrolls() {

@@ -40,6 +40,8 @@ Country selection, in priority order:
 
 In dry-run mode the command lists the countries that would be synced, without syncing them. After a sync it reports the total number of stations synced.
 
+An installation also syncs by itself. The first subscription to a country queues its sync, and the scheduled job **Sync radio stations** looks every 15 minutes for subscribed countries whose source is due by its own schedule. The default source is due every six hours; a source without a schedule is synced only on request. If a sync fails, the job queues that country again on its next run. Change its time or pause it on the admin **Scheduler** page or with [app:scheduler:update](app-scheduler-update.md) and [app:scheduler:pause](app-scheduler-pause.md).
+
 ## Exit codes
 
 | Code | Meaning |
@@ -49,7 +51,7 @@ In dry-run mode the command lists the countries that would be synced, without sy
 
 ## Tips
 
-- Run `--init` once on a fresh install to seed the IPRD source.
+- A fresh install needs no `--init`: the first subscription creates the IPRD source. Pass it with `--country` to sync a country before anyone subscribes.
 - Use `--dry-run` to preview scope before a full sync.
 - Use `--country` to re-sync a single country after fixing a data issue.
 - To sync a country nobody subscribes to, pass it with `--country`; [app:radio:country:list](app-radio-country-list.md) lists the codes.
