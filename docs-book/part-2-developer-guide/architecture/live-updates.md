@@ -303,7 +303,9 @@ Each principal session owns its QueryClient and mounted observers. Token rotatio
 keeps that identity. Switching accounts replaces it; a same-account access change
 fences pending work and clears protected query results and store mirrors without
 remounting the player. Removing a query from the cache alone is insufficient:
-mounted observers must also stop rendering its old result.
+mounted observers must also stop rendering its old result and move to a new query.
+TanStack moves an observer when its component renders, which a component that was
+still loading has no reason to do; `dropQuery` moves the observers itself.
 
 Construct the client, recovery controller and coordinator together. React
 StrictMode may repeat a state initializer; mutating an object retained by another
@@ -317,6 +319,12 @@ its captured stamp before changing a store or dispatching playback work. Use
 `guardMutationCallbacks` for per-call mutation callbacks; an asynchronous callback
 still needs a check after each awaited operation. Clearing a mutation cache does
 not cancel callbacks already running.
+
+Some writes change the writer's own access: creating, sharing or leaving a playlist
+does. Such a mutation sets `meta.outlivesAccessChange` and stamps its requests with
+`capturePrincipal()`. That stamp ends with the principal and not with an access
+change, so the reset that the write causes does not discard its answer or the steps
+after it. Reads always use `captureOwnership()`.
 
 A temporary delivery failure retains the last authorized readable data, including
 loaded pages and mirrors, while new protected reads wait for permission recovery.

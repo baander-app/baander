@@ -54,7 +54,11 @@ function setup(descriptors: readonly LiveQueryDescriptor[] = [
       },
     })
   }
-  return { client, coordinator, recovery, baseline, stop }
+  const reset = () => {
+    snapshot = { ...snapshot, status: 'recovering', authorityReady: false }
+    emit({ type: 'reset', families })
+  }
+  return { client, coordinator, recovery, baseline, reset, stop }
 }
 
 afterEach(() => {
@@ -100,6 +104,31 @@ describe('live query coordination', () => {
     expect(invalidate).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(100)
     expect(client.getQueryData(['catalog'])).toBe('fresh')
+    unsubscribe()
+    stop()
+    client.clear()
+  })
+
+  it.each([
+    ['still loading', false],
+    ['showing data', true],
+  ])('reads a view that was %s at an access reset again, without waiting for it to render', async (_, loaded) => {
+    const { client, baseline, reset, stop } = setup()
+    baseline()
+    const former = deferred<string>()
+    const read = vi.fn().mockImplementationOnce(() => former.promise).mockResolvedValue('current access')
+    const observer = new QueryObserver(client, { queryKey: ['catalog'], queryFn: read })
+    const unsubscribe = observer.subscribe(() => undefined)
+    if (loaded) former.resolve('former access')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(observer.getCurrentResult().data).toBe(loaded ? 'former access' : undefined)
+
+    reset()
+    expect(observer.getCurrentResult()).toMatchObject({ status: 'pending', data: undefined })
+    former.resolve('former access')
+    baseline()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(observer.getCurrentResult()).toMatchObject({ status: 'success', data: 'current access' })
     unsubscribe()
     stop()
     client.clear()

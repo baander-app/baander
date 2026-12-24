@@ -118,6 +118,32 @@ describe('authenticated query ownership', () => {
     client.dispose()
   })
 
+  it('reads again for a view that was still loading at an access reset', async () => {
+    synchronizeOwnership('account-a')
+    const client = new OwnedQueryClient()
+    client.attach()
+    const interrupted = deferred<string>()
+    const read = vi.fn().mockImplementationOnce(() => interrupted.promise).mockResolvedValue('current data')
+    function Reader() {
+      const { data, isPending } = useQuery({ queryKey: ['loading-protected'], queryFn: read })
+      return <span>{isPending ? 'loading' : data}</span>
+    }
+    render(<QueryClientProvider client={client}><Reader /></QueryClientProvider>)
+    await waitFor(() => expect(read).toHaveBeenCalledOnce())
+    act(() => {
+      setAuthorityPending(true)
+      advanceAuthorization()
+    })
+    interrupted.resolve('data of the former access')
+    await act(async () => { await interrupted.promise })
+    expect(screen.getByText('loading')).toBeInTheDocument()
+    expect(read).toHaveBeenCalledOnce()
+    act(() => setAuthorityPending(false))
+    expect(await screen.findByText('current data')).toBeInTheDocument()
+    expect(read).toHaveBeenCalledTimes(2)
+    client.dispose()
+  })
+
   it('rejects a mutation launched by an old observer before optimistic callbacks run', async () => {
     synchronizeOwnership('account-a')
     const client = new OwnedQueryClient()

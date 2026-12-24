@@ -1,11 +1,13 @@
 import { CanceledError } from 'axios'
+import { dropQuery } from './drop-query'
 import { withLiveReadSignal } from './http-admission'
 import type { LiveQueryCoordinator } from './query-coordinator'
-import { MutationCache, QueryClient, type MutationFunctionContext } from '@tanstack/react-query'
+import { MutationCache, QueryClient, type MutationFunctionContext, type MutationMeta } from '@tanstack/react-query'
 import {
   assertCurrentOwnership,
   bindOwnershipToSignal,
   captureOwnership,
+  capturePrincipal,
   isCurrentOwnership,
   subscribeOwnership,
   waitForOwnershipAuthority,
@@ -14,6 +16,12 @@ import {
 
 const executionOwners = new WeakMap<MutationFunctionContext, OwnershipStamp>()
 const wrappedOptions = new WeakSet<object>()
+
+/** `meta.outlivesAccessChange` lets a write of the principal finish, callbacks included, after their access changed. */
+function mutationStamp(meta: MutationMeta | undefined): OwnershipStamp {
+  return meta?.outlivesAccessChange === true ? capturePrincipal() : captureOwnership()
+}
+
 /** Fences hook options at execution time, including callbacks retained by existing observers. */
 export class OwnedQueryClient extends QueryClient {
   coordinator: LiveQueryCoordinator | null = null
@@ -27,8 +35,8 @@ export class OwnedQueryClient extends QueryClient {
   constructor() {
     super({
       mutationCache: new MutationCache({
-        onMutate: (_variables, _mutation, context) => {
-          executionOwners.set(context, captureOwnership())
+        onMutate: (_variables, mutation, context) => {
+          executionOwners.set(context, mutationStamp(mutation.meta))
         },
       }),
       defaultOptions: { queries: { staleTime: 5 * 60 * 1000, retry: 1 } },
@@ -38,6 +46,11 @@ export class OwnedQueryClient extends QueryClient {
   attach(): () => void {
     this.unsubscribeOwnership?.()
     this.unsubscribeOwnership = subscribeOwnership(() => {
+      if (captureOwnership().principal === this.owner) {
+        for (const query of this.getQueryCache().getAll()) dropQuery(this, query)
+        this.getMutationCache().clear()
+        return
+      }
       this.cancelQueries().catch(() => undefined)
       for (const query of this.getQueryCache().getAll()) {
         query.setState({ data: undefined, dataUpdatedAt: 0, error: null, errorUpdatedAt: 0, status: 'pending', fetchStatus: 'idle' })
@@ -97,7 +110,7 @@ export class OwnedQueryClient extends QueryClient {
     const stampFor = (context: MutationFunctionContext) => {
       let stamp = executionOwners.get(context)
       if (!stamp) {
-        stamp = captureOwnership()
+        stamp = mutationStamp(resolved.meta)
         executionOwners.set(context, stamp)
       }
       return stamp
@@ -108,7 +121,7 @@ export class OwnedQueryClient extends QueryClient {
         const stamp = stampFor(context)
         assertCurrentOwnership(stamp)
         if (stamp.principal !== this.owner) throw new Error('Mutation belongs to another principal')
-        await waitForOwnershipAuthority()
+        await waitForOwnershipAuthority(undefined, stamp)
         assertCurrentOwnership(stamp)
         const result = await fn(variables, context)
         assertCurrentOwnership(stamp)

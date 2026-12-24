@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios'
 import { CancelledError, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { expandLiveFamilies } from './descriptors'
+import { dropQuery } from './drop-query'
 import { bindLiveReadContext } from './http-admission'
 import type { LiveQueryDescriptor } from './descriptor-types'
 import type { LiveFamily } from './protocol'
@@ -114,9 +115,7 @@ export class LiveQueryCoordinator {
       if (event.type === 'reset') {
         for (const query of this.client.getQueryCache().getAll()) {
           if (this.match(query.queryKey).some(descriptor => event.families.includes(descriptor.family))) {
-            query.cancel().catch(() => undefined)
-            query.setState({ data: undefined, dataUpdatedAt: 0, status: 'pending', fetchStatus: 'idle' })
-            this.client.removeQueries({ queryKey: query.queryKey, exact: true })
+            dropQuery(this.client, query)
           }
         }
         for (const state of this.adapters.values()) {

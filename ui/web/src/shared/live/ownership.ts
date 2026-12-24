@@ -2,18 +2,25 @@ import { CanceledError } from 'axios'
 
 export interface OwnershipStamp {
   principal: string | null
-  generation: number
+  /** Null in a stamp that stays current when the principal's access changes. */
+  generation: number | null
 }
 
-let current: OwnershipStamp = { principal: null, generation: 0 }
+let current: OwnershipStamp & { generation: number } = { principal: null, generation: 0 }
 const listeners = new Set<() => void>()
 
 export function captureOwnership(): OwnershipStamp {
   return current
 }
 
+/** For the principal's own writes: an access change purges what was read, but takes back no write the server accepted. */
+export function capturePrincipal(): OwnershipStamp {
+  return { principal: current.principal, generation: null }
+}
+
 export function isCurrentOwnership(stamp: OwnershipStamp): boolean {
-  return stamp.principal === current.principal && stamp.generation === current.generation
+  return stamp.principal === current.principal
+    && (stamp.generation === null || stamp.generation === current.generation)
 }
 
 export function assertCurrentOwnership(stamp: OwnershipStamp): void {
@@ -66,8 +73,10 @@ export function setAuthorityPending(pending: boolean): void {
 }
 
 /** Recovery/ticket/auth controls bypass this barrier; protected reads await current authority. */
-export function waitForOwnershipAuthority(signal?: OwnershipAbortSignal): Promise<void> {
-  const stamp = captureOwnership()
+export function waitForOwnershipAuthority(
+  signal?: OwnershipAbortSignal,
+  stamp: OwnershipStamp = (signal && ownershipForSignal(signal)) ?? captureOwnership(),
+): Promise<void> {
   if (signal?.aborted) return Promise.reject(new CanceledError('Request aborted'))
   if (!authorityPending) return Promise.resolve()
   return new Promise((resolve, reject) => {
