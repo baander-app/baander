@@ -102,12 +102,13 @@ export function AlbumContextMenu({ album, tracks, children }: AlbumContextMenuPr
 
           <PartyMenuItems item={{ type: 'album', id: album.publicId }} />
 
-          <ContextMenuSeparator />
-
           {album.artistPublicId && (
-            <ContextMenuItem onClick={() => actions.goToArtist(album.artistPublicId!)}>
-              Go to Artist
-            </ContextMenuItem>
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem onClick={() => actions.goToArtist(album.artistPublicId!)}>
+                Go to Artist
+              </ContextMenuItem>
+            </>
           )}
 
           <ContextMenuSeparator />
