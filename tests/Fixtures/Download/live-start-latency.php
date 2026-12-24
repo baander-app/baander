@@ -17,6 +17,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\WebRuntime\HttpExchange;
+use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Application\DTO\VmafModel;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -26,7 +27,7 @@ use Symfony\Component\Dotenv\Dotenv;
 /*
  * Measures live starts beside download work, inside a preview's app container:
  *
- *   live-start-latency.php <video slots> <results file> [--codec=<codec>] [--path=<title>] <phase>=<starts>...
+ *   live-start-latency.php <video slots> <results file> [--codec=<codec>] [--tier=<tier>] [--path=<title>] <phase>=<starts>...
  *
  * A start is what the web player does: sign until ready, then the master playlist, the video
  * playlist, its init section and the first segment. Each phase says what holds the video slots:
@@ -36,8 +37,11 @@ use Symfony\Component\Dotenv\Dotenv;
  *   download  downloads on every slot, so the start takes one back
  *   estimate  estimates on every slot, so the start takes one back
  *
+ * `--path` names the title of the download work, a file on the media volume; without it, the fixture's own.
+ *
  * Every start appends a JSON line with the milliseconds from the request to the first segment's last
- * byte and from the pending runtime row to its claim, and the phases' distributions end the output.
+ * byte, how long each request after the sign took, and the milliseconds from the pending runtime row to
+ * its claim, and the phases' distributions end the output.
  * `download.slots` is 0 afterwards, and the fixture accounts, titles and rows stay in the preview.
  */
 $root = dirname(__DIR__, 3);
@@ -54,14 +58,18 @@ if (($argv[1] ?? '') === 'poll') {
 }
 require $root . '/tests/Fixtures/Playback/video-fixture.php';
 
-$options = ['codec' => 'h264', 'path' => ''];
+$options = ['codec' => 'h264', 'tier' => 'source', 'path' => ''];
 $arguments = [];
 foreach (array_slice($argv, 1) as $argument) {
-    if (preg_match('/\A--(codec|path)=(.+)\z/', $argument, $option) === 1) {
+    if (preg_match('/\A--(codec|tier|path)=(.+)\z/', $argument, $option) === 1) {
         $options[$option[1]] = $option[2];
     } else {
         $arguments[] = $argument;
     }
+}
+if (!in_array($options['codec'], DownloadEncoder::CODECS, true)) {
+    fwrite(STDERR, 'The codec is one of ' . implode(', ', DownloadEncoder::CODECS) . ".\n");
+    exit(2);
 }
 $slots = (int) array_shift($arguments);
 $results = (string) array_shift($arguments);
@@ -132,7 +140,7 @@ $endSessions = static function () use ($api): void {
     }
 };
 
-/** @return array{jobs: list<string>, readyMs?: float, firstPictureMs?: float, error?: string} */
+/** @return array{jobs: list<string>, readyMs?: float, firstPictureMs?: float, requestMs?: array<string, float>, segmentTries?: int, error?: string} */
 $start = static function () use ($api, $live): array {
     $request = ['path' => '/api/transcode/' . $live['video']['publicId'] . '/master.m3u8', 'requestId' => Uuid::v4()->toString(), 'expiresInSeconds' => 3600];
     $resolve = static fn (string $base, string $uri): string => str_starts_with($uri, 'http') || str_starts_with($uri, '/') ? $uri : substr($base, 0, (int) strrpos((string) strtok($base, '?'), '/') + 1) . $uri;
@@ -154,21 +162,29 @@ $start = static function () use ($api, $live): array {
         usleep(100_000);
     }
     $ready = microtime(true);
+    $at = [$ready];
     $media = array_find($uris($api('GET', $state['url'])->body), static fn (string $uri): bool => str_contains($uri, '/tracks/video/'));
+    $at[] = microtime(true);
     if ($media === null) {
         return ['jobs' => $jobs, 'error' => 'no video playlist'];
     }
     $media = $resolve($state['url'], $media);
     $playlist = $api('GET', $media)->body;
+    $at[] = microtime(true);
     $segment = $uris($playlist)[0] ?? null;
     if ($segment === null || preg_match('/#EXT-X-MAP:URI="([^"]+)"/', $playlist, $map) !== 1) {
         return ['jobs' => $jobs, 'error' => 'no init section or segment'];
     }
     $init = $api('GET', $resolve($media, $map[1]));
+    $at[] = microtime(true);
+    $tries = 0;
     do {
+        ++$tries;
         $first = $api('GET', $resolve($media, $segment));
     } while ($first->status() === 503 && microtime(true) - $started < 60);
-    $row = ['jobs' => $jobs, 'readyMs' => round(($ready - $started) * 1000, 1), 'firstPictureMs' => round((microtime(true) - $started) * 1000, 1)];
+    $at[] = microtime(true);
+    $steps = array_combine(['master', 'playlist', 'init', 'segment'], array_map(static fn (float $from, float $to): float => round(($to - $from) * 1000, 1), array_slice($at, 0, -1), array_slice($at, 1)));
+    $row = ['jobs' => $jobs, 'readyMs' => round(($ready - $started) * 1000, 1), 'firstPictureMs' => round((end($at) - $started) * 1000, 1), 'requestMs' => $steps, 'segmentTries' => $tries];
 
     return $init->status() === 200 && $first->status() === 200 && $first->body !== '' ? $row : ['jobs' => $jobs, 'error' => 'HTTP ' . $init->status() . ' and ' . $first->status()];
 };
@@ -195,10 +211,13 @@ $queue = static function (string $kind) use ($fixture, $db, $run, $options): voi
     $kernel->boot();
     $manager = $kernel->getContainer()->get('doctrine')->getManager();
     $title ??= $fixture->execute(['op' => 'create', 'run' => 'latency-work-' . $run, 'delivery' => 'encoded', 'quality' => true, 'departure' => true]);
-    if ($options['path'] !== '') {
-        $db->update('videos', ['path' => $options['path']], ['id' => $title['video']['id']]);
+    $path = $title['video']['path'];
+    if ($options['path'] !== '' && fileinode($path) !== fileinode($options['path'])) {
+        // The library finds the title through its file index, so the file goes where the index says.
+        unlink($path);
+        link($options['path'], $path) || throw new RuntimeException('The title could not be linked into the library: it has to be on the media volume.');
+        clearstatcache();
     }
-    $path = $options['path'] === '' ? $title['video']['path'] : $options['path'];
     $owner = Uuid::fromString($title['users'][0]['id']);
     $video = Uuid::fromString($title['video']['id']);
     $pin = new SourcePin((string) $db->fetchOne('SELECT hash FROM videos WHERE id = ?', [$title['video']['id']]), (int) filesize($path), (int) filemtime($path));
@@ -206,11 +225,11 @@ $queue = static function (string $kind) use ($fixture, $db, $run, $options): voi
     $db->insert('devices', ['id' => Uuid::v7()->toString(), 'public_id' => $device->toString(), 'user_id' => $owner->toString(), 'device_id' => Uuid::v4()->toString(), 'created_at' => gmdate('Y-m-d H:i:sP')]);
     foreach (range(1, 240) as $ignored) {
         if ($kind === 'estimate') {
-            $request = new EstimateRequest($pin, DownloadSelection::converted('source', $options['codec'], RateMode::Quality, 3, [1]), VmafModel::Desktop->value);
+            $request = new EstimateRequest($pin, DownloadSelection::converted($options['tier'], $options['codec'], RateMode::Quality, 3, [1]), VmafModel::Desktop->value);
             $key = 'latency:' . bin2hex(random_bytes(16));
             new DownloadEstimateRepository($manager)->add(DownloadEstimate::request($owner, $video, $key, $key . ':' . $request->model, $request));
         } else {
-            new OfflineDownloadRepository($manager)->add(OfflineDownload::request($owner, $device, $video, DownloadSelection::converted('source', $options['codec'], RateMode::Quality, 3, [1]), $pin, Uuid::v4()->toString()));
+            new OfflineDownloadRepository($manager)->add(OfflineDownload::request($owner, $device, $video, DownloadSelection::converted($options['tier'], $options['codec'], RateMode::Quality, 3, [1]), $pin, Uuid::v4()->toString()));
         }
     }
 };
@@ -225,7 +244,7 @@ $clear = static function () use ($db, $setting, $holders, $waitFor, $endSessions
 /** What runs: the preparing rows whose command is an encode, not only a child that starts. */
 $working = static fn (string $kind): int => (int) $db->fetchOne($kind === 'estimate'
     ? "SELECT count(*) FROM download_estimates WHERE state = 'running' AND progress_percent > 0"
-    : "SELECT count(*) FROM offline_downloads WHERE state = 'preparing' AND stage IN ('audio', 'video')");
+    : "SELECT count(*) FROM offline_downloads WHERE state = 'preparing' AND (stage IN ('audio', 'video') OR (stage = 'sampling' AND progress_percent > 0))");
 
 $times = [];
 try {
@@ -242,11 +261,11 @@ try {
             $setting('download.slots', (string) $busy);
         }
         for ($number = 1; $number <= (int) $starts; ++$number) {
-            $waitFor(static fn (): bool => $holders('video') === 0 && $holders('download') === $busy && ($busy === 0 || $working($phase) >= $busy), 300, 'the phase\'s work');
+            $waitFor(static fn (): bool => $holders('video') === 0 && $holders('download') === $busy && ($busy === 0 || $working($phase) >= $busy), 1200, 'the phase\'s work');
             usleep($busy === 0 ? 1_000_000 : 0);
             $result = $start();
             usleep(300_000);
-            $row = ['phase' => $phase, 'part' => $index + 1, 'codec' => $options['codec'], 'number' => $number, 'claimMs' => $claimMs($result['jobs']), ...array_diff_key($result, ['jobs' => true])];
+            $row = ['phase' => $phase, 'part' => $index + 1, 'codec' => $options['codec'], 'tier' => $options['tier'], 'number' => $number, 'claimMs' => $claimMs($result['jobs']), ...array_diff_key($result, ['jobs' => true])];
             file_put_contents($results, json_encode($row, JSON_THROW_ON_ERROR) . PHP_EOL, FILE_APPEND);
             $log(json_encode($row, JSON_THROW_ON_ERROR));
             foreach (['firstPictureMs', 'claimMs'] as $measure) {
