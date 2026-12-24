@@ -19,13 +19,21 @@ function mix(first, second, amount) {
   ).join('');
 }
 
-function readable(color, surfaces, ratio, dark) {
-  const target = dark ? '#ffffff' : '#000000';
+/** The first step from `color` towards `target` that contrasts with every surface by `ratio`. */
+function distinct(color, target, surfaces, ratio) {
   for (let step = 0; step <= 1000; step++) {
     const candidate = mix(color, target, step / 1000);
     if (surfaces.every(surface => contrast(candidate, surface) >= ratio)) return candidate;
   }
   throw new Error(`Cannot resolve ${color} at ${ratio}:1 against ${surfaces.join(', ')}`);
+}
+
+const readable = (color, surfaces, ratio, dark) => distinct(color, dark ? '#ffffff' : '#000000', surfaces, ratio);
+
+/** Whether a color is close enough to grey that no hue tells it apart from text. */
+function neutral(color) {
+  const channels = color.match(/[a-f\d]{2}/gi).map(value => parseInt(value, 16));
+  return Math.max(...channels) - Math.min(...channels) < 16;
 }
 
 const values = tokens => Object.fromEntries(Object.entries(tokens).map(([key, token]) => [key, token.value]));
@@ -79,6 +87,16 @@ export function generateWeb(base, moods, palette, semantics) {
       }
       colors.destructiveHover = mix(colors.destructive, stateTarget, semantics.hoverMix);
       colors.destructivePressed = mix(colors.destructive, stateTarget, semantics.pressedMix);
+      // Fills of a control's states. The text roles beside them stay readable on all three.
+      colors.hover = distinct(colors.highlight, colors.foreground, surfaces, semantics.hoverSurfaceContrast);
+      colors.pressed = distinct(colors.highlight, colors.foreground, surfaces, semantics.pressedSurfaceContrast);
+      colors.selected = distinct(colors.highlight, colors.primary, surfaces, semantics.selectedSurfaceContrast);
+      const stateFills = [colors.hover, colors.pressed, colors.selected];
+      const stateText = color => readable(color, stateFills, semantics.normalTextContrast, dark);
+      // A neutral accent would only make an active icon greyer than the inactive ones beside it.
+      colors.stateAccentText = stateText(neutral(identity) ? colors.foreground : colors.accentText);
+      colors.stateMutedForeground = stateText(colors.mutedForeground);
+      colors.stateDestructive = stateText(colors.destructive);
       themes[mood][accent] = {
         colors,
         ...staticTokens,

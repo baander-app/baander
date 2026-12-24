@@ -55,6 +55,12 @@ QtObject {
         readonly property color infoForeground: "#000000"
         readonly property color destructiveHover: "#f05353"
         readonly property color destructivePressed: "#f26262"
+        readonly property color hover: "#1f2020"
+        readonly property color pressed: "#282928"
+        readonly property color selected: "#332e44"
+        readonly property color stateAccentText: "#a78bfa"
+        readonly property color stateMutedForeground: "#9698a1"
+        readonly property color stateDestructive: "#f36f6f"
     }
 
     component Fonts: QtObject {

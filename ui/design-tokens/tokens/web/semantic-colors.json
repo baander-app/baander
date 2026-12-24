@@ -5,5 +5,8 @@
   "actionContrast": 4.7,
   "indicatorContrast": 3,
   "hoverMix": 0.08,
-  "pressedMix": 0.16
+  "pressedMix": 0.16,
+  "hoverSurfaceContrast": 1.12,
+  "pressedSurfaceContrast": 1.25,
+  "selectedSurfaceContrast": 1.4
 }

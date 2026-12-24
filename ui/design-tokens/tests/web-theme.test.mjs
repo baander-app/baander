@@ -39,6 +39,9 @@ for (const mood of VALID_MOODS) {
         for (const indicator of ['ring', 'inputBoundary', 'primary', 'primaryHover', 'primaryPressed']) {
           assertContrast(colors, indicator, surface, 3);
         }
+        for (const [state, minimum] of [['hover', 1.12], ['pressed', 1.25], ['selected', 1.4]]) {
+          assertContrast(colors, state, surface, minimum);
+        }
       }
       for (const fill of ['primary', 'primaryHover', 'primaryPressed']) {
         assertContrast(colors, 'primaryForeground', fill, 4.5);
@@ -46,6 +49,14 @@ for (const mood of VALID_MOODS) {
       for (const fill of ['destructive', 'destructiveHover', 'destructivePressed']) {
         assertContrast(colors, 'destructiveForeground', fill, 4.5);
       }
+      for (const state of ['hover', 'pressed', 'selected']) {
+        for (const text of ['foreground', 'stateAccentText', 'stateMutedForeground', 'stateDestructive']) {
+          assertContrast(colors, text, state, 4.5);
+        }
+      }
+      assertContrast(colors, 'selected', 'hover', 1.2);
+      assertContrast(colors, 'pressed', 'hover', 1.05);
+      if (accent === 'white') assert.equal(colors.stateAccentText, colors.foreground);
       for (const status of ['success', 'warning', 'info']) {
         assertContrast(colors, `${status}Foreground`, status, 4.5);
       }

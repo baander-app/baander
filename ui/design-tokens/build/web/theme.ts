@@ -44,6 +44,12 @@ export interface ThemeColors {
   readonly "infoForeground": string;
   readonly "destructiveHover": string;
   readonly "destructivePressed": string;
+  readonly "hover": string;
+  readonly "pressed": string;
+  readonly "selected": string;
+  readonly "stateAccentText": string;
+  readonly "stateMutedForeground": string;
+  readonly "stateDestructive": string;
 }
 
 export interface ThemeRadii {
@@ -192,7 +198,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#60a5fa",
         "infoForeground": "#000000",
         "destructiveHover": "#f05353",
-        "destructivePressed": "#f26262"
+        "destructivePressed": "#f26262",
+        "hover": "#1f2020",
+        "pressed": "#282928",
+        "selected": "#303130",
+        "stateAccentText": "#f0f0f2",
+        "stateMutedForeground": "#9697a1",
+        "stateDestructive": "#f36e6e"
       },
       "radii": {
         "sm": "0.375rem",
@@ -318,7 +330,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#60a5fa",
         "infoForeground": "#000000",
         "destructiveHover": "#f05353",
-        "destructivePressed": "#f26262"
+        "destructivePressed": "#f26262",
+        "hover": "#1f2020",
+        "pressed": "#282928",
+        "selected": "#233242",
+        "stateAccentText": "#60a5fa",
+        "stateMutedForeground": "#9697a0",
+        "stateDestructive": "#f36e6e"
       },
       "radii": {
         "sm": "0.375rem",
@@ -444,7 +462,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#60a5fa",
         "infoForeground": "#000000",
         "destructiveHover": "#f05353",
-        "destructivePressed": "#f26262"
+        "destructivePressed": "#f26262",
+        "hover": "#1f2020",
+        "pressed": "#282928",
+        "selected": "#332e44",
+        "stateAccentText": "#a78bfa",
+        "stateMutedForeground": "#9698a1",
+        "stateDestructive": "#f36f6f"
       },
       "radii": {
         "sm": "0.375rem",
@@ -570,7 +594,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#60a5fa",
         "infoForeground": "#000000",
         "destructiveHover": "#f05353",
-        "destructivePressed": "#f26262"
+        "destructivePressed": "#f26262",
+        "hover": "#1f2020",
+        "pressed": "#282928",
+        "selected": "#45292c",
+        "stateAccentText": "#fb7185",
+        "stateMutedForeground": "#9697a0",
+        "stateDestructive": "#f36e6e"
       },
       "radii": {
         "sm": "0.375rem",
@@ -696,7 +726,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#60a5fa",
         "infoForeground": "#000000",
         "destructiveHover": "#f05353",
-        "destructivePressed": "#f26262"
+        "destructivePressed": "#f26262",
+        "hover": "#1f2020",
+        "pressed": "#282928",
+        "selected": "#393017",
+        "stateAccentText": "#fbbf24",
+        "stateMutedForeground": "#9698a1",
+        "stateDestructive": "#f36e6e"
       },
       "radii": {
         "sm": "0.375rem",
@@ -822,7 +858,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#60a5fa",
         "infoForeground": "#000000",
         "destructiveHover": "#f05353",
-        "destructivePressed": "#f26262"
+        "destructivePressed": "#f26262",
+        "hover": "#1f2020",
+        "pressed": "#282928",
+        "selected": "#1a362b",
+        "stateAccentText": "#34d399",
+        "stateMutedForeground": "#9697a0",
+        "stateDestructive": "#f36e6e"
       },
       "radii": {
         "sm": "0.375rem",
@@ -948,7 +990,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#60a5fa",
         "infoForeground": "#000000",
         "destructiveHover": "#f05353",
-        "destructivePressed": "#f26262"
+        "destructivePressed": "#f26262",
+        "hover": "#1f2020",
+        "pressed": "#282928",
+        "selected": "#163639",
+        "stateAccentText": "#22d3ee",
+        "stateMutedForeground": "#9698a1",
+        "stateDestructive": "#f36f6f"
       },
       "radii": {
         "sm": "0.375rem",
@@ -1074,7 +1122,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#60a5fa",
         "infoForeground": "#000000",
         "destructiveHover": "#f05353",
-        "destructivePressed": "#f26262"
+        "destructivePressed": "#f26262",
+        "hover": "#1f2020",
+        "pressed": "#282928",
+        "selected": "#382e3a",
+        "stateAccentText": "#f0abfc",
+        "stateMutedForeground": "#9698a1",
+        "stateDestructive": "#f36f6f"
       },
       "radii": {
         "sm": "0.375rem",
@@ -1202,7 +1256,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3c669b",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a93030",
-        "destructivePressed": "#9b2c2c"
+        "destructivePressed": "#9b2c2c",
+        "hover": "#e3d8c9",
+        "pressed": "#d8cdbe",
+        "selected": "#cac3b8",
+        "stateAccentText": "#3d3225",
+        "stateMutedForeground": "#585048",
+        "stateDestructive": "#962a2a"
       },
       "radii": {
         "sm": "0.375rem",
@@ -1328,7 +1388,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3c669b",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a93030",
-        "destructivePressed": "#9b2c2c"
+        "destructivePressed": "#9b2c2c",
+        "hover": "#e3d8c9",
+        "pressed": "#d8cdbe",
+        "selected": "#c1c4c6",
+        "stateAccentText": "#30527e",
+        "stateMutedForeground": "#585048",
+        "stateDestructive": "#962a2a"
       },
       "radii": {
         "sm": "0.375rem",
@@ -1454,7 +1520,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3c669b",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a93030",
-        "destructivePressed": "#9b2c2c"
+        "destructivePressed": "#9b2c2c",
+        "hover": "#e3d8c9",
+        "pressed": "#d8cdbe",
+        "selected": "#cdc0c7",
+        "stateAccentText": "#574882",
+        "stateMutedForeground": "#585048",
+        "stateDestructive": "#952a2a"
       },
       "radii": {
         "sm": "0.375rem",
@@ -1580,7 +1652,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3c669b",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a93030",
-        "destructivePressed": "#9b2c2c"
+        "destructivePressed": "#9b2c2c",
+        "hover": "#e3d8c9",
+        "pressed": "#d8cdbe",
+        "selected": "#dbbdb5",
+        "stateAccentText": "#823a46",
+        "stateMutedForeground": "#585048",
+        "stateDestructive": "#952a2a"
       },
       "radii": {
         "sm": "0.375rem",
@@ -1706,7 +1784,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3c669b",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a93030",
-        "destructivePressed": "#9b2c2c"
+        "destructivePressed": "#9b2c2c",
+        "hover": "#e3d8c9",
+        "pressed": "#d8cdbe",
+        "selected": "#d2c2a2",
+        "stateAccentText": "#664e0f",
+        "stateMutedForeground": "#585048",
+        "stateDestructive": "#962a2a"
       },
       "radii": {
         "sm": "0.375rem",
@@ -1832,7 +1916,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3c669b",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a93030",
-        "destructivePressed": "#9b2c2c"
+        "destructivePressed": "#9b2c2c",
+        "hover": "#e3d8c9",
+        "pressed": "#d8cdbe",
+        "selected": "#bac8b5",
+        "stateAccentText": "#175c43",
+        "stateMutedForeground": "#585048",
+        "stateDestructive": "#962a2a"
       },
       "radii": {
         "sm": "0.375rem",
@@ -1958,7 +2048,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3c669b",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a93030",
-        "destructivePressed": "#9b2c2c"
+        "destructivePressed": "#9b2c2c",
+        "hover": "#e3d8c9",
+        "pressed": "#d8cdbe",
+        "selected": "#b8c7bf",
+        "stateAccentText": "#0e5965",
+        "stateMutedForeground": "#585048",
+        "stateDestructive": "#952a2a"
       },
       "radii": {
         "sm": "0.375rem",
@@ -2084,7 +2180,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3c669b",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a93030",
-        "destructivePressed": "#9b2c2c"
+        "destructivePressed": "#9b2c2c",
+        "hover": "#e3d8c9",
+        "pressed": "#d8cdbe",
+        "selected": "#d1c0c0",
+        "stateAccentText": "#65476a",
+        "stateMutedForeground": "#585048",
+        "stateDestructive": "#962a2a"
       },
       "radii": {
         "sm": "0.375rem",
@@ -2212,7 +2314,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3a6498",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a62f2f",
-        "destructivePressed": "#972b2b"
+        "destructivePressed": "#972b2b",
+        "hover": "#d0d8e2",
+        "pressed": "#c5cdd7",
+        "selected": "#bcc1c9",
+        "stateAccentText": "#2d3748",
+        "stateMutedForeground": "#47505e",
+        "stateDestructive": "#922929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -2338,7 +2446,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3a6498",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a62f2f",
-        "destructivePressed": "#972b2b"
+        "destructivePressed": "#972b2b",
+        "hover": "#d0d8e2",
+        "pressed": "#c5cdd7",
+        "selected": "#b2c3d7",
+        "stateAccentText": "#2f517c",
+        "stateMutedForeground": "#47505f",
+        "stateDestructive": "#922929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -2464,7 +2578,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3a6498",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a62f2f",
-        "destructivePressed": "#972b2b"
+        "destructivePressed": "#972b2b",
+        "hover": "#d0d8e2",
+        "pressed": "#c5cdd7",
+        "selected": "#bebfd8",
+        "stateAccentText": "#55467f",
+        "stateMutedForeground": "#47505f",
+        "stateDestructive": "#922929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -2590,7 +2710,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3a6498",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a62f2f",
-        "destructivePressed": "#972b2b"
+        "destructivePressed": "#972b2b",
+        "hover": "#d0d8e2",
+        "pressed": "#c5cdd7",
+        "selected": "#ccbdc7",
+        "stateAccentText": "#7f3944",
+        "stateMutedForeground": "#47505f",
+        "stateDestructive": "#922929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -2716,7 +2842,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3a6498",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a62f2f",
-        "destructivePressed": "#972b2b"
+        "destructivePressed": "#972b2b",
+        "hover": "#d0d8e2",
+        "pressed": "#c5cdd7",
+        "selected": "#c3c1b4",
+        "stateAccentText": "#634c0e",
+        "stateMutedForeground": "#47505e",
+        "stateDestructive": "#922929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -2842,7 +2974,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3a6498",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a62f2f",
-        "destructivePressed": "#972b2b"
+        "destructivePressed": "#972b2b",
+        "hover": "#d0d8e2",
+        "pressed": "#c5cdd7",
+        "selected": "#abc6c6",
+        "stateAccentText": "#165a42",
+        "stateMutedForeground": "#47505f",
+        "stateDestructive": "#922929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -2968,7 +3106,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3a6498",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a62f2f",
-        "destructivePressed": "#972b2b"
+        "destructivePressed": "#972b2b",
+        "hover": "#d0d8e2",
+        "pressed": "#c5cdd7",
+        "selected": "#a9c6d0",
+        "stateAccentText": "#0e5763",
+        "stateMutedForeground": "#47505f",
+        "stateDestructive": "#922929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -3094,7 +3238,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#3a6498",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a62f2f",
-        "destructivePressed": "#972b2b"
+        "destructivePressed": "#972b2b",
+        "hover": "#d0d8e2",
+        "pressed": "#c5cdd7",
+        "selected": "#c2bfd1",
+        "stateAccentText": "#624667",
+        "stateMutedForeground": "#47505f",
+        "stateDestructive": "#922929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -3222,7 +3372,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#396295",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a32e2e",
-        "destructivePressed": "#952a2a"
+        "destructivePressed": "#952a2a",
+        "hover": "#d4d4d4",
+        "pressed": "#c9c9c9",
+        "selected": "#bebebf",
+        "stateAccentText": "#2d2d2d",
+        "stateMutedForeground": "#4d4d4d",
+        "stateDestructive": "#8f2828"
       },
       "radii": {
         "sm": "0.375rem",
@@ -3348,7 +3504,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#396295",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a32e2e",
-        "destructivePressed": "#952a2a"
+        "destructivePressed": "#952a2a",
+        "hover": "#d4d4d4",
+        "pressed": "#c9c9c9",
+        "selected": "#b5bfcd",
+        "stateAccentText": "#2e4f79",
+        "stateMutedForeground": "#4d4d4d",
+        "stateDestructive": "#8f2828"
       },
       "radii": {
         "sm": "0.375rem",
@@ -3474,7 +3636,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#396295",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a32e2e",
-        "destructivePressed": "#952a2a"
+        "destructivePressed": "#952a2a",
+        "hover": "#d4d4d4",
+        "pressed": "#c9c9c9",
+        "selected": "#c1bcce",
+        "stateAccentText": "#53457d",
+        "stateMutedForeground": "#4d4d4d",
+        "stateDestructive": "#8f2929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -3600,7 +3768,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#396295",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a32e2e",
-        "destructivePressed": "#952a2a"
+        "destructivePressed": "#952a2a",
+        "hover": "#d4d4d4",
+        "pressed": "#c9c9c9",
+        "selected": "#cfb9bd",
+        "stateAccentText": "#7d3842",
+        "stateMutedForeground": "#4d4d4d",
+        "stateDestructive": "#8f2929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -3726,7 +3900,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#396295",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a32e2e",
-        "destructivePressed": "#952a2a"
+        "destructivePressed": "#952a2a",
+        "hover": "#d4d4d4",
+        "pressed": "#c9c9c9",
+        "selected": "#c6beab",
+        "stateAccentText": "#624a0e",
+        "stateMutedForeground": "#4d4d4d",
+        "stateDestructive": "#8f2929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -3852,7 +4032,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#396295",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a32e2e",
-        "destructivePressed": "#952a2a"
+        "destructivePressed": "#952a2a",
+        "hover": "#d4d4d4",
+        "pressed": "#c9c9c9",
+        "selected": "#afc3bc",
+        "stateAccentText": "#165840",
+        "stateMutedForeground": "#4d4d4d",
+        "stateDestructive": "#8f2929"
       },
       "radii": {
         "sm": "0.375rem",
@@ -3978,7 +4164,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#396295",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a32e2e",
-        "destructivePressed": "#952a2a"
+        "destructivePressed": "#952a2a",
+        "hover": "#d4d4d4",
+        "pressed": "#c9c9c9",
+        "selected": "#acc2c6",
+        "stateAccentText": "#0e5560",
+        "stateMutedForeground": "#4d4d4d",
+        "stateDestructive": "#8f2828"
       },
       "radii": {
         "sm": "0.375rem",
@@ -4104,7 +4296,13 @@ export const THEMES: Readonly<Record<ThemeMood, Readonly<Record<AccentColor, The
         "info": "#396295",
         "infoForeground": "#ffffff",
         "destructiveHover": "#a32e2e",
-        "destructivePressed": "#952a2a"
+        "destructivePressed": "#952a2a",
+        "hover": "#d4d4d4",
+        "pressed": "#c9c9c9",
+        "selected": "#c4bcc6",
+        "stateAccentText": "#614465",
+        "stateMutedForeground": "#4d4d4d",
+        "stateDestructive": "#8f2929"
       },
       "radii": {
         "sm": "0.375rem",
