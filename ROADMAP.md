@@ -102,7 +102,8 @@ Seen before and not reproduced:
   It passed in two local runs.
 - A segmentation fault (exit 139) of the PHP process that ran `AccessTokenSigningTest`
   with Xdebug coverage, in `backend-shard (4)` of run 51449460768. The file passed once
-  locally with the same seed and coverage.
+  locally with the same seed and coverage. It starts no coroutines, so the crash that
+  coroutines cause under Xdebug does not explain it.
 - A timeout (exit 124) in `worker-chromium` (run 49336102320) and in
   `browser-playback` (run 49337546368).
 - The media ownership drill's "Timed out waiting for native pause to commit" in
@@ -114,9 +115,6 @@ Seen before and not reproduced:
 - Frontend coverage run 45653910522: four `waitFor` failures in three files. CI runs
   the suite unshuffled, so the principal leak fixed in batch three does not explain
   them.
-- `DiscoveryRegisterCommandTest` crashed in Symfony's `stty` probe with a Swoole hook
-  active outside a coroutine (an ordinary lane at `8661c86ad`, seed 138315351). The
-  earlier test that left the hook active is unidentified.
 - The registry's load smoke: `lookup failed for load-057: HTTP 503` in two of three
   full runner-image release runs (four isolated runs passed) and, for `load-033`, in
   GitHub run 51259638383, and "Registry workload generated an unbounded request

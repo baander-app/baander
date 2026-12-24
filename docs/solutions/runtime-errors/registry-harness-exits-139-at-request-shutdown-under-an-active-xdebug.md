@@ -13,8 +13,8 @@ root_cause: config_error
 resolution_type: code_fix
 severity: medium
 framework_version: "PHP 8.5.12 ZTS, Swoole 6.2.4, Xdebug 3.5.0"
-retire_when: "An Xdebug or Swoole release states a fix for Xdebug faulting in its observer end handlers at request shutdown after Swoole coroutines ran; check the Xdebug changelog and the Swoole release notes"
-tags: [xdebug, swoole, registry, segfault, exit-139, zts, request-shutdown, native-tests]
+retire_when: "Swoole turns swoole.enable_fiber_mock on by default, or reports coroutine switches to PHP's observers without it; the script under Why This Works then exits 0 with Xdebug on"
+tags: [xdebug, swoole, registry, segfault, exit-139, zts, request-shutdown, native-tests, fiber-mock, coverage]
 ---
 
 # The registry harness exits 139 at request shutdown under an active Xdebug
@@ -26,6 +26,9 @@ The registry qualification harness crashed in the local ZTS CI gate image
 `xdebug.mode=debug,develop`). Only that image crashed, so the gap was recorded as "the
 ZTS CI gate image cannot run the registry harness". The cause is the active Xdebug, not
 ZTS.
+
+A PHP process that must keep Xdebug, such as a coverage worker, does not crash with
+`swoole.enable_fiber_mock=1` (found 2026-12-24, see Why This Works).
 
 ## Symptoms
 
@@ -53,7 +56,8 @@ ZTS.
   Xdebug is off, so reactor ownership did not cause this crash.
 - **Treating Xdebug as a coverage-only hazard.** `tests/Fixtures/Swoole/CoroutineProbe.php:15-17`
   turns Xdebug off in its Swoole children, and its comment names coverage. Here `debug`
-  and `develop` crash too. Dropping coverage alone does not help; the mode must be `off`.
+  and `develop` crash too. Dropping coverage alone does not help; without the Swoole
+  setting the mode must be `off`.
 - **Checking `ini_get('xdebug.mode')`.** `XDEBUG_MODE` in the environment overrides the
   ini setting, but `ini_get()` keeps returning the ini value. With `XDEBUG_MODE=off` set,
   it still reports `debug,develop`, so a guard built on it refuses a correctly configured
@@ -106,11 +110,38 @@ The `baander-dev-registry` tooling tests also pass in the gate image with
 ## Why This Works
 
 gdb places the fault in `xdebug.so`, called from `zend_observer_fcall_end_all` during
-`php_request_shutdown`. It needs an active Xdebug, and the guard's docblock and the relay
-README tie it to a process that has run Swoole coroutines
-(`relay/tests/Support/Runtime.php:25-29`, `relay/README.md:64-66`). Every mode tried
-crashes, so the fault is not tied to coverage collection. Whether Xdebug or Swoole leaves
-the state that the end handlers fault on was not established.
+`php_request_shutdown`. Xdebug keeps its own list of open function calls, one per PHP
+fiber, and changes lists when PHP's observers report a switch. Swoole reports its
+coroutine switches only with `swoole.enable_fiber_mock=1`, which is off by default and in
+`docker/dev/swoole.ini`. Without it all coroutines share one list, so a coroutine that
+ends out of order removes another one's entry, and Xdebug later reads a freed frame. The
+crash comes at process exit, or earlier: in `develop` mode at the next exception, where
+Xdebug collects the local variables of every open call.
+
+This script exits 139 in the CI image with `XDEBUG_MODE` set to `coverage`, `develop` or
+`debug`, and 0 in each of them with `-d swoole.enable_fiber_mock=1` (2026-12-24, PHP
+8.5.14, Swoole 6.2.4, Xdebug 3.5.0):
+
+```php
+Swoole\Coroutine\run(static function (): void {
+    foreach ([0.02, 0.01] as $seconds) {
+        Swoole\Coroutine::create(static function () use ($seconds): void {
+            Swoole\Coroutine\System::sleep($seconds);
+        });
+    }
+});
+```
+
+Seven of the 39 unit test files that start coroutines crashed the same way at the end of
+a coverage run of their own, after reporting success. ParaTest hides that, because it reads
+a worker's results before the worker exits. `scripts/backend-test-runner.php` sets the
+option for the workers of a coverage lane. The lines covered by the four files compared
+were the same with and without it.
+
+This does not explain every exit 139 in CI. `AccessTokenSigningTest` ended with one in run
+51449460768 (2026-12-23), alone in its process, and it starts no coroutines.
+
+The registry harness was not run with the option.
 
 The refusal turns a crash after a complete run into an immediate failure that names the
 fix. Reading `xdebug_info('mode')` sees the effective modes, so an image that loads
@@ -140,7 +171,8 @@ exits 139, check the two known causes in this order:
   every PHPUnit run that loads the bootstrap under an active Xdebug.
 - Coverage runs keep Xdebug active: `docker/dev/entrypoint.sh:4-6` disables it because
   it "conflicts with Swoole coroutines", except when `XDEBUG_MODE=coverage` is set. Start
-  Swoole children of a coverage run with `XDEBUG_MODE=off`, as `CoroutineProbe` does.
+  Swoole children of a coverage run with `XDEBUG_MODE=off`, as `CoroutineProbe` does, or
+  with `-d swoole.enable_fiber_mock=1` when their lines must count.
 
 ## Related Issues
 

@@ -436,6 +436,7 @@ PHP_SOURCE;
                     {
                         require_once dirname(__DIR__) . '/src/{$name}.php';
                         self::assertGreaterThan(0, shard{$name}());
+                        self::assertSame('1', ini_get('swoole.enable_fiber_mock'), 'Xdebug must see coroutine switches.');
                     }
                 }
                 PHP_SOURCE);

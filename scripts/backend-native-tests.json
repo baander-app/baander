@@ -105,5 +105,18 @@
   "tests/Unit/Transcode/Infrastructure/Worker/MediaWorkerBootstrapTest.php": "Owns executable media children and signal lifecycle.",
   "tests/Unit/Transcode/Infrastructure/Worker/MediaWorkerRunnerTest.php": "Owns executable media children and signal lifecycle.",
   "tests/Unit/Transcode/Infrastructure/Worker/MediaWorkerRunnerDiscMenuTest.php": "Owns executable disc menu children and their slot channels.",
-  "tests/Unit/Transcode/Infrastructure/Preview/VideoTimelinePreviewTest.php": "Owns real FFmpeg contact-sheet generation and cache cleanup locks."
+  "tests/Unit/Transcode/Infrastructure/Preview/VideoTimelinePreviewTest.php": "Owns real FFmpeg contact-sheet generation and cache cleanup locks.",
+  "tests/Unit/Media/AudioRenditionCacheTest.php": "Cancels a waiting coroutine in the test process.",
+  "tests/Unit/Party/Infrastructure/Swoole/PartyRoomReconcilerTest.php": "Runs coroutines and Swoole timers in the test process.",
+  "tests/Unit/Session/Infrastructure/Swoole/PlaybackCommandRelayTest.php": "Runs coroutines and Swoole timers in the test process.",
+  "tests/Unit/Shared/Application/LogViewer/ConfiguredLogNodeClientTest.php": "Runs a coroutine client against a forked server.",
+  "tests/Unit/Shared/Infrastructure/LogViewer/Agent/CollectionLoopTest.php": "Runs the collection loop in coroutines of an isolated PHP process.",
+  "tests/Unit/Shared/Infrastructure/LogViewer/Sql/CoroutineSqlExecutorTest.php": "Runs coroutine queries and their child processes.",
+  "tests/Unit/Shared/Infrastructure/LogViewer/Sql/SqlQueryRunnerTest.php": "Queries after the coroutine scheduler of an isolated PHP process has stopped.",
+  "tests/Unit/Shared/Infrastructure/Swoole/AsyncSleepTest.php": "Interrupts sleeps with SIGALRM, inside and outside coroutines.",
+  "tests/Unit/Shared/Infrastructure/Swoole/CoroutineWatchdogTest.php": "Watches suspended coroutines in an isolated PHP process.",
+  "tests/Unit/Shared/Infrastructure/Swoole/ServicePoolIdleTest.php": "Borrows pooled services from concurrent coroutines in an isolated PHP process.",
+  "tests/Unit/Shared/Infrastructure/Swoole/WorkerMemoryMaintenanceCoroutineTest.php": "Runs worker timers, coroutines and a server object in an isolated PHP process.",
+  "tests/Unit/Shared/Infrastructure/Swoole/WorkerMemoryMaintenanceTest.php": "Runs worker timers, coroutines and server objects.",
+  "tests/Unit/Transcode/Infrastructure/Swoole/DiscMenuPushRelayTest.php": "Runs coroutines and Swoole timers in the test process."
 }

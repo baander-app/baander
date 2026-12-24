@@ -281,6 +281,31 @@ final class BackendCoordinatorTest extends TestCase
         }
     }
 
+    /**
+     * Swoole keeps state for the rest of the process: Coroutine\run() leaves every runtime hook on,
+     * and a server object puts later timers on a repeating SIGALRM, with which PHP's stream
+     * timeouts never end. Only the native lane starts a process for each file.
+     */
+    public function testUnitTestsThatStartCoroutinesOrServersAreInTheNativeManifest(): void
+    {
+        $root = dirname(__DIR__, 4);
+        $manifest = json_decode(file_get_contents($root . '/scripts/backend-native-tests.json'), true, flags: JSON_THROW_ON_ERROR);
+        $unlisted = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/tests/Unit', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            $path = substr($file->getPathname(), strlen($root) + 1);
+            if (!str_ends_with($path, 'Test.php') || isset($manifest[$path])) {
+                continue;
+            }
+            $source = file_get_contents($file->getPathname());
+            if (preg_match('/\bCoroutine\\\\run\b|new \\\\?(?:Swoole\\\\)?(?:Http\\\\|WebSocket\\\\)?Server\([\'"]/', $source) === 1) {
+                $unlisted[] = $path;
+            }
+        }
+        sort($unlisted);
+
+        self::assertSame([], $unlisted, 'Add these files to scripts/backend-native-tests.json.');
+    }
+
     public function testExpiredAndInterruptedRunsDoNotStartCommands(): void
     {
         $runtime = $this->runtime();

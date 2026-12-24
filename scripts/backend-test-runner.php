@@ -287,7 +287,10 @@ final class BackendTestRunner
                 unlink($prefix . $suffix);
             }
         }
-        $command = [PHP_BINARY, '-d', 'memory_limit=2G', 'vendor/bin/paratest', '-c', $config, ...$discovery['arguments'], '--processes=' . $manifest['processes'], '--max-batch-size=' . $manifest['batch'], '--passthru-php=-d memory_limit=512M', '--log-junit=' . $prefix . '.junit.xml'];
+        // Swoole reports a coroutine switch to PHP's observers only with this setting. Without it
+        // Xdebug pops another coroutine's frame, and the worker process crashes at a later call.
+        $php = '-d memory_limit=512M' . ($discovery['coverage'] ? ' -d swoole.enable_fiber_mock=1' : '');
+        $command = [PHP_BINARY, '-d', 'memory_limit=2G', 'vendor/bin/paratest', '-c', $config, ...$discovery['arguments'], '--processes=' . $manifest['processes'], '--max-batch-size=' . $manifest['batch'], '--passthru-php=' . $php, '--log-junit=' . $prefix . '.junit.xml'];
         if ($discovery['coverage']) {
             $command[] = '--coverage-php=' . $prefix . '.cov';
         }
