@@ -7,6 +7,7 @@ import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { useTranslation } from '@/shared/i18n';
 import { textRole } from '@/shared/theme';
 import { ContentText } from '@/shared/typography';
+import { formatRelativeDay } from '@/shared/utils/format-relative-time';
 import { usePasskeyRegistration } from '../hooks/use-passkey-registration';
 import { StepUpDialog, type StepUpCredentials } from './StepUpDialog';
 import { usePasskeyList, useDeletePasskey } from '../hooks/use-passkey-list';
@@ -181,7 +182,7 @@ export function PasskeyManagement() {
                   <PasskeyName textRole="body" text={passkey.name} element="p" />
                   <PasskeyMeta>
                     Created {formatDate(passkey.createdAt)}
-                    {passkey.lastUsedAt && ` · Last used ${formatRelative(passkey.lastUsedAt)}`}
+                    {passkey.lastUsedAt && ` · Last used ${formatRelativeDay(passkey.lastUsedAt)}`}
                   </PasskeyMeta>
                 </PasskeyText>
               </PasskeyInfo>
@@ -249,16 +250,4 @@ function formatDate(iso: string): string {
     day: 'numeric',
     year: 'numeric',
   });
-}
-
-function formatRelative(iso: string): string {
-  const now = Date.now();
-  const then = new Date(iso).getTime();
-  const diffMs = now - then;
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffDays < 1) return 'today';
-  if (diffDays === 1) return 'yesterday';
-  if (diffDays < 30) return `${diffDays}d ago`;
-  return formatDate(iso);
 }

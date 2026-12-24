@@ -9,7 +9,7 @@ import styled, { css } from 'styled-components'
 import { useNotificationStore } from '../stores/notification-store'
 import { useNotificationActions } from '../hooks/use-notification-actions'
 import type { NotificationItem as NotificationItemType } from '../api/notification-api'
-import { relativeTime } from '../relative-time'
+import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 
 function navigateFor({ eventType, party }: NotificationItemType): string | null {
   if (party !== null) return partyRoute(party)
@@ -111,7 +111,7 @@ export function NotificationItem({ notification }: { notification: NotificationI
       <ContentArea>
         <Title textRole="body-sm" text={notification.title ?? notification.eventType} element="p" />
         <Time>
-          {relativeTime(notification.createdAt)}
+          {formatRelativeTime(notification.createdAt)}
         </Time>
       </ContentArea>
       {notification.category === 'party' && <Join>{t('notification.party.join')}</Join>}

@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
+import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 import {
   useMetadataSyncStatus,
   useMetadataProviders,
@@ -171,19 +172,6 @@ const ErrorDetail = styled.p`
   margin-top: 0.25rem;
 `
 
-function formatTime(iso: string | null): string {
-  if (!iso) return 'Never'
-  const d = new Date(iso)
-  const now = new Date()
-  const diffMs = now.getTime() - d.getTime()
-  const diffMins = Math.floor(diffMs / 60_000)
-  if (diffMins < 1) return 'Just now'
-  if (diffMins < 60) return `${diffMins}m ago`
-  const diffHours = Math.floor(diffMins / 60)
-  if (diffHours < 24) return `${diffHours}h ago`
-  return d.toLocaleDateString()
-}
-
 function SyncActions() {
   const triggerSync = useTriggerMetadataSync()
   const triggerGenreSync = useTriggerGenreSync()
@@ -258,7 +246,7 @@ function SyncSummary() {
         <StatCard label="Failed" value={failed.toLocaleString()} icon={XCircle} />
         <StatCard
           label="Last Sync"
-          value={formatTime(syncStatus?.lastSyncAt ?? null)}
+          value={syncStatus?.lastSyncAt ? formatRelativeTime(syncStatus.lastSyncAt) : 'Never'}
           icon={RefreshCw}
         />
         <StatCard

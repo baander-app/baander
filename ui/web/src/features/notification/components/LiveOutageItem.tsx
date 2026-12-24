@@ -3,7 +3,7 @@ import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { useLiveOutageStore, type LiveOutageEntry } from '@/shared/live/outage-store'
 import { textRole } from '@/shared/theme'
-import { relativeTime } from '../relative-time'
+import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 
 const ItemButton = styled(Button).attrs({ variant: 'ghost', type: 'button' })<{ $unread: boolean }>`
   display: flex;
@@ -78,7 +78,7 @@ export function LiveOutageItem({ entry, returnFocusTo }: LiveOutageItemProps) {
       <WarningBar />
       <Content>
         <Title>Live updates unavailable</Title>
-        <Time>{relativeTime(entry.since)}</Time>
+        <Time>{formatRelativeTime(entry.since)}</Time>
       </Content>
     </ItemButton>
   )

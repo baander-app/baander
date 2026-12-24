@@ -1,12 +1,12 @@
 /**
- * Format a date/ISO string as a relative time label.
+ * How long ago a moment was. The one helper for every "ago" label in the app.
  * - < 1 hour: "Xm ago"
  * - < 24 hours: "Xh ago"
  * - < 7 days: "Xd ago"
  * - Otherwise: formatted date (e.g. "May 3, 2026")
  */
-export function formatRelativeTime(dateInput: string | Date): string {
-  const date = typeof dateInput === 'string' ? new Date(dateInput) : dateInput
+export function formatRelativeTime(dateInput: string | number | Date): string {
+  const date = new Date(dateInput)
   const now = new Date()
   const diffMs = now.getTime() - date.getTime()
 
@@ -27,6 +27,16 @@ export function formatRelativeTime(dateInput: string | Date): string {
     day: 'numeric',
     year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
   })
+}
+
+/** The day of a moment, where a time of day would say too much: "today", "yesterday", "5d ago" or, after 30 days, the date. */
+export function formatRelativeDay(dateInput: string | number | Date): string {
+  const date = new Date(dateInput)
+  const days = Math.floor((Date.now() - date.getTime()) / 86_400_000)
+  if (days < 1) return 'today'
+  if (days === 1) return 'yesterday'
+  if (days < 30) return `${days}d ago`
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 /**

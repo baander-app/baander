@@ -3,7 +3,7 @@ import { Card, CardContent } from '@/shared/components/ui/card'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import type { Library } from '../api/library-api'
-import { formatRelativeTime } from '../utils/format'
+import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 
 interface LibraryCardProps {
   library: Library
@@ -203,7 +203,7 @@ export function LibraryCard({ library, isScanning, onEdit, onDelete, onScan, onV
         </HeaderRow>
 
         <MetaRow>
-          <span>Last scan: {formatRelativeTime(library.lastScan)}</span>
+          <span>Last scan: {library.lastScan ? formatRelativeTime(library.lastScan) : 'Never'}</span>
           <SlugText>/{library.slug}</SlugText>
         </MetaRow>
 

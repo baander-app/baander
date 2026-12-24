@@ -8,18 +8,7 @@ import { useUnreadOutageCount } from '@/features/notification/stores/unread-coun
 import { LiveOutageItem } from '@/features/notification/components/LiveOutageItem'
 import { useLiveOutageStore } from '@/shared/live/outage-store'
 import { interactiveTransition, focusVisibleRing, textRole } from '@/shared/theme'
-
-function relativeTime(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const seconds = Math.floor(diff / 1000)
-  if (seconds < 60) return 'just now'
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
-  const days = Math.floor(hours / 24)
-  return `${days}d ago`
-}
+import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 
 
 const Container = styled.div`
@@ -227,7 +216,7 @@ export function AdminNotificationBell() {
                 >
                   <NotificationContent>
                     <NotificationTitle $isRead={n.isRead}>{n.title ?? n.eventType}</NotificationTitle>
-                    <NotificationTime>{relativeTime(n.createdAt)}</NotificationTime>
+                    <NotificationTime>{formatRelativeTime(n.createdAt)}</NotificationTime>
                   </NotificationContent>
                   {!n.isRead && <UnreadDot />}
                 </NotificationItem>

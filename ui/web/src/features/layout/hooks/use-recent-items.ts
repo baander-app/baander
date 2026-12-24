@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 import type { RecentItem } from '@/features/layout/components/SidebarRecentItems'
 
 export interface UseRecentItemsOptions {
@@ -52,26 +53,9 @@ function mapToRecentItem(apiItem: RecentActivityItem): RecentItem {
     id: apiItem.publicId ?? '',
     title: apiItem.songTitle ?? apiItem.albumTitle ?? apiItem.movieTitle ?? 'Unknown',
     subtitle: apiItem.artistName ?? apiItem.directorName ?? '',
-    timestamp: formatRelativeTime(apiItem.lastPlayedAt),
+    timestamp: apiItem.lastPlayedAt ? formatRelativeTime(apiItem.lastPlayedAt) : '',
     thumbnailUrl: apiItem.coverImage?.url ?? apiItem.posterImage?.url ?? '',
     mediaType: isMovie ? 'movies' : 'music',
     publicId: (isMovie ? apiItem.moviePublicId : apiItem.publicId) ?? undefined,
   }
-}
-
-function formatRelativeTime(isoDate: string | null | undefined): string {
-  if (!isoDate) return ''
-  const now = Date.now()
-  const then = new Date(isoDate).getTime()
-  if (isNaN(then)) return ''
-  const diffMs = now - then
-  if (diffMs < 0) return 'just now'
-  const diffMin = Math.floor(diffMs / 60_000)
-  if (diffMin < 1) return 'just now'
-  if (diffMin < 60) return `${diffMin}m ago`
-  const diffHr = Math.floor(diffMin / 60)
-  if (diffHr < 24) return `${diffHr}h ago`
-  const diffDay = Math.floor(diffHr / 24)
-  if (diffDay < 7) return `${diffDay}d ago`
-  return new Date(isoDate).toLocaleDateString()
 }

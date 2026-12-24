@@ -10,7 +10,7 @@ import { IntroAnalysisPanel } from '@/features/admin/components/intro/IntroAnaly
 import { VideoLibrarySettingsPanel } from '../components/VideoLibrarySettingsPanel'
 import { DeleteLibraryDialog, ScanLibraryDialog } from '../components/LibraryDialogs'
 import { useState } from 'react'
-import { formatRelativeTime } from '../utils/format'
+import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
@@ -312,7 +312,7 @@ export function LibraryDetailPage() {
               </DetailCard>
               <DetailCard>
                 <DetailLabel>Last Scan</DetailLabel>
-                <DetailValue>{formatRelativeTime(library.lastScan)}</DetailValue>
+                <DetailValue>{library.lastScan ? formatRelativeTime(library.lastScan) : 'Never'}</DetailValue>
               </DetailCard>
               <DetailCard>
                 <DetailLabel>Created</DetailLabel>

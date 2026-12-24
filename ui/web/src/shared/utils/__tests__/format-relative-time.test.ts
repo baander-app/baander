@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatRelativeTime, getTimePeriodLabel, PERIOD_ORDER } from '../format-relative-time'
+import { formatRelativeDay, formatRelativeTime, getTimePeriodLabel, PERIOD_ORDER } from '../format-relative-time'
 
 describe('formatRelativeTime', () => {
   it('returns "just now" for dates less than 1 minute ago', () => {
@@ -39,6 +39,16 @@ describe('formatRelativeTime', () => {
     const now = new Date()
     const fiveMinAgo = new Date(now.getTime() - 5 * 60_000).toISOString()
     expect(formatRelativeTime(fiveMinAgo)).toBe('5m ago')
+  })
+})
+
+describe('formatRelativeDay', () => {
+  it.each([[0, 'today'], [1, 'yesterday'], [2, '2d ago'], [29, '29d ago']])('names %i days ago', (days, label) => {
+    expect(formatRelativeDay(new Date(Date.now() - days * 86_400_000))).toBe(label)
+  })
+
+  it('shows the date after 30 days', () => {
+    expect(formatRelativeDay('2020-05-03T12:00:00Z')).toMatch(/2020/)
   })
 })
 

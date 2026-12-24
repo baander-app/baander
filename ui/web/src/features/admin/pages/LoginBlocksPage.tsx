@@ -1,5 +1,6 @@
 import { guardMutationCallbacks } from '@/shared/live/ownership'
 import { focusVisibleRing, textRole } from '@/shared/theme'
+import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 import styled from 'styled-components'
 import { useState } from 'react'
 import { useLoginBlocks, useDeleteLoginBlock, useDeleteAllLoginBlocks } from '../hooks/use-login-blocks'
@@ -149,17 +150,6 @@ const PaginationButtons = styled.div`
   gap: 0.5rem;
 `
 
-function relativeTime(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const minutes = Math.floor(diff / 60000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes}m ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
-  const days = Math.floor(hours / 24)
-  return `${days}d ago`
-}
-
 function truncate(str: string, max: number): string {
   return str.length > max ? str.slice(0, max) + '…' : str
 }
@@ -224,7 +214,7 @@ export function LoginBlocksPage() {
                   <TdMutedSmall title={block.userAgent}>
                     {truncate(block.userAgent, 40)}
                   </TdMutedSmall>
-                  <TdNowrap>{relativeTime(block.createdAt)}</TdNowrap>
+                  <TdNowrap>{formatRelativeTime(block.createdAt)}</TdNowrap>
                   <TdAction>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

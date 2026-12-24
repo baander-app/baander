@@ -29,6 +29,7 @@ import {
 import styled, { keyframes } from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
+import { formatRelativeDay } from '@/shared/utils/format-relative-time'
 import { CompanionPairing } from './CompanionPairing'
 
 type Device = {
@@ -316,7 +317,7 @@ export function DeviceManagement() {
                     <DeviceName textRole="body" text={device.name || 'Unknown Device'} element="p" />
                     {device.lastUsedAt && (
                       <DeviceLastUsed>
-                        Last used {formatRelative(device.lastUsedAt)}
+                        Last used {formatRelativeDay(device.lastUsedAt)}
                       </DeviceLastUsed>
                     )}
                   </div>
@@ -420,7 +421,7 @@ export function DeviceManagement() {
                     <DeviceName textRole="body" text={device.deviceName} element="p" />
                     <DeviceMeta>
                       {device.clientName !== device.deviceName && `${device.clientName} · `}
-                      {device.lastUsedAt ? `Last used ${formatRelative(device.lastUsedAt)}` : 'Not used yet'}
+                      {device.lastUsedAt ? `Last used ${formatRelativeDay(device.lastUsedAt)}` : 'Not used yet'}
                     </DeviceMeta>
                   </div>
                 </DeviceInfo>
@@ -464,13 +465,4 @@ export function DeviceManagement() {
       </Container>
     </Stack>
   )
-}
-
-function formatRelative(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime()
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
-  if (diffDays < 1) return 'today'
-  if (diffDays === 1) return 'yesterday'
-  if (diffDays < 30) return `${diffDays}d ago`
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
