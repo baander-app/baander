@@ -26,7 +26,7 @@ Any other combination, including a second method alongside the registered one, i
 
 The verifier logs which check failed and answers only `false`.
 
-`JwkPublicKeyConverter` verifies the signature for both this verifier and `DpopProofValidator`. Every algorithm is verified in OpenSSL or libsodium. `lcobucci/jwt` has no PSS signer, so the converter verifies `PS256` itself, with `openssl_verify()` and `OPENSSL_PKCS1_PSS_PADDING` on the PEM it builds from the JWK. OpenSSL reads the salt length from the signature, so a salt of another length than the 32 bytes RFC 7518 section 3.5 specifies verifies too. An `OKP` key must name `Ed25519`.
+`JwkPublicKeyConverter` verifies the signature for both this verifier and `DpopProofValidator`. Every algorithm is verified in OpenSSL or libsodium. `lcobucci/jwt` has no PSS signer, so the converter verifies `PS256` itself, with `openssl_verify()` and `OPENSSL_PKCS1_PSS_PADDING` on the PEM it builds from the JWK. OpenSSL reads the salt length from the signature, so a salt of another length than the 32 bytes RFC 7518 section 3.5 specifies verifies too. An `OKP` key must name `Ed25519`. `ES256` goes through `ParsedKeyEs256Signer`, which keeps the last 256 keys it parsed in each worker, because parsing a P-256 key costs more than verifying with it.
 
 The Domain enum `JwkKeyType` lists the key types a signature is verified with: `EC`, `OKP` and `RSA`. The converter builds a verification key in a `match` over its cases without a default arm, so PHPStan reports a case that was added without a conversion. A key of any other `kty` raises an exception. The assertion verifier logs it and tries the client's next key.
 

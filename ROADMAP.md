@@ -224,21 +224,18 @@ Boundaries the audits recorded; the threat models hold the current controls.
 ### Security layer latency
 
 The [measurement of 2026-12-03](docs/verification/security-layer-latency.md) found that
-an authenticated API request spends about 2.6 ms of its 4.3 ms median in security
-work, 1.9 ms of it in seven sequential PostgreSQL reads. The owner decided on
-2026-12-16 to keep every check, so none of the record's weakening options is pursued.
-Open recommendations:
+an authenticated API request spent about 2.6 ms of its 4.3 ms median in security
+work, 1.9 ms of it in seven sequential PostgreSQL reads. Two are left, the token's and
+the user's. The owner decided on 2026-12-16 to keep every check, so none of the record's
+weakening options is pursued. Open recommendations:
 
-1. Read the token's state in one query, an estimated 1.5 ms per request. Only the
-   scalar read in `isAccessTokenRevoked` is built (794 µs down to 135 µs in the
-   component bench); the rest of the query and a new measurement are open.
-2. Trim the Redis work around the rate limiter and the jti check: send the pool's
-   `PING` only after about a second idle, and evaluate the limiter in one script
-   instead of a read and a commit, an estimated 100 to 200 µs. `EVALSHA` is not
-   allowed under the preset's Redis ACL.
-3. Keep parsed DPoP proof keys in a per-worker cache keyed by thumbprint, about
-   100 µs.
-4. Measure the 2-byte range answer again through nginx with `open_tcp_nodelay` on.
+1. Measure whole requests again, in the conditions of the record: one query now reads
+   the token's state, the pool pings a connection only after a second idle, and parsed
+   ES256 proof keys are kept.
+2. Evaluate the limiter in one script instead of a read and a commit, which saves one
+   round trip of about 50 µs and repeats Symfony's window policies in Lua. `EVALSHA` is
+   not allowed under the preset's Redis ACL.
+3. Measure the 2-byte range answer again through nginx with `open_tcp_nodelay` on.
    Safari sends that request to start playback; it waited about 40 ms on a reused
    connection, measured only with curl over loopback.
 

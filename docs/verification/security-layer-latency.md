@@ -204,6 +204,29 @@ mode `ParsedKeyRs256Signer` keeps the parsed public key, the RSA half of the thi
 `isAccessTokenRevoked` reads the token's state as one scalar `COUNT`, the first step of the
 first item. None of these savings has been measured again.
 
+Built on 2026-12-24: the rest of the first item, except the user. `standingOf` reads in one
+statement what four took: whether the token is live, its issuance, its fingerprint and its
+client's first-party flag. The user is still loaded as an aggregate, because the rules for a
+disabled account and an expired guest belong to it. Timed in one process against the four
+reads it replaces, over 3,000 interleaved rounds and 100,000 token rows, the one read had a
+median of 541 µs and a p95 of 680 µs, and the four together 1,311 and 1,603 µs. That run was
+in the CI image with Xdebug loaded and at a load average near 20, so its figures compare only
+with each other, not with the tables above.
+
+Built on the same day, the cheap half of the second item and the rest of the third:
+
+- `RedisClientFactory` sends no `PING` to a connection whose last use ended without an error
+  less than a second ago. Against a disposable Redis, a borrow with one `GET` took 48 µs
+  without the `PING` and 98 µs with it, or 65 and 119 µs in a coroutine. When the server
+  closed every client's connection between two uses, the next command succeeded both times:
+  phpredis connects and signs in again by itself, so the 503 expected above did not occur.
+- `ParsedKeyEs256Signer` keeps the parsed keys of ES256 proofs. The median of
+  `JwkPublicKeyConverter::verify` went from 306 to 105 µs.
+
+Both were measured in the worker image without Xdebug, at a load average near 20. Whole
+requests have not been measured again. Evaluating the limiter in one script is not built: the
+script would have to repeat Symfony's three window policies in Lua to save one round trip.
+
 Small costs not worth a change on their own: `DpopBindingListener` parses the access token
 a second time (11 µs), each proof's JWK thumbprint is computed twice (1 µs each), and the
 stream URL signature check takes 1.3 µs.

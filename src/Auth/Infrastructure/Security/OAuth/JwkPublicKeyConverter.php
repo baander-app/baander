@@ -7,7 +7,6 @@ namespace App\Auth\Infrastructure\Security\OAuth;
 use App\Auth\Domain\Model\OAuth\ValueObject\JwkKeyType;
 use InvalidArgumentException;
 use Lcobucci\JWT\Signer;
-use Lcobucci\JWT\Signer\Ecdsa\Sha256 as ES256;
 use Lcobucci\JWT\Signer\Ecdsa\Sha384 as ES384;
 use Lcobucci\JWT\Signer\Ecdsa\Sha512 as ES512;
 use Lcobucci\JWT\Signer\Eddsa;
@@ -38,11 +37,14 @@ final class JwkPublicKeyConverter
     /** 65537 as the bytes a JWK `e` member decodes to. */
     private const string RSA_PUBLIC_EXPONENT = "\x01\x00\x01";
 
+    /** One per worker, for the parsed keys it keeps. */
+    private static ?ParsedKeyEs256Signer $es256 = null;
+
     public static function signer(string $alg): ?Signer
     {
         return match ($alg) {
             'EdDSA' => new Eddsa(),
-            'ES256' => new ES256(),
+            'ES256' => self::$es256 ??= new ParsedKeyEs256Signer(),
             'ES384' => new ES384(),
             'ES512' => new ES512(),
             'RS256' => new RS256(),
