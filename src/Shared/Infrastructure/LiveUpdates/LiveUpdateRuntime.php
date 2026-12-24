@@ -12,6 +12,7 @@ use App\Shared\Application\LiveUpdates\LiveSubscriptions;
 use App\Shared\Application\Port\ServerDrainStateInterface;
 use App\Shared\Application\Port\WorkerTimerInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Logging\PollingQueryLogFilter;
 use App\Shared\Infrastructure\Swoole\WebSocketConnectionRegistry;
 use Psr\Log\LoggerInterface;
 use Swoole\Timer;
@@ -179,7 +180,7 @@ final class LiveUpdateRuntime implements LiveSubscriptions, EventSubscriberInter
         $this->projecting = true;
         try {
             try {
-                $this->projector->project();
+                PollingQueryLogFilter::run($this->projector->project(...));
             } finally {
                 $this->servicePools->releaseFromCoroutine(Coroutine::getCid());
             }

@@ -26,6 +26,10 @@ monolog:
 when@dev:
     monolog:
         handlers:
+            polling_queries:
+                type: service
+                id: App\Shared\Infrastructure\Logging\PollingQueryLogFilter
+                channels: [ doctrine ]
             file:
                 type: stream
                 path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/%kernel.environment%.log"

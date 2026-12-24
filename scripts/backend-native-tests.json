@@ -5,6 +5,7 @@
   "tests/Unit/Shared/Infrastructure/Swoole/ContainerInitializationBuilderTest.php": "Rewrites and executes compiled container factories using native FFI reflection and lazy objects.",
   "tests/Unit/Shared/Infrastructure/Swoole/ContainerInitializationLockTest.php": "Runs concurrent native bootstrap processes against one disposable compiled-container directory.",
   "tests/Unit/Shared/Infrastructure/Swoole/FirstTimeOnlyMutexRuntimeTest.php": "Exercises real coroutine ownership and channel waiter handoff.",
+  "tests/Unit/Shared/Infrastructure/Logging/PollingQueryLogFilterTest.php": "Marks and reads native coroutine contexts beside each other.",
   "tests/Unit/Shared/Infrastructure/Swoole/ServicePoolLifecycleTest.php": "Uses native coroutine identity while checking assigned and free service lifetimes.",
   "tests/Unit/Shared/Infrastructure/Swoole/ServicePoolDrainTest.php": "Exercises native worker-exit coroutine scheduling and destructors that suspend on I/O.",
   "tests/Unit/Shared/Infrastructure/Swoole/FrameworkIsolationPipelineTest.php": "Runs the stateful compiler pipeline and native class metadata changes in an isolated process.",

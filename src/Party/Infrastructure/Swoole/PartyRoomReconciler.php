@@ -16,6 +16,7 @@ use App\Shared\Application\Port\PartySocketInterface;
 use App\Shared\Application\Port\ServerDrainStateInterface;
 use App\Shared\Application\Port\WorkerTimerInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Logging\PollingQueryLogFilter;
 use Closure;
 use Psr\Log\LoggerInterface;
 use Swoole\Timer;
@@ -220,7 +221,7 @@ final class PartyRoomReconciler implements EventSubscriberInterface, WorkerTimer
     private function sendNewRevisions(): void
     {
         $running = [];
-        foreach ($this->sessions->findRunning() as $party) {
+        foreach (PollingQueryLogFilter::run($this->sessions->findRunning(...)) as $party) {
             $key = $party['id']->toString();
             $running[$key] = true;
             try {

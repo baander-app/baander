@@ -706,11 +706,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   timing, and whether 64 MiB covers real final collections.
 - **Log agent without the in-memory tier.** On hosts with less than 8 GiB each record is a
   commit of its own and costs about 109 KB of writes. A small tier there would batch them.
-- **An idle preview logs all the time.** `DoctrineLiveChangeProjector::project()` runs about
-  four times a second, and a development kernel logs each of its six statements at debug
-  level: about 25 records a second, each about 14 KB of writes in the log agent's index,
-  which comes to about 30 GB a day for a running preview. The persistent instance does not log
-  them.
 - **Warnings logged twice.** `messenger:consume` and the `app:serve` master process may
   write each warning twice to the container stream, once through `stdout` and once
   through `console`. Inferred from the configuration; no preview checked them.

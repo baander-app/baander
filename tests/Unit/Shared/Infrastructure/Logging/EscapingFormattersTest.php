@@ -96,6 +96,8 @@ final class EscapingFormattersTest extends TestCase
         foreach ($formatters as $environment => [$escaping, $console]) {
             /** @var array<string, array{type: string, formatter?: string}> $handlers */
             $handlers = $config['when@' . $environment]['monolog']['handlers'];
+            // The filter of polling queries writes nothing itself.
+            unset($handlers['polling_queries']);
             $expected = array_map(static fn (array $handler): string => $handler['type'] === 'console' ? $console : $escaping, $handlers);
 
             self::assertSame($expected, array_map(static fn (array $handler): ?string => $handler['formatter'] ?? null, $handlers), $environment);
