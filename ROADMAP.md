@@ -828,9 +828,6 @@ stays open for its hardware checks. Open:
 
 ## Development environment and tooling
 
-- **Make targets that write into the checkout.** The development containers mount the
-  checkout read-only, so `make composer-install`, `make composer-install-no-dev` and
-  `make composer-update` cannot write `vendor/` or `composer.lock`.
 - **Linked worktrees.** Up to three `ApplicationInventoryTest` cases fail when a marker
   misses its window. Both `testInterruptedCollection…` cases fail every time and
   `testShellRecoversUncertainCreationWhenCollectorIsInterrupted` now and then; all three

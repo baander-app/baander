@@ -89,14 +89,18 @@ logs-nginx: ## Follow frontend logs for the selected instance
 migrate migrate-dev migrate-no-test: ## Migrate the selected preview database
 	@$(MAKE) exec cmd="php bin/console doctrine:migrations:migrate --no-interaction"
 
-composer-install:
-	@$(MAKE) exec cmd="composer install --optimize-autoloader"
+# The development containers mount the checkout read-only, so these run on the host. Its PHP may
+# lack the application's extensions, which the scripts need too: they boot the application.
+COMPOSER_ON_HOST = composer $(1) --no-interaction --no-scripts --optimize-autoloader --ignore-platform-req='ext-*' $(COMPOSER_OPTIONS)
 
-composer-install-no-dev:
-	@$(MAKE) exec cmd="composer install --optimize-autoloader --no-dev"
+composer-install: ## Installs vendor/ on the host as composer.lock names it
+	@$(call COMPOSER_ON_HOST,install)
 
-composer-update:
-	@$(MAKE) exec cmd="composer update"
+composer-install-no-dev: ## Installs vendor/ without the development packages, which the test runners refuse
+	@$(call COMPOSER_ON_HOST,install --no-dev)
+
+composer-update: ## Updates composer.lock and vendor/ on the host; COMPOSER_OPTIONS=--dry-run only reports, and fails when a bound in composer.json would rise
+	@$(call COMPOSER_ON_HOST,update)
 
 info:
 	@$(MAKE) exec cmd="php bin/console about"

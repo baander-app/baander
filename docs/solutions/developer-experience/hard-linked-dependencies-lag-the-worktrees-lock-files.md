@@ -88,19 +88,18 @@ locks, not as the worktree's install.
    ```bash
    rm -rf ui/web/node_modules && (cd ui/web && yarn install --immutable)
    rm -rf scripts/vendor && composer --working-dir=scripts install
-   rm -rf vendor && composer install --no-interaction --optimize-autoloader \
-       --ignore-platform-reqs --no-scripts
+   rm -rf vendor && make composer-install
    ```
 
    The root install runs on the host because the container route is closed without a
    `vendor`: `StaticCheck::prepareCheckout` in `packages/baander-dev-ci` refuses with
-   "Install Composer dependencies first." when `vendor/autoload.php` is missing, and
-   `make composer-install` runs through `make exec`, which needs the worktree's preview.
-   `--ignore-platform-reqs` only skips the extension check; the lock still fixes every
-   package. Keep Composer plugins enabled, because `cweagans/composer-patches` applies
-   the `z-engine` and `redis-messenger` patches that `composer.json` declares under
-   `extra.patches`. `--no-scripts` skips `cache:clear` and `assets:install`, which need
-   the application's extensions.
+   "Install Composer dependencies first." when `vendor/autoload.php` is missing, and the
+   preview mounts the checkout read-only. The Make target passes
+   `--ignore-platform-req='ext-*'`, which only skips the extension check; the lock still
+   fixes every package. Its `--no-scripts` skips `cache:clear` and `assets:install`,
+   which need the application's extensions. Keep Composer plugins enabled, because
+   `cweagans/composer-patches` applies the `z-engine` and `redis-messenger` patches that
+   `composer.json` declares under `extra.patches`.
 
 3. Run the gates again after the reinstall. Results from runs before it are evidence
    for a different dependency set.
