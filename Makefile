@@ -121,16 +121,22 @@ phpunit: ## Runs isolated backend tests with coverage (default budget 5400 s)
 paratest: ## Runs isolated backend tests with ParaTest
 	@$(TEST) run backend $(PARATEST_OPTIONS)
 
+# The instance mounts the checkout read-only and only var/ is writable, so a target that
+# writes a tracked file writes it there first.
+copy_from_var = $(DEV_ENVIRONMENT) exec $(DEV_TARGET) -- tar -cC var $(1) | tar -x
+
 PHPSTAN = php ./vendor/bin/phpstan analyse --memory-limit=2G $(PHPSTAN_OPTIONS)
 
 phpstan: ## Runs PHPStan static analysis
 	@$(STATIC_CHECK) $(STATIC_IMAGE) -- $(PHPSTAN)
 
 phpstan-baseline: ## Generates PHPStan baseline for existing errors
-	@make exec-bash cmd="XDEBUG_MODE=off php ./vendor/bin/phpstan analyse --memory-limit=2G --generate-baseline phpstan-baseline.neon"
+	@$(MAKE) exec-bash cmd="XDEBUG_MODE=off $(PHPSTAN) --generate-baseline var/phpstan-baseline.neon && sed -i 's#path: \.\./#path: #' var/phpstan-baseline.neon"
+	@$(call copy_from_var,phpstan-baseline.neon)
 
-composer-normalize: ## Normalizes composer.json file content
-	@make exec cmd="composer normalize"
+composer-normalize: ## Normalizes composer.json file content; a changed file needs composer update --lock
+	@$(MAKE) exec-bash cmd="cp composer.json var/ && composer normalize var/composer.json"
+	@$(call copy_from_var,composer.json)
 
 composer-validate: ## Validates composer.json file content
 	@make exec cmd="composer validate --no-check-version"
