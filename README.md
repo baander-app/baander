@@ -64,8 +64,8 @@ Internet radio has country browsing and starred stations.
 
 Choose songs for a playlist, open its page, and play it. Share it with other users
 on your server and use collaborator permissions to let them contribute songs.
-Playlist editing is still incomplete: the web app cannot yet remove or reorder
-playlist songs, although you can do both in the playback queue.
+On the playlist's page, remove a song or drag it to another place, as you can in the
+playback queue.
 
 The create form also offers smart-playlist rules. Those rules are currently stored
 but not evaluated, so they do not select any music.
