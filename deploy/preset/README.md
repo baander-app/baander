@@ -199,6 +199,10 @@ reads the client address from `X-Forwarded-For` and the protocol from
 peer it ignores both headers and uses the connection's own address and protocol.
 List front proxies in `listen.frontProxies` as IPv4 or IPv6 addresses or CIDR ranges.
 Each must append the client address to `X-Forwarded-For` and set `X-Forwarded-Proto`.
+Each must also pass the browser's `Host` header on unchanged, port included, which nginx
+does with `proxy_set_header Host $http_host`. Otherwise a page opened at an
+`AUTH_EXTRA_ORIGINS` address sends its requests to `APP_URL`, the browser blocks them, and
+nobody can sign in there.
 A loopback listener, the default, also declares the Docker host; any address in
 `127.0.0.0/8` or `::1` counts as loopback. Host connections reach the gateway from the
 edge network's bridge address in their own family, which is that subnet's first host

@@ -50,6 +50,10 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
   each service's two newest. Nothing removes them now, and the persistent instance's logs
   are the owner's data. `ComposeRuntime::prepare()` would run
   `LogCollection::pruneBootsProgram()` on the logs volume.
+- Whether `docker/prod/nginx.conf` passes `$http_host` instead of `$host`. It drops the
+  port, so behind that proxy nobody can sign in at an `AUTH_EXTRA_ORIGINS` address with a
+  port of its own unless the outer proxy sends `X-Forwarded-Port`. The preset's gateway
+  passes the port.
 - Review the feature pages' pictures at [baander.app/features](https://baander.app/features/).
 - Review the five answers the audio decoding defaults plan took under the autonomy
   instruction (2026-12-17), each option (a) in its Open Questions: the next request
@@ -181,8 +185,6 @@ Open:
 - **Post-quantum, not verified.** The container lanes the secret floor listed beyond
   `make ci` and the two web drills; a deployment with the fallback refusal; decryption
   by a hardware-held age key; a real storage provider.
-- **IPRD catalogue cap.** The 64 MiB cap has not been checked against the live
-  catalogue.
 
 ### Residual risks
 
@@ -233,9 +235,6 @@ weakening options is pursued. Open recommendations:
 2. Evaluate the limiter in one script instead of a read and a commit, which saves one
    round trip of about 50 µs and repeats Symfony's window policies in Lua. `EVALSHA` is
    not allowed under the preset's Redis ACL.
-3. Measure the 2-byte range answer again through nginx with `open_tcp_nodelay` on.
-   Safari sends that request to start playback; it waited about 40 ms on a reused
-   connection, measured only with curl over loopback.
 
 ## Watch parties and jams
 

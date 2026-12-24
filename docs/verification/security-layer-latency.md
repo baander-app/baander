@@ -160,6 +160,13 @@ probably pays the 40 ms. The release nginx configuration keeps upstream connecti
 (`keepalive 64`, `proxy_http_version 1.1`), so the proxy hop reuses connections the same way.
 The delay was measured only with curl over loopback, not through nginx.
 
+Measured again on 2026-12-24, with `open_tcp_nodelay` on, from the host through the
+nginx of a development preview over TLS, on one reused connection. The 2-byte answer's
+first and last byte both arrived after 13.0 ms with HTTP/1.1, and after 14.9 and 15.0 ms
+with HTTP/2 (medians of 60). A request straight to the web server gave 14.4 ms for both.
+The wait is gone. The preview runs in debug mode on a busy host, so only the difference
+between the first and the last byte compares with the figures above.
+
 ## Recommendations, by latency saved, keeping every check
 
 1. **Read the token's state in one query.** The authenticator makes seven sequential reads
@@ -255,7 +262,7 @@ for latency.
 
 - Throughput and latency under concurrent load; every request here ran alone on one
   connection.
-- The TLS reverse proxy hop, including the 2-byte range delay through nginx.
+- The TLS reverse proxy hop.
 - The release image itself; this used the CI image with production PHP settings and the
   development Composer packages present.
 - Sign-in, refresh and token issuance: Argon2id, and the live-query capture triggers on
