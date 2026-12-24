@@ -158,9 +158,9 @@ Redis carries the two Messenger streams, `messages` for the `async` transport
 and `scheduler_occurrences` for the `scheduler` transport, both read by the
 `baander` consumer group with consumer names that include the deployment and
 boot identity. It also holds DPoP nonces and WebSocket tickets, both
-short-lived by design, and the durable consumer's heartbeat, which
-`MessengerWorkerHealth` writes without expiry so that the web container can
-judge a worker by the age of its last write. Job history, outbox records and
+short-lived by design, and the durable consumers' heartbeats, one hash field per
+worker slot, which `MessengerWorkerHealth` writes without expiry so that the web
+container can judge each consumer by the age of its last write. Job history, outbox records and
 failed messages are in PostgreSQL, not Redis. [Deployment Topology](../../part-1-operator-guide/getting-started/deployment-topology.md)
 says what losing each store would mean.
 

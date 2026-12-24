@@ -56,16 +56,25 @@ The health check verifies six components:
 |-----------|---------------|
 | PostgreSQL | Connection to the database via `SELECT 1` |
 | Redis | `PING` command and database size |
-| Messenger (background worker) | The age of the heartbeat the worker writes to Redis. Unhealthy after 45 seconds without a renewal while idle or 90 seconds while handling a message, and when the heartbeat disappears. A heartbeat that says the worker stopped reads not available for 45 seconds and unhealthy after that; the 45 seconds give a restarted worker time to report in. Not available until a heartbeat has been seen, and while Redis is unreachable. |
+| Messenger (background worker) | The age of the heartbeat each background consumer writes to Redis. Unhealthy when any consumer has gone 45 seconds without a renewal while idle or 90 seconds while handling a message, and when the heartbeats disappear. A heartbeat that says the consumer stopped reads not available for 45 seconds and unhealthy after that; the 45 seconds give a restarted consumer time to report in. Not available until a heartbeat has been seen, and while Redis is unreachable. |
 | Worker profile | Whether web runs with the deployment profile the active worker boot recorded when it started. Unhealthy when the two differ; not available when no worker boot is active or the boot recorded no profile. |
 | Swoole | Swoole VM statistics when running inside a Swoole worker; not available outside one or without the extension |
 | Memory | The real memory use of each HTTP worker of the web server against PHP's `memory_limit`, which the production image sets to [512M](../configuration/deployment-profiles.md#php-memory-limit). Each worker reports every 5 seconds, and the check reads the worker using the most. Unhealthy at 90 percent of the limit, about 461 MiB at 512M; not available when the limit is `-1`. |
 
 The admitted worker deployment writes consumer heartbeats to Redis, where the
 web container reads them. An idle consumer renews about every 10 seconds; while
-handling a job, it renews every 30 seconds through the keepalive alarm. Messenger
-health details include `lastDeliveryQueueAgeSeconds` and `lastDeliveryAt`: these
-describe the last dequeued message, not the oldest message still waiting.
+handling a job, it renews every 30 seconds through the keepalive alarm. A handler that
+spends more than 90 seconds in one database query or library call cannot renew, and its
+consumer reads unhealthy until the call returns.
+
+Each worker slot, such as `consumer-0` or `scheduled-consumer`, has a heartbeat of its
+own, and the worst one decides the check. In the health details, `consumer` names that
+consumer, `phase` and `heartbeatAgeSeconds` are its own, `reason` says how long an
+unhealthy one has been silent, and `consumers` lists them all. The web server's warning
+about the outage carries the same reason. `lastDeliveryQueueAgeSeconds` and
+`lastDeliveryAt` describe the last message any consumer dequeued, not the oldest message
+still waiting. A consumer that has not reported since the worker started is missing from
+the list; the controller's `readiness` action, below, checks that each one runs.
 
 These health checks cover the Redis consumer, but do not check the outbox
 relay. A fresh heartbeat can coexist with undelivered outbox work. Use the host

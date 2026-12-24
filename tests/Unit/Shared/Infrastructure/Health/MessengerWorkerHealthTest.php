@@ -30,7 +30,7 @@ final class MessengerWorkerHealthTest extends TestCase
     #[DataProvider('heartbeatAges')]
     public function testHeartbeatAgeIsJudgedByPhase(string $phase, int $ageSeconds, HealthStatus $expected): void
     {
-        $this->health->record($phase);
+        $this->health->record('consumer-0', 'boot-1', $phase);
         $this->clock->sleep($ageSeconds);
 
         $result = $this->health->check();
@@ -55,22 +55,83 @@ final class MessengerWorkerHealthTest extends TestCase
         yield 'stopped 46 seconds ago' => ['stopped', 46, HealthStatus::Unhealthy];
     }
 
-    public function testTheHeartbeatIsOneRedisKeyWithPhaseAndTime(): void
+    public function testEachConsumerReportsItsPhaseTimeAndLastDelivery(): void
     {
-        $this->health->record('busy', 12.5, 1_759_399_190);
+        $this->health->record('consumer-0', 'boot-1', 'busy', 12.5, 1_759_399_190);
+        $this->clock->sleep(5);
+        $this->health->record('scheduled-consumer', 'boot-1', 'idle', 0.25, 1_759_399_100);
 
-        self::assertCount(1, $this->redis->values);
-        $value = json_decode((string) reset($this->redis->values), true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame('busy', $value['phase']);
-        self::assertSame($this->clock->now()->getTimestamp(), $value['at']);
-        $details = $this->health->check()->details;
-        self::assertSame(12.5, $details['lastDeliveryQueueAgeSeconds']);
-        self::assertSame(1_759_399_190, $details['lastDeliveryAt']);
+        self::assertSame(HealthStatus::Healthy, $this->health->check()->status);
+        self::assertSame([
+            'consumer' => 'consumer-0', 'phase' => 'busy', 'heartbeatAgeSeconds' => 5,
+            'lastDeliveryQueueAgeSeconds' => 12.5, 'lastDeliveryAt' => 1_759_399_190,
+            'consumers' => [
+                'consumer-0' => ['status' => 'healthy', 'phase' => 'busy', 'heartbeatAgeSeconds' => 5,
+                    'lastDeliveryQueueAgeSeconds' => 12.5, 'lastDeliveryAt' => 1_759_399_190],
+                'scheduled-consumer' => ['status' => 'healthy', 'phase' => 'idle', 'heartbeatAgeSeconds' => 0,
+                    'lastDeliveryQueueAgeSeconds' => 0.25, 'lastDeliveryAt' => 1_759_399_100],
+            ],
+        ], $this->health->check()->details);
+    }
+
+    public function testOneSilentConsumerReadsUnhealthyWhileTheOthersReport(): void
+    {
+        $this->health->record('consumer-0', 'boot-1', 'idle', 3.0, 1_759_399_190);
+        $this->health->record('scheduled-consumer', 'boot-1', 'idle', 1.0, 1_759_399_100);
+        $this->clock->sleep(60);
+        $this->health->record('consumer-0', 'boot-1', 'busy', 4.0, 1_759_399_250);
+
+        $result = $this->health->check();
+
+        self::assertSame(HealthStatus::Unhealthy, $result->status);
+        self::assertSame('scheduled-consumer has not reported for 60 seconds', $result->details['reason']);
+        self::assertSame('scheduled-consumer', $result->details['consumer']);
+        self::assertSame(1_759_399_250, $result->details['lastDeliveryAt'], 'The last message any consumer took.');
+        self::assertSame(['consumer-0' => 'healthy', 'scheduled-consumer' => 'unhealthy'], array_map(static fn (array $consumer): string => $consumer['status'], $result->details['consumers']));
+
+        $this->health->record('scheduled-consumer', 'boot-1', 'starting');
+        self::assertSame(HealthStatus::Healthy, $this->health->check()->status, 'Its replacement reports in the same slot.');
+    }
+
+    public function testARecyclingConsumerNeitherAlertsNorEndsAnAlert(): void
+    {
+        $this->health->record('consumer-0', 'boot-1', 'idle');
+        $this->health->record('consumer-1', 'boot-1', 'stopped');
+        self::assertSame(HealthStatus::NotAvailable, $this->health->check()->status);
+
+        $this->clock->sleep(46);
+        $this->health->record('consumer-0', 'boot-1', 'idle');
+        self::assertSame(HealthStatus::Unhealthy, $this->health->check()->status, 'No replacement came.');
+    }
+
+    public function testOnlyTheBootThatReportedLastIsJudged(): void
+    {
+        $this->health->record('consumer-0', 'boot-1', 'stopped');
+        $this->health->record('consumer-1', 'boot-1', 'stopped');
+        $this->clock->sleep(60);
+        $this->health->record('consumer-0', 'boot-2', 'starting');
+
+        $result = $this->health->check();
+
+        self::assertSame(HealthStatus::Healthy, $result->status, 'The next boot runs one consumer fewer.');
+        self::assertSame(['consumer-0'], array_keys($result->details['consumers']));
+        $this->clock->sleep(60);
+        self::assertSame(HealthStatus::Unhealthy, $this->health->check()->status);
+    }
+
+    public function testAConsumerStartedByHandLeavesNoOutageBehind(): void
+    {
+        $this->health->record('consumer-0', 'boot-1', 'idle');
+        $this->health->record(MessengerWorkerHealth::STANDALONE, '', 'stopped');
+        $this->clock->sleep(60);
+        $this->health->record('consumer-0', 'boot-1', 'idle');
+
+        self::assertSame(HealthStatus::Healthy, $this->health->check()->status);
     }
 
     public function testAHeartbeatFromTheFutureReadsHealthy(): void
     {
-        $this->health->record('idle');
+        $this->health->record('consumer-0', 'boot-1', 'idle');
         $this->clock->modify('-120 seconds');
 
         self::assertSame(HealthStatus::Healthy, $this->health->check()->status);
@@ -84,10 +145,10 @@ final class MessengerWorkerHealthTest extends TestCase
 
     public function testAHeartbeatSeenBeforeAndNowMissingReadsUnhealthy(): void
     {
-        $this->health->record('idle');
+        $this->health->record('consumer-0', 'boot-1', 'idle');
         self::assertSame(HealthStatus::Healthy, $this->health->check()->status);
 
-        $this->redis->values = [];
+        $this->redis->hashes = [];
 
         self::assertSame(HealthStatus::Unhealthy, $this->health->check()->status);
         self::assertSame(HealthStatus::NotAvailable, $this->health()->check()->status, 'A process that never saw the key reads it as never reported.');
@@ -95,7 +156,7 @@ final class MessengerWorkerHealthTest extends TestCase
 
     public function testUnreachableRedisIsNotAvailable(): void
     {
-        $this->health->record('idle');
+        $this->health->record('consumer-0', 'boot-1', 'idle');
         self::assertSame(HealthStatus::Healthy, $this->health->check()->status);
 
         $this->redis->unreachable = true;
@@ -105,7 +166,7 @@ final class MessengerWorkerHealthTest extends TestCase
 
     public function testACorruptHeartbeatReadsUnhealthy(): void
     {
-        $this->redis->values = [MessengerWorkerHealth::KEY => '{broken'];
+        $this->redis->hashes = [MessengerWorkerHealth::KEY => ['consumer-0' => '{broken']];
 
         self::assertSame(HealthStatus::Unhealthy, $this->health->check()->status);
     }
@@ -115,7 +176,7 @@ final class MessengerWorkerHealthTest extends TestCase
         $this->redis->unreachable = true;
 
         $this->expectException(\RedisException::class);
-        $this->health->record('idle');
+        $this->health->record('consumer-0', 'boot-1', 'idle');
     }
 
     private function health(): MessengerWorkerHealth

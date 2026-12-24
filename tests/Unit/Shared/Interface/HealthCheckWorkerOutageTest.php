@@ -134,6 +134,7 @@ final class HealthCheckWorkerOutageTest extends TestCase
 
         self::assertSame(Command::SUCCESS, $tester->execute([]));
         self::assertMatchesRegularExpression('/messenger\s+FAIL/', $tester->getDisplay());
+        self::assertMatchesRegularExpression('/consumer-0\s+FAIL\s+idle\s+\d+ s ago\s+none/', $tester->getDisplay());
     }
 
     public function testTheConsoleCheckFailsWhenADependencyIsDown(): void
@@ -177,7 +178,7 @@ final class HealthCheckWorkerOutageTest extends TestCase
     private function freshWorker(): MessengerWorkerHealth
     {
         $health = new MessengerWorkerHealth($this->redisFactory(), $this->clock, new HealthAlertTable());
-        $health->record('idle');
+        $health->record('consumer-0', 'boot-1', 'idle');
 
         return $health;
     }
@@ -185,7 +186,7 @@ final class HealthCheckWorkerOutageTest extends TestCase
     private function staleWorker(): MessengerWorkerHealth
     {
         $health = new MessengerWorkerHealth($this->redisFactory(), $this->clock, new HealthAlertTable());
-        $health->record('idle');
+        $health->record('consumer-0', 'boot-1', 'idle');
         $this->clock->sleep(300);
 
         return $health;

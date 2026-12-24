@@ -45,14 +45,13 @@ final class HealthCheckCommand extends Command
 
         $io->table(['Component', 'Status', 'Latency', 'Details'], array_map(static fn (HealthCheckResult $result): array => [
             TerminalText::literal($result->component),
-            match ($result->status->value) {
-                'healthy' => '<info>OK</info>',
-                'not_available' => '<comment>N/A</comment>',
-                default => '<error>FAIL</error>',
-            },
+            self::status($result->status),
             sprintf('%.2f ms', $result->responseTimeMs),
             self::details($result) |> TerminalText::literal(...),
         ], $results));
+        foreach ($results as $result) {
+            self::printConsumers($io, $result);
+        }
 
         if ($unhealthyElsewhere !== []) {
             sprintf(
@@ -72,10 +71,39 @@ final class HealthCheckCommand extends Command
         return Command::FAILURE;
     }
 
+    private static function printConsumers(SymfonyStyle $io, HealthCheckResult $result): void
+    {
+        $consumers = $result->details['consumers'] ?? [];
+        if (!is_array($consumers) || $consumers === []) {
+            return;
+        }
+        $names = array_keys($consumers);
+        $io->table(['Consumer', 'Status', 'Phase', 'Heartbeat', 'Last message'], array_map(static fn (string $name, array $consumer): array => [
+            TerminalText::literal($name),
+            HealthStatus::from($consumer['status']) |> self::status(...),
+            TerminalText::literal($consumer['phase']),
+            sprintf('%d s ago', (int) $consumer['heartbeatAgeSeconds']),
+            $consumer['lastDeliveryAt'] === null ? 'none' : TerminalText::literal(gmdate('Y-m-d H:i:s \U\T\C', $consumer['lastDeliveryAt'])),
+        ], $names, $consumers));
+    }
+
+    /** @return '<info>OK</info>'|'<comment>N/A</comment>'|'<error>FAIL</error>' */
+    private static function status(HealthStatus $status): string
+    {
+        return match ($status) {
+            HealthStatus::Healthy => '<info>OK</info>',
+            HealthStatus::NotAvailable => '<comment>N/A</comment>',
+            HealthStatus::Unhealthy => '<error>FAIL</error>',
+        };
+    }
+
     private static function details(HealthCheckResult $result): string
     {
         $details = [];
         foreach ($result->details as $key => $value) {
+            if ($key === 'consumers') {
+                continue;
+            }
             $details[] = sprintf('%s=%s', $key, is_scalar($value) ? (string) $value : json_encode($value));
         }
 

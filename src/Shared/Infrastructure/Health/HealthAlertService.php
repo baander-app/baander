@@ -63,7 +63,7 @@ final class HealthAlertService
 
             $before = $this->table->get($component);
             $after = HealthAlertTransition::observe($before, $result->status, $now);
-            $this->logChange($component, $before, $after);
+            $this->logChange($result, $before, $after);
             if (!$this->save($component, $after)) {
                 // Delivering without a stored row would alert again on every tick.
                 continue;
@@ -135,10 +135,14 @@ final class HealthAlertService
         return $timestamp === null ? 'an unknown time' : gmdate('Y-m-d H:i:s', $timestamp) . ' UTC';
     }
 
-    private function logChange(string $component, HealthAlertRow $before, HealthAlertRow $after): void
+    private function logChange(HealthCheckResult $result, HealthAlertRow $before, HealthAlertRow $after): void
     {
+        $component = $result->component;
         if ($before->state === HealthAlertState::Healthy && $after->state === HealthAlertState::Pending) {
-            $this->logger->warning('Health degradation detected: {component} is unhealthy.', ['component' => $component]);
+            $this->logger->warning('Health degradation detected: {component} is unhealthy.', [
+                'component' => $component,
+                'reason' => $result->details['reason'] ?? $result->details['error'] ?? null,
+            ]);
         } elseif ($before->state === HealthAlertState::Acknowledged && $after->state === HealthAlertState::Healthy) {
             $this->logger->info('{component} is healthy again.', ['component' => $component]);
         } elseif ($before->recoveredAt === null && $after->recoveredAt !== null) {

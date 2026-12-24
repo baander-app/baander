@@ -7,11 +7,13 @@ namespace App\Tests\Fixtures\Redis;
 use Redis;
 use RedisException;
 
-/** Keeps string keys in memory; `unreachable` makes every command fail as a lost connection does. */
+/** Keeps string keys and hashes in memory; `unreachable` makes every command fail as a lost connection does. */
 final class ArrayRedis extends Redis
 {
     /** @var array<string, string> */
     public array $values = [];
+    /** @var array<string, array<string, string>> */
+    public array $hashes = [];
     public bool $unreachable = false;
 
     public function get(string $key): mixed
@@ -30,6 +32,24 @@ final class ArrayRedis extends Redis
         return true;
     }
 
+    public function hSet(string $key, mixed ...$fields_and_vals): int
+    {
+        $this->assertReachable();
+        [$field, $value] = $fields_and_vals;
+        $added = !isset($this->hashes[$key][(string) $field]);
+        $this->hashes[$key][(string) $field] = (string) $value;
+
+        return (int) $added;
+    }
+
+    /** @return array<string, string> */
+    public function hGetAll(string $key): array
+    {
+        $this->assertReachable();
+
+        return $this->hashes[$key] ?? [];
+    }
+
     public function ping(?string $message = null): string
     {
         $this->assertReachable();
@@ -41,7 +61,7 @@ final class ArrayRedis extends Redis
     {
         $this->assertReachable();
 
-        return count($this->values);
+        return count($this->values) + count($this->hashes);
     }
 
     private function assertReachable(): void

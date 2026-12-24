@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Messenger;
 
 use App\Shared\Infrastructure\Health\MessengerWorkerHealth;
+use Baander\Core\EnvironmentVariable;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Event\ConsoleAlarmEvent;
@@ -18,9 +19,9 @@ use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
 use Throwable;
 
 /**
- * Publishes the durable consumer's heartbeat. Messenger emits no event while a handler
- * runs, so a busy heartbeat is refreshed from the console alarm that `--keepalive`
- * schedules for the transport keepalive.
+ * Publishes this durable consumer's heartbeat under its worker slot. Messenger emits no
+ * event while a handler runs, so a busy heartbeat is refreshed from the console alarm that
+ * `--keepalive` schedules for the transport keepalive.
  */
 final class WorkerHeartbeatSubscriber implements EventSubscriberInterface
 {
@@ -28,6 +29,8 @@ final class WorkerHeartbeatSubscriber implements EventSubscriberInterface
 
     private bool $active = false;
     private bool $busy = false;
+    private string $consumer = MessengerWorkerHealth::STANDALONE;
+    private string $boot = '';
     private int $lastWrite = 0;
     private ?float $queueAge = null;
     private ?int $lastDeliveryAt = null;
@@ -53,6 +56,10 @@ final class WorkerHeartbeatSubscriber implements EventSubscriberInterface
     {
         $this->active = array_intersect(self::DURABLE_TRANSPORTS, $event->getWorker()->getMetadata()->getTransportNames()) !== [];
         if ($this->active) {
+            $slot = getenv(EnvironmentVariable::BAANDER_WORKER_ID) ?: null;
+            $this->consumer = $slot ?? MessengerWorkerHealth::STANDALONE;
+            // The worker containers carry the boot ID too, so a consumer started by hand in one is not part of the boot.
+            $this->boot = $slot === null ? '' : (string) getenv(EnvironmentVariable::BAANDER_WORKER_BOOT_ID);
             $this->busy = false;
             $this->queueAge = null;
             $this->lastDeliveryAt = null;
@@ -106,7 +113,7 @@ final class WorkerHeartbeatSubscriber implements EventSubscriberInterface
     private function publish(string $phase): void
     {
         try {
-            $this->health->record($phase, $this->queueAge, $this->lastDeliveryAt);
+            $this->health->record($this->consumer, $this->boot, $phase, $this->queueAge, $this->lastDeliveryAt);
         } catch (Throwable $e) {
             // A missed heartbeat must never stop the consumer; the web server sees it go stale.
             $this->logger->warning('Cannot publish the Messenger worker heartbeat.', ['phase' => $phase, 'exception' => $e]);

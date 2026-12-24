@@ -10,6 +10,7 @@ use App\Shared\Infrastructure\Health\MessengerWorkerHealth;
 use App\Shared\Infrastructure\Messenger\WorkerHeartbeatSubscriber;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use App\Tests\Fixtures\Redis\ArrayRedis;
+use Baander\Core\EnvironmentVariable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
@@ -72,10 +73,10 @@ final class WorkerHeartbeatSubscriberTest extends TestCase
         self::assertSame(12.5, $busy->details['lastDeliveryQueueAgeSeconds']);
         self::assertSame($this->clock->now()->getTimestamp(), $busy->details['lastDeliveryAt']);
 
-        $busyHeartbeat = $this->redis->values;
+        $busyHeartbeat = $this->redis->hashes;
         $this->clock->sleep(1);
         $this->dispatcher->dispatch(new WorkerMessageReceivedEvent(new Envelope(new \stdClass(), [new TransportMessageIdStamp('0-0')]), 'failed'));
-        self::assertSame($busyHeartbeat, $this->redis->values, 'An unsupported receiver must not change the latest durable delivery heartbeat.');
+        self::assertSame($busyHeartbeat, $this->redis->hashes, 'An unsupported receiver must not change the latest durable delivery heartbeat.');
 
         $this->dispatcher->dispatch(new WorkerRunningEvent($worker, false));
         self::assertSame('idle', $this->health->check()->details['phase']);
@@ -84,6 +85,36 @@ final class WorkerHeartbeatSubscriberTest extends TestCase
         self::assertSame('stopped', $stopped->details['phase']);
         // A fresh 'stopped' may be a recycle whose replacement has yet to start.
         self::assertSame(HealthStatus::NotAvailable, $stopped->status);
+    }
+
+    public function testASupervisedConsumerReportsUnderItsSlotAndAnotherConsumerCannotCoverForIt(): void
+    {
+        $scheduled = $this->supervised('scheduled-consumer', ['scheduler']);
+        $ordinary = $this->supervised('consumer-0', ['async']);
+        self::assertSame(['consumer-0', 'scheduled-consumer'], array_keys($this->health->check()->details['consumers']));
+
+        // The scheduled consumer dies without a word; the ordinary one keeps polling.
+        for ($poll = 0; $poll < 5; ++$poll) {
+            $this->clock->sleep(10);
+            $ordinary->dispatch(new WorkerRunningEvent($this->worker(['async']), true));
+        }
+
+        $result = $this->health->check();
+        self::assertSame(HealthStatus::Unhealthy, $result->status);
+        self::assertSame('scheduled-consumer', $result->details['consumer']);
+
+        $scheduled->dispatch(new WorkerRunningEvent($this->worker(['scheduler']), true));
+        self::assertSame(HealthStatus::Healthy, $this->health->check()->status);
+    }
+
+    public function testAConsumerStartedByHandInAWorkerContainerIsNotPartOfItsBoot(): void
+    {
+        $this->supervised('consumer-0', ['async']);
+        $manual = $this->supervised(null, ['async']);
+        $manual->dispatch(new WorkerStoppedEvent($this->worker(['async'])));
+
+        $boots = array_map(static fn (string $value): string => json_decode($value, true, flags: JSON_THROW_ON_ERROR)['boot'], $this->redis->hashes[MessengerWorkerHealth::KEY]);
+        self::assertSame(['consumer-0' => 'boot-1', MessengerWorkerHealth::STANDALONE => ''], $boots);
     }
 
     /** @return iterable<string, array{list<string>, string}> */
@@ -113,15 +144,15 @@ final class WorkerHeartbeatSubscriberTest extends TestCase
     public function testTheKeepaliveAlarmDoesNotTouchAnIdleOrInactiveConsumer(): void
     {
         $this->dispatcher->dispatch($this->alarm());
-        self::assertSame([], $this->redis->values, 'A console command that is not a durable consumer writes no heartbeat.');
+        self::assertSame([], $this->redis->hashes, 'A console command that is not a durable consumer writes no heartbeat.');
 
         $worker = $this->worker(['async']);
         $this->dispatcher->dispatch(new WorkerStartedEvent($worker));
         $this->dispatcher->dispatch(new WorkerRunningEvent($worker, true));
-        $idle = $this->redis->values;
+        $idle = $this->redis->hashes;
         $this->clock->sleep(30);
         $this->dispatcher->dispatch($this->alarm());
-        self::assertSame($idle, $this->redis->values);
+        self::assertSame($idle, $this->redis->hashes);
     }
 
     public function testFailureQueueMaintenanceDoesNotAdvertiseAsyncReadiness(): void
@@ -133,7 +164,7 @@ final class WorkerHeartbeatSubscriberTest extends TestCase
         $this->dispatcher->dispatch($this->alarm());
         $this->dispatcher->dispatch(new WorkerStoppedEvent($worker));
 
-        self::assertSame([], $this->redis->values);
+        self::assertSame([], $this->redis->hashes);
         self::assertSame(HealthStatus::NotAvailable, $this->health->check()->status);
     }
 
@@ -171,6 +202,27 @@ final class WorkerHeartbeatSubscriberTest extends TestCase
         }
 
         return new Worker($receivers, new MessageBus());
+    }
+
+    /**
+     * A consumer process of its own, started in the environment the supervisor gives it.
+     *
+     * @param list<string> $transports
+     */
+    private function supervised(?string $slot, array $transports): EventDispatcher
+    {
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addSubscriber(new WorkerHeartbeatSubscriber($this->health, $this->clock, $this->logger));
+        putenv(EnvironmentVariable::BAANDER_WORKER_BOOT_ID . '=boot-1');
+        putenv(EnvironmentVariable::BAANDER_WORKER_ID . ($slot === null ? '' : '=' . $slot));
+        try {
+            $dispatcher->dispatch(new WorkerStartedEvent($this->worker($transports)));
+        } finally {
+            putenv(EnvironmentVariable::BAANDER_WORKER_BOOT_ID);
+            putenv(EnvironmentVariable::BAANDER_WORKER_ID);
+        }
+
+        return $dispatcher;
     }
 
     private function alarm(): ConsoleAlarmEvent

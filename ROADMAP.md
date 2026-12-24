@@ -712,8 +712,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   resumes, worker 0 and its health monitor included, so no alert names that outage. A
   stopped PostgreSQL and a vanished database host are bounded at 10 to 15 s, directly
   and through PgBouncer. No drill runs an outage through PgBouncer.
-- **Consumer heartbeat.** A shared durable-consumer heartbeat can hide one consumer's
-  outage.
 - **Scan workers.** An earlier scan-worker pair's exit is unexplained, though later
   workers and scans were healthy.
 - **Operator image retirement.** Retiring a worker boot deletes its

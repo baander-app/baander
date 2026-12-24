@@ -366,7 +366,7 @@ final class HealthCheckServiceTest extends TestCase
         $clock = new MockClock('2026-10-02T10:00:00Z');
         $factory = new RedisClientFactory('redis://127.0.0.1:6379', connectionFactory: static fn (): Redis => $redis);
         $messenger = new MessengerWorkerHealth($factory, $clock, new HealthAlertTable());
-        $messenger->record('idle');
+        $messenger->record('consumer-0', 'boot-1', 'idle');
         $clock->sleep(300);
         $result = $this->createStub(Result::class);
         $result->method('fetchOne')->willReturn(1);

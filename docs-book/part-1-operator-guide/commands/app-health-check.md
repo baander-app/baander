@@ -16,13 +16,14 @@ dc exec web php bin/console app:health:check
 
 The command checks each system component and prints a table with the component name, status (`OK`, `FAIL`, or `N/A`), response latency in milliseconds, and any additional details. It is the console counterpart of the admin API's `GET /api/debug/health`, which returns the same report as JSON. The public [`/health` probe](../operations/health-and-metrics.md#health-checks) runs the same checks but shows only each component's status.
 
-The `messenger` row observes a shared consumer heartbeat. It reads `N/A` when
-Redis is unreachable, when no heartbeat has been seen by this observation process,
-or during a fresh `stopped` phase. A heartbeat that disappears after this process
-has seen it, an invalid heartbeat, or a stale heartbeat reads `FAIL`. Freshness
-allows 90 seconds for `busy` and 45 seconds for other phases. This signal does
-not prove that every consumer, the scheduler, the outbox relay or media execution
-is making progress. See [Monitoring](../operations/health-and-metrics.md#health-checks) and
+The `messenger` row judges the heartbeats of the background consumers, and a second
+table lists each consumer with its phase, the age of its heartbeat and the time of the
+last message it took. The row reads `N/A` when Redis is unreachable, when no
+heartbeat has been seen by this observation process, or while a consumer's `stopped`
+phase is fresh. It reads `FAIL` when any consumer's heartbeat is stale or invalid, and
+when all heartbeats disappear after this process has seen them. Freshness allows 90
+seconds for `busy` and 45 seconds for other phases. This signal does not prove that the
+scheduler, the outbox relay or media execution is making progress. See [Monitoring](../operations/health-and-metrics.md#health-checks) and
 [Background work](../workers/background-work.md#observe-background-work) for those checks.
 
 The `worker_profile` row compares this process's deployment profile with the one
