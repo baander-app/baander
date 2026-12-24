@@ -84,6 +84,8 @@ public:
     Json transfer;
     std::vector<Json> commands;
     std::list<Endpoint> endpoints;
+    /** By device id; a device keeps the name of its first registration. */
+    std::map<std::string, std::string> deviceNames;
     /** What the next registrations get instead: a text refuses one, and an empty one leaves it without an answer. */
     std::deque<std::string> refusals;
     /** Tells the accounts apart when a test has several. */
@@ -559,7 +561,7 @@ private:
         endpoint.endpointId = message["endpointId"].string();
         endpoint.destinationId = endpoint.endpointId;
         endpoint.pageId = message["pageId"].string();
-        endpoint.name = message["name"].string();
+        endpoint.name = message["name"].string(deviceNames[message["deviceId"].string()]);
         endpoint.kind = message["kind"].string();
         endpoint.capabilities = message["capabilities"];
         endpoint.incarnationId = newId("incarnation");
@@ -609,7 +611,10 @@ private:
         if (path == "/api/ws/tickets") {
             return data(Json::object({{"ticket", ticket}, {"expiresAt", isoTime(loop_.wallNow() + seconds(30))}}));
         }
-        if (path == "/api/devices") return data(Json::object({{"message", "ok"}}));
+        if (path == "/api/devices") {
+            deviceNames.try_emplace(body["deviceId"].string(), body["name"].string());
+            return data(Json::object({{"message", "ok"}}));
+        }
         if (path == "/api/songs/") return data(songs(request.url.query().value_or("")));
         if (path == "/api/movies/movie-1") {
             return data(Json::object({

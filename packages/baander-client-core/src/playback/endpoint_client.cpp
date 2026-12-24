@@ -154,7 +154,6 @@ void PlaybackEndpointClient::sendRegistration()
         {"type", "session.endpoint"},
         {"deviceId", device_.id},
         {"endpointId", endpointId_},
-        {"name", device_.name},
         {"kind", device_.kind},
         {"capabilities", std::move(capabilities)},
         {"pageId", device_.pageId},

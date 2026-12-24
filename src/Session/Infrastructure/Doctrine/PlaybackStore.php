@@ -227,10 +227,11 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
         if ($eligible && $tabId === null) {
             throw new \InvalidArgumentException('Local recovery requires a tab identity.');
         }
-        $name = $input['name'] ?? $device['name'] ?? 'Browser';
-        if (!is_string($name) || trim($name) === '' || mb_strlen($name) > 128) {
+        $ownName = $input['name'] ?? null;
+        if ($ownName !== null && (!is_string($ownName) || trim($ownName) === '' || mb_strlen($ownName) > 128)) {
             throw new \InvalidArgumentException('Endpoint name must contain 1 to 128 characters.');
         }
+        $name = $ownName ?? $device['name'] ?? 'Browser';
         $kind = $input['kind'] ?? 'browser';
         if (!in_array($kind, PlaybackDestinationKind::VALUES, true)) {
             throw new \InvalidArgumentException('Unsupported playback destination kind.');

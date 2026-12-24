@@ -32,10 +32,8 @@ final readonly class DeviceAdapter implements DevicePortInterface, DeviceOwnersh
         if ($device === null) {
             $device = Device::create($userId, $deviceId, $name);
         } else {
+            // The name that a client sends is a guess, such as "Firefox on Linux"; the owner may have replaced it.
             $device->touch();
-            if ($name !== '' && $name !== $device->getName()) {
-                $device->rename($name);
-            }
         }
 
         $this->deviceRepository->save($device);

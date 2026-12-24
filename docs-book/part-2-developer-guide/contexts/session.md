@@ -74,8 +74,8 @@ Device mutation routes address a device by its 21-character `PublicId` (`{public
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/devices` | List all devices registered for the current user |
-| POST | `/api/devices` | Register or touch a device (upsert) |
-| PUT | `/api/devices/{publicId}` | Rename a device (`#[Route('/{deviceId}', methods: ['PUT'])]`) |
+| POST | `/api/devices` | Register or touch a device (upsert); the name counts for a new device only |
+| PUT | `/api/devices/{publicId}` | Rename a device and the playback destinations that carry its name (`#[Route('/{deviceId}', methods: ['PUT'])]`) |
 | DELETE | `/api/devices/{publicId}` | Forget a device (`#[Route('/{deviceId}', methods: ['DELETE'])]`) |
 
 ## Cross-Context Relationships

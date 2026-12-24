@@ -34,6 +34,7 @@ final class DeviceController
     #[OA\Operation\Post(
         path: '/api/devices',
         summary: 'Register or touch a device (upsert)',
+        description: 'The name is used for a new device only. A registered device keeps its name until it is renamed.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType\Json(
@@ -162,6 +163,7 @@ final class DeviceController
     #[OA\Operation\Put(
         path: '/api/devices/{deviceId}',
         summary: 'Rename a device',
+        description: "The device's playback destinations take the new name, except those registered under a name of their own.",
         parameters: [
             new OA\Parameter(
                 name: 'deviceId',

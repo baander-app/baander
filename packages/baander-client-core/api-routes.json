@@ -1717,7 +1717,6 @@
       "request": [
         "deviceId",
         "endpointId",
-        "name",
         "kind",
         "capabilities"
       ],

@@ -132,7 +132,7 @@ TEST_CASE("the endpoint registers the device and then itself")
     f.http.last().answer(200);
     CHECK(f.endpoint->isRegistrationPending());
     CHECK(f.said("session.endpoint") == std::vector{Json::object({
-        {"type", "session.endpoint"}, {"deviceId", kTelevision.id}, {"endpointId", "endpoint"}, {"name", "Living room TV"},
+        {"type", "session.endpoint"}, {"deviceId", kTelevision.id}, {"endpointId", "endpoint"},
         {"kind", "tv"}, {"capabilities", Json::array({"song", "video"})}, {"pageId", "page"}})});
     CHECK_FALSE(f.endpoint->isRegistered());
 

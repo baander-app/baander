@@ -16,6 +16,7 @@ use App\Session\Interface\Controller\DeviceController;
 use App\Session\Interface\Request\RenameDeviceRequest;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 
@@ -97,7 +98,9 @@ final class PublicSessionIdentityTest extends TestCase
         new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class))->forgetDevice($owner, $publicId);
     }
 
-    public function testRegistrationRetainsTheExistingIdentityAndNameWhenOnlyTouched(): void
+    #[TestWith([''])]
+    #[TestWith(['Firefox on Linux'])]
+    public function testRegisteringAgainRetainsTheExistingIdentityAndName(string $offered): void
     {
         $owner = new Uuid();
         $token = new Uuid();
@@ -107,7 +110,7 @@ final class PublicSessionIdentityTest extends TestCase
         $devices->expects(self::once())->method('findByUserAndDevice')->with($owner, $token)->willReturn($device);
         $devices->expects(self::once())->method('save')->with($device);
 
-        new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class))->registerDevice($owner, $token, '');
+        new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class))->registerDevice($owner, $token, $offered);
 
         self::assertSame($publicId, $device->getPublicId());
         self::assertSame('Speaker', $device->getName());

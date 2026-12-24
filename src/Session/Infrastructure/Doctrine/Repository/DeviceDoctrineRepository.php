@@ -8,6 +8,7 @@ use App\Session\Domain\Model\Device\Device;
 use App\Session\Domain\Model\Device\DeviceState;
 use App\Session\Domain\Repository\Device\DeviceRepositoryInterface;
 use App\Session\Infrastructure\Doctrine\Entity\DeviceEntity;
+use App\Session\Infrastructure\Doctrine\Entity\PlaybackDestinationEntity;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\Model\PublicId;
 use Doctrine\ORM\EntityManagerInterface;
@@ -48,6 +49,34 @@ final class DeviceDoctrineRepository implements DeviceRepositoryInterface
     public function save(Device $device): void
     {
         $entity = $this->findEntityOrCreate($device);
+        $formerName = $entity->getName();
+        if ($formerName === null || $formerName === $device->getName()) {
+            $this->write($device, $entity);
+
+            return;
+        }
+        $this->entityManager->wrapInTransaction(function () use ($device, $entity, $formerName): void {
+            // PlaybackStore::register() reads the device's name under this account lock.
+            $this->entityManager->getConnection()->executeQuery(
+                'SELECT pg_advisory_xact_lock(hashtextextended(:owner,0))',
+                ['owner' => $device->getUserId()->toString()],
+            );
+            $this->write($device, $entity);
+            // A destination registered under a name of its own keeps it.
+            $this->entityManager->createQuery(
+                'UPDATE ' . PlaybackDestinationEntity::class . ' d SET d.name = :name'
+                . ' WHERE d.userId = :owner AND d.deviceId = :device AND d.name = :formerName',
+            )->execute([
+                'name' => $device->getName(),
+                'owner' => $device->getUserId()->toString(),
+                'device' => $device->getDeviceId()->toString(),
+                'formerName' => $formerName,
+            ]);
+        });
+    }
+
+    private function write(Device $device, DeviceEntity $entity): void
+    {
         $this->syncToEntity($device, $entity);
         $this->entityManager->persist($entity);
         $this->entityManager->flush();

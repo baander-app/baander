@@ -515,7 +515,7 @@ export class PlaybackSessionCoordinator {
     if (adapters.some(adapter => adapter.kind === 'video' && adapter.supportsSubtitles)) capabilities.push('subtitle-rendering')
     this.localQualified = !!this.localRecovery?.isEligible() && adapters.length > 0 && adapters.every(adapter => adapter.localRecovery?.eligible)
     this.rebinding = bound
-    this.transport.send({ type: 'session.endpoint', deviceId: getDeviceId(), endpointId: this.localRecovery?.tabId ?? this.endpointId, name: getDeviceName(), capabilities,
+    this.transport.send({ type: 'session.endpoint', deviceId: getDeviceId(), endpointId: this.localRecovery?.tabId ?? this.endpointId, capabilities,
       pageId: playbackPageId,
       ...(this.localRecovery ? { tabId: this.localRecovery.tabId, localRecoveryEligible: this.localQualified } : {}),
     })

@@ -29604,6 +29604,7 @@
                     "Devices"
                 ],
                 "summary": "Register or touch a device (upsert)",
+                "description": "The name is used for a new device only. A registered device keeps its name until it is renamed.",
                 "operationId": "post_device_register",
                 "requestBody": {
                     "content": {
@@ -29734,6 +29735,7 @@
                     "Devices"
                 ],
                 "summary": "Rename a device",
+                "description": "The device's playback destinations take the new name, except those registered under a name of their own.",
                 "operationId": "put_device_rename",
                 "parameters": [
                     {

@@ -51438,6 +51438,7 @@ export const getPostDeviceRegisterUrl = () => {
 }
 
 /**
+ * The name is used for a new device only. A registered device keeps its name until it is renamed.
  * @summary Register or touch a device (upsert)
  */
 export const postDeviceRegister = async (registerDeviceRequest: RegisterDeviceRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostDeviceRegister200> => {
@@ -51489,7 +51490,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostDeviceRegisterMutationError = ErrorType<ApiError | ValidationError>
     export type PostDeviceRegisterMutationVariables = {data: BodyType<RegisterDeviceRequest>}
 
-    /** @summary Register or touch a device (upsert) */
+    /**
+ * The name is used for a new device only. A registered device keeps its name until it is renamed.
+ * @summary Register or touch a device (upsert)
+ */
 export const usePostDeviceRegister = <TError = ErrorType<ApiError | ValidationError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDeviceRegister>>, TError,PostDeviceRegisterMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -51611,6 +51615,7 @@ export const getPutDeviceRenameUrl = (deviceId: string,) => {
 }
 
 /**
+ * The device's playback destinations take the new name, except those registered under a name of their own.
  * @summary Rename a device
  */
 export const putDeviceRename = async (deviceId: string,
@@ -51663,7 +51668,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutDeviceRenameMutationError = ErrorType<ApiError | ValidationError>
     export type PutDeviceRenameMutationVariables = {deviceId: string;data: BodyType<PutDeviceRenameBody>}
 
-    /** @summary Rename a device */
+    /**
+ * The device's playback destinations take the new name, except those registered under a name of their own.
+ * @summary Rename a device
+ */
 export const usePutDeviceRename = <TError = ErrorType<ApiError | ValidationError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putDeviceRename>>, TError,PutDeviceRenameMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<

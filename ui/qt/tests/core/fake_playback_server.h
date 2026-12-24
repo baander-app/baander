@@ -102,6 +102,8 @@ public:
     QJsonObject transfer;
     QList<QJsonObject> commands;
     QList<Endpoint> endpoints;
+    /** By device id; a device keeps the name of its first registration. */
+    QHash<QString, QString> deviceNames;
 
     /** What the client asked over HTTP, the commands sent and the answers given, in order. */
     QList<Request> requests;
@@ -468,7 +470,8 @@ private:
             endpoint.endpointId = message.value(QStringLiteral("endpointId")).toString();
             endpoint.destinationId = endpoint.endpointId;
             endpoint.pageId = message.value(QStringLiteral("pageId")).toString();
-            endpoint.name = message.value(QStringLiteral("name")).toString();
+            endpoint.name = message.value(QStringLiteral("name")).toString(
+                deviceNames.value(message.value(QStringLiteral("deviceId")).toString()));
             endpoint.kind = message.value(QStringLiteral("kind")).toString();
             endpoint.capabilities = message.value(QStringLiteral("capabilities")).toVariant().toStringList();
             endpoint.incarnationId = uuid();
@@ -545,6 +548,8 @@ private:
                 {QStringLiteral("expiresAt"), QDateTime::currentDateTimeUtc().addSecs(30).toString(Qt::ISODate)}}}});
         }
         if (path == QStringLiteral("/api/devices")) {
+            const QString deviceId = body.value(QStringLiteral("deviceId")).toString();
+            if (!deviceNames.contains(deviceId)) deviceNames.insert(deviceId, body.value(QStringLiteral("name")).toString());
             return json(200, {{QStringLiteral("data"), QJsonObject{{QStringLiteral("message"), QStringLiteral("ok")}}}});
         }
         if (path == QStringLiteral("/api/songs/")) {

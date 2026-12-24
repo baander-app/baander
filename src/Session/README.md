@@ -27,10 +27,11 @@ title remains subject to Activity's progress access and association checks
   position, desired and observed playback states, selected destination, active
   endpoint incarnation and revision.
 - **Device** — A registered browser device identified by its client-generated
-  `device_id` and owner. Device registration supplies a name and history; endpoint
-  registration supplies the authority to execute playback commands. Forgetting a
-  device removes its registration while an existing playback endpoint retains its
-  own lifecycle.
+  `device_id` and owner. A device's first registration supplies its name, and later
+  ones only its history; endpoint registration supplies the authority to execute
+  playback commands. Renaming a device also renames its destinations, except those
+  registered under a name of their own. Forgetting a device removes its registration
+  while an existing playback endpoint retains its own lifecycle.
 - **Playback destination and incarnation** — A destination identifies a browser
   tab or a TV, and its registration names its kind, `browser` (the default) or
   `tv`; the server treats the two kinds alike. Each connection registers a fresh

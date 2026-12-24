@@ -6,9 +6,11 @@ namespace App\Tests\Integration;
 
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Session\Application\DTO\PlaybackRejectionReason;
+use App\Session\Application\Port\CompanionAssociationInterface;
 use App\Session\Domain\Model\Device\Device;
 use App\Session\Domain\Model\Playback\PlaybackMedia;
 use App\Session\Domain\Model\Playback\PlaybackState;
+use App\Session\Infrastructure\DeviceAdapter;
 use App\Session\Infrastructure\Doctrine\PlaybackStore;
 use App\Session\Infrastructure\Doctrine\Repository\DeviceDoctrineRepository;
 use App\Shared\Domain\Model\PublicId;
@@ -195,6 +197,28 @@ final class PlaybackStoreContractTest extends TestCase
         $destination = $this->observer->fetchAssociative('SELECT name,capabilities FROM playback_destinations WHERE user_id=?', [$owner]);
         self::assertSame('Kitchen browser', $destination['name']);
         self::assertSame(['song', 'video'], json_decode($destination['capabilities'], true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    public function testRenamingADeviceRenamesItsDestinationsExceptThoseWithANameOfTheirOwn(): void
+    {
+        $owner = $this->owner();
+        $device = $this->device($owner, 'Firefox on Linux');
+        $elsewhere = $this->device($owner, 'Firefox on Linux');
+        $endpoint = ['deviceId' => $device, 'endpointId' => new Uuid()->toString()];
+        $tab = $this->store->register($owner, $endpoint)['destinationId'];
+        $receiver = $this->store->register($owner, ['deviceId' => $device, 'endpointId' => new Uuid()->toString(), 'name' => 'Amplifier', 'kind' => 'dlna'])['destinationId'];
+        $other = $this->store->register($owner, ['deviceId' => $elsewhere, 'endpointId' => new Uuid()->toString()])['destinationId'];
+        $devices = new DeviceDoctrineRepository($this->manager);
+        $adapter = new DeviceAdapter($devices, $this->createStub(CompanionAssociationInterface::class));
+        $name = str_repeat('Kitchen ', 20);
+
+        $adapter->renameDevice(Uuid::fromString($owner), $devices->findByUserAndDevice(Uuid::fromString($owner), Uuid::fromString($device))->getPublicId(), $name);
+        $adapter->registerDevice(Uuid::fromString($owner), Uuid::fromString($device), 'Firefox on Linux');
+
+        $names = fn(): array => $this->observer->fetchAllKeyValue('SELECT public_id,name FROM playback_destinations WHERE user_id=?', [$owner]);
+        self::assertEquals([$tab => $name, $receiver => 'Amplifier', $other => 'Firefox on Linux'], $names());
+        $this->store->register($owner, $endpoint);
+        self::assertSame($name, $names()[$tab]);
     }
 
     public function testARegistrationWithLocalRecoveryStoresItsRecoveryAuthorityAndOneWithoutStoresNone(): void

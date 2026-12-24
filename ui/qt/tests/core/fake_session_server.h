@@ -413,7 +413,8 @@ private:
             const QJsonObject body = QJsonDocument::fromJson(request.body).object();
             const QString deviceId = body.value(QStringLiteral("deviceId")).toString();
             if (deviceId.isEmpty()) return errorResponse(422, QStringLiteral("deviceId"));
-            members_[memberId].devices.insert(deviceId, body.value(QStringLiteral("name")).toString());
+            QMap<QString, QString> &devices = members_[memberId].devices;
+            if (!devices.contains(deviceId)) devices.insert(deviceId, body.value(QStringLiteral("name")).toString());
             return response(200, QJsonObject{{QStringLiteral("data"), QJsonObject{
                 {QStringLiteral("message"), QStringLiteral("Device registered.")},
             }}});
@@ -608,7 +609,7 @@ private:
             Incarnation endpoint;
             endpoint.endpointId = endpointId;
             endpoint.destinationId = previous.destinationId.isEmpty() ? uuid() : previous.destinationId;
-            endpoint.name = message.value(QStringLiteral("name")).toString();
+            endpoint.name = message.value(QStringLiteral("name")).toString(state.devices.value(deviceId));
             endpoint.kind = message.value(QStringLiteral("kind")).toString();
             endpoint.capabilities = message.value(QStringLiteral("capabilities")).toVariant().toStringList();
             endpoint.pageId = message.value(QStringLiteral("pageId")).toString();
