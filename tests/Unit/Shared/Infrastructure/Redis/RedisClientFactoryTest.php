@@ -385,6 +385,48 @@ final class RedisClientFactoryTest extends TestCase
         $this->assertSame(1.0, RedisClientFactory::TIMEOUT_SECONDS);
     }
 
+    /** @return iterable<string, array{string, string, int}> */
+    public static function endpointDsns(): iterable
+    {
+        yield 'TLS' => ['rediss://default:secret@redis.baander.app:6380', 'tls://redis.baander.app', 6380];
+        yield 'default port' => ['redis://redis.baander.app', 'redis.baander.app', 6379];
+        yield 'TLS, default port' => ['rediss://:secret@redis.baander.app', 'tls://redis.baander.app', 6379];
+        yield 'IPv6' => ['redis://[::1]:6380', '[::1]', 6380];
+        yield 'IPv6 with TLS, default port' => ['rediss://default:secret@[fd00::10]', 'tls://[fd00::10]', 6379];
+    }
+
+    #[DataProvider('endpointDsns')]
+    public function test_connect_uses_the_endpoint_of_the_dsn(string $dsn, string $host, int $port): void
+    {
+        $redis = $this->createMock(Redis::class);
+        $redis->expects($this->once())
+            ->method('connect')
+            ->with($host, $port, RedisClientFactory::TIMEOUT_SECONDS, null, 0, RedisClientFactory::TIMEOUT_SECONDS)
+            ->willReturn(true);
+        $redis->method('auth')->willReturn(true);
+
+        new RedisClientFactory($dsn)->connect($redis);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function refusedDsns(): iterable
+    {
+        yield 'another scheme' => ['tls://redis.baander.app:6379'];
+        yield 'a path' => ['redis://redis.baander.app:6379/1'];
+        yield 'no host' => ['rediss://default:secret@:6379'];
+        yield 'an unbracketed IPv6 host' => ['redis://fd00::10:6379'];
+        yield 'an empty port' => ['redis://redis.baander.app:'];
+        yield 'a line end' => ["redis://redis.baander.app:6379\n"];
+    }
+
+    #[DataProvider('refusedDsns')]
+    public function test_a_dsn_that_is_not_one_endpoint_is_refused(string $dsn): void
+    {
+        $this->expectExceptionMessage('Cannot parse Redis DSN.');
+
+        new RedisClientFactory($dsn);
+    }
+
     /** @return iterable<string, array{string, string|list<string>|null}> */
     public static function credentialDsns(): iterable
     {

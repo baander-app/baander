@@ -49,7 +49,7 @@ operator:
 "environment": {
     "DB_USERNAME": "baander",
     "DB_DATABASE": "baander",
-    "MAILER_DSN": "smtp://user:pass@smtp.baander.app:587",
+    "MAILER_DSN": "smtp://user:pass@smtp.baander.app:587?require_tls=true",
     "VAPID_PUBLIC_KEY": "replace-with-the-public-key-from-app:generate-vapid-keys",
     "VAPID_PRIVATE_KEY": "replace-with-the-private-key-from-app:generate-vapid-keys"
 }

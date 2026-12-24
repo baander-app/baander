@@ -75,7 +75,7 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 51356649266 on `4c3b6b527` (2026-12-23). Open:
+The last run that passed every job is 51472880264 on `aa833fe5a` (2026-12-24). Open:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
@@ -174,13 +174,12 @@ Open:
   untested when the preview could not start. Third-party RFC 7009 revocation is separate
   work.
 - **Post-quantum follow-ups.** The pushed authorization request identifier is stored
-  unhashed. Web Push accepts the legacy `aesgcm` encoding when a client names it.
-  `RedisClientFactory` parses only `redis://`, while worker validation accepts
-  `rediss://`. CI signs and attests no image. The access-token mode literals `hmac` and
-  `rsa` appear in about ten places beside the enum; six components each know a mode's
-  key files; RSA and HMAC key generation is duplicated between `GenerateKeysCommand`
-  and the rotation bundle; the validator is typed on the abstract class. Whoever holds
-  the signing key can name any user with any live token id.
+  unhashed. Web Push accepts the legacy `aesgcm` encoding when a client names it. CI
+  signs and attests no image. The access-token mode literals `hmac` and `rsa` appear in
+  about ten places beside the enum; six components each know a mode's key files; RSA
+  and HMAC key generation is duplicated between `GenerateKeysCommand` and the rotation
+  bundle; the validator is typed on the abstract class. Whoever holds the signing key
+  can name any user with any live token id.
 - **Post-quantum, not verified.** The container lanes the secret floor listed beyond
   `make ci` and the two web drills; a deployment with the fallback refusal; decryption
   by a hardware-held age key; a real storage provider.

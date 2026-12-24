@@ -412,7 +412,7 @@ final class HealthCheckService
         // REDIS_URL format
         $redisUrl = getenv(EnvironmentVariable::REDIS_URL);
         if ($redisUrl !== false && $redisUrl !== '') {
-            if (!str_starts_with($redisUrl, 'redis://')) {
+            if (preg_match('#^rediss?://#', $redisUrl) !== 1) {
                 $results[] = new HealthCheckResult(
                     component: 'env',
                     status: HealthStatus::Unhealthy,
@@ -420,7 +420,7 @@ final class HealthCheckService
                     details: [
                         'severity' => 'error',
                         'var' => EnvironmentVariable::REDIS_URL,
-                        'message' => 'REDIS_URL must start with redis://.',
+                        'message' => 'REDIS_URL must start with redis:// or rediss://.',
                     ],
                 );
             }

@@ -356,7 +356,8 @@ web image's stage, and no qualification asks the web image itself.
 
 A webhook receiver may be plain `http`
 ([`WebhookDestinationPolicy`](../../../src/Notification/Infrastructure/Webhook/WebhookDestinationPolicy.php)),
-and a mail server's TLS depends on the operator's `MAILER_DSN`.
+and a mail server's TLS depends on the operator's `MAILER_DSN`: PHP's default certificate
+and host name checks apply, and `require_tls=true` refuses a server without STARTTLS.
 
 The FFmpeg image's build pins OpenSSL 3.6.1 as one of its sources
 ([`sources.txt`](../../../docker/ffmpeg/build-script/sources.txt)); how FFmpeg links it
@@ -406,7 +407,7 @@ absence is a recorded fact.
 | --- | --- | --- |
 | Gateway to the web server | Plain HTTP on the edge network | [`Renderer`](../../../packages/baander-deployment/src/Presets/Renderer.php) (`proxy_pass http://web`) |
 | Web and workers to PgBouncer and PostgreSQL | Plain TCP with SCRAM-SHA-256 login; the connection URL has no `sslmode` and the pooler has no TLS setting | [`Pooler`](../../../packages/baander-deployment/src/Database/Pooler.php), [`pgbouncer.ini`](../../../docker/postgres/pooler/pgbouncer.ini) |
-| Web and workers to Redis | Plain TCP with an ACL user and password; the client accepts only `redis://` | [`RedisCredentials`](../../../packages/baander-deployment/src/Presets/RedisCredentials.php), [`RedisClientFactory`](../../../src/Shared/Infrastructure/Redis/RedisClientFactory.php) |
+| Web and workers to Redis | Plain TCP with an ACL user and password in the preset. A `rediss://` address uses TLS and PHP's default certificate and host name checks | [`RedisCredentials`](../../../packages/baander-deployment/src/Presets/RedisCredentials.php), [`RedisClientFactory`](../../../src/Shared/Infrastructure/Redis/RedisClientFactory.php) |
 | Web to the local log agent | Plain HTTP with a bearer token; any other node must be `https` | [`ConfiguredLogNodeClient`](../../../src/Shared/Infrastructure/LogViewer/Http/ConfiguredLogNodeClient.php) |
 
 ### Service logins

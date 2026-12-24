@@ -171,7 +171,7 @@ Baander sends notification email through Symfony's Mailer component, using the t
 Set `MAILER_DSN` in the protected configuration used by the delivery worker:
 
 ```env
-MAILER_DSN=smtp://user:pass@smtp.baander.app:587
+MAILER_DSN=smtp://user:pass@smtp.baander.app:587?require_tls=true
 ```
 
 The Docker development environment includes [Mailpit](https://mailpit.axllent.org/) as a local SMTP server for testing; its default development DSN is `smtp://mailpit:1025`. The [Mail](../configuration/environment-variables.md#mail) section of the environment variable reference covers the remaining mail settings, including the sender address.

@@ -11,7 +11,14 @@ namespace App\Shared\Infrastructure\Swoole;
  */
 final class HookFlags
 {
-    /** Agent HTTP and isolated log SQL must yield while waiting for I/O. */
+    /**
+     * Agent HTTP and isolated log SQL must yield while waiting for I/O.
+     *
+     * The hooks for PHP's network streams stay off. The TLS streams they install check no
+     * certificate that the stream context does not ask them to, and the SMTP and Redis clients
+     * leave that to PHP's defaults: with SWOOLE_HOOK_ALL, mail and its password go to a server
+     * with any certificate.
+     */
     public static function logQuery(): int
     {
         return SWOOLE_HOOK_NATIVE_CURL | SWOOLE_HOOK_PROC;

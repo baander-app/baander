@@ -65,7 +65,7 @@ class RedisClientFactory
     private readonly mixed $cidExistsFn;
 
     /**
-     * @param string $dsn Redis DSN (redis://[user:pass@]host:port), user and password percent-encoded
+     * @param string $dsn Redis DSN (redis[s]://[user:pass@]host[:port]), user and password percent-encoded, an IPv6 host in brackets
      * @param int $maxSize Maximum connections in the pool
      * @param int $idleTimeoutSeconds Seconds before idle connections are evicted
      * @param (callable(): Redis)|null $connectionFactory Supplies a ready, connected client (for testing); the default connects a fresh client with the timeouts
@@ -82,15 +82,15 @@ class RedisClientFactory
         ?callable $cidExistsFn = null,
     ) {
         // Only @ ends the password, as in Symfony's Redis clients that read the same URL; an unencoded / is part of it.
-        if (!preg_match('#^redis://(?:(?<user>[^:@/]*):(?<pass>[^@]*)@)?(?<host>[^:@/]+):(?<port>\d+)$#D', $dsn, $m)) {
+        if (!preg_match('#^redis(?<tls>s?)://(?:(?<user>[^:@/]*):(?<pass>[^@]*)@)?(?<host>\[[\da-fA-F:.]+\]|[^:@/\[\]]+)(?::(?<port>\d+))?$#D', $dsn, $m)) {
             throw new InvalidArgumentException('Cannot parse Redis DSN.');
         }
         $user = rawurldecode($m['user']);
         $password = rawurldecode($m['pass']);
 
         $this->parsed = [
-            'host'     => $m['host'],
-            'port'     => (int) $m['port'],
+            'host'     => ($m['tls'] === '' ? '' : 'tls://') . $m['host'],
+            'port'     => (int) ($m['port'] ?? 6379),
             'user'     => $user !== '' ? $user : null,
             'password' => $password !== '' ? $password : null,
         ];

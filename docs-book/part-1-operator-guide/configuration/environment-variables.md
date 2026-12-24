@@ -75,6 +75,11 @@ checks again before launching children; diagnostics identify the setting without
 printing its credential-bearing value. These checks preserve the configured
 streams, group and generated identity. They do not test endpoint connectivity.
 
+With `rediss://`, the web server and the workers connect over TLS and refuse a server
+whose certificate is not trusted or does not carry the host name in the URL. They trust
+the certificate authorities of the image, or those in the file that the
+`SSL_CERT_FILE` variable of the process names.
+
 The validated workload catalog in `config/packages/messenger.php` supplies twenty-seven
 default production routes and two explicit-only workloads: lyrics fetch and
 webhook delivery. Container compilation checks routes, handlers, codecs, JSON
@@ -111,6 +116,8 @@ Browser push needs both keys. When either is missing, notifications are still cr
 | `MAIL_FROM_ADDRESS` | `noreply@localhost` | From address for outgoing email. |
 
 `config/packages/mailer.yaml` builds the `From` header with the fixed name Bånder and the address from `MAIL_FROM_ADDRESS`. Mail servers often reject a sender address whose domain they cannot verify, so use an address at a domain your SMTP provider is allowed to send for. The test environment replaces `MAILER_DSN` with `null://null`, so tests never send real mail.
+
+Bånder refuses a mail server whose certificate is not trusted or does not carry the host name in the DSN. With `smtp://` it encrypts the connection only if the server offers STARTTLS, and someone on the network path can remove that offer. Add `?require_tls=true` to send nothing without encryption, or use `smtps://` for a port that starts with TLS, usually 465.
 
 ## External APIs
 
