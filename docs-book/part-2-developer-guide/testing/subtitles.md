@@ -136,6 +136,12 @@ during a cue and clearance afterward. Run it in the CI image:
 php scripts/test.php run backend --testsuite Unit --filter SubtitleBurnInTest
 ```
 
+[StreamSubtitleMediaTest](../../../tests/Unit/Transcode/Infrastructure/FFmpeg/StreamSubtitleMediaTest.php)
+measures where and how brightly a stream's subtitle is drawn. It covers SDR, HLG and PQ
+films, pixels that are not square, a PGS canvas larger than the picture, a cue before the
+first picture, a start 42 seconds into the film, and corrections of half a second either
+way.
+
 Keep the actual suite count with the tested revision. A passing encode/decode
 case verifies FFmpeg output, not a browser renderer, receiver delivery or native
 hardware compositing. The hardware-profile cases here exercise the permitted

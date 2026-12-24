@@ -603,10 +603,6 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - **Subtitles of a very large video.** In playback, the prepared subtitles of one video
   stop at 64 MiB together and one extraction at 120 s, which a very large file on a slow
   disk exceeds.
-- **Burned-in subtitles in streams**, read from the code and not reproduced: a track whose
-  first cue lies before the container's start time is shifted, a PGS canvas of another
-  size than the picture is drawn unscaled, and text is drawn at the peak of an HDR picture
-  before the tone map. Downloads handle all three.
 - **Order of the queue.** Downloads are admitted strictly in order, so one that fits the
   storage limit but not the disk holds back the smaller ones behind it.
 - **Lists.** The member's and the administrator's download lists have no pages.

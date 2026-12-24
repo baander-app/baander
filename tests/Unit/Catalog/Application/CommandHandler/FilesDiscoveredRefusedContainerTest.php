@@ -103,7 +103,7 @@ final class FilesDiscoveredRefusedContainerTest extends TestCase
         ));
         $message = new FilesDiscovered(Uuid::v7(), 'movie', '/movies/Holiday Clip (2021)', [$manifest]);
         $stored = Video::create($manifest->absolutePath, $manifest->hash, 6, 360, 640);
-        $stored->updateProbe(['containerFormat' => 'dash', 'videoStreamIndex' => 0, 'chapters' => [], 'audioStreams' => []]);
+        $stored->updateProbe(['containerFormat' => 'dash', 'videoStreamIndex' => 0, 'chapters' => [], 'sampleAspectRatio' => 1.0, 'audioStreams' => []]);
         $videos = $this->createMock(VideoRepositoryInterface::class);
         $videos->method('findByHash')->willReturn($stored);
         $videos->expects($this->never())->method('save');
@@ -127,7 +127,7 @@ final class FilesDiscoveredRefusedContainerTest extends TestCase
     {
         $film = $this->observedFile(new DiscoveredFile('/movies/Film/Film.mkv', 'Film/Film.mkv', 'mkv', 500, 1_700_000_000, 'hash-film'));
         $stored = Video::create($film->absolutePath, $film->hash, 6, 360, 640);
-        $stored->updateProbe(['containerFormat' => 'matroska,webm', 'videoStreamIndex' => 0, 'chapters' => [], 'audioStreams' => []]);
+        $stored->updateProbe(['containerFormat' => 'matroska,webm', 'videoStreamIndex' => 0, 'chapters' => [], 'sampleAspectRatio' => 1.0, 'audioStreams' => []]);
         $videos = $this->createStub(VideoRepositoryInterface::class);
         $videos->method('findByHash')->willReturn($stored);
         $videoProbe = $this->createMock(VideoProbePortInterface::class);

@@ -51,6 +51,8 @@ final readonly class VideoProbeResult implements JsonSerializable
         public ?int $dolbyVisionProfile = null,
         /** The counterclockwise turn of the stream's display matrix in degrees; null without a matrix. The width and height are those after the turn. */
         public ?int $rotation = null,
+        /** The width of a pixel of the turned picture as it shows, in units of its height. */
+        public float $sampleAspectRatio = 1.0,
     ) {
         $selected = $this->selectedAudioStream();
         $this->audioChannels = $selected->channels ?? $audioChannels;
@@ -199,7 +201,24 @@ final readonly class VideoProbeResult implements JsonSerializable
             fontAttachments: $fontAttachments,
             dolbyVisionProfile: self::dolbyVisionProfile($videoStream['side_data_list'] ?? null),
             rotation: $rotation,
+            sampleAspectRatio: self::sampleAspectRatio($videoStream['sample_aspect_ratio'] ?? null, self::isQuarterTurn($rotation)),
         );
+    }
+
+    /** The frame FFmpeg decodes into memory. */
+    public function frame(): SourceFrame
+    {
+        return new SourceFrame($this->width, $this->height, $this->sampleAspectRatio, $this->isTurned());
+    }
+
+    /** The ratio as ffprobe prints it, `0:1` when the stream names none; a quarter turn swaps its sides. */
+    private static function sampleAspectRatio(mixed $ratio, bool $quarterTurn): float
+    {
+        if (!is_string($ratio) || preg_match('/\A([1-9]\d*):([1-9]\d*)\z/', $ratio, $sides) !== 1) {
+            return 1.0;
+        }
+
+        return $quarterTurn ? (int) $sides[2] / (int) $sides[1] : (int) $sides[1] / (int) $sides[2];
     }
 
     /** The turn of the last display matrix in a stream's or a frame's side data, as ffprobe prints it. */
@@ -289,6 +308,7 @@ final readonly class VideoProbeResult implements JsonSerializable
             fontAttachments: array_values(array_filter(array_map(self::fontAttachment(...), $data['fontAttachments'] ?? []))),
             dolbyVisionProfile: is_int($data['dolbyVisionProfile'] ?? null) ? $data['dolbyVisionProfile'] : null,
             rotation: is_int($data['rotation'] ?? null) ? $data['rotation'] : null,
+            sampleAspectRatio: (float) ($data['sampleAspectRatio'] ?? 1.0),
         );
     }
 
@@ -589,6 +609,7 @@ final readonly class VideoProbeResult implements JsonSerializable
             'fontAttachments' => $this->fontAttachments,
             'dolbyVisionProfile' => $this->dolbyVisionProfile,
             'rotation' => $this->rotation,
+            'sampleAspectRatio' => $this->sampleAspectRatio,
             'sourceTimestampOrigin' => $this->sourceTimestampOrigin,
             'width' => $this->width,
             'height' => $this->height,

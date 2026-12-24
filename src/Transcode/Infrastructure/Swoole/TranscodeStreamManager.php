@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Swoole;
 
+use App\Transcode\Domain\ValueObject\SourceFrame;
 use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 
 use App\QoL\Domain\ValueObject\EncoderWork;
@@ -77,7 +78,7 @@ final class TranscodeStreamManager
      * @param float $sourceDuration Selected video end relative to the source clock origin; 0 when unknown
      * @param ?int $sourceOffset A copy's Blu-ray entry point offset, whose keyframe is the source boundary
      * @param ?float $sourceStartTime The start time FFmpeg reads at the source's head, on its own clock
-     * @param bool $sourceTurned Whether the source has a display matrix, which FFmpeg applies only to frames in memory
+     * @param ?SourceFrame $sourceFrame The frame FFmpeg decodes the source's video to in memory
      * @return string Output directory path
      */
     public function startStream(
@@ -105,7 +106,7 @@ final class TranscodeStreamManager
         ?CopyAudioConversion $copyAudioConversion = null,
         ?int $sourceOffset = null,
         ?float $sourceStartTime = null,
-        bool $sourceTurned = false,
+        ?SourceFrame $sourceFrame = null,
     ): string {
         $tierName = is_string($tier) ? $tier : $tier->name;
         $jobId = $job->getId();
@@ -147,7 +148,7 @@ final class TranscodeStreamManager
                 audioOffsetMs: $audioOffsetMs,
                 subtitleBurnIn: $subtitleBurnIn,
                 sourceStartTime: $sourceStartTime,
-                sourceTurned: $sourceTurned,
+                sourceFrame: $sourceFrame,
             );
 
         $this->logger->info('Starting long-lived video stream', [

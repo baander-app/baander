@@ -471,32 +471,34 @@ final class VideoSourceInputTest extends TestCase
     }
 
     /**
-     * Past the entry point at 31.5 s, a DVD seek to 60 s draws the subtitle before the lead filters
-     * drop the 28.5 s that precede the start, so the stream and the video move together.
+     * Past the entry point at 31.5 s, a DVD seek to 60 s moves the video by the 28.5 s its trim drops,
+     * and the subtitle with it.
      *
-     * A Blu-ray title entered at an entry point keeps its clock through the overlay, so the stream and
-     * the video share the input offset, and the trim after the overlay drops the lead of both.
+     * A Blu-ray title entered at an entry point keeps its clock, so the stream and the video share the
+     * input offset, and only the video is trimmed.
      *
      * @return iterable<string, array{0: VideoSourceInput, 1: int, 2: SubtitleBurnIn, 3: string, 4?: float}>
      */
     public static function discBurnIns(): iterable
     {
-        $lead = 'trim=start=28.500000,setpts=PTS-28.500000/TB,scale=640:360';
+        $lead = '[0:V:0]trim=start=28.500000,setpts=PTS-28.500000/TB,scale=640:360[picture];';
+        $overlay = "[subtitle];[picture][subtitle]overlay=x='(W-w)/2':y='(H-h)/2':eof_action=pass:shortest=0[burned]";
+        $fitted = "scale=w='if(eq(iw,640)*eq(ih,360),640,round(min(640,iw/ih*360/1.000000)))':h='if(eq(iw,640)*eq(ih,360),360,round(min(360,ih/iw*640*1.000000)))':eval=frame";
         yield 'DVD past an entry point' => [
-            self::entryPointTitle(), 10, new SubtitleBurnIn(self::DVD_FOLDER, true, 4),
-            '[0:V:0][0:4]overlay=eof_action=pass:shortest=0,' . $lead . '[burned]',
+            self::entryPointTitle(), 10, new SubtitleBurnIn(self::DVD_FOLDER, true, 4, coversFrame: true),
+            $lead . '[0:4]setpts=PTS-28.500000/TB,scale=640:360' . $overlay,
         ];
         yield 'DVD with subtitles shown later' => [
-            self::entryPointTitle(), 10, new SubtitleBurnIn(self::DVD_FOLDER, true, 4, offsetMs: 1500),
-            '[0:4]setpts=PTS+1.500000/TB[subtitle];[0:V:0][subtitle]overlay=eof_action=pass:shortest=0,' . $lead . '[burned]',
+            self::entryPointTitle(), 10, new SubtitleBurnIn(self::DVD_FOLDER, true, 4, offsetMs: 1500, coversFrame: true),
+            $lead . '[0:4]setpts=PTS-27.000000/TB,scale=640:360' . $overlay,
         ];
         yield 'Blu-ray after a seek with subtitles shown earlier' => [
             VideoSourceInput::disc(self::BLURAY_ROOT, new DiscTitle(DiscFormat::Bluray, 800)), 12, new SubtitleBurnIn(self::BLURAY_ROOT, true, 5, offsetMs: -250),
-            '[0:5]setpts=PTS-0.250000/TB[subtitle];[0:V:0][subtitle]overlay=eof_action=pass:shortest=0,scale=640:360[burned]',
+            '[0:V:0]scale=640:360[picture];[0:5]setpts=PTS-0.250000/TB,' . $fitted . $overlay,
         ];
         yield 'Blu-ray entered at an entry point' => [
             self::blurayEntryPointTitle(), 10, new SubtitleBurnIn(self::BLURAY_ROOT, true, 5),
-            '[0:V:0][0:5]overlay=eof_action=pass:shortest=0,trim=start=0,scale=640:360[burned]', 600.0,
+            '[0:V:0]trim=start=0,scale=640:360[picture];[0:5]' . $fitted . $overlay, 600.0,
         ];
     }
 

@@ -233,6 +233,7 @@ The FFmpeg classes build commands and read their results. `ProcessExecutor` send
 | Component | Purpose |
 |-----------|---------|
 | `SegmentEncoder` | The stream encode's FFmpeg command, one process per tier that writes the fMP4 video and audio tracks: the encoder profile's flags, the tier's rate control, the video and audio filter chains, and the segment duration |
+| `StreamBurnInFilters` | Draws one subtitle into a stream's picture after the tier's filters: a script through libass, or an image stream through `overlay`, read from 30 seconds before the start of a file. An image is scaled for each frame, because FFmpeg assumes a canvas until the first cue names its own. The filter graph names the picture first: with the subtitle first, FFmpeg 8.1 stopped answering in 16 of 120 runs of one command, against none of 300 |
 | `FFmpegArguments`, `FFprobeArguments` | Literal argument lists for encodes, subtitle extraction and probes. `FFmpegArguments::inputClause()` writes every input: a format whitelist and `-protocol_whitelist file` before `-i`, chosen by `FFmpegInputKind` |
 | `FFmpegAdapter` | `FFmpegPortInterface`: probing, loudness analysis, audio-only init and media segment encodes, and subtitle extraction |
 | `FFprobeAdapter` | Audio and video probing (duration, codecs, resolution) |

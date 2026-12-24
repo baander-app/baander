@@ -92,10 +92,10 @@ final class BlurayEncodeSeekTest extends TestCase
     }
 
     /**
-     * With the feature's PGS stream burned in, the overlay runs on the title's clock before the trim, so
-     * the encode entered at the entry point draws the frames a decode from the start draws at 6 s. The
-     * feature shows its subtitle from 1 to 4 s, so these frames carry none; the check covers the burn-in
-     * graph on an entered title.
+     * With the feature's PGS stream burned in, picture and subtitle are moved to the presentation's clock
+     * together, so the encode entered at the entry point draws the frames a decode from the start draws
+     * at 6 s. The feature shows its subtitle from 1 to 4 s, so these frames carry none; the check covers
+     * the burn-in graph on an entered title.
      */
     #[DataProvider('backups')]
     public function testASeekedEncodeBurnsInTheTitlesOwnSubtitleStream(string $backup): void
@@ -122,15 +122,14 @@ final class BlurayEncodeSeekTest extends TestCase
                 audioStreamIndex: $probe->selectedAudioStreamOrdinal() ?? 0, audioProfile: AudioProfile::streamingStereo(),
                 audioFilters: $encoder->buildAudioFiltersForProfile($probe, AudioProfile::streamingStereo()),
                 sourceFrameRate: $probe->framerate, subtitleBurnIn: new SubtitleBurnIn($source->path, true, 3),
-                sourceStartTime: $probe->containerStartTime,
+                sourceStartTime: $probe->containerStartTime, sourceFrame: $probe->frame(),
             );
             $seek = $arguments(1);
             $zero = $arguments(null);
             $graph = static fn(array $command): string => $command[array_search('-filter_complex', $command, true) + 1];
-            $overlay = 'overlay=eof_action=pass:shortest=0';
-            self::assertStringContainsString($overlay . ',trim=start=0,', $graph($seek));
+            self::assertStringStartsWith('[0:V:0]trim=start=0,', $graph($seek));
 
-            $trimmed = str_replace($overlay, $overlay . ',trim=start=6.000000', $graph($zero));
+            $trimmed = str_replace('[burned]', '[drawn];[drawn]trim=start=6.000000[burned]', $graph($zero));
             $entered = $this->burnedFrameHashes($seek, $graph($seek), $source);
             $fromStart = $this->burnedFrameHashes($zero, $trimmed, $source);
             self::assertCount(6 * 24, $entered);

@@ -133,6 +133,14 @@ and Blu-ray PGS streams. A selected one is burned in, and the encoder reads it f
 the same title it opens for the video. Text subtitle streams on a disc title are not
 listed, and subtitle files beside a disc backup are not offered.
 
+A burned-in subtitle is drawn on the picture that is sent, after an HDR film has been
+converted to SDR, so its white is as bright on an HDR film as on any other. A PGS
+subtitle is made for a full Blu-ray frame. Over a film whose black bars were cut off, or
+one in another resolution, it is scaled to fit the picture and keeps its own shape.
+Text on a film whose pixels are not square keeps its shape too. After a seek, the
+encoder reads the PGS or VobSub track of a file from 30 seconds before the new position, so a
+caption that has been on screen for longer than that at the position is not shown.
+
 The video itself may still require encoding for codec or quality compatibility.
 Burn-in requires an admitted worker and the `transcode` profile even when the
 unsubtitled video could play directly. A full slot pool or unavailable rendering

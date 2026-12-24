@@ -23,6 +23,8 @@ final readonly class SourceInputClauses
      * @param bool $copiesTimestamps whether the inputs keep the source's timestamps, moved by their offsets;
      *                               the video input's options include `-copyts` then, which applies to every input
      * @param float $sourceStart the position the encode starts at, in seconds from the source's start
+     * @param float $videoShift the seconds by which the video filters move the video input's timestamps; another
+     *                          stream of that input moves by them too
      * @param list<string> $videoInput the video input's options, ending with its `-i`
      * @param list<string> $audioSeek the audio input's timing options, which precede its decoder selection
      * @param list<string> $audioInput the options that open the audio input, ending with its `-i`
@@ -33,6 +35,7 @@ final readonly class SourceInputClauses
         public float $sourceStart,
         public string $videoFilters,
         public string $audioFilters,
+        public float $videoShift,
         public array $videoInput,
         public array $audioSeek,
         public array $audioInput,
@@ -95,8 +98,9 @@ final readonly class SourceInputClauses
             }
         }
         $videoInput = $audioInput = null;
+        $videoShift = 0.0;
         if ($dvd) {
-            [$videoInput, $lead] = self::dvdTitleOpening($source, $sourceStart, 0.0, 'trim', 'setpts');
+            [$videoInput, $lead, $videoShift] = self::dvdTitleOpening($source, $sourceStart, 0.0, 'trim', 'setpts');
             $videoFilters = self::chain([$lead, $videoFilters]);
             [$audioInput, $lead] = self::dvdTitleOpening($source, $audioStart, $audioStart - $sourceStart + $audioOffset, 'atrim', 'asetpts');
             $audioFilters = self::chain([$lead, $audioFilters]);
@@ -140,6 +144,7 @@ final readonly class SourceInputClauses
             $sourceStart,
             $videoFilters,
             $audioFilters,
+            $videoShift,
             [...$video, ...($videoInput ?? FFmpegArguments::videoSourceClause($source))],
             $audioSeek,
             $audioInput ?? FFmpegArguments::videoSourceClause($source),
@@ -170,7 +175,8 @@ final readonly class SourceInputClauses
      *
      * @param 'trim'|'atrim' $trim
      * @param 'setpts'|'asetpts' $setpts
-     * @return array{list<string>, string} the input options and clause, and the filters that lead its chain
+     * @return array{list<string>, string, float} the input options and clause, the filters that lead its chain and
+     *                                            the seconds by which they move its timestamps
      */
     private static function dvdTitleOpening(VideoSourceInput $source, float $position, float $shift, string $trim, string $setpts): array
     {
@@ -183,7 +189,7 @@ final readonly class SourceInputClauses
         }
         $seek = $search === null ? [] : ['-ss', sprintf('%.6f', $search)];
 
-        return [[...$seek, ...FFmpegArguments::videoSourceClause($source, $chapter)], implode(',', $filters)];
+        return [[...$seek, ...FFmpegArguments::videoSourceClause($source, $chapter)], implode(',', $filters), $delta];
     }
 
     /**

@@ -10,6 +10,16 @@ use App\Transcode\Domain\ValueObject\EncoderProfile;
 /** Converts trusted domain codec options into literal arguments. */
 final class FFmpegArguments
 {
+    /**
+     * Leaves out the text cues that end before the source starts and cuts the ones it starts in. A
+     * WebVTT file would otherwise move every cue by the first one's lead, and an ASS script would get
+     * a negative time.
+     */
+    private const array CUES_FROM_THE_START = [
+        '-bsf:s',
+        "noise=amount=0:drop='lt(pts,0)*lte(pts+duration,0)',setts=pts='max(PTS,0)':dts='max(DTS,0)':duration='DURATION+min(PTS,0)'",
+    ];
+
     /** @return list<string> */
     public static function subtitleExtraction(VideoSourceInput $source, int $streamIndex, string $outputPath, ?float $sourceTimestampOrigin = null, string $ffmpegPath = '/usr/bin/ffmpeg'): array
     {
@@ -22,8 +32,8 @@ final class FFmpegArguments
             array_push($arguments, '-copyts', '-itsoffset', sprintf('%.6f', -$sourceTimestampOrigin));
         }
         array_push($arguments, ...self::videoSourceClause($source));
-        array_push($arguments, '-map', '0:' . $streamIndex, '-vn', '-an', '-c:s', 'webvtt', '-f', 'webvtt', $outputPath);
-        return $arguments;
+
+        return [...$arguments, '-map', '0:' . $streamIndex, '-vn', '-an', '-c:s', 'webvtt', ...self::CUES_FROM_THE_START, '-f', 'webvtt', $outputPath];
     }
 
     /** @return list<string> */
@@ -105,7 +115,7 @@ final class FFmpegArguments
         return ['-map', $stream, '-vn', '-an', '-c:s', ...($format === 'copy'
             // Matroska would otherwise move every cue when the first one starts before the video.
             ? ['copy', '-avoid_negative_ts', 'disabled', '-f', 'matroska']
-            : [$codec, '-fs', '16777216', '-f', $codec]), $path];
+            : [$codec, ...self::CUES_FROM_THE_START, '-fs', '16777216', '-f', $codec]), $path];
     }
 
     /**

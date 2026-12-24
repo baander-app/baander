@@ -9,6 +9,7 @@ use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Domain\ValueObject\SourceFrame;
 use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
@@ -152,7 +153,7 @@ final class SegmentEncoderVaapiChainTest extends TestCase
     public function testATurnedSourceIsDecodedIntoMemoryAndUploaded(): void
     {
         $turned = $this->vaapi()->forSource(burnsSubtitles: false, turned: true);
-        $args = $this->vaapi()->buildStreamArgs(VideoSourceInput::file('/source.mov'), QualityTier::p720(), '', '/output', sourceTurned: true);
+        $args = $this->vaapi()->buildStreamArgs(VideoSourceInput::file('/source.mov'), QualityTier::p720(), '', '/output', sourceFrame: new SourceFrame(1080, 1920, turned: true));
 
         self::assertStringStartsWith('format=nv12|vaapi,hwupload,', $turned->buildVideoFilters(self::probe(1080, 1920), QualityTier::p720()));
         self::assertNotContains('-hwaccel', $args);

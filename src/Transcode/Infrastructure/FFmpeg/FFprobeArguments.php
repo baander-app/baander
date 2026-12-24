@@ -21,7 +21,7 @@ final class FFprobeArguments
      * Dolby Vision configuration record names its profile.
      */
     private const string VIDEO_ENTRIES = 'format=format_name,duration,start_time'
-        . ':stream=index,codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,pix_fmt,color_primaries,'
+        . ':stream=index,codec_type,codec_name,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,pix_fmt,color_primaries,'
         . 'color_transfer,color_space,color_range,field_order,bit_rate,has_b_frames,time_base,start_pts,start_time,'
         . 'duration_ts,duration,channels,sample_rate,channel_layout'
         . ':stream_disposition=default,attached_pic,forced'

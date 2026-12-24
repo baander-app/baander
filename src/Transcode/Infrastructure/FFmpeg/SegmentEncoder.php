@@ -14,6 +14,7 @@ use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
+use App\Transcode\Domain\ValueObject\SourceFrame;
 use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 
 final class SegmentEncoder
@@ -174,6 +175,8 @@ final class SegmentEncoder
      * @param ?float $sourceStartTime The start time FFmpeg reads from the source opened at its head, on the
      *                                source's own clock: zero on the timeline an encode from the start
      *                                plays. A Blu-ray title with entry points is entered on that clock.
+     * @param ?SourceFrame $sourceFrame The frame FFmpeg decodes the source's video to in memory, whose shape places a
+     *                                  subtitle; without it the tier's
      * @return list<string> FFmpeg argument array (bypasses shell entirely via proc_open array form)
      */
     public function buildStreamArgs(
@@ -195,12 +198,12 @@ final class SegmentEncoder
         int $audioOffsetMs = 0,
         ?SubtitleBurnIn $subtitleBurnIn = null,
         ?float $sourceStartTime = null,
-        bool $sourceTurned = false,
+        ?SourceFrame $sourceFrame = null,
     ): array {
         if ($subtitleBurnIn !== null && $source->isDisc() && !$subtitleBurnIn->bitmap) {
             throw new \InvalidArgumentException('A disc title burns in only a bitmap stream of its own.');
         }
-        $encoder = $this->forSource($subtitleBurnIn !== null, $sourceTurned);
+        $encoder = $this->forSource($subtitleBurnIn !== null, $sourceFrame->turned ?? false);
         if ($encoder !== $this) {
             return $encoder->buildStreamArgs(...func_get_args());
         }
@@ -272,14 +275,13 @@ final class SegmentEncoder
         }
 
         if ($subtitleBurnIn?->bitmap && !$source->isDisc()) {
-            // Read from the beginning: a seek may land inside a cue whose packet precedes it.
-            array_push($args, '-itsoffset', sprintf('%.6f', -(($sourceTimestampOrigin ?? 0.0) + $sourceStart) + $subtitleBurnIn->offsetMs / 1000));
-            array_push($args, ...FFmpegArguments::inputClause($subtitleBurnIn->path, FFmpegInputKind::LibraryVideo));
+            array_push($args, ...StreamBurnInFilters::imageInput($subtitleBurnIn, $sourceStart, $sourceTimestampOrigin));
         }
 
+        $video = sprintf('0:V:%d', $videoStreamIndex);
         // One encoder process produces separate video and available audio tracks.
         $args[] = '-map';
-        $args[] = $subtitleBurnIn?->bitmap ? '[burned]' : sprintf('0:V:%d', $videoStreamIndex);
+        $args[] = $subtitleBurnIn?->bitmap ? '[burned]' : $video;
         if ($hasAudio) {
             $args[] = '-map';
             $args[] = sprintf('1:a:%d', $audioStreamIndex);
@@ -324,29 +326,15 @@ final class SegmentEncoder
         $encodedTier = VideoProcessingRules::encodedTier($this->encoderProfile, $tier, $this->bitrateMultiplier);
         array_push($args, ...FFmpegArguments::flags(VideoProcessingRules::rateControlFlags($this->encoderProfile->encoder, $encodedTier)));
 
-        if ($subtitleBurnIn !== null) {
-            if ($subtitleBurnIn->bitmap) {
-                $subtitle = sprintf('[%d:%d]', $source->isDisc() ? 0 : ($hasAudio ? 2 : 1), $subtitleBurnIn->streamIndex);
-                $filters = '';
-                // A disc title's stream comes from the video input and shares its entry, so it is drawn
-                // before the lead filters move both; a correction moves the stream itself.
-                if ($source->isDisc() && $subtitleBurnIn->offsetMs !== 0) {
-                    $filters = sprintf('%ssetpts=PTS%+.6f/TB[subtitle];', $subtitle, $subtitleBurnIn->offsetMs / 1000);
-                    $subtitle = '[subtitle]';
-                }
-                $filters .= sprintf('[0:V:%d]%soverlay=eof_action=pass:shortest=0', $videoStreamIndex, $subtitle);
-                $filters .= ($videoFilters === '' ? '' : ',' . $videoFilters) . '[burned]';
-                array_push($args, '-filter_complex', $filters);
-            } else {
-                $subtitle = 'subtitles=filename=' . self::filterPath($subtitleBurnIn->path);
-                if ($subtitleBurnIn->fontsDirectory !== null) {
-                    $subtitle .= ':fontsdir=' . self::filterPath($subtitleBurnIn->fontsDirectory);
-                }
-                // Prepared subtitle timestamps use the source clock; each generation starts at zero.
-                $subtitle = sprintf('setpts=PTS+%.6f/TB,', $sourceStart - $subtitleBurnIn->offsetMs / 1000) . $subtitle . sprintf(',setpts=PTS-%.6f/TB', $sourceStart - $subtitleBurnIn->offsetMs / 1000);
-                $videoFilters = $subtitle . ($videoFilters === '' ? '' : ',' . $videoFilters);
-                array_push($args, '-vf', $videoFilters);
-            }
+        if ($subtitleBurnIn?->bitmap) {
+            // A disc title's stream comes from the video input and shares its entry and its shift.
+            [$input, $shift] = $source->isDisc()
+                ? [0, $inputs->videoShift + $subtitleBurnIn->offsetMs / 1000]
+                : [$hasAudio ? 2 : 1, 0.0];
+            $image = sprintf('[%d:%d]', $input, $subtitleBurnIn->streamIndex);
+            array_push($args, '-filter_complex', StreamBurnInFilters::image($subtitleBurnIn, "[$video]", $image, $videoFilters, $tier, $sourceFrame, $shift));
+        } elseif ($subtitleBurnIn !== null) {
+            array_push($args, '-vf', StreamBurnInFilters::script($subtitleBurnIn, $videoFilters, $sourceFrame, $sourceStart));
         } elseif ($videoFilters !== '') {
             array_push($args, '-vf', $videoFilters);
         }

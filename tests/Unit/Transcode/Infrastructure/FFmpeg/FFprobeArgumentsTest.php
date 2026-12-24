@@ -13,6 +13,11 @@ use PHPUnit\Framework\TestCase;
 
 final class FFprobeArgumentsTest extends TestCase
 {
+    private const array CUES_FROM_THE_START = [
+        '-bsf:s',
+        "noise=amount=0:drop='lt(pts,0)*lte(pts+duration,0)',setts=pts='max(PTS,0)':dts='max(DTS,0)':duration='DURATION+min(PTS,0)'",
+    ];
+
     public function testAudioProbeNamesTheContainerAndStreamEntriesAndNoTag(): void
     {
         self::assertSame(
@@ -40,7 +45,7 @@ final class FFprobeArgumentsTest extends TestCase
         self::assertSame(['format_name', 'duration', 'start_time'], $entries['format']);
         self::assertSame(['DURATION', 'language', 'title'], $entries['stream_tags']);
         self::assertSame(['title'], $entries['chapter_tags']);
-        self::assertSame(['dv_profile'], $entries['stream_side_data'], 'The Dolby Vision profile is read from the stream\'s configuration record.');
+        self::assertSame(['dv_profile', 'rotation'], $entries['stream_side_data'], 'The Dolby Vision profile is read from the stream\'s configuration record, the turn from its display matrix.');
         self::assertSame(['stream_index', 'pts_time', 'flags'], $entries['packet']);
         self::assertArrayNotHasKey('format_tags', $entries, 'No container tag is printed.');
         self::assertSame(
@@ -85,12 +90,12 @@ final class FFprobeArgumentsTest extends TestCase
         yield 'generated source' => [FFmpegInputKind::GeneratedSource, ['-f', 'lavfi', '-i', '/library/a file.mkv']];
     }
 
-    public function testUnanchoredSubtitleArgumentsStayUnchanged(): void
+    public function testSubtitleExtractionKeepsTheCuesFromTheSourcesStart(): void
     {
         $expected = ['/usr/bin/ffmpeg', '-nostdin', '-loglevel', 'error', '-nostats', '-y', '-threads', '2',
             '-format_whitelist', 'mov,matroska,avi,asf',
             '-protocol_whitelist', 'file', '-i', '/movie.mkv', '-map', '0:3',
-            '-vn', '-an', '-c:s', 'webvtt', '-f', 'webvtt', '/subtitle.vtt.part'];
+            '-vn', '-an', '-c:s', 'webvtt', ...self::CUES_FROM_THE_START, '-f', 'webvtt', '/subtitle.vtt.part'];
         self::assertSame($expected, FFmpegArguments::subtitleExtraction(VideoSourceInput::file('/movie.mkv'), 3, '/subtitle.vtt.part'));
         self::assertSame($expected, FFmpegArguments::subtitleExtraction(VideoSourceInput::file('/movie.mkv'), 3, '/subtitle.vtt.part', null));
     }
@@ -100,7 +105,7 @@ final class FFprobeArgumentsTest extends TestCase
         self::assertSame(
             ['/usr/bin/ffmpeg', '-nostdin', '-loglevel', 'error', '-nostats', '-y', '-threads', '2', '-copyts', '-itsoffset', '-4.000000',
                 '-format_whitelist', 'mov,matroska,avi,asf', '-protocol_whitelist', 'file', '-i', '/movie.mkv',
-                '-map', '0:3', '-vn', '-an', '-c:s', 'webvtt', '-f', 'webvtt', '/subtitle.vtt.part'],
+                '-map', '0:3', '-vn', '-an', '-c:s', 'webvtt', ...self::CUES_FROM_THE_START, '-f', 'webvtt', '/subtitle.vtt.part'],
             FFmpegArguments::subtitleExtraction(VideoSourceInput::file('/movie.mkv'), 3, '/subtitle.vtt.part', 4.0),
         );
     }

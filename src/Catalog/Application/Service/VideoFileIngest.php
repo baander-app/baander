@@ -176,7 +176,7 @@ final readonly class VideoFileIngest
     private function needsProbe(Video $video, DiscoveredFile $file): bool
     {
         $probe = $video->getProbe();
-        if (!array_key_exists('chapters', $probe) || !isset($probe['containerFormat'], $probe['videoStreamIndex'])) {
+        if (!array_key_exists('sampleAspectRatio', $probe) || !isset($probe['containerFormat'], $probe['videoStreamIndex'])) {
             return true;
         }
         if (MediaContainer::identify(MediaKind::Video, (string) $probe['containerFormat'], $file->extension) === null) {

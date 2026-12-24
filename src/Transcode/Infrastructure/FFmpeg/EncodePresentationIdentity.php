@@ -56,8 +56,8 @@ final class EncodePresentationIdentity
             sourceTimestampOrigin: $probe->sourceTimestampOrigin,
             sourceDuration: $probe->videoEnd ?? 0.0,
             audioOffsetMs: $audioOffsetMs,
-            subtitleBurnIn: $subtitleBurnIn === null ? null : new SubtitleBurnIn('/subtitle', $subtitleBurnIn->bitmap, $subtitleBurnIn->streamIndex, $subtitleBurnIn->fontsDirectory === null ? null : '/fonts', $subtitleBurnIn->offsetMs),
-            sourceTurned: $probe->isTurned(),
+            subtitleBurnIn: $subtitleBurnIn === null ? null : new SubtitleBurnIn('/subtitle', $subtitleBurnIn->bitmap, $subtitleBurnIn->streamIndex, $subtitleBurnIn->fontsDirectory === null ? null : '/fonts', $subtitleBurnIn->offsetMs, $subtitleBurnIn->coversFrame),
+            sourceFrame: $probe->frame(),
         );
         $fingerprint = json_encode([
             'arguments' => $arguments,

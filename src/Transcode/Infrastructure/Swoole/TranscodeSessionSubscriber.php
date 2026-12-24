@@ -425,7 +425,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             copyAudioConversion: $copyAudio,
                             sourceOffset: $sourceOffset,
                             sourceStartTime: $probe->containerStartTime,
-                            sourceTurned: $probe->isTurned(),
+                            sourceFrame: $probe->frame(),
                         );
                         $this->assertCurrent($active, $local, $stopRequested);
                         $firstAttempt = $generation === null;

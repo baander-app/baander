@@ -128,11 +128,11 @@ final class SegmentEncoderArgvSnapshotTest extends TestCase
             'interlaced' => static fn (string $encoder): array => self::stream($encoder, self::probe(null, true), QualityTier::p720()),
             'bitrate multiplier' => static fn (string $encoder): array => self::stream($encoder, $sdr, QualityTier::p1080(), multiplier: 1.5),
             'text burn-in' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, startSegment: 2, subtitleBurnIn: new SubtitleBurnIn('/cache/subtitles/en.ass', fontsDirectory: '/cache/fonts', offsetMs: 250)),
-            'bitmap burn-in' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, startSegment: 2, subtitleBurnIn: new SubtitleBurnIn('/library/Films/Heat.mkv', true, 4, offsetMs: -500)),
+            'bitmap burn-in' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, startSegment: 10, subtitleBurnIn: new SubtitleBurnIn('/library/Films/Heat.mkv', true, 4, offsetMs: -500)),
             'DVD from the start' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, source: $dvd),
             'DVD past an entry point' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, source: $dvd, startSegment: 10, sourceFrameRate: 29.97),
             'DVD past a chapter' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, source: $dvd, startSegment: 50, sourceFrameRate: 29.97, audioOffsetMs: 300),
-            'DVD bitmap burn-in' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, source: $dvd, startSegment: 10, subtitleBurnIn: new SubtitleBurnIn(self::DVD_FOLDER, true, 4, offsetMs: 1500)),
+            'DVD bitmap burn-in' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, source: $dvd, startSegment: 10, subtitleBurnIn: new SubtitleBurnIn(self::DVD_FOLDER, true, 4, offsetMs: 1500, coversFrame: true)),
             'Blu-ray entered by offset' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, source: $bluray, startSegment: 10, sourceStartTime: 600.0, audioOffsetMs: -200),
             'Blu-ray time seek' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, source: $plainBluray, startSegment: 12),
             'Blu-ray bitmap burn-in' => static fn (string $encoder): array => self::stream($encoder, $sdr, null, source: $bluray, startSegment: 10, sourceStartTime: 600.0, subtitleBurnIn: new SubtitleBurnIn(self::BLURAY_ROOT, true, 5)),
@@ -167,7 +167,7 @@ final class SegmentEncoderArgvSnapshotTest extends TestCase
         return $segmentEncoder->buildStreamArgs(
             $source ?? VideoSourceInput::file('/library/Films/Heat.mkv'),
             $tier,
-            $segmentEncoder->buildVideoFilters($probe, $tier),
+            $segmentEncoder->forSource($subtitleBurnIn !== null, turned: false)->buildVideoFilters($probe, $tier),
             '/cache/transcode/heat',
             $startSegment,
             0,
@@ -183,6 +183,7 @@ final class SegmentEncoderArgvSnapshotTest extends TestCase
             $audioOffsetMs,
             $subtitleBurnIn,
             $sourceStartTime,
+            $probe->frame(),
         );
     }
 

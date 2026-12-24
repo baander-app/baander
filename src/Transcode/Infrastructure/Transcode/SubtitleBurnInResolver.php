@@ -33,7 +33,9 @@ final readonly class SubtitleBurnInResolver
             throw new ConflictException('The selected subtitle source changed.', ['reason' => 'subtitle_selection_stale']);
         }
         if ($bitmap) {
-            return ['burnIn' => new SubtitleBurnIn($asset->source->filePath, true, $asset->streamIndex, offsetMs: $offsetMs), 'revision' => $asset->revision];
+            $burnIn = new SubtitleBurnIn($asset->source->filePath, true, $asset->streamIndex, offsetMs: $offsetMs, coversFrame: $asset->codec === 'dvd_subtitle');
+
+            return ['burnIn' => $burnIn, 'revision' => $asset->revision];
         }
         $fonts = [];
         foreach ($asset->fontKeys as $fontKey) {

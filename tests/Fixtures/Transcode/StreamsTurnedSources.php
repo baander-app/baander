@@ -25,7 +25,7 @@ trait StreamsTurnedSources
         $tier ??= QualityTier::source($probe->width, $probe->height);
 
         $filters = $encoder->forSource(false, $probe->isTurned())->buildVideoFilters($probe, $tier);
-        $published = $this->stream($encoder, $source, $tier, $filters, $probe->isTurned());
+        $published = $this->stream($encoder, $source, $tier, $filters, $probe->frame());
 
         $stream = $this->probe($published, ['-show_streams'])['streams'][0];
         self::assertSame([$tier->width, $tier->height], [$stream['width'], $stream['height']]);

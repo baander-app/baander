@@ -36,14 +36,15 @@ trait DrawnSubtitles
      *
      * @param float $level the stairs' luma as a share of the signal range
      * @param float $glyphWidth the glyph's coded width as a share of the one it has with square pixels
+     * @param float $from the time of the fixture the file starts at
      */
-    private function assertStairs(string $output, float $level, bool $glyph = false, float $glyphWidth = 1.0): void
+    private function assertStairs(string $output, float $level, bool $glyph = false, float $glyphWidth = 1.0, float $from = 0.0): void
     {
         $across = static fn (int $x): int => 64 + (int) round($x * $glyphWidth);
         $on = $glyph ? [[$across(9), 62], [$across(9), 80], [$across(27), 80], [$across(45), 96]] : [[80, 62], [80, 78], [112, 78], [144, 94]];
         $off = $glyph ? [[$across(27), 62], [$across(45), 80], [$across(63), 96]] : [[112, 62], [144, 78], [180, 94]];
-        $times = [0.5, 1.1, 1.9, 2.1, 2.9, 3.2, 4.5, 5.1, 6.1, 6.9, 7.5];
-        foreach ($this->luma($output, $times) as $index => $luma) {
+        $times = array_filter([0.5, 1.1, 1.9, 2.1, 2.9, 3.2, 4.5, 5.1, 6.1, 6.9, 7.5], static fn (float $time): bool => $time >= $from) |> array_values(...);
+        foreach ($this->luma($output, array_map(static fn (float $time): float => $time - $from, $times)) as $index => $luma) {
             $time = $times[$index];
             $shown = ($time > 1.0 && $time < 3.0) || ($time > 5.0 && $time < 7.0);
             [$height, $width] = [count($luma), count($luma[0])];

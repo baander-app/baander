@@ -6,6 +6,7 @@ namespace App\Tests\Fixtures\Transcode;
 
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Domain\ValueObject\SourceFrame;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
@@ -27,11 +28,11 @@ trait StreamsSources
     }
 
     /** Runs the streaming command and returns its video's initialization and first media segment as one file. */
-    private function stream(SegmentEncoder $encoder, string $source, QualityTier $tier, string $filters, bool $turned = false): string
+    private function stream(SegmentEncoder $encoder, string $source, QualityTier $tier, string $filters, ?SourceFrame $frame = null): string
     {
         $output = $this->directory . '/output';
         mkdir($output);
-        $this->runMedia($encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, $filters, $output, hasAudio: false, sourceTurned: $turned));
+        $this->runMedia($encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, $filters, $output, hasAudio: false, sourceFrame: $frame));
         $video = new PublishedPresentationReader()->read($output)?->track(MediaTrack::Video);
         self::assertNotNull($video);
         self::assertNotEmpty($video->segments);
