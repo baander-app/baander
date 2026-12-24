@@ -24,9 +24,9 @@ final class TotpServiceTest extends TestCase
         $this->service = new TotpService($this->clock);
     }
 
-    public function testGenerateSecretReturnsBase32(): void
+    public function testASecretHolds256BitsInBase32(): void
     {
-        $this->assertMatchesRegularExpression('/^[A-Z2-7]+$/', $this->service->generateSecret());
+        $this->assertMatchesRegularExpression('/^[A-Z2-7]{52}$/', $this->service->generateSecret());
     }
 
     public function testGetProvisioningUri(): void

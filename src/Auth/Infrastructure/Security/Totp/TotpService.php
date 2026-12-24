@@ -10,6 +10,9 @@ use Psr\Clock\ClockInterface;
 /** RFC 6238 codes with the authenticator-app defaults: SHA-1, six digits, 30-second steps. */
 final readonly class TotpService
 {
+    /** 52 characters in base32. A person may have to type them, so the library's default of 64 bytes is too long. */
+    private const int SECRET_BYTES = 32;
+
     /**
      * @param int $window Steps accepted on either side of the current one, for clock skew (0 = current step only)
      */
@@ -27,7 +30,7 @@ final readonly class TotpService
      */
     public function generateSecret(): string
     {
-        return $this->totp()->getSecret();
+        return TOTP::generate($this->clock, self::SECRET_BYTES)->getSecret();
     }
 
     /**
@@ -65,7 +68,7 @@ final readonly class TotpService
         return $totp->getProvisioningUri();
     }
 
-    private function totp(?string $secret = null): TOTP
+    private function totp(string $secret): TOTP
     {
         return TOTP::create($secret, clock: $this->clock);
     }

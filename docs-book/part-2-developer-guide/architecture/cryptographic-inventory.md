@@ -104,7 +104,7 @@ cipher is symmetric.
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
-| TOTP shared secret | 64 random bytes, the library default | The second factor, for the life of the enrolment | Safe as it is | [`TotpService`](../../../src/Auth/Infrastructure/Security/Totp/TotpService.php) (`generateSecret`); `spomky-labs/otphp` 11.5.1, `OTP::DEFAULT_SECRET_SIZE` |
+| TOTP shared secret | 32 random bytes, 52 characters in base32, which a person can type | The second factor, for the life of the enrolment | Safe as it is | [`TotpService`](../../../src/Auth/Infrastructure/Security/Totp/TotpService.php) (`SECRET_BYTES`) |
 | TOTP secret at rest | XSalsa20-Poly1305 (libsodium secretbox): a key of exactly 32 bytes from `AUTH_TOTP_ENCRYPTION_KEY`, a random 24-byte nonce stored before the box, a 16-byte tag | The shared secret against a copy of the database, for the life of the enrolment. Replacing the key makes every stored secret unreadable. | Safe as it is | [`SodiumTotpSecretCipher`](../../../src/Auth/Infrastructure/Security/Totp/SodiumTotpSecretCipher.php), [`ProductionSecrets`](../../../src/Shared/Infrastructure/Security/ProductionSecrets.php) (the key is measured after base64 decoding) |
 | Pending TOTP secret | The same cipher, in the application cache | The secret between setup and confirmation, 600 seconds | Safe as it is | [`PendingTotpSecrets`](../../../src/Auth/Application/Service/PendingTotpSecrets.php) |
 
