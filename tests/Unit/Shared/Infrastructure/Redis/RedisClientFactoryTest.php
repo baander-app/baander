@@ -63,7 +63,7 @@ final class RedisClientFactoryTest extends TestCase
     private function createMockRedis(bool $expectCalls = false): Redis&Stub
     {
         $redis = $expectCalls ? $this->createMock(Redis::class) : $this->createStub(Redis::class);
-        $redis->method('ping')->willReturn(true);
+        $redis->method('ping')->willReturnArgument(0);
         return $redis;
     }
 
@@ -120,25 +120,26 @@ final class RedisClientFactoryTest extends TestCase
         $this->assertSame(1, $this->totalCreated);
     }
 
-    public function test_borrow_on_exception_still_returns_connection(): void
+    /** Its unread reply would answer the next command. */
+    public function test_a_borrow_that_throws_closes_its_connection(): void
     {
         $factory = $this->createFactory();
-        $this->addMockConnection($this->createMockRedis());
+        $timedOut = $this->createMockRedis(expectCalls: true);
+        $timedOut->method('eval')->willThrowException(new \RedisException('socket error on read socket'));
+        $timedOut->expects($this->once())->method('close');
+        $next = $this->createMockRedis();
+        $this->addMockConnection($timedOut);
+        $this->addMockConnection($next);
 
         try {
-            $factory->borrow(fn(Redis $r) => throw new \RuntimeException('boom'));
-        } catch (\RuntimeException) {
-            // expected
+            $factory->borrow(fn(Redis $r): mixed => $r->eval('return 1'));
+            self::fail('The failure must reach the borrower.');
+        } catch (\RedisException $exception) {
+            $this->assertSame('socket error on read socket', $exception->getMessage());
         }
 
-        // Connection should be back in idle pool
-        $metrics = $factory->getMetrics();
-        $this->assertSame(0, $metrics['active']);
-        $this->assertSame(1, $metrics['idle']);
-
-        // Should reuse without creating new — no mock added
-        $factory->borrow(fn(Redis $r) => null);
-        $this->assertSame(1, $this->totalCreated);
+        $this->assertSame(['active' => 0, 'idle' => 0, 'total' => 0], $factory->getMetrics());
+        $this->assertSame($next, $factory->borrow(fn(Redis $r) => $r));
     }
 
     // --- checkout() tests ---
@@ -214,7 +215,7 @@ final class RedisClientFactoryTest extends TestCase
     {
         yield 'answered just now' => [[], false];
         yield 'answered a while ago' => [['idleSince' => microtime(true) - RedisClientFactory::TRUST_SECONDS], true];
-        yield 'last use ended in an error' => [['answered' => false], true];
+        yield 'last use may have left a reply unread' => [['answered' => false], true];
     }
 
     /** @param array{idleSince?: float, answered?: bool} $entry */
@@ -223,7 +224,7 @@ final class RedisClientFactoryTest extends TestCase
     {
         $factory = $this->createFactory(cidExistsFn: fn(int $cid) => true);
         $redis = $this->createMock(Redis::class);
-        $redis->expects($pinged ? $this->once() : $this->never())->method('ping')->willReturn(true);
+        $redis->expects($pinged ? $this->once() : $this->never())->method('ping')->willReturnArgument(0);
         $this->addMockConnection($redis);
         $factory->borrow(fn(Redis $r) => null);
         $this->changeIdleConnection($factory, $entry);
@@ -231,13 +232,35 @@ final class RedisClientFactoryTest extends TestCase
         $this->assertSame($redis, $factory->borrow(fn(Redis $r) => $r));
     }
 
-    /** A dead socket fails one use; the next one pings it, drops it and connects again. */
+    /** @return iterable<string, array{string|bool}> what a ping reads that is not its own reply */
+    public static function repliesToEarlierCommands(): iterable
+    {
+        yield 'a status' => [true];
+        yield 'the pong of a ping without a token' => ['PONG'];
+        yield 'nothing' => [false];
+    }
+
+    #[DataProvider('repliesToEarlierCommands')]
+    public function test_a_connection_that_answers_a_ping_with_another_reply_is_dropped(string|bool $reply): void
+    {
+        $factory = $this->createFactory();
+        $behind = $this->createMock(Redis::class);
+        $behind->method('ping')->willReturn($reply);
+        $behind->expects($this->once())->method('close');
+        $next = $this->createMockRedis();
+        $this->addMockConnection($behind);
+        $this->addMockConnection($next);
+        $factory->checkout()->release();
+
+        $this->assertSame($next, $factory->borrow(fn(Redis $r) => $r));
+    }
+
+    /** A dead socket fails one use, which closes it; the next one connects again. */
     public function test_a_connection_that_dies_between_two_uses_fails_one_of_them(): void
     {
         $factory = $this->createFactory(cidExistsFn: fn(int $cid) => true);
         $dead = $this->createMock(Redis::class);
         $dead->method('get')->willThrowException(new \RedisException('Connection lost'));
-        $dead->method('ping')->willThrowException(new \RedisException('Connection lost'));
         $dead->expects($this->once())->method('close');
         $healthy = $this->createMockRedis();
         $this->addMockConnection($dead);
@@ -259,7 +282,7 @@ final class RedisClientFactoryTest extends TestCase
     {
         $factory = $this->createFactory();
         $redis = $this->createMock(Redis::class);
-        $redis->expects($this->exactly(2))->method('ping')->willReturn(true);
+        $redis->expects($this->exactly(2))->method('ping')->willReturnArgument(0);
         $this->addMockConnection($redis);
 
         $factory->checkout()->release();

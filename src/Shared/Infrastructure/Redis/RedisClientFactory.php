@@ -19,8 +19,12 @@ use Throwable;
  *
  * Pool health is maintained via ping validation on idle connections,
  * idle timeout eviction, and orphan reclamation for checked-out connections
- * whose coroutine has exited. A connection whose last borrow ended without an
- * error less than TRUST_SECONDS ago is reused without a ping.
+ * whose coroutine has exited. A connection whose last borrow ended less than
+ * TRUST_SECONDS ago is reused without a ping.
+ *
+ * phpredis leaves the socket open when some replies time out, EVAL's among them,
+ * and the late reply then answers the next command. So a borrow that throws closes
+ * its connection, and the ping carries a token that its reply has to repeat.
  *
  * Every connection carries a connect timeout and a read timeout of
  * TIMEOUT_SECONDS, so a Redis that accepts connections but does not answer
@@ -39,7 +43,7 @@ class RedisClientFactory
     /** @var array{host: string, port: int, user: string|null, password: string|null} */
     private readonly array $parsed;
 
-    /** @var list<array{redis: Redis, idleSince: float, answered: bool}> Idle connections, and whether the last use of each ended without an error */
+    /** @var list<array{redis: Redis, idleSince: float, answered: bool}> Idle connections, and whether every command of the last use is known to be answered */
     private array $idle = [];
 
     /** @var array<int, Redis> Connections checked out, keyed by spl_object_id */
@@ -105,8 +109,8 @@ class RedisClientFactory
     /**
      * Executes a callback with a pooled Redis connection.
      *
-     * Connection is automatically returned to the pool after the callback completes,
-     * even if an exception is thrown.
+     * The connection returns to the pool when the callback returns, and is closed when
+     * the callback throws.
      *
      * @template T
      * @param callable(Redis): T $callback
@@ -115,15 +119,17 @@ class RedisClientFactory
     public function borrow(callable $callback): mixed
     {
         $redis = $this->checkoutRaw();
-        $answered = false;
         try {
             $result = $callback($redis);
-            $answered = true;
+        } catch (Throwable $exception) {
+            $this->forget($redis);
+            $this->closeConnection($redis);
 
-            return $result;
-        } finally {
-            $this->returnConnection($redis, $answered);
+            throw $exception;
         }
+        $this->returnConnection($redis, true);
+
+        return $result;
     }
 
     /**
@@ -150,14 +156,11 @@ class RedisClientFactory
     /**
      * Returns a connection to the idle pool (called by ManagedRedisConnection::release() or borrow()).
      *
-     * @param bool $answered whether its last use ended without an error; otherwise the next checkout pings it first
+     * @param bool $answered whether every command of its last use is known to be answered; otherwise the next checkout pings it first
      */
     public function returnConnection(Redis $redis, bool $answered = false): void
     {
-        // Remove from checked-out tracking
-        $oid = spl_object_id($redis);
-        unset($this->checkedOut[$oid], $this->checkoutCids[$oid]);
-
+        $this->forget($redis);
         $this->idle[] = ['redis' => $redis, 'idleSince' => microtime(true), 'answered' => $answered];
     }
 
@@ -253,10 +256,18 @@ class RedisClientFactory
         }
     }
 
+    /** Ends the tracking of a checked-out connection. */
+    private function forget(Redis $redis): void
+    {
+        $oid = spl_object_id($redis);
+        unset($this->checkedOut[$oid], $this->checkoutCids[$oid]);
+    }
+
     private function validateConnection(Redis $redis): bool
     {
+        $token = bin2hex(random_bytes(8));
         try {
-            return $redis->ping() !== false;
+            return $redis->ping($token) === $token;
         } catch (Throwable) {
             return false;
         }
