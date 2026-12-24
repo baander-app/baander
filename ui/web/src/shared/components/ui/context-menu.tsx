@@ -300,19 +300,40 @@ const ChevronIcon = styled(ChevronRightIcon)`
 
 /* ── Components ──────────────────────────────────────────────────────── */
 
+interface Point {
+  x: number
+  y: number
+}
+
+/** How far from the press the right button has to be let go to choose the item there. */
+const DRAG_TO_ITEM_PX = 4
+
+const OpeningPointContext = React.createContext<React.RefObject<Point | null> | null>(null)
+
 function ContextMenu({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
-  return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
+  const openingPointRef = React.useRef<Point | null>(null)
+
+  return (
+    <OpeningPointContext.Provider value={openingPointRef}>
+      <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
+    </OpeningPointContext.Provider>
+  )
 }
 
 function ContextMenuTrigger({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
+  const openingPointRef = React.useContext(OpeningPointContext)
+
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
       style={{ userSelect: "none" }}
+      onContextMenuCapture={(event) => {
+        if (openingPointRef) openingPointRef.current = { x: event.clientX, y: event.clientY }
+      }}
       {...props}
     />
   )
@@ -356,9 +377,21 @@ function ContextMenuContent({
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
 }) {
+  const openingPointRef = React.useContext(OpeningPointContext)
+
+  // Radix clicks an item that gets a pointerup without a pointerdown, so that a press can be dragged
+  // to an item. The opening animation slides the menu over the pointer, where a quick right-click
+  // would choose an item the same way. On macOS the button of that click is the left one, with Ctrl;
+  // an ordinary left click on an item does not depend on its pointerup.
+  const ignoreReleaseInPlace = (event: React.PointerEvent) => {
+    const opened = openingPointRef?.current
+    if (!opened) return
+    if (Math.hypot(event.clientX - opened.x, event.clientY - opened.y) < DRAG_TO_ITEM_PX) event.preventDefault()
+  }
+
   return (
     <ContextMenuPrimitive.Portal>
-      <ContentStyled {...props} />
+      <ContentStyled onPointerUpCapture={ignoreReleaseInPlace} {...props} />
     </ContextMenuPrimitive.Portal>
   )
 }
