@@ -169,6 +169,22 @@ FocusScope {
                             }
                         }
                     }
+
+                    OpsNotice {
+                        width: parent.width
+                        text: downloadsRead.moreError
+                        kind: "error"
+                    }
+
+                    DesktopButton {
+                        objectName: "downloadsLoadMore"
+                        visible: !downloadsRead.complete
+                        text: downloadsRead.loadingMore ? "Loading..." : "Load more"
+                        size: "sm"
+                        variant: "outline"
+                        enabled: !downloadsRead.loadingMore
+                        onClicked: downloadsRead.more()
+                    }
                 }
             }
 

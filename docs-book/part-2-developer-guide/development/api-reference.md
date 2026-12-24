@@ -218,7 +218,7 @@ An app that keeps media on a device asks the server to prepare one file, waits u
 | Try a failed download again | `POST /api/downloads/{download}/retry` |
 | Cancel it, or free the server's copy | `DELETE /api/downloads/{download}` |
 
-Saved choices for one device are at `/api/devices/{deviceId}/download-presets`. Administrators list and discard every member's downloads at `/api/admin/downloads`. A token delegated to another client needs the `library` scope for the member routes. The file route takes no access token.
+Saved choices for one device are at `/api/devices/{deviceId}/download-presets`. Administrators list and discard every member's downloads at `/api/admin/downloads`. That list comes in pages of 50, or of `limit` up to 100, and `meta.nextCursor` is the `cursor` of the next page. A token delegated to another client needs the `library` scope for the member routes. The file route takes no access token.
 
 ### Starting a Download
 

@@ -80,7 +80,7 @@ final class AdminDownloadTest extends TestCase
         );
         self::assertGreaterThanOrEqual(0, $row['ageSeconds']);
         self::assertSame(
-            ['storageInUseBytes' => $reserved, 'storageLimitBytes' => 100 * self::GB],
+            ['nextCursor' => null, 'storageInUseBytes' => $reserved, 'storageLimitBytes' => 100 * self::GB],
             $body['meta'],
         );
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
@@ -96,6 +96,46 @@ final class AdminDownloadTest extends TestCase
         self::assertStringContainsString($created['id'], $table->getDisplay());
         self::assertStringContainsString('Alice', $table->getDisplay());
         self::assertStringContainsString('Download test film', $table->getDisplay());
+    }
+
+    public function testTheListComesInPagesAndTheConsoleReadsTheSameOnes(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $video = $this->video($library);
+        $device = $this->device($member);
+        $newestFirst = range(1, 5)
+            |> (fn (array $downloads): array => array_map(fn (): string => $this->download($member, $video, $device)->toString(), $downloads))
+            |> array_reverse(...);
+        $admin = $this->createAdminUser();
+        $page = fn (array $query): array => $this->assertJsonResponse($this->authenticatedRequest('GET', self::DOWNLOADS . '?' . http_build_query($query), $admin), 200, 'data');
+
+        $pages = [$page(['limit' => 2])];
+        while (($cursor = end($pages)['meta']['nextCursor']) !== null) {
+            $pages[] = $page(['limit' => 2, 'cursor' => $cursor]);
+        }
+
+        self::assertSame(array_chunk($newestFirst, 2), array_map(static fn (array $page): array => array_column($page['data'], 'id'), $pages));
+        self::assertSame([$newestFirst, null], [array_column($page([])['data'], 'id'), $page(['limit' => 5])['meta']['nextCursor']]);
+        foreach ($pages as $each) {
+            self::assertSame($pages[0]['meta']['storageInUseBytes'], $each['meta']['storageInUseBytes'], 'Every page tells the storage of all downloads.');
+        }
+        self::assertSame(
+            array_column($pages[1]['data'], 'id'),
+            array_column($this->decoded($this->atConsole('app:download:list', ['--json' => true, '--limit' => '2', '--cursor' => $newestFirst[1]])), 'id'),
+        );
+        self::assertStringContainsString('--cursor=' . $newestFirst[1], $this->atConsole('app:download:list', ['--limit' => '2'])->getDisplay());
+        self::assertStringNotContainsString('--cursor=', $this->atConsole('app:download:list', ['--limit' => '5'])->getDisplay());
+    }
+
+    public function testAPageOutOfRangeOrAfterNoDownloadIsRefused(): void
+    {
+        $admin = $this->createAdminUser();
+        $status = fn (string $query): int => $this->authenticatedRequest('GET', self::DOWNLOADS . $query, $admin)->getStatusCode();
+
+        self::assertSame([400, 400, 400, 422], array_map($status, ['?limit=0', '?limit=101', '?cursor=1', '?cursor=' . new PublicId()->toString()]));
+        self::assertSame(Command::INVALID, $this->atConsole('app:download:list', ['--limit' => '101'])->getStatusCode());
+        self::assertSame(Command::INVALID, $this->atConsole('app:download:list', ['--cursor' => new PublicId()->toString()])->getStatusCode());
     }
 
     public function testAnEndedDownloadTakesNoSpaceAndOneThatHoldsItsFileTakesTheFiles(): void

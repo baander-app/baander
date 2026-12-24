@@ -49,6 +49,8 @@ const CANCELLED: AdminDownloadResource = {
 
 let rows: AdminDownloadResource[]
 let discardFailure: AxiosError | null
+let pageSize: number
+let pageFailure: AxiosError | null
 
 function failure(message: string) {
   const config = { headers: new AxiosHeaders() }
@@ -63,12 +65,22 @@ function failure(message: string) {
 }
 
 function serve() {
-  request.mockImplementation(async (url: string, options: { method?: string }) => {
+  request.mockImplementation(async (address: string, options: { method?: string }) => {
+    const [url, query] = address.split('?')
     const method = options.method ?? 'GET'
     if (method === 'GET' && url === '/api/admin/downloads') {
+      const cursor = new URLSearchParams(query).get('cursor')
+      if (cursor && pageFailure) throw pageFailure
+      const from = cursor ? rows.findIndex((row) => row.id === cursor) + 1 : 0
+      const page = rows.slice(from, from + pageSize)
+
       return {
-        data: rows,
-        meta: { storageInUseBytes: 2 * 1024 ** 3, storageLimitBytes: 10 * 1024 ** 3 },
+        data: page,
+        meta: {
+          nextCursor: from + pageSize < rows.length ? page.at(-1)?.id ?? null : null,
+          storageInUseBytes: 2 * 1024 ** 3,
+          storageLimitBytes: 10 * 1024 ** 3,
+        },
       }
     }
     const discard = /^\/api\/admin\/downloads\/([^/]+)$/.exec(url)
@@ -102,6 +114,8 @@ describe('AdminDownloadsPage', () => {
   beforeEach(() => {
     rows = [QUEUED, READY, CANCELLED]
     discardFailure = null
+    pageSize = 50
+    pageFailure = null
     request.mockReset()
     serve()
   })
@@ -134,6 +148,25 @@ describe('AdminDownloadsPage', () => {
     expect(body[2]).toHaveTextContent('Cancelled')
     expect(body[2]).toHaveTextContent('Cancelled by member')
     expect(within(body[2]).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('adds the next page on request, and keeps the rows it has when that page fails', async () => {
+    const user = userEvent.setup()
+    const listed = () => within(screen.getByRole('table', { name: 'Member downloads' })).getAllByRole('row').slice(1)
+    pageSize = 2
+    pageFailure = failure('Busy')
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Load more' }))
+    expect(await screen.findByText('More downloads could not be loaded.')).toBeInTheDocument()
+    expect(listed()).toHaveLength(2)
+
+    pageFailure = null
+    await user.click(screen.getByRole('button', { name: /retry|try again/i }))
+    await waitFor(() => expect(listed()).toHaveLength(3))
+    expect(listed()[2]).toHaveTextContent('A Cancelled Film')
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
+    expect(screen.queryByText('More downloads could not be loaded.')).not.toBeInTheDocument()
   })
 
   it('discards a ready download after confirmation and refreshes the list and storage', async () => {

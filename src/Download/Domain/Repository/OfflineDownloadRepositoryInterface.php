@@ -40,11 +40,13 @@ interface OfflineDownloadRepositoryInterface
     public function findOwnedBy(Uuid $userId, ?PublicId $devicePublicId = null): array;
 
     /**
-     * Every member's downloads, newest first, as administrators list them.
+     * Every member's downloads, newest first, as administrators list them. The IDs are UUIDv7, so
+     * their order is the order of creation.
      *
+     * @param ?Uuid $after the last download of the page before
      * @return list<OfflineDownload>
      */
-    public function findAllForAdmin(): array;
+    public function findPageForAdmin(int $limit, ?Uuid $after = null): array;
 
     /** How many of the member's downloads are queued, preparing or paused. */
     public function countActive(Uuid $userId): int;

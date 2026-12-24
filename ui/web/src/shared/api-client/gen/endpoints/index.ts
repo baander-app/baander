@@ -12289,7 +12289,31 @@ export type PostDiscoveryCompletePairing200 = {
   data?: PostDiscoveryCompletePairing200Data;
 };
 
+export type GetAdminDownloadsListParams = {
+  /**
+   * Downloads per page
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /**
+   * The `nextCursor` of the page before: the public ID of its last download
+   * @minLength 21
+   * @maxLength 21
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  cursor?: string;
+};
+
 export type GetAdminDownloadsList200Meta = {
+  /**
+     * Continues the list; null on the last page
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  nextCursor: string | null;
   /** @minimum 0 */
   storageInUseBytes: number;
   /** @minimum 0 */
@@ -34603,21 +34627,28 @@ export const usePostDiscoveryCompletePairing = <TError = ErrorType<ApiError | Va
       return useMutation(getPostDiscoveryCompletePairingMutationOptions(options), queryClient);
     }
 
-export const getGetAdminDownloadsListUrl = () => {
+export const getGetAdminDownloadsListUrl = (params?: GetAdminDownloadsListParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/admin/downloads`
+  return stringifiedParams.length > 0 ? `/api/admin/downloads?${stringifiedParams}` : `/api/admin/downloads`
 }
 
 /**
- * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
+ * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the cursor of the next page and the storage all downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
  * @summary List every member's downloads and the storage they use
  */
-export const getAdminDownloadsList = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetAdminDownloadsList200> => {
+export const getAdminDownloadsList = async (params?: GetAdminDownloadsListParams, options?: Parameters<typeof customInstance>[1]): Promise<GetAdminDownloadsList200> => {
 
-  return customInstance<GetAdminDownloadsList200>(getGetAdminDownloadsListUrl(),
+  return customInstance<GetAdminDownloadsList200>(getGetAdminDownloadsListUrl(params),
   {
     ...options,
     method: 'GET'
@@ -34630,23 +34661,23 @@ export const getAdminDownloadsList = async ( options?: Parameters<typeof customI
 
 
 
-export const getGetAdminDownloadsListQueryKey = () => {
+export const getGetAdminDownloadsListQueryKey = (params?: GetAdminDownloadsListParams,) => {
     return [
-    `/api/admin/downloads`
+    `/api/admin/downloads`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetAdminDownloadsListQueryOptions = <TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getGetAdminDownloadsListQueryOptions = <TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>(params?: GetAdminDownloadsListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetAdminDownloadsListQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminDownloadsListQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminDownloadsList>>> = ({ signal }) => getAdminDownloadsList({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminDownloadsList>>> = ({ signal }) => getAdminDownloadsList(params, { signal, ...requestOptions });
 
 
 
@@ -34660,11 +34691,11 @@ export type GetAdminDownloadsListQueryError = ErrorType<ApiError>
 
 
 /**
- * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
+ * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the cursor of the next page and the storage all downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
  * @summary List every member's downloads and the storage they use
  */
 export function useGetAdminDownloadsList<TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>> & Pick<
+ params: undefined |  GetAdminDownloadsListParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAdminDownloadsList>>,
           TError,
@@ -34674,11 +34705,11 @@ export function useGetAdminDownloadsList<TData = Awaited<ReturnType<typeof getAd
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
+ * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the cursor of the next page and the storage all downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
  * @summary List every member's downloads and the storage they use
  */
 export function useGetAdminDownloadsList<TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>> & Pick<
+ params?: GetAdminDownloadsListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAdminDownloadsList>>,
           TError,
@@ -34688,23 +34719,23 @@ export function useGetAdminDownloadsList<TData = Awaited<ReturnType<typeof getAd
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
+ * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the cursor of the next page and the storage all downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
  * @summary List every member's downloads and the storage they use
  */
 export function useGetAdminDownloadsList<TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ params?: GetAdminDownloadsListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
+ * Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the cursor of the next page and the storage all downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.
  * @summary List every member's downloads and the storage they use
  */
 export function useGetAdminDownloadsList<TData = Awaited<ReturnType<typeof getAdminDownloadsList>>, TError = ErrorType<ApiError>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ params?: GetAdminDownloadsListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminDownloadsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetAdminDownloadsListQueryOptions(options)
+  const queryOptions = getGetAdminDownloadsListQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

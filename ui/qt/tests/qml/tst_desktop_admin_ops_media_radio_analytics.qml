@@ -196,6 +196,25 @@ TestCase {
 
     }
 
+    function test_media_downloads_tab_loads_the_next_page_on_request() {
+        const api = createApi()
+        const rows = Array.from({ length: 60 }, (_, index) => downloadRow("download" + String(index + 1).padStart(13, "0")))
+        api.responder = function(method, path, body, query) {
+            if (method !== "GET" || path !== "/api/admin/downloads") return null
+            const from = query.cursor ? rows.findIndex(row => row.id === query.cursor) + 1 : 0
+            const page = rows.slice(from, from + Number(query.limit))
+            const nextCursor = from + page.length < rows.length ? page[page.length - 1].id : null
+            return testCase.ok({ data: page, meta: { nextCursor: nextCursor, storageInUseBytes: 3145728, storageLimitBytes: 10737418240 } })
+        }
+        const tab = openDownloadsTab(api)
+        tryVerify(function() { return tab.downloads.length === 50 })
+        verify(findChild(tab, "downloadsLoadMore").visible)
+        findChild(tab, "downloadsLoadMore").activate()
+        tryVerify(function() { return tab.downloads.length === 60 })
+        verify(!findChild(tab, "downloadsLoadMore").visible)
+        compare(findChild(tab, "downloadsStorage").value, "3.0 MB")
+    }
+
     function test_media_downloads_discard_confirms_and_shows_a_refusal() {
         const api = createApi()
         const id = "download0000000000001"

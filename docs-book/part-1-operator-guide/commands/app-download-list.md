@@ -12,6 +12,8 @@ make exec cmd="php bin/console app:download:list"
 
 | Option | Description |
 |--------|-------------|
+| `--limit` | Downloads per page, 1-100 (default `50`) |
+| `--cursor` | Continue after this download: the ID of the last one on the page before |
 | `--json` | Print the downloads exactly as the API's `data` array, in JSON |
 
 ## Details
@@ -31,7 +33,9 @@ The default table has one row per download, newest first:
 
 Before the table the command prints the download storage in use against the `download.storage_limit_gb` limit. The storage in use counts the reservations of conversions admitted to work and the prepared files of `ready` and `fetched` downloads; an Original's file belongs to its library and counts for nothing.
 
-With `--json` the command prints only the API's `data` array. The API's `meta` carries `storageInUseBytes` and `storageLimitBytes`. Running the command changes nothing.
+When more downloads follow, the last line names the `--cursor` that continues the list. The storage in use always covers every download, not only the page.
+
+With `--json` the command prints only the API's `data` array. A script continues with the `id` of the last download it got, until a page holds fewer than `--limit`. The API's `meta` carries `nextCursor`, `storageInUseBytes` and `storageLimitBytes`. Running the command changes nothing.
 
 ## Exit codes
 
@@ -39,3 +43,4 @@ With `--json` the command prints only the API's `data` array. The API's `meta` c
 |------|---------|
 | 0 | List printed, possibly empty |
 | 1 | The downloads could not be read; the message says why |
+| 2 | An option is invalid: `--limit` is not between 1 and 100, or `--cursor` names no download |

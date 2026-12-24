@@ -5290,7 +5290,8 @@
           "data.sizeBytes",
           "data.ageSeconds",
           "meta.storageInUseBytes",
-          "meta.storageLimitBytes"
+          "meta.storageLimitBytes",
+          "meta.nextCursor"
         ]
       }
     },

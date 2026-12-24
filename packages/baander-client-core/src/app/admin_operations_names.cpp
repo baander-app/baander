@@ -196,8 +196,9 @@ void addMedia(NamedRoutes &routes, Loop &loop)
     routes.write("adminMedia.pruneMissing", "POST", "/api/admin/media/prune-missing");
     routes.read("adminMedia.transcodes", {.path = "/api/transcode/sessions/", .families = {"admin-media"},
                                           .describeRow = [&loop](Json &session) { describeTranscode(session, loop.wallNow()); }, .sampleEvery = kRunning});
-    routes.read("adminMedia.downloads", {.path = "/api/admin/downloads", .families = {"admin-media"}, .describeRow = describeDownload,
-                                         .describeValue = describeDownloadStorage, .sampleEvery = kRunning});
+    routes.read("adminMedia.downloads", {.path = "/api/admin/downloads", .parts = Parts::Cursor, .size = 50, .families = {"admin-media"},
+                                         .describeRow = describeDownload, .describeValue = describeDownloadStorage, .sampleEvery = kRunning,
+                                         .moreFailure = "Could not load more downloads. Try again."});
     routes.write("adminMedia.discardDownload", "DELETE", "/api/admin/downloads/{download}");
 }
 

@@ -15878,11 +15878,35 @@
                     "Admin / Downloads"
                 ],
                 "summary": "List every member's downloads and the storage they use",
-                "description": "Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.",
+                "description": "Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the cursor of the next page and the storage all downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.",
                 "operationId": "get_admin_downloads_list",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Downloads per page",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "The `nextCursor` of the page before: the public ID of its last download",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "The downloads and their storage use",
+                        "description": "A page of the downloads, and the storage use of all of them",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15897,6 +15921,14 @@
                                         "meta": {
                                             "type": "object",
                                             "properties": {
+                                                "nextCursor": {
+                                                    "type": "string",
+                                                    "description": "Continues the list; null on the last page",
+                                                    "nullable": true,
+                                                    "minLength": 21,
+                                                    "maxLength": 21,
+                                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                                },
                                                 "storageInUseBytes": {
                                                     "type": "integer",
                                                     "format": "int64",
@@ -15909,6 +15941,7 @@
                                                 }
                                             },
                                             "required": [
+                                                "nextCursor",
                                                 "storageInUseBytes",
                                                 "storageLimitBytes"
                                             ]
@@ -15922,8 +15955,28 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "`limit` is out of range or `cursor` is not a public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
                     "403": {
                         "description": "The caller is not an administrator",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "`cursor` names no download; its member may have forgotten the device since",
                         "content": {
                             "application/json": {
                                 "schema": {

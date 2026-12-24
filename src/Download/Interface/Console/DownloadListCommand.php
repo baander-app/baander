@@ -11,6 +11,7 @@ use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
@@ -18,7 +19,7 @@ use Throwable;
 /** The CLI counterpart of GET /api/admin/downloads. */
 #[AsCommand(
     name: 'app:download:list',
-    description: 'List every member\'s downloads with their holder, title, device, state, reason, size and age, and the download storage in use.',
+    description: 'List every member\'s downloads, a page at a time, with their holder, title, device, state, reason, size and age, and the download storage in use.',
 )]
 final class DownloadListCommand extends Command
 {
@@ -30,6 +31,9 @@ final class DownloadListCommand extends Command
 
     protected function configure(): void
     {
+        $this
+            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Downloads per page, 1-' . AdminDownloadListing::MAXIMUM_LIMIT, (string) AdminDownloadListing::DEFAULT_LIMIT)
+            ->addOption('cursor', null, InputOption::VALUE_REQUIRED, 'Continue after this download: the last ID of the page before');
         AdminCommandSupport::addJsonOption($this);
     }
 
@@ -38,7 +42,11 @@ final class DownloadListCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         try {
-            $overview = $this->listing->overview();
+            $cursor = AdminCommandSupport::stringOption($input, 'cursor');
+            $overview = $this->listing->overview(
+                AdminCommandSupport::integerOption($input, 'limit') ?? AdminDownloadListing::DEFAULT_LIMIT,
+                $cursor === null ? null : DownloadConsoleText::publicId($cursor, 'The cursor'),
+            );
         } catch (Throwable $exception) {
             return AdminCommandSupport::fail($io, $exception);
         }
@@ -51,7 +59,7 @@ final class DownloadListCommand extends Command
             )));
         }
 
-        return AdminCommandSupport::list(
+        $exit = AdminCommandSupport::list(
             $input,
             $io,
             AdminDownloadResource::collection($overview->downloads),
@@ -68,5 +76,10 @@ final class DownloadListCommand extends Command
             ],
             'No downloads found.',
         );
+        if ($overview->nextCursor !== null && !AdminCommandSupport::wantsJson($input)) {
+            $io->text(sprintf('More downloads follow. Continue with --cursor=%s', $overview->nextCursor->toString()));
+        }
+
+        return $exit;
     }
 }

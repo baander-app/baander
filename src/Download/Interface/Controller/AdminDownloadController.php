@@ -12,8 +12,10 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Attribute\CliCounterpart;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
+use App\Shared\Interface\Request\QueryParameters;
 use OpenApi\Spec as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
@@ -40,11 +42,25 @@ final readonly class AdminDownloadController
     #[OA\Operation\Get(
         path: '/api/admin/downloads',
         summary: 'List every member\'s downloads and the storage they use',
-        description: 'Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the storage the downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.',
+        description: 'Every download, newest first, with its holder, video title, device, state, reason, size and age. `meta` carries the cursor of the next page and the storage all downloads account for against the `download.storage_limit_gb` limit. Files already on devices stay on them.',
+        parameters: [
+            new OA\Parameter(
+                name: 'limit',
+                in: 'query',
+                description: 'Downloads per page',
+                schema: new OA\Schema(type: 'integer', minimum: 1, maximum: AdminDownloadListing::MAXIMUM_LIMIT, default: AdminDownloadListing::DEFAULT_LIMIT),
+            ),
+            new OA\Parameter(
+                name: 'cursor',
+                in: 'query',
+                description: 'The `nextCursor` of the page before: the public ID of its last download',
+                schema: new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
+            ),
+        ],
         responses: [
             new OA\Response(
                 response: '200',
-                description: 'The downloads and their storage use',
+                description: 'A page of the downloads, and the storage use of all of them',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(
                         type: 'object',
@@ -56,10 +72,18 @@ final readonly class AdminDownloadController
                             'meta' => new OA\Schema(
                                 type: 'object',
                                 properties: [
+                                    'nextCursor' => new OA\Schema(
+                                        description: 'Continues the list; null on the last page',
+                                        type: 'string',
+                                        nullable: true,
+                                        minLength: PublicId::LENGTH,
+                                        maxLength: PublicId::LENGTH,
+                                        pattern: PublicId::SCHEMA_PATTERN,
+                                    ),
                                     'storageInUseBytes' => new OA\Schema(type: 'integer', format: 'int64', minimum: 0),
                                     'storageLimitBytes' => new OA\Schema(type: 'integer', format: 'int64', minimum: 0),
                                 ],
-                                required: ['storageInUseBytes', 'storageLimitBytes'],
+                                required: ['nextCursor', 'storageInUseBytes', 'storageLimitBytes'],
                             ),
                         ],
                         required: ['data', 'meta'],
@@ -67,21 +91,35 @@ final readonly class AdminDownloadController
                 ),
             ),
             new OA\Response(
+                response: '400',
+                description: '`limit` is out of range or `cursor` is not a public ID',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
                 response: '403',
                 description: 'The caller is not an administrator',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: '422',
+                description: '`cursor` names no download; its member may have forgotten the device since',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
         ],
     )]
     #[Route('', name: 'list', methods: ['GET'])]
     #[CliCounterpart('app:download:list')]
-    public function list(): JsonResponse
+    public function list(Request $request): JsonResponse
     {
-        $overview = $this->listing->overview();
+        $overview = $this->listing->overview(
+            QueryParameters::integer($request->query, 'limit', AdminDownloadListing::DEFAULT_LIMIT, 1, AdminDownloadListing::MAXIMUM_LIMIT),
+            QueryParameters::optionalPublicId($request->query, 'cursor'),
+        );
 
         return $this->json([
             'data' => AdminDownloadResource::collection($overview->downloads),
             'meta' => [
+                'nextCursor' => $overview->nextCursor?->toString(),
                 'storageInUseBytes' => $overview->storageInUseBytes,
                 'storageLimitBytes' => $overview->storageLimitBytes,
             ],

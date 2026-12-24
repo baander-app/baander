@@ -78,6 +78,10 @@ const Empty = styled.p`
   color: var(--color-muted-foreground);
 `
 
+const LoadMore = styled(Button)`
+  align-self: center;
+`
+
 const LoadingStack = styled.div`
   display: flex;
   flex-direction: column;
@@ -108,7 +112,7 @@ export function AdminDownloadsPage() {
           <LoadingRow />
           <LoadingRow />
         </LoadingStack>
-      ) : downloads.isError ? (
+      ) : downloads.isError && !downloads.isFetchNextPageError ? (
         <ErrorBanner
           message={t('admin.media.downloads.loadFailed')}
           onRetry={() => downloads.refetch()}
@@ -196,6 +200,14 @@ export function AdminDownloadsPage() {
                 </TableBody>
               </Table>
             </TableCard>
+          )}
+          {downloads.isFetchNextPageError && (
+            <ErrorBanner message={t('admin.media.downloads.loadMoreFailed')} onRetry={() => downloads.fetchNextPage()} />
+          )}
+          {downloads.hasNextPage && !downloads.isFetchNextPageError && (
+            <LoadMore variant="outline" size="sm" disabled={downloads.isFetchingNextPage} onClick={() => downloads.fetchNextPage()}>
+              {downloads.isFetchingNextPage ? t('admin.media.downloads.loadingMore') : t('admin.media.downloads.loadMore')}
+            </LoadMore>
           )}
         </>
       )}

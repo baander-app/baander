@@ -192,3 +192,22 @@ TEST_CASE_FIXTURE(Fixture, "the jobs grow by a cursor")
     (*commands)(WatchCommand::More);
     CHECK(asked() == "/api/monitor/jobs?cursor=c1&limit=25&status=failed");
 }
+
+TEST_CASE_FIXTURE(Fixture, "the downloads grow by a cursor and keep the storage they take")
+{
+    watch("adminMedia.downloads");
+    CHECK(asked() == "/api/admin/downloads?limit=50");
+    const auto page = [this](const char *id, Json next) {
+        http.last().answer(200, Json::object({{"data", Json::array({Json::object({{"id", id}, {"state", "ready"}})})},
+                                              {"meta", Json::object({{"storageInUseBytes", 1000}, {"storageLimitBytes", 2000}, {"nextCursor", std::move(next)}})}}));
+    };
+    page("d2", "d2");
+    CHECK(value()["rows"].size() == 1);
+    CHECK_FALSE(value()["complete"].boolean());
+    (*commands)(WatchCommand::More);
+    CHECK(asked() == "/api/admin/downloads?cursor=d2&limit=50");
+    page("d1", Json());
+    CHECK(value()["rows"].size() == 2);
+    CHECK(value()["complete"].boolean());
+    CHECK(value()["value"]["storageInUseBytes"] == Json(1000));
+}

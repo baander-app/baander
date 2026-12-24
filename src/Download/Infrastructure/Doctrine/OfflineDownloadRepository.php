@@ -102,13 +102,16 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         return array_map(self::hydrate(...), $query->getArrayResult());
     }
 
-    public function findAllForAdmin(): array
+    public function findPageForAdmin(int $limit, ?Uuid $after = null): array
     {
-        $rows = $this->entityManager->createQuery(
-            'SELECT d FROM ' . self::ENTITY . ' d ORDER BY d.createdAt DESC, d.id DESC',
-        )->getArrayResult();
+        $query = $this->entityManager->createQuery(
+            'SELECT d FROM ' . self::ENTITY . ' d' . ($after === null ? '' : ' WHERE d.id < :after') . ' ORDER BY d.id DESC',
+        )->setMaxResults($limit);
+        if ($after !== null) {
+            $query->setParameter('after', $after->toString());
+        }
 
-        return array_map(self::hydrate(...), $rows);
+        return array_map(self::hydrate(...), $query->getArrayResult());
     }
 
     public function countActive(Uuid $userId): int
