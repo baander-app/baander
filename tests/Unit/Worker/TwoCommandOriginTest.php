@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Worker;
 
 use App\Auth\Domain\Model\OAuth\SignInGrant;
+use App\Auth\Domain\Model\OAuth\TokenStanding;
+use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\AccessTokenEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
@@ -20,7 +22,6 @@ use App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use League\OAuth2\Server\Exception\OAuthServerException;
-use League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -57,7 +58,7 @@ final class TwoCommandOriginTest extends TestCase
         $client = new StreamClient($manager, 'listener@baander.app', $tokenKey,
             LocalOrigin::BASE . '/api/stream/track', SignInGrant::AuthorizationCode, audience: LocalOrigin::BASE);
         $tokens = $this->createStub(AccessTokenRepositoryInterface::class);
-        $tokens->method('isAccessTokenRevoked')->willReturn(false);
+        $tokens->method('standingOf')->willReturn(new TokenStanding(SignInGrant::AuthorizationCode, 0));
         $validator = new DpopAwareBearerTokenValidator($key, $tokens, new NativeClock(), LocalOrigin::BASE);
         $request = new ServerRequest('GET', LocalOrigin::BASE . '/api/stream/track', ['Authorization' => 'Bearer ' . $client->accessToken()]);
         self::assertIsString($validator->validateAuthorization($request)->getAttribute('oauth_dpop_jkt'));

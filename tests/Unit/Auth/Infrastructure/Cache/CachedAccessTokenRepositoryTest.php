@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Auth\Infrastructure\Cache;
 use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
+use App\Auth\Domain\Model\OAuth\TokenStanding;
 use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
@@ -55,15 +56,16 @@ final class CachedAccessTokenRepositoryTest extends TestCase
     }
 
     #[DataProvider('cachedStatuses')]
-    public function testLivenessComesFromTheDatabaseWhateverTheCacheHolds(?bool $status): void
+    public function testATokensStandingComesFromTheDatabaseWhateverTheCacheHolds(?bool $status): void
     {
         $this->seed($status);
         $at = new \DateTimeImmutable();
         $inner = $this->createMock(AccessTokenRepositoryInterface::class);
-        $inner->expects($this->once())->method('isLive')
-            ->with($this->token->getTokenId(), $at)->willReturn(true);
+        $standing = new TokenStanding(SignInGrant::AuthorizationCode, 0);
+        $inner->expects($this->once())->method('standingOf')
+            ->with($this->token->getTokenId(), $at)->willReturn($standing);
 
-        self::assertTrue($this->decorator($inner)->isLive($this->token->getTokenId(), $at));
+        self::assertSame($standing, $this->decorator($inner)->standingOf($this->token->getTokenId(), $at));
     }
 
     public function testChainTokenIdsComeFromTheDatabaseAndTouchNoCache(): void

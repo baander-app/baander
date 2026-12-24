@@ -5,11 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Infrastructure\Security\OAuth;
 
 use App\Auth\Application\Http\AccessTokenAttributes;
-use App\Auth\Domain\Model\OAuth\TokenId;
-use App\Auth\Domain\Model\OAuth\TokenIssuance;
-use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
-use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
-use App\Auth\Domain\Repository\OAuth\TokenMetadataRepositoryInterface;
+use App\Auth\Domain\Model\OAuth\TokenStanding;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Infrastructure\Security\AuthenticationFailureMessage;
 use App\Auth\Infrastructure\Security\SecurityUser;
@@ -39,10 +35,10 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
  * Whether the user's address is verified is set as a request attribute from that load, so
  * UnverifiedAccountListener can confine an unverified account.
  *
- * A token issued before the user's latest password change does not authenticate: its
- * credential epoch, read from storage with the user's, must not be behind. The epoch is
- * set as a request attribute, so approvals made with the token carry it. The same read
- * returns the sign-in grant that started the token's chain.
+ * The validator's one read of the token also returns its TokenStanding, which every check
+ * below uses. A token issued before the user's latest password change does not authenticate:
+ * its credential epoch must not be behind the user's. The epoch is set as a request
+ * attribute, so approvals made with the token carry it.
  *
  * A DPoP-bound token is accepted under the DPoP scheme only (RFC 9449 section 7.1);
  * presented as a Bearer token it is refused like any other invalid token. The
@@ -63,10 +59,7 @@ final class OAuth2Authenticator extends AbstractAuthenticator
         private readonly UserRepositoryInterface $userRepository,
         private readonly HttpMessageFactoryInterface $psrHttpFactory,
         private readonly LoggerInterface $logger,
-        private readonly TokenMetadataRepositoryInterface $tokenMetadataRepository,
         private readonly AuthenticationFailureMessage $failureMessage,
-        private readonly ClientRepositoryInterface $clientRepository,
-        private readonly AccessTokenRepositoryInterface $accessTokenRepository,
         #[Autowire(param: 'auth.spa_client_id')]
         private readonly string $spaClientId,
     ) {
@@ -105,6 +98,7 @@ final class OAuth2Authenticator extends AbstractAuthenticator
         $scopes = $validatedRequest->getAttribute('oauth_scopes', []);
         $accessTokenId = $validatedRequest->getAttribute('oauth_access_token_id');
         $dpopJkt = $validatedRequest->getAttribute(DpopAwareBearerTokenValidator::DPOP_JKT_ATTRIBUTE);
+        $standing = $validatedRequest->getAttribute(DpopAwareBearerTokenValidator::STANDING_ATTRIBUTE);
 
         if (!is_string($userIdentifier) || $userIdentifier === '') {
             throw new CustomUserMessageAuthenticationException(
@@ -139,21 +133,26 @@ final class OAuth2Authenticator extends AbstractAuthenticator
             );
         }
 
-        if (!is_string($accessTokenId) || $accessTokenId === '') {
+        if (!is_string($accessTokenId) || $accessTokenId === '' || !$standing instanceof TokenStanding) {
             throw new CustomUserMessageAuthenticationException(
                 AuthenticationFailureMessage::INVALID_TOKEN,
                 ['error_code' => 'AUTH_INVALID_TOKEN'],
             );
         }
         $request->attributes->set(AccessTokenAttributes::TOKEN_ID, $accessTokenId);
-        $issuance = $this->currentIssuance($accessTokenId);
-        $request->attributes->set(AccessTokenAttributes::CREDENTIAL_EPOCH, $issuance->credentialEpoch);
+        if ($standing->credentialsChanged) {
+            $this->logger->info('OAuth2 token issued before a password change refused.', ['access_token_id' => $accessTokenId]);
+            throw new CustomUserMessageAuthenticationException(
+                AuthenticationFailureMessage::INVALID_TOKEN,
+                ['error_code' => 'AUTH_INVALID_TOKEN'],
+            );
+        }
+        $request->attributes->set(AccessTokenAttributes::CREDENTIAL_EPOCH, $standing->credentialEpoch);
+        $this->verifyTokenBinding($standing, $accessTokenId, $request);
 
-        // Enforce the client fingerprint binding of tokens issued with a fingerprint.
-        $this->verifyTokenBinding($accessTokenId, $request);
-
-        $firstPartyClient = $this->isFirstPartyClient($clientId);
-        $firstParty = $firstPartyClient && $issuance->grant->isFirstPartySignIn();
+        // Only the client registered as Baander's own, under its configured public ID, is first-party.
+        $firstPartyClient = hash_equals($this->spaClientId, $clientId) && $standing->firstPartyClientId === $clientId;
+        $firstParty = $firstPartyClient && $standing->grant->isFirstPartySignIn();
         $request->attributes->set(AccessTokenAttributes::CLIENT_ID, $clientId);
         $request->attributes->set(AccessTokenAttributes::FIRST_PARTY, $firstParty);
         $request->attributes->set(AccessTokenAttributes::SCOPES, $firstPartyClient ? [] : AccessTokenAttributes::scopes($scopes));
@@ -201,65 +200,15 @@ final class OAuth2Authenticator extends AbstractAuthenticator
     }
 
     /**
-     * The token's sign-in grant and credential epoch, when the user's credentials have not
-     * changed since it was issued; otherwise the token is refused.
-     */
-    private function currentIssuance(string $accessTokenId): TokenIssuance
-    {
-        try {
-            $issuance = $this->accessTokenRepository->currentIssuance(TokenId::fromString($accessTokenId));
-        } catch (\InvalidArgumentException) {
-            $issuance = null;
-        }
-        if ($issuance === null) {
-            $this->logger->info('OAuth2 token issued before a password change refused.', ['access_token_id' => $accessTokenId]);
-            throw new CustomUserMessageAuthenticationException(
-                AuthenticationFailureMessage::INVALID_TOKEN,
-                ['error_code' => 'AUTH_INVALID_TOKEN'],
-            );
-        }
-
-        return $issuance;
-    }
-
-    /** Only the client registered as Baander's own, under its configured public ID, is first-party. */
-    private function isFirstPartyClient(string $clientId): bool
-    {
-        if (!hash_equals($this->spaClientId, $clientId)) {
-            return false;
-        }
-
-        return $this->clientRepository->isFirstPartyClient(PublicId::fromString($clientId));
-    }
-
-    /**
      * Enforce the token's client fingerprint binding.
      *
      * A token is bound when its login request sent the X-Baander-Client-Fingerprint
      * header. Every request with a bound token must send the same fingerprint.
      * Tokens issued without a fingerprint are unbound and ignore the header.
      */
-    private function verifyTokenBinding(?string $accessTokenId, Request $request): void
+    private function verifyTokenBinding(TokenStanding $standing, string $accessTokenId, Request $request): void
     {
-        if ($accessTokenId === null || trim($accessTokenId) === '') {
-            return;
-        }
-
-        try {
-            // The JWT jti is the access token's public identifier.
-            $metadata = $this->tokenMetadataRepository->findByTokenId(TokenId::fromString($accessTokenId));
-        } catch (\Throwable $e) {
-            $this->logger->warning('Failed to load token metadata for binding check.', [
-                'exception' => $e,
-            ]);
-
-            throw new CustomUserMessageAuthenticationException(
-                AuthenticationFailureMessage::INVALID_TOKEN,
-                ['error_code' => 'AUTH_INVALID_TOKEN'],
-            );
-        }
-
-        $storedFingerprint = $metadata?->getClientFingerprint();
+        $storedFingerprint = $standing->clientFingerprint;
         if ($storedFingerprint === null || $storedFingerprint === '') {
             return;
         }

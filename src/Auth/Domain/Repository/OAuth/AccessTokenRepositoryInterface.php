@@ -7,7 +7,7 @@ namespace App\Auth\Domain\Repository\OAuth;
 use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\OAuth\TokenId;
 use App\Auth\Domain\Model\OAuth\SignedInDevice;
-use App\Auth\Domain\Model\OAuth\TokenIssuance;
+use App\Auth\Domain\Model\OAuth\TokenStanding;
 use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
@@ -19,10 +19,10 @@ interface AccessTokenRepositoryInterface
     public function findByTokenId(TokenId $tokenId): ?AccessToken;
 
     /**
-     * Whether a token with this id is stored, not revoked and not expired at $at, as stored now.
-     * Reads neither the token's user nor its client.
+     * What storage says about the token now, for a request that presents it at $at; null when the
+     * token is unknown, revoked or expired.
      */
-    public function isLive(TokenId $tokenId, DateTimeImmutable $at): bool;
+    public function standingOf(TokenId $tokenId, DateTimeImmutable $at): ?TokenStanding;
 
     /**
      * The token ids of every access token of the chain, in id order, without locking the rows.
@@ -76,13 +76,6 @@ interface AccessTokenRepositoryInterface
      * credential change made from another session end it.
      */
     public function isSessionCurrent(AccessToken $token, int $credentialEpoch): bool;
-
-    /**
-     * The sign-in grant and the credential epoch the token was issued under, read from storage
-     * together; null when the token is unknown or its user's credentials changed after it was
-     * issued (the user's epoch moved past the token's).
-     */
-    public function currentIssuance(TokenId $tokenId): ?TokenIssuance;
 
     /**
      * Stamps $keep and the access tokens of its chain with the credential epoch a credential

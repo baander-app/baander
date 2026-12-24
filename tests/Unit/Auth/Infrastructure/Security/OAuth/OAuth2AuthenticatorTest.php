@@ -10,12 +10,9 @@ use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Model\OAuth\ClientType;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\OAuth\TokenId;
-use App\Auth\Domain\Model\OAuth\TokenIssuance;
-use App\Auth\Domain\Model\OAuth\TokenMetadata;
+use App\Auth\Domain\Model\OAuth\TokenStanding;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
-use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
-use App\Auth\Domain\Repository\OAuth\TokenMetadataRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator;
 use App\Auth\Infrastructure\Security\OAuth\HmacAccessTokenSigningKey;
@@ -25,7 +22,6 @@ use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Auth\AuthenticationFailureMessages;
-use League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface as LeagueAccessTokens;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -48,7 +44,6 @@ final class OAuth2AuthenticatorTest extends TestCase
 
     private OAuth2Authenticator $authenticator;
     private HmacAccessTokenSigningKey $signingKey;
-    private DpopAwareBearerTokenValidator $tokenValidator;
     private HttpMessageFactoryInterface $psrFactory;
     private string $secretPath;
     /** The access token the request under test presents. */
@@ -62,24 +57,9 @@ final class OAuth2AuthenticatorTest extends TestCase
         file_put_contents($secretPath, $secret);
         $this->secretPath = $secretPath;
         $this->signingKey = new HmacAccessTokenSigningKey($secretPath);
-        $storedTokens = $this->createStub(LeagueAccessTokens::class);
-        $storedTokens->method('isAccessTokenRevoked')->willReturn(false);
-        $this->tokenValidator = new DpopAwareBearerTokenValidator($this->signingKey, $storedTokens, new NativeClock(), self::ISSUER);
         $factory = new Psr17Factory();
         $this->psrFactory = new PsrHttpFactory($factory, $factory, $factory, $factory);
-        $logger = $this->createStub(LoggerInterface::class);
-        $tokenMetadataRepository = $this->createStub(TokenMetadataRepositoryInterface::class);
-        $this->authenticator = new OAuth2Authenticator(
-            $this->tokenValidator,
-            $this->createStub(UserRepositoryInterface::class),
-            $this->psrFactory,
-            $logger,
-            $tokenMetadataRepository,
-            AuthenticationFailureMessages::create(),
-            $this->createStub(ClientRepositoryInterface::class),
-            $this->createStub(AccessTokenRepositoryInterface::class),
-            self::SPA_CLIENT_ID,
-        );
+        $this->authenticator = $this->createAuthenticator();
     }
 
     protected function tearDown(): void
@@ -187,11 +167,7 @@ final class OAuth2AuthenticatorTest extends TestCase
         $accessTokenId = TokenId::generate();
         $this->presentToken($accessTokenId->toString(), (new PublicId())->toString());
 
-        $tokenMetadataRepository = $this->createMock(TokenMetadataRepositoryInterface::class);
-        $tokenMetadataRepository->expects($this->once())->method('findByTokenId')
-            ->with($this->callback(static fn (TokenId $id): bool => $id->equals($accessTokenId)))
-            ->willReturn(TokenMetadata::create(Uuid::generate(), clientFingerprint: $stored));
-
+        $authenticator = $this->createAuthenticator(standing: new TokenStanding(SignInGrant::AuthorizationCode, 5, clientFingerprint: $stored));
         $request = Request::create('/');
         $request->headers->set('Authorization', 'Bearer ' . $this->token);
         if ($sent !== null) {
@@ -203,20 +179,22 @@ final class OAuth2AuthenticatorTest extends TestCase
             $this->expectExceptionMessage('Invalid or expired token.');
         }
 
-        $this->assertInstanceOf(SelfValidatingPassport::class, $this->createAuthenticator($tokenMetadataRepository)->authenticate($request));
+        $this->assertInstanceOf(SelfValidatingPassport::class, $authenticator->authenticate($request));
     }
 
-    public function testAuthenticateFailsClosedWhenTheBindingCannotBeLoaded(): void
+    /** A failed read says nothing about the token, so it is neither accepted nor reported as invalid, which would sign the client out. */
+    public function testAFailedReadOfTheTokenIsNotAnInvalidToken(): void
     {
-        $this->presentToken(TokenId::generate()->toString(), Uuid::generate()->toString());
-        $tokenMetadataRepository = $this->createStub(TokenMetadataRepositoryInterface::class);
-        $tokenMetadataRepository->method('findByTokenId')->willThrowException(new \RuntimeException('database unavailable'));
+        $failure = new \RuntimeException('database unavailable');
+        $storedTokens = $this->createStub(AccessTokenRepositoryInterface::class);
+        $storedTokens->method('standingOf')->willThrowException($failure);
+        $this->presentToken(TokenId::generate()->toString(), (new PublicId())->toString());
 
         $request = Request::create('/');
         $request->headers->set('Authorization', 'Bearer ' . $this->token);
 
-        $this->expectException(CustomUserMessageAuthenticationException::class);
-        $this->createAuthenticator($tokenMetadataRepository)->authenticate($request);
+        $this->expectExceptionObject($failure);
+        $this->createAuthenticator(storedTokens: $storedTokens)->authenticate($request);
     }
 
     /** The approval endpoints read the epoch the token was issued under from the request. */
@@ -226,7 +204,7 @@ final class OAuth2AuthenticatorTest extends TestCase
         $request = Request::create('/');
         $request->headers->set('Authorization', 'Bearer ' . $this->token);
 
-        $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), credentialEpoch: 5)->authenticate($request);
+        $this->createAuthenticator(standing: new TokenStanding(SignInGrant::AuthorizationCode, 5))->authenticate($request);
 
         self::assertSame(5, $request->attributes->get(AccessTokenAttributes::CREDENTIAL_EPOCH));
     }
@@ -241,7 +219,7 @@ final class OAuth2AuthenticatorTest extends TestCase
         $this->expectException(CustomUserMessageAuthenticationException::class);
         $this->expectExceptionMessage('Invalid or expired token.');
 
-        $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), credentialEpoch: null)->authenticate($request);
+        $this->createAuthenticator(standing: new TokenStanding(SignInGrant::AuthorizationCode, 5, credentialsChanged: true))->authenticate($request);
     }
 
     /** @return iterable<string, array{\Closure(): User}> */
@@ -265,7 +243,7 @@ final class OAuth2AuthenticatorTest extends TestCase
 
         $request = Request::create('/');
         $request->headers->set('Authorization', 'Bearer ' . $this->token);
-        $passport = $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), $user)->authenticate($request);
+        $passport = $this->createAuthenticator($user)->authenticate($request);
 
         try {
             $passport->getUser();
@@ -294,7 +272,7 @@ final class OAuth2AuthenticatorTest extends TestCase
         $request = Request::create('/api/playlists/');
         $request->headers->set('Authorization', 'Bearer ' . $this->token);
 
-        $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), $user)->authenticate($request)->getUser();
+        $this->createAuthenticator($user)->authenticate($request)->getUser();
 
         self::assertSame($verified, $request->attributes->get(AccessTokenAttributes::EMAIL_VERIFIED));
     }
@@ -306,7 +284,7 @@ final class OAuth2AuthenticatorTest extends TestCase
         $this->presentToken(TokenId::generate()->toString(), $user->getPublicId()->toString(), 'bound-key-thumbprint');
         $userRepository = $this->createMock(UserRepositoryInterface::class);
         $userRepository->expects($this->never())->method('findByPublicId');
-        $authenticator = $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), userRepository: $userRepository);
+        $authenticator = $this->createAuthenticator(userRepository: $userRepository);
 
         $request = Request::create('/');
         $request->headers->set('Authorization', 'Bearer ' . $this->token);
@@ -332,7 +310,7 @@ final class OAuth2AuthenticatorTest extends TestCase
 
         $request = Request::create('/');
         $request->headers->set('Authorization', 'DPoP ' . $this->token);
-        $passport = $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), $user)->authenticate($request);
+        $passport = $this->createAuthenticator($user)->authenticate($request);
 
         $securityUser = $passport->getUser();
         self::assertInstanceOf(SecurityUser::class, $securityUser);
@@ -346,7 +324,7 @@ final class OAuth2AuthenticatorTest extends TestCase
 
         $request = Request::create('/');
         $request->headers->set('Authorization', 'Bearer ' . $this->token);
-        $passport = $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), $user)->authenticate($request);
+        $passport = $this->createAuthenticator($user)->authenticate($request);
 
         $securityUser = $passport->getUser();
         self::assertInstanceOf(SecurityUser::class, $securityUser);
@@ -367,7 +345,7 @@ final class OAuth2AuthenticatorTest extends TestCase
         $this->presentToken(TokenId::generate()->toString(), $admin->getPublicId()->toString(), 'jkt', self::SPA_CLIENT_ID, []);
 
         $request = $this->dpopRequest();
-        $user = $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), $admin, client: $this->firstPartyClient(), grant: $grant)->authenticate($request)->getUser();
+        $user = $this->createAuthenticator($admin, standing: self::standing($this->firstPartyClient(), $grant))->authenticate($request)->getUser();
 
         self::assertTrue($request->attributes->get(AccessTokenAttributes::FIRST_PARTY));
         self::assertSame([], $request->attributes->get(AccessTokenAttributes::SCOPES));
@@ -394,7 +372,7 @@ final class OAuth2AuthenticatorTest extends TestCase
         $this->presentToken(TokenId::generate()->toString(), $admin->getPublicId()->toString(), 'jkt', self::SPA_CLIENT_ID, ['library', 'playlist', 'profile']);
 
         $request = $this->dpopRequest();
-        $user = $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), $admin, client: $this->firstPartyClient(), grant: $grant)->authenticate($request)->getUser();
+        $user = $this->createAuthenticator($admin, standing: self::standing($this->firstPartyClient(), $grant))->authenticate($request)->getUser();
 
         self::assertFalse($request->attributes->get(AccessTokenAttributes::FIRST_PARTY));
         self::assertSame([], $request->attributes->get(AccessTokenAttributes::SCOPES));
@@ -408,7 +386,7 @@ final class OAuth2AuthenticatorTest extends TestCase
         $this->presentToken(TokenId::generate()->toString(), $admin->getPublicId()->toString(), 'jkt', $client->getPublicId()->toString(), ['library', 'playlist']);
 
         $request = $this->dpopRequest();
-        $user = $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), $admin, client: $client)->authenticate($request)->getUser();
+        $user = $this->createAuthenticator($admin, standing: self::standing($client))->authenticate($request)->getUser();
 
         self::assertFalse($request->attributes->get(AccessTokenAttributes::FIRST_PARTY));
         self::assertSame(['library', 'playlist'], $request->attributes->get(AccessTokenAttributes::SCOPES));
@@ -423,7 +401,7 @@ final class OAuth2AuthenticatorTest extends TestCase
         $this->presentToken(TokenId::generate()->toString(), $admin->getPublicId()->toString(), 'jkt', $client->getPublicId()->toString(), []);
 
         $request = $this->dpopRequest();
-        $user = $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), $admin, client: $client, grant: SignInGrant::Password)->authenticate($request)->getUser();
+        $user = $this->createAuthenticator($admin, standing: self::standing($client, SignInGrant::Password))->authenticate($request)->getUser();
 
         self::assertFalse($request->attributes->get(AccessTokenAttributes::FIRST_PARTY));
         self::assertSame([], $request->attributes->get(AccessTokenAttributes::SCOPES));
@@ -437,7 +415,7 @@ final class OAuth2AuthenticatorTest extends TestCase
         $this->presentToken(TokenId::generate()->toString(), $admin->getPublicId()->toString(), 'jkt', self::SPA_CLIENT_ID, ['library']);
 
         $request = $this->dpopRequest();
-        $user = $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), $admin, client: $client, grant: SignInGrant::Password)->authenticate($request)->getUser();
+        $user = $this->createAuthenticator($admin, standing: self::standing($client, SignInGrant::Password))->authenticate($request)->getUser();
 
         self::assertFalse($request->attributes->get(AccessTokenAttributes::FIRST_PARTY));
         self::assertSame(['library'], $request->attributes->get(AccessTokenAttributes::SCOPES));
@@ -479,7 +457,7 @@ final class OAuth2AuthenticatorTest extends TestCase
 
         $this->expectException(CustomUserMessageAuthenticationException::class);
 
-        $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), userRepository: $users)->authenticate($request);
+        $this->createAuthenticator(userRepository: $users)->authenticate($request);
     }
 
     /**
@@ -505,33 +483,32 @@ final class OAuth2AuthenticatorTest extends TestCase
         ));
     }
 
+    private static function standing(Client $client, SignInGrant $grant = SignInGrant::AuthorizationCode): TokenStanding
+    {
+        return new TokenStanding($grant, 5, firstPartyClientId: $client->getType() === ClientType::FirstParty ? $client->getPublicId()->toString() : null);
+    }
+
     private function createAuthenticator(
-        TokenMetadataRepositoryInterface $tokenMetadataRepository,
         ?User $user = null,
         ?UserRepositoryInterface $userRepository = null,
-        ?Client $client = null,
-        ?int $credentialEpoch = 5,
-        SignInGrant $grant = SignInGrant::AuthorizationCode,
+        ?TokenStanding $standing = null,
+        ?AccessTokenRepositoryInterface $storedTokens = null,
     ): OAuth2Authenticator {
         if ($userRepository === null) {
             $userRepository = $this->createStub(UserRepositoryInterface::class);
             $userRepository->method('findByPublicId')->willReturn($user ?? $this->user('test@baander.app'));
         }
-        $clients = $this->createStub(ClientRepositoryInterface::class);
-        $clients->method('isFirstPartyClient')->willReturn($client?->getType() === ClientType::FirstParty);
-        // A null epoch stands for a token whose user changed the password after it was issued.
-        $accessTokens = $this->createStub(AccessTokenRepositoryInterface::class);
-        $accessTokens->method('currentIssuance')->willReturn($credentialEpoch === null ? null : new TokenIssuance($grant, $credentialEpoch));
+        if ($storedTokens === null) {
+            $storedTokens = $this->createStub(AccessTokenRepositoryInterface::class);
+            $storedTokens->method('standingOf')->willReturn($standing ?? new TokenStanding(SignInGrant::AuthorizationCode, 5));
+        }
 
         return new OAuth2Authenticator(
-            $this->tokenValidator,
+            new DpopAwareBearerTokenValidator($this->signingKey, $storedTokens, new NativeClock(), self::ISSUER),
             $userRepository,
             $this->psrFactory,
             $this->createStub(LoggerInterface::class),
-            $tokenMetadataRepository,
             AuthenticationFailureMessages::create(),
-            $clients,
-            $accessTokens,
             self::SPA_CLIENT_ID,
         );
     }

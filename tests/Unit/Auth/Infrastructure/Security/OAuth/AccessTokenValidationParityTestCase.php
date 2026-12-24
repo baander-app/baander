@@ -10,12 +10,10 @@ use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\OAuth\TokenId;
-use App\Auth\Domain\Model\OAuth\TokenIssuance;
+use App\Auth\Domain\Model\OAuth\TokenStanding;
 use App\Auth\Domain\Model\OAuth\ValueObject\Scope;
 use App\Auth\Domain\Model\User;
-use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface as DomainTokens;
-use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
-use App\Auth\Domain\Repository\OAuth\TokenMetadataRepositoryInterface;
+use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\AccessTokenEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
@@ -31,7 +29,6 @@ use App\Tests\Fixtures\Auth\AuthenticationFailureMessages;
 use Closure;
 use DateTimeImmutable;
 use League\OAuth2\Server\Exception\OAuthServerException;
-use League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -189,7 +186,7 @@ abstract class AccessTokenValidationParityTestCase extends TestCase
         $revoked = self::claims();
         $live = self::claims();
         $tokens = $this->createStub(AccessTokenRepositoryInterface::class);
-        $tokens->method('isAccessTokenRevoked')->willReturnCallback(static fn (string $tokenId): bool => $tokenId === $revoked['jti']);
+        $tokens->method('standingOf')->willReturnCallback(static fn (TokenId $id): ?TokenStanding => $id->toString() === $revoked['jti'] ? null : new TokenStanding(SignInGrant::AuthorizationCode, 0));
 
         $this->assertRefused('Bearer ' . $this->signed($revoked), $tokens);
         self::assertSame($live['jti'], $this->validate($this->bearer($this->signed($live)), $tokens)->getAttribute('oauth_access_token_id'));
@@ -369,8 +366,6 @@ abstract class AccessTokenValidationParityTestCase extends TestCase
 
     private function authenticator(?AccessTokenRepositoryInterface $tokens = null): OAuth2Authenticator
     {
-        $issuances = $this->createStub(DomainTokens::class);
-        $issuances->method('currentIssuance')->willReturn(new TokenIssuance(SignInGrant::AuthorizationCode, 0));
         $factory = new Psr17Factory();
 
         return new OAuth2Authenticator(
@@ -378,10 +373,7 @@ abstract class AccessTokenValidationParityTestCase extends TestCase
             $this->createStub(UserRepositoryInterface::class),
             new PsrHttpFactory($factory, $factory, $factory, $factory),
             new NullLogger(),
-            $this->createStub(TokenMetadataRepositoryInterface::class),
             AuthenticationFailureMessages::create(),
-            $this->createStub(ClientRepositoryInterface::class),
-            $issuances,
             'baander_web_spa_00001',
         );
     }
@@ -399,7 +391,7 @@ abstract class AccessTokenValidationParityTestCase extends TestCase
     private function liveTokens(): AccessTokenRepositoryInterface
     {
         $tokens = $this->createStub(AccessTokenRepositoryInterface::class);
-        $tokens->method('isAccessTokenRevoked')->willReturn(false);
+        $tokens->method('standingOf')->willReturn(new TokenStanding(SignInGrant::AuthorizationCode, 0));
 
         return $tokens;
     }

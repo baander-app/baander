@@ -24,9 +24,7 @@ use App\Auth\Application\Service\WebSocketOriginPolicy;
 use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\User;
-use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
-use App\Auth\Domain\Repository\OAuth\TokenMetadataRepositoryInterface;
 use App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator;
 use App\Auth\Infrastructure\Security\OAuth\OAuth2Authenticator;
 use App\Shared\Domain\Model\PublicId;
@@ -234,10 +232,7 @@ final class DisabledUserAccessTest extends TestCase
             $this->userRepository,
             $this->service(HttpMessageFactoryInterface::class),
             new NullLogger(),
-            $this->service(TokenMetadataRepositoryInterface::class),
             AuthenticationFailureMessages::create(),
-            $this->service(ClientRepositoryInterface::class),
-            $this->service(AccessTokenRepositoryInterface::class),
             $spaClientId,
         );
 

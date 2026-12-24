@@ -11,7 +11,7 @@ use App\Auth\Domain\Model\OAuth\ClientState;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\OAuth\SignedInDevice;
 use App\Auth\Domain\Model\OAuth\TokenId;
-use App\Auth\Domain\Model\OAuth\TokenIssuance;
+use App\Auth\Domain\Model\OAuth\TokenStanding;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Auth\Domain\Model\OAuth\ValueObject\Scope;
@@ -62,21 +62,37 @@ final class AccessTokenRepository implements AccessTokenRepositoryInterface
         return $entity !== null ? $this->toDomain($entity) : null;
     }
 
-    public function isLive(TokenId $tokenId, DateTimeImmutable $at): bool
+    public function standingOf(TokenId $tokenId, DateTimeImmutable $at): ?TokenStanding
     {
-        // A scalar result, so a token the entity manager already holds cannot answer from the
-        // state it was loaded with; one statement on every authenticated request.
-        $live = $this->entityManager->createQuery(
-            'SELECT COUNT(token.id) FROM ' . AccessTokenEntity::class . ' token
-              WHERE token.tokenId = :tokenId
-                AND token.revoked = false
-                AND (token.expiresAt IS NULL OR token.expiresAt >= :at)',
-        )
-            ->setParameter('tokenId', $tokenId->toString())
-            ->setParameter('at', $at, Types::DATETIME_IMMUTABLE)
-            ->getSingleScalarResult();
+        // Scalars, so a token the entity manager already holds cannot answer from the state it was
+        // loaded with; one statement over unique indexes on every authenticated request.
+        /** @var array{grant_type: string, credential_epoch: int, credentials_changed: bool, client_fingerprint: ?string, first_party_client_id: ?string}|false $row */
+        $row = $this->entityManager->getConnection()->fetchAssociative(
+            <<<'SQL'
+                SELECT a.grant_type,
+                       a.credential_epoch,
+                       COALESCE(a.credential_epoch < u.credential_epoch, FALSE) AS credentials_changed,
+                       m.client_fingerprint,
+                       CASE WHEN c.first_party THEN c.public_id END AS first_party_client_id
+                  FROM oauth_access_tokens a
+                  JOIN oauth_clients c ON c.id = a.client_id
+                  LEFT JOIN users u ON u.id = a.user_id
+                  LEFT JOIN oauth_token_metadata m ON m.token_id = a.id
+                 WHERE a.token_id = :tokenId
+                   AND NOT a.revoked
+                   AND (a.expires_at IS NULL OR a.expires_at >= :at)
+                SQL,
+            ['tokenId' => $tokenId->toString(), 'at' => $at],
+            ['at' => Types::DATETIME_IMMUTABLE],
+        );
 
-        return (int) $live > 0;
+        return $row === false ? null : new TokenStanding(
+            grant: SignInGrant::from($row['grant_type']),
+            credentialEpoch: (int) $row['credential_epoch'],
+            credentialsChanged: (bool) $row['credentials_changed'],
+            clientFingerprint: $row['client_fingerprint'],
+            firstPartyClientId: $row['first_party_client_id'],
+        );
     }
 
     public function findTokenIdsByChainId(ChainId $chainId): array
@@ -196,30 +212,6 @@ final class AccessTokenRepository implements AccessTokenRepositoryInterface
             ->getSingleScalarResult();
 
         return (int) $live > 0;
-    }
-
-    public function currentIssuance(TokenId $tokenId): ?TokenIssuance
-    {
-        // One indexed read per authenticated request. A token without a user has no epoch to
-        // fall behind.
-        $row = $this->entityManager->getConnection()->fetchAssociative(
-            <<<'SQL'
-                SELECT a.grant_type, a.credential_epoch
-                  FROM oauth_access_tokens a
-                  LEFT JOIN users u ON u.id = a.user_id
-                 WHERE a.token_id = :tokenId
-                   AND (u.id IS NULL OR a.credential_epoch >= u.credential_epoch)
-                SQL,
-            ['tokenId' => $tokenId->toString()],
-        );
-        if ($row === false) {
-            return null;
-        }
-
-        return new TokenIssuance(
-            grant: SignInGrant::from((string) $row['grant_type']),
-            credentialEpoch: (int) $row['credential_epoch'],
-        );
     }
 
     public function restampCredentialEpoch(AccessToken $keep, int $credentialEpoch): void

@@ -87,15 +87,6 @@ final class ClientRepository implements ClientRepositoryInterface
         return $entity !== null ? $this->toDomain($entity) : null;
     }
 
-    public function isFirstPartyClient(PublicId $publicId): bool
-    {
-        // chk_oauth_clients_personal_access_not_first_party keeps the flag off personal access clients.
-        return $this->entityManager->getConnection()->fetchOne(
-            'SELECT 1 FROM oauth_clients WHERE public_id = :public_id AND first_party',
-            ['public_id' => $publicId->toString()],
-        ) !== false;
-    }
-
     public function findPersonalAccessClients(): array
     {
         $entities = $this->entityManager

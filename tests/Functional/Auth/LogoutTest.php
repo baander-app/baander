@@ -13,10 +13,8 @@ use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\OAuth\TokenId;
 use App\Auth\Domain\Model\User;
-use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
-use App\Auth\Domain\Repository\OAuth\TokenMetadataRepositoryInterface;
 use App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator;
 use App\Auth\Infrastructure\Security\OAuth\OAuth2Authenticator;
 use App\Shared\Application\Http\BaanderHeader;
@@ -180,10 +178,7 @@ final class LogoutTest extends TestCase
             $this->userRepository,
             $this->service(HttpMessageFactoryInterface::class),
             new NullLogger(),
-            $this->service(TokenMetadataRepositoryInterface::class),
             AuthenticationFailureMessages::create(),
-            $this->service(ClientRepositoryInterface::class),
-            $this->service(AccessTokenRepositoryInterface::class),
             (string) static::getContainer()->getParameter('auth.spa_client_id'),
         );
 

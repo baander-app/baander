@@ -7,7 +7,7 @@ namespace App\Auth\Infrastructure\Cache;
 use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\OAuth\TokenId;
 use App\Auth\Domain\Model\OAuth\SignedInDevice;
-use App\Auth\Domain\Model\OAuth\TokenIssuance;
+use App\Auth\Domain\Model\OAuth\TokenStanding;
 use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
@@ -52,9 +52,9 @@ final readonly class CachedAccessTokenRepository implements AccessTokenRepositor
         return $this->inner->findByTokenId($tokenId);
     }
 
-    public function isLive(TokenId $tokenId, DateTimeImmutable $at): bool
+    public function standingOf(TokenId $tokenId, DateTimeImmutable $at): ?TokenStanding
     {
-        return $this->inner->isLive($tokenId, $at);
+        return $this->inner->standingOf($tokenId, $at);
     }
 
     public function findTokenIdsByChainId(ChainId $chainId): array
@@ -115,11 +115,6 @@ final readonly class CachedAccessTokenRepository implements AccessTokenRepositor
     public function isSessionCurrent(AccessToken $token, int $credentialEpoch): bool
     {
         return $this->inner->isSessionCurrent($token, $credentialEpoch);
-    }
-
-    public function currentIssuance(TokenId $tokenId): ?TokenIssuance
-    {
-        return $this->inner->currentIssuance($tokenId);
     }
 
     public function restampCredentialEpoch(AccessToken $keep, int $credentialEpoch): void

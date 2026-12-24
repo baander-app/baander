@@ -11,7 +11,7 @@ declare(strict_types=1);
 use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\OAuth\SignedInDevice;
 use App\Auth\Domain\Model\OAuth\TokenId;
-use App\Auth\Domain\Model\OAuth\TokenIssuance;
+use App\Auth\Domain\Model\OAuth\TokenStanding;
 use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Infrastructure\Swoole\RevokedSocketReconciler;
@@ -85,9 +85,9 @@ $repository = new class implements AccessTokenRepositoryInterface {
         return null;
     }
 
-    public function isLive(TokenId $tokenId, DateTimeImmutable $at): bool
+    public function standingOf(TokenId $tokenId, DateTimeImmutable $at): ?TokenStanding
     {
-        return false;
+        return null;
     }
 
     public function findTokenIdsByChainId(ChainId $chainId): array
@@ -110,11 +110,6 @@ $repository = new class implements AccessTokenRepositoryInterface {
     public function isSessionCurrent(AccessToken $token, int $credentialEpoch): bool
     {
         return false;
-    }
-
-    public function currentIssuance(TokenId $tokenId): ?TokenIssuance
-    {
-        return null;
     }
 
     public function restampCredentialEpoch(AccessToken $keep, int $credentialEpoch): void {}
