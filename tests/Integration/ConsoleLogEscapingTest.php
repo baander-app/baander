@@ -58,7 +58,7 @@ final class ConsoleLogEscapingTest extends TestCase
         self::assertStringContainsString('<error>e</error>', $line);
         $decoded = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
         self::assertIsArray($decoded);
-        self::assertSame($record->message, $decoded['message']);
+        self::assertSame('Cannot read '.self::PROBE, $decoded['message']);
         self::assertSame($record->context, $decoded['context']);
     }
 
