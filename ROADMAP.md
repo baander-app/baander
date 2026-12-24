@@ -12,18 +12,8 @@ verification.
 
 ## Next
 
-Next (2026-12-24):
-
-1. U11 of the [test runner
-   consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
-   job selection in `ci.yaml`. It waits for a passing scheduled full run and for a third
-   replay (`php scripts/test.php select --replay 50`) once the newest 50 push runs all
-   have a base that contains `a012f55a2`. The replay of 2026-12-16 put the saving at
-   2.6% of check-job minutes, and at 13.9% over the six runs whose base already
-   contained it; the plan stops below a tenth.
-
-After these, take work from the area sections. [Owner decisions](#owner-decisions)
-names what waits on the owner.
+No item is ahead of the others. Take work from the area sections;
+[Owner decisions](#owner-decisions) names what waits on the owner.
 
 ## Owner decisions
 
@@ -49,6 +39,12 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
   port, so behind that proxy nobody can sign in at an `AUTH_EXTRA_ORIGINS` address with a
   port of its own unless the outer proxy sends `X-Forwarded-Port`. The preset's gateway
   passes the port.
+- Whether CI picks its jobs from the diff, U11 of the [test runner
+  consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md).
+  The plan stops below a tenth of the check-job minutes. The replay of 2026-12-24 over the
+  newest 50 push runs put the saving at 2.7% (225 of 8,308 minutes). The base is the last
+  green push, which was a commit of 16 December for 33 of the runs, and those would have
+  run every check. Four runs would have skipped anything, and saved 16 to 19% each.
 - Review the feature pages' pictures at [baander.app/features](https://baander.app/features/).
 - Review the five answers the audio decoding defaults plan took under the autonomy
   instruction (2026-12-17), each option (a) in its Open Questions: the next request
@@ -121,6 +117,9 @@ Seen before and not reproduced:
   It needs a run on a quiet host.
 - "Graceful drain lost committed response" in the registry's HTTP contract, twice, the
   second at a load of 8.6; reruns passed.
+- "In-flight capacity write failed." in the same contract, in `registry-quality (release)`
+  of the scheduled run 51565458766. The write had 500 ms, of which the test itself held
+  250. It has two seconds since, and the message names the status.
 - "Native TLS registry never became ready." within 15 seconds in the same contract, in
   `registry-quality (release)` of run 51498627214. The run kept no server log; the
   contract prints the end of both logs since.
