@@ -194,11 +194,20 @@ final class VideoCopyPresentationTest extends TestCase
                     self::assertTrue($track->covers($position - $metadata['startTime']));
                     $stream = $kind === MediaTrack::Video ? 'v:0' : 'a:0';
                     $original = $this->packetHashes($source, $stream);
-                    $copied = $this->packetHashes($job->getOutputDirectory() . '/manifest.mpd', $stream);
+                    // The pause can come before the copy's end, when FFmpeg would follow the manifest as a live one.
+                    $published = $root . '/published.mp4';
+                    $directory = $job->getOutputDirectory();
+                    file_put_contents($published, '');
+                    foreach ([$track->initFile, ...array_column($track->segments, 'file')] as $file) {
+                        $bytes = file_get_contents($directory . '/' . $file);
+                        file_put_contents($published, $bytes, FILE_APPEND);
+                    }
+                    $copied = $this->packetHashes($published, $stream);
                     self::assertNotEmpty($copied);
                     $first = array_search($copied[0], $original, true);
                     self::assertNotFalse($first);
-                    self::assertSame(array_slice($original, $first), $copied);
+                    $length = count($copied);
+                    self::assertSame(array_slice($original, $first, $length), $copied);
                 }
             }
         } finally {
