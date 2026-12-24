@@ -714,11 +714,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   and through PgBouncer. No drill runs an outage through PgBouncer.
 - **Scan workers.** An earlier scan-worker pair's exit is unexplained, though later
   workers and scans were healthy.
-- **Operator image retirement.** Retiring a worker boot deletes its
-  `baander-worker-controller` tag, and Docker refuses (`must be forced`) when that tag
-  is the only name of an operator image a running container still uses, as the
-  persistent instance's `log-agent` did after a reboot on 2026-12-08. The retirement
-  path should not depend on a second tag.
 - **Lease helper window.** No test pins the second status read of
   `LeaseAgentProcess::poll`: `WorkerChildProcess` is final and
   `LeaseAgentProcess::start` creates it, so no fake child can exit between the two

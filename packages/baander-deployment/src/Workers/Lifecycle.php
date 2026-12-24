@@ -144,6 +144,7 @@ CODE;
             'operator_image' => $configuration->operatorImage,
             'controller_tag' => 'baander-worker-controller:' . $configuration->namespace . '-' . $boot,
             'controller_tag_cleaned' => false,
+            'held_controller_tags' => $record['held_controller_tags'] ?? [],
             'layout' => $configuration->layout->toArray(),
             'socket' => substr($endpoint, strlen('unix://')),
             'phase' => 'preparing',
@@ -711,49 +712,84 @@ CODE;
         }
     }
 
-    /** @param array<string,mixed> $record */
+    /**
+     * Removes the boot's controller tag, and those of earlier boots that a container still held.
+     *
+     * Docker refuses to remove the last name of an image a container uses, as the log agent does
+     * when it runs the operator image of an earlier start. Such a tag is no reason to keep the boot
+     * from retiring or the next one from starting: it stays recorded, and the next cleanup tries it
+     * again. Forcing the removal would delete the image of a stopped container.
+     *
+     * @param array<string,mixed> $record
+     */
     private function cleanupControllerTag(array &$record): void
     {
-        if (($record['controller_tag_cleaned'] ?? false) === true) {
+        $held = $record['held_controller_tags'] ?? [];
+        if (($record['controller_tag_cleaned'] ?? false) === true && $held === []) {
             return;
         }
-        $suffix = ($record['namespace'] ?? '') . '-' . ($record['boot_id'] ?? '');
-        $tag = 'baander-worker-controller:' . $suffix;
-        if (preg_match('/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/D', $suffix) !== 1
-            || (isset($record['controller_tag']) && $record['controller_tag'] !== $tag)) {
-            throw new \RuntimeException('Worker controller tag does not match the recorded boot.');
+        if (($record['controller_tag_cleaned'] ?? false) !== true) {
+            $suffix = ($record['namespace'] ?? '') . '-' . ($record['boot_id'] ?? '');
+            $tag = 'baander-worker-controller:' . $suffix;
+            if (preg_match('/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/D', $suffix) !== 1
+                || (isset($record['controller_tag']) && $record['controller_tag'] !== $tag)) {
+                throw new \RuntimeException('Worker controller tag does not match the recorded boot.');
+            }
+            $record['controller_tag'] = $tag;
+            $held[$tag] = $record['operator_image'];
         }
         $docker = $this->docker($record['target']);
-        $inspect = static function () use ($docker, $tag): ?array {
-            $result = $docker->run(['image', 'inspect', $tag], check: false);
-            if ($result->exitCode !== 0) {
-                if ($result->exitCode !== 1 || trim($result->stderr) !== 'Error response from daemon: No such image: ' . $tag) {
-                    throw new \RuntimeException('Worker controller tag absence was not confirmed.');
-                }
-                if (trim($docker->run(['image', 'ls', '--all', '--no-trunc', '--filter', 'reference=' . $tag, '--format', '{{.Repository}}:{{.Tag}}'])->stdout) !== '') {
-                    throw new \RuntimeException('Worker controller tag remains in the daemon image inventory.');
-                }
-                return null;
-            }
-            $images = json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR);
-            if (!is_array($images) || !array_is_list($images) || count($images) !== 1 || !is_array($images[0])) {
-                throw new \RuntimeException('Worker controller tag identity was not confirmed.');
-            }
-            return $images[0];
-        };
-        $image = $inspect();
-        if ($image !== null) {
-            if (($image['Id'] ?? null) !== $record['operator_image']) {
-                throw new \RuntimeException('Worker controller tag no longer identifies the recorded operator image.');
-            }
-            $docker->run(['image', 'rm', $tag]);
-            if ($inspect() !== null) {
-                throw new \RuntimeException('Worker controller tag remains after removal.');
-            }
-        }
-        $record['controller_tag'] = $tag;
+        $record['held_controller_tags'] = array_filter(
+            $held,
+            fn(string $image, string $tag): bool => !$this->removeControllerTag($docker, $tag, $image),
+            ARRAY_FILTER_USE_BOTH,
+        );
         $record['controller_tag_cleaned'] = true;
         $this->store->save($record);
+    }
+
+    /** False when a container uses the image and the tag is its last name. */
+    private function removeControllerTag(Client $docker, string $tag, string $operatorImage): bool
+    {
+        $image = $this->controllerImage($docker, $tag);
+        if ($image === null) {
+            return true;
+        }
+        if (($image['Id'] ?? null) !== $operatorImage) {
+            throw new \RuntimeException('Worker controller tag no longer identifies the recorded operator image.');
+        }
+        $removal = $docker->run(['image', 'rm', $tag], check: false);
+        if ($removal->exitCode !== 0) {
+            $users = $docker->run(['container', 'ls', '--all', '--quiet', '--filter', 'ancestor=' . $operatorImage])->stdout;
+            if (trim($users) === '') {
+                throw new CommandFailure('Worker controller tag was not removed: ' . trim($removal->stderr), $removal->exitCode, $removal);
+            }
+            return false;
+        }
+        if ($this->controllerImage($docker, $tag) !== null) {
+            throw new \RuntimeException('Worker controller tag remains after removal.');
+        }
+        return true;
+    }
+
+    /** @return array<string,mixed>|null null when the daemon holds no image of that name */
+    private function controllerImage(Client $docker, string $tag): ?array
+    {
+        $result = $docker->run(['image', 'inspect', $tag], check: false);
+        if ($result->exitCode !== 0) {
+            if ($result->exitCode !== 1 || trim($result->stderr) !== 'Error response from daemon: No such image: ' . $tag) {
+                throw new \RuntimeException('Worker controller tag absence was not confirmed.');
+            }
+            if (trim($docker->run(['image', 'ls', '--all', '--no-trunc', '--filter', 'reference=' . $tag, '--format', '{{.Repository}}:{{.Tag}}'])->stdout) !== '') {
+                throw new \RuntimeException('Worker controller tag remains in the daemon image inventory.');
+            }
+            return null;
+        }
+        $images = json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR);
+        if (!is_array($images) || !array_is_list($images) || count($images) !== 1 || !is_array($images[0])) {
+            throw new \RuntimeException('Worker controller tag identity was not confirmed.');
+        }
+        return $images[0];
     }
 
     /** @param array<string,mixed> $first

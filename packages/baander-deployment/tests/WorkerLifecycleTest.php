@@ -422,6 +422,77 @@ final class WorkerLifecycleTest extends TestCase
         self::assertTrue($record['controller_tag_cleaned']);
     }
 
+    public function testAControllerTagAContainerStillUsesNeitherBlocksRetirementNorIsForgotten(): void
+    {
+        $record = $this->retiredRecord();
+        $tag = $record['controller_tag'];
+        $image = new class {
+            public bool $present = true;
+            public bool $inUse = true;
+            /** @var list<list<string>> */
+            public array $removals = [];
+        };
+        $runner = new DevDataRunner(static function (array $arguments) use ($image, $record, $tag): string|ProcessResult {
+            $args = array_slice($arguments, 3);
+            if ($args[0] === 'info') {
+                return '{"ID":"daemon"}';
+            }
+            if (array_slice($args, 0, 2) === ['image', 'inspect']) {
+                return $image->present ? json_encode([['Id' => $record['operator_image']]], JSON_THROW_ON_ERROR)
+                    : new ProcessResult(1, null, false, false, '', 'Error response from daemon: No such image: ' . $tag, 0);
+            }
+            if (array_slice($args, 0, 2) === ['image', 'rm']) {
+                $image->removals[] = array_slice($args, 2);
+                if ($image->inUse) {
+                    return new ProcessResult(1, null, false, false, '', 'Error response from daemon: conflict: unable to delete '
+                        . $tag . ' (must be forced) - container a1220a3b96d1 is using its referenced image 44c07770d3a7', 0);
+                }
+                $image->present = false;
+            }
+            if ($args[0] === 'container') {
+                self::assertContains('ancestor=' . $record['operator_image'], $args);
+
+                return $image->inUse ? "a1220a3b96d1\n" : '';
+            }
+            return '';
+        });
+        $lifecycle = new Lifecycle($this->store, $runner, getenv());
+        $lifecycle->retire($record);
+        self::assertSame('retired', $record['phase']);
+        self::assertSame([$tag => $record['operator_image']], $this->store->load()['held_controller_tags']);
+
+        // The container is replaced; the next cleanup removes the tag.
+        $image->inUse = false;
+        $lifecycle->retire($record);
+        self::assertSame([], $this->store->load()['held_controller_tags']);
+        $lifecycle->retire($record);
+        self::assertSame([[$tag], [$tag]], $image->removals, 'The removal is never forced and not repeated once it worked.');
+    }
+
+    public function testTheNextBootKeepsTheTagsContainersHeld(): void
+    {
+        $held = ['baander-worker-controller:preset-proof-' . str_repeat('9', 32) => 'sha256:' . str_repeat('b', 64)];
+        $record = [...$this->retiredRecord(), 'controller_tag_cleaned' => true, 'held_controller_tags' => $held];
+        $previous = $record['boot_id'];
+        $runner = new WorkerCommandExecutor(static function (array $arguments) use ($held): string|ProcessResult {
+            $args = array_slice($arguments, 3);
+
+            return match (true) {
+                $args[0] === 'info' => '{"ID":"daemon"}',
+                array_slice($args, 0, 3) === ['image', 'inspect', array_key_first($held)] => json_encode([['Id' => array_first($held)]], JSON_THROW_ON_ERROR),
+                array_slice($args, 0, 2) === ['image', 'rm'] => new ProcessResult(1, null, false, false, '', 'conflict', 0),
+                array_slice($args, 0, 2) === ['container', 'ls'] => 'a1220a3b96d1',
+                array_slice($args, 0, 2) === ['volume', 'create'] => $args[array_key_last($args)],
+                default => '',
+            };
+        });
+
+        new Lifecycle($this->store, $runner, getenv())->prepare($record, $this->configuration());
+
+        self::assertNotSame($previous, $record['boot_id']);
+        self::assertSame($held, $this->store->load()['held_controller_tags']);
+    }
+
     public function testOldRetiredRecordDerivesOnlyItsCanonicalControllerTag(): void
     {
         $record = $this->retiredRecord();
