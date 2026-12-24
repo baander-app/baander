@@ -695,11 +695,11 @@ async function restingCursorNow() {
   return { position: paused ? snapshot.startTime + state.time : null, generation: snapshot.generation, sessionId: snapshot.sessionId, jobId: snapshot.jobId }
 }
 
-// After a reload or a web replacement, recovery releases the browser's runner: the page
-// lists the movie as paused, its Play button reopens the overlay, and the overlay's Play
-// resumes playback locally from the recovered cursor. The signed playback snapshot only
-// arrives once a local player attaches again, so the paused position is read from the
-// overlay's timeline.
+// After a reload or a web replacement, recovery releases the browser's runner. The one
+// enabled Play button then resumes playback locally from the recovered cursor: the page's
+// header Play on a reloaded page, or the overlay's Play where the overlay stayed open. The
+// signed playback snapshot only arrives once a local player attaches again, so an open
+// overlay's paused position is read from its timeline.
 //
 // What Play resumes depends on whether the page went away. A page that goes away ends its
 // stream: its stream release at pagehide makes the server cancel its transcode sessions at
@@ -714,10 +714,8 @@ async function restingCursorNow() {
 //
 // While the page is still recovering, the overlay's Play button is disabled; the page's header
 // Play is enabled as soon as the movie loads and waits for the playback registration before it
-// decides between reopening and loading. Which Play button is on screen is read once one is enabled: beside the seek
-// slider it is the overlay's, which resumes playback; without the slider it is the page's,
-// which reopens the overlay. A reopen click chosen earlier would wait through the recovery
-// and land on the overlay's Play, queueing a second play behind the resume click.
+// loads the movie. Which Play button is on screen is read once one is enabled: beside the seek
+// slider it is the overlay's, without the slider it is the page's.
 async function resumeReleasedPlayback(owner, position, label, started, { beforeResume = async () => {}, departed = null, departure = null } = {}) {
   const enabledPlay = page.getByRole('button', { name: 'Play', exact: true, disabled: false })
   let overlayOpen
@@ -727,22 +725,22 @@ async function resumeReleasedPlayback(owner, position, label, started, { beforeR
     // The reading stands only while that one enabled Play button is still on screen.
     return await enabledPlay.count() === 1
   }, `one enabled Play button after ${label}`)
-  if (!overlayOpen) await enabledPlay.click()
-  let reopenedPosition
-  try {
-    await until(async () => {
-      if (await seekSlider().count() === 0) return false
-      reopenedPosition = await sliderValue()
-      return Math.abs(reopenedPosition - position) < 2
-    }, `the overlay to show the recovered paused position after ${label}`)
-  } catch (error) {
-    throw new Error(`${error.message} (paused at ${position}, overlay shows ${reopenedPosition})`)
+  let shownPosition = null
+  if (overlayOpen) {
+    try {
+      await until(async () => {
+        shownPosition = await sliderValue()
+        return Math.abs(shownPosition - position) < 2
+      }, `the overlay to show the recovered paused position after ${label}`)
+    } catch (error) {
+      throw new Error(`${error.message} (paused at ${position}, overlay shows ${shownPosition})`)
+    }
   }
   assert.equal(await page.locator('video').count(), 0, `Playback must not mount a video after ${label} before it resumes locally`)
-  clientControls.push({ action: `${label}-released-paused`, at: Date.now(), elapsedMs: Date.now() - started, position, reopenedPosition, playback: null })
+  clientControls.push({ action: `${label}-released-paused`, at: Date.now(), elapsedMs: Date.now() - started, position, shownPosition, playback: null })
   await beforeResume()
   const resumeStarted = Date.now()
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await enabledPlay.click()
   video = await page.locator('video').elementHandle()
   assert(video, `Resuming after ${label} must mount a new video element`)
   await until(async () => {
@@ -784,7 +782,7 @@ async function resumeReleasedPlayback(owner, position, label, started, { beforeR
     samePlayback(owner, snapshot.generation)
   }
   owner.generation = snapshot.generation
-  await recordClientControl(`${label}-resumed`, resumeStarted, { position, reopenedPosition, ...restarted })
+  await recordClientControl(`${label}-resumed`, resumeStarted, { position, shownPosition, ...restarted })
 }
 
 function ownedPlayback() {
@@ -2732,8 +2730,8 @@ async function checkpoint({ phase, baseUrl, credentials }) {
     await page.reload()
     await previousVideo.dispose()
     try {
-      // The overlay's Play is enabled only after the page has handled the registration answer,
-      // so reading that answer here does not delay the resume click that follows.
+      // Play waits for the registration answer itself, so reading it before the click changes
+      // nothing about the resume.
       await resumeReleasedPlayback(owner, pausedPosition, 'remount', remountStarted, {
         departed: remountDeparted,
         departure: remountRequests.seen,

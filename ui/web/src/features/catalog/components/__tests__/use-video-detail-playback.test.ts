@@ -44,6 +44,11 @@ function pausedSession(): PlaybackSnapshotResource {
   }
 }
 
+/** The same movie paused on a device that still holds it. */
+function heldSession(): PlaybackSnapshotResource {
+  return { ...pausedSession(), activeDestinationId: 'television', activeIncarnationId: 'runner' }
+}
+
 function render(client = new QueryClient()) {
   const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children)
   return { client, ...renderHook(() => useVideoDetailPlayback(), { wrapper }) }
@@ -111,8 +116,46 @@ describe('detail playback', () => {
     expect(useVideoPresentation.getState().waiting).toMatchObject({ cause: 'start', target: 1234.5 })
   })
 
-  it('reopens a title already held by the session without a wait', () => {
+  it('starts a title left paused by a closed page from its cursor', () => {
     session.snapshot = pausedSession()
+    pendingLoad()
+    const { result } = render()
+
+    act(() => result.current.play(movie))
+
+    expect(requestVideoPlayback).toHaveBeenCalledExactlyOnceWith(
+      { titleKind: movie.titleKind, titleId: movie.titleId, videoId: movie.videoId, startSeconds: 36.833 },
+      { abandon: expect.any(AbortSignal) }
+    )
+    expect(result.current.active).toEqual({ ...movie, startSeconds: 36.833 })
+    expect(useVideoPresentation.getState().waiting).toMatchObject({ cause: 'start', target: 36.833 })
+  })
+
+  it.each([['left paused by a closed page', pausedSession], ['held by a device', heldSession]])(
+    'starts a chosen scene of a title %s where the scene begins', (_, current) => {
+      session.snapshot = current()
+      pendingLoad()
+      const { result } = render()
+
+      act(() => result.current.play({ ...movie, startSeconds: 1200, exactStart: true }))
+
+      expect(requestVideoPlayback).toHaveBeenCalledExactlyOnceWith(
+        { titleKind: movie.titleKind, titleId: movie.titleId, videoId: movie.videoId, startSeconds: 1200 },
+        { abandon: expect.any(AbortSignal) }
+      )
+    })
+
+  it('reopens a title a device is starting', () => {
+    session.snapshot = { ...pausedSession(), transfer: { targetIncarnationId: 'television' } as PlaybackSnapshotResource['transfer'] }
+    const { result } = render()
+
+    act(() => result.current.play(movie))
+
+    expect(requestVideoPlayback).not.toHaveBeenCalled()
+  })
+
+  it('reopens a title already held by the session without a wait', () => {
+    session.snapshot = heldSession()
     const { result } = render()
 
     act(() => result.current.play(movie))
@@ -154,7 +197,7 @@ describe('detail playback', () => {
   })
 
   it('loads a title the session holds while an earlier Play is still loading', async () => {
-    session.snapshot = pausedSession()
+    session.snapshot = heldSession()
     const extraLoad = pendingLoad()
     pendingLoad()
     const { result } = render()
@@ -240,7 +283,7 @@ describe('detail playback', () => {
     expect(useVideoPresentation.getState().waiting).toBe(waiting)
   })
 
-  it('reopens the paused title the registration answer brings for a Play clicked before it', async () => {
+  it('reopens the paused title the registration answer brings on a device for a Play clicked before it', async () => {
     const registration = pendingRegistration()
     const { client, result } = render()
 
@@ -248,7 +291,7 @@ describe('detail playback', () => {
     expect(untilPlaybackRegistrationAnswered).toHaveBeenCalledOnce()
     expect(result.current.active).toBeNull()
 
-    client.setQueryData(PLAYBACK_SESSION_KEY, pausedSession())
+    client.setQueryData(PLAYBACK_SESSION_KEY, heldSession())
     await registration.answer()
 
     expect(result.current.active).toEqual({ ...movie, startSeconds: 36.833 })
@@ -311,7 +354,7 @@ describe('detail playback', () => {
 
     act(() => result.current.play({ ...movie, videoId: 'otherVersion000000001' }))
     act(() => result.current.play(movie))
-    client.setQueryData(PLAYBACK_SESSION_KEY, pausedSession())
+    client.setQueryData(PLAYBACK_SESSION_KEY, heldSession())
     await first.answer()
     await second.answer()
 

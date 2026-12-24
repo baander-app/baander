@@ -15,6 +15,8 @@ export interface DetailPlaybackOptions extends PlayIntent {
   duration: number | null
   /** The title's artwork, shown while it starts from the beginning: a backdrop or an episode still. */
   artwork?: string | null
+  /** Starts at startSeconds even when the session holds the title at another position. */
+  exactStart?: true
 }
 
 /** Ends the wait of the hook's latest Play unless the player has taken it over. */
@@ -63,11 +65,13 @@ export function useVideoDetailPlayback() {
   function start(options: DetailPlaybackOptions, current: number, session: PlaybackSnapshotResource | undefined) {
     const { titleKind, titleId, videoId } = options
     const media = session?.media
-    const activeFile = session && media?.kind === 'video' && media.publicId === videoId
+    const activeFile = !options.exactStart && session && media?.kind === 'video' && media.publicId === videoId
       && (session.observedState === 'playing' || session.observedState === 'paused')
     const startSeconds = activeFile ? session.position : options.startSeconds
     const opened = { ...options, startSeconds }
-    if (pendingLoads.current === 0 && activeFile
+    // A session that a closed page left paused has no device: only a load plays it again.
+    const held = session?.activeIncarnationId != null || session?.transfer != null
+    if (pendingLoads.current === 0 && activeFile && held
       && media.viewing?.titleKind === titleKind && media.viewing.titleId === titleId) {
       setActive(opened)
       return

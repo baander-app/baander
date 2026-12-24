@@ -174,6 +174,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
       titleId: extra?.placementPublicId ?? publicId,
       videoId: title.videoPublicId,
       startSeconds: title.startSeconds,
+      exactStart: true,
       title: data.title,
       duration: extra?.duration
         ?? data.videos.find(item => item.publicId === title.videoPublicId)?.duration
