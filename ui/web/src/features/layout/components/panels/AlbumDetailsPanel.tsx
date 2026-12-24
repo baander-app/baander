@@ -231,7 +231,7 @@ function buildTracks(songs: AlbumSong[], albumTitle: string, albumLanguage: stri
 
 export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
   const navigate = useNavigate()
-  const { data, isPending: isLoading, isError, refetch } = useGetAlbumShow(publicId, {
+  const { data, isPending: isLoading, refetch } = useGetAlbumShow(publicId, {
     query: { enabled: !!publicId },
   })
   // GetAlbumShow200Data omits artistName (the OA schema is incomplete), but the runtime
@@ -303,7 +303,7 @@ export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
     )
   }
 
-  if (isError || !album) {
+  if (!album) {
     return (
       <ErrorState>
         <ErrorText>Failed to load album</ErrorText>

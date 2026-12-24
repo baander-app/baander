@@ -54,7 +54,7 @@ export function TVSeriesPage() {
       return next
     })
   }
-  if (!series.isError && series.data?.meta.current_page === page && page > series.data.meta.last_page) {
+  if (!series.isLoadingError && series.data?.meta.current_page === page && page > series.data.meta.last_page) {
     const next = new URLSearchParams(params)
     next.set('page', String(series.data.meta.last_page))
     return <Navigate to={{ search: next.toString() }} replace />
@@ -67,7 +67,7 @@ export function TVSeriesPage() {
       onSearch={value => change('q', value)}
     >
       <ViewingRows kind="episode" />
-      {series.isError ? (
+      {series.isLoadingError ? (
         <DirectorBrowseError retry={series.refetch} />
       ) : series.isPending ? (
         <LoadingGrid role="status" aria-label="Loading TV shows">

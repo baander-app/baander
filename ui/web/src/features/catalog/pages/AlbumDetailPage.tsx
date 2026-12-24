@@ -48,7 +48,7 @@ const ErrorText = styled.p`
 
 export function AlbumDetailPage() {
   const { publicId } = useParams<{ publicId: string }>()
-  const { data, isPending, isError, refetch } = useGetAlbumShow(publicId ?? '')
+  const { data, isPending, refetch } = useGetAlbumShow(publicId ?? '')
   const { data: duplicateGroups } = useAlbumDuplicates(publicId)
   const navigate = useNavigate()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -78,7 +78,7 @@ export function AlbumDetailPage() {
     )
   }
 
-  if (isError || !album) {
+  if (!album) {
     return (
       <CenterMessage>
         <ErrorText>Failed to load album</ErrorText>

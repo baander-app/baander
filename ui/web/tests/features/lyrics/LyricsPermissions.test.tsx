@@ -135,7 +135,7 @@ describe('lyrics management permissions', () => {
 
   it('keeps failed reads distinct from an empty cache in both views', () => {
     useAuthStore.setState({ user: { ...user, roles: ['ROLE_ADMIN'] } })
-    api.read.mockReturnValue({ isLoading: false, isError: true })
+    api.read.mockReturnValue({ isLoading: false, isError: true, isLoadingError: true })
     const dialog = renderDialog()
     expect(screen.getByText('Unable to load lyrics')).toBeVisible()
     expect(screen.queryByText('No lyrics cached for this track.')).not.toBeInTheDocument()

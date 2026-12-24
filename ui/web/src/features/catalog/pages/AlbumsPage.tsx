@@ -172,7 +172,7 @@ export function AlbumsPage() {
       .sort((a, b) => a.label.localeCompare(b.label))
   }, [genreData])
 
-  const { data, isPending: isLoading, isError, refetch } = useGetAlbumIndex({
+  const { data, isPending: isLoading, isLoadingError, refetch } = useGetAlbumIndex({
     page,
     ...(genre ? { genre } : {}),
     sort,
@@ -250,7 +250,7 @@ export function AlbumsPage() {
 
       {/* Content */}
       <ContentArea>
-        {isError ? (
+        {isLoadingError ? (
           <ErrorContainer>
             <ErrorText>Failed to load albums</ErrorText>
             <Button variant="ghost" size="sm" onClick={() => refetch()}>

@@ -45,7 +45,7 @@ export function PeoplePage() {
       return next
     })
   }
-  if (!people.isError && people.data?.meta.current_page === page && page > people.data.meta.last_page) {
+  if (!people.isLoadingError && people.data?.meta.current_page === page && page > people.data.meta.last_page) {
     const next = new URLSearchParams(params)
     next.set('page', String(people.data.meta.last_page))
     return <Navigate to={{ search: next.toString() }} replace />
@@ -57,7 +57,7 @@ export function PeoplePage() {
       searchLabel="Search people"
       onSearch={value => change('q', value)}
     >
-      {people.isError ? (
+      {people.isLoadingError ? (
         <DirectorBrowseError retry={people.refetch} />
       ) : people.isPending ? (
         <DirectorBrowseLoading />

@@ -59,7 +59,7 @@ export function MovieGenresPage() {
       <Title>Movie genres</Title>
       {genres.isPending ? (
         <div role="status" aria-label="Loading movie genres"><Skeleton style={{ width: '100%', height: '12rem' }} /></div>
-      ) : genres.isError ? (
+      ) : genres.isLoadingError ? (
         <div role="alert">
           <Message>Could not load movie genres.</Message>
           <Button onClick={() => genres.refetch()}>Retry</Button>

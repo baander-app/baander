@@ -164,7 +164,7 @@ export function LyricsTab() {
   const toggleFullscreen = useLyricsFullscreenStore((s) => s.toggle)
   const language = currentTrack?.albumLanguage
 
-  const { data: lyricsData, isPending: isLoading, isError } = useGetLyricsSongLyrics(publicId, {
+  const { data: lyricsData, isPending: isLoading, isLoadingError } = useGetLyricsSongLyrics(publicId, {
     query: { enabled: !!publicId },
   })
 
@@ -215,7 +215,7 @@ export function LyricsTab() {
     )
   }
 
-  if (isError) {
+  if (isLoadingError) {
     return (
       <EmptyState>
         <EmptyText>Unable to load lyrics</EmptyText>

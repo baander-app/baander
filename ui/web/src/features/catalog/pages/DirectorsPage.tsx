@@ -21,7 +21,7 @@ export function DirectorsPage() {
   const requestedPage = Number(searchParams.get('page') ?? 1)
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
   const query = searchParams.get('q') ?? ''
-  const { data, isPending, isError, refetch } = useGetMovieDirectorIndex({
+  const { data, isPending, isLoadingError, refetch } = useGetMovieDirectorIndex({
     page,
     limit: 50,
     ...(query ? { q: query } : {}),
@@ -64,7 +64,7 @@ export function DirectorsPage() {
   }
 
   useLayoutEffect(() => {
-    if (!returnPosition || !data || isPending || isError || restoredLocation.current === location.key) {
+    if (!returnPosition || !data || isPending || isLoadingError || restoredLocation.current === location.key) {
       return
     }
     const element = container.current
@@ -75,9 +75,9 @@ export function DirectorsPage() {
     document.getElementById(`director-card-${returnPosition.selectedId}`)?.focus({ preventScroll: true })
     element.scrollTop = returnPosition.scrollTop
     restoredLocation.current = location.key
-  }, [data, isPending, isError, location.key, returnPosition])
+  }, [data, isPending, isLoadingError, location.key, returnPosition])
 
-  if (!isError && data?.meta.current_page === page && page > data.meta.last_page) {
+  if (!isLoadingError && data?.meta.current_page === page && page > data.meta.last_page) {
     const params = new URLSearchParams(searchParams)
     params.set('page', String(data.meta.last_page))
     return <Navigate to={{ search: params.toString() }} replace state={location.state} />
@@ -91,7 +91,7 @@ export function DirectorsPage() {
       onSearch={search}
       containerRef={container}
     >
-      {isError ? (
+      {isLoadingError ? (
         <DirectorBrowseError retry={refetch} />
       ) : isPending ? (
         <DirectorBrowseLoading />

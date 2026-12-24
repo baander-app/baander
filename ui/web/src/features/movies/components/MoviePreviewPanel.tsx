@@ -59,7 +59,7 @@ export function MoviePreviewPanel({ publicId }: { publicId: string }) {
   const query = useGetMovieShow(publicId)
   const movie = query.data?.data
 
-  if (query.isError) {
+  if (query.isLoadingError) {
     return <Button variant="ghost" onClick={() => query.refetch()}>Retry loading movie</Button>
   }
 

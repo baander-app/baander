@@ -35,6 +35,7 @@ function queryResult(data: unknown) {
     data,
     isPending: false,
     isError: false,
+    isLoadingError: false,
     error: null,
     refetch: hooks.retry,
   }
@@ -195,7 +196,23 @@ describe('director browsing', () => {
     expect(screen.queryByText('No directors yet.')).not.toBeInTheDocument()
   })
 
-  it('restores the returned browse position after retrying a failed cached refresh', () => {
+  it('keeps the list and the returned browse position through a failed refresh', () => {
+    const path = '/movies/directors?q=Varda'
+    const cachedResult = queryResult({ data: [director], meta })
+    hooks.index.mockReturnValue(cachedResult)
+    renderDirectors(path)
+    screen.getByRole('heading', { name: 'Directors' }).closest('section')!.scrollTop = 240
+    fireEvent.click(screen.getByRole('link', { name: 'Agnès Varda 2 movies' }))
+    hooks.index.mockReturnValue({ ...cachedResult, isError: true })
+    fireEvent.click(screen.getByRole('link', { name: 'Back to Directors' }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Directors' }).closest('section')?.scrollTop)
+      .toBe(240)
+    expect(screen.getByRole('link', { name: 'Agnès Varda 2 movies' })).toHaveFocus()
+  })
+
+  it('restores the returned browse position after retrying a failed load', () => {
     const path = '/movies/directors?q=Varda'
     const cachedResult = queryResult({ data: [director], meta })
     hooks.index.mockReturnValue(cachedResult)
@@ -203,7 +220,7 @@ describe('director browsing', () => {
     const directory = screen.getByRole('heading', { name: 'Directors' }).closest('section')!
     directory.scrollTop = 240
     fireEvent.click(screen.getByRole('link', { name: 'Agnès Varda 2 movies' }))
-    hooks.index.mockReturnValue({ ...cachedResult, isError: true })
+    hooks.index.mockReturnValue({ ...queryResult(undefined), isError: true, isLoadingError: true })
     fireEvent.click(screen.getByRole('link', { name: 'Back to Directors' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Unable to load results.')
 
@@ -226,7 +243,7 @@ describe('director browsing', () => {
   })
 
   it('offers a retry when the directory request fails', () => {
-    hooks.index.mockReturnValue({ ...queryResult(undefined), isError: true })
+    hooks.index.mockReturnValue({ ...queryResult(undefined), isError: true, isLoadingError: true })
     renderDirectors()
     expect(screen.getByRole('alert')).toHaveTextContent('Unable to load results.')
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
@@ -234,7 +251,7 @@ describe('director browsing', () => {
   })
 
   it('does not present an inaccessible director as an empty movie list', () => {
-    const missing = { ...queryResult(undefined), isError: true, error: { response: { status: 404 } } }
+    const missing = { ...queryResult(undefined), isError: true, isLoadingError: true, error: { response: { status: 404 } } }
     hooks.show.mockReturnValue(missing)
     hooks.movies.mockReturnValue(missing)
     renderDirectors('/movies/directors/missing')
@@ -260,7 +277,7 @@ describe('director browsing', () => {
   })
 
   it('retries failed director and movie requests together', () => {
-    hooks.movies.mockReturnValue({ ...queryResult(undefined), isError: true })
+    hooks.movies.mockReturnValue({ ...queryResult(undefined), isError: true, isLoadingError: true })
     renderDirectors('/movies/directors/director-public-id')
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(hooks.retry).toHaveBeenCalledTimes(2)

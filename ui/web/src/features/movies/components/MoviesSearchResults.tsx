@@ -66,13 +66,13 @@ interface MoviesSearchResultsProps {
 
 export function MoviesSearchResults({ query, containerRef }: MoviesSearchResultsProps) {
   const result = useMoviesSearch(query)
-  const { rememberMovie, rememberResult } = useMovieBrowseOrigin(containerRef, !result.isPending && !result.isError)
+  const { rememberMovie, rememberResult } = useMovieBrowseOrigin(containerRef, !result.isPending && !result.isLoadingError)
   const data = result.data?.data
 
   if (result.isPending) {
     return <div role="status" aria-label="Searching movies"><Skeleton style={{ width: '100%', height: '12rem' }} /></div>
   }
-  if (result.isError) {
+  if (result.isLoadingError) {
     return (
       <div role="alert">
         <Message>Could not search movies.</Message>

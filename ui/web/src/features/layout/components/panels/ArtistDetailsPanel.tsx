@@ -121,7 +121,7 @@ interface ArtistDetailsPanelProps {
 
 export function ArtistDetailsPanel({ publicId }: ArtistDetailsPanelProps) {
   const navigate = useNavigate()
-  const { data, isPending: isLoading, isError, refetch } = useGetArtistShow(publicId, {
+  const { data, isPending: isLoading, refetch } = useGetArtistShow(publicId, {
     query: { enabled: !!publicId },
   })
   const artist = (data as any)?.data as any
@@ -154,7 +154,7 @@ export function ArtistDetailsPanel({ publicId }: ArtistDetailsPanelProps) {
     )
   }
 
-  if (isError || !artist) {
+  if (!artist) {
     return (
       <ErrorState>
         <ErrorText>Failed to load artist</ErrorText>

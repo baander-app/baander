@@ -81,7 +81,7 @@ export function WorkPeople({ kind, publicId }: WorkPeopleProps) {
   return (
     <Section aria-label="Credits">
       <ContentText text="Credits" textRole="title" element="h2" />
-      {query.isError ? (
+      {query.isLoadingError ? (
         <DirectorBrowseError retry={query.refetch} />
       ) : query.isPending ? (
         <DirectorBrowseLoading />
@@ -128,6 +128,6 @@ export function WorkPeople({ kind, publicId }: WorkPeopleProps) {
 
 export function ArtistPersonLink({ publicId }: { publicId: string }) {
   const person = usePersonArtist(publicId, { query: { enabled: !!publicId, retry: retryPersonRead } })
-  if (person.isError || !person.data) return null
+  if (person.isLoadingError || !person.data) return null
   return <Link to={`/people/${person.data.data.publicId}`}>Person and credits</Link>
 }

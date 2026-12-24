@@ -35,7 +35,7 @@ export function useVideoDetailPlayback() {
   const playWait = useRef<number | null>(null)
   const queryClient = useQueryClient()
   const beginPlay = usePlayAbandonment()
-  const { snapshot } = usePlaybackSession()
+  const { snapshot, connected } = usePlaybackSession()
   const error = useVideoPresentationError(snapshot)
 
   useEffect(() => () => {
@@ -45,13 +45,14 @@ export function useVideoDetailPlayback() {
 
   function play(options: DetailPlaybackOptions) {
     const current = ++sequence.current
-    if (snapshot) {
+    if (snapshot && connected) {
       start(options, current, snapshot)
       return
     }
     // Until this page's registration is answered it has no session to tell whether the title is
     // already held, paused or playing on another device, and a load would start it here instead
-    // of reopening it. The Play decides once the answer has brought the session.
+    // of reopening it. After a lost connection the last session may still name this page as the
+    // runner of a player it has stopped. The Play decides once the answer has brought the session.
     untilPlaybackRegistrationAnswered()
       .then(() => {
         if (current !== sequence.current) return

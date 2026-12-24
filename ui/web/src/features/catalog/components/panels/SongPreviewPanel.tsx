@@ -127,7 +127,7 @@ export function SongPreviewPanel({ publicId }: SongPreviewPanelProps) {
   const navigate = useNavigate()
   const playTrack = usePlayerStore((s) => s.playTrack)
 
-  const { data: songData, isPending: songLoading, isError, refetch } = useGetSongShow(publicId, {
+  const { data: songData, isPending: songLoading, refetch } = useGetSongShow(publicId, {
     query: { enabled: !!publicId },
   })
   const song = asSongFromData(songData)
@@ -184,7 +184,7 @@ export function SongPreviewPanel({ publicId }: SongPreviewPanelProps) {
     )
   }
 
-  if (isError || !song) {
+  if (!song) {
     return (
       <ErrorContainer>
         <ErrorText>Failed to load song</ErrorText>

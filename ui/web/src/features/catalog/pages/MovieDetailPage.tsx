@@ -451,9 +451,9 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
 
 export function MovieDetailPage() {
   const { publicId = '' } = useParams<{ publicId: string }>()
-  const { data, isLoading, isError, refetch } = useGetMovieShow(publicId)
+  const { data, isLoading, isLoadingError, refetch } = useGetMovieShow(publicId)
 
-  if (isError) {
+  if (isLoadingError) {
     return (
       <CenterMessage>
         <ErrorText role="alert">Failed to load movie</ErrorText>

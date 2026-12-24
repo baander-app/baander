@@ -682,14 +682,20 @@ export class PlaybackSessionCoordinator {
   }
 
   /**
-   * Resolves once the registration this page has pending is answered, so the caller reads the
-   * session that answer brought, and at once when none is pending. A wait that ends unanswered
+   * Resolves once this page's registration is answered, so the caller reads the session that
+   * answer brought: the registration it has pending, or, without a socket, the one that follows
+   * the reconnection, which starts at once. It resolves at once for a registered page, and for a
+   * page whose registration was refused, where nothing is pending. A wait that ends unanswered
    * (the request timeout, a disconnect or an account change) is refused as an intent waiting
    * for the same answer would be, so a caller that sends an intent next does not wait twice.
    */
   async untilRegistrationAnswered(): Promise<void> {
-    if (!this.current() || this.ready || !this.registrationPending) return
-    await this.untilRegistered().catch(() => {
+    if (!this.current() || this.ready) return
+    const socketless = !this.transport.isConnected()
+    if (!socketless && !this.registrationPending) return
+    const answered = this.untilRegistered()
+    if (socketless) this.transport.reconnect()
+    await answered.catch(() => {
       // The wait timed out, or the connection or account changed: the check below refuses.
     })
     if (!this.current() || !this.ready) throw new Error('Playback connection is unavailable.')

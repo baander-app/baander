@@ -9,9 +9,9 @@ import { requestVideoPlayback } from '../../services/video-playback'
 import { useVideoPresentation } from '../../stores/video-presentation-store'
 import { useVideoDetailPlayback } from '../use-video-detail-playback'
 
-const session = vi.hoisted(() => ({ snapshot: null as PlaybackSnapshotResource | null }))
+const session = vi.hoisted(() => ({ snapshot: null as PlaybackSnapshotResource | null, connected: true }))
 vi.mock('@/features/session/hooks/use-playback-session', () => ({
-  usePlaybackSession: () => ({ snapshot: session.snapshot, endpoint: null, connected: true })
+  usePlaybackSession: () => ({ snapshot: session.snapshot, endpoint: null, connected: session.connected })
 }))
 vi.mock('@/features/session/services/playback-session-coordinator', () => ({
   PLAYBACK_SESSION_KEY: ['session', 'current'],
@@ -88,6 +88,7 @@ function pendingLoad() {
 describe('detail playback', () => {
   beforeEach(() => {
     session.snapshot = null
+    session.connected = true
     useVideoPresentation.getState().select('')
     useVideoPresentation.getState().publish({ error: null })
     vi.mocked(requestVideoPlayback).mockClear()
@@ -296,6 +297,27 @@ describe('detail playback', () => {
 
     expect(result.current.active).toEqual({ ...movie, startSeconds: 36.833 })
     expect(requestVideoPlayback).not.toHaveBeenCalled()
+  })
+
+  it('decides a Play clicked while the connection is lost by the session the page finds when it is back', async () => {
+    // The last session still names this page as the runner, but the page stopped its player with the connection.
+    session.snapshot = heldSession()
+    session.connected = false
+    const registration = pendingRegistration()
+    pendingLoad()
+    const { client, result } = render()
+
+    act(() => result.current.play(movie))
+    expect(result.current.active).toBeNull()
+
+    client.setQueryData(PLAYBACK_SESSION_KEY, pausedSession())
+    await registration.answer()
+
+    expect(requestVideoPlayback).toHaveBeenCalledExactlyOnceWith(
+      { titleKind: movie.titleKind, titleId: movie.titleId, videoId: movie.videoId, startSeconds: 36.833 },
+      { abandon: expect.any(AbortSignal) }
+    )
+    expect(result.current.active).toEqual({ ...movie, startSeconds: 36.833 })
   })
 
   it('loads a Play clicked while no registration is pending, which its request then refuses', async () => {

@@ -55,7 +55,7 @@ export function GridView({ params }: GridViewProps) {
     setPagination({ filters, page: 1 })
   }
 
-  const { data, isPending: isLoading, isError, refetch } = useGetAlbumIndex({
+  const { data, isPending: isLoading, isLoadingError, refetch } = useGetAlbumIndex({
     ...params,
     page,
     limit: PER_PAGE,
@@ -65,7 +65,7 @@ export function GridView({ params }: GridViewProps) {
   const meta = extractPaginatedMeta(data)
   const hasNextPage = meta.currentPage < meta.lastPage
 
-  if (isError) {
+  if (isLoadingError) {
     return (
       <CenterMessage>
         <ErrorText>Failed to load albums</ErrorText>

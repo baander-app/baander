@@ -39,7 +39,7 @@ function snapshot(overrides: Partial<PlaybackSnapshotResource> = {}): PlaybackSn
 function harness(recovery?: PlaybackLocalRecovery) {
   let listener: LiveTransportListener = {}
   let connected = true
-  const transport = { subscribe: vi.fn((value: LiveTransportListener) => { listener = value; return vi.fn() }), retain: vi.fn(() => vi.fn()), isConnected: () => connected, send: vi.fn() }
+  const transport = { subscribe: vi.fn((value: LiveTransportListener) => { listener = value; return vi.fn() }), retain: vi.fn(() => vi.fn()), isConnected: () => connected, send: vi.fn(), reconnect: vi.fn() }
   const client = new QueryClient()
   const runtime = new PlaybackSessionCoordinator(client, transport as unknown as SharedLiveTransport, recovery)
   const stop = runtime.start()
@@ -1788,6 +1788,28 @@ describe('browser playback coordination', () => {
 
       expect(refused?.message).toBe('Playback connection is unavailable.')
       expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).not.toHaveProperty('connected', true)
+    })
+
+    it('waits through a lost connection for the registration on the next one, and reconnects at once for it', async () => {
+      const h = loadingPage(null)
+      await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalledOnce())
+      h.answer()
+      await vi.waitFor(() => expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('connected', true))
+      h.close()
+
+      let ended = false
+      const waited = untilPlaybackRegistrationAnswered().then(() => { ended = true })
+      await settled()
+      expect(h.transport.reconnect).toHaveBeenCalledOnce()
+      expect(ended).toBe(false)
+
+      h.open()
+      await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalledTimes(2))
+      expect(ended).toBe(false)
+      h.answer()
+      await waited
+
+      expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toMatchObject({ connected: true, error: null })
     })
 
     it('refuses a wait for the registration at once when the socket closes', async () => {

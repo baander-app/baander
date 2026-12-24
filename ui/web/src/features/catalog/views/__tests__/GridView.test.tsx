@@ -45,6 +45,7 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
       data: mockConfig.isPending ? undefined : mockConfig.data ?? makeAlbumData(6),
       isPending: mockConfig.isPending ?? false,
       isError: mockConfig.isError ?? false,
+      isLoadingError: (mockConfig.isError ?? false) && mockConfig.data === undefined,
       error: null,
       refetch: mockRefetch,
     }

@@ -64,7 +64,8 @@ export function useArtistDetail(
     albums,
     albumCount,
     isPending: artistPending || albumsPending,
-    error: artistError ?? albumsError,
+    // A failed refresh keeps what the page already shows.
+    error: (artistData === undefined ? artistError : null) ?? (albumsData === undefined ? albumsError : null),
     loadMore,
     hasNextPage,
   }

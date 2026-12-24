@@ -53,7 +53,7 @@ export function DirectorDetailPage() {
   const name = director.data?.data.name
   const count = director.data?.data.movieCount
 
-  if (!movies.isError && movies.data?.meta.current_page === page && page > movies.data.meta.last_page) {
+  if (!movies.isLoadingError && movies.data?.meta.current_page === page && page > movies.data.meta.last_page) {
     const params = new URLSearchParams(searchParams)
     params.set('page', String(movies.data.meta.last_page))
     return <Navigate to={{ search: params.toString() }} replace state={location.state} />
@@ -75,14 +75,14 @@ export function DirectorDetailPage() {
       searchLabel="Search this director’s movies"
       onSearch={search}
     >
-      {!notFound && !director.isError && director.data ? (
+      {!notFound && !director.isLoadingError && director.data ? (
         <Link to={`/people/${publicId}`} state={location.state}>
           Full profile and credits
         </Link>
       ) : null}
       {notFound ? (
         <DirectorBrowseEmpty>This director is unavailable.</DirectorBrowseEmpty>
-      ) : director.isError || movies.isError ? (
+      ) : director.isLoadingError || movies.isLoadingError ? (
         <DirectorBrowseError retry={() => Promise.all([director.refetch(), movies.refetch()])} />
       ) : director.isPending || movies.isPending ? (
         <DirectorBrowseLoading />

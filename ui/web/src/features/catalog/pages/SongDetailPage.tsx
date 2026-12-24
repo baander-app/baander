@@ -22,7 +22,7 @@ export function SongDetailPage() {
   return (
     <Page>
       <Link to="/music/songs">Back to Songs</Link>
-      {song.isError ? <DirectorBrowseError retry={song.refetch} /> : song.isPending || !track ? <DirectorBrowseLoading /> : (
+      {song.isLoadingError ? <DirectorBrowseError retry={song.refetch} /> : song.isPending || !track ? <DirectorBrowseLoading /> : (
         <>
           <ContentText text={track.title} language={track.albumLanguage} textRole="title-lg" element="h1" />
           {track.artistName ? <ContentText text={track.artistName} textRole="body" element="p" /> : null}

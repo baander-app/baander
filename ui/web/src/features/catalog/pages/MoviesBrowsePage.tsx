@@ -131,7 +131,7 @@ export function MoviesBrowsePage() {
   }
   const movies = useAllMovies(criteria)
   const genres = useMovieGenreOptions()
-  const { rememberMovie } = useMovieBrowseOrigin(content, !movies.isPending && !movies.isError)
+  const { rememberMovie } = useMovieBrowseOrigin(content, !movies.isPending && !movies.isLoadingError)
   const items = movies.data?.data ?? []
   const meta = movies.data?.meta
 
@@ -225,13 +225,13 @@ export function MoviesBrowsePage() {
           <Button type="button" variant="ghost" onClick={() => setParams({ sort, view }, { flushSync: true })}>Clear filters</Button>
         ) : null}
       </Filters>
-      {genres.isError ? (
+      {genres.isLoadingError ? (
         <Message role="alert">
           <p>Could not load genre filters.</p>
           <Button variant="ghost" size="sm" onClick={() => genres.refetch()}>Retry genres</Button>
         </Message>
       ) : null}
-      {movies.isError ? (
+      {movies.isLoadingError ? (
         <Message role="alert">
           <p>Could not load movies.</p>
           <Button variant="secondary" onClick={() => movies.refetch()}>Retry</Button>

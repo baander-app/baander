@@ -191,7 +191,7 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
     setParams(next)
   }
 
-  if (owned > 0 && !episodes.isError && results && page > results.meta.last_page) {
+  if (owned > 0 && !episodes.isLoadingError && results && page > results.meta.last_page) {
     const next = new URLSearchParams(params)
     next.set('page', String(results.meta.last_page))
     return <Navigate to={{ search: next.toString() }} replace />
@@ -199,7 +199,7 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
 
   function renderEpisodes() {
     if (owned === 0) return <DirectorBrowseEmpty>No available episodes.</DirectorBrowseEmpty>
-    if (episodes.isError) return <DirectorBrowseError retry={episodes.refetch} />
+    if (episodes.isLoadingError) return <DirectorBrowseError retry={episodes.refetch} />
     if (episodes.isPending) return <EpisodeLoading />
     if (!results || !rows?.length) return <DirectorBrowseEmpty>No available episodes.</DirectorBrowseEmpty>
 
@@ -278,7 +278,7 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
 export function TVSeriesDetailPage() {
   const { publicId = '' } = useParams<{ publicId: string }>()
   const series = useTvSeriesShow(publicId, { query: { retry: retryPersonRead } })
-  if (series.isError) return <Container><DirectorBrowseError retry={series.refetch} /></Container>
+  if (series.isLoadingError) return <Container><DirectorBrowseError retry={series.refetch} /></Container>
   if (series.isPending) return <Container><DetailLoading /></Container>
   return <SeriesDetail key={publicId} series={series.data.data} />
 }
@@ -354,7 +354,7 @@ function EpisodeDetail({ episode }: { episode: TvEpisodeResource }) {
 export function TVEpisodeDetailPage() {
   const { publicId = '' } = useParams<{ publicId: string }>()
   const episode = useTvEpisodeShow(publicId, { query: { retry: retryPersonRead } })
-  if (episode.isError) return <Container><DirectorBrowseError retry={episode.refetch} /></Container>
+  if (episode.isLoadingError) return <Container><DirectorBrowseError retry={episode.refetch} /></Container>
   if (episode.isPending) return <Container><DetailLoading episode /></Container>
   return <EpisodeDetail key={publicId} episode={episode.data.data} />
 }

@@ -122,7 +122,7 @@ export function PersonDetailPage() {
       return next
     }, { state: location.state })
   }
-  if (!credits.isError && credits.data?.meta.current_page === page && page > credits.data.meta.last_page) {
+  if (!credits.isLoadingError && credits.data?.meta.current_page === page && page > credits.data.meta.last_page) {
     const next = new URLSearchParams(params)
     next.set('page', String(credits.data.meta.last_page))
     return <Navigate to={{ search: next.toString() }} state={location.state} replace />
@@ -142,7 +142,7 @@ export function PersonDetailPage() {
 
   return (
     <DirectorBrowseLayout
-      title={missing ? 'Person not found' : profile.isError ? 'Person' : person?.name ?? 'Person'}
+      title={missing ? 'Person not found' : profile.isLoadingError ? 'Person' : person?.name ?? 'Person'}
       navigation={(
         <Link to={{ pathname: backPath, search: backSearch }} state={location.state}>
           Back to {state?.directorBrowse ? 'Directors' : 'People'}
@@ -154,7 +154,7 @@ export function PersonDetailPage() {
     >
       {missing ? (
         <DirectorBrowseEmpty>This person is unavailable.</DirectorBrowseEmpty>
-      ) : profile.isError || credits.isError ? (
+      ) : profile.isLoadingError || credits.isLoadingError ? (
         <DirectorBrowseError retry={() => Promise.all([profile.refetch(), credits.refetch()])} />
       ) : profile.isPending ? (
         <DirectorBrowseLoading />

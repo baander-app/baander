@@ -36,7 +36,7 @@ export function MoviesPeoplePage() {
   const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1
   const query = params.get('q') ?? ''
   const people = useMoviePeople(query, page)
-  const { rememberResult } = useMovieBrowseOrigin(container, !people.isPending && !people.isError)
+  const { rememberResult } = useMovieBrowseOrigin(container, !people.isPending && !people.isLoadingError)
   const meta = people.data?.meta
 
   function change(name: string, value: string) {
@@ -70,7 +70,7 @@ export function MoviesPeoplePage() {
       onSearch={value => change('q', value)}
       containerRef={container}
     >
-      {people.isPending ? <DirectorBrowseLoading /> : people.isError ? (
+      {people.isPending ? <DirectorBrowseLoading /> : people.isLoadingError ? (
         <DirectorBrowseError retry={people.refetch} />
       ) : people.data?.data.length ? (
         <PaginatedGrid
