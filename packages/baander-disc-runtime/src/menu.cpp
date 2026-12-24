@@ -57,7 +57,9 @@ using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t CommandLimit = 128;
 constexpr std::size_t OverlayLimit = 2U * 1024U * 1024U;
-constexpr std::size_t PresentationLimit = 96U * 1024U * 1024U;
+constexpr std::size_t PresentationLimit = 256U * 1024U * 1024U;
+/* The longest stretch of an interactive title that plays here: its encode delays the viewer. */
+constexpr std::size_t InlineStretchLimit = 96U * 1024U * 1024U;
 constexpr long ReadBudget = 160000;
 constexpr std::int64_t InlineTitleTicks = 60LL * TicksPerSecond;
 
@@ -180,6 +182,8 @@ private:
     int domain_ = 0, titleSet_ = 0;
     std::string input_;
     int sentButton_ = -1;
+    /* The cell at which a search for a waiting loop's buttons began. */
+    std::optional<CellKey> buttonSearch_;
     std::optional<Clock::time_point> stillDeadline_;
     bool titlePending_ = false;
     std::optional<int> playingTitle_;
@@ -220,6 +224,7 @@ private:
                 break;
             }
             capture(block.data(), length);
+            if (buttonSearch_ && hasButtons()) awaitInput();
             break;
         case DVDNAV_BLOCK_OK:
             capture(block.data(), length);
@@ -232,7 +237,8 @@ private:
                 dvdnav_still_skip(nav_);
                 break;
             }
-            settle("still", true, seconds);
+            settle("still", seconds);
+            awaitInput();
             if (seconds) stillDeadline_ = Clock::now() + std::chrono::seconds(*seconds);
             break;
         }
@@ -277,13 +283,13 @@ private:
         }
     }
 
-    /* An interactive chain plays here at any length, as long as each stretch of it fits a
-     * presentation: FFmpeg would end at its first jump back and show no buttons. */
+    /* An interactive chain plays here at any length, as long as each stretch of it stays within
+     * InlineStretchLimit: FFmpeg would end at its first jump back and show no buttons. */
     bool playsInline(int programChain)
     {
         const pgc_t *chain = chains_.find(titleSet_, programChain);
         return chain && dvd_chain_is_interactive(chain)
-            && dvd_chain_longest_stretch(chain) <= PresentationLimit / DVD_VIDEO_LB_LEN;
+            && dvd_chain_longest_stretch(chain) <= InlineStretchLimit / DVD_VIDEO_LB_LEN;
     }
 
     void enterCell(const dvdnav_cell_change_event_t &cell)
@@ -295,6 +301,18 @@ private:
         dvdnav_current_title_program(nav_, &title, &programChain, &program);
         if (ending_ && continueEnding(title, programChain, cell.cellN)) return;
         const CellKey key{domain_, titleSet_, programChain, cell.cellN};
+        if (buttonSearch_) {
+            switch (searchButtons(stableCells_, *buttonSearch_, key)) {
+            case ButtonSearch::Continue:
+                return;
+            case ButtonSearch::RoundEnded:
+                awaitInput();
+                return;
+            case ButtonSearch::LoopLeft:
+                buttonSearch_.reset();
+                break;
+            }
+        }
         if (dvdnav_is_domain_vts(nav_) && cell.pgc_length > InlineTitleTicks && !playsInline(programChain)) {
             emitPresentation("once", presentation_.cells);
             presentation_ = {};
@@ -312,13 +330,13 @@ private:
         const CellJoinResult join = joinCell(stableCells_, captured, key, sameProgramChain);
         switch (join.join) {
         case CellJoin::Settle:
-            settle("loop", false);
+            settleLoop(key, false);
             return;
         case CellJoin::Loop: {
             const auto repeated = presentation_.cells.begin() + static_cast<std::ptrdiff_t>(join.repeat);
             emitPresentation("once", {presentation_.cells.begin(), repeated});
             presentation_.cells.erase(presentation_.cells.begin(), repeated);
-            settle("loop", true);
+            settleLoop(key, true);
             return;
         }
         case CellJoin::Replay:
@@ -381,18 +399,36 @@ private:
         send(presentationMessage(fields));
     }
 
-    /* A loop or a still waits for input; a finite still also waits for its time.
-     * A return to the cells of the presentation that last waited settles again
-     * without emitting it twice. */
-    void settle(const char *mode, bool emit, std::optional<int> stillTime = std::nullopt)
+    /* Emits the presentation that waits next. A return to the cells of the one that last
+     * waited settles again without emitting it twice. */
+    void settle(const char *mode, std::optional<int> stillTime = std::nullopt)
     {
-        if (emit && !presentation_.cells.empty()) {
+        if (!presentation_.cells.empty()) {
             emitPresentation(mode, presentation_.cells, stillTime);
             stableCells_.clear();
             for (const auto &cell : presentation_.cells) stableCells_.insert(cell.key);
         }
         presentation_ = {};
         chunk_.clear();
+    }
+
+    /* A loop can start with a cell that has no buttons, such as a lead-in. Reading on through
+     * the loop then finds the cell that has them; one whole round without any ends the search. */
+    void settleLoop(const CellKey &start, bool emit)
+    {
+        if (emit) settle("loop");
+        if (hasButtons()) {
+            awaitInput();
+            return;
+        }
+        buttonSearch_ = start;
+        blocks_ = 0;
+    }
+
+    /* A loop or a still waits for input; a finite still also waits for its time. */
+    void awaitInput()
+    {
+        buttonSearch_.reset();
         phase_ = Phase::Waiting;
         sentButton_ = -1;
         selectValidButton();
@@ -407,6 +443,12 @@ private:
         dvdnav_still_skip(nav_);
         phase_ = Phase::Running;
         blocks_ = 0;
+    }
+
+    bool hasButtons()
+    {
+        const pci_t *pci = dvdnav_get_current_nav_pci(nav_);
+        return pci && buttonCount(*pci) > 0;
     }
 
     /* The button register can outlive the menu that set it. Direction keys and
@@ -531,6 +573,7 @@ private:
         chunk_.clear();
         phase_ = Phase::Running;
         blocks_ = 0;
+        buttonSearch_.reset();
         stillDeadline_.reset();
         titlePending_ = false;
         playingTitle_.reset();

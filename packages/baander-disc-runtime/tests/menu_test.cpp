@@ -309,6 +309,17 @@ static void joinsCellsIntoPresentations()
     EXPECT(joinCell({}, {}, Key{3, 1}, sameChain).join == CellJoin::Append);
 }
 
+/* The loop's second cell has the buttons; its first is a lead-in without any. */
+static void searchesALoopForItsButtonsOneRoundLong()
+{
+    using Key = std::pair<int, int>;
+    const std::set<Key> loop = {{1, 1}, {1, 2}, {1, 3}};
+    EXPECT(searchButtons(loop, Key{1, 1}, Key{1, 2}) == ButtonSearch::Continue);
+    EXPECT(searchButtons(loop, Key{1, 1}, Key{1, 3}) == ButtonSearch::Continue);
+    EXPECT(searchButtons(loop, Key{1, 1}, Key{1, 1}) == ButtonSearch::RoundEnded);
+    EXPECT(searchButtons(loop, Key{1, 1}, Key{2, 1}) == ButtonSearch::LoopLeft);
+}
+
 /* Feeds a cell of distinct bytes to appendCellUnit unit by unit and returns the
  * sizes of the chunks it sends; the chunks joined must equal the cell. */
 static std::vector<std::size_t> chunkSizes(std::size_t unitBytes, std::size_t units)
@@ -372,6 +383,7 @@ int main()
     reportsTheTimeOfAFiniteStill();
     convertsNtscNavigationTimeToPresentationTime();
     joinsCellsIntoPresentations();
+    searchesALoopForItsButtonsOneRoundLong();
     splitsCellsIntoChunksOfWholeUnits();
     findsAutoActionButtons();
     if (failures) return EXIT_FAILURE;

@@ -198,6 +198,23 @@ CellJoinResult joinCell(const std::set<Key> &settled, const std::vector<Key> &ca
     return {CellJoin::Append};
 }
 
+/* How a cell entered while a loop's buttons are sought ends or continues the search. */
+enum class ButtonSearch {
+    /* Another cell of the loop, which may have the buttons. */
+    Continue,
+    /* A whole round found no buttons. */
+    RoundEnded,
+    /* The navigation left the loop. */
+    LoopLeft,
+};
+
+template <typename Key>
+ButtonSearch searchButtons(const std::set<Key> &loop, const Key &start, const Key &key)
+{
+    if (key == start) return ButtonSearch::RoundEnded;
+    return loop.count(key) ? ButtonSearch::Continue : ButtonSearch::LoopLeft;
+}
+
 struct PresentationFields {
     int sequence = 0;
     std::string mode;

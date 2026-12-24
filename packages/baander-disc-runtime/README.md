@@ -250,20 +250,25 @@ leads anywhere but to the next cell, or whose last cell links back into the chai
 Discs build quizzes and galleries this way. FFmpeg's DVD demuxer would end such a
 title at its first jump back, and a player would not show its buttons. The runtime
 reads the chains from the title set's IFO file, because libdvdnav does not expose
-them. A chain in which more than 96 MiB of cells play in a row, the size limit of
-one presentation, is reported as a title.
+them. A chain in which more than 96 MiB of cells play in a row is reported as a
+title, because the viewer would wait for the encode of all of them. A presentation
+holds at most 256 MiB; the runtime fails at one that is larger.
 [Program chain rules](src/dvd_chain.h)
 
-The runtime waits for input during a loop or a still. A finite still also ends
-when its authored time has passed. The runtime starts that timer when its
-navigation reaches the still, which is usually before the viewer sees it, then
-sends a `navigate` with reason `still` and continues. Cell and program chain
-still times add up; a sum of 255 seconds or more lasts until input. A disc can
-leave the button register pointing beyond the current menu's buttons; the
-runtime then selects the first button, because libdvdnav refuses direction keys
-and activation from that state. The runtime reads the buttons of the disc's first button group, and each
-button's colour group supplies its select and action colours. Each navigation
-reads at most 160,000 blocks before it must settle.
+The runtime waits for input during a loop or a still. A loop can start with a
+cell that has no buttons, such as a short lead-in; the runtime then reads on
+through the loop, without sending it again, and takes the buttons of the first
+cell that has some. A finite still also ends when its authored time has passed.
+The runtime starts that timer when its navigation reaches the still, which is
+usually before the viewer sees it, then sends a `navigate` with reason `still`
+and continues. Cell and program chain still times add up; a sum of 255 seconds
+or more lasts until input. A disc can leave the button register pointing beyond
+the current menu's buttons; the runtime then selects the first button, because
+libdvdnav refuses direction keys and activation from that state. The runtime
+reads the buttons of the disc's first button group, and each button's colour
+group supplies its select and action colours. Each navigation reads at most
+160,000 blocks before it must settle, and the search of a loop for its buttons
+as many again.
 
 Times in the protocol are presentation times: positions on the timeline of the
 title's presentation timestamps. libdvdnav adds up the authored hh:mm:ss:ff cell
