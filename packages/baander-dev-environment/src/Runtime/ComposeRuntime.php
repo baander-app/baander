@@ -251,6 +251,8 @@ class ComposeRuntime
                 [EnvironmentVariable::BAANDER_DEV_ORIGIN => $origin, EnvironmentVariable::APP_ENV => 'dev', EnvironmentVariable::APP_DEBUG => '1'],
             );
             $services['app']['environment'] = $environment;
+            // Docker Engine on Linux does not define the name that Xdebug's client_host uses.
+            $services['app']['extra_hosts'] = ['host.docker.internal:host-gateway'];
             $source = Paths::resolvedPath($instance['worktree']);
             array_unshift($mounts, self::bind($source, $home));
             $mounts[] = self::volume('vendor', $home . '/vendor');

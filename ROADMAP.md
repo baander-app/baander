@@ -857,14 +857,8 @@ stays open for its hardware checks. Open:
   `docker-compose.yml` runs the floating `redis/redis-stack-server:edge`.
 - **Drills this host cannot run.** The worker-operator and two-command drills need
   PHP's posix extension, which the host lacks.
-- **Xdebug and IDE.** The `dev` target sets `ENV XDEBUG_CONFIG=main`, which Xdebug
-  treats as a step-debugging trigger; not tested. No build copies
-  `docker/dev/xdebug-osx.ini`. The preview's `app` service has no `host-gateway`
-  mapping, so `host.docker.internal` does not resolve there on Linux. The tracked
-  `.idea/runConfigurations/Dev_Server.xml` names the container `baander-app` instead of
-  a service. The PhpStorm page's menu paths and shortcuts were not checked in an IDE.
-  The `builder-swoole` stage comment still mentions io_uring, which its `configure`
-  call does not enable.
+- **Xdebug and IDE.** The PhpStorm page's menu paths and shortcuts were not checked in
+  an IDE.
 - **Not run since landing.** A `dev-operator` image build since the tmpfs PECL scratch
   (`50de4f5bd`). `.worktreeinclude` in worktrees made by `claude --worktree` or the
   EnterWorktree tool.

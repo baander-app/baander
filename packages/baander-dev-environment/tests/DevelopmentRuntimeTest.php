@@ -269,6 +269,17 @@ final class DevelopmentRuntimeTest extends TestCase
         self::assertContains('BAANDER_DEVELOPMENT_INSTANCE', $setup['arguments']);
     }
 
+    public function testOnlyAPreviewApplicationReachesTheDeveloperHostByName(): void
+    {
+        $preview = array_replace($this->instance, ['kind' => 'preview', 'worktree' => $this->release['source']]);
+
+        self::assertSame(
+            ['host.docker.internal:host-gateway'],
+            $this->runtime->config($preview, $this->release)['services']['app']['extra_hosts'],
+        );
+        self::assertArrayNotHasKey('extra_hosts', $this->runtime->config($this->instance, $this->release)['services']['app']);
+    }
+
     public function testWritePersistsComposeOwnershipAndInputIdentityBeforeProvisioning(): void
     {
         $instance = $this->runtime->write($this->instance, $this->release);

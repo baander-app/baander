@@ -134,8 +134,7 @@ this way. The [`Dockerfile`](../../../Dockerfile) copies
 | `xdebug.start_with_request` | `trigger` |
 | `xdebug.discover_client_host` | `0` |
 
-The file sets no `xdebug.idekey`. `docker/dev/xdebug-osx.ini` sits beside it, with
-port `10000` and `xdebug.start_with_request = no`, but no build copies it.
+The file sets no `xdebug.idekey`.
 
 Those settings take effect only after Xdebug is switched on. The container's
 entrypoint runs before the web server. Unless the container starts with
@@ -170,12 +169,12 @@ container: console commands and PHPUnit runs that do not start coroutines.
    debug-on
    ```
 
-3. In that shell, name the server entry and start the process, such as a console
-   command or a unit test. On Docker Engine for Linux, also set `XDEBUG_CONFIG` as
-   [Reach PhpStorm from the container](#reach-phpstorm-from-the-container) shows.
+3. In that shell, name the server entry, set the trigger and start the process, such
+   as a console command or a unit test.
 
    ```bash
    export PHP_IDE_CONFIG="serverName=baander"
+   export XDEBUG_SESSION=1
    php bin/console about
    ./vendor/bin/phpunit -c phpunit.xml.dist tests/Unit/Catalog/Domain/Model/AlbumTest.php
    ```
@@ -183,44 +182,27 @@ container: console commands and PHPUnit runs that do not start coroutines.
 4. Run `debug-off` when you are done.
 
 `PHP_IDE_CONFIG` tells PhpStorm which server entry's path mappings apply to a
-connection. The trigger is already in place. The `dev` target sets the environment
-variable `XDEBUG_CONFIG=main`, and Xdebug's documentation treats any value of
-`XDEBUG_CONFIG` as a legacy step-debugging trigger. Going by that documentation,
-every PHP process in the container starts a session while Xdebug is on, `make exec`
-commands included, without `XDEBUG_SESSION` or `XDEBUG_TRIGGER`. That is one more
-reason to run `debug-off` afterwards.
+connection. `XDEBUG_SESSION` is the trigger that `xdebug.start_with_request` asks for:
+Xdebug connects only from processes that have it, or `XDEBUG_TRIGGER`, in their
+environment. Processes started outside that shell, `make exec` commands included,
+start no session.
 
 ### Reach PhpStorm from the container
 
 `xdebug.client_host` names `host.docker.internal`. Docker Desktop resolves that name
 to the host. Docker Engine on Linux resolves it only in containers that have a
-`host-gateway` mapping. The root `docker-compose.yml` declares one, but the
-preview's `app` service does not. On Linux, point Xdebug at the gateway of the
-preview's private network instead. `make preview-status` prints the preview's `id`,
-and the workflow labels the preview's private network with that `id` as its owner:
-
-```bash
-make preview-status
-docker network ls --filter label=app.baander.development.owner=<id> --format '{{.Name}}'
-docker network inspect --format '{{(index .IPAM.Config 0).Gateway}}' <network>
-```
-
-Pass the gateway in the `make ssh` shell before starting the process:
-
-```bash
-export XDEBUG_CONFIG="client_host=<gateway>"
-```
-
-`XDEBUG_CONFIG` carries Xdebug settings for that process and, as above, also
-triggers the session. A host firewall that filters Docker bridges must admit TCP
-port `9003` from that network.
+`host-gateway` mapping, which the preview's `app` service declares. A host firewall
+that filters Docker bridges must admit TCP port `9003` from the preview's private
+network.
 
 ### Change the settings
 
 The image carries `docker/dev/xdebug-main.ini`, so an edit to it reaches a preview
 through a rebuild: run `make preview-up` afterwards. For a single process, set
-values through `XDEBUG_CONFIG` as above, or with `php -d`, for example
-`php -dxdebug.client_host=<gateway> bin/console about`.
+values through `XDEBUG_CONFIG`, for example
+`XDEBUG_CONFIG="client_host=<address>" php bin/console about`, or with `php -d`, for
+example `php -dxdebug.client_host=<address> bin/console about`. The variable does not
+start a session by itself unless it sets `idekey`.
 
 ## Custom scopes
 
@@ -925,7 +907,7 @@ IDE's behavior:
 | `.idea/inspectionProfiles/Project_Default.xml` | The project inspection profile described above |
 | `.idea/codeStyles/codeStyleConfig.xml` | Selects the IDE-level `Default` code style scheme; EditorConfig and PHP CS Fixer carry the project's formatting rules |
 | `.idea/phpunit.xml` | Test directories `tests/` and `packages/tsduck-php-ffi/tests/` |
-| `.idea/runConfigurations/Dev_Server.xml` | A **Dev Server** run configuration that runs `docker compose exec baander-app /var/www/html/bin/dev-server`. `baander-app` is the root Compose file's container name, not a service, and a preview does not use that file. Start the preview with `make preview-up` instead. |
+| `.idea/runConfigurations/Dev_Server.xml` | A **Dev Server** run configuration that runs `make preview-up` |
 
 `.gitignore` keeps per-user files out, among them `.idea/**/workspace.xml` and
 `.idea/**/php.xml`. Configure the interpreter, the server entry, the PHPUnit and

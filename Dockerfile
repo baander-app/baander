@@ -18,8 +18,6 @@
 # -----------------------------------------------------------------------------
 ARG OPERATOR_HELPER_IMAGE=scratch
 ARG FFMPEG_IMAGE=scratch
-ARG LIBURING_VERSION=2.13
-ARG LIBURING_SHA256=618e34dbea408fc9e33d7c4babd746036dbdedf7fce2496b1178ced0f9b5b357
 FROM ${FFMPEG_IMAGE} AS ffmpeg-dist
 
 FROM node:24.22.2-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a36988cf374899cd057eb3812d AS node-dist
@@ -278,13 +276,10 @@ RUN set -xe && \
 
 # -----------------------------------------------------------------------------
 # Stage 2a: builder-php
-# PHP core extensions, liburing, PECL extensions, and Composer.
+# PHP core extensions, PECL extensions, and Composer.
 # Runs in parallel with builder-swoole and builder-tsduck.
 # -----------------------------------------------------------------------------
 FROM toolchain AS builder-php
-
-ARG LIBURING_VERSION
-ARG LIBURING_SHA256
 
 # Configure PHP extensions
 RUN set -xe && \
@@ -309,23 +304,7 @@ RUN set -xe && \
       shmop \
       sysvmsg
 
-# Compile liburing from source.
 COPY scripts/retain-build-evidence.php /usr/local/bin/retain-build-evidence.php
-RUN set -xe && \
-    curl -fsSL "https://github.com/axboe/liburing/archive/refs/tags/liburing-${LIBURING_VERSION}.tar.gz" -o "liburing-${LIBURING_VERSION}.tar.gz" && \
-    echo "${LIBURING_SHA256}  liburing-${LIBURING_VERSION}.tar.gz" | sha256sum -c - && \
-    tar zxf liburing-${LIBURING_VERSION}.tar.gz && \
-    cd liburing-liburing-${LIBURING_VERSION} && \
-    ./configure && \
-    make -j$(nproc) install && \
-    cd .. && \
-    php /usr/local/bin/retain-build-evidence.php collect \
-        --output /tmp/build-evidence-php --id liburing --name liburing \
-        --version "${LIBURING_VERSION}" --source-dir "liburing-liburing-${LIBURING_VERSION}" \
-        --source-url "https://github.com/axboe/liburing/archive/refs/tags/liburing-${LIBURING_VERSION}.tar.gz" \
-        --source-archive "liburing-${LIBURING_VERSION}.tar.gz" \
-        --artifact '/usr/lib/liburing*' && \
-    rm -rf "liburing-liburing-${LIBURING_VERSION}" && rm -f "liburing-${LIBURING_VERSION}.tar.gz"
 
 # Install PECL extensions from release archives pinned by version and SHA-256.
 # Each archive holds package.xml beside a <name>-<version>/ source directory;
@@ -414,27 +393,13 @@ RUN chmod +x /usr/bin/composer
 
 # -----------------------------------------------------------------------------
 # Stage 2b: builder-swoole
-# Swoole extension with io_uring support.
-# Builds liburing first (small, ~30s) then Swoole.
+# Swoole extension.
 # Runs in parallel with builder-php and builder-tsduck.
 # -----------------------------------------------------------------------------
 FROM toolchain AS builder-swoole
 
-ARG LIBURING_VERSION
-ARG LIBURING_SHA256
 ARG SWOOLE_VERSION=6.2.4
 ARG SWOOLE_SHA256=cb41348708cb3a360672cd4ffe84b9a6b4efee61773be7d76a11c39949b95334
-
-# Compile liburing (duplicated — avoids cross-stage dependency, ~30s build)
-RUN set -xe && \
-    curl -fsSL "https://github.com/axboe/liburing/archive/refs/tags/liburing-${LIBURING_VERSION}.tar.gz" -o "liburing-${LIBURING_VERSION}.tar.gz" && \
-    echo "${LIBURING_SHA256}  liburing-${LIBURING_VERSION}.tar.gz" | sha256sum -c - && \
-    tar zxf liburing-${LIBURING_VERSION}.tar.gz && \
-    cd liburing-liburing-${LIBURING_VERSION} && \
-    ./configure && \
-    make -j$(nproc) install && \
-    cd .. && \
-    rm -rf "liburing-liburing-${LIBURING_VERSION}" && rm -f "liburing-${LIBURING_VERSION}.tar.gz"
 
 # Install sockets extension (required by Swoole's --enable-sockets)
 RUN set -xe && \
@@ -552,10 +517,6 @@ COPY --from=builder-php /usr/local/lib/php/ /usr/local/lib/php/
 COPY --from=builder-php /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
 COPY --from=builder-swoole /usr/local/lib/php/ /usr/local/lib/php/
 COPY --from=builder-swoole /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
-
-# Copy liburing shared libraries
-COPY --from=builder-php /usr/local/lib/liburing* /usr/local/lib/
-COPY --from=builder-php /usr/lib/liburing* /usr/lib/
 
 # Copy TSDuck shared libraries and CLI tools
 COPY --from=builder-tsduck /usr/lib/libtsduck* /usr/lib/
@@ -707,10 +668,6 @@ RUN php -r '\
         } \
     } finally { unlink($probe); }'
 
-# Copy compiled liburing shared libraries
-COPY --from=builder /usr/local/lib/liburing* /usr/local/lib/
-COPY --from=builder /usr/lib/liburing* /usr/lib/
-
 # Copy TSDuck shared libraries and CLI tools
 COPY --from=builder /usr/lib/libtsduck* /usr/lib/
 COPY --from=builder /usr/lib/libtscore* /usr/lib/
@@ -767,12 +724,10 @@ ENV APP_ENV=dev
 
 ARG HOST_UID=1000
 ARG HOST_GID=1000
-ARG XDEBUG_CONFIG=main
 ARG XDEBUG_VERSION=3.5.0
 ARG XDEBUG_SHA256=f6daf55a5c7adadb07dd2af25ff78b1cc9b1c58d6cc442a463eba015b678aabf
 
-ENV XDEBUG_CONFIG=$XDEBUG_CONFIG \
-    XDEBUG_VERSION=$XDEBUG_VERSION
+ENV XDEBUG_VERSION=$XDEBUG_VERSION
 
 # Switch to root for setup
 USER root
