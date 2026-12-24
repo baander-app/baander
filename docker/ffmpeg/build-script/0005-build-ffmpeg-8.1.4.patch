@@ -1,0 +1,11 @@
+--- a/build-ffmpeg
++++ b/build-ffmpeg
+@@ -4,7 +4,7 @@
+ # LICENSE: https://github.com/markus-perl/ffmpeg-build-script/blob/master/LICENSE
+ 
+ PROGNAME=$(basename "$0")
+-FFMPEG_VERSION=8.1
++FFMPEG_VERSION=8.1.4
+ SCRIPT_VERSION=1.59
+ 
+ CWD=$(pwd)

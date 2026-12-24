@@ -82,7 +82,7 @@ glslang-16.2.0-googletest.tar.gz git:f8d7d77c06936315286eb55f8de22cd23c188571 ht
 AMF-1.5.0.tar.gz sha256:bf80ee4a77a731c5a2351b4dd74f524a18806a70099ba66a8058d91aac1150b5 https://github.com/GPUOpen-LibrariesAndSDKs/AMF/archive/refs/tags/v1.5.0.tar.gz
 OpenCL-Headers-2025.07.22.tar.gz sha256:98f0a3ea26b4aec051e533cb1750db2998ab8e82eda97269ed6efe66ec94a240 https://github.com/KhronosGroup/OpenCL-Headers/archive/refs/tags/v2025.07.22.tar.gz
 OpenCL-ICD-Loader-2025.07.22.tar.gz sha256:dff7a0b11ad5b63a669358e3476e3dc889a4a361674e5b69b267b944d0794142 https://github.com/KhronosGroup/OpenCL-ICD-Loader/archive/refs/tags/v2025.07.22.tar.gz
-FFmpeg-release-8.1.tar.gz sha256:dd308201bb1239a1b73185f80c6b4121f4efdfa424a009ce544fd00bf736bb2e https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n8.1.tar.gz
+FFmpeg-release-8.1.4.tar.gz sha256:accaca88bdcfa2ee534ab8fbd49c8d6ec204067f203e4113e02dc9c8cb8446b0 https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n8.1.4.tar.gz
 
 # libplacebo and the submodules its tag pins: Vulkan-Headers for vk.xml, fast_float,
 # and jinja with markupsafe for the code generators. glad serves only the OpenGL

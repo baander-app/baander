@@ -32,7 +32,7 @@ SOURCES_MANIFEST = REPO_ROOT / "docker" / "ffmpeg" / "build-script" / "sources.t
 MPV_VERSION = "0.42.0"
 MPV_URL = f"https://github.com/mpv-player/mpv/archive/refs/tags/v{MPV_VERSION}.tar.gz"
 MPV_SHA256 = "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd"
-FFMPEG_ARCHIVE = "FFmpeg-release-8.1.tar.gz"
+FFMPEG_ARCHIVE = "FFmpeg-release-8.1.4.tar.gz"
 LIBPLACEBO_ARCHIVE = "libplacebo-7.387.0.tar.gz"
 LIBPLACEBO_COMMIT = "275f7dea27924cdd34ab2e6c20e448b6bc4fab65"
 LIBPLACEBO_SUBMODULES = {
@@ -674,7 +674,7 @@ def write_provenance(prefix: Path, platform: str, arch: str, env: dict[str, str]
         f"Toolchain: {toolchain_text(platform, env)}",
         f"Repository commit: {commit}",
         f"Source hashes: packages/baander-audio-core tree sha256:{bac_hash}; docker/ffmpeg tree sha256:{docker_hash}; build-qt-media-native.py sha256:{script_hash}",
-        f"FFmpeg: 8.1 from docker/ffmpeg ({FFMPEG_ARCHIVE} sha256:{sources['ffmpeg_archive_sha']}; libbac, disc playlist and Vulkan header patches)",
+        f"FFmpeg: 8.1.4 from docker/ffmpeg ({FFMPEG_ARCHIVE} sha256:{sources['ffmpeg_archive_sha']}; libbac, disc playlist and Vulkan header patches)",
         f"FFmpeg configuration: --enable-shared --disable-static --enable-libbac --enable-libplacebo --enable-openssl --enable-vulkan --enable-version3 {platform_flags} (H.264/HEVC/VVC/AV1 decoders)",
         f"libplacebo: 7.387.0 commit {LIBPLACEBO_COMMIT} (Vulkan loader, vkGetInstanceProcAddr and Shaderc)",
         f"libmpv: {MPV_VERSION} ({MPV_URL}, sha256:{MPV_SHA256}) built with -Dgpl=false -Dlibmpv=true -Dvulkan=enabled",

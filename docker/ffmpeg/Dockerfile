@@ -48,8 +48,8 @@ FROM base-builder AS ffmpeg-base
 
 # The patches, each checked before it is applied, make the script refuse every download,
 # build rav1e from its lock file, build rav1e and zix for a portable baseline instead of
-# the build machine's CPU, and unpack the dependency trees libjxl and glslang would fetch
-# from the packages directory.
+# the build machine's CPU, unpack the dependency trees libjxl and glslang would fetch
+# from the packages directory, and build the FFmpeg release that sources.txt pins.
 WORKDIR /usr/src
 COPY docker/ffmpeg/build-script /usr/src/build-script
 RUN git clone --depth 1 --branch v1.59 https://github.com/markus-perl/ffmpeg-build-script.git \

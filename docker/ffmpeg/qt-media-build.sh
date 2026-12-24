@@ -67,7 +67,7 @@ apply_patch() {
 FFMPEG_SRC="$(ls -d "$PACKAGES"/FFmpeg-* | head -1)"
 cd "$FFMPEG_SRC"
 { make distclean || true; } >/dev/null
-printf '%s\n' 8.1 > VERSION
+printf '%s\n' 8.1.4 > VERSION
 
 # Apply the repository's FFmpeg patches in this stage rather than inheriting
 # ffmpeg-final's server configuration and binaries.
@@ -246,7 +246,7 @@ mkdir -p "$PREFIX/share/baander-qt-media"
 {
     echo "Bånder Qt media prefix"
     echo "Target: linux $ARCH"
-    echo "FFmpeg: 8.1 from docker/ffmpeg (libbac and disc playlist patches; shared LGPL-2.1-or-later client build)"
+    echo "FFmpeg: 8.1.4 from docker/ffmpeg (libbac and disc playlist patches; shared LGPL-2.1-or-later client build)"
     echo "FFmpeg configuration: --enable-shared --disable-static --enable-libbac --enable-libplacebo --enable-openssl --enable-vaapi --enable-vulkan --enable-version3"
     echo "License manifest:"
     echo "  - Bånder Audio Core (libbac): Apache-2.0"
