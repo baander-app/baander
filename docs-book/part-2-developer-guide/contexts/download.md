@@ -51,7 +51,7 @@ An administrator's scope is every library, unless the request authenticates them
 | `disc_title` | The Original of a disc title, which is only converted |
 | `above_source` | A tier that does not fit inside the source's frame, and the HDR option of an SDR source |
 | `device_cannot_decode` | A codec the device does not decode; a frame larger than the device's maximum size; an HDR option unless the device decodes the codec at 10 bits with the source's transfer function and its display shows HDR; an Original that Media's compatibility check refuses |
-| `server_cannot_encode` | A codec, bit depth or rate mode that no download encoder the media workers qualified covers; H.264 is never HDR; a frame of a Dolby Vision profile 5 source larger than the libplacebo device converts |
+| `server_cannot_encode` | A codec, bit depth or rate mode that no download encoder the media workers qualified covers; H.264 is never HDR; a frame of a Dolby Vision profile 5 source larger than the libplacebo device converts; every converted option of a DVD title that is not linear, which FFmpeg reads only up to its first jump back |
 | `duration_unknown` | The bitrate mode of a source whose probe recorded no duration |
 | `user_cap` | A tier above the member's `download.max_quality`; the source's size and the Original count as the reference tier of the source's frame |
 | `quality_policy` | A tier the quality policy does not qualify |

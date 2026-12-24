@@ -5,10 +5,10 @@ CFLAGS ?= -O2
 CXXFLAGS ?= -O2
 CPPFLAGS += $(shell $(PKG_CONFIG) --cflags dvdread libbluray)
 LDLIBS += $(shell $(PKG_CONFIG) --libs dvdread libbluray)
-MENU_CPPFLAGS = $(shell $(PKG_CONFIG) --cflags dvdnav libbluray zlib)
-MENU_LDLIBS = $(shell $(PKG_CONFIG) --libs dvdnav libbluray zlib) -pthread
+MENU_CPPFLAGS = $(shell $(PKG_CONFIG) --cflags dvdnav dvdread libbluray zlib)
+MENU_LDLIBS = $(shell $(PKG_CONFIG) --libs dvdnav dvdread libbluray zlib) -pthread
 MENU_SOURCES = src/menu.cpp src/bluray_menu.cpp
-MENU_HEADERS = src/confinement.h src/command_confinement.h src/overlay.h src/spu.h src/protocol.h src/menu_protocol.h src/bluray_menu.h \
+MENU_HEADERS = src/confinement.h src/command_confinement.h src/dvd_chain.h src/overlay.h src/spu.h src/protocol.h src/menu_protocol.h src/bluray_menu.h \
 	src/bluray_overlay.h src/bluray_confinement.h src/bluray_read_budget.h
 # Playlists at least this long, outside menu titles, hand off to title playback.
 BLURAY_TITLE_SECONDS ?= 60
@@ -38,7 +38,7 @@ MENU_OUTPUT ?= $(dir $(OUTPUT))baander-disc-menu
 .PHONY: all check bluray-fixture-check
 all: $(OUTPUT) $(MENU_OUTPUT)
 
-$(OUTPUT): src/probe.c src/confinement.h
+$(OUTPUT): src/probe.c src/confinement.h src/dvd_chain.h
 	mkdir -p "$(dir $(OUTPUT))"
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HARDENING_CFLAGS) -std=c11 -Wall -Wextra -Werror $< -o "$@" \
 		$(LDFLAGS) $(HARDENING_LDFLAGS) $(LDLIBS)

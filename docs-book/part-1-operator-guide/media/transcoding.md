@@ -198,7 +198,8 @@ past the limit since its scan. A movie whose version is a disc backup shows a **
 page. The menu opens over the page. Choose a button with the arrow keys and press Enter or
 the space bar, or point at it and click; on a touch screen a direction pad appears below
 the menu. A button that leads to another menu opens it, and a button that starts the film,
-a chapter or an extra plays it in Bånder's player. Esc or the close button closes the
+a chapter or an extra plays it in Bånder's player. A DVD's quizzes and galleries play inside
+the menu, where their buttons work. Esc or the close button closes the
 menu.
 
 The worker keeps finished menu videos in `disc-menus/encodes` below `CONVERT_STORAGE_PATH`, keyed by the captured bytes and the encoder's arguments. A menu captured again therefore opens without a new encode, whether the same disc is opened later, from any library, or the viewer returns to a menu within a session. Each time the worker keeps a video, it deletes the least recently used ones until the directory holds at most 1 GiB. The [cache sweep](../commands/app-transcode-cache-sweep.md) leaves the directory alone.

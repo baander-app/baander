@@ -18,6 +18,7 @@ final readonly class DownloadChoiceFacts
      * @param ?string $hdr the source's HDR transfer function, `pq` or `hlg`; null for SDR
      * @param ?int $dolbyVisionProfile the source's Dolby Vision profile; null for a source without
      *        Dolby Vision, or whose profile is unknown
+     * @param bool $playsWhole false for a disc title that FFmpeg reads only in part
      * @param list<array{streamIndex: int, codec: ?string, channels: ?int, language: ?string, title: ?string, default: bool}> $audioStreams
      * @param list<array{key: string, codec: string, language: string, title: string, default: bool, forced: bool, sdh: bool, text: bool}> $subtitleTracks
      * @param ?QualifiedDownloadEncoders $encoders null when no media worker published download encoders
@@ -35,6 +36,7 @@ final readonly class DownloadChoiceFacts
         public ?string $hdr,
         public ?int $dolbyVisionProfile,
         public bool $discTitle,
+        public bool $playsWhole,
         public array $audioStreams,
         public array $subtitleTracks,
         public DownloadDevice $device,

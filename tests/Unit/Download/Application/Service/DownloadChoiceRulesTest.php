@@ -42,6 +42,14 @@ final class DownloadChoiceRulesTest extends TestCase
         self::assertNull($this->codec($choices, 'h264')['reason']);
     }
 
+    public function testADiscTitleThatFFmpegReadsOnlyInPartIsNotConverted(): void
+    {
+        $choices = $this->choices(discTitle: true, playsWhole: false, width: 720, height: 480);
+
+        self::assertSame(DownloadChoiceReason::DiscTitle, $choices->original);
+        self::assertSame([DownloadChoiceReason::ServerCannotEncode], $this->convertedReasons($choices));
+    }
+
     public function testA1080pSourceOffersNothingAboveItAndOffersItsOwnSize(): void
     {
         $choices = $this->choices(width: 1920, height: 1080);
@@ -346,6 +354,7 @@ final class DownloadChoiceRulesTest extends TestCase
         ?string $hdr = null,
         ?int $dolbyVisionProfile = null,
         bool $discTitle = false,
+        bool $playsWhole = true,
         array $audioStreams = [['streamIndex' => 1, 'codec' => 'aac', 'channels' => 2, 'language' => 'eng', 'title' => null, 'default' => true]],
         array $subtitleTracks = [],
         ?DownloadDevice $device = null,
@@ -379,6 +388,7 @@ final class DownloadChoiceRulesTest extends TestCase
             hdr: $hdr,
             dolbyVisionProfile: $dolbyVisionProfile,
             discTitle: $discTitle,
+            playsWhole: $playsWhole,
             audioStreams: $audioStreams,
             subtitleTracks: $subtitleTracks,
             device: $device ?? $this->device(),

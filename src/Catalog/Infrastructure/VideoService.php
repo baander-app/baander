@@ -107,6 +107,7 @@ final readonly class VideoService implements VideoPortInterface
             array_map(static fn (array $chapter): float => $chapter['start'], $disc->title['chapters']),
             $disc->title['entryPoints'] ?? [],
             $disc->title['keyframeGap'] ?? null,
+            $disc->title['linear'] ?? true,
         );
     }
 
@@ -128,6 +129,7 @@ final readonly class VideoService implements VideoPortInterface
         array $chapterStarts = [],
         array $entryPoints = [],
         ?float $keyframeGap = null,
+        bool $playsWhole = true,
     ): VideoSourceMetadata {
         $probe = $video->getProbe();
 
@@ -162,6 +164,7 @@ final readonly class VideoService implements VideoPortInterface
             entryPoints: $entryPoints,
             keyframeGap: $keyframeGap,
             dolbyVisionProfile: is_int($probe['dolbyVisionProfile'] ?? null) ? $probe['dolbyVisionProfile'] : null,
+            playsWhole: $playsWhole,
         );
     }
 

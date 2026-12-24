@@ -234,7 +234,7 @@ An `overlay` is followed by `bytes` and then `actionBytes` more.
 | `presentation` | Complete cells that play `once`, `loop` or end in a `still`, with domain, coded size and display aspect. `stillSeconds` is the authored still time of a finite still and `null` otherwise. |
 | `overlay` | Two RGBA PNGs of at most 2 MiB each: the composed subpicture with the selected button in its select colours, then with that button in its action colours. `actionBytes` is 0 when both colour sets draw the same image. The message also carries the button rectangles and the presentation they belong to. |
 | `navigate` | The navigation moved, for the `reason` given: `activate` for an activation, `menu` for a menu call, `ended` for an `ended` command, `still` when a finite still's time has passed. Later presentations replace the earlier ones. |
-| `title` | Navigation entered a title longer than 60 seconds. It reports the title key, chapter, title time in `seconds`, active audio and subtitle streams and their languages. |
+| `title` | Navigation entered a title longer than 60 seconds that is not interactive. It reports the title key, chapter, title time in `seconds`, active audio and subtitle streams and their languages. |
 | `ignored`, `error`, `stopped` | A refused command, a fatal failure, or the end of navigation. |
 
 A presentation ends at a program chain change, at a cell the presentation
@@ -244,7 +244,15 @@ waited after other cells played, those cells play once and the runtime captures
 the returning presentation again, so that it follows them. Cells keep their own
 timestamps, so a consumer transcodes each cell separately and joins the results.
 Short titles, such as warnings and authored transitions, play inline as
-presentations.
+presentations. An interactive program chain does too, whatever its length: one in
+which a cell before the last holds a still until input or carries a command that
+leads anywhere but to the next cell, or whose last cell links back into the chain.
+Discs build quizzes and galleries this way. FFmpeg's DVD demuxer would end such a
+title at its first jump back, and a player would not show its buttons. The runtime
+reads the chains from the title set's IFO file, because libdvdnav does not expose
+them. A chain in which more than 96 MiB of cells play in a row, the size limit of
+one presentation, is reported as a title.
+[Program chain rules](src/dvd_chain.h)
 
 The runtime waits for input during a loop or a still. A finite still also ends
 when its authored time has passed. The runtime starts that timer when its

@@ -132,6 +132,72 @@ static void dvd_cell_commands_continue_only_to_the_next_cell(void)
     assert(continues(0x80, 0x00, 0x00, 1));
 }
 
+/* A chain of `count` cells of ten blocks each, one program per cell, whose commands[i] runs after cell i + 1. */
+static pgc_t chain_of(unsigned count, vm_cmd_t *commands, cell_playback_t *cells, pgc_command_tbl_t *table)
+{
+    static uint8_t program_map[] = {1, 2, 3, 4};
+    for (unsigned i = 0; i < count; i++) {
+        cells[i] = (cell_playback_t){.cell_cmd_nr = (uint8_t)(i + 1), .first_sector = 10 * i, .last_sector = 10 * i + 9};
+    }
+    *table = (pgc_command_tbl_t){.nr_of_cell = (uint16_t)count, .cell_cmds = commands};
+    return (pgc_t){.nr_of_programs = (uint8_t)count, .nr_of_cells = (uint8_t)count, .program_map = program_map,
+                   .cell_playback = cells, .command_tbl = table};
+}
+
+static void dvd_chain_is_interactive_when_it_loops_or_branches(void)
+{
+    const vm_cmd_t next = {.bytes = {0x20, 0x01, 0, 0, 0, 0, 0, 0x02}};
+    const vm_cmd_t tail = {.bytes = {0x20, 0x01, 0, 0, 0, 0, 0, 0x0d}};
+    const vm_cmd_t same_cell = {.bytes = {0x20, 0x07, 0, 0, 0, 0, 0, 0x03}};
+    const vm_cmd_t second_program = {.bytes = {0x20, 0x06, 0, 0, 0, 0, 0, 0x02}};
+    const vm_cmd_t fourth_program = {.bytes = {0x20, 0x06, 0, 0, 0, 0, 0, 0x04}};
+    const vm_cmd_t top_of_chain = {.bytes = {0x71, 0x01, 0, 0, 0, 0, 0, 0x09}};
+    const vm_cmd_t call_menu = {.bytes = {0x30, 0x08, 0, 0, 0, 0, 0, 0x03}};
+    vm_cmd_t commands[4] = {next, next, next, tail};
+    cell_playback_t cells[4];
+    pgc_command_tbl_t table;
+    pgc_t chain = chain_of(4, commands, cells, &table);
+
+    /* The last cell hands on to what follows the chain. */
+    assert(!dvd_chain_is_interactive(&chain));
+    commands[3] = call_menu;
+    assert(!dvd_chain_is_interactive(&chain));
+    /* The last cell goes back into the chain. */
+    commands[3] = second_program;
+    assert(dvd_chain_is_interactive(&chain));
+    commands[3] = top_of_chain;
+    assert(dvd_chain_is_interactive(&chain));
+    commands[3] = tail;
+    /* A cell before the last loops on itself, or skips one. */
+    commands[2] = same_cell;
+    assert(dvd_chain_is_interactive(&chain));
+    commands[2] = next;
+    commands[1] = fourth_program;
+    assert(dvd_chain_is_interactive(&chain));
+    commands[1] = next;
+    /* A still before the last cell passes by itself unless it waits for the viewer. */
+    cells[1].still_time = 5;
+    assert(!dvd_chain_is_interactive(&chain));
+    cells[1].still_time = DVD_STILL_UNTIL_INPUT;
+    assert(dvd_chain_is_interactive(&chain));
+}
+
+static void dvd_chain_stretch_ends_at_stills_and_links_elsewhere(void)
+{
+    const vm_cmd_t next = {.bytes = {0x20, 0x01, 0, 0, 0, 0, 0, 0x02}};
+    const vm_cmd_t third_program = {.bytes = {0x20, 0x06, 0, 0, 0, 0, 0, 0x03}};
+    vm_cmd_t commands[4] = {next, next, next, next};
+    cell_playback_t cells[4];
+    pgc_command_tbl_t table;
+    pgc_t chain = chain_of(4, commands, cells, &table);
+
+    assert(dvd_chain_longest_stretch(&chain) == 40);
+    commands[2] = third_program;
+    assert(dvd_chain_longest_stretch(&chain) == 30);
+    cells[0].still_time = 1;
+    assert(dvd_chain_longest_stretch(&chain) == 20);
+}
+
 static void dvd_title_linearity_follows_its_program_chains_and_cell_commands(void)
 {
     uint8_t program_map[] = {1, 2};
@@ -251,6 +317,8 @@ int main(void)
     bluray_playlists_on_one_clock_continue_the_title_timeline();
     bluray_keyframe_gap_spans_the_ep_maps_of_all_clips();
     dvd_cell_commands_continue_only_to_the_next_cell();
+    dvd_chain_is_interactive_when_it_loops_or_branches();
+    dvd_chain_stretch_ends_at_stills_and_links_elsewhere();
     dvd_title_linearity_follows_its_program_chains_and_cell_commands();
     dvd_chapters_include_every_program_cell();
     dvd_frame_time_uses_the_authored_rate();

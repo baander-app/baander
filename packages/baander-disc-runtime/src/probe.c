@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "confinement.h"
+#include "dvd_chain.h"
 
 #define MAX_TITLES 100000U
 #define MAX_CHAPTERS 65535U
@@ -339,29 +340,6 @@ static void dvd_entry_points(dvd_reader_t *reader, const ifo_handle_t *ifo, cons
 }
 
 /*
- * Whether playback still continues with the next cell after a cell's command runs. A command of
- * type 0 only branches within the command list or sets the parental level. A jump or call leaves
- * the title. A link continues only when it links nowhere, to the next cell (LinkNextC), or by cell
- * number to the next cell (LinkCN); any other link loops, skips or leaves.
- */
-static int dvd_command_continues(const vm_cmd_t *command, unsigned cell)
-{
-    const uint8_t *bytes = command->bytes;
-    unsigned type = bytes[0] >> 5, link = bytes[1] & 0x0fU, target = bytes[7];
-    int link_subset_continues = target == 0 || target == 2;
-    if (type == 0) {
-        return 1;
-    }
-    if (type == 1 && (bytes[0] & 0x10)) {
-        return 0;
-    }
-    if (type <= 3) {
-        return link == 0 || (link == 1 && link_subset_continues) || (link == 7 && target == cell + 1);
-    }
-    return type <= 6 && link_subset_continues;
-}
-
-/*
  * Whether FFmpeg's DVD demuxer plays the title as its chapter table lays it out: every chapter in
  * the program chain the title starts in, in program order, with every cell before the last
  * continuing to the next. The demuxer reads one program chain in cell order and ends at a cell
@@ -383,11 +361,8 @@ static int dvd_title_is_linear(const ifo_handle_t *ifo, const title_info_t *sour
         }
     }
     const pgc_t *pgc = ifo->vts_pgcit->pgci_srp[parts->ptt[0].pgcn - 1].pgc;
-    const pgc_command_tbl_t *commands = pgc->command_tbl;
     for (unsigned number = pgc->program_map[parts->ptt[0].pgn - 1]; number < pgc->nr_of_cells; number++) {
-        unsigned index = pgc->cell_playback[number - 1].cell_cmd_nr;
-        if (index && (!commands || !commands->cell_cmds || index > commands->nr_of_cell
-                      || !dvd_command_continues(&commands->cell_cmds[index - 1], number))) {
+        if (!dvd_cell_continues(pgc, number)) {
             return 0;
         }
     }

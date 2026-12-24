@@ -631,8 +631,8 @@ A media worker child runs the confined menu runtime for the session's whole
 life and encodes the menu's moving pictures on a video slot. Only the owning
 player reads or feeds it, and state changes reach that player over the
 WebSocket. The statuses are `preparing` (queued for a worker), `menu` (the menu
-shows and takes input), `content` (the player plays a title the menu started),
-`failed` and `closed`. In `content` the runtime stays alive but gives its video
+shows and takes input; a DVD's quizzes and galleries play here too), `content`
+(the player plays a title the menu started), `failed` and `closed`. In `content` the runtime stays alive but gives its video
 slot back; it asks for a slot again through the same admission when the viewer
 returns to the menu, the title ends or a Blu-ray pop-up menu opens. A pop-up is
 `content` with an overlay flagged `popup`. A `menu` or `content` session whose

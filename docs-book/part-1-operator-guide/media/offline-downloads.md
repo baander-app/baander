@@ -29,7 +29,7 @@ An average bitrate goes up to 1000 Mbps and a target size up to 1024 GB. No code
 
 A target size is a ceiling: the file may exceed it by at most 2%. A server that cannot get the file that small says so with the reason `target_exceeded` instead of delivering a larger one.
 
-A DVD's quizzes, picture galleries and other titles that jump between their parts cannot be converted, because FFmpeg stops reading at the first jump. When it reads less than nine tenths of a disc title, the download fails with `encode_failed` instead of delivering a file that ends early.
+A DVD's quizzes, picture galleries and other titles that jump between their parts cannot be converted, because FFmpeg stops reading at the first jump. Every converted choice of such a title is refused as `server_cannot_encode`. When FFmpeg reads less than nine tenths of a disc title, the download fails with `encode_failed` instead of delivering a file that ends early.
 
 ### Estimates
 
@@ -51,7 +51,7 @@ The app lists the choices it cannot offer, each with its reason in words. The co
 
 | Code | Meaning | What to do |
 |------|---------|------------|
-| `server_cannot_encode` | No encoder on the media worker makes this codec, rate or HDR form, or the worker is still checking its encoders | Wait for the check after a worker start; then see [Encoders and GPUs for downloads](hardware-acceleration.md#encoders-and-gpus-for-downloads) |
+| `server_cannot_encode` | No encoder on the media worker makes this codec, rate or HDR form, the worker is still checking its encoders, or a DVD title jumps between its parts | Wait for the check after a worker start; then see [Encoders and GPUs for downloads](hardware-acceleration.md#encoders-and-gpus-for-downloads) |
 | `no_download_slots` | `download.slots` is 0, so only original files are offered | Raise `download.slots` |
 | `downloads_disabled` | The member may not download | Turn on **May download** for the user |
 | `user_cap` | The resolution is above the member's **Highest download resolution**, which also covers the original file | Raise the user's limit |

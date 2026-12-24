@@ -602,6 +602,10 @@ final class DiscTitleBindingTest extends TestCase
             ['dvd:title:2' => true],
             $this->availability(['dvd:title:2' => $videos['dvd:title:2']], LibraryReadScope::restricted([$this->library])),
         );
+        $source = fn (string $key) => $this->service(VideoPortInterface::class)
+            ->getSourceMetadata($this->publicId($videos[$key]), LibraryReadScope::restricted([$this->library]));
+        self::assertFalse($source('dvd:title:2')?->playsWhole);
+        self::assertTrue($source('dvd:title:3')?->playsWhole);
     }
 
     /** FFmpeg's DVD demuxer refuses a title whose cells all last under a second as padding. */

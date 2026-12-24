@@ -9,7 +9,7 @@ enum DownloadChoiceReason: string
 {
     /** The resolution is larger than the source, or the source has no HDR to keep. */
     case AboveSource = 'above_source';
-    /** No download encoder the media workers qualified covers the codec, bit depth or rate mode. */
+    /** No download encoder the media workers qualified covers the codec, bit depth or rate mode, or FFmpeg reads only a part of the disc title. */
     case ServerCannotEncode = 'server_cannot_encode';
     case DeviceCannotDecode = 'device_cannot_decode';
     /** The quality policy does not qualify the resolution's tier. */

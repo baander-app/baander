@@ -229,6 +229,7 @@ final class PresetSelectionTest extends TestCase
             hdr: $hdr,
             dolbyVisionProfile: null,
             discTitle: false,
+            playsWhole: true,
             audioStreams: $audioStreams,
             subtitleTracks: $subtitleTracks,
             device: $device ?? $this->device(),

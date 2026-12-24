@@ -595,11 +595,12 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   rate, so frames off the beat lose their exact times. The other encoders keep them.
 - **Disc audio.** A disc title that is entered inside a group of pictures has its audio
   converted although the choice said it would be copied.
-- **Disc titles that jump.** FFmpeg's DVD demuxer ends at a title's first jump back and
-  reports no error. Of nine titles of 130 to 1200 seconds on the owner's two discs, six
-  quizzes and galleries gave 0 to 74 seconds. A download of such a title now fails with
-  `encode_failed`, but the choices still offer it. Live playback ends there too, without a
-  message: title 21 of the second disc stops after 20.9 of 391 seconds.
+- **Disc titles in several program chains.** FFmpeg's DVD demuxer reads one program chain
+  and reports no error at its end. A title longer than 60 seconds that spans several chains
+  without looping, such as a "play all" title, therefore plays only its first chain, from
+  the disc menu too, and downloads refuse it. The owner's two discs hold none. A DVD on
+  which every title jumps still lists its longest one as the movie, and **Play** then ends
+  at the first jump.
 - **Subtitles of a very large video.** In playback, the prepared subtitles of one video
   stop at 64 MiB together and one extraction at 120 s, which a very large file on a slow
   disk exceeds.

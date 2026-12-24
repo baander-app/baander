@@ -1,12 +1,15 @@
 #include "bluray_menu.h"
 #include "command_confinement.h"
 #include "confinement.h"
+#include "dvd_chain.h"
 #include "menu_protocol.h"
 #include "overlay.h"
 #include "spu.h"
 
 #include <dvdnav/dvdnav.h>
 #include <dvdnav/dvdnav_events.h>
+#include <dvdread/dvd_reader.h>
+#include <dvdread/ifo_read.h>
 #include <poll.h>
 #include <signal.h>
 
@@ -18,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -43,8 +47,8 @@ extern "C" dvdnav_status_t dvdnav_jump_to_sector_by_time(dvdnav_t *self, uint64_
  * complete cells that plays once, loops, or ends in a still. An "overlay" message
  * carries the composed subpicture with the selected button in its select colours,
  * then in its action colours, as RGBA PNGs. A long title is reported with a
- * "title" message for ordinary title playback; short titles play inline as
- * presentations. */
+ * "title" message for ordinary title playback; short titles, and longer ones that
+ * loop or branch between their cells, play inline as presentations. */
 
 namespace {
 
@@ -63,6 +67,40 @@ std::string language(std::uint16_t code)
     if (first < 'a' || first > 'z' || second < 'a' || second > 'z') return "null";
     return jsonString(std::string{first, second});
 }
+
+/* The program chains of the title sets, which libdvdnav does not expose. */
+class ProgramChains {
+public:
+    explicit ProgramChains(std::string path) : path_(std::move(path)) {}
+
+    /* Null when the title set or its chain cannot be read. */
+    const pgc_t *find(int titleSet, int number)
+    {
+        if (titleSet < 1 || number < 1) return nullptr;
+        auto found = titleSets_.find(titleSet);
+        if (found == titleSets_.end()) {
+            if (!reader_) reader_.reset(DVDOpen(path_.c_str()));
+            found = titleSets_.emplace(titleSet, TitleSet(reader_ ? ifoOpen(reader_.get(), titleSet) : nullptr)).first;
+        }
+        const ifo_handle_t *titles = found->second.get();
+        if (!titles || !titles->vts_pgcit || !titles->vts_pgcit->pgci_srp
+            || number > titles->vts_pgcit->nr_of_pgci_srp) {
+            return nullptr;
+        }
+        return titles->vts_pgcit->pgci_srp[number - 1].pgc;
+    }
+
+private:
+    struct Close {
+        void operator()(dvd_reader_t *reader) const { DVDClose(reader); }
+        void operator()(ifo_handle_t *titles) const { ifoClose(titles); }
+    };
+    using TitleSet = std::unique_ptr<ifo_handle_t, Close>;
+
+    std::string path_;
+    std::unique_ptr<dvd_reader_t, Close> reader_;
+    std::map<int, TitleSet> titleSets_;
+};
 
 /* Domain, title set, program chain and cell number identify an authored cell. */
 using CellKey = std::tuple<int, int, int, int>;
@@ -100,7 +138,7 @@ enum class Phase { Running, Waiting, Content, Stopped };
 
 class Navigator {
 public:
-    Navigator(dvdnav_t *nav, Output &output) : nav_(nav), output_(output) {}
+    Navigator(dvdnav_t *nav, ProgramChains &chains, Output &output) : nav_(nav), chains_(chains), output_(output) {}
 
     int run()
     {
@@ -124,6 +162,7 @@ public:
 
 private:
     dvdnav_t *nav_;
+    ProgramChains &chains_;
     Output &output_;
     Phase phase_ = Phase::Running;
     bool failed_ = false;
@@ -238,6 +277,15 @@ private:
         }
     }
 
+    /* An interactive chain plays here at any length, as long as each stretch of it fits a
+     * presentation: FFmpeg would end at its first jump back and show no buttons. */
+    bool playsInline(int programChain)
+    {
+        const pgc_t *chain = chains_.find(titleSet_, programChain);
+        return chain && dvd_chain_is_interactive(chain)
+            && dvd_chain_longest_stretch(chain) <= PresentationLimit / DVD_VIDEO_LB_LEN;
+    }
+
     void enterCell(const dvdnav_cell_change_event_t &cell)
     {
         flushChunk();
@@ -247,7 +295,7 @@ private:
         dvdnav_current_title_program(nav_, &title, &programChain, &program);
         if (ending_ && continueEnding(title, programChain, cell.cellN)) return;
         const CellKey key{domain_, titleSet_, programChain, cell.cellN};
-        if (dvdnav_is_domain_vts(nav_) && cell.pgc_length > InlineTitleTicks) {
+        if (dvdnav_is_domain_vts(nav_) && cell.pgc_length > InlineTitleTicks && !playsInline(programChain)) {
             emitPresentation("once", presentation_.cells);
             presentation_ = {};
             /* Reported at the next NAV packet, whose cell elapsed time places a
@@ -714,7 +762,8 @@ int main(int argc, char **argv)
     dvdnav_audio_language_select(nav, english);
     dvdnav_spu_language_select(nav, english);
     Output output(out);
-    const int result = Navigator(nav, output).run();
+    ProgramChains chains(path);
+    const int result = Navigator(nav, chains, output).run();
     dvdnav_close(nav);
     return result;
 }

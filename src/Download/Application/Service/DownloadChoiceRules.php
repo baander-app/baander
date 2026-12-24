@@ -54,6 +54,7 @@ final readonly class DownloadChoiceRules
         return match (true) {
             !$facts->downloadsAllowed => DownloadChoiceReason::DownloadsDisabled,
             $facts->downloadSlots < 1 => DownloadChoiceReason::NoDownloadSlots,
+            !$facts->playsWhole => DownloadChoiceReason::ServerCannotEncode,
             self::profile5($facts) && $facts->encoders?->libplaceboDevice() === null => DownloadChoiceReason::DolbyVisionProfile,
             default => null,
         };

@@ -68,6 +68,7 @@ final readonly class DownloadChoices
             hdr: self::hdr($source),
             dolbyVisionProfile: $source->dolbyVisionProfile,
             discTitle: $source->discTitle !== null,
+            playsWhole: $source->playsWhole,
             audioStreams: self::audioStreams($source),
             subtitleTracks: self::subtitleTracks($this->subtitles->tracks($video, $scope) ?? []),
             device: $device,
